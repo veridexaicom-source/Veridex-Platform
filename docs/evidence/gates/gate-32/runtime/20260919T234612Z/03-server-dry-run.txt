@@ -1,0 +1,59 @@
+Gate 32 server-side admission dry-run
+UTC: 2026-09-19T23:49:39.6523910Z
+
+
+### kubectl apply --dry-run=server -f kubernetes/cluster/namespaces/active
+namespace/cert-manager configured (server dry run)
+namespace/monitoring configured (server dry run)
+namespace/site configured (server dry run)
+namespace/veridex-access configured (server dry run)
+namespace/veridex-policy-test configured (server dry run)
+
+### kubectl apply --dry-run=server -f kubernetes/cluster/namespaces/planned
+namespace/cnpg-system created (server dry run)
+namespace/longhorn-system created (server dry run)
+namespace/veridex-ai created (server dry run)
+namespace/veridex-apps created (server dry run)
+namespace/veridex-auth created (server dry run)
+namespace/veridex-database created (server dry run)
+namespace/veridex-derived created (server dry run)
+namespace/veridex-edge created (server dry run)
+namespace/veridex-messaging created (server dry run)
+namespace/veridex-object created (server dry run)
+namespace/veridex-workers created (server dry run)
+
+### kubectl apply --dry-run=server -f gitops/projects/veridex.yaml
+appproject.argoproj.io/veridex configured (server dry run)
+
+### kubectl apply --dry-run=server -f gitops/projects/default-deny.yaml
+appproject.argoproj.io/default configured (server dry run)
+
+### kubectl apply --dry-run=server -f gitops/infrastructure/namespaces.yaml
+application.argoproj.io/cluster-namespaces configured (server dry run)
+
+### kubectl apply --dry-run=server -f gitops/applications/site.yaml
+application.argoproj.io/site configured (server dry run)
+
+### kubectl apply --dry-run=server -f kubernetes/cluster/policy-test
+configmap/policy-admission-verifier configured (server dry run)
+cronjob.batch/policy-test-admission configured (server dry run)
+resourcequota/policy-test configured (server dry run)
+limitrange/policy-test configured (server dry run)
+serviceaccount/policy-test configured (server dry run)
+networkpolicy.networking.k8s.io/default-deny-ingress-egress configured (server dry run)
+networkpolicy.networking.k8s.io/allow-coredns configured (server dry run)
+cronjob.batch/policy-test-allowed configured (server dry run)
+cronjob.batch/policy-test-denied configured (server dry run)
+cronjob.batch/policy-test-cross-namespace-denied configured (server dry run)
+networkpolicy.networking.k8s.io/allow-hubble-observer-to-relay configured (server dry run)
+cronjob.batch/policy-test-hubble configured (server dry run)
+role.rbac.authorization.k8s.io/policy-test configured (server dry run)
+rolebinding.rbac.authorization.k8s.io/policy-test configured (server dry run)
+serviceaccount/policy-verifier configured (server dry run)
+role.rbac.authorization.k8s.io/policy-verifier configured (server dry run)
+rolebinding.rbac.authorization.k8s.io/policy-verifier configured (server dry run)
+ciliumnetworkpolicy.cilium.io/allow-policy-verifier-apiserver configured (server dry run)
+deployment.apps/policy-test-echo configured (server dry run)
+service/policy-test-echo configured (server dry run)
+networkpolicy.networking.k8s.io/allow-client-to-echo configured (server dry run)
+networkpolicy.networking.k8s.io/allow-client-egress-to-echo configured (server dry run)

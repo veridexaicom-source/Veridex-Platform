@@ -1,0 +1,2 @@
+Error from server (Forbidden): error when creating "STDIN": pods "rejected-quota" is forbidden: exceeded quota: policy-test, requested: requests.cpu=1500m, used: requests.cpu=20m, limited: requests.cpu=1
+

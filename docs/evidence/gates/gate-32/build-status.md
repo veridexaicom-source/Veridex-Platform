@@ -1,13 +1,15 @@
 # Gate 32 namespace operationalization — build status
 
-Status: **CODE COMPLETE / LIVE VERIFICATION PENDING**
+Status: **PASS / VERIFIED**
 
-Base: `origin/main` at `99f3dd741d6aea62f42d7d75c182b51b94b9f7a1`
-Branch: `feat/namespace-operationalization`
+Verified repository revision: `758bbab0524f57146fcef07ca15a429294ae01d6`
+Final runtime evidence: `runtime/20260919T234612Z/`
 
-No live cluster resource was changed while producing this build. The current
-`veridex-operator` identity correctly denied server-side dry-run writes to
-AppProjects, Applications, Namespaces and namespace-scoped resources.
+The approved manifests are reconciled in the target cluster. All nine Argo CD
+Applications are `Synced` and `Healthy` at the verified revision, all five
+nodes are `Ready`, desired active workloads are available, and every selected
+Service has ready EndpointSlices. Planned namespaces remain outside the active
+Argo CD source and are therefore not asserted as running workloads.
 
 ## Deliverables
 
@@ -40,16 +42,22 @@ AppProjects, Applications, Namespaces and namespace-scoped resources.
 - **EG115 PASS** — client-side Kubernetes construction accepts all changed
   AppProject, Application, Namespace, quota, LimitRange, ServiceAccount and
   NetworkPolicy resources.
-- **EG116 PENDING** — server-side admission dry-run. The read-only operator was
-  denied as designed; an authorized verification identity or Argo reconciliation
-  of an approved commit must prove admission without bypassing GitOps.
-- **EG117 PENDING** — live Argo Sync/Healthy and resource-level status.
-- **EG118 PENDING** — live policy-test positive/negative flows and sanitized
-  Hubble evidence. Test pod images must first be digest-pinned and proven under
-  restricted Pod Security.
+- **EG116 PASS** — the active and planned Namespace manifests, AppProjects,
+  namespace Application, site Application and policy-test resources all pass
+  authorized server-side admission dry-run; see `03-server-dry-run.txt`.
+- **EG117 PASS** — all nine Argo CD Applications are `Synced` and `Healthy` at
+  `758bbab0524f57146fcef07ca15a429294ae01d6`; all five nodes are `Ready`, all
+  desired active controllers are available, and selected Services have ready
+  EndpointSlices; see `01-argo.txt`, `02-running.txt` and
+  `04-cluster-wide.txt`.
+- **EG118 PASS** — two independent policy-test runs passed allowed and denied
+  flow assertions, retained Hubble `FORWARDED` and `POLICY_DENIED` evidence,
+  passed wildcard-role, cluster-admin-binding, restricted Pod Security and
+  quota negative admission tests, and left no labeled test residue; see
+  `10-*.txt` through `22-*.txt`.
 
-Gate 32 must not be recorded PASS in the append-only ledger until EG116–EG118
-pass against the identified target cluster and reviewed commit.
+Gate 32 is verified PASS. `SHA256SUMS.txt` covers the retained evidence files
+and was revalidated after collection.
 
 ## Closed-loop review
 

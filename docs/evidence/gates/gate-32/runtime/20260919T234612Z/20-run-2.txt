@@ -1,0 +1,19 @@
+job.batch/allowed-20260919t234612z-2 created
+job.batch/denied-20260919t234612z-2 created
+job.batch/allowed-20260919t234612z-2 labeled
+job.batch/denied-20260919t234612z-2 labeled
+job.batch/allowed-20260919t234612z-2 condition met
+job.batch/denied-20260919t234612z-2 condition met
+Server:		10.45.0.10
+Address:	10.45.0.10:53
+
+
+Name:	kubernetes.default.svc.cluster.local
+Address: 10.45.0.1
+
+POLICY_TEST_ALLOWED_PASS
+wget: download timed out
+;; connection timed out; no servers could be reached
+
+wget: download timed out
+POLICY_TEST_DENIED_PASS

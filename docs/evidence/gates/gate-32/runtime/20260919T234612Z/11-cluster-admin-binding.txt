@@ -1,0 +1,2 @@
+The rolebindings "rejected-cluster-admin" is invalid: : ValidatingAdmissionPolicy 'veridex-deny-privileged-rolebindings' with binding 'veridex-deny-privileged-rolebindings' denied request: RoleBindings to cluster-admin or unapproved ClusterRoles are forbidden.
+

@@ -1,0 +1,2 @@
+The roles "rejected-wildcard" is invalid: : ValidatingAdmissionPolicy 'veridex-deny-wildcard-roles' with binding 'veridex-deny-wildcard-roles' denied request: Wildcards are forbidden in workload-namespace Roles.
+
