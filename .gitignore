@@ -30,3 +30,7 @@ venv/
 /build/
 .tmp/
 *.log
+
+# Local agent worktrees and archived workflow scratch files
+.worktrees/
+archieve-workflow/
