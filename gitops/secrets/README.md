@@ -1,5 +1,10 @@
-# Secrets placeholder
+# Secrets boundary
 
-The repository has not yet selected between the competing SOPS + age and Sealed Secrets approaches. That decision, including its interaction with Longhorn, must be closed before Gates 13 and 24.
+The repository uses SOPS + age for Git-managed secret material. The mechanism
+decision was closed on 2026-09-17 in gate-ledger entry O5.
 
-Until then, [`docs/security/secret-register.yml`](../../docs/security/secret-register.yml) is the source of truth for which secrets exist and where they are held. Do not commit secret values or add a controller manifest here before the mechanism is approved.
+[`docs/security/secret-register.yml`](../../docs/security/secret-register.yml)
+is the source of truth for which secrets exist and where they are held. This
+directory is excluded from the root Argo CD Application and contains
+documentation only: do not place IAM policies, Kubernetes manifests, decrypted
+values, or other operational material here.
