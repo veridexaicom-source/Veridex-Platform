@@ -125,7 +125,7 @@ Expect-Rejected "12-pod-security.txt" $badPod "PodSecurity|restricted|privileged
 Expect-Rejected "13-quota.txt" $quotaPod "exceeded quota"
 
 for ($run = 1; $run -le $Runs; $run++) {
-  $runId = "$stamp-$run"
+  $runId = ("$stamp-$run").ToLowerInvariant()
   Save-Output ("20-run-{0}.txt" -f $run) {
     kubectl -n $namespace create job "allowed-$runId" --from=cronjob/policy-test-allowed
     kubectl -n $namespace create job "denied-$runId" --from=cronjob/policy-test-denied
