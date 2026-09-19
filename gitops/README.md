@@ -1,6 +1,9 @@
 # Veridex GitOps hierarchy
 
-This directory is the Argo CD app-of-apps hierarchy for Veridex. The root Application recursively discovers manifests below `gitops/`, except `bootstrap/**` and `policies/**`, which are deliberately excluded.
+This directory is the Argo CD app-of-apps hierarchy for Veridex. The root
+Application recursively discovers manifests below `gitops/`, except
+`bootstrap/**`, `policies/**`, `templates/**`, `vendor/**`, and `secrets/**`,
+which are deliberately excluded.
 
 ## Layout
 
@@ -10,7 +13,9 @@ This directory is the Argo CD app-of-apps hierarchy for Veridex. The root Applic
 - `platform/`: data services such as storage, databases, messaging, search, and local inference.
 - `applications/`: provisional workload groupings pending the Gate 32 namespace map. The `wave-N-*` names are descriptive, not the plan's final rollout-wave numbering.
 - `policies/`: CI-time contracts, not Kubernetes manifests.
-- `secrets/`: documentation until the secrets mechanism is decided.
+- `secrets/`: documentation of the SOPS + age boundary; operational policies
+  belong under `docs/security/`, and encrypted Kubernetes secret manifests
+  require their own explicitly declared Application rather than root recursion.
 - `vendor/`: pinned third-party chart or CRD material. Every populated vendor subdirectory must include a `VERSION` file naming the exact upstream release.
 - `templates/`: examples and reference manifests only; never live manifests.
 
