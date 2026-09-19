@@ -85,19 +85,33 @@ metadata:
   namespace: veridex-policy-test
 spec:
   restartPolicy: Never
+  # Each container stays within the 500m LimitRange maximum. The aggregate
+  # 1500m request deterministically exceeds the namespace's 1-core quota, so
+  # this probe exercises ResourceQuota rather than being rejected earlier by
+  # LimitRange admission.
   containers:
-  - name: test
+  - name: test-1
     image: busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0
     command: ["true"]
-    resources:
-      requests: {cpu: "2", memory: 16Mi}
-      limits: {cpu: "2", memory: 16Mi}
-    securityContext:
+    resources: &quotaResources
+      requests: {cpu: "500m", memory: 16Mi}
+      limits: {cpu: "500m", memory: 16Mi}
+    securityContext: &restrictedSecurity
       allowPrivilegeEscalation: false
       capabilities: {drop: ["ALL"]}
       runAsNonRoot: true
       runAsUser: 65532
       seccompProfile: {type: RuntimeDefault}
+  - name: test-2
+    image: busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0
+    command: ["true"]
+    resources: *quotaResources
+    securityContext: *restrictedSecurity
+  - name: test-3
+    image: busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0
+    command: ["true"]
+    resources: *quotaResources
+    securityContext: *restrictedSecurity
 '@
 
 function Expect-Rejected([string]$Name, [string]$Manifest, [string]$Pattern) {
@@ -133,5 +147,6 @@ for ($run = 1; $run -le $Runs; $run++) {
 $uidAfter = kubectl get namespace $namespace -o jsonpath='{.metadata.uid}'
 if ($uidBefore -ne $uidAfter) { throw "Namespace UID changed during verification." }
 kubectl -n $namespace get resourcequota,limitrange,serviceaccount,networkpolicy -o yaml | Set-Content -LiteralPath (Join-Path $dir "30-baseline-after.yaml")
-Get-FileHash -Algorithm SHA256 (Join-Path $dir "*") | Format-Table -AutoSize | Out-File (Join-Path $dir "SHA256SUMS.txt")
+$evidenceFiles = Get-ChildItem -LiteralPath $dir -File | Where-Object Name -ne "SHA256SUMS.txt"
+Get-FileHash -Algorithm SHA256 -LiteralPath $evidenceFiles.FullName | Format-Table -AutoSize | Out-File (Join-Path $dir "SHA256SUMS.txt")
 Write-Host "VERIFIED evidence retained at $dir"
