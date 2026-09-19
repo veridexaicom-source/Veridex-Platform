@@ -5,7 +5,7 @@
   "nodes": {
     "veridex-agent-1": "Disabled",
     "veridex-agent-2": "Disabled",
-    "veridex-server-1": "Enabled",
+    "veridex-server-1": "Disabled",
     "veridex-server-2": "Disabled",
     "veridex-server-3": "Disabled"
   }

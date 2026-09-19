@@ -1,6 +1,6 @@
 # Public TLS gap-closure build status
 
-**Updated:** 2026-09-18
+**Updated:** 2026-09-19
 
 This record reports only directly observed state. It does not close a numbered
 platform gate; the public-TLS work is the separate gap-closure plan documented
@@ -24,13 +24,64 @@ in `docs/Engineering Documents/Gap Closure Plan — Public TLS.md`.
 | D73-D78 production promotion | **PASS** 2026-09-18 | `issuerRef` reconciled to `letsencrypt-prod` at merge `99f3dd7`. cert-manager reported `Ready=False/IncorrectIssuer` (the expected trigger), ran a second Order against the production endpoint, both Challenges `valid`, `Certificate Ready=True`. notBefore 2026-09-18T17:57:05Z, notAfter 2026-12-17T17:57:04Z, renewalTime 2026-11-17T17:57:04Z. No window without a certificate: 443 kept serving the staging chain until the new one replaced it in the same Secret, and Traefik reloaded without a restart. |
 | EG-TLS behaviour verified | **PASS** 2026-09-18 | From outside the cluster, against **both** worker public IPs, chain validated against the system trust store (no `-k`): `issuer=C=US, O=Let's Encrypt, CN=YR2`, `subject=CN=veridexeai.com`, `SAN=DNS:*.veridexeai.com, DNS:veridexeai.com`. `https://veridexeai.com` 200 and `https://www.veridexeai.com` 200 -- the apex via its own SAN, `www` via the wildcard. `https://anything.veridexeai.com` completes the TLS handshake and returns 404, which is the correct shape: the wildcard covers TLS for any subdomain while routing stays explicit per IngressRoute. Port 80 returns `301 -> https://veridexeai.com/`. Control-plane IP still silent on 443. |
 | Renewal | Automatic, and alerted | cert-manager renews at `renewalTime` (2026-11-17, ~30 days before expiry) with no manual step; the Secret name does not change, so Traefik needs no edit. Expiry is covered by the existing `certificates` alert group in `kubernetes/infrastructure/monitoring/vmalert-deployment.yaml`, which evaluates `certmanager_certificate_expiration_timestamp_seconds - time()`. The renewal has NOT been drilled -- first real renewal is the test. |
-| Stages D-F | Not started | No host-policy enforcement, production certificate promotion, or apex cutover. |
+| Stage D host policy (audit) | **Verified** 2026-09-19 | The two cluster-wide policies reconciled successfully and EG102/EG103/EG104 passed with all five host endpoints in audit mode. See the detailed Stage D rows below. |
+| Stage E enforcement | **Operational PASS: 5/5 enforcing and observed** | Every node completed its per-node observation gate, and the final cluster-wide gate passed. Evidence is preserved in PR #97; the ladder remains pending until review and merge. |
+| Stage F apex cutover | Not started | The apex cutover remains blocked until Stage E completes its final-node observation and cluster-wide closure gate. |
 
 | Stage C exit gates | EG95/EG96/EG99/EG100 **PASS**; EG97/EG98 **PARTIAL** | `stage-c/eg95-eg100.txt`. The Traefik Deployment was removed at merge `1712f69`, completing the two-step cutover the DaemonSet header promised. Across the prune: 19 samples at 10s, every probe (Argo CD 32537 and Grafana 32538 on both worker IPs, plus the site on 443) returned 200, no degraded sample. EG100: 14 samples at 35s spanning several auto-sync cycles -- `Synced` 14/14, `outOfSyncResources=0`, `restarts=0,0`, and one distinct pod UID set, identical before and after, so removing the Deployment churned nothing. EG97/EG98 are marked PARTIAL deliberately: as written they require probes during the **2026-09-17 step-1** cutover, a window that closed unobserved and cannot be reconstructed. The step-2 measurement is a substitution, not a satisfaction, of that gate. |
 
 | Stage D host policy (audit mode) | **EG102/EG103/EG104 PASS** 2026-09-19 | `stage-d/eg102-eg104.txt`. PR #93 merged 02:28:58Z; Argo reconciled at `f97a92a`, both CCNPs created 02:30:40Z; all five host endpoints held `PolicyAuditMode: Enabled` / `(Audit)` throughout, so nothing was dropped. EG102 passes under a **source-aware** criterion -- zero legitimate flows would drop across 45 minutes; the 31 audits were all `reserved:world` probing closed ports. Two earlier criteria were wrong and are recorded as rejected, because a naive port-only test reported false failures twice. EG103: 200s on site/Argo CD/Grafana from both workers throughout, 5/5 nodes Ready, 9/9 apps, 0 agent restarts. EG104: a bare `kubectl delete` was undone by selfHeal in **2 seconds**, verifying the header warning; and the recreate produced a **transient** would-be drop of legitimate VXLAN, which under enforcement would be a brief cross-node partition. |
 | Stage D prerequisites | **2 of 3 NOT met** | EG101 was met and re-verified. The netcup snapshot was never taken and the five SSH sessions were never established -- the merge proceeded on explicit repeated instruction after the gap was raised three times. No cost was incurred (audit mode held, zero restarts) -- but that was luck, not the safety design: every mitigation the procedure required for exactly this merge was absent. The accepted exposure is recorded rather than omitted. |
-| Stage D limitations | Recorded, not blocking | No Ansible run occurred in-window, so EG102 passes on organic traffic only (no SSH access from either party). The cold-apply path Stage E will actually use is unmeasured. Recovery is not claimed. Audit mode itself remains imperative and undocumented -- it should become declarative or an expiring §4 emergency mutation before Stage E. |
+| Stage D limitations | Historical and non-blocking | No Ansible run occurred in the original Stage D window, so EG102 passed on organic traffic. The missing recovery prerequisites remain recorded above rather than rewritten. Stage E subsequently exercised the imperative endpoint transition with fresh recovery points, held SSH, provider consoles, and per-node observation. |
+
+## Stage C-F verification ladder
+
+| Unit | Spec | Coded | Declared | Reconciled | Running | Verified |
+|---|---:|---:|---:|---:|---:|---:|
+| cert-manager platform | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| ACME DNS-01 + wildcard | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Stage C low-port ingress | ✅ | ✅ | ✅ | ✅ | ✅ | ✅\* |
+| **Stage D host policy (audit)** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Stage E enforcement** | ✅ | ✅ | ✅\* | ⚠️ runtime | ✅ 5/5 | ⚠️ pending merge |
+| Stage F apex cutover | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+`Stage C` carries the historical EG97/EG98 qualification recorded above.
+For `Stage E`, the Cilium policy is inherited from Stage D and declared in
+Git, but the per-endpoint `PolicyAuditMode` transition remains imperative
+runtime state rather than an Argo CD-reconciled Kubernetes object. The
+versioned desired-state registry and checker reduce drift but do not erase
+that limitation. All five endpoints completed clean per-node observation and
+the final cluster-wide gate passed. `Stage E` becomes documentation-Verified
+when this evidence is reviewed and merged.
+
+## What moved Stage D to Verified
+
+Stage D moved from unimplemented cells to a complete audit-mode result because
+the following facts are now independently evidenced:
+
+1. **Specified and coded:** the reviewed host baseline and public-ingress
+   policy design was converted into the two Stage D cluster-wide policy
+   objects.
+2. **Declared and reconciled:** PR #93 merged; Argo CD reconciled commit
+   `f97a92a`; both Cilium policies were created and reported Valid.
+3. **Running safely in audit mode:** all five `reserved:host` endpoints held
+   `PolicyAuditMode: Enabled`, so the policies observed without dropping
+   traffic.
+4. **EG102 passed:** a 45-minute source-aware verdict review found zero
+   legitimate would-be drops. The 31 audit verdicts were unsolicited
+   `reserved:world` probes to closed ports.
+5. **EG103 passed:** continuous site, Argo CD, and Grafana probes stayed at
+   HTTP 200; all five nodes remained Ready; all nine applications remained
+   healthy; and Cilium agents did not restart.
+6. **EG104 passed:** deletion recovery was demonstrated: Argo CD self-healed
+   the policy in two seconds. The exercise also exposed and preserved the
+   transient VXLAN risk that makes Git revert the wrong Stage E rollback.
+
+The missing snapshots and held SSH sessions during the original Stage D merge
+remain recorded as a historical procedure deviation; later recovery work does
+not rewrite that history. They do not negate Stage D's observed audit-mode
+result, and Stage E now uses fresh per-node recovery points, held SSH, and
+provider-console paths before each enforcement transition.
 
 ## Blocking operator checkpoints
 
