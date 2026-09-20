@@ -83,7 +83,7 @@ Longhorn's own node check on all five nodes:
 
 - **`multipathd` running** with a known Longhorn issue: it can claim the iSCSI
   devices and make mount fail with "device busy". Fixed by
-  `ansible/playbooks/prepare-longhorn-hosts.yml` (`roles/longhorn-multipath`),
+  `ansible/playbooks/prepare-longhorn-hosts.yml` (`roles/longhorn-host-prereqs`),
   which blacklists `sd*`. Applies to all five nodes, because a volume's iSCSI
   device appears on whichever node runs the pod.
 - **`dm_crypt` not loaded.** Needed only for volume encryption, which is not

@@ -1,5 +1,5 @@
 ---
-# longhorn-multipath role handlers
+# longhorn-host-prereqs role handlers
 
 # Restarted, not reloaded: multipathd reads multipath.conf at start. Safe on a
 # running node -- with sd* blacklisted it holds no maps, so there is nothing to

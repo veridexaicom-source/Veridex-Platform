@@ -5,4 +5,4 @@
   hosts: k3s_servers:k3s_agents
   become: true
   roles:
-    - longhorn-multipath
+    - longhorn-host-prereqs
