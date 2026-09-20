@@ -1,0 +1,32 @@
+---
+# Let's Encrypt certificate for grafana.veridexeai.com.
+#
+# Why a separate Certificate rather than reusing the wildcard: the wildcard
+# (*.veridexeai.com) lives in Secret `veridexeai-tls` in the `site` namespace,
+# and Traefik resolves an IngressRoute's tls.secretName in the IngressRoute's
+# OWN namespace. Grafana's route is in `monitoring`, so it needs a certificate
+# there. Copying the wildcard Secret across namespaces would need a reflector
+# this cluster does not run, and would put a wildcard private key in a second
+# namespace for no gain -- this certificate covers exactly one hostname.
+#
+# Issued by DNS-01 through the same letsencrypt-prod ClusterIssuer and the same
+# Route 53 hosted zone (Z01555242T3QOO9FDT59Z) that already issues the site's
+# wildcard, so it needs no new credential and no inbound port.
+#
+# Ordering: cert-manager can only answer the DNS-01 challenge once the zone is
+# reachable, which it already is. Issuance does NOT depend on the A record
+# below existing -- DNS-01 proves control of the zone, not of the host.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grafana-veridexeai-tls
+  namespace: monitoring
+spec:
+  secretName: grafana-veridexeai-tls
+  commonName: grafana.veridexeai.com
+  dnsNames:
+    - grafana.veridexeai.com
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+    group: cert-manager.io

@@ -1,14 +1,33 @@
-# Public access to Grafana on the netcup node IPs directly -- no domain
-# exists yet, so this is IP-only access, not a hostname. Traefik terminates
-# TLS on its own dedicated grafana-https entrypoint (NodePort 32538,
-# kubernetes/infrastructure/ingress/service.yaml) using its default
-# self-signed certificate: tls: {} below with no secretName or certResolver
-# triggers that fallback. Browsers will warn about the untrusted cert --
-# accepted deliberately over plain HTTP, since this still encrypts the
-# Grafana admin password (docs/security/secret-register.yml,
-# grafana-admin-credentials) in transit over the public internet. Anonymous
-# Viewer access (kubernetes/infrastructure/monitoring/grafana.yaml) is
-# reachable the same way, unauthenticated, same as it already is in-cluster.
+# Grafana on https://grafana.veridexeai.com, served by the same Traefik
+# DaemonSet as the website, on the public 443 entrypoint (`publicsecure`,
+# hostPort 443 on the two worker nodes).
+#
+# Replaces the previous IP-only route on the dedicated `grafana-https`
+# entrypoint (NodePort 32538) with its self-signed certificate. That route
+# existed because no domain was in place; one now is, so this is a real
+# hostname under a real Let's Encrypt certificate instead of a browser
+# warning users were told to click through.
+#
+# Removing this route leaves the `grafana-https` entrypoint (NodePort 32538,
+# kubernetes/infrastructure/ingress/service.yaml) with nothing attached, so it
+# answers 404 rather than Grafana. The entrypoint and NodePort themselves are
+# NOT removed here: that means editing the Traefik DaemonSet, which restarts
+# the ingress for every service on this cluster. Worth doing as its own
+# change; tracked as residual, not silently bundled into a Grafana route.
+#
+# Host-matched, unlike the old PathPrefix(`/`) rule: that rule answered on
+# ANY hostname or bare IP that reached the entrypoint. Host() means a request
+# for anything other than grafana.veridexeai.com is not served Grafana at all.
+#
+# SECURITY, recorded deliberately (repository owner, 2026-09-20):
+#   - Anonymous access is DISABLED (kubernetes/infrastructure/monitoring/
+#     grafana.yaml). Before this change anyone reaching Grafana read every
+#     dashboard with no login; on a public hostname that would have published
+#     node names, capacity and alert state to anyone who found it.
+#   - The admin password is weak by the owner's explicit instruction, against
+#     this repository's advice. See docs/security/secret-register.yml
+#     (grafana-admin-credentials) for the accepted-risk record and the
+#     rotation this needs. Grafana applies no login rate limiting by default.
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
@@ -17,11 +36,41 @@ metadata:
   namespace: monitoring
 spec:
   entryPoints:
-    - grafana-https
+    - publicsecure
   routes:
-    - match: PathPrefix(`/`)
+    - match: Host(`grafana.veridexeai.com`)
       kind: Rule
       services:
         - name: grafana
           port: 3000
-  tls: {}
+  tls:
+    secretName: grafana-veridexeai-tls
+---
+# Plain HTTP on port 80 redirects to HTTPS rather than serving Grafana or
+# hanging. Same pattern as the website's route.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-redirect
+  namespace: monitoring
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: grafana-http-redirect
+  namespace: monitoring
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`grafana.veridexeai.com`)
+      kind: Rule
+      middlewares:
+        - name: https-redirect
+      services:
+        - name: grafana
+          port: 3000
