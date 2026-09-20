@@ -1,0 +1,47 @@
+# Helm values for Longhorn 1.12.1. INPUT to render.py, not a manifest: this
+# directory is excluded from the root Application (gitops/README.md), and the
+# cluster never sees Helm. The rendered result is
+# kubernetes/infrastructure/storage/.
+#
+# Every key here is either a decision recorded in
+# ansible/inventory/production/group_vars/all.yml (Storage section) or a
+# deliberate override of a chart default that would contradict one. Anything
+# not listed stays at the chart default.
+
+persistence:
+  # Gate 12: "Default StorageClass selection is deliberate." Not the default.
+  # A default class would silently back any PVC that forgot its
+  # storageClassName -- including a MinIO data volume, which must never sit on
+  # Longhorn (CLAUDE.md §6: MinIO erasure coding is its only replication
+  # layer). Workloads that want Longhorn must name it.
+  defaultClass: false
+  # Chart default is 3. Repo decision is 2 (group_vars/all.yml: the binding
+  # cost is per-replica process CPU/memory and synchronous write
+  # amplification, not disk).
+  defaultClassReplicaCount: 2
+  defaultDataLocality: best-effort
+
+preUpgradeChecker:
+  # The chart's own values.yaml: "Disable this setting when installing
+  # Longhorn using Argo CD or other GitOps solutions." A rendered helm hook
+  # Job has no hook semantics under a plain directory source.
+  jobEnabled: false
+
+defaultSettings:
+  # Disks exist only on nodes labelled node.longhorn.io/create-default-disk=true
+  # (agent-1, agent-2, server-3; the label is applied by
+  # ansible/playbooks/label-longhorn-nodes.yml). The manager still runs on all
+  # five nodes so a pod on any node can attach a volume; only the three
+  # labelled nodes hold replicas.
+  createDefaultDiskLabeledNodes: true
+  defaultDataPath: /var/lib/longhorn/
+  defaultReplicaCount: '{"v1":"2"}'
+  # Replicas of one volume never share a node.
+  replicaSoftAntiAffinity: false
+  # Refuse to create a volume that cannot meet its replica count.
+  allowVolumeCreationWithDegradedAvailability: false
+  replicaAutoBalance: least-effort
+  defaultDataLocality: best-effort
+  # V1 (iSCSI) only; V2 pins a CPU core per node (group_vars/all.yml).
+  v1DataEngine: true
+  v2DataEngine: false

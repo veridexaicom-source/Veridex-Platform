@@ -1,0 +1,10 @@
+---
+- name: Label the Longhorn storage nodes
+  # Run BEFORE Argo CD first syncs the longhorn Application: Longhorn reads
+  # createDefaultDiskLabeledNodes once, on first start, and creates disks only
+  # on labelled nodes. Needs no restart of anything.
+  hosts: k3s_servers
+  become: true
+  gather_facts: false
+  roles:
+    - longhorn-node-labels

@@ -1,0 +1,48 @@
+---
+# Longhorn 1.12.1, replicated block storage for suitable PVCs (Gate 12;
+# CLAUDE.md §6: never MinIO data volumes). Rendered manifests live in
+# kubernetes/infrastructure/storage/, produced by gitops/vendor/longhorn/
+# render.py from the pinned chart -- read the header of those files before
+# changing anything.
+#
+# PREREQUISITE, NOT ENFORCED BY ARGO: run ansible/playbooks/
+# label-longhorn-nodes.yml before this Application first syncs. Longhorn reads
+# its default settings once, on first start, and with
+# createDefaultDiskLabeledNodes it creates disks only on labelled nodes. The
+# repo's other Applications sync automatically on merge, and so does this one:
+# merging is the point of no return, so do not merge before the label exists.
+#
+# ServerSideApply: the Longhorn CRDs exceed the 262144-byte annotation limit
+# that client-side apply's last-applied annotation would hit.
+#
+# The namespace is owned by cluster-namespaces (sync wave 0), not by this
+# Application. No resources-finalizer: deleting this Application must never
+# cascade into deleting volumes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/infrastructure/storage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

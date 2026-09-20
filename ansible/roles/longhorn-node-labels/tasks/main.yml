@@ -1,0 +1,68 @@
+---
+# longhorn-node-labels role tasks
+#
+# Makes the set of nodes carrying node.longhorn.io/create-default-disk exactly
+# longhorn_storage_nodes: adds the label to those, removes it from every other
+# node. Applied through the API from the first server, the same way
+# roles/k3s-agent applies the worker role label -- not through k3s
+# config.yaml, because a config.yaml change notifies "restart k3s" and on
+# server-3 that is an etcd member restart for a label.
+#
+# Idempotent: kubectl prints "not labeled" when the node already matches.
+
+- name: Assert the storage node list is usable
+  ansible.builtin.assert:
+    that:
+      - longhorn_storage_nodes | length >= 3
+      - longhorn_storage_nodes | unique | length == longhorn_storage_nodes | length
+      - longhorn_storage_nodes | difference(groups['all']) | length == 0
+    fail_msg: >-
+      longhorn_storage_nodes must name at least three distinct inventory hosts
+      (Gate 12 stop condition: fewer than three eligible domains without an
+      accepted risk). Got {{ longhorn_storage_nodes }}.
+    quiet: true
+  run_once: true
+
+- name: Add the Longhorn default-disk label to the storage nodes
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl label node {{ item }}
+      {{ longhorn_disk_label_key }}=true --overwrite
+  loop: "{{ longhorn_storage_nodes }}"
+  register: _longhorn_label_add
+  changed_when: "'not labeled' not in _longhorn_label_add.stdout"
+  run_once: true
+  delegate_to: "{{ groups['k3s_servers'] | sort | first }}"
+
+# A trailing "-" removes a label; kubectl reports "not labeled" when the node
+# never had it. Removing the label does not touch a disk Longhorn has already
+# created on that node.
+- name: Remove the label from every node that is not a storage node
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl label node {{ item }} {{ longhorn_disk_label_key }}-
+  loop: "{{ (groups['k3s_servers'] + groups['k3s_agents']) | difference(longhorn_storage_nodes) | sort }}"
+  register: _longhorn_label_remove
+  changed_when: "'not labeled' not in _longhorn_label_remove.stdout"
+  run_once: true
+  delegate_to: "{{ groups['k3s_servers'] | sort | first }}"
+
+- name: Read the nodes that now carry the label
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl get nodes -l {{ longhorn_disk_label_key }}=true
+      -o jsonpath='{.items[*].metadata.name}'
+  register: _longhorn_labelled
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['k3s_servers'] | sort | first }}"
+
+- name: Assert the labelled nodes are exactly the declared storage nodes
+  ansible.builtin.assert:
+    that:
+      - _longhorn_labelled.stdout.split() | sort == longhorn_storage_nodes | sort
+    fail_msg: >-
+      Labelled nodes {{ _longhorn_labelled.stdout.split() | sort }} differ from
+      longhorn_storage_nodes {{ longhorn_storage_nodes | sort }}.
+    quiet: true
+  run_once: true
