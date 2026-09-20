@@ -42,15 +42,16 @@ Ordering decision O6 (`docs/evidence/gate-ledger.md`): Gate 12 closes on its own
 | `e0be742` | merge of PR #107: disable and mask `multipathd` (role `longhorn-host-prereqs`) |
 | `3277119` | merge of PR #106: the Longhorn manager can no longer write RBAC objects (`gitops/vendor/longhorn/render.py`, rendered manifests) |
 | `5adf6d5` | evidence commit on branch `docs/gate-12-acceptance-evidence` |
-| later commits on that branch | add only the recapture outputs, the `longhornctl` output and this package; diff `5adf6d5..HEAD` to confirm |
+| later commits on that branch | add evidence files, raw captures, recapture outputs, the ledger O7 row and edits to the evidence prose; diff `5adf6d5..HEAD` and compare every changed claim with its raw source |
 | `0a68510` | merge of PR #108: read access to `longhorn.io` for the read-only identity, and `scripts/gate12-recapture.py` |
 | `249aa30` | merge of PR #109: load and persist the `nfs` kernel module |
+| `3cdebc4` | merge of PR #110: the recapture script fails on missing evidence (check E) and derives continuity from committed logs (check D) |
 
 Earlier: PR #104 (Longhorn install), PR #105 (host prerequisites, alerts).
 
 ## 4. Evidence (branch `docs/gate-12-acceptance-evidence`, under `docs/evidence/gates/gate-12/`)
 
-`results.md`, `drill-node-failure.md`, `alert-sustained-degradation.md`, `multipathd-disable.md`, `rbac-free-operation.md`, `preflight-longhornctl.md`, `recapture-*/`, and `raw/` (drill and alert-test recorder timelines, writer counter logs, alert-sink delivery records, playbook output, `longhornctl` output).
+`results.md`, `acceptance-c2-c6-c8.md`, `drill-node-failure.md`, `alert-sustained-degradation.md`, `capacity-alert-firing.md`, `multipathd-disable.md`, `rbac-free-operation.md`, `preflight-longhornctl.md`, `recapture-*/`, and `raw/`. The ledger `docs/evidence/gate-ledger.md` on this branch carries ordering decision O7 (C3) (drill and alert-test recorder timelines, writer counter logs, alert-sink delivery records, playbook output, `longhornctl` output).
 
 ## 5. Live access and rules
 
@@ -84,5 +85,6 @@ Status of this proposal: **authorized by the owner on 2026-09-20.** The owner wa
 
 - The read-only identity cannot exec, so checksums cannot be re-run by a verifier; only recorded outputs and raw logs can be re-analysed.
 - One node-crash drill, one sustained-degradation test and one RBAC test, each once.
+- A previous review of an earlier evidence commit found gaps (two raw counter logs excluded from git by `.gitignore`, no evidence files for C6-C8, prose figures that did not match the raw recorder). They were fixed on this branch; check the fixes rather than assuming them.
 - `longhornctl check preflight` first reported one error on all five nodes (`nfs` kernel module not loaded); after PR #109 the re-run is clean (see `preflight-longhornctl.md`).
 - The faulted, node-not-ready and metrics-missing alerts were not fired; the plan does not name them. The capacity alert firing test is recorded in `capacity-alert-firing.md` if present at the evidence head.
