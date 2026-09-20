@@ -82,13 +82,22 @@ spec:
               port: http
             initialDelaySeconds: 15
             periodSeconds: 15
+          # Limit raised from 512Mi on 2026-09-20 after measuring, not guessing
+          # (queried from VictoriaMetrics itself; kubectl top does not work here
+          # because metrics-server is disabled): working set 421 MiB, 24-hour
+          # peak 479 MiB -- 82% of the limit now and 93% at peak, with 231k
+          # active series and 4.6 new series created per second. Grafana was
+          # OOMKilled at this same margin the same day. VictoriaMetrics also
+          # leans on the page cache for its data files, which counts toward the
+          # working set, and the data now sits on a network volume. The request
+          # follows the observed 24h peak so the scheduler sees the real need.
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 512Mi
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
