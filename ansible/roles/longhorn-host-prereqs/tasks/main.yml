@@ -115,38 +115,58 @@
     group: root
     mode: "0644"
 
-# Longhorn's node check also reported KernelModulesLoaded=False on all five
-# nodes: dm_crypt was not loaded. It is only used for encrypted volumes, which
-# this cluster does not use, but the node condition stays False (and
-# longhorn_node_status{condition="kernelmodulesloaded"} stays 0) until it is.
+# Kernel modules Longhorn wants loaded.
+#
+#   dm_crypt  Longhorn's node check reported KernelModulesLoaded=False on all
+#             five nodes. Only used for encrypted volumes, which this cluster
+#             does not use, but the node condition stays False (and
+#             longhorn_node_status{condition="kernelmodulesloaded"} stays 0)
+#             until it is loaded.
+#   nfs       `longhornctl check preflight` v1.12.1 reports an error on all
+#             five nodes ("[KernelModules] nfs is not loaded"), which Longhorn's
+#             own node conditions do not show. Needed for RWX volumes (the
+#             share-manager exposes them over NFSv4) and NFS backup targets.
+#             Every volume here is RWO, so nothing uses it today; the kernel
+#             would load it on the first NFS mount, but the preflight check
+#             stays red until it is loaded, and RWX must not depend on that.
+#
 # A separate modules-load.d file rather than an edit to roles/host-prereqs:
 # that role's Gate 3 evidence stays untouched, and this role runs on its own.
-- name: Persist dm_crypt across reboots
+- name: Persist Longhorn kernel modules across reboots
   ansible.builtin.copy:
     dest: /etc/modules-load.d/longhorn.conf
     content: |
       # MANAGED BY ANSIBLE -- roles/longhorn-host-prereqs
-      # Longhorn volume encryption. Not used today; keeps the Longhorn node
-      # check green.
+      # Modules Longhorn's preflight checks expect to be loaded.
       dm_crypt
+      nfs
     owner: root
     group: root
     mode: "0644"
 
-- name: Check whether dm_crypt is loaded
+- name: Check whether each Longhorn kernel module is loaded
   ansible.builtin.command:
-    cmd: grep -q '^dm_crypt ' /proc/modules
-  register: _dm_crypt_loaded
+    cmd: grep -q '^{{ item }} ' /proc/modules
+  loop:
+    - dm_crypt
+    - nfs
+  register: _longhorn_modules_loaded
   changed_when: false
   failed_when: false
 
-- name: Load dm_crypt now
+- name: Load the Longhorn kernel modules that are not loaded yet
   ansible.builtin.command:
-    cmd: modprobe dm_crypt
-  when: _dm_crypt_loaded.rc != 0
+    cmd: modprobe {{ item.item }}
+  loop: "{{ _longhorn_modules_loaded.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.rc != 0
   changed_when: true
 
-- name: Assert dm_crypt is loaded
+- name: Assert every Longhorn kernel module is loaded
   ansible.builtin.command:
-    cmd: grep -q '^dm_crypt ' /proc/modules
+    cmd: grep -q '^{{ item }} ' /proc/modules
+  loop:
+    - dm_crypt
+    - nfs
   changed_when: false

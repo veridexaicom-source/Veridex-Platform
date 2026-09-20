@@ -107,6 +107,11 @@ iSCSI device appears on whichever node runs the pod:
 - **`dm_crypt` not loaded.** Needed only for volume encryption, which is not
   used, but the node condition stays False until it is loaded. Loaded and
   persisted through its own `modules-load.d` file.
+- **`nfs` not loaded.** `longhornctl check preflight` v1.12.1 reports this as an
+  error on all five nodes; Longhorn's own node conditions do not show it. Needed
+  for RWX volumes and NFS backup targets, neither used today. Loaded and
+  persisted alongside `dm_crypt`, so RWX support does not depend on the kernel
+  loading the module on first use.
 
 ## Not proven yet
 
