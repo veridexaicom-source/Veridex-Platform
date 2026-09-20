@@ -277,7 +277,7 @@ data:
     default-data-path: "/var/lib/longhorn/"
     replica-soft-anti-affinity: false
     replica-auto-balance: "least-effort"
-    default-replica-count: "{\"v1\":\"2\"}"
+    default-replica-count: "{\"v1\":\"2\",\"v2\":\"2\"}"
     default-data-locality: "best-effort"
     priority-class: "longhorn-critical"
     disable-revision-counter: "{\"v1\":\"true\"}"

@@ -333,9 +333,11 @@ longhorn_disk_label_key: "node.longhorn.io/create-default-disk"
 # than left at chart defaults, because three of the four differ from default
 # and all four affect availability behaviour.
 #   soft anti-affinity false  -- replicas of one volume never share a node
-#   degraded availability false -- refuse to create a volume that cannot meet
-#                              its replica count, instead of silently
-#                              creating it degraded
+#   degraded availability false -- intended to refuse a volume that cannot meet
+#                              its replica count. NOT observed to do so on
+#                              2026-09-20 (a 4-replica volume on three storage
+#                              nodes attached degraded); rely on the
+#                              LonghornVolumeDegraded alert, not on this
 #   auto-balance least-effort -- rebalance replicas after a node returns
 #   data locality best-effort -- keep one replica on the node running the
 #                              workload; documented StorageClass default
