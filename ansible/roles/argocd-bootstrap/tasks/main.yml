@@ -240,6 +240,87 @@
     'created' in _rbac_overlay_apply.stdout or 'configured' in _rbac_overlay_apply.stdout
   when: is_first_server | bool
 
+# SOPS + age decryption (docs/security/sops-age.md, shape B; gate ledger O5).
+# Skipped unless argocd_ksops_enabled is set, so a default run changes nothing.
+# Enabling it restarts argocd-repo-server: manifest generation pauses for every
+# Application until the new pod is Ready.
+- name: Install SOPS + age decryption for Argo CD
+  when:
+    - argocd_ksops_enabled | bool
+    - is_first_server | bool
+  block:
+    # Fails the run rather than creating a Secret with an empty or malformed
+    # key, which the sidecar would only report later as a decryption error.
+    - name: Require the cluster age private key
+      ansible.builtin.assert:
+        that:
+          - "'AGE-SECRET-KEY-1' in argocd_ksops_age_key"
+        fail_msg: >-
+          ARGOCD_KSOPS_AGE_KEY must hold the age private key of the `cluster`
+          recipient (an AGE-SECRET-KEY-1... line) in the environment of the
+          control node running this play. Never supply the `recovery` key.
+      no_log: true
+
+    - name: Render the age key Secret
+      ansible.builtin.template:
+        src: ksops-age-key-secret.yaml.j2
+        dest: "{{ argocd_ksops_age_manifest_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Apply the age key Secret
+      ansible.builtin.command:
+        cmd: k3s kubectl apply -f {{ argocd_ksops_age_manifest_path }} --server-side --force-conflicts
+      environment:
+        KUBECONFIG: "{{ argocd_kubeconfig }}"
+      register: _ksops_age_secret
+      changed_when: >-
+        'created' in _ksops_age_secret.stdout
+        or 'configured' in _ksops_age_secret.stdout
+      no_log: true
+
+    - name: Render the repo-server ksops overlay
+      # No secret material: the key is referenced by Secret name only.
+      ansible.builtin.template:
+        src: ksops-repo-server-overlay.yaml.j2
+        dest: "{{ argocd_ksops_overlay_path }}"
+        mode: "0644"
+
+    - name: Apply the repo-server ksops overlay
+      # A dedicated field manager, and no --force-conflicts: if this overlay
+      # ever collides with a field another manager owns, fail loudly instead of
+      # silently taking it over. Re-applying the install manifest earlier in
+      # this play does not remove what this manager owns.
+      ansible.builtin.command:
+        cmd: >-
+          k3s kubectl apply -f {{ argocd_ksops_overlay_path }} --server-side
+          --field-manager={{ argocd_ksops_field_manager }}
+      environment:
+        KUBECONFIG: "{{ argocd_kubeconfig }}"
+      register: _ksops_overlay
+      changed_when: >-
+        'created' in _ksops_overlay.stdout
+        or 'configured' in _ksops_overlay.stdout
+
+    - name: Wait for the repo server to be ready with the ksops sidecar
+      ansible.builtin.command:
+        cmd: >-
+          k3s kubectl -n {{ argocd_namespace }} rollout status deployment/argocd-repo-server
+          --timeout={{ argocd_ready_retries * argocd_ready_delay }}s
+      environment:
+        KUBECONFIG: "{{ argocd_kubeconfig }}"
+      changed_when: false
+
+  always:
+    # Runs even when an apply fails, so a failed play never leaves the private
+    # key sitting in plaintext on disk.
+    - name: Remove the rendered age key Secret
+      ansible.builtin.file:
+        path: "{{ argocd_ksops_age_manifest_path }}"
+        state: absent
+
 - name: Download the pinned Argo CD CLI
   ansible.builtin.get_url:
     url: "{{ argocd_cli_url }}"
