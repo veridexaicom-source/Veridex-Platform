@@ -43,6 +43,11 @@ Listed and asserted in `render.py`; repeated in the header of each rendered file
    `veridex.io/data-classification`, a label the namespace contract requires.
 3. Every CRD carries `Prune=false,Delete=false`: pruning a CRD deletes every
    volume object of that kind.
+4. `ClusterRoleBinding longhorn-support-bundle` removed. It bound `cluster-admin`
+   to a ServiceAccount, and `.claude/CLAUDE.md` §8 allows no standing
+   cluster-admin. Admission would not have stopped it: `veridex-deny-privileged-
+   rolebindings` checks namespaced RoleBindings only. Cost: Longhorn support
+   bundles cannot be generated until an approved, expiring alternative exists.
 
 Also: the Argo CD project gains `scheduling.k8s.io/PriorityClass` (cluster
 scoped) for the chart's `longhorn-critical` PriorityClass. Longhorn's own
@@ -59,6 +64,18 @@ StorageClass tier of the same name.
 
 Settings changed after first start go through Longhorn `Setting` objects, not
 through a re-render.
+
+## Open security finding (not fixed)
+
+Upstream's ClusterRole `longhorn-role` grants `*` on `clusterroles` and
+`clusterrolebindings`, so the Longhorn manager's ServiceAccount can bind itself
+to `cluster-admin`. The manager is also privileged, runs as root and mounts
+`/etc`, `/dev`, `/proc` and `/boot` from the host. That is the inherent trust
+of a storage operator, but it means `longhorn-system` must be treated as
+cluster-admin-equivalent. Narrowing those two rules to read-only might work
+(Longhorn may not need to write RBAC), but that is unproven and can only be
+tested against a live install. Gate 12 closure needs that test, or a tracked
+exception the repository owner accepts (`veridex-gate` §8, `HARD_CAP`).
 
 ## Not proven yet
 

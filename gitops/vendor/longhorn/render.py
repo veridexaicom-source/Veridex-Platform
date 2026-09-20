@@ -50,6 +50,7 @@ EXPLICIT_VERBS = (
     '"deletecollection"]'
 )
 CRD_GUARD = "argocd.argoproj.io/sync-options: Prune=false,Delete=false"
+CLUSTER_ADMIN_BINDING = "longhorn-support-bundle"
 
 CHANGES = f"""\
 # Deliberate changes from the upstream render (asserted by render.py):
@@ -65,6 +66,11 @@ CHANGES = f"""\
 #      "*" implied on roles/rolebindings. Proven or disproven live in Gate 12.
 #   3. Every CRD carries {CRD_GUARD}.
 #      Pruning a Longhorn CRD deletes every volume object of that kind.
+#   4. ClusterRoleBinding {CLUSTER_ADMIN_BINDING} is removed. It bound
+#      cluster-admin to a ServiceAccount, and CLAUDE.md §8 allows no standing
+#      cluster-admin. Admission does not stop it (the rolebinding policy checks
+#      namespaced RoleBindings only). Cost: Longhorn support bundles cannot be
+#      generated until an approved, expiring alternative exists.
 """
 
 
@@ -106,12 +112,15 @@ def add_crd_guard(doc: str) -> str:
 
 
 def transform(docs: list[str]) -> tuple[list[str], list[str]]:
-    crds, rest, dropped, role_fixed = [], [], [], 0
+    crds, rest, dropped, role_fixed, admin_bindings = [], [], [], 0, []
     for doc in docs:
         obj = yaml.safe_load(doc)
         kind, meta = obj["kind"], obj["metadata"]
         if "helm.sh/hook" in (meta.get("annotations") or {}):
             dropped.append(meta["name"])
+            continue
+        if kind == "ClusterRoleBinding" and obj["roleRef"]["name"] == "cluster-admin":
+            admin_bindings.append(meta["name"])
             continue
         if kind == "Role" and meta["name"] == WILDCARD_ROLE:
             assert doc.count('verbs: ["*"]') == 7, "upstream Role changed shape"
@@ -124,8 +133,12 @@ def transform(docs: list[str]) -> tuple[list[str], list[str]]:
             rest.append(doc)
     assert set(dropped) == HOOK_JOBS, f"hook Jobs changed upstream: {dropped}"
     assert role_fixed == 1, "Role longhorn not found exactly once"
+    assert admin_bindings == [CLUSTER_ADMIN_BINDING], (
+        f"cluster-admin bindings changed upstream: {admin_bindings}")
     for doc in crds + rest:
         obj = yaml.safe_load(doc)
+        if obj["kind"] in ("ClusterRoleBinding", "RoleBinding"):
+            assert obj["roleRef"]["name"] != "cluster-admin", "cluster-admin binding survived"
         if obj["kind"] == "Role":
             for rule in obj["rules"]:
                 assert "*" not in rule["verbs"], "wildcard verb survived"

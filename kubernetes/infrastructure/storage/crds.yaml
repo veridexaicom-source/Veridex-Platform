@@ -26,6 +26,11 @@
 #      "*" implied on roles/rolebindings. Proven or disproven live in Gate 12.
 #   3. Every CRD carries argocd.argoproj.io/sync-options: Prune=false,Delete=false.
 #      Pruning a Longhorn CRD deletes every volume object of that kind.
+#   4. ClusterRoleBinding longhorn-support-bundle is removed. It bound
+#      cluster-admin to a ServiceAccount, and CLAUDE.md §8 allows no standing
+#      cluster-admin. Admission does not stop it (the rolebinding policy checks
+#      namespaced RoleBindings only). Cost: Longhorn support bundles cannot be
+#      generated until an approved, expiring alternative exists.
 ---
 # Source: longhorn/templates/crds.yaml
 # Generated crds.yaml from github.com/longhorn/longhorn-manager/k8s/pkg/apis and the crds.yaml will be copied to longhorn/longhorn chart/templates and cannot be directly used by kubectl apply.
