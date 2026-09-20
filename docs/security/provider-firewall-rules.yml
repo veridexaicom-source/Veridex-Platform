@@ -59,20 +59,16 @@ ingress:
       sources: []          # empty = any source
 
     - description: >-
-        Traefik websecure NodePort (Argo CD, TLS passthrough). Remove together
-        with 32538 when the NodePorts are retired -- tracked in
-        docs/security/open-remediation-register.md.
+        Traefik websecure NodePort (Argo CD, TLS passthrough). Remove when the
+        NodePort is retired -- tracked in
+        docs/security/open-remediation-register.md. (32538, Grafana, was
+        removed from this list 2026-09-20. If D1 has already been applied at
+        netcup by the time you read this, the live veridex-public-common
+        policy still carries a 32538 rule and must have it deleted.)
       direction: INGRESS
       protocol: TCP
       action: ACCEPT
       destinationPorts: "32537"
-      sources: []
-
-    - description: Traefik grafana-https NodePort. Retire with 32537.
-      direction: INGRESS
-      protocol: TCP
-      action: ACCEPT
-      destinationPorts: "32538"
       sources: []
 
     - description: >-

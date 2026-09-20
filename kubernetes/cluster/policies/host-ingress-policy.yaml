@@ -104,10 +104,10 @@ spec:
         - 10.44.0.0/16
         - 10.45.0.0/16
 
-    # 4. From the public internet, on every node: SSH and the two Traefik
-    #    NodePorts. 32537/32538 are listed because they are still the way Argo
-    #    CD and Grafana are reached; when they are retired (open remediation
-    #    register), delete this rule's two NodePort entries with them.
+    # 4. From the public internet, on every node: SSH and the Traefik NodePort
+    #    32537, which is still the way Argo CD is reached; when it is retired
+    #    (open remediation register), delete this rule's NodePort entry with it.
+    #    32538 (Grafana) was removed 2026-09-20.
     - fromEntities:
         - world
       toPorts:
@@ -115,8 +115,6 @@ spec:
             - port: "22"
               protocol: TCP
             - port: "32537"
-              protocol: TCP
-            - port: "32538"
               protocol: TCP
 
     # 5. ICMP echo, so the nodes stay diagnosable from outside. A host policy

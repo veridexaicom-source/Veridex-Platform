@@ -22,7 +22,7 @@
 # Defence in depth, not a substitute for the host firewall being fixed.
 #
 # SCOPE: kube-system is exempt because the ingress controller legitimately
-# publishes there (Traefik, NodePorts 32537/32538). Everything else is denied.
+# publishes there (Traefik, NodePort 32537). Everything else is denied.
 # Application workloads reach the internet through Traefik, never by
 # publishing their own port -- if a namespace ever genuinely needs an
 # exception, add it to the namespaceSelector deliberately, the same way

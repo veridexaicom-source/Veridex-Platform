@@ -11,13 +11,11 @@
 # own dashboard) stay unused and unopened in the firewall, reserved for
 # their original intended purposes.
 #
-# 32538 is a new port, not a repurposing of either reserved-but-unused one:
-# neither fits Grafana (31742 was earmarked for a shared plain-HTTP
-# entrypoint; 30051 for Traefik's own --api.dashboard). Grafana gets its own
-# NodePort so its TLS-terminating entrypoint stays fully independent of Argo
-# CD's TLS-passthrough one -- see the scope note in daemonset.yaml. Named
-# grafana-https, not grafana-websecure: Kubernetes port names cap at 15
-# characters (IANA_SVC_NAME) and the longer form failed live validation.
+# A second NodePort, 32538 (`grafana-https`), served Grafana on the node IPs
+# with a self-signed certificate while no domain existed. Removed 2026-09-20:
+# Grafana is on https://grafana.veridexeai.com through the 443 hostPort with a
+# real certificate (kubernetes/infrastructure/monitoring/grafana-ingressroute.
+# yaml), and the port had answered 404 since that route moved.
 apiVersion: v1
 kind: Service
 metadata:
@@ -34,10 +32,6 @@ spec:
       port: 443
       targetPort: websecure
       nodePort: 32537
-    - name: grafana-https
-      port: 8443
-      targetPort: grafana-https
-      nodePort: 32538
 ---
 # Separate ClusterIP Service for metrics, deliberately NOT added as another
 # port on the NodePort Service above: that would publish Traefik's metrics on

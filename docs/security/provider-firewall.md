@@ -54,7 +54,7 @@ safest place to be wrong.
 |---|---|---|
 | Inbound | ACCEPT tcp/22 | all five nodes |
 | Inbound | ACCEPT tcp/80, tcp/443 | the two worker nodes only |
-| Inbound | ACCEPT tcp/32537, tcp/32538 | all five, until the NodePorts are retired (open remediation register) |
+| Inbound | ACCEPT tcp/32537 | all five, until the NodePort is retired (open remediation register). tcp/32538 was retired 2026-09-20. |
 | Inbound | ACCEPT ICMP echo | all five, so nodes stay diagnosable |
 | Inbound | DROP everything else | all five |
 | Outbound | unchanged — keep netcup's Mail block | all five |

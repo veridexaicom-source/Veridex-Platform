@@ -24,10 +24,11 @@
 # inside the container.
 #
 # Label note: app.kubernetes.io/name: traefik is deliberate -- the existing
-# NodePort Service selects it, so 32537 (Argo CD) and 32538 (Grafana) keep
-# answering from these pods once the Deployment goes away. That is also why
-# this DaemonSet carries the websecure and grafana-https entrypoints: the
-# Service's targetPort names must resolve against whichever pod serves them.
+# NodePort Service selects it, so 32537 (Argo CD) keeps answering from these
+# pods once the Deployment goes away. That is also why this DaemonSet carries
+# the websecure entrypoint: the Service's targetPort name must resolve against
+# whichever pod serves it. (The grafana-https entrypoint and its NodePort 32538
+# were removed 2026-09-20; Grafana is served on the public 443 entrypoint.)
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -64,10 +65,8 @@ spec:
             - --entrypoints.web.address=:8000
             - --entrypoints.publicsecure.address=:8445
             # Carried over from the Deployment so the NodePort Service keeps
-            # working from these pods: Argo CD TLS passthrough (32537) and
-            # Grafana TLS termination (32538).
+            # working from these pods: Argo CD TLS passthrough (32537).
             - --entrypoints.websecure.address=:8443
-            - --entrypoints.grafana-https.address=:8444
             - --providers.kubernetescrd
             # site is new here: the Deployment deliberately keeps watching only
             # argocd,monitoring during the cutover, so the two do not start
@@ -93,8 +92,6 @@ spec:
               protocol: TCP
             - name: websecure
               containerPort: 8443
-            - name: grafana-https
-              containerPort: 8444
             - name: ping
               containerPort: 8080
             - name: metrics

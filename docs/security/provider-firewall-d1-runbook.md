@@ -89,7 +89,6 @@ Common policy, for every node:
   "rules": [
     {"direction": "INGRESS", "protocol": "TCP", "action": "ACCEPT", "destinationPorts": "22", "description": "SSH"},
     {"direction": "INGRESS", "protocol": "TCP", "action": "ACCEPT", "destinationPorts": "32537", "description": "Traefik websecure NodePort (Argo CD)"},
-    {"direction": "INGRESS", "protocol": "TCP", "action": "ACCEPT", "destinationPorts": "32538", "description": "Traefik grafana-https NodePort"},
     {"direction": "INGRESS", "protocol": "ICMP", "action": "ACCEPT", "description": "echo, so nodes stay diagnosable"}
   ]
 }
@@ -135,7 +134,7 @@ chosen for D2's canary.
    - the netcup copied policy is no longer attached.
 5. Verify externally, from off-cluster:
    - tcp/22 still completes a TCP handshake on agent-2.
-   - 80, 443, 32537, 32538 still answer.
+   - 80, 443, 32537 still answer.
    - a port that is *not* listed — e.g. the 31500 probe from the original
      finding — is now refused where it previously answered. **This is the
      positive proof D1 exists at all**; the other checks only prove nothing

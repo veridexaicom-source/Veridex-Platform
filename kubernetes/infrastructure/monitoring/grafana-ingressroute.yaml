@@ -8,12 +8,9 @@
 # hostname under a real Let's Encrypt certificate instead of a browser
 # warning users were told to click through.
 #
-# Removing this route leaves the `grafana-https` entrypoint (NodePort 32538,
-# kubernetes/infrastructure/ingress/service.yaml) with nothing attached, so it
-# answers 404 rather than Grafana. The entrypoint and NodePort themselves are
-# NOT removed here: that means editing the Traefik DaemonSet, which restarts
-# the ingress for every service on this cluster. Worth doing as its own
-# change; tracked as residual, not silently bundled into a Grafana route.
+# The `grafana-https` entrypoint and NodePort 32538 were removed in a separate
+# change (2026-09-20), since editing the Traefik DaemonSet restarts the ingress
+# for every service on this cluster.
 #
 # Host-matched, unlike the old PathPrefix(`/`) rule: that rule answered on
 # ANY hostname or bare IP that reached the entrypoint. Host() means a request
