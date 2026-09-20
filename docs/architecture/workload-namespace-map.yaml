@@ -116,6 +116,21 @@ spec:
       name: traefik-ingress-ds
       namespace: kube-system
       path: kubernetes/infrastructure/ingress/daemonset.yaml
+    - workload: longhorn
+      kind: DaemonSet
+      name: longhorn-manager
+      namespace: longhorn-system
+      path: kubernetes/infrastructure/storage/longhorn.yaml
+    - workload: longhorn
+      kind: Deployment
+      name: longhorn-driver-deployer
+      namespace: longhorn-system
+      path: kubernetes/infrastructure/storage/longhorn.yaml
+    - workload: longhorn
+      kind: Deployment
+      name: longhorn-ui
+      namespace: longhorn-system
+      path: kubernetes/infrastructure/storage/longhorn.yaml
     - workload: monitoring-stack
       kind: Deployment
       name: alert-sink
