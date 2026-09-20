@@ -1,6 +1,6 @@
 # SOPS + age: build specification
 
-**Status (2026-09-20):** Specified, and the shape-B overlay, tests and lint are Coded on a branch. Nothing is declared in a reconciled path, applied to the cluster, running, or verified live. Nothing has been applied to the cluster.
+**Status (2026-09-20):** Specified and Coded, and Verified in an isolated Argo CD (section 11: 26 of 26 checks, twice). Not applied to the production cluster: not Declared in a reconciled path, not Reconciled, not Running, not verified live. Nothing has been applied to the production cluster.
 **Unit / gate:** sequential-plan unit 15; Gate 22 step 4 ("introduce the approved encrypted-secret mechanism"). This document does not close Gate 22 or write a ledger row.
 **Decision of record:** gate ledger O5 (2026-09-17): SOPS + age is the single secret mechanism; Sealed Secrets is not adopted. `.claude/CLAUDE.md` §6.
 **Owning layers (§5):** Ansible owns the Argo CD install and its bootstrap secrets (`ansible/roles/argocd-bootstrap`). Git owns the encrypted manifests. Nothing here belongs in an Argo CD Application: Argo CD cannot manage its own repo-server.
@@ -12,7 +12,7 @@
 | age key pairs (cluster key, recovery key) | this doc | n/a | n/a | n/a | no | no |
 | `.sops.yaml` creation rules | this doc | no (needs the recipients, D2) | no | n/a | n/a | no |
 | Operator tooling (`sops`, `age`) | this doc | n/a | n/a | n/a | no | no |
-| Argo CD decryption path: repo-server overlay (shape B) | this doc | yes | no (feature off by default) | no | no | isolated only, section 11 |
+| Argo CD decryption path: repo-server overlay (shape B) | this doc | yes | no (feature off by default) | no | no | isolated Argo CD only, section 11 |
 | Cluster key delivery (Ansible bootstrap tasks) | this doc | yes | no (feature off by default) | no | no | no |
 | Escrow of the recovery key | this doc | n/a | n/a | n/a | no | no |
 | Migration of `manual_only` secrets | out of scope (section 8) | no | no | no | no | no |
@@ -72,7 +72,7 @@ Two shapes exist. They differ in where the private key is exposed.
 
 **Decided: B**, by the repository owner on 2026-09-20 (D1, section 9). B matches O5's stated plan and CLAUDE.md §8 (least privilege). It confines the key and the exec-plugin capability to one container. Its cost is that no upstream document shows the combination, so B must pass the isolated test in §7 first. If it cannot, falling back to A is a deviation from O5 and needs a recorded decision.
 
-Either way the change is delivered by Ansible, as an overlay applied after the pinned `install.yaml`, like the existing RBAC overlay. Open item: re-applying `install.yaml` with `--force-conflicts` must not remove the sidecar. Server-side apply merges the container list by name, so it should not, but this is `ASSUMED` until tested.
+The change is delivered by Ansible, as an overlay applied after the pinned `install.yaml`, like the existing RBAC overlay. Re-applying `install.yaml` with `--force-conflicts` keeps the sidecar: `VERIFIED` in the isolated Argo CD (section 11).
 
 ### 4.4 Cluster key delivery
 
@@ -95,6 +95,8 @@ The `cluster` private key reaches the cluster as a Kubernetes Secret created by 
 - **Wrong decryption behaviour.** An Application that opts into the plugin and fails to render goes `Unknown` or `Degraded`. Applications that do not opt in are unaffected.
 - **Key loss** (§4.1): total loss of both keys makes every SOPS file permanently unreadable.
 - **Key exposure.** Anyone with the `cluster` private key can decrypt every file in Git history encrypted to it. Rotation re-encrypts current files but cannot un-expose history.
+- **Decrypted secrets live in Argo CD's cache.** `DOCUMENTED` (Argo CD, Secret Management): "Argo CD stores generated manifests in plaintext in its Redis cache", and they are also served by the repo-server API, so anyone with access to Redis or the repo-server can read them. This is inherent to decrypting at manifest-generation time, which is what KSOPS does. It is a different exposure from the age key. Bounded by Argo's Redis being in-cluster and password-protected, and by the repo-server's mTLS; neither has been reviewed for this purpose. Decision D4 (section 9).
+- **Key changes are not instant, and `selfHeal` can re-create a secret after its key is revoked.** `VERIFIED` in the isolated Argo CD (section 11, findings 1 and 2). Rotation must be followed by a hard refresh of every Application using the plugin, plus rotation of the secret value at its source.
 
 ## 6. Failure modes
 
@@ -137,11 +139,12 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
 | D1 | Argo CD integration shape (§4.3) | B, with a recorded fallback rule | **Decided 2026-09-20: B.** The fallback rule (falling back to A deviates from O5) still needs to be recorded if B fails the section 7 step 3 test. |
 | D2 | Who generates and holds each private key, and where `recovery` is escrowed before Gate 18 exists | generate both on the operator workstation; `cluster` to Ansible bootstrap input only; `recovery` offline, two holders | **Recommendation adopted 2026-09-20** ("proceed"). Still open: the named holders and the physical escrow location, which only the operator can supply. |
 | D3 | Authorization for the live overlay apply (§7 step 5) | ask again at that step; not granted by this document | repository owner |
+| D4 | Accept that decrypted manifests are held in plaintext in Argo CD's Redis cache and repo-server API (section 5), or choose a different mechanism for the secrets that matter most | accept, with the mitigations reviewed first: Redis reachable only from Argo CD components, Redis auth on, no Redis persistence, repo-server mTLS on. Not yet reviewed for this purpose (`UNKNOWN`). | repository owner |
 
 ## 10. Rollback
 
 - **Before the live apply:** delete the branch. Nothing else changed.
-- **After the live apply:** re-apply the overlay with the sidecar, volumes and Secret mount omitted, under the same field manager, so server-side apply removes the fields that manager owned. Simply dropping the overlay task from the play would leave the sidecar in place, because server-side apply does not delete fields another manager owns (`DOCUMENTED` Kubernetes server-side apply semantics; must be rehearsed in the isolated Argo CD, §7 step 3). The repo-server then rolls back to one container. Encrypted files stay in Git and stay unreadable to Argo CD, and affected Applications revert to the `manual_only` fallback in `secret-register.yml`.
+- **After the live apply:** apply `templates/ksops-repo-server-rollback.yaml.j2` under the same field manager (`veridex-ksops-overlay`), then delete the ConfigMap `argocd-cmp-ksops` and the Secret `argocd-ksops-age-key`. The rollback manifest states the Deployment with no spec, so server-side apply removes every field that manager owned. Dropping the overlay task from the play instead would leave the sidecar in place. The repo-server returns to one container. Rehearsed in the isolated Argo CD (section 11): sidecar, init container and volumes removed, stock repo-server healthy, and re-applying the overlay afterwards works. Encrypted files stay in Git and stay unreadable to Argo CD, and affected Applications revert to the `manual_only` fallback in `secret-register.yml`.
 - **Irreversible:** publishing a private key. Rotate both keys and re-encrypt every file. Git history stays exposed.
 
 ## 11. Evidence so far (isolated, no cluster)
@@ -156,11 +159,33 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
 
 `scripts/lint-ksops-overlay.py`: 17 of 17 static checks pass, and `--self-test` shows each of six deliberate mutations (key mounted in the main container, privileged sidecar, tag instead of digest, global exec plugins, key in env, auto-discover) is caught.
 
-**Not proven, so still `ASSUMED`:**
+### Isolated Argo CD (added 2026-09-20)
 
-- `argocd-cmp-server` in the sidecar loads the plugin and serves it to the repo-server (section 7 step 3).
-- Re-applying the pinned `install.yaml` does not remove the overlay's fields.
-- The overlay's server-side apply succeeds against the live Deployment without a field conflict.
-- The rollback in section 10 removes the sidecar.
-- The age key file mode 0444 is readable by uid 999 in a real pod.
+`scripts/test-argocd-ksops.py`: **26 of 26 checks pass**, twice in a row. It starts a throwaway k3s (v1.36.4+k3s1, the production version, digest-pinned) in Docker, installs the same checksum-pinned Argo CD v3.5.3 the role installs, applies the role's real templates, and drives a real Application from an in-cluster git server. Every call uses an explicit kubeconfig and the script refuses to run unless that API server is on 127.0.0.1. Cluster and keys are destroyed on exit.
+
+This clears four of the five `ASSUMED` items the spec carried:
+
+- The sidecar serves the plugin: an Application with `plugin.name: ksops` reaches Synced and Healthy and the decrypted Secret appears with the right value.
+- Re-applying the pinned `install.yaml` server-side with `--force-conflicts`, exactly as the role does, **keeps** the sidecar, init container and volumes, and the repo-server stays healthy.
+- The rollback works: applying `ksops-repo-server-rollback.yaml.j2` under the same field manager removes the sidecar, init container and volumes and leaves stock Argo CD healthy; re-applying the overlay afterwards works end to end.
+- The key file at mode 0444 is readable by uid 999 in a real pod, and the init container completes with exit 0 under a read-only root filesystem.
+
+Adversarial results:
+
+- The main `argocd-repo-server` container can see neither `/age` nor any `SOPS_AGE_*` variable.
+- An Application that does **not** opt in cannot use the plugin: `external plugins disabled; unable to load external plugin 'ksops'`. This is the direct proof that exec plugins were not enabled globally.
+- With an unrelated key the Application fails to render with a decryption error, and the plaintext never appears in any container log or in the Application status.
+- Restoring the correct key recovers automatically.
+- Re-applying the overlay is a no-op: the Deployment generation does not change.
+
+**Two findings, both about Argo CD's cache rather than decryption:**
+
+1. After the key was swapped for an unrelated one and the repo-server restarted, a deleted Secret was **re-created from Argo CD's manifest cache**, with no re-render. A revoked or rotated key does not take effect for an Application until its cache entry is re-rendered.
+2. With `selfHeal` enabled, self-healing re-synced from that cache while the plugin was erroring (`autoHealAttemptsCount` rising against a failing generate). selfHeal can therefore re-create a decrypted Secret after its key is revoked.
+
+Consequence for operations: revoking or rotating the age key is **not** sufficient to stop a decrypted secret from being re-applied. Rotation must be followed by a hard refresh of every Application that uses the plugin, and the secret's own value must be rotated at its source. This belongs in the rotation procedure (section 8, still to be written).
+
+**Still `ASSUMED`:**
+
+- Behaviour against the live cluster, which has real Applications, real load and Cilium network policy. The isolated Argo CD had none of these.
 - age's release has no checksum file; its tarball digest in the test is trust-on-first-use. It only makes throwaway test keys.

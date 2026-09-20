@@ -29,15 +29,26 @@ DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 DUMMY_KEY = "placeholder-key-file-content\n"
 
 
-def render() -> tuple[dict, list[dict], dict]:
+def render_texts(age_key: str) -> tuple[dict, str, str]:
+    """Render the role's templates as Ansible would: (defaults context, key Secret text, overlay text)."""
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
     ctx = {k: v for k, v in defaults.items() if isinstance(v, (bool, int)) or (isinstance(v, str) and "{{" not in v)}
-    ctx.update(argocd_namespace=defaults["argocd_namespace"], argocd_ksops_age_key=DUMMY_KEY)
+    ctx.update(argocd_namespace=defaults["argocd_namespace"], argocd_ksops_age_key=age_key)
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROLE / "templates"), undefined=jinja2.StrictUndefined)
     env.filters["to_json"] = json.dumps  # Ansible provides this filter
-    secret = yaml.safe_load(env.get_template("ksops-age-key-secret.yaml.j2").render(ctx))
-    overlay_text = env.get_template("ksops-repo-server-overlay.yaml.j2").render(ctx)
-    return ctx, list(yaml.safe_load_all(overlay_text)), secret
+    return (ctx, env.get_template("ksops-age-key-secret.yaml.j2").render(ctx),
+            env.get_template("ksops-repo-server-overlay.yaml.j2").render(ctx))
+
+
+def render_rollback() -> str:
+    ctx, _, _ = render_texts(DUMMY_KEY)
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(ROLE / "templates"), undefined=jinja2.StrictUndefined)
+    return env.get_template("ksops-repo-server-rollback.yaml.j2").render(ctx)
+
+
+def render() -> tuple[dict, list[dict], dict]:
+    ctx, secret_text, overlay_text = render_texts(DUMMY_KEY)
+    return ctx, list(yaml.safe_load_all(overlay_text)), yaml.safe_load(secret_text)
 
 
 def find(docs: list[dict], kind: str) -> dict:

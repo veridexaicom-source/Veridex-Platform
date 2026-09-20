@@ -1,0 +1,19 @@
+# Rollback for ksops-repo-server-overlay.yaml.j2. Not applied by any task.
+#
+# Apply under the SAME field manager the overlay used:
+#   k3s kubectl apply -f <this file> --server-side \
+#     --field-manager={{ argocd_ksops_field_manager }}
+# then delete the two objects the overlay created:
+#   k3s kubectl -n {{ argocd_namespace }} delete configmap argocd-cmp-ksops
+#   k3s kubectl -n {{ argocd_namespace }} delete secret {{ argocd_ksops_age_secret_name }}
+#
+# This applies the Deployment with no spec at all. Server-side apply removes
+# every field that manager owned and this file no longer states: the ksops
+# sidecar, the install-ksops init container and their volumes. Dropping the
+# overlay task from the play instead would leave all of it in place, because
+# server-side apply never deletes fields another manager owns.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-repo-server
+  namespace: {{ argocd_namespace }}

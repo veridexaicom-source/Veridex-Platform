@@ -130,6 +130,15 @@ jobs:
               "$p" --syntax-check
           done
 
+      # Renders the ksops sidecar templates and checks the properties the
+      # design depends on (key mounted in the sidecar only, digests pinned, no
+      # global exec plugins). Uses the jinja2 and PyYAML that ansible-core
+      # already installed above. The self-test proves each check can fail.
+      - name: Lint the ksops overlay
+        run: |
+          python3 scripts/lint-ksops-overlay.py --self-test
+          python3 scripts/lint-ksops-overlay.py
+
   inventory-schema:
     name: Inventory schema (five netcup nodes)
     runs-on: ubuntu-latest
