@@ -1,0 +1,36 @@
+---
+# VictoriaMetrics data volume, on Longhorn (2 replicas across the storage nodes).
+# Replaces the hostPath on veridex-agent-1, which held the only copy of the
+# metrics history and was lost with that node.
+#
+# 10Gi, sized from measurement on 2026-09-20 rather than guessed: 0.54 GiB
+# stored (1.13 billion samples, ~0.5 byte per sample on disk), 3,600 samples/s
+# ingested = ~0.15 GiB/day, so ~4.5 GiB at the 30-day retention steady state.
+# VictoriaMetrics also needs free space for background merges, hence 2x
+# headroom. Longhorn's StorageClass allows volume expansion, so growing this
+# later is an edit, not a migration.
+#
+# NOT backed up off-cluster yet: Longhorn's backupstore to Backblaze B2 is
+# Gates 17-21. Two replicas survive the loss of a node, not of the cluster.
+# Acceptable for metrics (observability data, not primary state); it is a gap
+# to close when backups land, not a reason to stay on a single-node hostPath.
+#
+# Prune=false,Delete=false: the StorageClass reclaimPolicy is Delete, so
+# removing this object deletes the volume and every sample in it. Argo CD must
+# never prune it because someone removed a file from Git by accident.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vmsingle-data
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: vmsingle
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 10Gi
