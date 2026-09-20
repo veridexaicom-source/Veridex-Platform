@@ -257,10 +257,12 @@ cilium_k8s_service_port: 6443
 # Storage
 # =============================================================================
 # netcup has no CSI driver, and k3s runs with local-storage disabled, so there
-# is no default StorageClass. Longhorn replaces hcloud-csi; replicas are placed
-# across all five nodes (only two agents exist, so 3-way replication cannot be
-# satisfied inside the agent pool alone -- this is why the control-plane taint
-# stays PreferNoSchedule rather than NoSchedule).
+# is no default StorageClass. Longhorn replaces hcloud-csi. The manager runs on
+# all five nodes so a pod anywhere can attach a volume, but replicas live on the
+# three nodes in longhorn_storage_nodes below (Gate 12, approved 2026-09-19;
+# analysis in docs/architecture/capacity-budget.md §6). Only two agents exist,
+# so three storage domains cannot come from the agent pool alone -- this is why
+# the control-plane taint stays PreferNoSchedule rather than NoSchedule.
 #
 # Relationship to K3s-HA ADR-0003 ("node-local storage, rebuild-on-loss"):
 # that ADR rejected a replicated block layer, but the option it rejected was
@@ -310,6 +312,22 @@ storage_provisioner: "longhorn"
 longhorn_version: "1.12.1"
 longhorn_data_engine: "v1"
 longhorn_replica_count: 2
+
+# The nodes that hold Longhorn disks. roles/longhorn-node-labels turns this
+# list into the node.longhorn.io/create-default-disk label, which the chart
+# values (gitops/vendor/longhorn/values.yaml, createDefaultDiskLabeledNodes)
+# read. The label must exist BEFORE Argo CD first syncs Longhorn: Longhorn
+# reads its default settings once, on first start.
+#
+# veridex-server-3 is a control-plane/etcd node. Replica I/O shares its disk
+# with etcd unless the host layout says otherwise -- unchecked as of
+# 2026-09-19 (Gate 12 residual risk). The two MinIO control-plane nodes are
+# chosen in Gate 13 from server-1 and server-2, which this list leaves free.
+longhorn_storage_nodes:
+  - veridex-agent-1
+  - veridex-agent-2
+  - veridex-server-3
+longhorn_disk_label_key: "node.longhorn.io/create-default-disk"
 
 # Longhorn 1.12.1 documented production settings. Recorded explicitly rather
 # than left at chart defaults, because three of the four differ from default
