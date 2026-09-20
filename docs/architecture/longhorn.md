@@ -15,7 +15,7 @@ tiering is Gate 26 and the CloudNativePG interaction is Gate 27
 | Manager | All five nodes | A pod on any node can attach a volume; only labelled nodes hold replicas |
 | Disk path | `/var/lib/longhorn/` | Chart default, stated explicitly. MinIO gets its own path in Gate 13 |
 | StorageClass | `longhorn`, **not** the default | A default would silently back a PVC that forgot its class, including a MinIO volume |
-| Volume with more replicas than storage nodes | Anti-affinity holds (one replica per node) but the volume **still attaches, degraded** | `allowVolumeCreationWithDegradedAvailability: false` is set and did not refuse it (live test 2026-09-20). Alerting on degraded volumes is the control |
+| Volume with more replicas than storage nodes | Anti-affinity holds (one replica per node); the volume **still attaches, degraded**, with `Scheduled=False` | `allowVolumeCreationWithDegradedAvailability: false` is Longhorn's documented production setting. It marks the volume `Scheduled=False` rather than refusing it (live test 2026-09-20; Longhorn volume-conditions docs). `LonghornVolumeDegraded` is the control |
 
 ## Files
 

@@ -40,10 +40,12 @@ defaultSettings:
   defaultReplicaCount: '{"v1":"2","v2":"2"}'
   # Replicas of one volume never share a node.
   replicaSoftAntiAffinity: false
-  # Set false, but NOT observed to refuse anything: on 2026-09-20 a 4-replica
-  # volume on three storage nodes still attached with 3 replicas (degraded,
-  # Scheduled=False). Anti-affinity held; this setting did not block the volume.
-  # Alert on degraded volumes (vmalert group `longhorn`) instead of relying on it.
+  # Longhorn's best-practices page says keep this false in production: true
+  # masks capacity problems. What false does (volume-conditions docs): the
+  # volume's Scheduled condition is False when its replicas cannot all be
+  # placed. It does NOT block the attach: on 2026-09-20 a 4-replica volume on
+  # three storage nodes attached with 3 replicas (Scheduled=False, degraded).
+  # The control is the LonghornVolumeDegraded alert, not a refusal.
   allowVolumeCreationWithDegradedAvailability: false
   replicaAutoBalance: least-effort
   defaultDataLocality: best-effort
