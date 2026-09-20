@@ -1,0 +1,5 @@
+captured 2026-09-20T12:59:12Z as the default read-only identity: kubectl get nodes.longhorn.io -n longhorn-system -o json
+veridex-agent-1: disk default-disk-95bc43b94d148cbb storageMaximum=539930480640 storageAvailable=521456844800 storageScheduled=7516192768 (486 GiB available)
+veridex-agent-2: disk default-disk-95bc43b94d148cbb storageMaximum=539930480640 storageAvailable=520408268800 storageScheduled=7516192768 (485 GiB available)
+veridex-server-3: disk default-disk-95bc43b94d148cbb storageMaximum=269376937984 storageAvailable=254908825600 storageScheduled=5368709120 (237 GiB available)
+nodes with no disk: 

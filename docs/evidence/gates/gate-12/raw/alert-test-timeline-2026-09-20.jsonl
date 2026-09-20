@@ -1,0 +1,90 @@
+{"t": "10:17:57", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:18:08", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:18:19", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:18:30", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:18:40", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:18:51", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:19:02", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:19:12", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:19:23", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:19:34", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:19:45", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:19:55", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:20:05", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:20:16", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:20:26", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["pending@10:20:00"], "alertmanager": "none"}
+{"t": "10:20:37", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["pending@10:20:00"], "alertmanager": "none"}
+{"t": "10:20:48", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["pending@10:20:00"], "alertmanager": "none"}
+{"t": "10:20:58", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["pending@10:20:00"], "alertmanager": "none"}
+{"t": "10:21:09", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["pending@10:20:00"], "alertmanager": "none"}
+{"t": "10:21:19", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["pending@10:20:00"], "alertmanager": "none"}
+{"t": "10:21:30", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:21:41", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:21:52", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:22:03", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:22:14", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:22:25", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:22:36", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:22:46", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:22:57", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:23:08", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:23:19", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:23:30", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:23:40", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:23:51", "vol": "attached/degraded", "reps": ["agent-1=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:24:02", "vol": "attached/degraded", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:24:13", "vol": "attached/degraded", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:24:23", "vol": "attached/degraded", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:24:34", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:24:44", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "1", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:24:55", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:25:06", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:25:17", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": ["firing@10:20:00"], "alertmanager": ["active rcv=['ops'] since=10:21:00"]}
+{"t": "10:25:27", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:25:38", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:25:49", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:25:59", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:26:10", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:26:21", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:26:32", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:26:43", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:26:54", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:27:04", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:27:15", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:27:25", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:27:36", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:27:47", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:27:57", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:28:08", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:28:19", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:28:30", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:28:41", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:28:51", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:29:03", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:29:13", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:29:24", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:29:35", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:29:45", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:29:56", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:30:07", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:30:17", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:30:28", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:30:39", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:30:50", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:31:00", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:31:11", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:31:22", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:31:33", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:31:44", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:31:54", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:32:05", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:32:15", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:32:26", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:32:36", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:32:47", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:32:58", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:33:08", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:33:19", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:33:29", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:33:40", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}
+{"t": "10:33:51", "vol": "attached/healthy", "reps": ["agent-1=running", "agent-2=running", "server-3=running"], "vm_degraded": "0", "vmalert": "inactive", "alertmanager": "none"}

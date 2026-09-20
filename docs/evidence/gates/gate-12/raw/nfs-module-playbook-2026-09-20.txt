@@ -1,0 +1,337 @@
+ansible [core 2.21.4]
+  config file = /src/ansible/ansible.cfg
+=== effective config
+CONFIG_FILE() = /src/ansible/ansible.cfg
+DEFAULT_ROLES_PATH(/src/ansible/ansible.cfg) = ['/src/ansible/roles']
+HOST_KEY_CHECKING(/src/ansible/ansible.cfg) = True
+=== inventory
+@all:
+  |--@ungrouped:
+  |--@k3s_servers:
+  |  |--veridex-server-1
+  |  |--veridex-server-2
+  |  |--veridex-server-3
+  |--@k3s_agents:
+  |  |--veridex-agent-1
+  |  |--veridex-agent-2
+=== RUN 1
+
+PLAY [Prepare hosts for Longhorn] **********************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [veridex-server-1]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read the root filesystem source] *****************
+ok: [veridex-server-3]
+ok: [veridex-server-1]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read block device types] *************************
+ok: [veridex-server-3]
+ok: [veridex-server-2]
+ok: [veridex-server-1]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read device-mapper multipath targets] ************
+ok: [veridex-agent-1]
+ok: [veridex-server-3]
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Assert nothing on this host depends on multipath] ***
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read multipathd unit state] **********************
+ok: [veridex-server-1] => (item=multipathd.socket)
+ok: [veridex-server-3] => (item=multipathd.socket)
+ok: [veridex-server-2] => (item=multipathd.socket)
+ok: [veridex-agent-1] => (item=multipathd.socket)
+ok: [veridex-agent-2] => (item=multipathd.socket)
+ok: [veridex-server-3] => (item=multipathd.service)
+ok: [veridex-server-1] => (item=multipathd.service)
+ok: [veridex-agent-1] => (item=multipathd.service)
+ok: [veridex-server-2] => (item=multipathd.service)
+ok: [veridex-agent-2] => (item=multipathd.service)
+
+TASK [longhorn-host-prereqs : Stop and disable multipathd units that are not yet masked] ***
+skipping: [veridex-server-1] => (item=multipathd.socket (masked)) 
+skipping: [veridex-server-1] => (item=multipathd.service (masked)) 
+skipping: [veridex-server-1]
+skipping: [veridex-server-2] => (item=multipathd.socket (masked)) 
+skipping: [veridex-server-2] => (item=multipathd.service (masked)) 
+skipping: [veridex-server-2]
+skipping: [veridex-server-3] => (item=multipathd.socket (masked)) 
+skipping: [veridex-server-3] => (item=multipathd.service (masked)) 
+skipping: [veridex-server-3]
+skipping: [veridex-agent-1] => (item=multipathd.socket (masked)) 
+skipping: [veridex-agent-1] => (item=multipathd.service (masked)) 
+skipping: [veridex-agent-1]
+skipping: [veridex-agent-2] => (item=multipathd.socket (masked)) 
+skipping: [veridex-agent-2] => (item=multipathd.service (masked)) 
+skipping: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Mask multipathd units] ***************************
+ok: [veridex-server-3] => (item=multipathd.socket)
+ok: [veridex-agent-1] => (item=multipathd.socket)
+ok: [veridex-server-1] => (item=multipathd.socket)
+ok: [veridex-server-2] => (item=multipathd.socket)
+ok: [veridex-agent-2] => (item=multipathd.socket)
+ok: [veridex-server-3] => (item=multipathd.service)
+ok: [veridex-agent-1] => (item=multipathd.service)
+ok: [veridex-server-2] => (item=multipathd.service)
+ok: [veridex-server-1] => (item=multipathd.service)
+ok: [veridex-agent-2] => (item=multipathd.service)
+
+TASK [longhorn-host-prereqs : Read multipathd state after the change] **********
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read whether multipathd is masked] ***************
+ok: [veridex-server-3]
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Assert multipathd is stopped and masked] *********
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Restore the image's stock /etc/multipath.conf] ***
+ok: [veridex-server-3]
+ok: [veridex-server-1]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Persist Longhorn kernel modules across reboots] ***
+changed: [veridex-server-1]
+changed: [veridex-server-3]
+changed: [veridex-agent-1]
+changed: [veridex-server-2]
+changed: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Check whether each Longhorn kernel module is loaded] ***
+ok: [veridex-server-1] => (item=dm_crypt)
+ok: [veridex-server-3] => (item=dm_crypt)
+ok: [veridex-agent-1] => (item=dm_crypt)
+ok: [veridex-server-2] => (item=dm_crypt)
+ok: [veridex-agent-2] => (item=dm_crypt)
+ok: [veridex-server-3] => (item=nfs)
+ok: [veridex-agent-1] => (item=nfs)
+ok: [veridex-server-1] => (item=nfs)
+ok: [veridex-server-2] => (item=nfs)
+ok: [veridex-agent-2] => (item=nfs)
+
+TASK [longhorn-host-prereqs : Load the Longhorn kernel modules that are not loaded yet] ***
+skipping: [veridex-server-1] => (item=dm_crypt) 
+skipping: [veridex-server-2] => (item=dm_crypt) 
+skipping: [veridex-server-3] => (item=dm_crypt) 
+skipping: [veridex-agent-1] => (item=dm_crypt) 
+skipping: [veridex-agent-2] => (item=dm_crypt) 
+changed: [veridex-server-1] => (item=nfs)
+changed: [veridex-agent-1] => (item=nfs)
+changed: [veridex-server-3] => (item=nfs)
+changed: [veridex-server-2] => (item=nfs)
+changed: [veridex-agent-2] => (item=nfs)
+
+TASK [longhorn-host-prereqs : Assert every Longhorn kernel module is loaded] ***
+ok: [veridex-server-1] => (item=dm_crypt)
+ok: [veridex-server-3] => (item=dm_crypt)
+ok: [veridex-server-2] => (item=dm_crypt)
+ok: [veridex-agent-1] => (item=dm_crypt)
+ok: [veridex-server-1] => (item=nfs)
+ok: [veridex-server-2] => (item=nfs)
+ok: [veridex-server-3] => (item=nfs)
+ok: [veridex-agent-1] => (item=nfs)
+ok: [veridex-agent-2] => (item=dm_crypt)
+ok: [veridex-agent-2] => (item=nfs)
+
+PLAY RECAP *********************************************************************
+veridex-agent-1            : ok=15   changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+veridex-agent-2            : ok=15   changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+veridex-server-1           : ok=15   changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+veridex-server-2           : ok=15   changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+veridex-server-3           : ok=15   changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+
+=== RUN 2 (idempotency)
+
+PLAY [Prepare hosts for Longhorn] **********************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [veridex-server-1]
+ok: [veridex-server-3]
+ok: [veridex-server-2]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read the root filesystem source] *****************
+ok: [veridex-agent-1]
+ok: [veridex-server-3]
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read block device types] *************************
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-1]
+ok: [veridex-server-3]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read device-mapper multipath targets] ************
+ok: [veridex-server-1]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Assert nothing on this host depends on multipath] ***
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read multipathd unit state] **********************
+ok: [veridex-server-1] => (item=multipathd.socket)
+ok: [veridex-agent-1] => (item=multipathd.socket)
+ok: [veridex-server-3] => (item=multipathd.socket)
+ok: [veridex-server-2] => (item=multipathd.socket)
+ok: [veridex-agent-2] => (item=multipathd.socket)
+ok: [veridex-server-1] => (item=multipathd.service)
+ok: [veridex-agent-1] => (item=multipathd.service)
+ok: [veridex-server-3] => (item=multipathd.service)
+ok: [veridex-server-2] => (item=multipathd.service)
+ok: [veridex-agent-2] => (item=multipathd.service)
+
+TASK [longhorn-host-prereqs : Stop and disable multipathd units that are not yet masked] ***
+skipping: [veridex-server-1] => (item=multipathd.socket (masked)) 
+skipping: [veridex-server-1] => (item=multipathd.service (masked)) 
+skipping: [veridex-server-1]
+skipping: [veridex-server-2] => (item=multipathd.socket (masked)) 
+skipping: [veridex-server-2] => (item=multipathd.service (masked)) 
+skipping: [veridex-server-2]
+skipping: [veridex-server-3] => (item=multipathd.socket (masked)) 
+skipping: [veridex-server-3] => (item=multipathd.service (masked)) 
+skipping: [veridex-server-3]
+skipping: [veridex-agent-1] => (item=multipathd.socket (masked)) 
+skipping: [veridex-agent-1] => (item=multipathd.service (masked)) 
+skipping: [veridex-agent-1]
+skipping: [veridex-agent-2] => (item=multipathd.socket (masked)) 
+skipping: [veridex-agent-2] => (item=multipathd.service (masked)) 
+skipping: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Mask multipathd units] ***************************
+ok: [veridex-server-3] => (item=multipathd.socket)
+ok: [veridex-agent-1] => (item=multipathd.socket)
+ok: [veridex-server-1] => (item=multipathd.socket)
+ok: [veridex-server-2] => (item=multipathd.socket)
+ok: [veridex-agent-2] => (item=multipathd.socket)
+ok: [veridex-server-3] => (item=multipathd.service)
+ok: [veridex-agent-1] => (item=multipathd.service)
+ok: [veridex-server-1] => (item=multipathd.service)
+ok: [veridex-server-2] => (item=multipathd.service)
+ok: [veridex-agent-2] => (item=multipathd.service)
+
+TASK [longhorn-host-prereqs : Read multipathd state after the change] **********
+ok: [veridex-server-1]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Read whether multipathd is masked] ***************
+ok: [veridex-server-1]
+ok: [veridex-agent-1]
+ok: [veridex-server-3]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Assert multipathd is stopped and masked] *********
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Restore the image's stock /etc/multipath.conf] ***
+ok: [veridex-server-3]
+ok: [veridex-server-1]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Persist Longhorn kernel modules across reboots] ***
+ok: [veridex-server-1]
+ok: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Check whether each Longhorn kernel module is loaded] ***
+ok: [veridex-server-3] => (item=dm_crypt)
+ok: [veridex-server-1] => (item=dm_crypt)
+ok: [veridex-server-2] => (item=dm_crypt)
+ok: [veridex-agent-1] => (item=dm_crypt)
+ok: [veridex-agent-2] => (item=dm_crypt)
+ok: [veridex-server-3] => (item=nfs)
+ok: [veridex-agent-1] => (item=nfs)
+ok: [veridex-server-1] => (item=nfs)
+ok: [veridex-server-2] => (item=nfs)
+ok: [veridex-agent-2] => (item=nfs)
+
+TASK [longhorn-host-prereqs : Load the Longhorn kernel modules that are not loaded yet] ***
+skipping: [veridex-server-1] => (item=dm_crypt) 
+skipping: [veridex-server-1] => (item=nfs) 
+skipping: [veridex-server-2] => (item=dm_crypt) 
+skipping: [veridex-server-1]
+skipping: [veridex-server-2] => (item=nfs) 
+skipping: [veridex-server-3] => (item=dm_crypt) 
+skipping: [veridex-server-3] => (item=nfs) 
+skipping: [veridex-server-2]
+skipping: [veridex-agent-1] => (item=dm_crypt) 
+skipping: [veridex-agent-1] => (item=nfs) 
+skipping: [veridex-server-3]
+skipping: [veridex-agent-1]
+skipping: [veridex-agent-2] => (item=dm_crypt) 
+skipping: [veridex-agent-2] => (item=nfs) 
+skipping: [veridex-agent-2]
+
+TASK [longhorn-host-prereqs : Assert every Longhorn kernel module is loaded] ***
+ok: [veridex-agent-1] => (item=dm_crypt)
+ok: [veridex-server-3] => (item=dm_crypt)
+ok: [veridex-server-2] => (item=dm_crypt)
+ok: [veridex-server-1] => (item=dm_crypt)
+ok: [veridex-agent-2] => (item=dm_crypt)
+ok: [veridex-agent-1] => (item=nfs)
+ok: [veridex-server-3] => (item=nfs)
+ok: [veridex-server-2] => (item=nfs)
+ok: [veridex-server-1] => (item=nfs)
+ok: [veridex-agent-2] => (item=nfs)
+
+PLAY RECAP *********************************************************************
+veridex-agent-1            : ok=14   changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+veridex-agent-2            : ok=14   changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+veridex-server-1           : ok=14   changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+veridex-server-2           : ok=14   changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+veridex-server-3           : ok=14   changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+

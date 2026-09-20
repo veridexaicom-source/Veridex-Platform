@@ -9,8 +9,16 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 
 ## Position
 
-Last gate deliverable **D110**, last gate exit-gate check **EG118** (Gate 32,
-closed 2026-09-19).
+Last gate deliverable **D121**, last gate exit-gate check **EG130** (Gate 12,
+closed 2026-09-20). The next closed gate starts at **D122** and **EG131**.
+
+**Correction, 2026-09-20.** The paragraph below said the next closed gate would
+start at D105/EG109. Gate 32 had already taken D105–D110 and EG109–EG118 when
+it closed on 2026-09-19, so that start point was stale; Gate 12 therefore
+continues from D111/EG119. The rule the paragraph states is unchanged: numbers
+spent by the Public TLS gap-closure plan are spent whether or not they are ever
+built, and this Position line must be moved past any it allocates before the
+next gate closes.
 
 **Numbers allocated outside the gates.** The Public TLS gap-closure plan
 (`docs/Engineering Documents/Gap Closure Plan — Public TLS.md`, Revision 3)
@@ -21,6 +29,17 @@ not they are ever built. The next closed gate therefore starts at **D105** and
 **EG109**. If that plan allocates more numbers before the next gate closes, move
 this start point past them. When that plan completes, record its final range
 here.
+
+**Gate 12 deferred criterion.** Gate 12 closed **PASS** with exit-gate check
+**EG121 ("MinIO paths are excluded") DEFERRED to Gate 13**, not passed. No MinIO
+exists at Gate 12, so the exclusion cannot be shown behaviourally; Gate 12
+establishes only that Longhorn's single data path is `/var/lib/longhorn/`, that
+its StorageClass is not the cluster default, and that no MinIO-claimed PV is
+Longhorn-backed. Gate 13 owns the behavioural proof, and its own stop condition
+("shared storage path, Longhorn‑backed data") is the check. Authorized by the
+repository owner, 2026-09-20; full wording in ordering decision **O7** below and
+in `docs/evidence/gates/gate-12/closure.md` Sec.6 EG121. Gate 13 must not close
+without it.
 
 **Gate 11 tracked exception.** Gate 11 closed **PASS** with one disclosed,
 user-accepted exception rather than a fully clean hardening pass:
@@ -97,6 +116,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | 10 | Argo CD handover | D48–D53 | EG52–EG56 | 2026-09-15 | `bc27a0a` | `145df11` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:6443 (local kubeconfig on veridex-server-1; same cluster, confirmed by UID match against Gates 4-9's VIP-addressed https://10.2.0.100:6443) | `docs/evidence/gates/gate-10/closure.md` (**PASS via explicit operator override of the plan's own stop-condition rule** — see Position note above) |
 | 11 | Baseline observability | D54–D62 | EG57–EG67 | 2026-09-16 | `4f591e3e` | `dfc225d7af1bd4c5306b8569f8cc98c08442e5ba` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:6443 (local kubeconfig on veridex-server-1; same cluster, confirmed by UID match against Gates 4-10's VIP-addressed https://10.2.0.100:6443) | `docs/evidence/gates/gate-11/closure.md` (**PASS with one disclosed, user-accepted tracked exception** — see Position note above) |
 | 32 | Namespace operationalization | D105–D110 | EG109–EG118 | 2026-09-19 | `f3a94c6` | `758bbab0524f57146fcef07ca15a429294ae01d6` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; veridex-policy-test namespace UID 75acbe48-0c4c-4c75-8e5a-098802ca82bf; API https://10.2.0.100:6443 | `docs/evidence/gates/gate-32/closure.md` |
+| 12 | Longhorn | D111–D121 | EG119–EG130 | 2026-09-20 | `f3a94c6` | `3cdebc4d79408532e8659aff50f4cbc7195e19d2` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443; same cluster, confirmed by the UID check in `scripts/start-netcup-kube-tunnel.ps1`); hosts veridex-server-1/2/3, veridex-agent-1/2 (SSH host-key fingerprints in `ansible/files/known_hosts`) | `docs/evidence/gates/gate-12/closure.md` (**EG121 DEFERRED to Gate 13** under ordering decision O7 — see below) |
 
 ## Reopen log
 
@@ -113,6 +133,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | O4 | 2026-09-15 | Gate 10: "Gate 32 (namespace enumeration) runs here ... every namespace name used by the rollout waves below and by Gate 11 onward must be resolved and committed before any wave begins." Gate 11: "Wave 1 of the namespace rollout (dedicated test namespace) opens here, once Gate 32 has resolved its name ... Gate 34 (namespace RBAC) begins riding along at this same wave." Gate 32 is a higher-numbered, unbuilt gate; in strict numeric order Gate 11 closes before Gate 32, but Gate 11's own Wave 1 text is conditional on Gate 32. Same deadlock shape as O1-O3. | Gate 11 **builds and closes now** on its own self-contained End state/Acceptance evidence/Stop condition (node, etcd snapshot, disk, Cilium, DNS and Argo reconciliation alerts; metrics/events/logs coverage; Hubble flow visibility) — none of which name a namespace. Precedent: Traefik (Wave 7 "cluster services") was already deployed live into `kube-system` ahead of Gate 32's namespace map (PR #18), establishing that cluster-infrastructure deployment is not blocked on Gate 32 — only the namespace's *P0-P6 NetworkPolicy enforcement promotion* is (Wave 7, later). Gate 11's `monitoring` namespace is built the same way: a new, plain, unlabeled namespace now; Gate 32 may later confirm/rename it as the resolved Wave 7 name. Wave 1's dedicated test namespace and Gate 34's RBAC riding alongside it are deferred until Gate 32 closes and resolves that name. Mirrors O1-O3 exactly. | Repository owner, 2026-09-15 session, adopting the resolution proposed there |
 | O5 | 2026-09-17 | Plan: "Resolve the §6 conflict below (SOPS + age vs. SealedSecrets and Longhorn) before Gate 13 or Gate 24 close", and Gate 17 requires a proven Velero row. But the plan has no §6, and `.claude/CLAUDE.md` §6 (Approved Stack) lists SOPS + age while listing neither Sealed Secrets, Longhorn nor Velero. `docs/architecture/proposed-gitops-structure.md` already says "No Velero". Neither mechanism was deployed when this was decided: no `.sops.yaml`, no SOPS-encrypted file and no SealedSecret on main. | **Longhorn: approved**, scoped exactly as the plan scopes it (Gates 12, 26, 27): replicated block storage for suitable PVCs, never MinIO data. **Secrets: SOPS + age only; Sealed Secrets is not adopted.** Reasons: (1) one mechanism covers both owning layers. Host secrets rendered by Ansible (such as the B2 credentials in `roles/etcd-s3-backup`) cannot use Sealed Secrets, which only decrypts inside the cluster, so adopting it would mean running two mechanisms. (2) Recovery: the plan escrows "SOPS age" material in `veridex-recovery-keys` (Gate 18). An escrowed age key decrypts Git on a rebuilt cluster (Gate 29). Sealed Secrets would first need its controller's private key restored into a live cluster, which adds a step to the recovery order. (3) The plan's Gate 21 already says "Keys are encrypted through SOPS in Git". Implementation cost, carried to Gates 21/22: Argo CD needs a decryption path, planned as a KSOPS config-management-plugin sidecar on the repo-server, with the age private key mounted only there. Bootstrap secrets stay Ansible-owned (Gate 10). **Velero: not adopted.** Every data set already has one native restore path: Git plus etcd snapshots for API objects, Longhorn backupstore for Longhorn PVCs, Barman Cloud for CNPG, and replication for MinIO. Velero would give PVC data a second, overlapping restore mechanism, which CLAUDE.md §9 forbids, and would add load to a capacity-constrained cluster. Gate 17's Velero row is withdrawn by plan amendment. Revisit only if a workload appears whose data has no native backup path. | Repository owner, 2026-09-17 session, delegating the call to best-practice advice ("advise and use best practices to resolve") and adopting the resolution proposed there |
 | O6 | 2026-09-19 | Gate 12 End state: "Final tiering and node feasibility are specified in Gate 26; interaction with CloudNativePG replication in Gate 27." Gate 26 stop condition: "The plan must resolve whether three nodes actually have suitable Longhorn capacity before longhorn-critical is used — the two large RS 2000 agent disks alone cannot provide three node-level replicas." In strict numeric order Gate 12 closes before Gates 26 and 27. Gate 12's own stop condition already requires "at least three eligible nodes" or an accepted risk. | Gate 12 **builds and closes now** on its own End state/Acceptance evidence/Stop condition, including proving three eligible storage domains that exclude MinIO paths (or recording an explicit accepted risk). Gate 12 does **not** create or use `longhorn-critical` or any other final Gate 26 tier; Gate 26 closes later and owns final tiering and workload assignment, and Gate 27 owns the CNPG interaction. Neither is a Gate 12 closure blocker. Mirrors O1-O4. Authorization scope: this row records the ordering decision only. It does not authorize any cluster mutation; each mutation needs its own §6 authorization. | Repository owner, 2026-09-19 session, replying "I authorize building longhorn" to the resolution proposed there |
+| O7 | 2026-09-20 | Gate 12 End state: "MinIO paths are excluded." No MinIO exists until Gate 13, so the exclusion cannot be shown behaviourally at Gate 12. Gate 13's own stop condition already includes "shared storage path, Longhorn‑backed data". | Criterion G12-C3 is recorded as **DEFERRED to Gate 13**, an explicitly authorized dependency, **not** a Gate 12 pass. Gate 12's closure record must name Gate 13 as its owner and state what Gate 12 does establish (Longhorn's only data path is `/var/lib/longhorn/`; its StorageClass is not the default, so a PVC naming no class is never provisioned onto Longhorn; no MinIO-claimed PV is Longhorn-backed). Gate 13's closure must show that MinIO's data volumes are not Longhorn-backed and that its data paths do not overlap `/var/lib/longhorn/`. No amendment to the plan: Gate 13's existing stop condition is the check. Wording: `docs/evidence/gates/gate-12/verifier-package.md` section 7. | Repository owner, 2026-09-20 session, replying "I agree with all your suggestions proceed as recommended" to the request to authorize that wording |
 
 ## Open ordering conflicts
 
