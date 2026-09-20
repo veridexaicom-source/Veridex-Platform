@@ -1,0 +1,5 @@
+NAME                 SYNC     HEALTH    REVISION                                   PATH                                   PRUNE
+root                 Synced   Healthy   7ac3cf5dec99f8da60227dabb9b46dfe49308f4f   gitops                                 true
+cluster-namespaces   Synced   Healthy   7ac3cf5dec99f8da60227dabb9b46dfe49308f4f   kubernetes/cluster/namespaces/active   <none>
+cluster-policies     Synced   Healthy   7ac3cf5dec99f8da60227dabb9b46dfe49308f4f   kubernetes/cluster/policies            true
+policy-test          Synced   Healthy   7ac3cf5dec99f8da60227dabb9b46dfe49308f4f   kubernetes/cluster/policy-test         true

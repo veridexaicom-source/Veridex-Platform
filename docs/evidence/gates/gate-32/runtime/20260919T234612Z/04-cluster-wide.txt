@@ -1,0 +1,126 @@
+Gate 32 cluster-wide reconciliation and runtime record
+UTC: 2026-09-19T23:50:33.1435023Z
+Repository HEAD: 758bbab0524f57146fcef07ca15a429294ae01d6
+
+
+### Nodes
+kubectl get nodes -o wide
+NAME               STATUS   ROLES                AGE     VERSION        INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+veridex-agent-1    Ready    worker               6d17h   v1.36.4+k3s1   10.2.1.100    <none>        Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+veridex-agent-2    Ready    worker               6d17h   v1.36.4+k3s1   10.2.1.101    <none>        Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+veridex-server-1   Ready    control-plane,etcd   7d2h    v1.36.4+k3s1   10.2.1.10     <none>        Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+veridex-server-2   Ready    control-plane,etcd   7d2h    v1.36.4+k3s1   10.2.1.11     <none>        Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+veridex-server-3   Ready    control-plane,etcd   7d2h    v1.36.4+k3s1   10.2.1.12     <none>        Ubuntu 24.04.5 LTS   6.8.0-139-generic (amd64)   containerd://2.3.4-k3s1.36
+
+### Argo applications
+kubectl -n argocd get applications -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REVISION:.status.sync.revision
+NAME                 SYNC     HEALTH    REVISION
+cert-manager         Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+cluster-access       Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+cluster-namespaces   Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+cluster-policies     Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+monitoring           Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+policy-test          Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+root                 Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+site                 Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+traefik              Synced   Healthy   758bbab0524f57146fcef07ca15a429294ae01d6
+
+### Workload controllers
+kubectl get deployments,statefulsets,daemonsets -A -o wide
+NAMESPACE             NAME                                               READY   UP-TO-DATE   AVAILABLE   AGE     CONTAINERS                         IMAGES                                                                                                                                                                                     SELECTOR
+argocd                deployment.apps/argocd-applicationset-controller   1/1     1            1           4d15h   argocd-applicationset-controller   quay.io/argoproj/argocd:v3.5.3                                                                                                                                                             app.kubernetes.io/name=argocd-applicationset-controller
+argocd                deployment.apps/argocd-dex-server                  1/1     1            1           4d15h   dex                                ghcr.io/dexidp/dex:v2.45.1                                                                                                                                                                 app.kubernetes.io/name=argocd-dex-server
+argocd                deployment.apps/argocd-notifications-controller    1/1     1            1           4d15h   argocd-notifications-controller    quay.io/argoproj/argocd:v3.5.3                                                                                                                                                             app.kubernetes.io/name=argocd-notifications-controller
+argocd                deployment.apps/argocd-redis                       1/1     1            1           4d15h   redis                              public.ecr.aws/docker/library/redis:8.2.3-alpine                                                                                                                                           app.kubernetes.io/name=argocd-redis
+argocd                deployment.apps/argocd-repo-server                 1/1     1            1           4d15h   argocd-repo-server                 quay.io/argoproj/argocd:v3.5.3                                                                                                                                                             app.kubernetes.io/name=argocd-repo-server
+argocd                deployment.apps/argocd-server                      1/1     1            1           4d15h   argocd-server                      quay.io/argoproj/argocd:v3.5.3                                                                                                                                                             app.kubernetes.io/name=argocd-server
+cert-manager          deployment.apps/cert-manager                       1/1     1            1           2d21h   cert-manager-controller            quay.io/jetstack/cert-manager-controller:v1.21.2@sha256:70f532fd9cfde0b09d55687200942399d89838bc2d5d5b45152eb799a15912b8                                                                   app.kubernetes.io/component=controller,app.kubernetes.io/instance=cert-manager,app.kubernetes.io/name=cert-manager
+cert-manager          deployment.apps/cert-manager-cainjector            1/1     1            1           2d21h   cert-manager-cainjector            quay.io/jetstack/cert-manager-cainjector:v1.21.2@sha256:c85268c64f2e0e76684bf5fe8906caff34b82523561c6affe0fae3546bd87562                                                                   app.kubernetes.io/component=cainjector,app.kubernetes.io/instance=cert-manager,app.kubernetes.io/name=cainjector
+cert-manager          deployment.apps/cert-manager-webhook               1/1     1            1           2d21h   cert-manager-webhook               quay.io/jetstack/cert-manager-webhook:v1.21.2@sha256:a60e2dac46dbb8a7f3df95c54ce941012f54c2fe022f0ee55aaa1ab40ed957ae                                                                      app.kubernetes.io/component=webhook,app.kubernetes.io/instance=cert-manager,app.kubernetes.io/name=webhook
+kube-system           deployment.apps/cilium-operator                    2/2     2            2           7d1h    cilium-operator                    quay.io/cilium/operator-generic:v1.20.1@sha256:6c3885fc7b629099fdbe2a5c87869c86feb825fa18fae299eac0f61918d16ecf                                                                            io.cilium/app=operator,name=cilium-operator
+kube-system           deployment.apps/coredns                            2/2     2            2           5d12h   coredns                            coredns/coredns:1.14.7@sha256:7efd3c635b03efd68c4e8398fc45f0d993d0e9ab016f72c1cefb0fd6d01aa286                                                                                             k8s-app=kube-dns
+kube-system           deployment.apps/hubble-relay                       1/1     1            1           4d10h   hubble-relay                       quay.io/cilium/hubble-relay:v1.20.1@sha256:59be0ae7d475ab9011a5e954618c0f27b5778b17140381425b308b55ba4917f4                                                                                k8s-app=hubble-relay
+monitoring            deployment.apps/alert-sink                         1/1     1            1           4d4h    alert-sink                         python:3.12-slim@sha256:2fe5997d249a808b8eeea52c58a1dbffbba28754dc11699ef5c029f2d818ce79                                                                                                   app.kubernetes.io/name=alert-sink
+monitoring            deployment.apps/alertmanager                       1/1     1            1           4d7h    config-reload,alertmanager         busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0,prom/alertmanager:v0.34.0@sha256:268d4bf0e4bc0fe6dbdef6a59ce81a2918c88458bf8edf7dd0572ad372a093e6   app.kubernetes.io/name=alertmanager
+monitoring            deployment.apps/events-exporter                    1/1     1            1           4d      events-exporter                    python:3.12-slim@sha256:2fe5997d249a808b8eeea52c58a1dbffbba28754dc11699ef5c029f2d818ce79                                                                                                   app.kubernetes.io/name=events-exporter
+monitoring            deployment.apps/grafana                            1/1     1            1           4d7h    grafana                            grafana/grafana:13.2.1@sha256:1dec240d14e232597dce9bfa56dae55f4397b138cdc91e3ee92ac6b157e2fc49                                                                                             app.kubernetes.io/name=grafana
+monitoring            deployment.apps/kube-state-metrics                 1/1     1            1           4d7h    kube-state-metrics                 registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0@sha256:01171220c7c059afc85034ffe687bfe7249e41c0cc46fbe9a5128503ceee3016                                                      app.kubernetes.io/name=kube-state-metrics
+monitoring            deployment.apps/loki                               1/1     1            1           4d7h    loki                               grafana/loki:3.7.7@sha256:550d599ec4efacd8ebc0a5871766855057cba2bd0c669c0711d898c00d6d901f                                                                                                 app.kubernetes.io/name=loki
+monitoring            deployment.apps/vmagent                            1/1     1            1           4d7h    vmagent                            victoriametrics/vmagent:v1.152.0@sha256:1aefeb03067d8a38d91ea353dfd43bea6f20dfdf4f842180ce163737ac8235d9                                                                                   app.kubernetes.io/name=vmagent
+monitoring            deployment.apps/vmalert                            1/1     1            1           4d7h    vmalert                            victoriametrics/vmalert:v1.152.0@sha256:fcb589f10382d8e928786900306eb5a7f5b06d2dacb8b578554547d2ff3f4ee7                                                                                   app.kubernetes.io/name=vmalert
+monitoring            deployment.apps/vmsingle                           1/1     1            1           4d7h    vmsingle                           victoriametrics/victoria-metrics:v1.152.0@sha256:58e70086a0eae76562c759ec71ae18af225e57d1986dd2fd357e759349439c4c                                                                          app.kubernetes.io/name=vmsingle
+site                  deployment.apps/site                               2/2     2            2           2d6h    site                               ghcr.io/caribrefresh-source/veridex-site@sha256:24bb1b14624402652e8e9a22b76265b8d6ea32694b2e9bede5aed650ef53e18a                                                                           app.kubernetes.io/name=veridex-site
+veridex-policy-test   deployment.apps/policy-test-echo                   1/1     1            1           26h     echo                               busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0                                                                                                     app.kubernetes.io/name=policy-test-echo
+
+NAMESPACE   NAME                                             READY   AGE     CONTAINERS                      IMAGES
+argocd      statefulset.apps/argocd-application-controller   1/1     4d15h   argocd-application-controller   quay.io/argoproj/argocd:v3.5.3
+
+NAMESPACE     NAME                                DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR                                AGE    CONTAINERS      IMAGES                                                                                                                                                            SELECTOR
+kube-system   daemonset.apps/cilium               5         5         5       5            5           kubernetes.io/os=linux                       7d1h   cilium-agent    quay.io/cilium/cilium:v1.20.1@sha256:ae9ea21f7427fe24bc6ea7247eb552157a1b0a431744045d3f641545ca71d11b                                                             k8s-app=cilium
+kube-system   daemonset.apps/cilium-envoy         5         5         5       5            5           kubernetes.io/os=linux                       7d1h   cilium-envoy    quay.io/cilium/cilium-envoy:v1.37.5-1786810558-766ccfb37260a43e9d228837aa84ce3faf9f64e7@sha256:75b8094c7127736a2ffd2dce3945e0931cb6df21b0372ff661940eca26730b91   k8s-app=cilium-envoy
+kube-system   daemonset.apps/kube-vip-ds          3         3         3       3            3           node-role.kubernetes.io/control-plane=true   7d2h   kube-vip        ghcr.io/kube-vip/kube-vip:v1.2.3                                                                                                                                  app.kubernetes.io/name=kube-vip-ds
+kube-system   daemonset.apps/traefik-ingress-ds   2         2         2       2            2           veridex.io/role=worker                       2d4h   traefik         traefik:v3.7.13@sha256:96780238b1bbda5a9bb997f4307ce69e798ad1cf6eb7f2dcc0a440823467d199                                                                           app.kubernetes.io/component=public-ingress,app.kubernetes.io/name=traefik
+monitoring    daemonset.apps/fluent-bit           5         5         5       5            5           <none>                                       4d7h   fluent-bit      fluent/fluent-bit:5.1.2@sha256:71cda445290efc2d45d565c12e0de4b15aa0182510276ad50c317aae1423d7ee                                                                   app.kubernetes.io/name=fluent-bit
+monitoring    daemonset.apps/node-exporter        5         5         5       5            5           <none>                                       4d7h   node-exporter   prom/node-exporter:v1.12.1@sha256:da83fae85603c4e47e6c68369a7d746e2dda683dc35ea2e234b4f171e0d92798                                                                app.kubernetes.io/name=node-exporter
+
+### Services
+kubectl get services -A -o wide
+NAMESPACE             NAME                                      TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)                        AGE     SELECTOR
+argocd                argocd-applicationset-controller          ClusterIP   10.45.18.215    <none>        7000/TCP,8080/TCP              4d15h   app.kubernetes.io/name=argocd-applicationset-controller
+argocd                argocd-dex-server                         ClusterIP   10.45.250.41    <none>        5556/TCP,5557/TCP,5558/TCP     4d15h   app.kubernetes.io/name=argocd-dex-server
+argocd                argocd-metrics                            ClusterIP   10.45.57.38     <none>        8082/TCP                       4d15h   app.kubernetes.io/name=argocd-application-controller
+argocd                argocd-notifications-controller-metrics   ClusterIP   10.45.28.49     <none>        9001/TCP                       4d15h   app.kubernetes.io/name=argocd-notifications-controller
+argocd                argocd-redis                              ClusterIP   10.45.178.223   <none>        6379/TCP                       4d15h   app.kubernetes.io/name=argocd-redis
+argocd                argocd-repo-server                        ClusterIP   10.45.181.184   <none>        8081/TCP,8084/TCP              4d15h   app.kubernetes.io/name=argocd-repo-server
+argocd                argocd-server                             ClusterIP   10.45.137.29    <none>        80/TCP,443/TCP                 4d15h   app.kubernetes.io/name=argocd-server
+argocd                argocd-server-metrics                     ClusterIP   10.45.64.166    <none>        8083/TCP                       4d15h   app.kubernetes.io/name=argocd-server
+cert-manager          cert-manager                              ClusterIP   10.45.15.40     <none>        9402/TCP                       2d21h   app.kubernetes.io/component=controller,app.kubernetes.io/instance=cert-manager,app.kubernetes.io/name=cert-manager
+cert-manager          cert-manager-cainjector                   ClusterIP   10.45.159.30    <none>        9402/TCP                       2d21h   app.kubernetes.io/component=cainjector,app.kubernetes.io/instance=cert-manager,app.kubernetes.io/name=cainjector
+cert-manager          cert-manager-webhook                      ClusterIP   10.45.243.210   <none>        443/TCP,9402/TCP               2d21h   app.kubernetes.io/component=webhook,app.kubernetes.io/instance=cert-manager,app.kubernetes.io/name=webhook
+default               kubernetes                                ClusterIP   10.45.0.1       <none>        443/TCP                        7d2h    <none>
+kube-system           cilium-envoy                              ClusterIP   None            <none>        9964/TCP                       7d1h    k8s-app=cilium-envoy
+kube-system           hubble-peer                               ClusterIP   10.45.179.172   <none>        443/TCP                        7d1h    k8s-app=cilium
+kube-system           hubble-relay                              ClusterIP   10.45.6.141     <none>        80/TCP                         4d10h   k8s-app=hubble-relay
+kube-system           kube-dns                                  ClusterIP   10.45.0.10      <none>        53/UDP,53/TCP,9153/TCP         5d12h   k8s-app=kube-dns
+kube-system           traefik                                   NodePort    10.45.142.24    <none>        443:32537/TCP,8443:32538/TCP   4d10h   app.kubernetes.io/name=traefik
+kube-system           traefik-metrics                           ClusterIP   10.45.136.229   <none>        8082/TCP                       4d4h    app.kubernetes.io/name=traefik
+monitoring            alert-sink                                ClusterIP   10.45.250.166   <none>        9095/TCP                       4d4h    app.kubernetes.io/name=alert-sink
+monitoring            alertmanager                              ClusterIP   10.45.96.249    <none>        9093/TCP                       4d7h    app.kubernetes.io/name=alertmanager
+monitoring            grafana                                   ClusterIP   10.45.62.94     <none>        3000/TCP                       4d7h    app.kubernetes.io/name=grafana
+monitoring            kube-state-metrics                        ClusterIP   10.45.202.100   <none>        8080/TCP                       4d7h    app.kubernetes.io/name=kube-state-metrics
+monitoring            loki                                      ClusterIP   10.45.72.152    <none>        3100/TCP                       4d7h    app.kubernetes.io/name=loki
+monitoring            vmalert                                   ClusterIP   10.45.203.0     <none>        8880/TCP                       4d7h    app.kubernetes.io/name=vmalert
+monitoring            vmsingle                                  ClusterIP   10.45.5.206     <none>        8428/TCP                       4d7h    app.kubernetes.io/name=vmsingle
+site                  site                                      ClusterIP   10.45.249.62    <none>        80/TCP                         2d6h    app.kubernetes.io/name=veridex-site
+veridex-policy-test   policy-test-echo                          ClusterIP   10.45.31.54     <none>        8080/TCP                       26h     app.kubernetes.io/name=policy-test-echo
+
+### EndpointSlices
+kubectl get endpointslices.discovery.k8s.io -A -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,SERVICE:.metadata.labels.kubernetes\.io/service-name,READY:.endpoints[*].conditions.ready
+NAMESPACE             NAME                                            SERVICE                                   READY
+argocd                argocd-applicationset-controller-jcl79          argocd-applicationset-controller          true
+argocd                argocd-dex-server-sqpbb                         argocd-dex-server                         true
+argocd                argocd-metrics-qjtmn                            argocd-metrics                            true
+argocd                argocd-notifications-controller-metrics-v82ss   argocd-notifications-controller-metrics   true
+argocd                argocd-redis-k2vc5                              argocd-redis                              true
+argocd                argocd-repo-server-lkvvz                        argocd-repo-server                        true
+argocd                argocd-server-metrics-gzmd8                     argocd-server-metrics                     true
+argocd                argocd-server-np4gc                             argocd-server                             true
+cert-manager          cert-manager-87v4k                              cert-manager                              true
+cert-manager          cert-manager-cainjector-k25r5                   cert-manager-cainjector                   true
+cert-manager          cert-manager-webhook-c4fxc                      cert-manager-webhook                      true
+default               kubernetes                                      kubernetes                                true,true,true
+kube-system           cilium-envoy-4wsn4                              cilium-envoy                              true,true,true,true,true
+kube-system           hubble-peer-k7r6p                               hubble-peer                               true,true,true,true,true
+kube-system           hubble-relay-7j5ln                              hubble-relay                              true
+kube-system           kube-dns-75nml                                  kube-dns                                  true,true
+kube-system           traefik-7rjt2                                   traefik                                   true,true
+kube-system           traefik-metrics-m7gdf                           traefik-metrics                           true,true
+monitoring            alert-sink-l2wrm                                alert-sink                                true
+monitoring            alertmanager-6d2jl                              alertmanager                              true
+monitoring            grafana-blmqr                                   grafana                                   true
+monitoring            kube-state-metrics-c7hkr                        kube-state-metrics                        true
+monitoring            loki-wf2ps                                      loki                                      true
+monitoring            vmalert-bk68n                                   vmalert                                   true
+monitoring            vmsingle-vqs9d                                  vmsingle                                  true
+site                  site-tjlkq                                      site                                      true,true
+veridex-policy-test   policy-test-echo-nk7q8                          policy-test-echo                          true

@@ -1,0 +1,236 @@
+apiVersion: v1
+items:
+- apiVersion: v1
+  kind: ResourceQuota
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:/ResourceQuota:veridex-policy-test/policy-test
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"v1","kind":"ResourceQuota","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:/ResourceQuota:veridex-policy-test/policy-test"},"name":"policy-test","namespace":"veridex-policy-test"},"spec":{"hard":{"count/configmaps":"20","count/jobs.batch":"20","count/pods":"20","count/secrets":"20","limits.cpu":"2","limits.memory":"2Gi","requests.cpu":"1","requests.memory":"1Gi"}}}
+    creationTimestamp: "2026-09-18T21:42:53Z"
+    name: policy-test
+    namespace: veridex-policy-test
+    resourceVersion: "3247597"
+    uid: 982602c2-8e7c-4153-aa11-6718de4970e6
+  spec:
+    hard:
+      count/configmaps: "20"
+      count/jobs.batch: "20"
+      count/pods: "20"
+      count/secrets: "20"
+      limits.cpu: "2"
+      limits.memory: 2Gi
+      requests.cpu: "1"
+      requests.memory: 1Gi
+  status:
+    hard:
+      count/configmaps: "20"
+      count/jobs.batch: "20"
+      count/pods: "20"
+      count/secrets: "20"
+      limits.cpu: "2"
+      limits.memory: 2Gi
+      requests.cpu: "1"
+      requests.memory: 1Gi
+    used:
+      count/configmaps: "2"
+      count/jobs.batch: "8"
+      count/pods: "9"
+      count/secrets: "0"
+      limits.cpu: 50m
+      limits.memory: 32Mi
+      requests.cpu: 10m
+      requests.memory: 16Mi
+- apiVersion: v1
+  kind: LimitRange
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:/LimitRange:veridex-policy-test/policy-test
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"v1","kind":"LimitRange","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:/LimitRange:veridex-policy-test/policy-test"},"name":"policy-test","namespace":"veridex-policy-test"},"spec":{"limits":[{"default":{"cpu":"100m","memory":"128Mi"},"defaultRequest":{"cpu":"25m","memory":"32Mi"},"max":{"cpu":"500m","memory":"512Mi"},"type":"Container"}]}}
+    creationTimestamp: "2026-09-18T21:42:53Z"
+    name: policy-test
+    namespace: veridex-policy-test
+    resourceVersion: "2622823"
+    uid: 467a5695-8265-44a8-ad43-319da6c74a2a
+  spec:
+    limits:
+    - default:
+        cpu: 100m
+        memory: 128Mi
+      defaultRequest:
+        cpu: 25m
+        memory: 32Mi
+      max:
+        cpu: 500m
+        memory: 512Mi
+      type: Container
+- apiVersion: v1
+  kind: ServiceAccount
+  metadata:
+    creationTimestamp: "2026-09-18T21:42:48Z"
+    name: default
+    namespace: veridex-policy-test
+    resourceVersion: "2622761"
+    uid: 3f0be147-c076-49e2-a0a2-bcd2cd198927
+- apiVersion: v1
+  automountServiceAccountToken: false
+  kind: ServiceAccount
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:/ServiceAccount:veridex-policy-test/policy-test
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"v1","automountServiceAccountToken":false,"kind":"ServiceAccount","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:/ServiceAccount:veridex-policy-test/policy-test"},"name":"policy-test","namespace":"veridex-policy-test"}}
+    creationTimestamp: "2026-09-18T21:42:53Z"
+    name: policy-test
+    namespace: veridex-policy-test
+    resourceVersion: "2622824"
+    uid: 9042a673-670b-41bd-a641-b44127b9773f
+- apiVersion: v1
+  automountServiceAccountToken: true
+  kind: ServiceAccount
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:/ServiceAccount:veridex-policy-test/policy-verifier
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"v1","automountServiceAccountToken":true,"kind":"ServiceAccount","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:/ServiceAccount:veridex-policy-test/policy-verifier"},"name":"policy-verifier","namespace":"veridex-policy-test"}}
+    creationTimestamp: "2026-09-18T22:14:26Z"
+    name: policy-verifier
+    namespace: veridex-policy-test
+    resourceVersion: "2632863"
+    uid: 04bcf792-6f91-4176-9a7d-639b818c53ad
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-client-egress-to-echo
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-client-egress-to-echo"},"name":"allow-client-egress-to-echo","namespace":"veridex-policy-test"},"spec":{"egress":[{"ports":[{"port":8080,"protocol":"TCP"}],"to":[{"podSelector":{"matchLabels":{"veridex.io/policy-role":"server"}}}]}],"podSelector":{"matchLabels":{"veridex.io/policy-role":"allowed-client"}},"policyTypes":["Egress"]}}
+    creationTimestamp: "2026-09-18T21:42:53Z"
+    generation: 1
+    name: allow-client-egress-to-echo
+    namespace: veridex-policy-test
+    resourceVersion: "2622814"
+    uid: 5cde4304-6c78-449d-b9f8-108389722467
+  spec:
+    egress:
+    - ports:
+      - port: 8080
+        protocol: TCP
+      to:
+      - podSelector:
+          matchLabels:
+            veridex.io/policy-role: server
+    podSelector:
+      matchLabels:
+        veridex.io/policy-role: allowed-client
+    policyTypes:
+    - Egress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-client-to-echo
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-client-to-echo"},"name":"allow-client-to-echo","namespace":"veridex-policy-test"},"spec":{"ingress":[{"from":[{"podSelector":{"matchLabels":{"veridex.io/policy-role":"allowed-client"}}}],"ports":[{"port":8080,"protocol":"TCP"}]}],"podSelector":{"matchLabels":{"veridex.io/policy-role":"server"}},"policyTypes":["Ingress"]}}
+    creationTimestamp: "2026-09-18T21:42:53Z"
+    generation: 1
+    name: allow-client-to-echo
+    namespace: veridex-policy-test
+    resourceVersion: "2622817"
+    uid: b211c7e2-b541-4c60-afef-8cbc587b476f
+  spec:
+    ingress:
+    - from:
+      - podSelector:
+          matchLabels:
+            veridex.io/policy-role: allowed-client
+      ports:
+      - port: 8080
+        protocol: TCP
+    podSelector:
+      matchLabels:
+        veridex.io/policy-role: server
+    policyTypes:
+    - Ingress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-coredns
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-coredns"},"name":"allow-coredns","namespace":"veridex-policy-test"},"spec":{"egress":[{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}},"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]}],"podSelector":{},"policyTypes":["Egress"]}}
+    creationTimestamp: "2026-09-18T21:42:53Z"
+    generation: 1
+    name: allow-coredns
+    namespace: veridex-policy-test
+    resourceVersion: "2622815"
+    uid: 0aaf32c7-c495-4fc0-a171-43c840e3b542
+  spec:
+    egress:
+    - ports:
+      - port: 53
+        protocol: UDP
+      - port: 53
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+    podSelector: {}
+    policyTypes:
+    - Egress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-hubble-observer-to-relay
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/allow-hubble-observer-to-relay"},"name":"allow-hubble-observer-to-relay","namespace":"veridex-policy-test"},"spec":{"egress":[{"ports":[{"port":4245,"protocol":"TCP"}],"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}},"podSelector":{"matchLabels":{"k8s-app":"hubble-relay"}}}]}],"podSelector":{"matchLabels":{"veridex.io/policy-role":"hubble-observer"}},"policyTypes":["Egress"]}}
+    creationTimestamp: "2026-09-18T22:14:26Z"
+    generation: 1
+    name: allow-hubble-observer-to-relay
+    namespace: veridex-policy-test
+    resourceVersion: "2632860"
+    uid: 0b7b0bc5-8944-4da0-9077-76f3b787c45f
+  spec:
+    egress:
+    - ports:
+      - port: 4245
+        protocol: TCP
+      to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: hubble-relay
+    podSelector:
+      matchLabels:
+        veridex.io/policy-role: hubble-observer
+    policyTypes:
+    - Egress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      argocd.argoproj.io/tracking-id: policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/default-deny-ingress-egress
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{"argocd.argoproj.io/tracking-id":"policy-test:networking.k8s.io/NetworkPolicy:veridex-policy-test/default-deny-ingress-egress"},"name":"default-deny-ingress-egress","namespace":"veridex-policy-test"},"spec":{"podSelector":{},"policyTypes":["Ingress","Egress"]}}
+    creationTimestamp: "2026-09-18T21:42:53Z"
+    generation: 1
+    name: default-deny-ingress-egress
+    namespace: veridex-policy-test
+    resourceVersion: "2622816"
+    uid: 9f80c983-f976-418e-a337-860326315eda
+  spec:
+    podSelector: {}
+    policyTypes:
+    - Ingress
+    - Egress
+kind: List
+metadata:
+  resourceVersion: ""

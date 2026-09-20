@@ -9,8 +9,8 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 
 ## Position
 
-Last gate deliverable **D62**, last gate exit-gate check **EG67** (Gate 11,
-closed 2026-09-16).
+Last gate deliverable **D110**, last gate exit-gate check **EG118** (Gate 32,
+closed 2026-09-19).
 
 **Numbers allocated outside the gates.** The Public TLS gap-closure plan
 (`docs/Engineering Documents/Gap Closure Plan — Public TLS.md`, Revision 3)
@@ -96,6 +96,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | 9 | etcd recovery | D41–D47 | EG47–EG51 | 2026-09-15 | `bc27a0a` | `212122c` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://10.2.0.100:6443; Backblaze B2 bucket veridex-etcd-backup, bucketId 4c818bbe7abca920ac0e0516 | `docs/evidence/gates/gate-09/closure.md` |
 | 10 | Argo CD handover | D48–D53 | EG52–EG56 | 2026-09-15 | `bc27a0a` | `145df11` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:6443 (local kubeconfig on veridex-server-1; same cluster, confirmed by UID match against Gates 4-9's VIP-addressed https://10.2.0.100:6443) | `docs/evidence/gates/gate-10/closure.md` (**PASS via explicit operator override of the plan's own stop-condition rule** — see Position note above) |
 | 11 | Baseline observability | D54–D62 | EG57–EG67 | 2026-09-16 | `4f591e3e` | `dfc225d7af1bd4c5306b8569f8cc98c08442e5ba` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:6443 (local kubeconfig on veridex-server-1; same cluster, confirmed by UID match against Gates 4-10's VIP-addressed https://10.2.0.100:6443) | `docs/evidence/gates/gate-11/closure.md` (**PASS with one disclosed, user-accepted tracked exception** — see Position note above) |
+| 32 | Namespace operationalization | D105–D110 | EG109–EG118 | 2026-09-19 | `f3a94c6` | `758bbab0524f57146fcef07ca15a429294ae01d6` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; veridex-policy-test namespace UID 75acbe48-0c4c-4c75-8e5a-098802ca82bf; API https://10.2.0.100:6443 | `docs/evidence/gates/gate-32/closure.md` |
 
 ## Reopen log
 
