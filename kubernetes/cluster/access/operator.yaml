@@ -90,6 +90,12 @@ rules:
       - flowcontrol.apiserver.k8s.io
       - helm.cattle.io
       - k3s.cattle.io
+      # Gate 12: Longhorn's own objects (nodes, volumes, replicas, settings,
+      # engines). Without this an independent verifier holding this identity
+      # cannot see replica placement, volume robustness or Longhorn's node
+      # conditions. Read verbs only, and no Secret values: Longhorn CRs name
+      # a credential Secret, they do not contain it.
+      - longhorn.io
       - networking.k8s.io
       - node.k8s.io
       - policy
