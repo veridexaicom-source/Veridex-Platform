@@ -1,6 +1,6 @@
 # Gate 12 (Longhorn): acceptance results, 2026-09-20
 
-Build-mode results. **Not a closure record: Gate 12 is not closed and no ledger row exists.**
+Build-mode results, kept as the working record. **The closure record is `closure.md`**, written after an independent Tier 2 verification returned CLOSE on 2026-09-20; the ledger row is in `docs/evidence/gate-ledger.md` (D111-D121, EG119-EG130). Where this file and `closure.md` differ, `closure.md` governs.
 Target: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`. Repo: `main` @ `249aa30c139a4ce06afa3044a697378a6a015960` (PR #109 merged 12:00Z, after #108 `0a68510`, #106 `3277119`, #107 `e0be742`, #105 `2e722a9`). The C1-C11 checks ran on the #105 state and are re-checked by the recapture on the current state; the C5, C12 and RBAC runs are on the states named in their own files.
 Plan: `docs/Engineering Documents/Initial Stages Plan.txt` @ `f3a94c675163f83dc4a83c085b7266533c70566e`, sha256 `570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f`.
 Ordering decision O6 applies (Gate 12 closes on its own evidence).
