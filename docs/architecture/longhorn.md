@@ -1,0 +1,75 @@
+# Longhorn (Gate 12)
+
+Replicated block storage for suitable PVCs. Never MinIO data volumes
+(`.claude/CLAUDE.md` §6). Gate 12 builds and closes on its own evidence; final
+tiering is Gate 26 and the CloudNativePG interaction is Gate 27
+(`docs/evidence/gate-ledger.md`, ordering decision O6).
+
+## Design
+
+| Decision | Value | Why |
+|---|---|---|
+| Version | Longhorn 1.12.1, V1 (iSCSI) engine | `group_vars/all.yml`, Storage section |
+| Replicas | 2, soft anti-affinity off | Same section; a volume never has two replicas on one node |
+| Disk nodes | `veridex-agent-1`, `veridex-agent-2`, `veridex-server-3` | Three storage domains without new hardware, `capacity-budget.md` §6 |
+| Manager | All five nodes | A pod on any node can attach a volume; only labelled nodes hold replicas |
+| Disk path | `/var/lib/longhorn/` | Chart default, stated explicitly. MinIO gets its own path in Gate 13 |
+| StorageClass | `longhorn`, **not** the default | A default would silently back a PVC that forgot its class, including a MinIO volume |
+| Volume creation when replicas cannot be placed | Refused | `allowVolumeCreationWithDegradedAvailability: false` |
+
+## Files
+
+| Path | Role |
+|---|---|
+| `gitops/vendor/longhorn/values.yaml`, `render.py`, `VERSION` | Pinned input and the script that reproduces the manifests |
+| `kubernetes/infrastructure/storage/` | Rendered manifests. Never hand-edit; run `render.py` |
+| `gitops/platform/longhorn/application.yaml` | Argo CD Application |
+| `kubernetes/cluster/namespaces/active/longhorn-system.yaml` | Namespace, owned by `cluster-namespaces` |
+| `ansible/playbooks/label-longhorn-nodes.yml`, `roles/longhorn-node-labels` | Applies the disk label declared in `longhorn_storage_nodes` |
+
+`python gitops/vendor/longhorn/render.py --check` fails when the committed
+manifests differ from a fresh render of the pinned chart.
+
+## Changes from upstream
+
+Listed and asserted in `render.py`; repeated in the header of each rendered file.
+
+1. Two helm-hook Jobs removed (`longhorn-post-upgrade`, `longhorn-uninstall`);
+   the pre-upgrade checker is switched off in values, as the chart's own
+   `values.yaml` instructs for Argo CD. The uninstall hook must never run from
+   GitOps. On an upgrade, run the post-upgrade step deliberately.
+2. `Role longhorn` wildcard verbs replaced by an explicit list, because
+   `veridex-deny-wildcard-roles` denies wildcards in any namespace carrying
+   `veridex.io/data-classification`, a label the namespace contract requires.
+3. Every CRD carries `Prune=false,Delete=false`: pruning a CRD deletes every
+   volume object of that kind.
+
+Also: the Argo CD project gains `scheduling.k8s.io/PriorityClass` (cluster
+scoped) for the chart's `longhorn-critical` PriorityClass. Longhorn's own
+StorageClass and CSIDriver are created at runtime by longhorn-manager, not by
+Argo CD. The PriorityClass named `longhorn-critical` is unrelated to Gate 26's
+StorageClass tier of the same name.
+
+## Order of operations
+
+1. Verify the disk layout on the three storage nodes (host access; not done yet).
+2. `ansible-playbook playbooks/label-longhorn-nodes.yml` from `ansible/`.
+3. Merge. Argo CD syncs automatically. Longhorn reads its default settings
+   once, on first start, so step 2 must come first.
+
+Settings changed after first start go through Longhorn `Setting` objects, not
+through a re-render.
+
+## Not proven yet
+
+- Whether `bind`/`escalate` on `roles`/`rolebindings`, which `*` covered, is
+  needed. Settled by the live install.
+- Whether the six upstream NetworkPolicies (`restrictInternalTraffic`, chart
+  default) work under Cilium on this cluster. Left at the upstream default.
+- Disk layout on the three nodes, including whether etcd on `veridex-server-3`
+  shares a device with replica data.
+- Longhorn's own CPU/memory overhead (`capacity-budget.md` §8 item 2).
+- Runtime-created images (CSI sidecars, instance manager, engine) are pinned by
+  tag, not digest.
+- `pod-security.kubernetes.io/enforce: privileged` is not set on the namespace;
+  it relies on the cluster's current default.

@@ -132,6 +132,13 @@ spec:
     # stay namespace-scoped and are already covered below.
     - group: cert-manager.io
       kind: ClusterIssuer
+    # Gate 12: the Longhorn chart renders one cluster-scoped PriorityClass
+    # (longhorn-critical) that its manager, driver and UI reference. Nothing
+    # else in scheduling.k8s.io is admitted. Longhorn's own StorageClass and
+    # CSIDriver are created at runtime by longhorn-manager, not by Argo CD, so
+    # storage.k8s.io stays out of this list.
+    - group: scheduling.k8s.io
+      kind: PriorityClass
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"
