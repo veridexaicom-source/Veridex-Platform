@@ -1,0 +1,105 @@
+# Rendered by the argocd-bootstrap role and applied server-side under the field
+# manager {{ argocd_ksops_field_manager }} (docs/security/sops-age.md section 4.3, shape B).
+#
+# Adds a `ksops` config-management-plugin sidecar to argocd-repo-server. The
+# age private key and the kustomize exec-plugin capability exist only inside
+# that sidecar. Nothing here touches argocd-cm, so `kustomize.buildOptions`
+# stays unset and no other Application can run exec plugins.
+#
+# Applications opt in explicitly with `spec.source.plugin.name: ksops`. There
+# is deliberately no `discover` block, so the plugin is never selected
+# automatically.
+#
+# To roll back, re-apply this file under the same field manager with the
+# sidecar, init container, volumes and ConfigMap removed. Dropping the task
+# alone leaves the sidecar in place (server-side apply does not delete fields
+# another manager owns).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmp-ksops
+  namespace: {{ argocd_namespace }}
+data:
+  plugin.yaml: |
+    apiVersion: argoproj.io/v1alpha1
+    kind: ConfigManagementPlugin
+    metadata:
+      name: ksops
+    spec:
+      generate:
+        command: [sh, -c]
+        args:
+          - PATH=/ksops-tools:$PATH kustomize build --enable-alpha-plugins --enable-exec .
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-repo-server
+  namespace: {{ argocd_namespace }}
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: install-ksops
+          image: {{ argocd_ksops_image }}
+          command: ["/usr/local/bin/ksops", "install", "--with-kustomize", "/custom-tools"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 999
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: ksops-tools
+              mountPath: /custom-tools
+      containers:
+        - name: ksops
+          image: {{ argocd_ksops_sidecar_image }}
+          command: [/var/run/argocd/argocd-cmp-server]
+          env:
+            - name: SOPS_AGE_KEY_FILE
+              value: /age/keys.txt
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 999
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: var-files
+              mountPath: /var/run/argocd
+            - name: plugins
+              mountPath: /home/argocd/cmp-server/plugins
+            - name: ksops-plugin-config
+              mountPath: /home/argocd/cmp-server/config/plugin.yaml
+              subPath: plugin.yaml
+            - name: cmp-tmp
+              mountPath: /tmp
+            - name: ksops-tools
+              mountPath: /ksops-tools
+              readOnly: true
+            - name: ksops-age-key
+              mountPath: /age
+              readOnly: true
+      volumes:
+        - name: ksops-tools
+          emptyDir: {}
+        - name: cmp-tmp
+          emptyDir: {}
+        - name: ksops-plugin-config
+          configMap:
+            name: argocd-cmp-ksops
+        - name: ksops-age-key
+          secret:
+            secretName: {{ argocd_ksops_age_secret_name }}
+            # Mode 0444, not 0400: the sidecar runs as uid 999 and the kubelet
+            # writes secret files as root, so 0400 would make the key unreadable
+            # by the only container that mounts it. Exposure is bounded by the
+            # mount list: this volume is mounted in the ksops sidecar alone.
+            defaultMode: 0444
