@@ -180,17 +180,33 @@ keeps serving throughout either. To withdraw the credential entirely:
 
 ---
 
-## Adding a new hostname (the IAM policy must be widened first)
+## Adding a new hostname
 
-`docs/security/route53-iam-policy.json` allows `ChangeResourceRecordSets` only
-for TXT records whose normalized name appears in an explicit allowlist. That is
-deliberate: the credential can answer ACME challenges and do nothing else, not
-even touch the A records that point at the cluster.
+**No IAM change is needed.** `docs/security/route53-iam-policy.json` allows
+`ChangeResourceRecordSets` for TXT records whose normalized name matches
+`_acme-challenge.*`, inside hosted zone `Z01555242T3QOO9FDT59Z` only. Any new
+host under `veridexeai.com` is covered: commit the `Certificate`, and
+cert-manager writes and removes the challenge record itself.
 
-The consequence is that **a certificate for a new hostname fails until its
-challenge name is added.** The failure is not obvious from the Certificate
-object, which only says `Issuing certificate as Secret does not exist`. The real
-error is on the Challenge:
+Two steps remain per hostname, both outside this credential:
+
+1. The `Certificate` (and the Traefik route that consumes its Secret) in Git.
+2. An **A record** pointing the hostname at the two worker public IPs. This
+   credential deliberately **cannot** create it: the policy is TXT-only, so a
+   stolen key cannot repoint a hostname at an attacker's server.
+
+Issuance does not depend on the A record existing. DNS-01 proves control of the
+zone, not that the hostname resolves, so a certificate can be issued before the
+hostname points anywhere.
+
+### History: the earlier exact-name allowlist
+
+Until 2026-09-20 the policy listed challenge names exactly
+(`_acme-challenge.veridexeai.com`, `_acme-challenge.www.veridexeai.com`). Every
+new hostname then failed until the policy was widened by hand, and the failure
+was hard to read: the `Certificate` reports only `Issuing certificate as Secret
+does not exist`, while the real reason sits on the `Challenge` and the AWS SDK
+redacts the underlying `AccessDenied`:
 
 ```text
 kubectl -n <ns> get challenge -o jsonpath='{.items[*].status.reason}'
@@ -198,26 +214,23 @@ failed to change Route 53 record set: operation error Route 53:
 ChangeResourceRecordSets, <redacted AWS SDK error: http.ResponseError>
 ```
 
-`<redacted AWS SDK error>` is an `AccessDenied` that the SDK hides. Seen live on
-2026-09-20 for `grafana.veridexeai.com`.
+Seen live on 2026-09-20 for `grafana.veridexeai.com`. If that error appears
+again, the cause is no longer the name allowlist: check the record **type**
+(only TXT is permitted), the hosted zone, and that the credential itself is
+valid.
 
-A wildcard certificate does **not** hit this: the DNS-01 challenge for
-`*.veridexeai.com` is published at `_acme-challenge.veridexeai.com`, which is
-already allowed. Only a new *named* host needs a new entry.
+### What this credential can and cannot do
 
-### Procedure
+| | |
+|---|---|
+| Can | Create, change and delete **TXT** records named `_acme-challenge.*` in zone `Z01555242T3QOO9FDT59Z`; list record sets in that zone; read change status |
+| Cannot | Touch **any** A, AAAA, CNAME, MX, NS or SOA record — including the apex records that point at the cluster; touch any name not beginning `_acme-challenge.`; touch any other hosted zone; list hosted zones |
 
-1. Add `_acme-challenge.<host>` to
-   `docs/security/route53-iam-policy.json`, in the `ManageDns01TxtRecords`
-   statement, and merge it. That file is the source of truth for what the key
-   may do; AWS is updated to match it, never the other way round.
-2. Apply the same policy to IAM user `veridex-cert-manager-dns01` (inline
-   policy `cert-manager-dns01`) in AWS account 372083591392. The operator
-   workstation has no AWS credentials, so this is a console action.
-3. cert-manager retries on its own, with backoff. To retry immediately, delete
-   the stuck Challenge; the Order recreates it.
-4. Confirm: `kubectl -n <ns> get certificate <name>` reports `READY True`.
-
-Nothing here needs the A record to exist. DNS-01 proves control of the zone,
-not that the hostname resolves, so the certificate can be issued before the
-hostname points anywhere.
+Residual risk of the wildcard, accepted deliberately: a stolen key could create
+challenge records for arbitrary `*.veridexeai.com` names and so obtain
+certificates for hosts under this domain. It could not redirect traffic to
+those hosts, since it cannot change address records, and any certificate so
+issued appears in public certificate-transparency logs. The alternative --
+re-editing IAM for every hostname -- was itself a reliability risk: it made a
+routine addition a manual privileged AWS action, and produced an error message
+that does not name its own cause.
