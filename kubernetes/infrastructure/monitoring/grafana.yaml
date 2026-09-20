@@ -161,6 +161,26 @@ spec:
             # location disagree, the bundled data sources stop working).
             - name: GF_PATHS_BUNDLED_PLUGINS
               value: "/var/lib/grafana/plugins-bundled"
+            # One log line per HTTP request: method, path, status, duration and
+            # client address. Traefik's access log is off (turning it on edits
+            # the ingress DaemonSet, which restarts ingress for every service),
+            # so without this nothing records who reaches Grafana. That gap was
+            # felt on 2026-09-20: after an OOMKill on a freshly published
+            # hostname there was no way to tell whether external traffic was
+            # involved, and the claim that scanners caused it had to be
+            # withdrawn as unverifiable.
+            #
+            # Read the client address as evidence, not proof: Grafana takes it
+            # from the forwarding headers Traefik supplies, which is only as
+            # trustworthy as that hop.
+            #
+            # Volume: a dashboard load issues one request per panel, so a busy
+            # session is dozens of lines. Lines go to stdout -> Fluent Bit ->
+            # Loki (14-day retention); watch Loki's footprint before leaving
+            # this on for a long time. Request bodies, cookies and Authorization
+            # headers are not logged, so login passwords do not appear.
+            - name: GF_SERVER_ROUTER_LOGGING
+              value: "true"
             - name: GF_SECURITY_COOKIE_SECURE
               value: "true"
             - name: GF_SECURITY_COOKIE_SAMESITE
