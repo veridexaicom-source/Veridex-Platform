@@ -4,14 +4,20 @@
 # pinned manifests (see kubernetes/infrastructure/ingress/) rather than
 # adding an operator and its CRDs for a 5-node cluster.
 #
-# Storage: no StorageClass exists yet (Longhorn is Gate 12, which the plan
-# explicitly sequences after this gate). hostPath on veridex-agent-1, the
-# node with the 512 GiB disk designated for this kind of data (see
-# ansible/inventory/production/hosts.yml's role-assignment rationale).
-# Single replica pinned to that one node via nodeSelector so the hostPath
-# data survives pod restarts. Known limitation: no replication, and this
-# data does not survive that node's loss -- tracked for migration to a
-# Longhorn-backed PVC once Gate 12 closes.
+# Storage: PersistentVolumeClaim vmsingle-data (vmsingle-pvc.yaml) on Longhorn,
+# 2 replicas. Migrated from a hostPath on veridex-agent-1 on 2026-09-20, once
+# Gate 12 closed: the hostPath held the only copy of the history and did not
+# survive that node's loss, and pinning to it meant vmsingle could not be
+# rescheduled at all. The data was carried over with a VictoriaMetrics snapshot
+# (consistent, taken while running), not copied out from under a live process.
+#
+# Scheduling: prefers the worker nodes (veridex.io/role=worker) but is no
+# longer pinned. Preferred, not required, so a lost worker fails over instead
+# of leaving vmsingle Pending, while normal placement stays off the etcd nodes.
+#
+# The old hostPath directory (/var/lib/monitoring/victoria-metrics-data on
+# veridex-agent-1) is deliberately LEFT IN PLACE as the rollback copy. Remove
+# it by hand once the PVC has carried the workload for a while.
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -33,35 +39,25 @@ spec:
         app.kubernetes.io/name: vmsingle
     spec:
       serviceAccountName: vmsingle
-      nodeSelector:
-        kubernetes.io/hostname: veridex-agent-1
-      initContainers:
-        # kubelet creates the hostPath directory as root:root 0755, which the
-        # main container (runAsUser 65534) cannot write to. One-time chown,
-        # then it never runs as root again.
-        - name: fix-data-dir-ownership
-          image: "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0"
-          command: ["/bin/sh", "-c", "chown -R 65534:65534 /victoria-metrics-data"]
-          securityContext:
-            runAsUser: 0
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-              add:
-                # CHOWN alone is enough only on the very first run, when the
-                # directory is still empty and root-owned. Once the app has
-                # written, the tree contains 0700 subdirectories owned by
-                # 65534, and root cannot traverse or re-own those without
-                # DAC_OVERRIDE and FOWNER -- the init container failed with
-                # "chown: /victoria-metrics-data/cache/...: Permission denied"
-                # on every restart after the first.
-                - CHOWN
-                - DAC_OVERRIDE
-                - FOWNER
-          volumeMounts:
-            - name: data
-              mountPath: /victoria-metrics-data
+      # fsGroup gives the volume group 65534 at mount, so the non-root container
+      # can write without a root init container. The previous
+      # fix-data-dir-ownership init container existed only because a hostPath
+      # is created root:root; it ran `chown -R` as root (with DAC_OVERRIDE and
+      # FOWNER) on every start, which on a network volume is both slow and an
+      # avoidable privilege. OnRootMismatch skips the recursive re-own when the
+      # volume root is already correct.
+      securityContext:
+        fsGroup: 65534
+        fsGroupChangePolicy: OnRootMismatch
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: veridex.io/role
+                    operator: In
+                    values: [worker]
       containers:
         - name: vmsingle
           image: "victoriametrics/victoria-metrics:v1.152.0@sha256:58e70086a0eae76562c759ec71ae18af225e57d1986dd2fd357e759349439c4c"
@@ -86,13 +82,22 @@ spec:
               port: http
             initialDelaySeconds: 15
             periodSeconds: 15
+          # Limit raised from 512Mi on 2026-09-20 after measuring, not guessing
+          # (queried from VictoriaMetrics itself; kubectl top does not work here
+          # because metrics-server is disabled): working set 421 MiB, 24-hour
+          # peak 479 MiB -- 82% of the limit now and 93% at peak, with 231k
+          # active series and 4.6 new series created per second. Grafana was
+          # OOMKilled at this same margin the same day. VictoriaMetrics also
+          # leans on the page cache for its data files, which counts toward the
+          # working set, and the data now sits on a network volume. The request
+          # follows the observed 24h peak so the scheduler sees the real need.
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 512Mi
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -106,9 +111,8 @@ spec:
               mountPath: /victoria-metrics-data
       volumes:
         - name: data
-          hostPath:
-            path: /var/lib/monitoring/victoria-metrics-data
-            type: DirectoryOrCreate
+          persistentVolumeClaim:
+            claimName: vmsingle-data
 ---
 apiVersion: v1
 kind: Service
