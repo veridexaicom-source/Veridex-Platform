@@ -1,0 +1,28 @@
+# SOPS creation rules. Design and rationale: docs/security/sops-age.md.
+# Decision of record: gate ledger O5 (2026-09-17) -- SOPS + age is the single
+# secret mechanism; Sealed Secrets is not adopted.
+#
+# These are age PUBLIC keys (recipients). They are not secrets and are meant to
+# be committed. The matching PRIVATE keys are never in this repository:
+#   cluster  -- delivered to the cluster by the Ansible bootstrap as
+#               ARGOCD_KSOPS_AGE_KEY, mounted only into the ksops sidecar of
+#               argocd-repo-server.
+#   recovery -- offline escrow, never in the cluster, so Git can still be
+#               decrypted on a rebuilt cluster (O5 reason 2).
+# Generated 2026-09-20 by scripts/New-SopsAgeKeys.ps1.
+#
+# Every file is encrypted to BOTH recipients: losing the cluster key alone must
+# stay survivable. Losing both means every encrypted secret is unreadable and
+# must be reissued at its source.
+#
+# encrypted_regex limits encryption to data/stringData, so Secret names,
+# namespaces and labels stay readable and diffs stay reviewable.
+#
+# Rotating or revoking a key is NOT enough on its own: Argo CD serves generated
+# manifests from its Redis cache, so each Application using the plugin needs a
+# hard refresh, and the secret value itself must be rotated at its source
+# (docs/security/sops-age.md section 11, findings 1 and 2).
+creation_rules:
+  - path_regex: '.*\.enc\.yaml$'
+    encrypted_regex: '^(data|stringData)$'
+    age: 'age1uavdsgm0ydhkjef7wy940w4ev2t8a2w69ykmlxfh0gurg6atqdsqspflhq,age158s5m20pyz3xsfkq86qqwxhkv8kua37hr57ptz6sl8rvzt2wf4lsfcwmmv'
