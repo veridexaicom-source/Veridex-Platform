@@ -82,6 +82,23 @@ def docker(image: str, script: str, mounts: dict[Path, str], env: dict[str, str]
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
 
+def prepare_tools(cache_dir: Path) -> Path:
+    """Download and verify sops and age into cache_dir/tools and pull both images."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tools = cache_dir / "tools"
+    tools.mkdir(exist_ok=True)
+    download(SOPS_URL, SOPS_SHA256, tools / "sops")
+    age_tgz = cache_dir / "age.tar.gz"
+    download(AGE_URL, AGE_SHA256, age_tgz)
+    with tarfile.open(age_tgz) as tf:
+        for member in ("age/age", "age/age-keygen"):
+            (tools / Path(member).name).write_bytes(tf.extractfile(member).read())  # type: ignore[union-attr]
+    for image in (ARGOCD_IMAGE, KSOPS_IMAGE):  # containers below run with --network none
+        if subprocess.run(["docker", "pull", "-q", image], capture_output=True, check=False).returncode != 0:
+            sys.exit(f"could not pull {image}")
+    return tools
+
+
 def abort(reason: str) -> int:
     print(f"\nABORT: {reason}")
     print(f"{sum(ok for _, ok, _ in results)}/{len(results)} checks passed before abort")
@@ -97,19 +114,7 @@ def main() -> int:
     if shutil.which("docker") is None:
         sys.exit("docker is required")
 
-    args.cache_dir.mkdir(parents=True, exist_ok=True)
-    tools = args.cache_dir / "tools"
-    tools.mkdir(exist_ok=True)
-    download(SOPS_URL, SOPS_SHA256, tools / "sops")
-    age_tgz = args.cache_dir / "age.tar.gz"
-    download(AGE_URL, AGE_SHA256, age_tgz)
-    with tarfile.open(age_tgz) as tf:
-        for member in ("age/age", "age/age-keygen"):
-            (tools / Path(member).name).write_bytes(tf.extractfile(member).read())  # type: ignore[union-attr]
-
-    for image in (ARGOCD_IMAGE, KSOPS_IMAGE):  # containers below run with --network none
-        if subprocess.run(["docker", "pull", "-q", image], capture_output=True, check=False).returncode != 0:
-            sys.exit(f"could not pull {image}")
+    tools = prepare_tools(args.cache_dir)
 
     work = Path(tempfile.mkdtemp(prefix="veridex-sops-age-"))
     try:
