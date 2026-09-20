@@ -1,0 +1,40 @@
+---
+# longhorn-multipath role tasks
+#
+# Gate 12 preflight. Longhorn's own node check reported
+# Multipathd=False (MultipathdIsRunning) on all five nodes after install.
+# multipathd was active with only the image's stock `defaults` block and no
+# blacklist; nothing in this repo managed /etc/multipath.conf before this role.
+
+- name: Render /etc/multipath.conf with the Longhorn blacklist
+  ansible.builtin.template:
+    src: multipath.conf.j2
+    dest: /etc/multipath.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart multipathd
+
+- name: Apply the config now so the check below reads the live daemon
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure multipathd is running
+  ansible.builtin.systemd:
+    name: multipathd
+    state: started
+    enabled: true
+
+- name: Read the configuration multipathd is actually running with
+  ansible.builtin.command:
+    cmd: multipathd show config
+  register: _multipath_config
+  changed_when: false
+
+- name: Assert the running daemon carries the sd* blacklist
+  ansible.builtin.assert:
+    that:
+      - '"^sd[a-z0-9]+" in _multipath_config.stdout'
+    fail_msg: >-
+      multipathd is running but its live config lacks the ^sd[a-z0-9]+
+      blacklist, so it can still claim Longhorn's iSCSI devices.
+    quiet: true
