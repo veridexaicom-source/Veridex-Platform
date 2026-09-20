@@ -355,15 +355,57 @@ def alerts():
     return c
 
 
+EXPECTED_EVIDENCE = [
+    "results.md", "verifier-package.md", "drill-node-failure.md", "alert-sustained-degradation.md",
+    "capacity-alert-firing.md", "multipathd-disable.md", "preflight-longhornctl.md",
+    "rbac-free-operation.md", "acceptance-c2-c6-c8.md",
+]
+EXPECTED_RAW = [
+    "raw/drill-timeline-2026-09-20.jsonl", "raw/drill-writer-counter3.log",
+    "raw/alert-test-timeline-2026-09-20.jsonl", "raw/degrade-writer-counter.log",
+    "raw/alert-sink-delivered-2026-09-20.jsonl", "raw/capacity-alert-sink-delivered-2026-09-20.jsonl",
+    "raw/multipathd-disable-playbook-2026-09-20.txt", "raw/nfs-module-playbook-2026-09-20.txt",
+    "raw/longhornctl-check-preflight-2026-09-20.txt",
+    "raw/longhornctl-check-preflight-run2-after-nfs-2026-09-20.txt",
+    "raw/c6-c8-c2-capture-2026-09-20.txt", "raw/c6c8-capture.sh", "raw/disk-capacity-at-c2-2026-09-20.txt",
+]
+
+
+def completeness():
+    """Every evidence file the results cite must actually be committed at the evidence ref.
+
+    Added after an independent verifier found two raw counter logs missing from every commit:
+    .gitignore's `*.log` had silently excluded them and nothing noticed.
+    """
+    c = Check("E", "Evidence completeness at the evidence ref")
+    c.cmd(f"git ls-tree -r --name-only {EVIDENCE_REF} {EV_DIR}")
+    have = set(git("ls-tree", "-r", "--name-only", EVIDENCE_REF, EV_DIR).splitlines())
+    c.note(f"evidence ref: {EVIDENCE_REF} = {git('rev-parse', EVIDENCE_REF)}; {len(have)} files under {EV_DIR}")
+    for rel in EXPECTED_EVIDENCE + EXPECTED_RAW:
+        if f"{EV_DIR}/{rel}" not in have:
+            c.fail(f"missing at the evidence ref: {rel}")
+    if not any("/recapture-" in h for h in have):
+        c.fail("no recapture-* output directory committed")
+    return c
+
+
 def raw_data():
-    c = Check("D", "Write continuity and recorded checksums, re-derived from committed raw files")
-    c.cmd(f"git show {EVIDENCE_REF}:{EV_DIR}/raw/* (counter logs, timelines) and the two evidence .md files")
+    c = Check("D", "Write continuity and the raw capture, re-derived from committed raw files")
+    c.cmd(f"git show {EVIDENCE_REF}:{EV_DIR}/raw/* (counter logs, timelines, capture output)")
     c.note(f"evidence ref: {EVIDENCE_REF} = {git('rev-parse', EVIDENCE_REF)}")
+    have = set(ev_files("raw"))
 
     def secs(t):
         h, m, x = map(int, t.split(":")); return h * 3600 + m * 60 + x
-    for f in sorted(x for x in ev_files("raw") if "counter" in x):
+    counters = [f"{EV_DIR}/raw/drill-writer-counter3.log", f"{EV_DIR}/raw/degrade-writer-counter.log"]
+    for f in counters:
+        if f not in have:
+            c.fail(f"required counter log is not committed: {f}")
+            continue
         rows = [l.split() for l in ev_text(f).splitlines() if l.strip()]
+        if not rows:
+            c.fail(f"{f} is empty")
+            continue
         nums = [int(r[0]) for r in rows]; ts = [secs(r[1]) for r in rows]
         gaps = [(ts[i] - ts[i - 1] + 86400) % 86400 for i in range(1, len(ts))]
         ok = nums == list(range(1, len(nums) + 1))
@@ -371,7 +413,9 @@ def raw_data():
         if not ok:
             c.fail(f"{f}: counter not consecutive")
     tl = f"{EV_DIR}/raw/alert-test-timeline-2026-09-20.jsonl"
-    if tl in ev_files("raw"):
+    if tl not in have:
+        c.fail("alert-test timeline is not committed")
+    else:
         rows = [json.loads(l) for l in ev_text(tl).splitlines() if l.strip()]
         first = next((r["t"] for r in rows if r["vol"].endswith("degraded")), None)
         fired = next((r["t"] for r in rows if isinstance(r["vmalert"], list) and any(a.startswith("firing") for a in r["vmalert"])), None)
@@ -379,12 +423,22 @@ def raw_data():
         c.note(f"alert test: first degraded row {first}, first firing row {fired}, healthy again {healed}")
         if not (first and fired and healed):
             c.fail("alert-test timeline lacks degraded, firing or healed rows")
-    text = ev_text(f"{EV_DIR}/drill-node-failure.md") + ev_text(f"{EV_DIR}/alert-sustained-degradation.md")
-    for h in ("46d5adacea077ebcf323b39e685ac455e6d63c8d39054dce16b967415cb4e436", "125ef94b793dde479331ccf5c55bed5ddcb169902a6b08c725cec3d65666354a"):
-        c.note(f"recorded baseline sha256 {h[:12]}... present in the evidence text: {h in text}")
-        if h not in text:
-            c.fail(f"sha256 {h[:12]} not found in evidence")
-    c.not_exercised("checksums cannot be re-run read-only (no exec, no pod creation); only the recorded outputs and raw logs are re-analysed")
+    cap = f"{EV_DIR}/raw/c6-c8-c2-capture-2026-09-20.txt"
+    if cap not in have:
+        c.fail("the scripted C6-C8/C2 capture output is not committed")
+    else:
+        t = ev_text(cap)
+        w = re.search(r"WRITTEN ([0-9a-f]{64}) blob", t)
+        r = re.search(r"blob: OK\s+([0-9a-f]{64})  blob", t)
+        c.note(f"capture: checksum written {w.group(1)[:12] if w else None}..., checksum verified on the reader {r.group(1)[:12] if r else None}...")
+        if not (w and r and w.group(1) == r.group(1)):
+            c.fail("the checksum written does not match the checksum verified after the reschedule, or one is missing")
+        n = re.search(r"distinct scheduled nodes: (\d+) of (\d+) scheduled replicas", t)
+        if not n or n.group(1) != n.group(2) or "(unscheduled)" not in t:
+            c.fail("C2 adversarial output does not show distinct nodes plus an unscheduled fourth replica")
+        else:
+            c.note(f"C2 adversarial: {n.group(1)} of {n.group(2)} scheduled replicas on distinct nodes, plus an unscheduled replica")
+    c.not_exercised("checksums of the drill volumes cannot be re-run read-only (no exec, no pod creation); only the raw capture's own written-vs-verified checksum is compared")
     return c
 
 
@@ -401,7 +455,7 @@ def main():
     out = pathlib.Path(a.out) if a.out else REPO / "docs/evidence/gates/gate-12" / f"recapture-{ts}"
     out.mkdir(parents=True, exist_ok=True)
     idc, ident = identity()
-    checks = [sc, idc] + longhorn() + [storage_class(), c3(), rbac(), health(), alerts(), raw_data()]
+    checks = [sc, idc] + longhorn() + [storage_class(), c3(), rbac(), health(), alerts(), completeness(), raw_data()]
     hdr = lambda c: (f"```yaml\ngate: 12\ncheck: G12-{c.cid}\ncaptured_utc: {NOW.strftime('%Y-%m-%dT%H:%M:%SZ')}\n"
                      f"repo_commit: {ident['head']}\nplan_commit: {ident['plan_commit']}\nplan_sha256: {ident['plan_sha256']}\n"
                      f"target_identity: kube-system UID {ident['uid']}; API {ident['server']}\ncaptured_by: agent (scripts/gate12-recapture.py)\n"
