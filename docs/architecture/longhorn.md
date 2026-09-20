@@ -79,15 +79,24 @@ exception the repository owner accepts (`veridex-gate` §8, `HARD_CAP`).
 
 ## Preflight findings (live, 2026-09-20)
 
-Longhorn's own node check on all five nodes:
+Longhorn's own node check on all five nodes reported two failures. Both are
+fixed by `ansible/playbooks/prepare-longhorn-hosts.yml`
+(`roles/longhorn-host-prereqs`), which applies to every node because a volume's
+iSCSI device appears on whichever node runs the pod:
 
 - **`multipathd` running** with a known Longhorn issue: it can claim the iSCSI
-  devices and make mount fail with "device busy". Fixed by
-  `ansible/playbooks/prepare-longhorn-hosts.yml` (`roles/longhorn-host-prereqs`),
-  which blacklists `sd*`. Applies to all five nodes, because a volume's iSCSI
-  device appears on whichever node runs the pod.
+  devices and make mount fail with "device busy". The role **disables and masks**
+  `multipathd.service` and `multipathd.socket`. Longhorn's guidance is to disable
+  multipath when it is not needed, and its node check warns whenever the service
+  runs. An `sd*` blacklist was tried first: the live daemon carried it, but
+  Longhorn still reported the condition on all five nodes, including one whose
+  manager had restarted. The role first asserts, on every run, that the host has
+  no multipath dependency (root not on `/dev/mapper`, no `mpath` block devices,
+  no device-mapper multipath targets) and refuses to proceed otherwise. All five
+  nodes have a single virtio disk (`vda`), verified 2026-09-20.
 - **`dm_crypt` not loaded.** Needed only for volume encryption, which is not
-  used. Accepted, not fixed.
+  used, but the node condition stays False until it is loaded. Loaded and
+  persisted through its own `modules-load.d` file.
 
 ## Not proven yet
 
