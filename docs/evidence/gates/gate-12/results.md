@@ -13,7 +13,7 @@ Verdicts are for this run. Evidence text lives in `drill-node-failure.md` (C9-C1
 | G12-C2 | Replica anti-affinity works | **PASS** | 2-replica volume: 2 distinct nodes. 3-replica volume: 3 distinct nodes. Adversarial 4-replica volume on 3 storage nodes: 3 replicas on 3 distinct nodes, the 4th unscheduled (`Scheduled=False`, `ReplicaSchedulingFailure`) |
 | G12-C3 | MinIO paths are excluded | **NOT PROVEN** | No MinIO exists. Only proven: Longhorn's single path is `/var/lib/longhorn/` and its class is not the default. Final proof belongs to Gate 13 |
 | G12-C4 | Default StorageClass selection is deliberate | **PASS** | `longhorn` has `is-default-class: "false"`; adversarial: a PVC with no class stayed `Pending` |
-| G12-C5 | Preflight | **PASS** (see limitation) | After `dm_crypt` was loaded and `multipathd` disabled and masked (PR #107 role, run twice), Longhorn reports `Ready`, `Schedulable`, `RequiredPackages`, `KernelModulesLoaded` and `Multipathd` all True on all 5 nodes. `longhornctl check preflight` itself was not run. Details: `multipathd-disable.md` |
+| G12-C5 | Preflight | **FAIL** (one open finding) | Longhorn's node conditions are all True on all 5 nodes after `dm_crypt` was loaded and `multipathd` disabled and masked (`multipathd-disable.md`). But `longhornctl check preflight` v1.12.1, run on 2026-09-20 11:33Z, reports an **error on all five nodes: `[KernelModules] nfs is not loaded`** (needed for RWX volumes and NFS backup targets; every volume here is RWO). It confirms multipathd inactive and `dm_crypt` loaded. A decision is pending: load and persist `nfs`, or record it as not applicable. Details: `preflight-longhornctl.md` |
 | G12-C6 | Create PVC | **PASS** | `acc-data`, `acc-three` bound |
 | G12-C7 | Write data | **PASS** | 200 MiB and 300 MiB with recorded sha256 |
 | G12-C8 | Detach / reschedule | **PASS** | Pod deleted, volume detached and reattached on another node, checksum matched |
@@ -33,12 +33,12 @@ Resolved since the previous version of this file:
 
 Still open:
 
-1. **Verifier independence:** Tier 0. Gate 12 is high-risk; Tier 2 or higher, or the owner's recorded acceptance, is required.
-2. **C3:** deferred to Gate 13 (no MinIO exists), if the plan permits a documented dependency deferral.
-3. **C12 residual:** the capacity alert (and faulted, node-not-ready, metrics-missing) has not been shown to fire. Decide whether Gate 12 needs that or accepts the degraded-path proof.
-4. **`longhornctl check preflight`** was not run (Windows workstation; see `multipathd-disable.md`).
+1. **C12 residual:** the capacity alert (and faulted, node-not-ready, metrics-missing) has not been shown to fire. Decide whether Gate 12 needs that or accepts the degraded-path proof.
+2. **`longhornctl check preflight`** now run (from server-1; `preflight-longhornctl.md`) and reports one error on all five nodes: the `nfs` module is not loaded. Load and persist it (the `dm_crypt` precedent), or record it as not applicable to an RWO-only cluster.
+3. **Independent verification** must be Tier 2 or higher, and the owner has ruled out a lower tier or a recorded acceptance. The package for a clean-context verifier is `verifier-package.md`. The read-only identity cannot read `longhorn.io` objects until PR #108 merges.
+4. **C3 deferral** to Gate 13 is a proposal only (`verifier-package.md`, section 7) and is not yet authorized by the owner; until it is, C3 is `NOT EXERCISED` and blocks closure.
 5. **RBAC test window** was about 15 minutes; rarely-run Longhorn paths (upgrade, support bundle, backup target) have not been exercised.
-6. A timestamped scripted re-capture of the static checks (C1-C4, C6-C8) is still owed before `close`, and the acceptance fixtures must be cleaned up only after that.
+6. The timestamped scripted re-capture now exists (`scripts/gate12-recapture.py` in PR #108, outputs in `recapture-*/`): read-only in code, self-checked, identical across two runs. It re-checks C1, C2, C4, C5, RBAC, health and alert rules, but cannot re-run checksums (no exec) and cannot re-observe the crash drill or the sustained-degradation test. The acceptance fixtures must be cleaned up only after a Tier 2+ `CLOSE`.
 7. The Gate 10 / Gate 11 tracked exceptions are unaffected by this work.
 
 ## Findings recorded outside the checks
