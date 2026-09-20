@@ -29,7 +29,7 @@ Fresh isolated volume `pvc-575d286f-3f13-4d83-ba05-ee2f76a66caf` (PVC `longhorn-
 1. Baseline confirmed (10:18Z): volume `attached/healthy`, `vmalert` inactive, Alertmanager empty, writer advancing.
 2. **10:19:03Z**: Longhorn node `veridex-agent-2` set `allowScheduling=false`, so no new replica can be placed there. Existing replicas on that node were untouched.
 3. **10:19:09Z**: exactly one replica removed: the `agent-2` replica of this volume. No other volume's replica was touched.
-4. Held until delivery was observed; degraded for **4 min 37 s** at the point delivery was confirmed (>= the 3-minute minimum).
+4. Held until delivery was observed. Measured from the removal command (10:19:09Z): the delivery record is stamped 10:23:30Z (**4 min 21 s** degraded), I confirmed it at 10:23:46Z (4 min 37 s), and the volume was healthy again at 10:24:31Z by my poll (10:24:34Z is the first healthy recorder row), so about 5 min 22 s in total. All exceed the 3-minute minimum.
 5. **10:24:02Z**: `allowScheduling=true` restored; the missing replica rebuilt.
 
 ## Timeline (recorder rows, changes only; full data in `raw/alert-test-timeline-2026-09-20.jsonl`)
@@ -54,7 +54,7 @@ Fresh isolated volume `pvc-575d286f-3f13-4d83-ba05-ee2f76a66caf` (PVC `longhorn-
 | pending -> **firing** (vmalert) | 10:21:00 (row 10:21:30) | after the 1-minute `for` |
 | Alertmanager active, receiver `ops` | 10:21:00 | severity P2 route |
 | **Delivered to the receiver** (alert-sink) | 10:23:30 | after the P2 route's 2 m `group_wait` |
-| volume `healthy` | 10:24:31 | 29 s after scheduling was restored |
+| volume `healthy` | 10:24:31 (my 4 s poll); first recorder row 10:24:34 | 29 s after scheduling was restored (32 s by the recorder) |
 | vmalert -> inactive, Alertmanager empty | 10:25:27 | |
 | **Resolved delivered to the receiver** | 10:33:30 | P2 route `group_interval` is 10 m |
 

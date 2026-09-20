@@ -33,8 +33,8 @@ limitations: see the end of this file
 | 09:47:17 | Volume `attached/degraded`; server-3 replica `running(failed)` (T0 + 32 s) |
 | 09:47:56 | server-3 replica `running` again; volume still `degraded` |
 | 09:48:24 | Volume `attached/healthy`, 3 replicas running (T0 + 99 s) |
-| 09:48:00 - 09:48:45 | `LonghornVolumeDegraded` **pending** (vmalert `ALERTS` series), then gone |
-| 09:48:00 - 09:48:15 | `LonghornMetricsMissing` pending, then gone |
+| 09:48:00 - 09:48:45 | `LonghornVolumeDegraded` **pending** in the VictoriaMetrics `ALERTS` series (15 s step), then gone. The recorder polls vmalert's own API, which listed it `pending` in its rows from 09:48:24 through 09:49:03 and not in the 09:49:31 row: two sources, a few tens of seconds apart |
+| 09:48:00 - 09:48:15 | `LonghornMetricsMissing` pending in the `ALERTS` series; the recorder listed it `pending` in the 09:48:24 row and not in the 09:49:03 row |
 
 `LonghornVolumeDegraded` and `LonghornMetricsMissing` **never reached `firing`**.
 

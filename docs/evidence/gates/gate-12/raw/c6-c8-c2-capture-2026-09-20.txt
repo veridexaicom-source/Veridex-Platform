@@ -1,0 +1,93 @@
+=== Gate 12 C6-C8 + C2-adversarial capture  start 2026-09-20T12:55:04Z
+cluster: kube-system uid d7d8a462-c503-49ed-a1e0-899f372f9465  api https://127.0.0.1:16443
+
+################ C6: create PVC
+persistentvolumeclaim/acc-c68 created
+pod/c68-writer created
+
+[2026-09-20T12:55:33Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance get pvc acc-c68
+NAME      STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+acc-c68   Bound    pvc-73c15ff8-92c5-4bce-ad3e-71ae85fc67b9   1Gi        RWO            longhorn       <unset>                 27s
+[2026-09-20T12:55:34Z] exit=0
+
+################ C7: write data (writer output verbatim)
+
+[2026-09-20T12:55:35Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance logs c68-writer
+50+0 records in
+50+0 records out
+52428800 bytes (50.0MB) copied, 1.008977 seconds, 49.6MB/s
+WRITTEN 0021f9676d0ebdd5950142cab65e5145968e2743bd0bb529b735e578658e13ca blob
+[2026-09-20T12:55:37Z] exit=0
+[2026-09-20T12:55:37Z] volume after write:
+volume=pvc-73c15ff8-92c5-4bce-ad3e-71ae85fc67b9 state=attached robustness=healthy attachedTo=veridex-agent-1 replicas=2
+  replica pvc-73c15ff8-92c5-4bce-ad3e-71ae85fc67b9-r-2c1d7431 node= veridex-agent-1 state= running diskPath= /var/lib/longhorn/
+  replica pvc-73c15ff8-92c5-4bce-ad3e-71ae85fc67b9-r-65c0455f node= veridex-agent-2 state= running diskPath= /var/lib/longhorn/
+
+################ C8: detach (delete the writer pod), then reschedule to a different node
+
+[2026-09-20T12:55:41Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance delete pod c68-writer --wait=true
+pod "c68-writer" deleted from longhorn-acceptance namespace
+[2026-09-20T12:56:13Z] exit=0
+[2026-09-20T12:56:18Z] volume after the writer pod is gone:
+volume=pvc-73c15ff8-92c5-4bce-ad3e-71ae85fc67b9 state=detaching robustness=unknown attachedTo=veridex-agent-1 replicas=2
+pod/c68-reader created
+
+[2026-09-20T12:56:38Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance get pod c68-reader -o wide
+NAME         READY   STATUS    RESTARTS   AGE   IP            NODE              NOMINATED NODE   READINESS GATES
+c68-reader   1/1     Running   0          16s   10.44.3.193   veridex-agent-2   <none>           <none>
+[2026-09-20T12:56:39Z] exit=0
+[2026-09-20T12:56:39Z] checksum verification on the NEW node (reader pinned to veridex-agent-2; writer was on veridex-agent-1):
+
+[2026-09-20T12:56:39Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance logs c68-reader
+blob: OK
+0021f9676d0ebdd5950142cab65e5145968e2743bd0bb529b735e578658e13ca  blob
+-rw-r--r--    1 root     root      52428800 Sep 20 12:55 blob
+CHECKED
+[2026-09-20T12:56:40Z] exit=0
+[2026-09-20T12:56:41Z] volume attached to:
+volume=pvc-73c15ff8-92c5-4bce-ad3e-71ae85fc67b9 state=attached robustness=healthy attachedTo=veridex-agent-2 replicas=2
+
+[2026-09-20T12:56:43Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance delete pod c68-reader --wait=true
+pod "c68-reader" deleted from longhorn-acceptance namespace
+[2026-09-20T12:57:15Z] exit=0
+
+[2026-09-20T12:57:15Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance delete pvc acc-c68 --wait=true
+persistentvolumeclaim "acc-c68" deleted from longhorn-acceptance namespace
+[2026-09-20T12:57:16Z] exit=0
+
+################ C2 adversarial: 4 replicas requested, only 3 storage nodes exist
+storageclass.storage.k8s.io/acc-four-replica created
+persistentvolumeclaim/acc-four created
+pod/four-user created
+[2026-09-20T12:57:54Z] volume pvc-b7a3cdd3-fd11-4ea7-93ee-33bb7e8b8596:
+volume=pvc-b7a3cdd3-fd11-4ea7-93ee-33bb7e8b8596 state=attached robustness=degraded attachedTo=veridex-agent-1 replicas=4
+  replica pvc-b7a3cdd3-fd11-4ea7-93ee-33bb7e8b8596-r-3c740d17 node= veridex-server-3 state= running diskPath= /var/lib/longhorn/
+  replica pvc-b7a3cdd3-fd11-4ea7-93ee-33bb7e8b8596-r-45585976 node= veridex-agent-2 state= running diskPath= /var/lib/longhorn/
+  replica pvc-b7a3cdd3-fd11-4ea7-93ee-33bb7e8b8596-r-70a68df3 node= veridex-agent-1 state= running diskPath= /var/lib/longhorn/
+  replica pvc-b7a3cdd3-fd11-4ea7-93ee-33bb7e8b8596-r-d27cb54c node= (unscheduled) state= stopped diskPath= 
+[2026-09-20T12:57:58Z] Scheduled condition and replica node ids:
+  Scheduled= False reason= ReplicaSchedulingFailure message= disks are unavailable
+  nodeIDs: ['(unscheduled)', 'veridex-agent-1', 'veridex-agent-2', 'veridex-server-3'] | distinct scheduled nodes: 3 of 3 scheduled replicas
+[2026-09-20T12:58:02Z] pod events:
+Events:
+  Type     Reason                  Age   From                     Message
+  ----     ------                  ----  ----                     -------
+  Warning  FailedMount             41s   kubelet                  Unable to attach or mount volumes: unmounted volumes=[d], unattached volumes=[], failed to process volumes=[d]: error processing PVC longhorn-acceptance/acc-four: PVC is not bound
+  Normal   SuccessfulAttachVolume  30s   attachdetach-controller  AttachVolume.Attach succeeded for volume "pvc-b7a3cdd3-fd11-4ea7-93ee-33bb7e8b8596"
+  Normal   Pulled                  22s   kubelet                  spec.containers{c}: Container image "docker.io/library/busybox:1.37.0" already present on machine and can be accessed by the pod
+  Normal   Created                 22s   kubelet                  spec.containers{c}: Container created
+  Normal   Started                 22s   kubelet                  spec.containers{c}: Container started
+
+[2026-09-20T12:58:04Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance delete pod four-user --wait=true
+pod "four-user" deleted from longhorn-acceptance namespace
+[2026-09-20T12:58:35Z] exit=0
+
+[2026-09-20T12:58:35Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml -n longhorn-acceptance delete pvc acc-four --wait=true
+persistentvolumeclaim "acc-four" deleted from longhorn-acceptance namespace
+[2026-09-20T12:58:36Z] exit=0
+
+[2026-09-20T12:58:36Z] $ kubectl --kubeconfig /c/Users/Daniel/.kube/veridex-netcup-breakglass.yaml delete storageclass acc-four-replica
+storageclass.storage.k8s.io "acc-four-replica" deleted
+[2026-09-20T12:58:38Z] exit=0
+
+=== end 2026-09-20T12:58:38Z
