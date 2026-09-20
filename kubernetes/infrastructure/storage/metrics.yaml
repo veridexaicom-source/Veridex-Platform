@@ -1,0 +1,53 @@
+---
+# Gate 12: lets vmagent (monitoring namespace) scrape every longhorn-manager.
+# Hand-written, unlike crds.yaml and longhorn.yaml, which render.py owns and
+# --check compares; this file is not part of that render.
+#
+# Headless on purpose. Each longhorn-manager exports metrics only for the
+# volumes it owns, so scraping a load-balanced ClusterIP would show one
+# manager's volumes and miss the rest. A headless Service resolves to one A
+# record per Ready manager pod, and vmagent's dns_sd_configs reads that with
+# no Kubernetes API permission. (A pod-discovery job would need cluster-wide
+# pod read: veridex-deny-privileged-rolebindings forbids the namespaced
+# cross-namespace RoleBinding that would otherwise scope it.)
+apiVersion: v1
+kind: Service
+metadata:
+  name: longhorn-manager-metrics
+  namespace: longhorn-system
+  labels:
+    app.kubernetes.io/name: longhorn-manager-metrics
+spec:
+  clusterIP: None
+  selector:
+    app: longhorn-manager
+  ports:
+    - name: metrics
+      port: 9500
+      targetPort: 9500
+---
+# Additive to the upstream longhorn-manager NetworkPolicy, which admits only
+# Longhorn's own components. NetworkPolicies union, so this opens exactly one
+# thing: the vmagent pod in the monitoring namespace, TCP 9500.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: longhorn-manager-metrics-scrape
+  namespace: longhorn-system
+spec:
+  podSelector:
+    matchLabels:
+      app: longhorn-manager
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmagent
+      ports:
+        - protocol: TCP
+          port: 9500

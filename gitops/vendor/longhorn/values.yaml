@@ -35,10 +35,17 @@ defaultSettings:
   # labelled nodes hold replicas.
   createDefaultDiskLabeledNodes: true
   defaultDataPath: /var/lib/longhorn/
-  defaultReplicaCount: '{"v1":"2"}'
+  # Both engine keys are required: a partial JSON ('{"v1":"2"}') was
+  # silently ignored and the live setting stayed at 3 (observed 2026-09-20).
+  defaultReplicaCount: '{"v1":"2","v2":"2"}'
   # Replicas of one volume never share a node.
   replicaSoftAntiAffinity: false
-  # Refuse to create a volume that cannot meet its replica count.
+  # Longhorn's best-practices page says keep this false in production: true
+  # masks capacity problems. What false does (volume-conditions docs): the
+  # volume's Scheduled condition is False when its replicas cannot all be
+  # placed. It does NOT block the attach: on 2026-09-20 a 4-replica volume on
+  # three storage nodes attached with 3 replicas (Scheduled=False, degraded).
+  # The control is the LonghornVolumeDegraded alert, not a refusal.
   allowVolumeCreationWithDegradedAvailability: false
   replicaAutoBalance: least-effort
   defaultDataLocality: best-effort

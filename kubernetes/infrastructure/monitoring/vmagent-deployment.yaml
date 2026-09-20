@@ -123,6 +123,17 @@ data:
       - job_name: traefik
         static_configs:
           - targets: ["traefik-metrics.kube-system.svc:8082"]
+      # Longhorn (Gate 12). Every manager pod, not the ClusterIP Service:
+      # each longhorn-manager exports metrics only for the volumes it owns, so
+      # a load-balanced scrape would see one manager and miss the rest. The
+      # headless Service (kubernetes/infrastructure/storage/metrics.yaml)
+      # resolves to one A record per Ready manager pod, which needs no
+      # Kubernetes API permission. The NetworkPolicy beside it admits vmagent.
+      - job_name: longhorn
+        dns_sd_configs:
+          - names: ["longhorn-manager-metrics.longhorn-system.svc.cluster.local"]
+            type: A
+            port: 9500
       # cert-manager's controller metrics (kubernetes/infrastructure/cert-manager/).
       # ClusterIP only. Only the controller is scraped: cainjector and webhook
       # expose 9402 too, but neither reports certificate state -- the

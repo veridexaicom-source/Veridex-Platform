@@ -1,0 +1,8 @@
+---
+- name: Prepare hosts for Longhorn
+  # Every node, not just the three storage nodes: a pod on any node can attach
+  # a Longhorn volume, and the iSCSI device appears on the node running the pod.
+  hosts: k3s_servers:k3s_agents
+  become: true
+  roles:
+    - longhorn-host-prereqs

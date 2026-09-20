@@ -15,7 +15,7 @@ tiering is Gate 26 and the CloudNativePG interaction is Gate 27
 | Manager | All five nodes | A pod on any node can attach a volume; only labelled nodes hold replicas |
 | Disk path | `/var/lib/longhorn/` | Chart default, stated explicitly. MinIO gets its own path in Gate 13 |
 | StorageClass | `longhorn`, **not** the default | A default would silently back a PVC that forgot its class, including a MinIO volume |
-| Volume creation when replicas cannot be placed | Refused | `allowVolumeCreationWithDegradedAvailability: false` |
+| Volume with more replicas than storage nodes | Anti-affinity holds (one replica per node); the volume **still attaches, degraded**, with `Scheduled=False` | `allowVolumeCreationWithDegradedAvailability: false` is Longhorn's documented production setting. It marks the volume `Scheduled=False` rather than refusing it (live test 2026-09-20; Longhorn volume-conditions docs). `LonghornVolumeDegraded` is the control |
 
 ## Files
 
@@ -76,6 +76,18 @@ cluster-admin-equivalent. Narrowing those two rules to read-only might work
 (Longhorn may not need to write RBAC), but that is unproven and can only be
 tested against a live install. Gate 12 closure needs that test, or a tracked
 exception the repository owner accepts (`veridex-gate` §8, `HARD_CAP`).
+
+## Preflight findings (live, 2026-09-20)
+
+Longhorn's own node check on all five nodes:
+
+- **`multipathd` running** with a known Longhorn issue: it can claim the iSCSI
+  devices and make mount fail with "device busy". Fixed by
+  `ansible/playbooks/prepare-longhorn-hosts.yml` (`roles/longhorn-host-prereqs`),
+  which blacklists `sd*`. Applies to all five nodes, because a volume's iSCSI
+  device appears on whichever node runs the pod.
+- **`dm_crypt` not loaded.** Needed only for volume encryption, which is not
+  used. Accepted, not fixed.
 
 ## Not proven yet
 

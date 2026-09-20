@@ -254,6 +254,69 @@ data:
       #
       # Metric names and label sets here were read from a live cert-manager
       # v1.21.2 /metrics endpoint on 2026-09-16, not from documentation.
+      # Longhorn (Gate 12). Metric names read from a live longhorn-manager
+      # /metrics on 2026-09-20. longhorn_volume_robustness is one-hot over its
+      # `state` label (healthy/degraded/faulted/unknown), so the value is 1
+      # for the current state. Volume series exist only on the manager that
+      # owns the volume, hence the scrape of every manager pod.
+      - name: longhorn
+        interval: 30s
+        rules:
+          # A degraded volume is one replica short. That covers both a lost
+          # replica and the rebuild that follows it, so it is also the rebuild
+          # alert: it clears only when the replica count is whole again.
+          - alert: LonghornVolumeDegraded
+            expr: longhorn_volume_robustness{state="degraded"} == 1
+            for: 1m
+            labels:
+              severity: P2
+              class: storage
+            annotations:
+              summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} ({{ $labels.volume }}) is degraded: a replica is missing or rebuilding"
+          - alert: LonghornVolumeFaulted
+            expr: longhorn_volume_robustness{state="faulted"} == 1
+            for: 1m
+            labels:
+              severity: P1
+              class: storage
+            annotations:
+              summary: "Longhorn volume {{ $labels.pvc_namespace }}/{{ $labels.pvc }} ({{ $labels.volume }}) is faulted: no usable replica"
+          - alert: LonghornNodeNotReady
+            expr: longhorn_node_status{condition="ready"} == 0
+            for: 2m
+            labels:
+              severity: P1
+              class: storage
+            annotations:
+              summary: "Longhorn reports node {{ $labels.node }} not ready"
+          # 70% is chosen against Longhorn's own limits: with the reserved and
+          # minimal-available percentages left at their defaults, the scheduler
+          # stops placing replicas on a disk well before it is full, so waiting
+          # for the host-level DiskSpaceLow (15% free) would be too late.
+          # longhorn_disk_usage_bytes is the whole filesystem's usage, not just
+          # Longhorn's share, which is the number that limits scheduling.
+          - alert: LonghornDiskUsageHigh
+            expr: >-
+              longhorn_disk_usage_bytes / longhorn_disk_capacity_bytes * 100 > 70
+            for: 10m
+            labels:
+              severity: P2
+              class: capacity
+            annotations:
+              summary: "Longhorn disk {{ $labels.disk }} on {{ $labels.node }} is over 70% used"
+          # Fires on a target that is down AND on total absence, so a broken
+          # scrape path is not itself silent (same pattern as
+          # EtcdSnapshotSyncStale). Five managers exist; fewer than five up
+          # means at least one node's volumes are unobserved.
+          - alert: LonghornMetricsMissing
+            expr: >-
+              (count(up{job="longhorn"} == 1) or vector(0)) < 5
+            for: 5m
+            labels:
+              severity: P2
+              class: storage
+            annotations:
+              summary: "Fewer than 5 Longhorn managers are being scraped: some volume and disk state is unobserved"
       - name: certificates
         interval: 30s
         rules:
