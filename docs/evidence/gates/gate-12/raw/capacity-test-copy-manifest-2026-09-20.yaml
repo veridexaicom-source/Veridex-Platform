@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vmalert-capacity-test-rules
+  namespace: monitoring
+  labels: {app.kubernetes.io/name: vmalert-capacity-test, veridex.io/temporary: gate-12-capacity-alert-test-2026-09-20}
+data:
+  rules.yml: |
+    groups:
+      - name: longhorn-capacity-test
+        interval: 30s
+        rules:
+          - alert: LonghornDiskUsageHigh
+            expr: >-
+              longhorn_disk_usage_bytes / longhorn_disk_capacity_bytes * 100 > 1
+            for: 10m
+            labels:
+              severity: P2
+              class: capacity
+              test_copy: "true"
+            annotations:
+              summary: "TEST COPY of LonghornDiskUsageHigh (threshold 1 percent instead of 70, Gate 12 capacity-alert firing test 2026-09-20): disk {{ $labels.disk }} on {{ $labels.node }}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmalert-capacity-test
+  namespace: monitoring
+  labels: {app.kubernetes.io/name: vmalert-capacity-test, veridex.io/temporary: gate-12-capacity-alert-test-2026-09-20}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: vmalert-capacity-test}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: vmalert-capacity-test}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: vmalert
+          image: "victoriametrics/vmalert:v1.152.0@sha256:fcb589f10382d8e928786900306eb5a7f5b06d2dacb8b578554547d2ff3f4ee7"
+          args:
+            - --datasource.url=http://vmsingle.monitoring.svc:8428
+            - --notifier.url=http://alertmanager.monitoring.svc:9093
+            - --rule=/etc/vmalert/rules.yml
+            - --configCheckInterval=10s
+            - --evaluationInterval=30s
+            - --httpListenAddr=:8880
+          ports: [{name: http, containerPort: 8880}]
+          readinessProbe: {httpGet: {path: /health, port: http}, initialDelaySeconds: 5, periodSeconds: 10}
+          resources:
+            requests: {cpu: 30m, memory: 64Mi}
+            limits: {cpu: 150m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: rules, mountPath: /etc/vmalert, readOnly: true}]
+      volumes:
+        - name: rules
+          configMap: {name: vmalert-capacity-test-rules}

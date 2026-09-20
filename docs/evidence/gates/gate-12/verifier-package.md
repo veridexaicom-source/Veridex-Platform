@@ -43,7 +43,8 @@ Ordering decision O6 (`docs/evidence/gate-ledger.md`): Gate 12 closes on its own
 | `3277119` | merge of PR #106: the Longhorn manager can no longer write RBAC objects (`gitops/vendor/longhorn/render.py`, rendered manifests) |
 | `5adf6d5` | evidence commit on branch `docs/gate-12-acceptance-evidence` |
 | later commits on that branch | add only the recapture outputs, the `longhornctl` output and this package; diff `5adf6d5..HEAD` to confirm |
-| PR #108 (unmerged) | read access to `longhorn.io` for the read-only identity, and `scripts/gate12-recapture.py` |
+| `0a68510` | merge of PR #108: read access to `longhorn.io` for the read-only identity, and `scripts/gate12-recapture.py` |
+| `249aa30` | merge of PR #109: load and persist the `nfs` kernel module |
 
 Earlier: PR #104 (Longhorn install), PR #105 (host prerequisites, alerts).
 
@@ -55,7 +56,7 @@ Earlier: PR #104 (Longhorn install), PR #105 (host prerequisites, alerts).
 
 - **Use only the default kubectl context** (`veridex-netcup`, identity `system:serviceaccount:veridex-access:veridex-operator`, get/list/watch, no Secrets, no exec, no port-forward, no impersonation).
 - **Do not use `~/.kube/veridex-netcup-breakglass.yaml`, do not use ssh to any node, and issue no create/apply/patch/delete/exec/port-forward.** Read commands only (`kubectl get`, `kubectl logs`, `git`).
-- That identity currently cannot read `longhorn.io` objects (nodes, volumes, replicas, settings). Any criterion that needs them and cannot be checked must be classified `NOT EXERCISED` for the verifier, with the reason, not assumed. (PR #108 closes this gap.)
+- Since PR #108 that identity can read `longhorn.io` objects (nodes, volumes, replicas, settings); it still cannot write them, read Secrets, exec, port-forward or impersonate. Any criterion that still cannot be checked with it must be classified `NOT EXERCISED` for the verifier, with the reason, not assumed. Running `python scripts/gate12-recapture.py` with the default context passes every check it can perform (C3 and checksum re-execution are reported `NOT EXERCISED`).
 - The cluster is `kube-system` UID `d7d8a462-c503-49ed-a1e0-899f372f9465`; verify that first.
 - Do **not** clean up, merge, or modify anything. Fixtures (namespace `longhorn-acceptance`, StorageClass `acc-three-replica`) must be left in place.
 
@@ -77,11 +78,11 @@ Also answer, from the plan text in section 2 and the evidence: **does Gate 12 re
 
 > **Proposal.** Criterion G12-C3 ("MinIO paths are excluded") is recorded as **DEFERRED to Gate 13**, an explicitly authorized dependency, and **not** as a Gate 12 pass. Reason: no MinIO deployment exists, so exclusion cannot be shown behaviourally. What Gate 12 does establish: Longhorn's only data path is `/var/lib/longhorn/`; its StorageClass is not the cluster default, so a PVC that names no class is never provisioned onto Longhorn; and no PV claimed by a MinIO workload is Longhorn-backed. Gate 13 must show that MinIO's data volumes are not Longhorn-backed (stop condition: "Longhorn-backed data") and that its data paths do not overlap `/var/lib/longhorn/`. Gate 12's closure record must name Gate 13 as the owner of this criterion, and the Gate 13 acceptance must include it.
 
-Status of this proposal: **not yet authorized by the owner.** The verifier should classify C3 `DEFERRED` only if the closure record carries an owner-authorized deferral; otherwise it is `NOT EXERCISED` and blocks closure.
+Status of this proposal: **authorized by the owner on 2026-09-20.** The owner was asked to authorize exactly the wording above and replied in the session: "I agree with all your suggestions proceed as recommended." The verifier should check that the closure record names Gate 13 as the owner of C3 and carries this authorization; if it does not, C3 is `NOT EXERCISED` and blocks closure.
 
 ## 8. Known limits the verifier should weigh (stated, not resolved)
 
 - The read-only identity cannot exec, so checksums cannot be re-run by a verifier; only recorded outputs and raw logs can be re-analysed.
 - One node-crash drill, one sustained-degradation test and one RBAC test, each once.
-- `longhornctl check preflight` reported one error on all five nodes (`nfs` kernel module not loaded); a decision on it is pending.
-- The capacity, faulted, node-not-ready and metrics-missing alerts were not fired.
+- `longhornctl check preflight` first reported one error on all five nodes (`nfs` kernel module not loaded); after PR #109 the re-run is clean (see `preflight-longhornctl.md`).
+- The faulted, node-not-ready and metrics-missing alerts were not fired; the plan does not name them. The capacity alert firing test is recorded in `capacity-alert-firing.md` if present at the evidence head.

@@ -10,9 +10,11 @@ captured_by: agent (ssh to veridex-server-1, host keys checked against ansible/f
 command: longhornctl check preflight   # v1.12.1 linux-amd64; 'install preflight' was NOT run
 exit_status: 0   # longhornctl reports findings in its output, not in its exit status
 proof_class: live
-result: FAIL (one finding, on all five nodes: nfs kernel module not loaded)
+result: run 1 (11:33Z) FAIL, one error on all five nodes (nfs kernel module not loaded); run 2 (12:02Z, after PR #109) PASS, 0 errors and 0 warnings on all five nodes
 limitations: see the end of this file
 ```
+
+> **Update, run 2.** PR #109 (merged as `249aa30`) loads and persists the `nfs` module through `roles/longhorn-host-prereqs`. The playbook was run twice: run 1 `changed=2` on every node (persisted file, `modprobe nfs`; `dm_crypt` skipped as already loaded), run 2 `changed=0` (`raw/nfs-module-playbook-2026-09-20.txt`). `longhornctl check preflight` was then re-run the same way (same binary, same verified digest, check only, binary removed afterwards): `raw/longhornctl-check-preflight-run2-after-nfs-2026-09-20.txt`, started 12:02:27Z. Result on each of `veridex-agent-1`, `-2`, `veridex-server-1`, `-2`, `-3`: **errors=0, warnings=0, info=11**, including `[KernelModules] nfs is loaded`, `[KernelModules] dm_crypt is loaded` and both multipathd lines inactive. The run-1 section below is kept as the record of what was found.
 
 # `longhornctl check preflight`, Longhorn's own CLI
 
