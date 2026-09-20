@@ -31,6 +31,13 @@
 #      cluster-admin. Admission does not stop it (the rolebinding policy checks
 #      namespaced RoleBindings only). Cost: Longhorn support bundles cannot be
 #      generated until an approved, expiring alternative exists.
+#   5. The manager can no longer write RBAC objects. Upstream's ClusterRole
+#      grants "*" on clusterroles/clusterrolebindings, which lets the manager's
+#      ServiceAccount bind itself to cluster-admin through the API, and its
+#      Role grants "*" on roles/rolebindings. Both become get/list/watch. The
+#      manager is still privileged and mounts host paths, so this closes the
+#      API path to cluster-admin, not the node-level trust of a storage
+#      operator.
 ---
 # Source: longhorn/templates/crds.yaml
 # Generated crds.yaml from github.com/longhorn/longhorn-manager/k8s/pkg/apis and the crds.yaml will be copied to longhorn/longhorn chart/templates and cannot be directly used by kubectl apply.

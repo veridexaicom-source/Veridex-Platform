@@ -51,6 +51,20 @@ EXPLICIT_VERBS = (
 )
 CRD_GUARD = "argocd.argoproj.io/sync-options: Prune=false,Delete=false"
 CLUSTER_ADMIN_BINDING = "longhorn-support-bundle"
+READ_VERBS = '["get", "list", "watch"]'
+# Upstream rules that let the manager write RBAC objects. Text-exact so a
+# change of shape upstream fails the assert instead of slipping past.
+CLUSTERROLE_RBAC_WRITE = (
+    '- apiGroups: ["rbac.authorization.k8s.io"]\n'
+    '  resources: ["clusterrolebindings", "clusterroles"]\n'
+    '  verbs: ["*"]'
+)
+ROLE_RBAC_WRITE = (
+    '- apiGroups: ["rbac.authorization.k8s.io"]\n'
+    '  resources: ["roles", "rolebindings"]\n'
+    '  verbs: ["*"]'
+)
+RBAC_KINDS = {"roles", "rolebindings", "clusterroles", "clusterrolebindings"}
 
 CHANGES = f"""\
 # Deliberate changes from the upstream render (asserted by render.py):
@@ -71,6 +85,13 @@ CHANGES = f"""\
 #      cluster-admin. Admission does not stop it (the rolebinding policy checks
 #      namespaced RoleBindings only). Cost: Longhorn support bundles cannot be
 #      generated until an approved, expiring alternative exists.
+#   5. The manager can no longer write RBAC objects. Upstream's ClusterRole
+#      grants "*" on clusterroles/clusterrolebindings, which lets the manager's
+#      ServiceAccount bind itself to cluster-admin through the API, and its
+#      Role grants "*" on roles/rolebindings. Both become get/list/watch. The
+#      manager is still privileged and mounts host paths, so this closes the
+#      API path to cluster-admin, not the node-level trust of a storage
+#      operator.
 """
 
 
@@ -112,7 +133,7 @@ def add_crd_guard(doc: str) -> str:
 
 
 def transform(docs: list[str]) -> tuple[list[str], list[str]]:
-    crds, rest, dropped, role_fixed, admin_bindings = [], [], [], 0, []
+    crds, rest, dropped, role_fixed, admin_bindings, clusterrole_fixed = [], [], [], 0, [], 0
     for doc in docs:
         obj = yaml.safe_load(doc)
         kind, meta = obj["kind"], obj["metadata"]
@@ -122,8 +143,15 @@ def transform(docs: list[str]) -> tuple[list[str], list[str]]:
         if kind == "ClusterRoleBinding" and obj["roleRef"]["name"] == "cluster-admin":
             admin_bindings.append(meta["name"])
             continue
+        if kind == "ClusterRole" and meta["name"] == "longhorn-role":
+            assert doc.count(CLUSTERROLE_RBAC_WRITE) == 1, "upstream ClusterRole changed shape"
+            doc = doc.replace(
+                CLUSTERROLE_RBAC_WRITE, CLUSTERROLE_RBAC_WRITE.replace('["*"]', READ_VERBS))
+            clusterrole_fixed += 1
         if kind == "Role" and meta["name"] == WILDCARD_ROLE:
             assert doc.count('verbs: ["*"]') == 7, "upstream Role changed shape"
+            assert doc.count(ROLE_RBAC_WRITE) == 1, "upstream Role rbac rule changed shape"
+            doc = doc.replace(ROLE_RBAC_WRITE, ROLE_RBAC_WRITE.replace('["*"]', READ_VERBS))
             doc = doc.replace('verbs: ["*"]', f"verbs: {EXPLICIT_VERBS}")
             role_fixed += 1
         if kind == "CustomResourceDefinition":
@@ -133,6 +161,7 @@ def transform(docs: list[str]) -> tuple[list[str], list[str]]:
             rest.append(doc)
     assert set(dropped) == HOOK_JOBS, f"hook Jobs changed upstream: {dropped}"
     assert role_fixed == 1, "Role longhorn not found exactly once"
+    assert clusterrole_fixed == 1, "ClusterRole longhorn-role not found exactly once"
     assert admin_bindings == [CLUSTER_ADMIN_BINDING], (
         f"cluster-admin bindings changed upstream: {admin_bindings}")
     for doc in crds + rest:
@@ -142,6 +171,12 @@ def transform(docs: list[str]) -> tuple[list[str], list[str]]:
         if obj["kind"] == "Role":
             for rule in obj["rules"]:
                 assert "*" not in rule["verbs"], "wildcard verb survived"
+        if obj["kind"] in ("Role", "ClusterRole"):
+            for rule in obj["rules"]:
+                if "rbac.authorization.k8s.io" in rule.get("apiGroups", []) and (
+                        RBAC_KINDS & set(rule.get("resources", []))):
+                    assert set(rule["verbs"]) <= {"get", "list", "watch"}, (
+                        f"{obj['metadata']['name']} can write RBAC objects: {rule}")
         if obj["kind"] == "CustomResourceDefinition":
             ann = obj["metadata"]["annotations"]
             assert ann["argocd.argoproj.io/sync-options"] == "Prune=false,Delete=false"

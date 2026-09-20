@@ -48,6 +48,9 @@ Listed and asserted in `render.py`; repeated in the header of each rendered file
    cluster-admin. Admission would not have stopped it: `veridex-deny-privileged-
    rolebindings` checks namespaced RoleBindings only. Cost: Longhorn support
    bundles cannot be generated until an approved, expiring alternative exists.
+5. The manager can no longer write RBAC objects: `*` on `clusterroles`,
+   `clusterrolebindings` (ClusterRole) and on `roles`, `rolebindings` (Role)
+   became get/list/watch.
 
 Also: the Argo CD project gains `scheduling.k8s.io/PriorityClass` (cluster
 scoped) for the chart's `longhorn-critical` PriorityClass. Longhorn's own
@@ -65,34 +68,58 @@ StorageClass tier of the same name.
 Settings changed after first start go through Longhorn `Setting` objects, not
 through a re-render.
 
-## Open security finding (not fixed)
+## Security posture
 
-Upstream's ClusterRole `longhorn-role` grants `*` on `clusterroles` and
-`clusterrolebindings`, so the Longhorn manager's ServiceAccount can bind itself
-to `cluster-admin`. The manager is also privileged, runs as root and mounts
-`/etc`, `/dev`, `/proc` and `/boot` from the host. That is the inherent trust
-of a storage operator, but it means `longhorn-system` must be treated as
-cluster-admin-equivalent. Narrowing those two rules to read-only might work
-(Longhorn may not need to write RBAC), but that is unproven and can only be
-tested against a live install. Gate 12 closure needs that test, or a tracked
-exception the repository owner accepts (`veridex-gate` §8, `HARD_CAP`).
+Closed in the render (`render.py` asserts it; a tampered render that adds an
+RBAC write anywhere is stopped):
+
+- No standing `cluster-admin` binding (change 4).
+- The manager's ServiceAccount cannot write RBAC objects, cluster-wide or in
+  `longhorn-system` (change 5). Upstream's `*` on `clusterroles` and
+  `clusterrolebindings` let it bind itself to `cluster-admin` through the API.
+  Whether Longhorn works without that is proven live, not assumed: see the
+  Gate 12 evidence for the run after this change.
+
+Inherent, not fixable in this repo: the manager is privileged, runs as root and
+mounts `/etc`, `/dev`, `/proc` and `/boot` from the host, and its ClusterRole
+still reads Secrets and can delete Pods, write Nodes and PersistentVolumes, and
+create/patch/delete admission webhook configurations cluster-wide. Treat
+`longhorn-system` as node-root-equivalent. Narrowing those would break the
+operator; the answer is that nothing else may run in that namespace.
 
 ## Preflight findings (live, 2026-09-20)
 
-Longhorn's own node check on all five nodes:
+Longhorn's own node check on all five nodes reported two failures. Both are
+fixed by `ansible/playbooks/prepare-longhorn-hosts.yml`
+(`roles/longhorn-host-prereqs`), which applies to every node because a volume's
+iSCSI device appears on whichever node runs the pod:
 
 - **`multipathd` running** with a known Longhorn issue: it can claim the iSCSI
-  devices and make mount fail with "device busy". Fixed by
-  `ansible/playbooks/prepare-longhorn-hosts.yml` (`roles/longhorn-host-prereqs`),
-  which blacklists `sd*`. Applies to all five nodes, because a volume's iSCSI
-  device appears on whichever node runs the pod.
+  devices and make mount fail with "device busy". The role **disables and masks**
+  `multipathd.service` and `multipathd.socket`. Longhorn's guidance is to disable
+  multipath when it is not needed, and its node check warns whenever the service
+  runs. An `sd*` blacklist was tried first: the live daemon carried it, but
+  Longhorn still reported the condition on all five nodes, including one whose
+  manager had restarted. The role first asserts, on every run, that the host has
+  no multipath dependency (root not on `/dev/mapper`, no `mpath` block devices,
+  no device-mapper multipath targets) and refuses to proceed otherwise. All five
+  nodes have a single virtio disk (`vda`), verified 2026-09-20.
 - **`dm_crypt` not loaded.** Needed only for volume encryption, which is not
-  used. Accepted, not fixed.
+  used, but the node condition stays False until it is loaded. Loaded and
+  persisted through its own `modules-load.d` file.
+- **`nfs` not loaded.** `longhornctl check preflight` v1.12.1 reports this as an
+  error on all five nodes; Longhorn's own node conditions do not show it. Needed
+  for RWX volumes and NFS backup targets, neither used today. Loaded and
+  persisted alongside `dm_crypt`, so RWX support does not depend on the kernel
+  loading the module on first use.
 
 ## Not proven yet
 
-- Whether `bind`/`escalate` on `roles`/`rolebindings`, which `*` covered, is
-  needed. Settled by the live install.
+- Whether Longhorn works with read-only RBAC on `roles`/`rolebindings`/
+  `clusterroles`/`clusterrolebindings` (no `bind`/`escalate`). Zero forbidden
+  lines in the manager and driver-deployer logs after the first install
+  covered the namespaced verb change; the write-removal is proven by the run
+  after this change.
 - Whether the six upstream NetworkPolicies (`restrictInternalTraffic`, chart
   default) work under Cilium on this cluster. Left at the upstream default.
 - Disk layout on the three nodes, including whether etcd on `veridex-server-3`
