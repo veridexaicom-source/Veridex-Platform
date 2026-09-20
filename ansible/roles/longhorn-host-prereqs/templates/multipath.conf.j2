@@ -1,19 +1,9 @@
 # MANAGED BY ANSIBLE -- roles/longhorn-host-prereqs/templates/multipath.conf.j2
 # Manual edits are overwritten on the next run.
 #
-# The defaults block is what the netcup Ubuntu image ships. The blacklist is
-# the addition: Longhorn's V1 engine exposes each volume as an iSCSI /dev/sdX
-# device, and a running multipathd that claims it makes mkfs/mount fail with
-# "device or resource busy". Longhorn reports this as the Node condition
-# Multipathd=False, reason MultipathdIsRunning, and documents this exact
-# blacklist as the fix: https://longhorn.io/kb/troubleshooting-volume-with-multipath
-#
-# Safe here because no node has a real SCSI/SAN disk: the only local disk is
-# virtio (vda), which this pattern does not match.
+# The image's stock content. multipathd is disabled and masked on these nodes
+# (roles/longhorn-host-prereqs/tasks/main.yml), so this file is inert; it is
+# kept declarative so a rebuilt node and a running node hold the same bytes.
 defaults {
     user_friendly_names yes
-}
-
-blacklist {
-    devnode "^sd[a-z0-9]+"
 }
