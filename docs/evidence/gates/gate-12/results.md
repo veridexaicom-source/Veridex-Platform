@@ -1,7 +1,7 @@
 # Gate 12 (Longhorn): acceptance results, 2026-09-20
 
 Build-mode results. **Not a closure record: Gate 12 is not closed and no ledger row exists.**
-Target: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`. Repo: `main` @ `2e722a9` (PR #105). PR #106 is a draft and is not deployed.
+Target: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`. Repo: `main` @ `3277119a87922b3d529a3b926b6dad5d3a9825bf` (PR #106 merged 10:56Z, after #107 `e0be742` and #105 `2e722a9`). The C1-C11 checks below ran on the #105 state; the C5, C12 and RBAC runs are on the states named in their own files.
 Plan: `docs/Engineering Documents/Initial Stages Plan.txt` @ `f3a94c675163f83dc4a83c085b7266533c70566e`, sha256 `570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f`.
 Ordering decision O6 applies (Gate 12 closes on its own evidence).
 
@@ -26,14 +26,20 @@ Stop condition (verbatim): "MinIO backed by Longhorn, replicas share a node/path
 
 ## Blocking Gate 12 closure
 
-1. **PR #106** (manager can no longer write RBAC objects) is unmerged, so Longhorn's operation without RBAC writes is untested. This needs the merge, then a live run: no `forbidden` lines, create, attach and rebuild.
-2. **PR #107** (disable and mask `multipathd`) is unmerged; the hosts hold the change, but `main` still has the blacklist role.
-3. **Verifier independence:** Tier 0. Gate 12 is high-risk; Tier 2 or higher, or the owner's recorded acceptance, is required.
-4. **C3:** deferred to Gate 13 (no MinIO exists), if the plan permits a documented dependency deferral.
-5. **C12 residual:** the capacity alert (and faulted, node-not-ready, metrics-missing) has not been shown to fire. Decide whether Gate 12 needs that or accepts the degraded-path proof.
-6. **`longhornctl check preflight`** was not run (Windows workstation; see `multipathd-disable.md`).
-7. A timestamped scripted re-capture of the static checks (C1-C4, C6-C8) is still owed before `close`.
-8. The Gate 10 / Gate 11 tracked exceptions are unaffected by this work.
+Resolved since the previous version of this file:
+
+- **PR #106** (manager cannot write RBAC objects) is merged and tested live: all seven RBAC writes went yes to no, escalation attempts were Forbidden, and Longhorn restarted, provisioned a new volume and rebuilt a replica with 0 `forbidden` log lines. See `rbac-free-operation.md`.
+- **PR #107** (disable and mask `multipathd`) is merged; `main` now matches the hosts.
+
+Still open:
+
+1. **Verifier independence:** Tier 0. Gate 12 is high-risk; Tier 2 or higher, or the owner's recorded acceptance, is required.
+2. **C3:** deferred to Gate 13 (no MinIO exists), if the plan permits a documented dependency deferral.
+3. **C12 residual:** the capacity alert (and faulted, node-not-ready, metrics-missing) has not been shown to fire. Decide whether Gate 12 needs that or accepts the degraded-path proof.
+4. **`longhornctl check preflight`** was not run (Windows workstation; see `multipathd-disable.md`).
+5. **RBAC test window** was about 15 minutes; rarely-run Longhorn paths (upgrade, support bundle, backup target) have not been exercised.
+6. A timestamped scripted re-capture of the static checks (C1-C4, C6-C8) is still owed before `close`, and the acceptance fixtures must be cleaned up only after that.
+7. The Gate 10 / Gate 11 tracked exceptions are unaffected by this work.
 
 ## Findings recorded outside the checks
 
@@ -41,4 +47,4 @@ Stop condition (verbatim): "MinIO backed by Longhorn, replicas share a node/path
 - **`allow-volume-creation-with-degraded-availability=false`** marks `Scheduled=False`; it does not refuse the attach (Longhorn docs; live test).
 - **Runtime images** (CSI sidecars, instance manager, engine) are pinned by tag, not digest; `longhorn-static` StorageClass is created at runtime by upstream and is not in Git.
 - **Longhorn's environment check** runs on its own schedule (observed transitions at :53 and :23 past the hour), so a host fix can take up to ~30 minutes to show in node conditions; no manager restart is needed.
-- **Break-glass scope, still active:** namespace `longhorn-acceptance` (PVCs `acc-data`, `acc-nodefault`, `acc-three`, `acc-degrade`; all writer pods have finished or been deleted), cluster-scoped StorageClass `acc-three-replica`, plus three local `kubectl port-forward` processes (vmsingle, vmalert, alertmanager). Two Longhorn node settings were changed and restored during the alert test (`veridex-agent-2` `allowScheduling` false, then true). Expiry: end of this run, on the owner's instruction. Nothing has been cleaned up.
+- **Break-glass scope, still active:** namespace `longhorn-acceptance` (PVCs `acc-data`, `acc-nodefault`, `acc-three`, `acc-degrade`, `acc-rbac`; the pod `rbac-writer` is still running on agent-1), cluster-scoped StorageClass `acc-three-replica`, plus three local `kubectl port-forward` processes (vmsingle, vmalert, alertmanager). The RBAC test also restarted one manager and the driver-deployer and deleted one replica of `acc-rbac`. Two Longhorn node settings were changed and restored during the alert test (`veridex-agent-2` `allowScheduling` false, then true). Expiry: end of this run, on the owner's instruction. Nothing has been cleaned up.
