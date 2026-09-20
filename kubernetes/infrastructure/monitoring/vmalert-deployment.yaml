@@ -259,6 +259,47 @@ data:
       # `state` label (healthy/degraded/faulted/unknown), so the value is 1
       # for the current state. Volume series exist only on the manager that
       # owns the volume, hence the scrape of every manager pod.
+      # Container memory against its own limit, and OOM kills.
+      #
+      # Added 2026-09-20 after Grafana was OOMKilled at its 512Mi limit and
+      # nothing alerted: the only symptom was an intermittent Bad Gateway, and
+      # the cause was found by reading lastState.terminated.reason by hand.
+      # kubectl top cannot help here -- metrics-server is disabled on this
+      # cluster (roles/k3s-server/templates/config.yaml.j2) -- so
+      # kube-state-metrics limits joined to cAdvisor usage is the only view of
+      # used-versus-reserved there is.
+      - name: container-resources
+        interval: 30s
+        rules:
+          # Fires before the kill, not after it. 85% leaves room to raise a
+          # limit or shed load; a container that briefly touches its ceiling
+          # and settles does not page, because of the 10m hold.
+          - alert: ContainerMemoryNearLimit
+            expr: >-
+              sum by (namespace, pod, container) (container_memory_working_set_bytes{container!="", image!=""})
+              / on (namespace, pod, container) group_left
+              sum by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"})
+              * 100 > 85
+            for: 10m
+            labels:
+              severity: P2
+              class: capacity
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} is over 85% of its memory limit and will be OOMKilled if it keeps climbing"
+          # The kill itself, so it is never again found only by hand. Fires on
+          # the transition: restarts_total increasing while the last
+          # termination reason was OOMKilled.
+          - alert: ContainerOOMKilled
+            expr: >-
+              increase(kube_pod_container_status_restarts_total[15m]) > 0
+              and on (namespace, pod, container)
+              kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+            for: 1m
+            labels:
+              severity: P1
+              class: capacity
+            annotations:
+              summary: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} was OOMKilled -- its memory limit is too low for its real workload, or it is leaking"
       - name: longhorn
         interval: 30s
         rules:

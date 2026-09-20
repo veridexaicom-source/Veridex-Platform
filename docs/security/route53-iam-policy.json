@@ -20,10 +20,11 @@
       "Resource": "arn:aws:route53:::hostedzone/Z01555242T3QOO9FDT59Z",
       "Condition": {
         "ForAllValues:StringEquals": {
-          "route53:ChangeResourceRecordSetsRecordTypes": ["TXT"],
+          "route53:ChangeResourceRecordSetsRecordTypes": ["TXT"]
+        },
+        "ForAllValues:StringLike": {
           "route53:ChangeResourceRecordSetsNormalizedRecordNames": [
-            "_acme-challenge.veridexeai.com",
-            "_acme-challenge.www.veridexeai.com"
+            "_acme-challenge.*"
           ]
         }
       }

@@ -177,3 +177,60 @@ Revert the `issuerRef` change (back to staging), or revert
 443 to Traefik's self-signed certificate. Both are pure Git reverts; the site
 keeps serving throughout either. To withdraw the credential entirely:
 `aws iam delete-access-key`, then delete the Secret and the register entry.
+
+---
+
+## Adding a new hostname
+
+**No IAM change is needed.** `docs/security/route53-iam-policy.json` allows
+`ChangeResourceRecordSets` for TXT records whose normalized name matches
+`_acme-challenge.*`, inside hosted zone `Z01555242T3QOO9FDT59Z` only. Any new
+host under `veridexeai.com` is covered: commit the `Certificate`, and
+cert-manager writes and removes the challenge record itself.
+
+Two steps remain per hostname, both outside this credential:
+
+1. The `Certificate` (and the Traefik route that consumes its Secret) in Git.
+2. An **A record** pointing the hostname at the two worker public IPs. This
+   credential deliberately **cannot** create it: the policy is TXT-only, so a
+   stolen key cannot repoint a hostname at an attacker's server.
+
+Issuance does not depend on the A record existing. DNS-01 proves control of the
+zone, not that the hostname resolves, so a certificate can be issued before the
+hostname points anywhere.
+
+### History: the earlier exact-name allowlist
+
+Until 2026-09-20 the policy listed challenge names exactly
+(`_acme-challenge.veridexeai.com`, `_acme-challenge.www.veridexeai.com`). Every
+new hostname then failed until the policy was widened by hand, and the failure
+was hard to read: the `Certificate` reports only `Issuing certificate as Secret
+does not exist`, while the real reason sits on the `Challenge` and the AWS SDK
+redacts the underlying `AccessDenied`:
+
+```text
+kubectl -n <ns> get challenge -o jsonpath='{.items[*].status.reason}'
+failed to change Route 53 record set: operation error Route 53:
+ChangeResourceRecordSets, <redacted AWS SDK error: http.ResponseError>
+```
+
+Seen live on 2026-09-20 for `grafana.veridexeai.com`. If that error appears
+again, the cause is no longer the name allowlist: check the record **type**
+(only TXT is permitted), the hosted zone, and that the credential itself is
+valid.
+
+### What this credential can and cannot do
+
+| | |
+|---|---|
+| Can | Create, change and delete **TXT** records named `_acme-challenge.*` in zone `Z01555242T3QOO9FDT59Z`; list record sets in that zone; read change status |
+| Cannot | Touch **any** A, AAAA, CNAME, MX, NS or SOA record — including the apex records that point at the cluster; touch any name not beginning `_acme-challenge.`; touch any other hosted zone; list hosted zones |
+
+Residual risk of the wildcard, accepted deliberately: a stolen key could create
+challenge records for arbitrary `*.veridexeai.com` names and so obtain
+certificates for hosts under this domain. It could not redirect traffic to
+those hosts, since it cannot change address records, and any certificate so
+issued appears in public certificate-transparency logs. The alternative --
+re-editing IAM for every hostname -- was itself a reliability risk: it made a
+routine addition a manual privileged AWS action, and produced an error message
+that does not name its own cause.
