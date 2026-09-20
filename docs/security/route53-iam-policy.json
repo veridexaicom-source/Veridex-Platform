@@ -23,7 +23,8 @@
           "route53:ChangeResourceRecordSetsRecordTypes": ["TXT"],
           "route53:ChangeResourceRecordSetsNormalizedRecordNames": [
             "_acme-challenge.veridexeai.com",
-            "_acme-challenge.www.veridexeai.com"
+            "_acme-challenge.www.veridexeai.com",
+            "_acme-challenge.grafana.veridexeai.com"
           ]
         }
       }

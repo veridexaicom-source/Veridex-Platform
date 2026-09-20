@@ -177,3 +177,47 @@ Revert the `issuerRef` change (back to staging), or revert
 443 to Traefik's self-signed certificate. Both are pure Git reverts; the site
 keeps serving throughout either. To withdraw the credential entirely:
 `aws iam delete-access-key`, then delete the Secret and the register entry.
+
+---
+
+## Adding a new hostname (the IAM policy must be widened first)
+
+`docs/security/route53-iam-policy.json` allows `ChangeResourceRecordSets` only
+for TXT records whose normalized name appears in an explicit allowlist. That is
+deliberate: the credential can answer ACME challenges and do nothing else, not
+even touch the A records that point at the cluster.
+
+The consequence is that **a certificate for a new hostname fails until its
+challenge name is added.** The failure is not obvious from the Certificate
+object, which only says `Issuing certificate as Secret does not exist`. The real
+error is on the Challenge:
+
+```text
+kubectl -n <ns> get challenge -o jsonpath='{.items[*].status.reason}'
+failed to change Route 53 record set: operation error Route 53:
+ChangeResourceRecordSets, <redacted AWS SDK error: http.ResponseError>
+```
+
+`<redacted AWS SDK error>` is an `AccessDenied` that the SDK hides. Seen live on
+2026-09-20 for `grafana.veridexeai.com`.
+
+A wildcard certificate does **not** hit this: the DNS-01 challenge for
+`*.veridexeai.com` is published at `_acme-challenge.veridexeai.com`, which is
+already allowed. Only a new *named* host needs a new entry.
+
+### Procedure
+
+1. Add `_acme-challenge.<host>` to
+   `docs/security/route53-iam-policy.json`, in the `ManageDns01TxtRecords`
+   statement, and merge it. That file is the source of truth for what the key
+   may do; AWS is updated to match it, never the other way round.
+2. Apply the same policy to IAM user `veridex-cert-manager-dns01` (inline
+   policy `cert-manager-dns01`) in AWS account 372083591392. The operator
+   workstation has no AWS credentials, so this is a console action.
+3. cert-manager retries on its own, with backoff. To retry immediately, delete
+   the stuck Challenge; the Order recreates it.
+4. Confirm: `kubectl -n <ns> get certificate <name>` reports `READY True`.
+
+Nothing here needs the A record to exist. DNS-01 proves control of the zone,
+not that the hostname resolves, so the certificate can be issued before the
+hostname points anywhere.
