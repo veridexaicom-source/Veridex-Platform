@@ -13,10 +13,10 @@
 # Admin login is enabled via the grafana-admin-credentials Secret, applied
 # directly to the cluster (kubectl) rather than through GitOps. SOPS + age is
 # the chosen mechanism (gate ledger O5), but Argo CD cannot decrypt it until
-# Gates 21/22 are done, so no secret value is committed here. The current
-# password is weak by the owner's explicit instruction and is recorded as an
-# accepted risk with a rotation owed -- see docs/security/secret-register.yml
-# (grafana-admin-credentials). With anonymous access off, that password is the
+# Gates 21/22 are done, so no secret value is committed here. The password is
+# a generated 32-character value, rotated 2026-09-20 from a weak owner-chosen
+# one -- see docs/security/secret-register.yml (grafana-admin-credentials) for
+# the history. With anonymous access off, that password is the
 # only thing between the public internet and this UI.
 ---
 apiVersion: v1

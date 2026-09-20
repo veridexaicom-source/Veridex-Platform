@@ -24,13 +24,14 @@
 #     grafana.yaml). Before this change anyone reaching Grafana read every
 #     dashboard with no login; on a public hostname that would have published
 #     node names, capacity and alert state to anyone who found it.
-#   - The admin password is weak by the owner's explicit instruction, against
-#     this repository's advice. See docs/security/secret-register.yml
-#     (grafana-admin-credentials) for the accepted-risk record and the
-#     rotation this needs. Grafana's built-in brute-force protection (5
-#     failed attempts per 5-minute window per username, then a 5-minute
-#     lockout) slows guessing to about 1,440 tries a day per username; it
-#     does not stop it, and it lets anyone lock the admin account out.
+#   - The admin password is a generated 32-character value (rotated
+#     2026-09-20 from a weak owner-chosen one; see docs/security/
+#     secret-register.yml, grafana-admin-credentials, for the history). It is
+#     the only control between the internet and this UI. Grafana's built-in
+#     brute-force protection (5 failed attempts per 5-minute window per
+#     username, then a 5-minute lockout) makes guessing it infeasible, but
+#     also lets anyone lock the admin account out on demand -- a denial of
+#     service, not a compromise.
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
