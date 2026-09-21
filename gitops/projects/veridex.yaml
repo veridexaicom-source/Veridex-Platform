@@ -135,10 +135,46 @@ spec:
     # Gate 12: the Longhorn chart renders one cluster-scoped PriorityClass
     # (longhorn-critical) that its manager, driver and UI reference. Nothing
     # else in scheduling.k8s.io is admitted. Longhorn's own StorageClass and
-    # CSIDriver are created at runtime by longhorn-manager, not by Argo CD, so
-    # storage.k8s.io stays out of this list.
+    # CSIDriver are created at runtime by longhorn-manager, not by Argo CD.
+    #
+    # That last clause said "so storage.k8s.io stays out of this list" until
+    # Gate 13. It was right about Longhorn and wrong as a general rule: MinIO's
+    # drives are statically provisioned local volumes, which Argo CD does have
+    # to create. Superseded by the two entries below.
     - group: scheduling.k8s.io
       kind: PriorityClass
+    # Gate 13: the four-domain MinIO server set. Without these two entries Argo
+    # CD refuses to sync them at all -- the same refusal webhook configurations
+    # (PR #54) and admission policies (PR #57) hit before their entries existed.
+    #
+    # The justification §13 asks for. MinIO's data cannot go through a dynamic
+    # provisioner: CLAUDE.md §6 forbids Longhorn for MinIO volumes, because
+    # MinIO erasure coding must stay the sole replication layer, and netcup has
+    # no other CSI driver. The plan (line 72) requires each server pod to be
+    # backed by "its own direct local path/device". A statically provisioned
+    # local PersistentVolume pinned to one node is the only shape that
+    # satisfies both, and a PersistentVolume is cluster-scoped by definition --
+    # there is no namespaced alternative to prefer.
+    #
+    # Scope of the grant, stated plainly because it is wider than it looks:
+    #
+    #   PersistentVolume -- a PV names a host path and a node. Admitting the
+    #     kind lets anything syncing under this project bind a path on a node
+    #     into a pod, which is a privileged capability: a PV pointing at
+    #     /var/lib/rancher or /etc would expose those to a workload. It is
+    #     accepted here because the four PVs are reviewed, node-pinned and
+    #     Retain, and because the alternative (Longhorn-backed MinIO) is
+    #     forbidden outright. Any future PV added under this project deserves
+    #     the scrutiny of a hostPath mount, not the scrutiny of a PVC.
+    #
+    #   StorageClass -- minio-local carries no provisioner, so it cannot create
+    #     storage; it only describes how these static volumes bind. It is
+    #     explicitly not the cluster default and must never become one: a PVC
+    #     naming no class must never land on a node-pinned local volume.
+    - group: ""
+      kind: PersistentVolume
+    - group: storage.k8s.io
+      kind: StorageClass
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"
