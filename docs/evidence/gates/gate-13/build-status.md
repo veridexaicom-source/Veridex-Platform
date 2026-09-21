@@ -12,7 +12,7 @@ first — ordering decision **O1**, which allows Gate 13 to be *built* once Gate
 | Plan | `docs/Engineering Documents/Initial Stages Plan.txt` @ `f3a94c6`, sha256 `570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f` (committed, clean) |
 | Target identity | kube-system namespace UID `d7d8a462-c503-49ed-a1e0-899f372f9465`; API `https://127.0.0.1:16443` (SSH tunnel to veridex-server-1:6443) |
 | High-risk | **yes** — MinIO persistence, PV creation, control-plane node scheduling (CLAUDE.md §12) |
-| Deployed | **no** — nothing has been applied to the cluster; see §5 |
+| Deployed | **no** — nothing has been applied to the cluster; see §5. Deployment authorization not yet requested with its blast radius. |
 
 ## 1. Dependency check
 
@@ -107,10 +107,18 @@ not been given and is not implied by `build`.
 
 Remaining build items, each named rather than quietly dropped:
 
-1. **`minio-root-credentials` Secret.** Must be a SOPS-encrypted
-   `*.enc.yaml` under the O5 mechanism. `sops` and `age` are **not installed on
-   this workstation** (`VERIFIED` 2026-09-20), so the encrypted file could not
-   be produced here. MinIO will not start without it.
+1. ~~**`minio-root-credentials` Secret.**~~ **Done 2026-09-20.** `sops` 3.13.3
+   and `age` 1.3.2 installed to `~/bin` under the authorization given in this
+   session; the sops binary was verified against the release's own checksums
+   file. Credentials generated with crypto-grade randomness and encrypted to
+   both `.sops.yaml` recipients. Plaintext never entered the repository — it
+   was staged in the session scratchpad, encrypted in place, verified as
+   ciphertext, moved, and the staging copy removed. The Application now uses
+   the ksops plugin source, with `kustomization.yaml` coverage asserted so no
+   manifest can be silently undeployed.
+   **Still owed:** an entry in `docs/security/secret-register.yml`. That file
+   carries uncommitted Unit 15 changes, so adding to it now would mix unrelated
+   work into a Gate 13 commit.
 2. **A fresh KMS key.** The disclosed `MINIO_KMS_SECRET_KEY` from the reference
    cluster must never be carried over — it is the subject of Gate 22 and is
    treated as compromised. No KMS key is configured in the StatefulSet yet;
