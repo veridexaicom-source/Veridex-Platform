@@ -65,6 +65,11 @@
   run_once: true
   delegate_to: "{{ groups['k3s_servers'] | sort | first }}"
 
+# Skipped under --check because the labelling tasks above are command tasks,
+# which Ansible does not execute in check mode: the assertion would read an
+# unlabelled cluster and fail on work check mode declined to do, making the
+# playbook impossible to dry-run. It is the real run's guard, not the dry
+# run's.
 - name: Assert exactly the four declared domains carry the label
   ansible.builtin.assert:
     that:
@@ -76,3 +81,4 @@
       exactly four eligible labelled nodes.
     quiet: true
   run_once: true
+  when: not ansible_check_mode
