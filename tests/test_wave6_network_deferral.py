@@ -192,6 +192,78 @@ class Wave6DeferralTests(unittest.TestCase):
         self.write("kubernetes/platform/object-storage/zz-policy.yaml", [elsewhere])
         self.assertRejected("rewritten into veridex-database")
 
+    # --- generators (R1, Tier 2 review) ----------------------------------
+
+    def ksops_app(self, namespace="veridex-database"):
+        """A ksops-plugin Application in a covered namespace, like PRs 3-5."""
+        app = yaml.safe_load((self.root / "gitops/infrastructure/wave6-safeguards.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "zz-ksops"
+        app["spec"]["source"]["path"] = "kubernetes/zz-ksops"
+        app["spec"]["source"]["plugin"] = {"name": "ksops"}
+        app["spec"]["destination"]["namespace"] = namespace
+        self.write("gitops/infrastructure/zz-ksops.yaml", [app])
+        self.write("kubernetes/zz-ksops/kustomization.yaml", [{
+            "apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization",
+            "resources": [], "generators": ["gen.yaml"]}])
+
+    def ksops_generator(self, files, **extra):
+        gen = {"apiVersion": "viaduct.ai/v1", "kind": "ksops", "metadata": {"name": "g"}, "files": files, **extra}
+        self.write("kubernetes/zz-ksops/gen.yaml", [gen])
+
+    def test_rejects_policy_emitted_by_ksops_generator(self):
+        # The reviewer's proof of concept: a policy reachable only through
+        # generators:, never through resources:.
+        self.ksops_app()
+        self.ksops_generator(["./policy.enc.yaml"])
+        self.write("kubernetes/zz-ksops/policy.enc.yaml", [DENY_ALL])
+        self.assertRejected("renders NetworkPolicy/sneaky-deny into veridex-database")
+
+    def test_rejects_generated_policy_whose_file_hides_the_word(self):
+        # No text prefilter for generated files: a CCNP selecting everything,
+        # in a file that never spells "NetworkPolicy" in plain form, is still
+        # parsed. JSON-escaped kind defeats a substring search.
+        self.ksops_app()
+        self.ksops_generator(["./x.enc.yaml"])
+        path = self.root / "kubernetes/zz-ksops/x.enc.yaml"
+        path.write_text('{"apiVersion": "cilium.io/v2", "kind": "CiliumClusterwide\u004eetworkPolicy", '
+                        '"metadata": {"name": "hidden"}, "spec": {"endpointSelector": {}, "ingress": [{}]}}',
+                        encoding="utf-8")
+        self.assertRejected("CiliumClusterwideNetworkPolicy/hidden")
+
+    def test_rejects_generated_object_with_encrypted_kind(self):
+        self.ksops_app()
+        self.ksops_generator(["./opaque.enc.yaml"])
+        self.write("kubernetes/zz-ksops/opaque.enc.yaml",
+                   [{"apiVersion": "v1", "kind": "ENC[AES256_GCM,data:abc,type:str]", "metadata": {"name": "o"}}])
+        self.assertRejected("kind is not readable in plaintext")
+
+    def test_rejects_unknown_generator_kind(self):
+        self.ksops_app()
+        self.write("kubernetes/zz-ksops/gen.yaml", [{"apiVersion": "builtin", "kind": "ConfigMapGenerator", "metadata": {"name": "c"}}])
+        self.assertRejected("is not modelled by this check")
+
+    def test_rejects_unknown_ksops_field(self):
+        self.ksops_app()
+        self.ksops_generator([], exec={"path": "/bin/sh"})
+        self.assertRejected("ksops fields ['exec'] are not modelled")
+
+    def test_generated_policy_respects_kustomize_namespace_rewrite(self):
+        self.ksops_app(namespace="site")
+        k = self.root / "kubernetes/zz-ksops/kustomization.yaml"
+        doc = yaml.safe_load(k.read_text(encoding="utf-8"))
+        doc["namespace"] = "veridex-messaging"
+        k.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        self.ksops_generator(["./p.enc.yaml"])
+        self.write("kubernetes/zz-ksops/p.enc.yaml", [{**DENY_ALL, "metadata": {"name": "gen-rewritten", "namespace": "site"}}])
+        self.assertRejected("gen-rewritten into veridex-messaging")
+
+    def test_allows_ksops_generator_emitting_only_secrets(self):
+        self.ksops_app()
+        self.ksops_generator(["./s.enc.yaml"])
+        self.write("kubernetes/zz-ksops/s.enc.yaml",
+                   [{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "s"}, "stringData": {"k": "ENC[AES256_GCM,data:x,type:str]"}}])
+        self.assertEqual([], self.errors())
+
     # ------------------------------------------------------------ DECLARED
 
     def test_rejects_missing_default_deny(self):
@@ -233,6 +305,20 @@ class Wave6DeferralTests(unittest.TestCase):
         })
         wmap.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
         self.assertRejected("allow policy selecting Deployment/zz-uncovered")
+
+    def test_rejects_unregistered_rendered_controller_without_allow(self):
+        # R2: a controller rendered into a covered namespace from gitops/
+        # (outside lint-namespace-contract's kubernetes/ scan) and never
+        # registered must still need a declared allow policy.
+        deploy = {
+            "apiVersion": "apps/v1", "kind": "Deployment",
+            "metadata": {"name": "zz-rogue", "namespace": "veridex-messaging"},
+            "spec": {"selector": {"matchLabels": {"app": "zz-rogue"}},
+                     "template": {"metadata": {"labels": {"app": "zz-rogue"}},
+                                  "spec": {"containers": [{"name": "c", "image": "x"}]}}},
+        }
+        self.write("gitops/platform/nats/rogue.yaml", [deploy])
+        self.assertRejected("allow policy selecting Deployment/zz-rogue (rendered by root)")
 
     def test_rejects_non_policy_object_in_declared_dir(self):
         cm = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x", "namespace": "cnpg-system"}}

@@ -23,8 +23,13 @@ O10 ends when Gate 33 has a closed-gate row, or a row closes it. After that
 this check passes without asserting ENFORCED=false, because enforcing the
 declared set is then the expected next change.
 
+Kustomize `generators:` are rendered when they are ksops generators (every
+listed file is scanned, with no text prefilter, and an unreadable kind is an
+error); any other generator is an error.
+
 Anything it cannot render faithfully -- a Helm source, multiple sources, a
-remote kustomize resource -- is an error, not a skip. Fails closed.
+remote kustomize resource, an unknown generator -- is an error, not a skip.
+Fails closed.
 """
 
 from __future__ import annotations
@@ -52,6 +57,8 @@ NS_LABEL_KEYS = {
     "io.kubernetes.pod.namespace",
     "k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name",
 }
+KSOPS_API = "viaduct.ai/v1"
+KSOPS_FIELDS = {"apiVersion", "kind", "metadata", "files", "secretFrom"}
 CONTROLLER_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"}
 
 
@@ -154,6 +161,30 @@ def kustomize_files(root: Path, directory: Path, errors, seen=None, override=Non
             else:
                 errors.append(f"{kfile.relative_to(root).as_posix()}: '{field}' cannot be rendered by this check")
     out = []
+    # Generators (hardening finding R1, Tier 2 review 2026-09-21). A generator
+    # emits objects that `resources:` never lists, so ignoring the field let a
+    # policy reach the live render unseen. The only generator this repo uses
+    # is ksops, which emits exactly the files its `files:` list names; those
+    # are scanned like resources. Anything else fails closed.
+    for gen in k.get("generators") or []:
+        gpath = (directory / gen).resolve() if isinstance(gen, str) else None
+        if gpath is None or not gpath.is_file():
+            errors.append(f"{kfile.relative_to(root).as_posix()}: generator {gen!r} is not a local file; not modelled by this check")
+            continue
+        for gdoc in load_docs(gpath):
+            if gdoc.get("apiVersion") != KSOPS_API or gdoc.get("kind") != "ksops":
+                errors.append(f"{gpath.relative_to(root).as_posix()}: generator {gdoc.get('apiVersion')}/{gdoc.get('kind')} is not modelled by this check")
+                continue
+            unknown = set(gdoc) - KSOPS_FIELDS
+            if unknown:
+                errors.append(f"{gpath.relative_to(root).as_posix()}: ksops fields {sorted(unknown)} are not modelled by this check")
+            for f in gdoc.get("files") or []:
+                target = (gpath.parent / f).resolve()
+                if target.is_file():
+                    out.append((target, override, True))
+                else:
+                    errors.append(f"{gpath.relative_to(root).as_posix()}: ksops file {f!r} does not exist")
+            # secretFrom emits only Secrets, which cannot select an endpoint.
     for res in k.get("resources") or []:
         if "://" in res or res.startswith("github.com"):
             errors.append(f"{kfile.relative_to(root).as_posix()}: remote resource {res!r}")
@@ -162,7 +193,7 @@ def kustomize_files(root: Path, directory: Path, errors, seen=None, override=Non
         if target.is_dir():
             out.extend(kustomize_files(root, target, errors, seen, override))
         elif target.exists():
-            out.append((target, override))
+            out.append((target, override, False))
         else:
             errors.append(f"{kfile.relative_to(root).as_posix()}: missing resource {res!r}")
     return out
@@ -209,8 +240,11 @@ def applications(root: Path):
     return apps
 
 
-def rendered(root: Path, errors):
-    """Yield (app_file, app_name, dest_namespace, doc) for every rendered object."""
+def rendered(root: Path, errors, needles=("NetworkPolicy",)):
+    """Yield (app_file, app_name, dest_namespace, file, doc) for rendered objects.
+
+    Non-generated files are parsed only if their text contains one of
+    `needles`, which keeps the large rendered CRD files out of the parse."""
     for rel, app in applications(root):
         spec = app.get("spec") or {}
         name = (app.get("metadata") or {}).get("name")
@@ -233,14 +267,16 @@ def rendered(root: Path, errors):
         if src.get("plugin") is not None or src.get("kustomize") is not None or (base / "kustomization.yaml").exists():
             files = kustomize_files(root, base, errors)
         else:
-            files = [(f, None) for f in directory_files(root, base, src.get("directory"))]
-        for f, override in files:
+            files = [(f, None, False) for f in directory_files(root, base, src.get("directory"))]
+        for f, override, generated in files:
             rel_f = f.relative_to(root).as_posix()
-            if not rel_f.startswith(DECLARED_DIR + "/"):
-                # Every policy kind this check looks for contains the string
-                # "NetworkPolicy"; skip parsing files that cannot hold one.
+            # Generated (e.g. SOPS-encrypted) files skip the text prefilter: a
+            # file encrypted with a different rule could hide its kind.
+            if not generated and not rel_f.startswith(DECLARED_DIR + "/"):
+                # Skip parsing files that cannot hold what the caller wants.
                 try:
-                    if "NetworkPolicy" not in f.read_text(encoding="utf-8"):
+                    text = f.read_text(encoding="utf-8")
+                    if not any(n in text for n in needles):
                         continue
                 except (OSError, UnicodeDecodeError) as exc:
                     errors.append(f"cannot read {rel_f}: {exc}")
@@ -251,6 +287,9 @@ def rendered(root: Path, errors):
                 errors.append(str(exc))
                 continue
             for d in docs:
+                if generated and (not isinstance(d.get("kind"), str) or str(d.get("kind")).startswith("ENC[")):
+                    errors.append(f"{rel_f}: generated object's kind is not readable in plaintext; cannot rule out a network policy")
+                    continue
                 if override:
                     d = {**d, "metadata": {**(d.get("metadata") or {}), "namespace": override}}
                 yield rel, name, dest, f.relative_to(root).as_posix(), d
@@ -330,6 +369,25 @@ def extra_pod_labels(root: Path, namespace: str):
     return out
 
 
+def rendered_controllers(root: Path, namespace: str, errors):
+    """Pod-template labels of every controller any Application renders into
+    the namespace (review finding R2). The workload registry is hand-kept; a
+    controller that reaches the render without being registered must still
+    need an allow policy."""
+    out = []
+    for _, app_name, dest, file_rel, d in rendered(root, errors, needles=tuple(f"kind: {k}" for k in CONTROLLER_KINDS)):
+        if d.get("kind") not in CONTROLLER_KINDS:
+            continue
+        if ((d.get("metadata") or {}).get("namespace") or dest) != namespace:
+            continue
+        spec = d.get("spec") or {}
+        if d["kind"] == "CronJob":
+            spec = ((spec.get("jobTemplate") or {}).get("spec")) or {}
+        labels = (((spec.get("template") or {}).get("metadata") or {}).get("labels")) or {}
+        out.append((f"{d['kind']}/{(d.get('metadata') or {}).get('name')} (rendered by {app_name})", labels))
+    return out
+
+
 def check_declared(root: Path):
     errors = []
     for ns in COVERED:
@@ -372,7 +430,8 @@ def check_declared(root: Path):
         if not dns_ok:
             errors.append(f"{ns}: DECLARED requires DNS egress (UDP+TCP 53) to kube-system/k8s-app=kube-dns only")
         allows = [p for p in policies if p not in deny and (p.get("spec") or {}).get("podSelector", (p.get("spec") or {}).get("endpointSelector")) != {}]
-        for workload, labels in pod_labels_for_registered(root, ns, errors) + extra_pod_labels(root, ns):
+        workloads = pod_labels_for_registered(root, ns, errors) + extra_pod_labels(root, ns) + rendered_controllers(root, ns, errors)
+        for workload, labels in workloads:
             if not labels:
                 errors.append(f"{ns}: {workload} has no pod-template labels; no policy can select it")
                 continue
