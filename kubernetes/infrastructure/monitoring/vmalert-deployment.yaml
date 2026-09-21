@@ -433,14 +433,24 @@ data:
           # a MinIO that has lost a member still reports on the members it has,
           # so asking MinIO how many pods exist would miss exactly the case
           # this watches for.
+          #
+          # Selected by pod NAME, not by the app.kubernetes.io/name label.
+          # The first version of this rule joined against kube_pod_labels and
+          # went `pending` the moment it was deployed: kube-state-metrics
+          # does not export custom pod labels unless it is started with
+          # --metric-labels-allowlist, so kube_pod_labels returned 0 series
+          # here, the join matched nothing, and the absent() guard fired on a
+          # perfectly healthy set. Verified live: the label query returns 0
+          # series, the readiness query below returns 4.
+          #
+          # The name match couples this to the StatefulSet being called
+          # `minio`, which scripts/verify-minio-topology.py asserts.
           - alert: MinIOPodCountLow
             expr: |
               count(
-                kube_pod_status_ready{namespace="veridex-object", condition="true"}
-                * on(pod, namespace) group_left
-                kube_pod_labels{namespace="veridex-object", label_app_kubernetes_io_name="minio"}
+                kube_pod_status_ready{namespace="veridex-object", pod=~"minio-.*", condition="true"} == 1
               ) < 4
-              or absent(kube_pod_labels{namespace="veridex-object", label_app_kubernetes_io_name="minio"})
+              or absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-.*", condition="true"})
             for: 5m
             labels:
               severity: P1
