@@ -1,0 +1,26 @@
+---
+# Unit 15 / Gate 22: durable proof that the Ansible-owned KSOPS repo-server
+# capability can decrypt a Git-owned SOPS document. The root Application
+# discovers this child Application through gitops/**.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sops-age-validation
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/cluster/sops-age-validation
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-policy-test
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -4,6 +4,7 @@
 **Purpose:** Canonical, dependency-ordered GitOps build ledger for the Document Intelligence Platform  
 **Evidence date:** 2026-09-15  
 **Sources:** `K3s-HA/docs/operations/argocd-application-inventory.md`, `K3s-HA/eng-design/Document Intelligence Platform v4.4.docx`, repository manifests/source, and the current Kubernetes context <!-- provider-drift-ok: historical source platform comparison -->
+**Amended 2026-09-20:** units 2 and 15 aligned to gate ledger decision O5 (SOPS + age only); units 35–37 (Velero) marked withdrawn under O5; §8 added mapping units to the gate ledger. No unit was renumbered.
 
 ## 1. Truth model
 
@@ -64,7 +65,7 @@ Each number is a promotion boundary. Components on the same number may be one at
 ### Stage A — decisions and cluster substrate
 
 1. **Baseline capture and target-context lock** — Record cluster identity, Kubernetes/K3s version, nodes, namespaces, CRDs, storage classes, Argo applications, Git revision, and existing workloads. Abort on context mismatch.
-2. **Architecture reconciliation decision** — Correct the `v4.4.docx` filename/internal `v4.3` mismatch; mark the 78-application inventory as historical for the current context; select `docintel` or `data-plane` as the one canonical namespace; reconcile SOPS/age versus Sealed Secrets; document VictoriaMetrics rather than legacy Prometheus Operator ownership.
+2. **Architecture reconciliation decision** — Correct the `v4.4.docx` filename/internal `v4.3` mismatch; mark the 78-application inventory as historical for the current context; select `docintel` or `data-plane` as the one canonical namespace; SOPS/age versus Sealed Secrets is resolved by gate ledger O5 (2026-09-17): SOPS + age only, Sealed Secrets not adopted; document VictoriaMetrics rather than legacy Prometheus Operator ownership.
 3. **Argo CD control plane** — Reconcile the existing installation; verify repository authentication, projects, health customizations, retry policy, sync windows, and controller recovery. Do not replace a working control plane.
 4. **Root app-of-apps alignment** — Reconcile current names (`root`, `cluster-namespaces`, `cluster-policies`, `monitoring`, `traefik`) with repository names (`k3s-ha-root`, `infra`, `observability`, `secrets`). Migration must avoid creating two owners for one resource. <!-- provider-drift-ok: historical source platform comparison -->
 5. **Namespaces and security labels** — Create the canonical application, `cnpg-system`, and required infrastructure namespaces with deterministic labels, quotas, LimitRanges, and Pod Security settings.
@@ -80,7 +81,7 @@ Each number is a promotion boundary. Components on the same number may be one at
 
 13. **cert-manager CRDs/controller** — Install CRDs before Certificate resources and verify controller recovery.
 14. **Route 53 DNS-01 and the `letsencrypt-dns` issuer** — DNS authority for `veridexeai.com` is Route 53, and cert-manager's built-in Route 53 solver needs no webhook. The credential is scoped to TXT changes by `docs/security/route53-iam-policy.json` and delivered through SOPS + age (`docs/security/route53-dns01.md`). Prove DNS-01 issuance and renewal against Let's Encrypt staging before production; HTTP-01 remains prohibited. Sequenced by Stage F of the Public TLS plan. *Replaces the source platform's Hetzner DNS webhook unit.*
-15. **Canonical secret controller** — Reconcile Sealed Secrets if retained. Do not operate SOPS/age and Sealed Secrets as ambiguous co-owners. Test decrypt/reseal and disaster recovery.
+15. **Canonical secret mechanism: SOPS + age** — Decided by gate ledger O5 (2026-09-17); Sealed Secrets is not adopted and must not be deployed beside it. O5 plans Argo CD decryption as a KSOPS config-management-plugin sidecar on `argocd-repo-server`, with the age private key mounted only there; bootstrap secrets stay Ansible-owned (Gate 10). Delivered under Gate 22 ("introduce the approved encrypted-secret mechanism"). Verify `.sops.yaml` creation rules, Argo CD decrypting a test secret, and recovery: an independently escrowed age key (`veridex-recovery-keys`, Gate 18) decrypts Git on a rebuilt cluster. Not yet built as of 2026-09-20.
 16. **Reflector** — Restrict reflection to explicitly approved secrets/certificates and namespaces.
 17. **Vault** — If retained, define its non-overlapping role, then verify initialization, unseal, persistence, policy, backup, and restore.
 18. **Vaultwarden** — Deploy only after its data ownership, TLS, backup, and recovery contract is explicit.
@@ -103,9 +104,9 @@ Each number is a promotion boundary. Components on the same number may be one at
 32. **kube-state-metrics** — Verify object-state metrics.
 33. **metrics-server** — Verify node/pod resource metrics and APIService health.
 34. **node-exporter** — Verify expected node coverage and host metrics.
-35. **Velero CRDs** — Establish CRDs before controller and custom resources.
-36. **Velero controller** — Verify backup-location access and controller recovery.
-37. **Velero resources and schedules** — Test a namespace backup/restore and repository maintenance; do not claim application-consistent database recovery from Velero alone.
+35. **Velero CRDs** — **Withdrawn (gate ledger O5, 2026-09-17): Velero is not adopted.** The number is kept so later references stay valid. Not a prerequisite for any other unit.
+36. **Velero controller** — **Withdrawn (O5).** See unit 35.
+37. **Velero resources and schedules** — **Withdrawn (O5).** Each data set keeps exactly one native restore path instead: Git plus etcd snapshots for API objects, Longhorn backupstore for Longhorn PVCs, Barman Cloud for CNPG, replication for MinIO (`.claude/CLAUDE.md` §6 and §9). Revisit only if a workload appears whose data has no native backup path.
 
 ### Stage D — data and messaging plane
 
@@ -246,3 +247,38 @@ This makes execution immutable in inputs and evidence, idempotent in reconciliat
 - Advancing past a missing EndpointSlice, failing negative test, untested restore, or mutable artifact reference.
 - Using `kubectl edit`/`patch` as durable desired state.
 - Deleting unresolved Marker Worker or orphaned manifests without a reviewed decision and recoverable Git history.
+
+## 8. Crosswalk to the gate ledger
+
+Two ledgers exist and were written separately. The **gate ledger** (`docs/evidence/gate-ledger.md`, gates 0–35 from `Initial Stages Plan.txt`) records what has been closed and is the source of truth for closure. This document's **numbered units** are the finer-grained promotion order. Neither replaces the other; a unit is verified only when the gate that owns it has closed, or the unit's own §3 evidence exists.
+
+Derived 2026-09-20 from gate titles and end states in the Initial Stages Plan (plan commit `f3a94c6`) and the ledger's closed-gate and ordering-decision rows. Gates 0–10 were mapped from their titles and ledger rows only.
+
+| Units | Gate(s) | Relationship |
+| --- | --- | --- |
+| 1 | every gate's *Target identity* column | Not a separate gate; each closure records target identity. |
+| 2 | ledger O5; Gate 32 | Decisions. SOPS versus Sealed Secrets and Velero are settled by O5; namespace naming by Gate 32. |
+| 3–4 | 10 | Same scope (Argo CD handover). |
+| 5 | 32 | Same scope. |
+| 6 | 34 | Partial. Gate 34 is namespace-scoped RBAC. |
+| 7, 10 | 6 | Same scope (Cilium and cluster DNS). |
+| 8–9 | 11 | Partial. Gate 11 requires Hubble flow visibility; Hubble Relay readiness is not named. |
+| 11 | 4, 5 | Same scope (control plane, kube-vip). |
+| 12 | 12; 26, 27 | Same scope. Gate 26 owns final tiering, Gate 27 the CNPG interaction. |
+| 13–14, 19–20 | Public TLS gap-closure plan (D63–D104) | Outside the numbered gates. Owned by that plan's stages. |
+| 15 | 22 (with 21) | The mechanism is O5; Gate 22 step 4 introduces it. |
+| 24–34 | 11 | Partial. Gate 11 covers metrics, events, logs and alerts; audit policy and the WORM transport (24, 26) are not named there. |
+| 35–37 | none | Withdrawn (O5). |
+| 38–40 | 14; 17 (CNPG row); 27 | Same scope. Gate 14 also carries NATS, Redis and Temporal. |
+| 42 | 13; 22–25 | Same scope. |
+| 43–46 | 14; 33 | Same scope. Gate 33 resolves the NATS/Temporal namespace overlap. |
+| 51–68 | 15; 35 | Gate 15 is one gate ("Applications") covering all of these. Gate 35 (tenant-to-namespace model) must be decided no later than Gate 15. |
+| 91–92 | 16; 28; 29 | Same scope (recovery drills, backup consistency). |
+
+**Units with no gate** (no matching gate title or end state was found): 16–18, 21–23, 41, 47–50, 69–90, 93–102. A unit with no gate cannot be closed in the gate ledger. Each needs either a new gate or an explicit statement that it is tracked here only.
+
+**Conflicts found while mapping.** Per `.claude/CLAUDE.md` §0 these are reported, not resolved here.
+
+1. *Ordering.* Gate ledger O1 builds MinIO (Gate 13, unit 42) before the data services of Gate 14 (units 38–41, 43–46). This document places 38–41 before 42. `ASSUMED`: no technical dependency runs either way, because CNPG backs up to B2, not MinIO. An owner decision is needed to pick one order. Both orders place the secret mechanism (unit 15, Gate 22) before any database work.
+2. *Stack.* `.claude/CLAUDE.md` §6 does not list Vault, Vaultwarden, Reflector, CrowdSec, KEDA, Headlamp, Qdrant, Meilisearch, Memgraph or Ollama (units 16–18, 21–23, 47–50), and states that adding a component needs a recorded decision. Those units are not executable until one is recorded.
+3. *Unit granularity.* Gate 15 closes on one smoke test across auth, file manager, ingestion, frontend and workers. It cannot evidence units 51–68 individually. §3's per-unit exit gate still applies to each.

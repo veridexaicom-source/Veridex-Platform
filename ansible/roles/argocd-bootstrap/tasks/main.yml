@@ -254,11 +254,19 @@
     - name: Require the cluster age private key
       ansible.builtin.assert:
         that:
-          - "'AGE-SECRET-KEY-1' in argocd_ksops_age_key"
+          - >-
+            argocd_ksops_age_key.splitlines()
+            | select('match', '^AGE-SECRET-KEY-1[0-9A-Z]+$')
+            | list | length == 1
+          - >-
+            argocd_ksops_age_key.splitlines()
+            | reject('match', '^\\s*(#.*)?$')
+            | list | length == 1
         fail_msg: >-
           ARGOCD_KSOPS_AGE_KEY must hold the age private key of the `cluster`
-          recipient (an AGE-SECRET-KEY-1... line) in the environment of the
-          control node running this play. Never supply the `recovery` key.
+          recipient (exactly one AGE-SECRET-KEY-1... identity plus optional
+          age-keygen comment lines) in the environment of the control node
+          running this play. Never supply the `recovery` key.
       no_log: true
 
     - name: Render the age key Secret

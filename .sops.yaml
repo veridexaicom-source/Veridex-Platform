@@ -9,7 +9,9 @@
 #               argocd-repo-server.
 #   recovery -- offline escrow, never in the cluster, so Git can still be
 #               decrypted on a rebuilt cluster (O5 reason 2).
-# Generated 2026-09-20 by scripts/New-SopsAgeKeys.ps1.
+# Regenerated 2026-09-20 by scripts/New-SopsAgeKeys.ps1 after rejecting the
+# superseded key pair's custody. The former recipients protect no encrypted
+# repository files and are intentionally not retained here.
 #
 # Every file is encrypted to BOTH recipients: losing the cluster key alone must
 # stay survivable. Losing both means every encrypted secret is unreadable and
@@ -25,4 +27,4 @@
 creation_rules:
   - path_regex: '.*\.enc\.yaml$'
     encrypted_regex: '^(data|stringData)$'
-    age: 'age1uavdsgm0ydhkjef7wy940w4ev2t8a2w69ykmlxfh0gurg6atqdsqspflhq,age158s5m20pyz3xsfkq86qqwxhkv8kua37hr57ptz6sl8rvzt2wf4lsfcwmmv'
+    age: 'age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x,age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv'

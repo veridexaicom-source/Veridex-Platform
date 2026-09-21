@@ -1,0 +1,94 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sops-age-validation
+  namespace: veridex-policy-test
+  labels:
+    app.kubernetes.io/name: sops-age-validation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sops-age-validation
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sops-age-validation
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: canary
+          image: busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0
+          command:
+            - sh
+            - -ec
+            - |
+              test "$SOPS_CANARY_TOKEN" = "sops-age-verification-v1"
+              printf 'sops-age-ok\n' > /www/index.html
+              exec httpd -f -p 8080 -h /www
+          env:
+            - name: SOPS_CANARY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: sops-age-validation
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 3
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: www
+              mountPath: /www
+      volumes:
+        - name: www
+          emptyDir:
+            sizeLimit: 1Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sops-age-validation
+  namespace: veridex-policy-test
+  labels:
+    app.kubernetes.io/name: sops-age-validation
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: sops-age-validation
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

@@ -1,6 +1,12 @@
 # Rollback for ksops-repo-server-overlay.yaml.j2. Not applied by any task.
 #
-# Apply under the SAME field manager the overlay used:
+# BEFORE applying this file, foreground-delete every Application that selects
+# plugin.name=ksops while the plugin still works, then verify its decrypted
+# resources are absent. Removing the plugin first leaves the last successfully
+# rendered resources live after Argo CD enters ComparisonError.
+#
+# Only after that prune succeeds, apply under the SAME field manager the
+# overlay used:
 #   k3s kubectl apply -f <this file> --server-side \
 #     --field-manager={{ argocd_ksops_field_manager }}
 # then delete the two objects the overlay created:

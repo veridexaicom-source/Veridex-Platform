@@ -1,33 +1,34 @@
 # SOPS + age: build specification
 
-**Status (2026-09-20):** Specified and Coded, and Verified in an isolated Argo CD (section 11: 26 of 26 checks, twice). Not applied to the production cluster: not Declared in a reconciled path, not Reconciled, not Running, not verified live. Nothing has been applied to the production cluster.
+**Status (2026-09-20):** Specified, Coded, and Declared in the current worktree, and Verified in an isolated Argo CD. The declaration is not yet merged or reconciled; the production overlay remains disabled and live verification remains outstanding.
 **Unit / gate:** sequential-plan unit 15; Gate 22 step 4 ("introduce the approved encrypted-secret mechanism"). This document does not close Gate 22 or write a ledger row.
 **Decision of record:** gate ledger O5 (2026-09-17): SOPS + age is the single secret mechanism; Sealed Secrets is not adopted. `.claude/CLAUDE.md` §6.
-**Owning layers (§5):** Ansible owns the Argo CD install and its bootstrap secrets (`ansible/roles/argocd-bootstrap`). Git owns the encrypted manifests. Nothing here belongs in an Argo CD Application: Argo CD cannot manage its own repo-server.
+**Owning layers (§5):** Ansible owns the Argo CD install and its bootstrap secrets (`ansible/roles/argocd-bootstrap`); Argo CD cannot manage its own repo-server. Git owns encrypted manifests, including the root-reachable `sops-age-validation` child Application that proves decryption after the Ansible bootstrap is enabled.
 
 ## 1. Truth-model status (`docs/Engineering Documents/sequential-service-build-plan.md` §1)
 
 | Component | Specified | Coded | Declared | Reconciled | Running | Verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| age key pairs (cluster key, recovery key) | this doc | n/a | n/a | n/a | no | no |
-| `.sops.yaml` creation rules | this doc | no (needs the recipients, D2) | no | n/a | n/a | no |
+| age key pairs (cluster key, recovery key) | this doc | n/a | n/a | n/a | custody complete | recovery test pending |
+| `.sops.yaml` creation rules | this doc | yes | current worktree | n/a | n/a | static and isolated tests pass |
 | Operator tooling (`sops`, `age`) | this doc | n/a | n/a | n/a | no | no |
-| Argo CD decryption path: repo-server overlay (shape B) | this doc | yes | no (feature off by default) | no | no | isolated Argo CD only, section 11 |
+| Argo CD decryption path: repo-server overlay (shape B) | this doc | yes | Ansible-owned; feature off by default | no | no | isolated Argo CD only, section 11 |
+| SOPS validation Application and canary | this doc | yes | root-reachable in current worktree | no | no | static and isolated tests only |
 | Cluster key delivery (Ansible bootstrap tasks) | this doc | yes | no (feature off by default) | no | no | no |
-| Escrow of the recovery key | this doc | n/a | n/a | n/a | no | no |
+| Escrow of the recovery key | this doc | n/a | n/a | n/a | offline USB in office vault | recovery decrypt pending |
 | Migration of `manual_only` secrets | out of scope (section 8) | no | no | no | no | no |
 
-"Declared" stays no because the overlay is applied by Ansible, not reconciled by Argo CD, and `argocd_ksops_enabled` defaults to false.
+The repo-server overlay is intentionally Ansible-owned bootstrap state. "Declared" for the functional path means the encrypted canary and its opt-in child Application are reachable from the root Application; it does not falsely assign Argo CD ownership of its own repo-server.
 
 ## 2. Current state
 
 `VERIFIED` 2026-09-20 unless stated:
 
-- No `.sops.yaml` in the repository (`route53-dns01.md` records the same at 2026-09-18; `Glob **/.sops.yaml` re-run this session found none).
+- `.sops.yaml` exists at the repository root and contains the two public recipients generated on 2026-09-20. The earlier recipient pair was superseded before it protected any encrypted repository file.
 - Argo CD is `quay.io/argoproj/argocd:v3.5.3`, installed by `ansible/roles/argocd-bootstrap` from a checksum-pinned `install.yaml` applied server-side with `--force-conflicts`. Live: `argocd-repo-server` runs one container, one replica, `RollingUpdate`, no PodDisruptionBudget in `argocd`.
 - The repo-server pod already has `var-files` and `plugins` volumes (the volumes a config-management-plugin sidecar uses).
 - The Argo CD install is not an Argo CD Application. Argo CD cannot repair its own repo-server through GitOps.
-- `docs/security/secret-register.yml` records `grafana-admin-credentials` and `route53-credentials` as `manual_only` because Argo CD cannot decrypt SOPS.
+- `docs/security/secret-register.yml` still records `grafana-admin-credentials` and `route53-credentials` as `manual_only`; migration follows the live canary and is a separate change.
 - No `sops`, `age` or `age-keygen` binary on the operator workstation (`route53-dns01.md`, 2026-09-18; not re-checked).
 
 ## 3. Pinned versions
@@ -55,7 +56,7 @@ Losing the cluster key alone is then recoverable. Losing both is not: every encr
 
 ### 4.2 `.sops.yaml`
 
-One file at the repository root. Rules scope encryption by path, and `encrypted_regex` limits encryption to `data` and `stringData` so metadata stays readable and diffs stay reviewable. The recipient public keys (`age1...`) are public values and are committed. Private keys never are. The exact creation rules are `UNKNOWN` until the recipients exist.
+One file at the repository root. Rules scope encryption by path, and `encrypted_regex` limits encryption to `data` and `stringData` so metadata stays readable and diffs stay reviewable. The two recipient public keys (`age1...`) are committed; private keys never are. The encrypted canary records both recipients in its SOPS metadata.
 
 ### 4.3 Decryption in Argo CD
 
@@ -80,7 +81,7 @@ The `cluster` private key reaches the cluster as a Kubernetes Secret created by 
 
 ### 4.5 Key generation and custody
 
-`age-keygen` runs on a trusted operator workstation, never on a cluster node and never in an agent session. The private keys must never appear in a chat transcript, a log, an evidence file, or Git. Who holds each key, and where the `recovery` key is escrowed before Gate 18's `veridex-recovery-keys` exists, is `UNKNOWN` and is decision D2 in §9.
+`age-keygen` runs on a trusted operator workstation, never on a cluster node and never in an agent session. The private keys must never appear in a chat transcript, a log, an evidence file, or Git. D2 was completed 2026-09-20: the cluster key is held in the operator-only workstation path; the recovery USB is offline in the office vault under dual control by Gessl Daniel and Natasha Daniel. Dropbox was closed during generation, and the superseded OneDrive key was removed locally and from OneDrive cloud/recycle-bin history. Evidence records paths and custody only, never private-key contents.
 
 **Procedure.** `scripts/New-SopsAgeKeys.ps1`, run by the operator (D2 recommendation adopted 2026-09-20: both keys generated on the operator's workstation):
 
@@ -95,8 +96,29 @@ The `cluster` private key reaches the cluster as a Kubernetes Secret created by 
 - **Wrong decryption behaviour.** An Application that opts into the plugin and fails to render goes `Unknown` or `Degraded`. Applications that do not opt in are unaffected.
 - **Key loss** (§4.1): total loss of both keys makes every SOPS file permanently unreadable.
 - **Key exposure.** Anyone with the `cluster` private key can decrypt every file in Git history encrypted to it. Rotation re-encrypts current files but cannot un-expose history.
-- **Decrypted secrets live in Argo CD's cache.** `DOCUMENTED` (Argo CD, Secret Management): "Argo CD stores generated manifests in plaintext in its Redis cache", and they are also served by the repo-server API, so anyone with access to Redis or the repo-server can read them. This is inherent to decrypting at manifest-generation time, which is what KSOPS does. It is a different exposure from the age key. Bounded by Argo's Redis being in-cluster and password-protected, and by the repo-server's mTLS; neither has been reviewed for this purpose. Decision D4 (section 9).
+- **KSOPS opt-in is a decryption authority, not a sandbox boundary.** The plugin runs Kustomize exec functions inside the key-bearing sidecar. A reviewed path allowed to select `plugin.name: ksops` can ask the sidecar to decrypt repository ciphertext and must therefore be trusted like any other secret consumer. `scripts/verify-sops-age.py` fails unless the only opt-in Application is the allowlisted validation app, its function path is exactly `ksops`, and every generator input is an existing `*.enc.yaml` file. This is a review/CI control, not protection against a malicious change that can bypass main-branch controls.
+- **Decrypted secrets live in Argo CD's cache.** `DOCUMENTED` (Argo CD, Secret Management): "Argo CD stores generated manifests in plaintext in its Redis cache", and they are also served by the repo-server API, so anyone with access to Redis or the repo-server can read them. This is inherent to decrypting at manifest-generation time, which is what KSOPS does. It is a different exposure from the age key. Bounded by Argo's Redis being in-cluster and password-protected, and by the repo-server's mTLS. Reviewed for this purpose 2026-09-20: section 5.1. Decision D4 (section 9), now accepted.
 - **Key changes are not instant, and `selfHeal` can re-create a secret after its key is revoked.** `VERIFIED` in the isolated Argo CD (section 11, findings 1 and 2). Rotation must be followed by a hard refresh of every Application using the plugin, plus rotation of the secret value at its source.
+
+### 5.1 D4 connectivity review (2026-09-20)
+
+`VERIFIED` this date against the live netcup cluster (node set `10.2.1.10/.11/.12/.100/.101`). Policy and configuration were read with the read-only context; the probes below were run with `kubectl exec` into **existing** pods under the breakglass context. No pod was created, no fixture was left behind, no cluster state was changed, and no secret value was printed. Raw evidence: `docs/evidence/unit-15/step2-3-connectivity.md`.
+
+**Controls verified.**
+
+| Control | Evidence |
+| --- | --- |
+| Redis authentication enabled | `--requirepass $(REDIS_PASSWORD)`, password from Secret `argocd-redis/auth`. Unauthenticated `PING` and `GET` both return `NOAUTH Authentication required.`; authenticated `PING` returns `PONG`. |
+| Snapshot persistence disabled | `CONFIG GET save` returns empty at runtime, not only in args. |
+| AOF disabled | `CONFIG GET appendonly` returns `no`. |
+| No persistent volume | Deployment declares no volumes or volumeMounts; no PVC exists in `argocd`; `dir` is `/data` and `/data` is empty, with no `.rdb` or `.aof`. |
+| Service is ClusterIP-only | `argocd-redis` is ClusterIP `10.45.178.223`, port 6379/TCP only, one endpoint. |
+| Legitimate clients enumerated | Exactly `argocd-server`, `argocd-repo-server`, `argocd-application-controller` carry `REDIS_SERVER`/`REDIS_PASSWORD`. `NetworkPolicy argocd-redis-network-policy` admits exactly those three. `CLIENT LIST` shows authenticated connections from those three pod IPs and no other. The three sets match exactly. |
+| Unrelated connectivity denied | `applicationset-controller` and `dex-server` (neither allowlisted, both with unrestricted egress) are BLOCKED to `argocd-redis:6379`. `dex-server` is BLOCKED to `argocd-repo-server:8081`. Controls prove this is policy and not a broken path: `dex-server` reaches `argocd-repo-server:8084` and `applicationset-controller` reaches `argocd-repo-server:8081`, both OPEN. |
+
+Pods in `veridex-policy-test` were deliberately **not** used as negative-test sources: it is the only namespace with an egress default-deny, so a failure from there would prove its own egress rule rather than the Redis ingress allowlist.
+
+**Residual risk accepted.** Decrypted manifests may exist transiently in Redis memory and in the repo-server API response path. Any component authorized to reach them — `argocd-server`, `argocd-repo-server`, `argocd-application-controller`, plus the four callers allowed to the repo-server API on 8081 — can read them, so compromise of any one of those components exposes decrypted secret material. The network controls bound *who* can reach the cache; they do not encrypt its contents. Port 8084 on the repo-server is reachable namespace-wide and, via `argocd-allow-health-probes`, from `world`; that is the health and metrics port and does not serve manifests.
 
 ## 6. Failure modes
 
@@ -137,14 +159,14 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
 | # | Decision | Recommendation | Owner |
 | --- | --- | --- | --- |
 | D1 | Argo CD integration shape (§4.3) | B, with a recorded fallback rule | **Decided 2026-09-20: B.** The fallback rule (falling back to A deviates from O5) still needs to be recorded if B fails the section 7 step 3 test. |
-| D2 | Who generates and holds each private key, and where `recovery` is escrowed before Gate 18 exists | generate both on the operator workstation; `cluster` to Ansible bootstrap input only; `recovery` offline, two holders | **Recommendation adopted 2026-09-20** ("proceed"). Still open: the named holders and the physical escrow location, which only the operator can supply. |
+| D2 | Who generates and holds each private key, and where `recovery` is escrowed before Gate 18 exists | generate both on the operator workstation; `cluster` to Ansible bootstrap input only; `recovery` offline, two holders | **CLOSED 2026-09-20.** Gessl Daniel holds the operator cluster key; the recovery USB is offline in the office vault under dual control by Gessl Daniel and Natasha Daniel. |
 | D3 | Authorization for the live overlay apply (§7 step 5) | ask again at that step; not granted by this document | repository owner |
-| D4 | Accept that decrypted manifests are held in plaintext in Argo CD's Redis cache and repo-server API (section 5), or choose a different mechanism for the secrets that matter most | accept, with the mitigations reviewed first: Redis reachable only from Argo CD components, Redis auth on, no Redis persistence, repo-server mTLS on. Not yet reviewed for this purpose (`UNKNOWN`). | repository owner |
+| D4 | Accept that decrypted manifests are held in plaintext in Argo CD's Redis cache and repo-server API (section 5), or choose a different mechanism for the secrets that matter most | accept, with the mitigations reviewed first: Redis reachable only from Argo CD components, Redis auth on, no Redis persistence, repo-server mTLS on. | **ACCEPTED 2026-09-20** by the repository owner, conditional on the connectivity review in section 5.1. That review ran and passed the same day, so the condition is met and D4 is closed. |
 
 ## 10. Rollback
 
 - **Before the live apply:** delete the branch. Nothing else changed.
-- **After the live apply:** apply `templates/ksops-repo-server-rollback.yaml.j2` under the same field manager (`veridex-ksops-overlay`), then delete the ConfigMap `argocd-cmp-ksops` and the Secret `argocd-ksops-age-key`. The rollback manifest states the Deployment with no spec, so server-side apply removes every field that manager owned. Dropping the overlay task from the play instead would leave the sidecar in place. The repo-server returns to one container. Rehearsed in the isolated Argo CD (section 11): sidecar, init container and volumes removed, stock repo-server healthy, and re-applying the overlay afterwards works. Encrypted files stay in Git and stay unreadable to Argo CD, and affected Applications revert to the `manual_only` fallback in `secret-register.yml`.
+- **After the live apply:** first remove every KSOPS child Application from the root declaration and let its foreground finalizer prune all decrypted resources while the plugin still works; verify those resources are absent. Only then apply `templates/ksops-repo-server-rollback.yaml.j2` under field manager `veridex-ksops-overlay`, delete ConfigMap `argocd-cmp-ksops`, and delete Secret `argocd-ksops-age-key`. Removing the plugin first is unsafe because Argo CD retains the last successfully rendered resources after a ComparisonError. The rollback manifest states the Deployment with no spec, so server-side apply removes every field that manager owned. Dropping the overlay task alone leaves the sidecar in place. The corrected sequence is exercised in the isolated Argo CD test: Application and decrypted Secret pruned first, sidecar/init/volumes removed, stock repo-server healthy, and the complete path re-applied afterwards.
 - **Irreversible:** publishing a private key. Rotate both keys and re-encrypt every file. Git history stays exposed.
 
 ## 11. Evidence so far (isolated, no cluster)
@@ -161,7 +183,7 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
 
 ### Isolated Argo CD (added 2026-09-20)
 
-`scripts/test-argocd-ksops.py`: **26 of 26 checks pass**, twice in a row. It starts a throwaway k3s (v1.36.4+k3s1, the production version, digest-pinned) in Docker, installs the same checksum-pinned Argo CD v3.5.3 the role installs, applies the role's real templates, and drives a real Application from an in-cluster git server. Every call uses an explicit kubeconfig and the script refuses to run unless that API server is on 127.0.0.1. Cluster and keys are destroyed on exit.
+`scripts/test-argocd-ksops.py`: **27 of 27 checks pass** after the rollback correction. It starts a throwaway k3s (v1.36.4+k3s1, the production version, digest-pinned) in Docker, installs the same checksum-pinned Argo CD v3.5.3 the role installs, applies the role's real templates, and drives a real Application from an in-cluster git server. Every call uses an explicit kubeconfig and the script refuses to run unless that API server is on 127.0.0.1. The corrected rollback first foreground-deletes the Application and proves its decrypted Secret is absent, then removes the plugin and key, and finally re-applies the complete path. Four scratch directories from older versions had retained throwaway key files; they were deleted 2026-09-20. The current script removes its scratch directory in `finally`; the 27/27 run left no `veridex-argocd-ksops-*` directory in `%TEMP%`.
 
 This clears four of the five `ASSUMED` items the spec carried:
 

@@ -270,7 +270,10 @@ exec httpd -f -p 8080 -h /www
             # selfHeal: without it Argo CD does not re-create a resource deleted out of band, which
             # is how the wrong-key and rollback steps below set up their "must be recreated" checks.
             spec["syncPolicy"] = {"automated": {"selfHeal": True}}
-        return yaml.safe_dump({"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": {"name": name, "namespace": NS}, "spec": spec})
+        return yaml.safe_dump({"apiVersion": "argoproj.io/v1alpha1", "kind": "Application",
+                               "metadata": {"name": name, "namespace": NS,
+                                            "finalizers": ["resources-finalizer.argocd.argoproj.io"]},
+                               "spec": spec})
 
     # argocd-server normally creates the default project on first start; it is scaled to 0 here.
     c.k("apply", "-f", "-", input=yaml.safe_dump({
@@ -366,6 +369,11 @@ exec httpd -f -p 8080 -h /www
     check("repo-server is still healthy after the install re-apply", rollout(c))
 
     # ---- 8. Rollback, then a full round trip -------------------------------------------------------------------------
+    # Prune plugin-managed resources while decryption still works. Removing the
+    # plugin first would leave the last successfully rendered resources live.
+    c.k("-n", NS, "delete", "application", "ksops-test", "--cascade=foreground")
+    check("rollback prunes the plugin Application and its decrypted Secret first",
+          wait_until(lambda: c.k("-n", "default", "get", "secret", "sops-age-test").returncode != 0, 120))
     r = c.k("apply", "-f", "-", "--server-side", f"--field-manager={fm}", input=rollback)
     c.k("-n", NS, "delete", "configmap", "argocd-cmp-ksops")
     c.k("-n", NS, "delete", "secret", "argocd-ksops-age-key")
@@ -379,7 +387,7 @@ exec httpd -f -p 8080 -h /www
     c.k("apply", "-f", "-", "--server-side", "--force-conflicts", input=key_secret("cluster"))
     r = c.k("apply", "-f", "-", "--server-side", f"--field-manager={fm}", input=overlay)
     ok = r.returncode == 0 and rollout(c)
-    c.k("-n", "default", "delete", "secret", "sops-age-test")
+    c.k("apply", "-f", "-", input=application("ksops-test", plugin=True, auto=True))
     hard_refresh(c, "ksops-test")
     check("round trip: re-applying the overlay after rollback works end to end", ok and wait_until(lambda: secret_value() == sentinel, 240))
 
