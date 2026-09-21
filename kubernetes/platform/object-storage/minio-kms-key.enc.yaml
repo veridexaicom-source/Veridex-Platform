@@ -1,0 +1,63 @@
+# Gate 22. MinIO's server-side encryption key — the REPLACEMENT for the
+# disclosed MINIO_KMS_SECRET_KEY.
+#
+# Generated 2026-09-21 from os.urandom(32). It has never existed in
+# plaintext inside this repository: it was created in the session
+# scratchpad, encrypted in place, verified as ciphertext, moved here, and
+# the staging copy removed.
+#
+# NOT the disclosed key. The compromised value belongs to the k3s-ha
+# reference cluster, where that repository's own manifest comment confirms
+# "MinIO currently runs with the hardcoded literal key" because the intended
+# override was silently invalid. It has never been used by this platform and
+# must never be copied here.
+#
+# LOSING THIS KEY LOSES THE DATA. With MINIO_KMS_AUTO_ENCRYPTION on, every
+# object written to this cluster is encrypted with it. That is why it is
+# encrypted to BOTH .sops.yaml recipients — the cluster key, and the offline
+# recovery key that never enters the cluster — so a rebuilt cluster can still
+# decrypt Git and recover it (ledger decision O5, reason 2).
+#
+# ROTATION IS NOT A GIT-ONLY OPERATION, and is harder than for a credential.
+# Changing this value does not re-encrypt existing objects; they remain
+# readable only while the old key is still available to the server. A real
+# rotation means standing up the new key alongside the old, rewriting every
+# object, and only then retiring the old one. Do not treat this like the
+# root credentials.
+#
+# The key NAME is versioned (…-key-1) so a future rotation can name its
+# successor rather than mutate this one in place.
+apiVersion: v1
+kind: Secret
+metadata:
+    name: minio-kms-key
+    namespace: veridex-object
+    labels:
+        veridex.io/gate: "22"
+type: Opaque
+stringData:
+    kmsSecretKey: ENC[AES256_GCM,data:bahAmzhwyZcMRq+OBeaYeYHXxj1TIUnJoSXEV4le/57wjJ/8MyHwXTCj4bi3DDEiU09AoFpo79CS+bUG/g4/JoY=,iv:izZrjkOLh0v/a27elrvQjf6fJvJXeivaRHr3Ww/327Y=,tag:UvXNG/HVc/rvYi+ffsBQRA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBLSmpLang4QU12a25xZ3ox
+            c2xaV2lUZDNSWFVJRC9oVzBkK0NmcjMvZGk0CmtIUTB0WHBXTUhxSGVTQnRSaHFx
+            VlpYeXZUcTlhNHZON2doM2JmZ2hPWXMKLS0tIGVHdFdwcGp5SXhGVC9UbEo3dVRN
+            QVBlc1BSN2NDYkprZWdXbUduRnlvd1kKnPYcAdVlCt0sd/16ks0RkUDjV8+ovpCm
+            fUdBkVPjYGSpVhYBp0O6YLU4lw9KEyvkVML69XEZlENYtfFiekH9Zw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBEVUpaeXJRTjJPcThpbXhQ
+            Yk1ESEJxaGxDbk92eTg1Q1BiR3d1cGRnMXlvCk5wS1hSVXZjc2lsU3l0Y2NhNW9Y
+            VGYvazZsam1PeGdVdWRBMkhvMTZGUWMKLS0tICtrU2VxRnhHTXByMHNjUkZYM0U0
+            emVCMUh1SWJYVkNjNUppV1pxWSszM2sKVJteaEXGTsjZKOFL/dxigedvjen9DY8V
+            CH+lSWb1YodERBzbnqqI7zhbhSJizaayvm+XiF3cpAhgyR5QY8GWiQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-09-21T10:49:05Z"
+    mac: ENC[AES256_GCM,data:f910i/IpWeFU3MbYnHrSbDLcgbDu/tiERaoHbRo8jGltkxdNW7WTeCxM2H/PtsUarEpe8crkk1HbPRIRUPy4MbNPaAYz5bY5d2RlgQDOsl5uCPabHixQdXhFdtV9BOh3fExrTzLnF+QCEeZwvp6egSp6ICqinsZk7shgPHhqCJM=,iv:GqNraCBEvU1trs/rbSh7iI9JOQGCu93SP4B3CJ0KTMo=,tag:ffnsvFS/DuUAE8oFf3cUSA==,type:str]
+    version: 3.13.3
