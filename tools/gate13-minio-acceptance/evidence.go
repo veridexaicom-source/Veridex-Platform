@@ -99,6 +99,9 @@ func limitations(cfg config, res result) string {
 	if cfg.insecure {
 		notes = append(notes, "TLS verification was disabled (-insecure), so this run proves nothing about the server certificate")
 	}
+	if cfg.dialOverride != "" {
+		notes = append(notes, "run from outside the cluster through a forwarded port ("+cfg.dialOverride+"): TLS was still verified against "+cfg.endpoint+", but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod")
+	}
 	if res.Limitations != "" {
 		notes = append(notes, res.Limitations)
 	}

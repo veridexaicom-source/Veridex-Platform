@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"sort"
@@ -133,6 +134,28 @@ func newS3Client(cfg config) (*minio.Client, error) {
 		// observe, not as a connection hanging until the run deadline.
 		ResponseHeaderTimeout: 30 * time.Second,
 		IdleConnTimeout:       30 * time.Second,
+	}
+
+	// Run the harness from outside the cluster without weakening TLS.
+	//
+	// The server certificate carries DNS names only -- no IP SAN -- so pointing
+	// -endpoint at a forwarded 127.0.0.1 would fail hostname verification, and
+	// the only way through would be -insecure, which makes the run worthless as
+	// evidence. Instead the endpoint stays the real service name, so SNI and
+	// certificate verification are performed against that name exactly as an
+	// in-cluster client would, and only the TCP destination is redirected to
+	// the tunnel.
+	//
+	// What this does NOT exercise: cluster DNS resolution, NetworkPolicy on the
+	// path to MinIO, and Service load-balancing (a port-forward pins one
+	// backing pod). Recorded in the evidence limitations rather than left for a
+	// reader to infer.
+	if cfg.dialOverride != "" {
+		target := cfg.dialOverride
+		dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
+		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, target)
+		}
 	}
 
 	client, err := minio.New(cfg.endpoint, &minio.Options{

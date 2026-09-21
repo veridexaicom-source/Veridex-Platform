@@ -56,6 +56,7 @@ type config struct {
 	kubeconfig     string
 	kubeContext    string
 	caCertFile     string
+	dialOverride   string
 	insecure       bool
 	outDir         string
 	only           string
@@ -95,6 +96,8 @@ func run() error {
 		"kubeconfig context to use (default: current-context)")
 	flag.StringVar(&cfg.caCertFile, "ca-cert", "",
 		"PEM file holding the MinIO CA; required unless -insecure is set")
+	flag.StringVar(&cfg.dialOverride, "dial-override", "",
+		"send TCP to this host:port (e.g. 127.0.0.1:9000 via kubectl port-forward) while still verifying TLS against -endpoint's name; for running outside the cluster without -insecure")
 	flag.BoolVar(&cfg.insecure, "insecure", false,
 		"skip MinIO TLS verification (never use for evidence: it proves nothing about TLS)")
 	flag.StringVar(&cfg.outDir, "out", "",
