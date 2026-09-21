@@ -1,0 +1,56 @@
+---
+# Gate 14. CloudNativePG operator 1.30.0 and the Barman Cloud plugin 0.15.0,
+# rendered from their pinned release manifests into
+# kubernetes/platform/databases/operator/ by gitops/vendor/cnpg/render.py --
+# read that script's header before changing anything.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#
+#   1. The cnpg-system Namespace is active (cluster-namespaces, sync wave 0).
+#      This Application does not create it and never prunes it.
+#   2. cert-manager is reconciled (sync wave 1). The plugin's client and server
+#      certificates come from a self-signed Issuer in cnpg-system, and its
+#      Deployment will not start without the Secrets they produce.
+#
+# The repo's root Application syncs automatically on merge with prune and
+# selfHeal, so merging this file IS the deployment of the operator, its CRDs,
+# its cluster-scoped RBAC and its admission webhooks. Treat the merge as the
+# mutation it is.
+#
+# ServerSideApply: clusters.postgresql.cnpg.io alone exceeds the 262144-byte
+# annotation limit that client-side apply's last-applied annotation would hit.
+#
+# No resources-finalizer: deleting this Application must never cascade into
+# the CRDs, whose removal deletes every Cluster and therefore every database.
+# The CRDs also carry Prune=false,Delete=false themselves (render.py change 4).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cnpg-operator
+  namespace: argocd
+  annotations:
+    # Wave 2: after the namespaces (0) and cert-manager (1). The Cluster that
+    # uses this operator is wave 3 (gitops/platform/cnpg/cluster.yaml).
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/databases/operator
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cnpg-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
