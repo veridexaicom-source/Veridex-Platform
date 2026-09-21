@@ -1,0 +1,74 @@
+---
+# O10: declared only. Not rendered by any Application until Gate 33.
+#
+# CloudNativePG operator. Ports from the pinned 1.30.0 render: webhook and
+# probes on 9443 (HTTPS /readyz), metrics on 8080. It reconciles the Cluster
+# in veridex-database through the instance manager's status port 8000 and
+# drives backups through the Barman Cloud plugin's gRPC port 9090.
+#
+# The kube-apiserver entity is how Cilium identifies the k3s API server, which
+# runs on the host. Gate 11 found host traffic misclassified as `world` in one
+# case (docs/evidence/gates/gate-11/closure.md Sec.7.2); Gate 33's P1 Hubble
+# observation must confirm these identities before this is enforced.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cnpg-operator
+  namespace: cnpg-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudnative-pg
+  ingress:
+    # Admission webhooks from the API server; kubelet probes from the host.
+    - fromEntities: [kube-apiserver, host, remote-node]
+      toPorts:
+        - ports: [{port: "9443", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: vmagent
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-database
+            cnpg.io/podRole: instance
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            app: barman-cloud
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+---
+# Barman Cloud plugin: gRPC on 9090 (mutual TLS) from the operator; a TCP
+# readiness probe on the same port from the kubelet. It talks only to the API
+# server itself -- object-store traffic comes from the sidecar it injects into
+# each PostgreSQL pod, declared in veridex-database.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: barman-cloud-plugin
+  namespace: cnpg-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app: barman-cloud
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]
