@@ -1,6 +1,6 @@
 # Security incident — disclosed MINIO_KMS_SECRET_KEY
 
-**Status:** closed for Veridex-Platform. **Open for the k3s-ha reference <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->
+**Status:** **CLOSED** for Veridex-Platform. **Open for the k3s-ha reference <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->
 cluster**, which this repository cannot change.
 
 | | |
@@ -87,7 +87,7 @@ history.
 | 4 | Introduce the approved encrypted-secret mechanism | **Done, before this gate.** SOPS + age (ledger decision O5), proven end to end at unit 15 and carrying `minio-root-credentials.enc.yaml` since Gate 13. |
 | 5 | Generate and activate a replacement key | **Done.** `minio-kms-key.enc.yaml`, 32 bytes from `os.urandom`, named `veridex-object-key-1`, SOPS-encrypted to both recipients, activated via `MINIO_KMS_SECRET_KEY` + `MINIO_KMS_AUTO_ENCRYPTION=on`. Plaintext never existed inside the repository. |
 | 6 | Verify old objects remain readable | **N/A here** — there are no objects encrypted under the old key on this platform. |
-| 7 | Verify new objects use the replacement key | **Pending deployment.** Requires the StatefulSet to restart with the key, then an object written and its SSE status read back. |
+| 7 | Verify new objects use the replacement key | **Done, verified live 2026-09-21.** An object written with no client-side encryption request came back `x-amz-server-side-encryption: aws:kms`, key id `arn:aws:kms:veridex-object-key-1`, and read back byte-identical. Evidence: `docs/evidence/gates/gate-22/g22-c7.txt`. |
 | 8 | Remove plaintext from the current tree | **Done — nothing to remove.** §3 confirms the value has never been in this tree. |
 | 9 | Decide whether and how to purge Git history | **Decided: no purge here, none required.** §3 confirms it was never committed. For k3s-ha see §5. | <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->
 | 10 | Rotate adjacent credentials | **Done.** The MinIO root credentials were generated fresh at Gate 13 and have never been disclosed; they are not a rotation of a compromised value but were never compromised. No other credential on this platform shares a blast radius with the disclosed key. |

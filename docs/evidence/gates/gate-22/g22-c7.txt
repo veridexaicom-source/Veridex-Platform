@@ -1,0 +1,22 @@
+gate: 13
+check: G22-C7
+captured_utc: 2026-09-21T11:21:25Z
+repo_commit: bd6b58a
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G22-C7 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:/Users/Daniel/AppData/Local/Temp/claude/c--Users-Daniel-Documents-Veridex-Platform/d8aa466b-626b-42e7-896b-62a2e606e8ff/scratchpad/minio-ca.crt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19010): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod; Proves that a write the client did not ask to encrypt comes back encrypted under a KMS key whose id names the replacement, and that it reads back byte-identical. It does not prove the key material itself matches minio-kms-key.enc.yaml -- MinIO reports the key NAME, not a fingerprint -- and it says nothing about objects written before this key was activated.
+duration: 3.224s
+
+A write the client did not ask to encrypt comes back encrypted, and reads back intact
+
+wrote gate13/20260921T112122Z-7f840398/g22-c7/auto-encrypted (524288 bytes) with NO encryption requested by the client
+server reports x-amz-server-side-encryption: aws:kms
+key id: arn:aws:kms:veridex-object-key-1
+key id names the replacement key veridex-object-key-1
+read back 524288 bytes, sha256 matches: encryption is transparent on read

@@ -9,7 +9,7 @@
 | Plan | `docs/Engineering Documents/Initial Stages Plan.txt` @ `f3a94c6`, sha256 `570f85ca…4d10f` (committed, clean) |
 | Target identity | repository `github.com/caribrefresh-source/Veridex-Platform`; kube-system namespace UID `d7d8a462-c503-49ed-a1e0-899f372f9465` |
 | High-risk | **yes** — auth/secrets, and MinIO persistence (CLAUDE.md §12) |
-| Deployed | **no** — the replacement key is committed but not applied |
+| Deployed | **yes** — merged, reconciled, and verified live |
 | Incident record | `docs/security/incident-2026-09-21-minio-kms-key.md` |
 
 ## 1. Dependency check
@@ -48,13 +48,13 @@ is marked PASS; MinIO is not approved for production.
 | G22-C4 | Introduce the approved encrypted-secret mechanism | **Done before this gate** — SOPS + age (O5) |
 | G22-C5 | Generate and activate a replacement key | **Built, not deployed** |
 | G22-C6 | Verify old objects remain readable | **N/A here** — no objects under the old key |
-| G22-C7 | Verify new objects use the replacement key | **BLOCKED — not deployed** |
+| G22-C7 | Verify new objects use the replacement key | **PASS, live** — key id `arn:aws:kms:veridex-object-key-1` |
 | G22-C8 | Remove plaintext from the current tree | **Done — nothing to remove** |
 | G22-C9 | Decide whether and how to purge Git history | **Decided: no purge, none required here** |
 | G22-C10 | Rotate adjacent credentials | **Done** — root credentials generated fresh at Gate 13, never disclosed |
 | G22-C11 | Record a security incident | **Done** |
 
-C7 is the only behavioural check and it is the one blocking closure.
+C7 was the only behavioural check and it now **passes live**. All eleven steps are complete, so Gate 22 no longer blocks Gates 23, 24 and 13.
 
 ## 4. Why this platform is unaffected — four independent checks
 
@@ -121,8 +121,19 @@ That needs verifying at Gate 25 rather than assumed here.
 
 ## 8. Known limitations
 
-- **C7 is unproven.** The key is committed, not deployed. No object has been
-  written under it and no SSE status has been read back.
+- **The rollout deadlocked before it completed.** A rolling update cannot
+  change a `MINIO_*` value: MinIO refuses to join a set whose peers have
+  different env, and StatefulSet updates are ordered regardless of
+  `podManagementPolicy`, so the first updated pod could never become Ready.
+  It fails safe — the other three kept serving on write quorum — but it took
+  an operator deleting the three stale pods to clear. Documented in the
+  StatefulSet; the alerts from Gates 23 and 24 detected it unprompted.
+- **C7 proves the key NAME, not the key material.** MinIO reports
+  `arn:aws:kms:veridex-object-key-1`; it does not fingerprint the secret, so
+  the check cannot confirm the bytes match `minio-kms-key.enc.yaml`.
+- **Objects written before activation are not encrypted.** The ~90 acceptance
+  objects from Gate 13 predate the key and remain plaintext at rest. They are
+  throwaway test data; no re-encryption was performed.
 - Rotation of this key is materially harder than rotating a credential:
   changing the value does not re-encrypt existing objects. A real rotation
   means running the new key alongside the old, rewriting every object, then
