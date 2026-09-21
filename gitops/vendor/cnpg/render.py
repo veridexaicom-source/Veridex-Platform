@@ -30,6 +30,10 @@ reference in a new place) stops the script instead of slipping through.
   4. Every CustomResourceDefinition carries Prune=false,Delete=false, the same
      guard as the Longhorn CRDs: removing a CRD deletes every custom resource
      of that kind, which for clusters.postgresql.cnpg.io means every database.
+  5. The barman-cloud plugin runs at --log-level=info, not upstream's debug.
+     Debug logging on a component that handles object-store credentials and
+     backup requests widens what lands in Loki for no operational need
+     (Gate 14 hardening finding H3). Raise it deliberately when debugging.
 """
 
 import argparse
@@ -193,6 +197,11 @@ def render_barman(raw: bytes):
     secret["data"]["SIDECAR_IMAGE"] = base64.b64encode(
         BARMAN_SIDECAR_IMAGE.encode()
     ).decode()
+
+    # 5. Log level.
+    if c.get("args", []).count("--log-level=debug") != 1:
+        sys.exit("barman-cloud: expected exactly one --log-level=debug upstream arg")
+    c["args"] = ["--log-level=info" if a == "--log-level=debug" else a for a in c["args"]]
 
     # 3. Resource budget.
     if c.get("resources"):
