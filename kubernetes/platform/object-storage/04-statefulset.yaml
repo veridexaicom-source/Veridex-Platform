@@ -133,6 +133,30 @@ spec:
             # reported versioning "suspended" and no retention for months.
             # Enabling the API here is a precondition for Gates 18-19
             # creating locked buckets correctly the first time.
+            # Gate 22. The replacement for the disclosed MINIO_KMS_SECRET_KEY.
+            #
+            # MinIO's built-in KMS: one server-held key, no external KES.
+            # Sourced from a SOPS-encrypted Secret, never a literal -- the
+            # incident being closed here is precisely a literal key committed
+            # to a manifest, and the k3s-ha repository's own comment confirms
+            # its cluster still runs on that literal because the intended
+            # override was silently invalid for months.
+            - name: MINIO_KMS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minio-kms-key
+                  key: kmsSecretKey
+            # Every new object is encrypted at rest, not only those whose
+            # client asks. Without this the key would sit unused and Gate 22's
+            # "verify new objects use the replacement key" could not be shown.
+            #
+            # The consequence is stated plainly: LOSING THE KEY LOSES THE
+            # DATA. It is escrowed to the offline recovery age recipient for
+            # exactly that reason. It also means Gate 25's B2 mirror will
+            # receive objects decrypted on read and re-encrypted by B2 under
+            # B2's own keys, not under this one -- verify that there.
+            - name: MINIO_KMS_AUTO_ENCRYPTION
+              value: "on"
             - name: MINIO_API_ENABLE_OBJECT_LOCK
               value: "on"
             - name: MINIO_PROMETHEUS_AUTH_TYPE
