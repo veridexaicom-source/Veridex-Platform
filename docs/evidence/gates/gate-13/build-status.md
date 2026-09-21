@@ -91,7 +91,7 @@ no `resources-finalizer` so deleting it never cascades into deleting the PVs.
 ### Acceptance harness (Go)
 
 `tools/gate13-minio-acceptance/` — `minio-go/v7` + `client-go`, modelled on the
-reference implementation in `caribrefresh-source/k3s-ha`
+reference implementation in `caribrefresh-source/k3s-ha` <!-- provider-drift-ok: cites the read-only reference repository for client idioms only, deploys nothing there -->
 (`services/file-manager/internal/store/minio.go`,
 `services/preview-service/internal/minio/client.go`). It emits evidence files
 carrying every field skill §5 requires, with credentials redacted from the

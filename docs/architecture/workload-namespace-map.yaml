@@ -192,3 +192,10 @@ spec:
       name: vmsingle
       path: kubernetes/infrastructure/monitoring/vmsingle-deployment.yaml
       namespace: monitoring
+    # Gate 13. One StatefulSet of exactly four server pods forming a single
+    # distributed MinIO server set -- not four replicas of one workload.
+    - workload: minio
+      kind: StatefulSet
+      name: minio
+      namespace: veridex-object
+      path: kubernetes/platform/object-storage/04-statefulset.yaml
