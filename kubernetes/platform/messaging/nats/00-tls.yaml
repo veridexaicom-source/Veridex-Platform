@@ -1,0 +1,85 @@
+---
+# Gate 14. NATS TLS chain, the same shape as MinIO's (Gate 13): a
+# self-signed Issuer mints a namespace-local CA, and that CA issues the one
+# certificate every NATS listener uses. The public ACME ClusterIssuers cannot
+# issue for *.svc.cluster.local names.
+#
+# The certificate is used on both ends of every cluster route, which verify
+# each other (values.yaml: cluster.tls.verify), so it carries both server and
+# client auth. Its names cover the client Service and every peer's
+# headless-Service FQDN, which is what the route URLs use.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: nats-selfsigned
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: nats-ca
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+spec:
+  isCA: true
+  commonName: veridex-messaging nats internal CA
+  secretName: nats-ca
+  duration: 87600h    # 10 years; a rebuild reissues the whole chain
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: nats-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: nats-ca
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+spec:
+  ca:
+    secretName: nats-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: nats-tls
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+spec:
+  secretName: nats-tls
+  duration: 2160h
+  renewBefore: 720h
+  usages:
+    - server auth
+    - client auth
+    - digital signature
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - nats
+    - nats.veridex-messaging
+    - nats.veridex-messaging.svc
+    - nats.veridex-messaging.svc.cluster.local
+    - nats-headless.veridex-messaging.svc.cluster.local
+    - nats-0.nats-headless.veridex-messaging.svc.cluster.local
+    - nats-1.nats-headless.veridex-messaging.svc.cluster.local
+    - nats-2.nats-headless.veridex-messaging.svc.cluster.local
+  issuerRef:
+    name: nats-ca
+    kind: Issuer
+    group: cert-manager.io

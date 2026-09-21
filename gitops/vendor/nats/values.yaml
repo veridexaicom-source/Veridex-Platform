@@ -1,0 +1,148 @@
+# Values for the pinned NATS chart 2.14.6, rendered by render.py into
+# kubernetes/platform/messaging/nats/nats.yaml. Image references are set by
+# render.py, pinned by digest, not here.
+#
+# Gate 14 and ordering decisions O9/O10:
+#   - three JetStream peers, one per Longhorn disk node, never two on a host
+#     (required anti-affinity; the Gate 14 stop condition "quorum members
+#     co-located");
+#   - JetStream file storage on a single-replica strict-local volume (O9) --
+#     JetStream R3 is the replication;
+#   - TLS on every listener: clients, cluster routes (mutual, verified) and
+#     monitoring (HTTPS; the chart switches the probes to HTTPS with it);
+#   - authenticated users only. There is no no_auth_user, so anonymous
+#     connections are refused. Passwords come from the SOPS-encrypted
+#     nats-users Secret through the environment and never appear in the
+#     rendered ConfigMap.
+config:
+  cluster:
+    enabled: true
+    replicas: 3
+    routeURLs:
+      # Route URLs must match the certificate's per-pod DNS names for
+      # verification to succeed.
+      useFQDN: true
+    tls:
+      enabled: true
+      secretName: nats-tls
+      merge:
+        verify: true
+        ca_file: /etc/nats-certs/cluster/ca.crt
+  nats:
+    tls:
+      enabled: true
+      secretName: nats-tls
+  monitor:
+    enabled: true
+    tls:
+      enabled: true
+  jetstream:
+    enabled: true
+    fileStore:
+      enabled: true
+      pvc:
+        enabled: true
+        size: 10Gi
+        storageClassName: longhorn-strict-local
+      maxSize: 8Gi
+    memoryStore:
+      enabled: false
+  merge:
+    system_account: SYS
+    accounts:
+      SYS:
+        users:
+          - user: sys
+            password: << $NATS_SYS_PASSWORD >>
+      APP:
+        jetstream: enabled
+        users:
+          - user: gate14
+            password: << $NATS_GATE14_PASSWORD >>
+
+container:
+  env:
+    NATS_SYS_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-users
+          key: sys-password
+    NATS_GATE14_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-users
+          key: gate14-password
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  merge:
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      capabilities:
+        drop: [ALL]
+
+reloader:
+  enabled: true
+  merge:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 50m
+        memory: 64Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      capabilities:
+        drop: [ALL]
+
+# The exporter would scrape the monitoring port over HTTPS on localhost,
+# which the server certificate does not name. Left off rather than configured
+# to skip verification; NATS metrics are an open Gate 14 item.
+promExporter:
+  enabled: false
+
+natsBox:
+  enabled: false
+
+serviceAccount:
+  enabled: true
+  name: nats
+
+podTemplate:
+  merge:
+    spec:
+      # NATS never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        node.longhorn.io/create-default-disk: "true"
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: nats
+                  app.kubernetes.io/instance: nats
+
+podDisruptionBudget:
+  enabled: true
