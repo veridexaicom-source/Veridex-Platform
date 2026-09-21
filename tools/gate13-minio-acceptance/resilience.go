@@ -124,6 +124,10 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 	mu.Lock()
 	gotAfter, gotErrs := okAfter, errsDuring
 	written = append(written, fixtures...)
+	// Each errored PUT is an in-doubt write, not a write that did not happen:
+	// the object may be on the server even though this process never learned
+	// so. G13-C6 reconciles against that range rather than an exact count.
+	inDoubtWrites += errsDuring
 	mu.Unlock()
 
 	if gotAfter == 0 {
@@ -248,10 +252,32 @@ func checkChecksumAndCount(ctx context.Context, r *runner) result {
 		}
 		listed++
 	}
-	if listed != len(written) {
-		return res.fail("server lists %d objects under %s, the harness wrote %d", listed, r.runPrefix, len(written))
+	// The durability claim is "nothing the harness wrote is lost or altered",
+	// which the byte-identical loop above already proved. The count is
+	// reconciled as a RANGE, not an equality.
+	//
+	// Fewer objects than were recorded means the set lost an acknowledged
+	// write -- a real failure, and the one this check exists to catch. More
+	// than were recorded is only a failure if it exceeds the number of
+	// in-doubt writes: a PUT that errored client-side during the hard kill may
+	// still have committed, and MinIO is under no obligation to roll it back.
+	//
+	// An earlier version asserted exact equality and failed a run in which
+	// MinIO had behaved correctly: 89 objects recorded, 1 errored PUT, 90 on
+	// the server, and the on-disk keys formed a gapless during-io-0000..0088
+	// sequence, so the "lost" write had in fact committed. Equality was the
+	// wrong assertion for a check whose whole premise is an induced failure.
+	switch {
+	case listed < len(written):
+		return res.fail("server lists %d objects under %s but %d were written and verified: the set lost an acknowledged write", listed, r.runPrefix, len(written))
+	case listed > len(written)+inDoubtWrites:
+		return res.fail("server lists %d objects under %s, more than the %d written plus %d in-doubt: unexplained objects", listed, r.runPrefix, len(written), inDoubtWrites)
+	case listed == len(written):
+		res.logf("server-side listing reports %d objects, matching the %d written", listed, len(written))
+	default:
+		res.logf("server-side listing reports %d objects against %d written and %d in-doubt: %d write(s) errored client-side during the kill but committed server-side, which is permitted", listed, len(written), inDoubtWrites, listed-len(written))
+		res.Limitations = fmt.Sprintf("%d write(s) errored client-side during the failure injection and were found committed server-side. That is correct object-store behaviour for a request whose acknowledgement was lost, not data loss: every recorded object was re-read byte-identical.", listed-len(written))
 	}
-	res.logf("server-side listing reports %d objects, matching the %d written", listed, len(written))
 
 	return res.pass()
 }

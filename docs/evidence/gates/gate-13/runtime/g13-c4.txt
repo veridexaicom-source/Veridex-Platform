@@ -1,0 +1,22 @@
+gate: 13
+check: G13-C4
+captured_utc: 2026-09-21T09:01:02Z
+repo_commit: d5b6365
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G13-C4 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:\Users\Daniel\AppData\Local\Temp\claude\c--Users-Daniel-Documents-Veridex-Platform\d8aa466b-626b-42e7-896b-62a2e606e8ff\scratchpad\minio-ca.crt -allow-disruption
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19001): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod; Deleting the pod removes the MinIO process, not the node and not the drive: the data on that node's path survives and the same local PV rebinds. This is instance loss, not disk loss. Whole-node failure is Gate 29's drill.
+duration: 39.197s
+
+Hard-stop one instance during I/O; reads and writes continue on the survivors
+
+target: pod minio-3 on node veridex-server-2
+baseline: 12 objects written before the kill
+hard-stopped minio-3 at 2026-09-21T09:00:30Z (grace period 0)
+writes continued while degraded: 75 succeeded after the kill, 1 requests errored in total
+read back gate13/20260921T090023Z-53d785bb/g13-c4/during-io-0000 while degraded, sha256 matches
