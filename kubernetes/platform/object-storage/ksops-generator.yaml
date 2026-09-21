@@ -1,0 +1,17 @@
+---
+# Gate 13. Decrypts minio-root-credentials.enc.yaml at manifest-generation
+# time, inside the ksops sidecar of argocd-repo-server, which is the only
+# place the cluster age private key is mounted (ledger decision O5; proven in
+# isolation at unit 15).
+#
+# The decrypted Secret never exists in Git and never leaves the repo-server.
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: minio-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./minio-root-credentials.enc.yaml

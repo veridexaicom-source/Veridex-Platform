@@ -1,0 +1,235 @@
+---
+# Gate 13. ONE distributed MinIO deployment of exactly four server pods
+# forming a single server set across four labelled node/storage domains.
+#
+# Never describe this as "four replicas": the pods are not copies of each
+# other. Each owns one drive of a single erasure set, and the data on any one
+# of them is a fraction of the whole (plan line 72).
+#
+# Gate 23's enforceable requirements and where each is met here:
+#   replicas exactly four                -> spec.replicas, plus the alert and
+#                                           the CI check in
+#                                           scripts/verify-minio-topology.py
+#   required anti-affinity on hostname   -> requiredDuringScheduling below
+#   exactly four labelled nodes          -> nodeAffinity on
+#                                           veridex.io/storage-domain=minio,
+#                                           kept to four by
+#                                           roles/minio-node-labels
+#   PV node affinity, four unique paths  -> 01-persistentvolumes.yaml
+#   explicit control-plane tolerations   -> tolerations below
+#   PodDisruptionBudget                  -> 05-poddisruptionbudget.yaml
+#
+# Image pinned by digest, resolved from quay.io on 2026-09-20. The tag is kept
+# beside it for readability only; the digest is what runs.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+    app.kubernetes.io/name: minio
+spec:
+  serviceName: minio-headless
+  # Exactly four. Gate 13's stop condition fails on four pods across fewer
+  # than four nodes; Gate 23 forbids weakening this to a preferred rule.
+  replicas: 4
+  # Parallel, not the OrderedReady default. A distributed MinIO set forms only
+  # once every member is reachable, so starting pod 1 only after pod 0 is
+  # Ready would deadlock: pod 0 cannot become Ready until the set forms.
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio
+        veridex.io/gate: "13"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        # Without this, the kubelet recursively chowns the entire drive on
+        # every pod start. On a 150Gi erasure-set member that is minutes of
+        # disk churn per restart, and it would run in the middle of the
+        # recovery G13-C5 measures. roles/minio-node-storage already creates
+        # the path owned by 1000:1000, so the root always matches.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # One pod per node, enforced not preferred. With four replicas and four
+      # eligible nodes this makes any co-location unschedulable rather than
+      # merely unlikely -- a pending pod is a visible failure, a second pod
+      # sharing a node is a silent loss of a failure domain.
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: minio
+              topologyKey: kubernetes.io/hostname
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: veridex.io/storage-domain
+                    operator: In
+                    values:
+                      - minio
+      # Two of the four domains are control-plane nodes, carrying
+      # node-role.kubernetes.io/control-plane=true:PreferNoSchedule (VERIFIED
+      # 2026-09-20). PreferNoSchedule would not block scheduling on its own,
+      # but Gate 23 requires the toleration to be explicit: placement on a
+      # control-plane node is a decision this file records, not something the
+      # scheduler is left to prefer its way into.
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Equal
+          value: "true"
+          effect: PreferNoSchedule
+      containers:
+        - name: minio
+          image: quay.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+          # tag: RELEASE.2025-09-07T16-13-09Z
+          imagePullPolicy: IfNotPresent
+          # The four members of the single server set, written as one
+          # expansion. MinIO reads this identically on every pod, which is how
+          # each one knows it is a member rather than a standalone server.
+          # https, not http: the scheme must match the certificate in
+          # /opt/minio/certs or peers refuse each other.
+          args:
+            - server
+            # Without this MinIO looks in $HOME/.minio/certs. This container
+            # runs as uid 1000 with a read-only root filesystem, so that path
+            # does not exist, TLS would silently not load, and the https://
+            # peer URLs below would fail: the set would never form. The mount
+            # path alone does not tell MinIO anything.
+            - --certs-dir
+            - /opt/minio/certs
+            - --address
+            - :9000
+            - --console-address
+            - :9001
+            - https://minio-{0...3}.minio-headless.veridex-object.svc.cluster.local/data
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-root-credentials
+                  key: rootUser
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-root-credentials
+                  key: rootPassword
+            # Object Lock can only be enabled when a bucket is CREATED. The
+            # reference cluster carried four buckets with objectlocking set
+            # on an already-existing bucket, which is silently a no-op: they
+            # reported versioning "suspended" and no retention for months.
+            # Enabling the API here is a precondition for Gates 18-19
+            # creating locked buckets correctly the first time.
+            - name: MINIO_API_ENABLE_OBJECT_LOCK
+              value: "on"
+            - name: MINIO_PROMETHEUS_AUTH_TYPE
+              value: "public"
+            # Healing. MinIO self-heals on read and on a background scan;
+            # these set how aggressively the scanner runs. "default" keeps
+            # healing from competing with client I/O on the 4 vCPU
+            # control-plane domains.
+            - name: MINIO_HEAL_MAX_SLEEP
+              value: "1s"
+            - name: MINIO_SCANNER_SPEED
+              value: "default"
+          ports:
+            - name: https
+              containerPort: 9000
+              protocol: TCP
+            - name: console
+              containerPort: 9001
+              protocol: TCP
+          # /minio/health/live reports whether this server is up.
+          # /minio/health/cluster reports whether the SET has write quorum --
+          # that is the readiness signal, because a pod that cannot reach
+          # quorum must not receive client traffic.
+          startupProbe:
+            httpGet:
+              path: /minio/health/live
+              port: https
+              scheme: HTTPS
+            failureThreshold: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /minio/health/cluster
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 3Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: certs
+              mountPath: /opt/minio/certs
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # cert-manager writes tls.crt/tls.key; MinIO insists on
+        # public.crt/private.key, and reads trusted CAs from a CAs/
+        # subdirectory. The item mapping does that rename without a copy step.
+        - name: certs
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: minio-tls
+                  items:
+                    - key: tls.crt
+                      path: public.crt
+                    - key: tls.key
+                      path: private.key
+                    - key: ca.crt
+                      path: CAs/minio-ca.crt
+        # readOnlyRootFilesystem is on, so /tmp must be writable explicitly.
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          veridex.io/gate: "13"
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: minio-local
+        resources:
+          requests:
+            storage: 150Gi

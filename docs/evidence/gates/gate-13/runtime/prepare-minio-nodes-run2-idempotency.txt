@@ -1,0 +1,57 @@
+
+PLAY [Create the MinIO data path on the four storage domains] ******************
+
+TASK [minio-node-storage : Assert the MinIO domain list is exactly four distinct inventory hosts] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-storage : Assert the MinIO path is absolute and outside the Longhorn data path] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-storage : Create the MinIO data path] *************************
+skipping: [veridex-server-3]
+ok: [veridex-server-2]
+ok: [veridex-agent-1]
+ok: [veridex-server-1]
+ok: [veridex-agent-2]
+
+TASK [minio-node-storage : Read the mountpoint backing the MinIO data path] ****
+skipping: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-server-2]
+ok: [veridex-server-1]
+ok: [veridex-agent-2]
+
+TASK [minio-node-storage : Assert the MinIO data path is not backed by a Longhorn mount] ***
+ok: [veridex-server-1]
+skipping: [veridex-server-3]
+ok: [veridex-server-2]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+PLAY [Label the four MinIO storage domains] ************************************
+
+TASK [minio-node-labels : Assert the MinIO domain list is exactly four distinct inventory hosts] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-labels : Add the MinIO storage-domain label to the four domain nodes] ***
+ok: [veridex-server-1] => (item=veridex-agent-1)
+ok: [veridex-server-1] => (item=veridex-agent-2)
+ok: [veridex-server-1] => (item=veridex-server-1)
+ok: [veridex-server-1] => (item=veridex-server-2)
+
+TASK [minio-node-labels : Remove the label from every node that is not a MinIO domain] ***
+ok: [veridex-server-1] => (item=veridex-server-3)
+
+TASK [minio-node-labels : Read the nodes that now carry the MinIO storage-domain label] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-labels : Assert exactly the four declared domains carry the label] ***
+ok: [veridex-server-1]
+
+PLAY RECAP *********************************************************************
+veridex-agent-1            : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+veridex-agent-2            : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+veridex-server-1           : ok=10   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+veridex-server-2           : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+veridex-server-3           : ok=0    changed=0    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0   
+

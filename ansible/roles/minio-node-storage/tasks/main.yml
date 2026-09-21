@@ -1,0 +1,77 @@
+---
+# minio-node-storage role tasks
+#
+# Creates the one dedicated filesystem path that backs this node's MinIO
+# server pod, on the four nodes in minio_storage_nodes and nowhere else.
+#
+# This role deliberately does NOT create a filesystem or partition. VERIFIED
+# on 2026-09-20: every node has a single virtio disk with one root partition
+# and no free extents, so a separate device or partition would mean
+# repartitioning a running node -- destructive, and out of scope for this
+# gate. The path is a directory on the root filesystem, which is the plan's
+# third permitted form of a domain ("dedicated filesystem path", line 72).
+#
+# Idempotent: creating a directory that already exists with the same owner and
+# mode reports ok, not changed, so a rerun is changed=0 as the plan requires.
+
+- name: Assert the MinIO domain list is exactly four distinct inventory hosts
+  ansible.builtin.assert:
+    that:
+      - minio_storage_nodes | length == 4
+      - minio_storage_nodes | unique | length == 4
+      - minio_storage_nodes | difference(groups['all']) | length == 0
+    fail_msg: >-
+      minio_storage_nodes must name exactly four distinct inventory hosts.
+      The plan (line 72) requires one distributed deployment of exactly four
+      server pods, one per distinct node. Got {{ minio_storage_nodes }}.
+    quiet: true
+  run_once: true
+
+# The stop condition names "shared storage path" and "Longhorn-backed data".
+# Longhorn's own data path is fixed at /var/lib/longhorn/ (Gate 12), so a
+# MinIO path at or under it would put MinIO data on a Longhorn disk. Checked
+# here rather than trusted, because the value is an inventory variable anyone
+# can edit.
+- name: Assert the MinIO path is absolute and outside the Longhorn data path
+  ansible.builtin.assert:
+    that:
+      - minio_data_path is match('^/')
+      - not (minio_data_path ~ '/') is search('^/var/lib/longhorn/')
+      - minio_data_path != '/var/lib/longhorn'
+    fail_msg: >-
+      minio_data_path ({{ minio_data_path }}) must be an absolute path that is
+      not /var/lib/longhorn and not under it. Gate 13's stop condition fails on
+      a shared storage path or Longhorn-backed MinIO data.
+    quiet: true
+  run_once: true
+
+- name: Create the MinIO data path
+  ansible.builtin.file:
+    path: "{{ minio_data_path }}"
+    state: directory
+    owner: "{{ minio_data_owner }}"
+    group: "{{ minio_data_group }}"
+    mode: "{{ minio_data_mode }}"
+  when: inventory_hostname in minio_storage_nodes
+
+# Proves, on the host itself, that the directory the pod will bind is not on a
+# Longhorn-managed mount. findmnt resolves the real mountpoint, so a future
+# change that mounts a Longhorn volume at this path fails here.
+- name: Read the mountpoint backing the MinIO data path
+  ansible.builtin.command:
+    cmd: findmnt -no TARGET --target {{ minio_data_path }}
+  register: _minio_mountpoint
+  changed_when: false
+  when: inventory_hostname in minio_storage_nodes
+
+- name: Assert the MinIO data path is not backed by a Longhorn mount
+  ansible.builtin.assert:
+    that:
+      - not _minio_mountpoint.stdout is search('longhorn')
+    fail_msg: >-
+      {{ minio_data_path }} resolves to mountpoint
+      "{{ _minio_mountpoint.stdout }}", which looks Longhorn-backed. MinIO
+      erasure coding must be the sole replication layer for this data
+      (CLAUDE.md section 6; Gate 13 stop condition).
+    quiet: true
+  when: inventory_hostname in minio_storage_nodes

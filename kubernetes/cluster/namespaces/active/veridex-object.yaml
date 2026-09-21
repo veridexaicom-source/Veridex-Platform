@@ -10,6 +10,6 @@ metadata:
   labels:
     veridex.io/wave: "6"
     veridex.io/role: authoritative-object
-    veridex.io/lifecycle: planned
+    veridex.io/lifecycle: active
     veridex.io/recovery-class: restore-remirror
     veridex.io/data-classification: restricted

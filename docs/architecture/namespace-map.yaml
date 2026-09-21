@@ -104,7 +104,7 @@ spec:
       owner: platform-data
       recoveryClass: pitr
     - name: veridex-object
-      lifecycle: planned
+      lifecycle: active
       wave: 6
       role: authoritative-object
       owner: platform-data

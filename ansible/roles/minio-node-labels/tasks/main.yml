@@ -1,0 +1,84 @@
+---
+# minio-node-labels role tasks
+#
+# Makes the set of nodes carrying veridex.io/storage-domain=minio exactly
+# minio_storage_nodes: adds the label to those four, removes it from every
+# other node. Modelled on roles/longhorn-node-labels, and applied through the
+# API from the first server for the same reason -- a k3s config.yaml change
+# would notify "restart k3s", and on a server node that is an etcd member
+# restart for a label.
+#
+# Gate 23 requires "exactly four eligible labelled nodes; one MinIO server pod
+# per node". The StatefulSet's nodeAffinity requires this label, so a fifth
+# labelled node would silently widen the eligible set and let the scheduler
+# place a pod outside the four declared domains. The removal loop and the
+# closing assertion are what keep that from happening.
+#
+# Idempotent: kubectl prints "not labeled" when the node already matches.
+
+- name: Assert the MinIO domain list is exactly four distinct inventory hosts
+  ansible.builtin.assert:
+    that:
+      - minio_storage_nodes | length == 4
+      - minio_storage_nodes | unique | length == 4
+      - minio_storage_nodes | difference(groups['all']) | length == 0
+    fail_msg: >-
+      minio_storage_nodes must name exactly four distinct inventory hosts.
+      Got {{ minio_storage_nodes }}.
+    quiet: true
+  run_once: true
+
+- name: Add the MinIO storage-domain label to the four domain nodes
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl label node {{ item }}
+      {{ minio_domain_label_key }}={{ minio_domain_label_value }} --overwrite
+  loop: "{{ minio_storage_nodes }}"
+  register: _minio_label_add
+  changed_when: "'not labeled' not in _minio_label_add.stdout"
+  run_once: true
+  delegate_to: "{{ groups['k3s_servers'] | sort | first }}"
+
+# A trailing "-" removes a label; kubectl reports "not labeled" when the node
+# never had it. Removing it does not move or delete data already written to
+# that node's MinIO path.
+- name: Remove the label from every node that is not a MinIO domain
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl label node {{ item }} {{ minio_domain_label_key }}-
+  loop: >-
+    {{ (groups['k3s_servers'] + groups['k3s_agents'])
+       | difference(minio_storage_nodes) | sort }}
+  register: _minio_label_remove
+  changed_when: "'not labeled' not in _minio_label_remove.stdout"
+  run_once: true
+  delegate_to: "{{ groups['k3s_servers'] | sort | first }}"
+
+- name: Read the nodes that now carry the MinIO storage-domain label
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl get nodes
+      -l {{ minio_domain_label_key }}={{ minio_domain_label_value }}
+      -o jsonpath='{.items[*].metadata.name}'
+  register: _minio_labelled
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ groups['k3s_servers'] | sort | first }}"
+
+# Skipped under --check because the labelling tasks above are command tasks,
+# which Ansible does not execute in check mode: the assertion would read an
+# unlabelled cluster and fail on work check mode declined to do, making the
+# playbook impossible to dry-run. It is the real run's guard, not the dry
+# run's.
+- name: Assert exactly the four declared domains carry the label
+  ansible.builtin.assert:
+    that:
+      - _minio_labelled.stdout.split() | sort == minio_storage_nodes | sort
+      - _minio_labelled.stdout.split() | length == 4
+    fail_msg: >-
+      Labelled nodes {{ _minio_labelled.stdout.split() | sort }} differ from
+      minio_storage_nodes {{ minio_storage_nodes | sort }}. Gate 23 requires
+      exactly four eligible labelled nodes.
+    quiet: true
+  run_once: true
+  when: not ansible_check_mode
