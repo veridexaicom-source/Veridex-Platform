@@ -70,6 +70,28 @@ spec:
       app.kubernetes.io/name: minio
   template:
     metadata:
+      # SECRET ROTATION MUST BE VISIBLE.
+      #
+      # Credentials and the KMS key arrive through secretKeyRef, which is read
+      # once, at container start. Rotating one of those Secrets changes no
+      # part of this spec, so nothing rolls out and nothing looks wrong -- the
+      # four running pods keep the old values, and the next pod restarted for
+      # any unrelated reason (a node reboot, an eviction) comes up with the new
+      # value, disagrees with its peers, and cannot rejoin. For the KMS key
+      # that is a split over which key decrypts which objects.
+      #
+      # This checksum turns that silent, delayed failure into an immediate,
+      # visible one: a rotation changes the encrypted file, which changes this
+      # value, which changes the pod template, which triggers a rollout -- and
+      # that rollout deadlocks loudly at rotation time, when someone is
+      # watching, instead of days later on whichever node reboots first.
+      #
+      # sha256 over the two .enc.yaml files with line endings normalized to LF
+      # (Git stores LF; a Windows checkout has CRLF, and hashing those bytes
+      # would make CI and a workstation disagree). CI recomputes it and fails
+      # on any mismatch, so a rotation cannot land without it.
+      annotations:
+        veridex.io/secrets-checksum: "sha256:1b919a666097525224458e6bc5bf253cbf00e6fff3ef364b4f05efe0cdeb33ed"
       labels:
         app.kubernetes.io/name: minio
         veridex.io/gate: "13"
@@ -141,6 +163,26 @@ spec:
             - --console-address
             - :9001
             - https://minio-{0...3}.minio-headless.veridex-object.svc.cluster.local/data
+          # ENVIRONMENT IS KEPT TO WHAT CANNOT LIVE ANYWHERE ELSE.
+          #
+          # MinIO refuses to join a set whose peers disagree on any MINIO_*
+          # environment name OR value, and a StatefulSet rolling update is
+          # ordered -- so every change to a MINIO_* variable deadlocks the
+          # rollout and needs every pod deleted at once. That happened twice on
+          # 2026-09-21 (Gate 22's KMS key, Gate 13's audit webhook).
+          #
+          # The fix is to stop putting tunables here. Audit webhook, heal and
+          # scanner settings are MinIO config subsystems that apply dynamically
+          # -- verified live: `mc admin config set` returned "Successfully
+          # applied new settings" with no restart -- and they are stored in the
+          # cluster's own replicated config, so every server always agrees.
+          # They are now declared in 06-bucket-policy.yaml and re-applied every
+          # five minutes by the minio-bucket-policy CronJob.
+          #
+          # What remains below cannot move: credentials and the KMS key are
+          # read only from the environment. scripts/verify-minio-topology.py
+          # fails CI if any other MINIO_* variable is added here, so a future
+          # tunable goes to the reconciler instead of back into a deadlock.
           env:
             - name: MINIO_ROOT_USER
               valueFrom:
@@ -152,72 +194,36 @@ spec:
                 secretKeyRef:
                   name: minio-root-credentials
                   key: rootPassword
-            # Object Lock can only be enabled when a bucket is CREATED. The
-            # reference cluster carried four buckets with objectlocking set
-            # on an already-existing bucket, which is silently a no-op: they
-            # reported versioning "suspended" and no retention for months.
-            # Enabling the API here is a precondition for Gates 18-19
-            # creating locked buckets correctly the first time.
-            # Gate 22. The replacement for the disclosed MINIO_KMS_SECRET_KEY.
-            #
-            # MinIO's built-in KMS: one server-held key, no external KES.
-            # Sourced from a SOPS-encrypted Secret, never a literal -- the
-            # incident being closed here is precisely a literal key committed
-            # to a manifest, and the k3s-ha repository's own comment confirms
-            # its cluster still runs on that literal because the intended
-            # override was silently invalid for months.
+            # Gate 22. The replacement for the disclosed MINIO_KMS_SECRET_KEY,
+            # from a SOPS-encrypted Secret, never a literal -- the incident
+            # this closes was a literal key in a manifest, and the k3s-ha
+            # repository's own comment confirms its cluster still runs on it
+            # because the intended override was silently invalid.
             - name: MINIO_KMS_SECRET_KEY
               valueFrom:
                 secretKeyRef:
                   name: minio-kms-key
                   key: kmsSecretKey
-            # Every new object is encrypted at rest, not only those whose
-            # client asks. Without this the key would sit unused and Gate 22's
-            # "verify new objects use the replacement key" could not be shown.
-            #
-            # The consequence is stated plainly: LOSING THE KEY LOSES THE
-            # DATA. It is escrowed to the offline recovery age recipient for
-            # exactly that reason. It also means Gate 25's B2 mirror will
-            # receive objects decrypted on read and re-encrypted by B2 under
-            # B2's own keys, not under this one -- verify that there.
+            # Every new object encrypted at rest, not only those whose client
+            # asks. LOSING THE KEY LOSES THE DATA; it is escrowed to the offline
+            # recovery age recipient for that reason. Gate 25's B2 mirror will
+            # receive objects decrypted on read and re-encrypted under B2's own
+            # keys -- verify that there.
             - name: MINIO_KMS_AUTO_ENCRYPTION
               value: "on"
-            # Gate 13 End state: audit logging. MinIO's S3-request audit log
-            # is never written to stdout -- it only goes to a configured
-            # target -- so pod-log scraping would not capture it. Each event is
-            # posted to Fluent Bit's http input and lands in Loki as
-            # {job="minio-audit"}.
-            #
-            # The default target (no _<name> suffix) is used deliberately:
-            # `mc admin config get ... audit_webhook` shows the default
-            # subsystem, which is what these names configure.
-            #
-            # No queue_dir. A persistent queue needs a writable directory that
-            # survives restarts, and this pod's only writable path is an
-            # emptyDir at /tmp. Events therefore sit in MinIO's in-memory
-            # queue (100,000 by default) while Fluent Bit is unreachable, and
-            # are lost if MinIO restarts during that outage. Recorded as a
-            # limitation rather than papered over with a queue that would not
-            # survive the restart it exists for.
-            #
-            # CHANGING THESE REQUIRES DELETING ALL FOUR PODS AT ONCE -- see the
-            # updateStrategy comment above. A rolling update deadlocks.
-            - name: MINIO_AUDIT_WEBHOOK_ENABLE
-              value: "on"
-            - name: MINIO_AUDIT_WEBHOOK_ENDPOINT
-              value: "http://fluent-bit-audit.monitoring.svc.cluster.local:9880"
-            - name: MINIO_API_ENABLE_OBJECT_LOCK
-              value: "on"
+            # Metrics without a bearer token, for vmagent. Scoped to the
+            # metrics endpoints; the S3 and console APIs still require
+            # credentials. Env-only in MinIO, so it stays here.
             - name: MINIO_PROMETHEUS_AUTH_TYPE
               value: "public"
-            # Healing. MinIO self-heals on read and on a background scan;
-            # these set how aggressively the scanner runs. "default" keeps
-            # healing from competing with client I/O on the 4 vCPU
-            # control-plane domains.
-            - name: MINIO_HEAL_MAX_SLEEP
-              value: "1s"
-            - name: MINIO_SCANNER_SPEED
-              value: "default"
+            # Removed 2026-09-21: MINIO_API_ENABLE_OBJECT_LOCK. It was carried
+            # from Gate 13 with a comment calling it a precondition for Gates
+            # 18-19. MinIO does not recognize it: it is API_-prefixed, yet
+            # `mc admin config get api` lists every key of the api subsystem
+            # and none is object-lock, and no env-override marker appears.
+            # Object Lock is enabled per bucket at creation (mc mb --with-lock);
+            # there is no global switch. Proven after removal by creating a
+            # lock-enabled bucket without it.
           ports:
             - name: https
               containerPort: 9000

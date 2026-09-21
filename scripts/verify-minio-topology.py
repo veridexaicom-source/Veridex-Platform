@@ -29,6 +29,7 @@ vmalert are for. Static and runtime checks are complements, not substitutes.
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import sys
 
@@ -248,12 +249,70 @@ def check_kustomization_coverage() -> None:
         fail(rel, f"present but not listed, so Argo will not deploy them: {', '.join(missing)}")
 
 
+# MINIO_* variables that must stay in the environment because MinIO reads them
+# nowhere else. Anything else belongs in the reconciler's server-config
+# (06-bucket-policy.yaml): a MINIO_* env change deadlocks the rolling update,
+# because MinIO refuses to join a set whose peers disagree on MINIO_* env and
+# StatefulSet updates are ordered. That happened twice on 2026-09-21.
+ALLOWED_MINIO_ENV = {
+    "MINIO_ROOT_USER",
+    "MINIO_ROOT_PASSWORD",
+    "MINIO_KMS_SECRET_KEY",
+    "MINIO_KMS_AUTO_ENCRYPTION",
+    "MINIO_PROMETHEUS_AUTH_TYPE",
+}
+SECRET_FILES = ("minio-root-credentials.enc.yaml", "minio-kms-key.enc.yaml")
+CHECKSUM_ANNOTATION = "veridex.io/secrets-checksum"
+
+
+def secrets_checksum() -> str:
+    """sha256 over the encrypted Secrets, line endings normalized to LF.
+
+    Git stores LF; a Windows checkout has CRLF. Hashing raw bytes would make
+    this script and a workstation disagree about an unchanged file.
+    """
+    h = hashlib.sha256()
+    for name in SECRET_FILES:
+        h.update((OBJECT_STORAGE / name).read_bytes().replace(b"\r\n", b"\n"))
+    return "sha256:" + h.hexdigest()
+
+
+def check_env_and_checksum() -> None:
+    rel = "kubernetes/platform/object-storage/04-statefulset.yaml"
+    docs = load_all(OBJECT_STORAGE / "04-statefulset.yaml")
+    sts = find(docs, "StatefulSet")
+    if not sts:
+        return
+    template = sts[0]["spec"]["template"]
+
+    env = template["spec"]["containers"][0].get("env") or []
+    names = {e.get("name") for e in env}
+    extra = sorted(n for n in names if n and n.startswith("MINIO_") and n not in ALLOWED_MINIO_ENV)
+    if extra:
+        fail(rel, "MINIO_* tunables in the environment: " + ", ".join(extra)
+             + " -- declare them in 06-bucket-policy.yaml server-config instead; an env change deadlocks the rolling update")
+    missing = sorted(ALLOWED_MINIO_ENV - names)
+    if missing:
+        fail(rel, "required MINIO_* variables missing from the environment: " + ", ".join(missing))
+
+    # A rotated Secret changes no part of the pod spec, so without this
+    # nothing rolls out, and the next pod to restart for an unrelated reason
+    # comes up with a value its peers do not have. The checksum makes rotation
+    # change the template, so it fails loudly at rotation time instead.
+    want = secrets_checksum()
+    got = ((template.get("metadata") or {}).get("annotations") or {}).get(CHECKSUM_ANNOTATION)
+    if got != want:
+        fail(rel, f"{CHECKSUM_ANNOTATION} is {got!r}, but the encrypted Secrets hash to {want!r} -- "
+                  "update it with the rotation, or pods will silently split on their next restart")
+
+
 def main() -> int:
     check_statefulset()
     check_persistent_volumes()
     check_disruption_budget()
     check_inventory()
     check_kustomization_coverage()
+    check_env_and_checksum()
 
     if errors:
         print("MinIO topology check FAILED -- Gate 23 forbids weakening these guarantees:\n")
@@ -270,7 +329,7 @@ def main() -> int:
         f"required {DOMAIN_LABEL}={DOMAIN_VALUE} node affinity, {EXPECTED_DOMAINS} unique "
         f"node/path local PVs (Retain, non-CSI, outside {LONGHORN_PATH}), control-plane "
         f"toleration present, PDB minAvailable={EXPECTED_REPLICAS - 1}, inventory agrees, "
-        "kustomization covers every manifest."
+        "kustomization covers every manifest, env holds only non-tunable MINIO_* variables, secrets checksum current."
     )
     return 0
 

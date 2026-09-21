@@ -53,42 +53,75 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 	defer stopIO()
 
 	var (
-		mu            sync.Mutex
-		okBefore      int
-		okAfter       int
-		errsDuring    int
-		killed        time.Time
-		fixtures      []objectFixture
-		writerStopped = make(chan struct{})
+		mu              sync.Mutex
+		okBefore        int
+		okAfter         int
+		errsDuring      int
+		cancelledAtStop int
+		killed          time.Time
+		fixtures        []objectFixture
+		writerStopped   = make(chan struct{})
 	)
 
+	// Concurrent writers, not one.
+	//
+	// Tier 2 review of Gate 13, finding 8: this used to be a single sequential
+	// goroutine, so the "hard-stop during I/O" evidence reflected one
+	// serialized writer -- at most one request in flight when the instance
+	// died. A real failure lands in the middle of many concurrent requests,
+	// some mid-upload to the killed server. writerCount writers each keep a
+	// request in flight continuously, so the kill interrupts several at once.
+	//
+	// Each writer owns a disjoint key range (w<n>-<seq>), so no two writers
+	// ever race on one key and every fixture is attributable. All shared
+	// counters stay under mu; the race-free property the review confirmed for
+	// the single writer is kept, not traded for concurrency.
+	const writerCount = 4
+	var writers sync.WaitGroup
+	for w := 0; w < writerCount; w++ {
+		writers.Add(1)
+		go func(w int) {
+			defer writers.Done()
+			for i := 0; ; i++ {
+				select {
+				case <-ioCtx.Done():
+					return
+				default:
+				}
+				key := r.key(fmt.Sprintf("g13-c4/during-io-w%d-%04d", w, i))
+				f, err := putVerified(ioCtx, r, key, 256<<10)
+				mu.Lock()
+				switch {
+				case err != nil:
+					// Two kinds of error, both in-doubt. A request cut off
+					// by the end of the write window is not a failure of the
+					// set -- but it may still have committed server-side, so
+					// G13-C6 must allow for it exactly as for a request the
+					// kill interrupted. Counted apart only so the evidence
+					// can report real errors honestly.
+					if ioCtx.Err() != nil {
+						cancelledAtStop++
+					} else {
+						errsDuring++
+					}
+				case killed.IsZero():
+					okBefore++
+					fixtures = append(fixtures, f)
+				default:
+					okAfter++
+					fixtures = append(fixtures, f)
+				}
+				mu.Unlock()
+				if err != nil {
+					// Back off briefly so a hard failure does not spin.
+					time.Sleep(250 * time.Millisecond)
+				}
+			}
+		}(w)
+	}
 	go func() {
-		defer close(writerStopped)
-		for i := 0; ; i++ {
-			select {
-			case <-ioCtx.Done():
-				return
-			default:
-			}
-			key := r.key(fmt.Sprintf("g13-c4/during-io-%04d", i))
-			f, err := putVerified(ioCtx, r, key, 256<<10)
-			mu.Lock()
-			switch {
-			case err != nil:
-				errsDuring++
-			case killed.IsZero():
-				okBefore++
-				fixtures = append(fixtures, f)
-			default:
-				okAfter++
-				fixtures = append(fixtures, f)
-			}
-			mu.Unlock()
-			if err != nil {
-				// Back off briefly so a hard failure does not spin.
-				time.Sleep(250 * time.Millisecond)
-			}
-		}
+		writers.Wait()
+		close(writerStopped)
 	}()
 
 	// Let the writer establish a baseline before anything is killed.
@@ -122,18 +155,18 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 	<-writerStopped
 
 	mu.Lock()
-	gotAfter, gotErrs := okAfter, errsDuring
+	gotAfter, gotErrs, gotCancelled := okAfter, errsDuring, cancelledAtStop
 	written = append(written, fixtures...)
 	// Each errored PUT is an in-doubt write, not a write that did not happen:
 	// the object may be on the server even though this process never learned
 	// so. G13-C6 reconciles against that range rather than an exact count.
-	inDoubtWrites += errsDuring
+	inDoubtWrites += errsDuring + cancelledAtStop
 	mu.Unlock()
 
 	if gotAfter == 0 {
 		return res.fail("no write succeeded in the 30s after one instance was hard-stopped: the service did not remain available (stop condition: unavailable service after one failure)")
 	}
-	res.logf("writes continued while degraded: %d succeeded after the kill, %d requests errored in total", gotAfter, gotErrs)
+	res.logf("%d concurrent writers: %d writes succeeded after the kill, %d errored, %d cut off at the end of the window (both counted in-doubt for G13-C6)", writerCount, gotAfter, gotErrs, gotCancelled)
 
 	// Reads must also continue. Verify an object written before the kill,
 	// which the surviving drives have to reconstruct.
