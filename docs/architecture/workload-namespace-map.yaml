@@ -199,3 +199,10 @@ spec:
       name: minio
       namespace: veridex-object
       path: kubernetes/platform/object-storage/04-statefulset.yaml
+    # Gate 13: reconciles bucket quota and lifecycle, which MinIO exposes
+    # only through its admin API.
+    - workload: minio
+      kind: CronJob
+      name: minio-bucket-policy
+      namespace: veridex-object
+      path: kubernetes/platform/object-storage/06-bucket-policy.yaml

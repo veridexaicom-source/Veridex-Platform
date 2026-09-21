@@ -39,6 +39,27 @@ data:
         Mem_Buf_Limit     20MB
         DB                /var/lib/fluent-bit/positions/tail.db
 
+    # Gate 13 End state: "audit logging is configured".
+    #
+    # MinIO's S3-request audit log is not container stdout -- it is only
+    # emitted to a configured target, so scraping pod logs would never
+    # capture it. MinIO posts each event to a webhook; this input receives
+    # them. Kubernetes API audit is a different thing entirely and does not
+    # substitute for it.
+    #
+    # Listens on every node because Fluent Bit is a DaemonSet; the
+    # fluent-bit-audit Service in front of it load-balances MinIO's posts
+    # across whichever instances are ready.
+    [INPUT]
+        Name              http
+        Listen            0.0.0.0
+        Port              9880
+        Tag               minio.audit
+        # MinIO batches audit events; the default 4M buffer is generous for
+        # a single request but cheap to hold.
+        buffer_max_size   4M
+        buffer_chunk_size 512K
+
     [FILTER]
         Name                kubernetes
         Match               kube.*
@@ -57,6 +78,17 @@ data:
         Name   modify
         Match  kube.*
         Add    node ${NODE_NAME}
+
+    # Audit events go to Loki under their own job label so they are queryable
+    # separately from container logs -- {job="minio-audit"} rather than being
+    # mixed into {job="fluentbit"}.
+    [OUTPUT]
+        Name    loki
+        Match   minio.audit
+        Host    loki.monitoring.svc
+        Port    3100
+        Labels  job=minio-audit
+        Line_Format json
 
     [OUTPUT]
         Name    loki
@@ -97,6 +129,9 @@ spec:
                 fieldRef:
                   fieldPath: spec.nodeName
           ports:
+            - name: audit
+              containerPort: 9880
+              protocol: TCP
             - name: http
               containerPort: 2020
           # Liveness and readiness deliberately test different things.

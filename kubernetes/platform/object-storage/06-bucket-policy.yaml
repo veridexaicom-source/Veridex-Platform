@@ -1,0 +1,157 @@
+---
+# Gate 13 End state: "quotas ... [and] lifecycle ... are configured".
+#
+# MinIO has no Kubernetes API for bucket quota or lifecycle -- both are set
+# through the S3/admin API with `mc`. This CronJob is the declarative stand-in:
+# the desired state lives in this file, and every run re-applies it, so a
+# quota or rule removed by hand comes back within five minutes. That is the
+# GitOps property the rest of the platform gets from Argo selfHeal, extended
+# to state Argo cannot see.
+#
+# SCOPE, stated plainly: the bucket list below is PROVISIONAL. Gate 18 owns the
+# bucket architecture (the six buckets, their Object Lock settings, their
+# retention). Until it exists, the only bucket is gate13-acceptance, so that
+# is the only one configured here. Gate 18 extends BUCKETS, it does not
+# replace this mechanism.
+#
+# The acceptance bucket's settings are not arbitrary. The Tier 2 review of
+# Gate 13 (finding 6) noted the acceptance harness never deletes what it
+# writes, so every run permanently consumed capacity on filesystems two of
+# which are shared with etcd. The 7-day expiry and 5 GiB hard quota below are
+# the fix: acceptance objects age out, and a runaway harness hits a wall long
+# before it reaches Gate 24's thresholds.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: minio-bucket-policy
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+data:
+  # One bucket per line: name, hard quota, lifecycle document.
+  buckets: |
+    gate13-acceptance 5GiB lifecycle-expire-7d.json
+  # S3 lifecycle configuration, applied with `mc ilm rule import`, which
+  # REPLACES the bucket's whole lifecycle config. `mc ilm rule add` would
+  # append a new rule on every run and pile up duplicates forever -- import is
+  # what makes a five-minute reconcile loop idempotent.
+  lifecycle-expire-7d.json: |
+    {
+      "Rules": [
+        {
+          "ID": "expire-acceptance-objects-7d",
+          "Status": "Enabled",
+          "Filter": {"Prefix": ""},
+          "Expiration": {"Days": 7}
+        }
+      ]
+    }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: minio-bucket-policy
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+    app.kubernetes.io/name: minio-bucket-policy
+spec:
+  # Every five minutes. Each run is a handful of idempotent admin calls; the
+  # cost is negligible and it bounds how long a hand-removed quota survives.
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: minio-bucket-policy
+            veridex.io/gate: "13"
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: mc
+              # The same digest-pinned image as the server set. It ships `mc`,
+              # so this adds no second image to pin, scan or keep in step.
+              image: quay.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  export MC_CONFIG_DIR=/tmp/.mc
+                  mkdir -p "$MC_CONFIG_DIR/certs/CAs"
+                  cp /etc/minio-ca/ca.crt "$MC_CONFIG_DIR/certs/CAs/minio-ca.crt"
+
+                  # Credentials through MC_HOST_<alias>, not `mc alias set`:
+                  # the alias command takes them as arguments, which puts them
+                  # in the process table. Both values are alphanumeric
+                  # (generated that way at Gate 13), so they are URL-safe.
+                  export MC_HOST_veridex="https://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio.veridex-object.svc.cluster.local:9000"
+
+                  while read -r bucket quota lifecycle; do
+                    [ -z "$bucket" ] && continue
+                    echo "== $bucket"
+                    mc mb --ignore-existing "veridex/$bucket"
+                    mc quota set "veridex/$bucket" --size "$quota"
+                    mc ilm rule import "veridex/$bucket" < "/etc/bucket-policy/$lifecycle"
+                    # Read back what the server now holds, so each run's log
+                    # is evidence of the applied state, not of the intent.
+                    mc quota info "veridex/$bucket"
+                    mc ilm rule ls "veridex/$bucket"
+                  done < /etc/bucket-policy/buckets
+              env:
+                - name: MINIO_ROOT_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-root-credentials
+                      key: rootUser
+                - name: MINIO_ROOT_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: minio-root-credentials
+                      key: rootPassword
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: policy
+                  mountPath: /etc/bucket-policy
+                  readOnly: true
+                - name: ca
+                  mountPath: /etc/minio-ca
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: policy
+              configMap:
+                name: minio-bucket-policy
+            - name: ca
+              secret:
+                secretName: minio-tls
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            - name: tmp
+              emptyDir: {}
