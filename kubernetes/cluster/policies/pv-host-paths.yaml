@@ -1,0 +1,73 @@
+---
+# Tier 2 review of Gate 13, finding 4.
+#
+# Gate 13 added PersistentVolume and StorageClass to the veridex AppProject's
+# cluster-resource whitelist, because MinIO's drives are statically provisioned
+# local volumes that Argo CD has to create. That grant is wider than it looks:
+# a PersistentVolume names a HOST PATH and a node. With the kind admitted, any
+# Application under the single shared project could create a PV pointing at
+# /etc, /var/lib/rancher or /root and hand that directory to a workload -- the
+# reach of a hostPath mount, arriving through the storage API instead of the
+# pod spec where people look for it.
+#
+# The whitelist comment in gitops/projects/veridex.yaml said so and asked for
+# review-time scrutiny. Review-time scrutiny is not a control. This is.
+#
+# RULES
+#   csi       allowed    Longhorn provisions this way; no host path is named.
+#   local     allowed ONLY under /var/lib/minio/, and never with a ".."
+#             segment -- a prefix check alone accepts
+#             /var/lib/minio/../../etc, which resolves to /etc.
+#   hostPath  denied     No PV on this cluster uses it (VERIFIED 2026-09-21:
+#             9 PVs, 5 Longhorn CSI + 4 MinIO local), and it offers nothing
+#             `local` does not, minus the node affinity that makes `local`
+#             safe to schedule against.
+#   other     untouched  Network-backed sources (nfs, iscsi, ...) do not name a
+#             path on the node, so they are outside this finding's scope.
+#
+# SAFE FOR WHAT ALREADY EXISTS. Evaluated on CREATE and UPDATE of the
+# persistentvolumes resource only. The binder's claimRef updates do not change
+# spec.local, so the four MinIO PVs keep passing, and PV status is written
+# through the persistentvolumes/status subresource, which this does not match.
+# The emergency claimRef removal in docs/data-plane/minio-operations.md §5 is
+# an UPDATE with an unchanged, valid path, so this policy does not block it.
+#
+# NOT COVERED. Admission sees the path string, not the host. A symlink placed
+# on a node at /var/lib/minio/x -> /etc would pass. Guarding against that is a
+# host-integrity problem (roles/minio-node-storage owns what exists at that
+# path), not an admission one.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: veridex-restrict-pv-host-paths
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["persistentvolumes"]
+  validations:
+    - expression: "!has(object.spec.hostPath)"
+      message: >-
+        hostPath PersistentVolumes are not permitted. A hostPath PV hands a
+        node directory to whatever claims it. Use a `local` PV under
+        /var/lib/minio/ with node affinity, or a CSI-provisioned volume.
+    - expression: >-
+        !has(object.spec.local) ||
+        (object.spec.local.path.startsWith('/var/lib/minio/') &&
+         !object.spec.local.path.contains('..'))
+      message: >-
+        local PersistentVolumes are restricted to paths under /var/lib/minio/
+        with no '..' segment. MinIO's drives are the only sanctioned local
+        volumes on this cluster; any other node path is a hostPath mount in
+        disguise.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: veridex-restrict-pv-host-paths
+spec:
+  policyName: veridex-restrict-pv-host-paths
+  validationActions: [Deny]

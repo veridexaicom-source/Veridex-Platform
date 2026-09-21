@@ -1,5 +1,7 @@
 ---
-# Gate 13 End state: "quotas ... [and] lifecycle ... are configured".
+# Gate 13 End state: "quotas ... [and] lifecycle ... are configured" -- and,
+# since the env-consistency fix, MinIO's dynamic server config too. The
+# CronJob keeps its original name to avoid churning every reference to it.
 #
 # MinIO has no Kubernetes API for bucket quota or lifecycle -- both are set
 # through the S3/admin API with `mc`. This CronJob is the declarative stand-in:
@@ -28,6 +30,28 @@ metadata:
   labels:
     veridex.io/gate: "13"
 data:
+  # SERVER CONFIG, one MinIO config subsystem per line.
+  #
+  # These used to be MINIO_* environment variables on the StatefulSet. Every
+  # change to one deadlocked the rolling update, because MinIO refuses to join
+  # a set whose peers disagree on MINIO_* env and StatefulSet updates are
+  # ordered. As config subsystems they live in MinIO's own replicated store, so
+  # every server always agrees, and they apply dynamically -- verified live:
+  # `mc admin config set` answered "Successfully applied new settings" with no
+  # restart. Changing a value here is now a five-minute wait, not an outage.
+  #
+  # scanner speed is deliberately absent: `default` is MinIO's default, and
+  # declaring defaults is just more state to drift.
+  #
+  # audit_webhook: Gate 13 End state. S3-request audit events to Fluent Bit,
+  #   then Loki as {job="minio-audit"}. No queue_dir: the only writable path
+  #   is an emptyDir, so events buffer in memory while Fluent Bit is
+  #   unreachable and are lost if MinIO restarts during that outage.
+  # heal max_sleep=1s: keeps healing from competing with client I/O on the
+  #   4 vCPU control-plane domains; MinIO's default is 250ms.
+  server-config: |
+    audit_webhook enable=on endpoint=http://fluent-bit-audit.monitoring.svc.cluster.local:9880
+    heal max_sleep=1s
   # One bucket per line: name, hard quota, lifecycle document.
   buckets: |
     gate13-acceptance 5GiB lifecycle-expire-7d.json
@@ -99,6 +123,25 @@ spec:
                   # in the process table. Both values are alphanumeric
                   # (generated that way at Gate 13), so they are URL-safe.
                   export MC_HOST_veridex="https://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio.veridex-object.svc.cluster.local:9000"
+
+                  # Server config first. $kvs is deliberately unquoted: each
+                  # key=value is a separate argument. No value contains a space.
+                  while read -r subsys kvs; do
+                    [ -z "$subsys" ] && continue
+                    echo "== config $subsys"
+                    out=$(mc admin config set veridex $subsys $kvs 2>&1)
+                    echo "$out"
+                    # Refuse rather than restart. `mc admin service restart`
+                    # bounces every server at once; doing that unattended,
+                    # every five minutes, would turn a config drift into a
+                    # recurring outage. A subsystem that needs a restart is a
+                    # decision for a human, so fail loudly and let
+                    # failedJobsHistoryLimit keep the evidence.
+                    case "$out" in
+                      *[Rr]estart*) echo "REFUSING: $subsys requires a server restart"; exit 1 ;;
+                    esac
+                    mc admin config get veridex "$subsys"
+                  done < /etc/bucket-policy/server-config
 
                   while read -r bucket quota lifecycle; do
                     [ -z "$bucket" ] && continue

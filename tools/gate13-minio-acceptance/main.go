@@ -49,27 +49,27 @@ import (
 // to every check so a check never reads a flag or an environment variable on
 // its own.
 type config struct {
-	endpoint       string
-	namespace      string
-	statefulSet    string
-	bucket         string
-	kubeconfig     string
-	kubeContext    string
-	caCertFile     string
-	dialOverride   string
-	insecure       bool
-	outDir         string
-	only           string
-	allowDisrupt   bool
-	repoCommit     string
-	planCommit     string
-	planSHA256     string
-	capturedBy     string
-	timeout        time.Duration
-	accessKey      string
-	secretKey      string
-	objectCount    int
-	multipartSize  int64
+	endpoint      string
+	namespace     string
+	statefulSet   string
+	bucket        string
+	kubeconfig    string
+	kubeContext   string
+	caCertFile    string
+	dialOverride  string
+	insecure      bool
+	outDir        string
+	only          string
+	allowDisrupt  bool
+	repoCommit    string
+	planCommit    string
+	planSHA256    string
+	capturedBy    string
+	timeout       time.Duration
+	accessKey     string
+	secretKey     string
+	objectCount   int
+	multipartSize int64
 }
 
 func main() {
