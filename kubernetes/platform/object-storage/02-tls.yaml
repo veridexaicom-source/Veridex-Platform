@@ -1,0 +1,93 @@
+---
+# Gate 13 requires TLS on the MinIO deployment.
+#
+# The cluster's only ClusterIssuers are letsencrypt-prod and
+# letsencrypt-staging (VERIFIED 2026-09-20). Public ACME cannot issue for
+# *.svc.cluster.local, so the server set's internal identity comes from a
+# CA scoped to this namespace instead. A public certificate for a MinIO
+# console hostname is Gate 23/Traefik's concern, not this file's.
+#
+# Chain: a self-signed Issuer mints one CA certificate; that CA is itself an
+# Issuer; the server certificate is issued from it. Clients that must trust
+# MinIO (the Gate 13 acceptance harness, and later the data-plane services)
+# read ca.crt from the minio-tls Secret.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: minio-selfsigned
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: minio-ca
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+spec:
+  isCA: true
+  commonName: veridex-object minio internal CA
+  secretName: minio-ca
+  duration: 87600h    # 10 years; a rebuild reissues the whole chain
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: minio-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: minio-ca
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+spec:
+  ca:
+    secretName: minio-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: minio-tls
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+spec:
+  secretName: minio-tls
+  # 90 days with renewal at 30: short enough that a broken renewal is found
+  # long before expiry, long enough not to churn the server set.
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  # Every name a peer or client can reach a server pod by. MinIO validates the
+  # peer certificate against the exact name in its --address arguments, so the
+  # per-pod names below are not optional: the set will not form without them.
+  dnsNames:
+    - minio
+    - minio.veridex-object
+    - minio.veridex-object.svc
+    - minio.veridex-object.svc.cluster.local
+    - minio-headless
+    - minio-headless.veridex-object
+    - minio-headless.veridex-object.svc
+    - minio-headless.veridex-object.svc.cluster.local
+    - minio-0.minio-headless.veridex-object.svc.cluster.local
+    - minio-1.minio-headless.veridex-object.svc.cluster.local
+    - minio-2.minio-headless.veridex-object.svc.cluster.local
+    - minio-3.minio-headless.veridex-object.svc.cluster.local
+  issuerRef:
+    name: minio-ca
+    kind: Issuer
+    group: cert-manager.io

@@ -11,9 +11,10 @@
 #      whose path is missing binds and then fails its pod at mount time, and
 #      a missing label leaves all four pods Pending.
 #
-#   2. The minio-root-credentials Secret exists in veridex-object, created
-#      from the SOPS-encrypted source (see the secret's own file header).
-#      MinIO will not start without MINIO_ROOT_USER/MINIO_ROOT_PASSWORD.
+#   2. Argo CD's ksops plugin can decrypt minio-root-credentials.enc.yaml.
+#      That is the same path unit 15 proved in isolation; if the cluster age
+#      key is not mounted into the repo-server sidecar, manifest generation
+#      fails and nothing is deployed -- which is the safe direction.
 #
 # The repo's root Application syncs automatically on merge with prune and
 # selfHeal, so merging this file IS the deployment. There is no separate
@@ -50,6 +51,13 @@ spec:
     repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
     targetRevision: main
     path: kubernetes/platform/object-storage
+    # ksops, not a plain directory source: the MinIO root credentials are
+    # SOPS-encrypted and are decrypted during manifest generation inside the
+    # repo-server sidecar that holds the cluster age key (ledger decision O5).
+    # Under a plugin source Argo renders kustomization.yaml rather than every
+    # .yaml it finds, so a manifest not listed there is not deployed.
+    plugin:
+      name: ksops
   destination:
     server: https://kubernetes.default.svc
     namespace: veridex-object

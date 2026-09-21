@@ -1,0 +1,61 @@
+---
+# Gate 13. Two Services, both ClusterIP.
+#
+# Neither may be NodePort or LoadBalancer: the cluster-policies admission
+# rule veridex-deny-nodeport denies both outside kube-system, and Traefik is
+# the only component permitted to publish on the host (CLAUDE.md section 6).
+# External access to the console is Gate 23's IngressRoute, not a node port.
+#
+# minio-headless is what makes the server set addressable. Each pod gets a
+# stable DNS name minio-N.minio-headless.veridex-object.svc.cluster.local,
+# which is exactly the form the StatefulSet's server arguments expand to.
+# publishNotReadyAddresses is REQUIRED, not a convenience: at startup every
+# pod is unready until the set forms, and the set cannot form unless the pods
+# can already resolve each other. Without it the deployment deadlocks.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-headless
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+    app.kubernetes.io/name: minio
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: minio
+  ports:
+    - name: https
+      port: 9000
+      targetPort: https
+      protocol: TCP
+    - name: console
+      port: 9001
+      targetPort: console
+      protocol: TCP
+---
+# The load-balanced S3 endpoint clients use. Ready pods only -- a client must
+# never be sent to a pod that has not joined the set.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+    app.kubernetes.io/name: minio
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: minio
+  ports:
+    - name: https
+      port: 9000
+      targetPort: https
+      protocol: TCP
+    - name: console
+      port: 9001
+      targetPort: console
+      protocol: TCP

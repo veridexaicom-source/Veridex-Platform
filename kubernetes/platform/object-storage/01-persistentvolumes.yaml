@@ -1,0 +1,126 @@
+---
+# Gate 13. One local PersistentVolume per MinIO storage domain.
+#
+# Four volumes, four nodes, one dedicated filesystem path each -- the plan's
+# requirement that each server pod have "a distinct node, storage device or
+# dedicated filesystem path" (line 72). VERIFIED 2026-09-20: every node has a
+# single virtio disk with one root partition, so a distinct device does not
+# exist on this hardware and the dedicated path is the form used.
+#
+# volumeMode Filesystem with a `local` source, not hostPath: `local` volumes
+# carry required node affinity the scheduler enforces, and they are permitted
+# under the restricted Pod Security Standard, which hostPath is not.
+#
+# capacity is ADVISORY. Kubernetes matches a claim against it but nothing
+# enforces it at runtime -- these paths are directories on the root
+# filesystem, so MinIO can write past this number. On veridex-server-1 and
+# veridex-server-2 that filesystem also holds etcd. Gate 24's write-stop
+# threshold is the control that matters; this field only sizes the match.
+#
+# The path must already exist on the node, owned by uid/gid 1000, before a pod
+# binds here: run ansible/playbooks/prepare-minio-nodes.yml first. A local PV
+# whose path is missing binds and then fails the pod at mount time.
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: minio-drive-0
+  labels:
+    veridex.io/gate: "13"
+    veridex.io/minio-domain: "veridex-agent-1"
+spec:
+  capacity:
+    storage: 150Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: minio-local
+  local:
+    path: /var/lib/minio/data
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - veridex-agent-1
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: minio-drive-1
+  labels:
+    veridex.io/gate: "13"
+    veridex.io/minio-domain: "veridex-agent-2"
+spec:
+  capacity:
+    storage: 150Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: minio-local
+  local:
+    path: /var/lib/minio/data
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - veridex-agent-2
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: minio-drive-2
+  labels:
+    veridex.io/gate: "13"
+    veridex.io/minio-domain: "veridex-server-1"
+spec:
+  capacity:
+    storage: 150Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: minio-local
+  local:
+    path: /var/lib/minio/data
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - veridex-server-1
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: minio-drive-3
+  labels:
+    veridex.io/gate: "13"
+    veridex.io/minio-domain: "veridex-server-2"
+spec:
+  capacity:
+    storage: 150Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: minio-local
+  local:
+    path: /var/lib/minio/data
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - veridex-server-2

@@ -1,0 +1,33 @@
+---
+# Gate 13 / Gate 23. The maintenance guard for the server set.
+#
+# minAvailable 3, not maxUnavailable 1. They are arithmetically the same at
+# four pods, but they behave differently if the replica count is ever
+# changed: maxUnavailable 1 would keep permitting one eviction at any size,
+# while minAvailable 3 starts blocking every eviction the moment the set
+# drops below four. That is the safer failure direction for a gate whose
+# stop condition is "four pods on fewer than four nodes".
+#
+# Why three. The four drives form one erasure set with EC:2 parity, so the
+# set tolerates the loss of two drives for reads but needs write quorum to
+# accept new objects. Allowing only one voluntary disruption at a time keeps
+# a drain from removing a second drive while the first is still healing --
+# an involuntary failure during a planned drain is exactly the case this
+# budget exists for.
+#
+# This budget governs VOLUNTARY disruption only (drains, evictions). It does
+# not and cannot stop a node crashing, which is what the Gate 13 acceptance
+# evidence hard-stops one instance to prove.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: minio
+  namespace: veridex-object
+  labels:
+    veridex.io/gate: "13"
+    app.kubernetes.io/name: minio
+spec:
+  minAvailable: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minio
