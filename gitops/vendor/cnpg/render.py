@@ -34,6 +34,10 @@ reference in a new place) stops the script instead of slipping through.
      Debug logging on a component that handles object-store credentials and
      backup requests widens what lands in Loki for no operational need
      (Gate 14 hardening finding H3). Raise it deliberately when debugging.
+  6. SIDECAR_IMAGE is set as a plain env value and upstream's one-key Secret
+     that carried it is dropped. An image reference is not a secret, and
+     scripts/lint-secret-register.py rightly refuses a literal value in a
+     committed Secret. Same value, pinned by digest (change 2).
 """
 
 import argparse
@@ -194,9 +198,14 @@ def render_barman(raw: bytes):
     current = base64.b64decode(secret["data"]["SIDECAR_IMAGE"]).decode()
     if current != upstream_sidecar:
         sys.exit(f"SIDECAR_IMAGE is {current}, expected {upstream_sidecar}")
-    secret["data"]["SIDECAR_IMAGE"] = base64.b64encode(
-        BARMAN_SIDECAR_IMAGE.encode()
-    ).decode()
+    # 6. Inline it; drop the Secret that only ever held this one value.
+    if set(secret["data"]) != {"SIDECAR_IMAGE"}:
+        sys.exit(f"{secret_refs[0]} now holds more than SIDECAR_IMAGE; review before dropping it")
+    for e in c["env"]:
+        if e["name"] == "SIDECAR_IMAGE":
+            e.pop("valueFrom")
+            e["value"] = BARMAN_SIDECAR_IMAGE
+    docs = [d for d in docs if d is not secret]
 
     # 5. Log level.
     if c.get("args", []).count("--log-level=debug") != 1:
