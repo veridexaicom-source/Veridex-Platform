@@ -97,8 +97,14 @@ class Wave6DeferralTests(unittest.TestCase):
         self.assertRejected("renders NetworkPolicy/default-deny-ingress-egress into veridex-database")
 
     def test_rejects_policy_that_inherits_the_application_destination(self):
-        # No metadata.namespace: Argo would place it in the destination namespace.
-        self.write("kubernetes/platform/databases/operator/zz-policy.yaml", [DENY_ALL])
+        # No metadata.namespace: Argo would place it in the destination
+        # namespace. Self-contained: its own Application and source directory.
+        app = yaml.safe_load((self.root / "gitops/infrastructure/wave6-safeguards.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "inherits-destination"
+        app["spec"]["source"]["path"] = "kubernetes/zz-inherit"
+        app["spec"]["destination"]["namespace"] = "cnpg-system"
+        self.write("gitops/infrastructure/zz-inherit.yaml", [app])
+        self.write("kubernetes/zz-inherit/policy.yaml", [DENY_ALL])
         self.assertRejected("into cnpg-system")
 
     def test_rejects_allow_policy_too(self):
@@ -209,8 +215,24 @@ class Wave6DeferralTests(unittest.TestCase):
         self.assertRejected("allows port 53 to something other than CoreDNS")
 
     def test_rejects_uncovered_registered_workload(self):
-        (self.root / DECLARED / "cnpg-system" / "10-operator.yaml").unlink()
-        self.assertRejected("allow policy selecting Deployment/cnpg-controller-manager")
+        # A registered workload in a covered namespace that no declared allow
+        # policy selects. Self-contained: registers its own Deployment.
+        deploy = {
+            "apiVersion": "apps/v1", "kind": "Deployment",
+            "metadata": {"name": "zz-uncovered", "namespace": "veridex-derived"},
+            "spec": {"selector": {"matchLabels": {"app": "zz-uncovered"}},
+                     "template": {"metadata": {"labels": {"app": "zz-uncovered"}},
+                                  "spec": {"containers": [{"name": "c", "image": "x"}]}}},
+        }
+        self.write("kubernetes/zz-uncovered/deployment.yaml", [deploy])
+        wmap = self.root / "docs/architecture/workload-namespace-map.yaml"
+        doc = yaml.safe_load(wmap.read_text(encoding="utf-8"))
+        doc["spec"]["deployedResources"].append({
+            "workload": "shared-redis", "kind": "Deployment", "name": "zz-uncovered",
+            "namespace": "veridex-derived", "path": "kubernetes/zz-uncovered/deployment.yaml",
+        })
+        wmap.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        self.assertRejected("allow policy selecting Deployment/zz-uncovered")
 
     def test_rejects_non_policy_object_in_declared_dir(self):
         cm = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x", "namespace": "cnpg-system"}}
