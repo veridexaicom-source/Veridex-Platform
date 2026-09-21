@@ -104,11 +104,12 @@ All `VERIFIED` via `kubectl` (context `veridex-netcup`) on 2026-09-21:
 
 ## 6. Open decisions blocking implementation
 
-1. **CNPG and NATS storage model (Gate 27 forward reference). This decision is
-   the one that blocks implementation.** The plan assigns the "local/single-replica
-   plus CNPG replication vs Longhorn-replicated plus CNPG replication" decision
-   to Gate 27, but Gate 14 cannot create a PVC without making it. No
-   ordering-decision row covers this yet.
+1. **CNPG and NATS storage model: DECIDED as ordering decision O9
+   (2026-09-21).** Longhorn single-replica, `dataLocality: strict-local`;
+   application replication (CNPG streaming, JetStream R3) is the only
+   replication layer. Pods are held to the three Longhorn disk nodes and to
+   distinct hosts. Gate 27 closes later on measured evidence and may reverse
+   this.
 2. **B2 writer key without `deleteFiles`.** Gate 20 requires this for backup
    writers. Barman's own `retentionPolicy` prunes by deleting, so retention
    would have to come from B2 lifecycle rules instead. `ASSUMED` that WAL
