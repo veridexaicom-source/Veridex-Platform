@@ -27,6 +27,15 @@ type objectFixture struct {
 // instance was down.
 var written []objectFixture
 
+// inDoubtWrites counts PUTs that returned an error to the client during a
+// deliberate failure injection. Such a write has an AMBIGUOUS outcome: the
+// object may have been committed server-side before the response was lost.
+// G13-C6 must allow for that, because an object store is not required to
+// roll back a write whose acknowledgement the client never received -- and
+// on a hard kill at grace period 0, that is precisely what happens to the
+// request in flight.
+var inDoubtWrites int
+
 // checkWriteReadDelete is G13-C2, the plan's "write/read/delete".
 func checkWriteReadDelete(ctx context.Context, r *runner) result {
 	res := result{Command: r.targetIdentity}
