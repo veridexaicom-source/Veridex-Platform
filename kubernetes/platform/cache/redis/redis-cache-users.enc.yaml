@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: redis-cache-users
+    namespace: veridex-derived
+    labels:
+        veridex.io/credential-class: test-only-O10
+type: Opaque
+stringData:
+    gate14-password: ENC[AES256_GCM,data:QX9PWUOP9nkpWx30grStSj5BqrJyMCKG9j6T1oq7Ap/urqtaFsN+/ubaYQ==,iv:0Dias179RntpaeO0GY4EdYXuC3uxwA+B392uIUBb5qg=,tag:eORzvN8zwTi4yLYuKLT6kg==,type:str]
+    users.acl: ENC[AES256_GCM,data:+UndTyWnTORVmFtR6qbK0bn+Cl1d9aRfNogvLgGJ0bvz1dtVoD8Pe0Dw56ZpIeJA3M5sWpaQiLTZzKrQfvseJagSO4MVscZnOx8MdtVgSddxRWteju97UBi7CbNAt4vERoqXh16zHtOW9tnCIFDf08zH2qedG0AbFCIRGyaP0I1PTytzOyfsX6QxDS4oRxY=,iv:IEAkmXxqprxIxpn19wjL7d0FQpVaJKPq9WzfPX3DwCY=,tag:gQD17N3Czyz2tYBBgp2HNw==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB3QnhkZzN0NWFTQVhWdklY
+            MzcveUtCWGtoMWMzSktiNnluMzJEQ0J0V1ZBCisvM1p4V28vSUFkUEtuc3hqMVl0
+            eit5Njh3VjNLeHpMT05URE92U0VVM00KLS0tIHZuVHJUamhmcVRhbkRjelNGWVZO
+            NUtVUU9yK1dKK0l3dmcxSU4wNzZncE0KsUJ5MDKIIetIyeGMdZTl8EC2Db0Q/B+x
+            mStrkSwCnHYTHRQwGO/BL8y9yPj8cXx6pGRdRUaQsZwNU3xf39d/3w==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBad0FMZnF2Mk1GQlplcS8v
+            aklaTThINmdRa294T2VXWXVlRDI5bTFZUGpjCkxySkJPa3JzZHJPdFJVY295U2lv
+            MGlMT1IyYWFLYVVRSENxUm11K21YZ0UKLS0tIDJxcnU1ajN5dWY4RUQ0a0JaQzN3
+            Y3NSS1YxSm13dXA3QVMxRDNXOHN6eW8KQQtRmIxRL3hXF60+gM7SqzIYCXs5hd+e
+            l8NLoJzY91PTrINRxREE8rEcC9MIZKaqAkrEqfBJEiDba1kBFfmDZQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-09-21T18:40:28Z"
+    mac: ENC[AES256_GCM,data:qy7ue5eIJuo41VwZCq6esWO6pTUKuNdvQ1Dqbd2G6GBAl1dV3UBKV81VmhceB5BHrl4ecDy6gsfWe2xM3VU11bY7lXZLUizmw7OAcVvxgy5mfskvs+1JiZElKogZDy/t9ekl4S03eqVNT1XDcH9qv/mLeOkNmnjAqAnU/6XgLYc=,iv:pO6HXH15WxNm/OcI1W3Yjz37mp6rQmXRcEH4uqZVrFc=,tag:w1648opARfJHMoA4ISQ9bQ==,type:str]
+    version: 3.13.3
