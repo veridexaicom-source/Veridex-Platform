@@ -48,6 +48,43 @@ func checkTopology(ctx context.Context, r *runner) result {
 	}
 	res.logf("pod anti-affinity: required, topologyKey=kubernetes.io/hostname")
 
+	// The node-affinity constraint itself, not merely its current outcome.
+	//
+	// Tier 2 review of Gate 13, finding 3: this check used to verify only the
+	// pod anti-affinity, then infer domain correctness from the fact that the
+	// four running pods happened to sit on the four labelled nodes. That is
+	// checking the outcome, not the guarantee -- if nodeAffinity were
+	// downgraded to preferredDuringScheduling, today's pods would still be on
+	// the right nodes and this check would still PASS, while the rule that
+	// keeps a FUTURE pod off a fifth node had quietly gone.
+	if aff.NodeAffinity == nil {
+		return res.fail("StatefulSet has no nodeAffinity: nothing pins pods to the declared storage domains (Gate 23)")
+	}
+	if len(aff.NodeAffinity.PreferredDuringSchedulingIgnoredDuringExecution) > 0 {
+		return res.fail("nodeAffinity uses preferredDuringScheduling; the plan states a preferred topology rule is insufficient")
+	}
+	reqNode := aff.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution
+	if reqNode == nil || len(reqNode.NodeSelectorTerms) == 0 {
+		return res.fail("nodeAffinity has no requiredDuringSchedulingIgnoredDuringExecution term")
+	}
+	domainPinned := false
+	for _, term := range reqNode.NodeSelectorTerms {
+		for _, expr := range term.MatchExpressions {
+			if expr.Key != "veridex.io/storage-domain" || expr.Operator != corev1.NodeSelectorOpIn {
+				continue
+			}
+			for _, v := range expr.Values {
+				if v == "minio" {
+					domainPinned = true
+				}
+			}
+		}
+	}
+	if !domainPinned {
+		return res.fail("nodeAffinity does not require veridex.io/storage-domain=minio; pods could schedule outside the four declared domains")
+	}
+	res.logf("node affinity: required, veridex.io/storage-domain=minio")
+
 	pods, err := r.minioPods(ctx)
 	if err != nil {
 		return res.fail("%v", err)

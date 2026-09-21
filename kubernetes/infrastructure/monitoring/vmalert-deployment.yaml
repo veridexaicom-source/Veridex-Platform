@@ -422,6 +422,50 @@ data:
               class: capacity
             annotations:
               summary: "MinIO domain {{ $labels.instance }} has under 15% root filesystem free -- on a control-plane domain this threatens etcd, not just MinIO"
+          # Gate 23: "Alert if fewer than four pods or four distinct nodes
+          # exist." These are the RUNTIME half of the topology guarantee --
+          # scripts/verify-minio-topology.py guards the manifests in CI, and
+          # these guard the live cluster. Static and runtime checks are
+          # complements: CI cannot see drift, and these cannot see a weakened
+          # manifest that has not yet been scheduled against.
+          #
+          # Pod count, from kube-state-metrics rather than from MinIO itself:
+          # a MinIO that has lost a member still reports on the members it has,
+          # so asking MinIO how many pods exist would miss exactly the case
+          # this watches for.
+          - alert: MinIOPodCountLow
+            expr: |
+              count(
+                kube_pod_status_ready{namespace="veridex-object", condition="true"}
+                * on(pod, namespace) group_left
+                kube_pod_labels{namespace="veridex-object", label_app_kubernetes_io_name="minio"}
+              ) < 4
+              or absent(kube_pod_labels{namespace="veridex-object", label_app_kubernetes_io_name="minio"})
+            for: 5m
+            labels:
+              severity: P1
+              class: storage
+            annotations:
+              summary: "Fewer than four MinIO pods are Ready ({{ $value }}) -- the set is below its declared four-domain topology"
+          # Distinct NODES, not pods. Four pods on three nodes is the exact
+          # shape Gate 13's stop condition names, and it is invisible to a pod
+          # count: the StatefulSet would report four Ready replicas while two
+          # of them shared a failure domain. Only a required anti-affinity
+          # prevents it, so this alert is what catches that rule being
+          # weakened in a cluster that CI never saw.
+          - alert: MinIODomainCountLow
+            expr: |
+              count(
+                count by (node) (
+                  kube_pod_info{namespace="veridex-object", pod=~"minio-.*"}
+                )
+              ) < 4
+            for: 5m
+            labels:
+              severity: P1
+              class: storage
+            annotations:
+              summary: "MinIO pods span only {{ $value }} distinct node(s) -- four pods on fewer than four nodes is one failure domain collapsed, and is Gate 13's stop condition"
           # A silent scrape failure would hide every alert above it. Also the
           # signal that the minio-ca ConfigMap has gone stale against a
           # reissued CA (see minio-ca-configmap.yaml).
