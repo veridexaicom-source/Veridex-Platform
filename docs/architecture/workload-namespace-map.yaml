@@ -11,6 +11,7 @@ spec:
     - {name: public-site, namespace: site}
     - {name: read-only-cluster-access, namespace: veridex-access}
     - {name: policy-regression-harness, namespace: veridex-policy-test}
+    - {name: sops-age-validation, namespace: veridex-policy-test}
     - {name: cnpg-operator, namespace: cnpg-system}
     - {name: longhorn, namespace: longhorn-system}
     - {name: frontend, namespace: veridex-edge}
@@ -96,6 +97,11 @@ spec:
       name: policy-test-echo
       namespace: veridex-policy-test
       path: kubernetes/cluster/policy-test/workloads.yaml
+    - workload: sops-age-validation
+      kind: Deployment
+      name: sops-age-validation
+      namespace: veridex-policy-test
+      path: kubernetes/cluster/sops-age-validation/workload.yaml
     - workload: cert-manager
       kind: Deployment
       name: cert-manager-cainjector

@@ -1,0 +1,54 @@
+# Unit 15 step-1 baseline — captured 2026-09-20
+
+## Repo
+HEAD = origin/main = 4fe785f4fd9e53c3de174809a12262cc4ba8fc57 (fetched, identical)
+
+## Cluster identity (netcup, proven by node set not context name)
+NAME               IP           VERSION
+veridex-agent-1    10.2.1.100   v1.36.4+k3s1
+veridex-agent-2    10.2.1.101   v1.36.4+k3s1
+veridex-server-1   10.2.1.10    v1.36.4+k3s1
+veridex-server-2   10.2.1.11    v1.36.4+k3s1
+veridex-server-3   10.2.1.12    v1.36.4+k3s1
+
+## Applications
+NAME                 SYNC     HEALTH    REVISION
+cert-manager         Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+cluster-access       Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+cluster-namespaces   Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+cluster-policies     Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+longhorn             Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+monitoring           Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+policy-test          Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+root                 Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+site                 Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+traefik              Synced   Healthy   4fe785f4fd9e53c3de174809a12262cc4ba8fc57
+
+## Workloads
+NAME                               GEN   READY   DESIRED
+argocd-applicationset-controller   2     1       1
+argocd-dex-server                  2     1       1
+argocd-notifications-controller    2     1       1
+argocd-redis                       2     1       1
+argocd-repo-server                 2     1       1
+argocd-server                      2     1       1
+argocd-application-controller      1     1       1
+
+## repo-server detail
+generation=2
+replicas=1
+strategy=RollingUpdate
+containers=argocd-repo-server
+image=quay.io/argoproj/argocd:v3.5.3
+pod=argocd-repo-server-7f9fdfbb74-5xhkr
+imageID=quay.io/argoproj/argocd@sha256:dd3f47d5a5e4da563a7a398506e892481b358a7cec50abdf320c71aa55904bfa
+
+## Pod restart baseline (all counts historical; new pod resets to 0)
+NAME                                                RESTARTS   STARTED
+argocd-application-controller-0                     1          2026-09-19T13:22:02Z
+argocd-applicationset-controller-84549767db-tcfwl   1          2026-09-19T11:30:16Z
+argocd-dex-server-6cc5dd7c9d-tvqz9                  1          2026-09-19T11:30:45Z
+argocd-notifications-controller-57d4c66f69-6w4j5    54         2026-09-19T13:22:02Z
+argocd-redis-c55679569-pdqxv                        1          2026-09-19T11:30:19Z
+argocd-repo-server-7f9fdfbb74-5xhkr                 44         2026-09-19T13:22:14Z
+argocd-server-5f785dd555-fbvtp                      8          2026-09-19T11:30:16Z
