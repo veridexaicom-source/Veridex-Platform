@@ -1,0 +1,43 @@
+---
+# Gate 24. The CA that signs MinIO's server certificate, published into the
+# monitoring namespace so vmagent can VERIFY the minio scrape target rather
+# than skipping verification.
+#
+# A CA certificate is public material -- it is the thing you hand out so
+# others can check a signature. Only the private key is secret, and that
+# stays in the minio-ca Secret in veridex-object, which cert-manager owns.
+# This is a ConfigMap, not a Secret, for exactly that reason.
+#
+# COUPLING, stated because it will bite otherwise: this is a COPY. The
+# authoritative chain is the minio-ca Certificate in veridex-object
+# (kubernetes/platform/object-storage/02-tls.yaml). If cert-manager ever
+# reissues that CA, this file goes stale and the minio scrape job starts
+# failing verification -- which surfaces as MinIOMetricsMissing, not as a
+# silent gap. The CA is issued for 10 years with renewBefore 1 year, so the
+# first renewal is not imminent; re-copy it here when that happens.
+#
+#   kubectl get secret minio-ca -n veridex-object #     -o jsonpath='{.data.ca\.crt}' | base64 -d
+#
+# A cross-namespace trust distributor (cert-manager trust-manager) would
+# remove the copy. It is not installed, and installing one is not Gate 24's
+# scope.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: minio-ca
+  namespace: monitoring
+  labels:
+    veridex.io/gate: "24"
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBmjCCAUCgAwIBAgIUKajb9gtHGnQG1Se9w5fo3YhvBJkwCgYIKoZIzj0EAwIw
+    KzEpMCcGA1UEAxMgdmVyaWRleC1vYmplY3QgbWluaW8gaW50ZXJuYWwgQ0EwHhcN
+    MjYwOTIxMDgxMzE3WhcNMzYwOTE4MDgxMzE3WjArMSkwJwYDVQQDEyB2ZXJpZGV4
+    LW9iamVjdCBtaW5pbyBpbnRlcm5hbCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEH
+    A0IABN0Z2KO0dUw39VEHSJN2VL1RXifLmFcQ/UFS832ozMhqL0/5wp4gcMIyB7VX
+    UmlPp9vast8qeU7uv6lpajTeqmijQjBAMA4GA1UdDwEB/wQEAwICpDAPBgNVHRMB
+    Af8EBTADAQH/MB0GA1UdDgQWBBQpWSowgVwy9yg/L8sXzj/6yFHqEzAKBggqhkjO
+    PQQDAgNIADBFAiEAy6ke8NlmxiQ3otuCR5iP0SiizIw3Xa74zAWAeuK/VKECIGlv
+    YAeCaE/IyYQiHDaBYCodKU13v7efXqqULAG/h+Lz
+    -----END CERTIFICATE-----
