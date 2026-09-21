@@ -115,9 +115,62 @@ All `VERIFIED` via `kubectl` (context `veridex-netcup`) on 2026-09-21:
    would have to come from B2 lifecycle rules instead. `ASSUMED` that WAL
    archiving itself never deletes; verify against the pinned plugin release
    before relying on it.
-3. **Pinned versions.** The CNPG operator, Barman Cloud plugin, NATS, Redis and
-   Temporal versions are all `UNKNOWN` until they are checked against upstream
-   release pages and pinned by digest.
+3. **Pinned versions.** Chosen from the GitHub releases API on 2026-09-21
+   (`DOCUMENTED` upstream). The rule was the latest patch of a line that has
+   been out for some time, never a release from the last few days.
+   - **Pinned:** CNPG 1.30.0, Barman Cloud plugin 0.15.0, PostgreSQL 18.6
+     (`ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1e…`).
+   - **Selected, not yet pinned:** NATS 2.14.7 (chart `nats-2.14.6`),
+     Temporal 1.31.3 (chart `temporal-1.6.0`, appVersion 1.31.2), Redis 8.8.3.
+4. **CONFLICT, instructions: namespace promotion bundle vs Wave 6 enforcement.**
+   - `docs/architecture/namespace-map.md` ("Promotion invariant") says: "No
+     production pod starts until its namespace's deny policy and minimum DNS,
+     probe, monitoring, quota, ServiceAccount and RBAC controls have landed as
+     one bundle."
+   - The plan (Gate 14 sequencing, and the Namespace rollout order text) says
+     "Wave 6 must not enforce until Gate 33 has resolved" the NATS/Temporal
+     overlap against this gate's manifests.
+   - A deny policy that has landed on Cilium is enforced, so the two cannot
+     both hold for `cnpg-system`, `veridex-database`, `veridex-messaging` and
+     `veridex-derived`.
+   - The repo evidence also conflicts: Gate 13 promoted `veridex-object` and
+     runs MinIO there with no deny policy, quota or RBAC bundle (`VERIFIED`: no
+     such manifests reference `veridex-object`). Under O8 that is Gate 13's to
+     fix, not this build's.
+   - This blocks every namespace promotion in this gate, and
+     `lint-namespace-contract.py` correctly fails closed until promotion
+     happens.
+5. **CONFLICT, instructions: Temporal persistence vs CLAUDE.md §7.**
+   - §7 says "CloudNativePG: transactional relational data only. Never objects
+     or workflow state."
+   - Temporal Server needs a SQL (PostgreSQL/MySQL) or Cassandra persistence
+     store for exactly that state. PostgreSQL is the only approved relational
+     engine (§6), and CNPG is the only approved way to run it.
+   - No ADR records a decision (`VERIFIED` by search of `docs/`, excluding
+     legacy).
+   - This blocks the Temporal build only.
+
+## 8. Progress
+
+| Step | Commit | State |
+|---|---|---|
+| Ordering decision O8 (build 14 before 13 closes) | `83e37cf` | Recorded |
+| Ordering decision O9 (storage model) | `0e7bf22` | Recorded |
+| CNPG operator 1.30.0 and Barman plugin 0.15.0, pinned render | `5f3b703` | Built. `render.py --check` exits 0. Webhooks verified to match only `postgresql.cnpg.io`. Not deployable: `cnpg-system` is still planned (conflict 4). |
+| Strict-local StorageClass, CNPG Cluster, ObjectStore, ScheduledBackup | — | Not started. Needs the B2 bucket and key (authorization) and conflict 4. |
+| NATS JetStream, Redis cache | — | Not started. Needs conflict 4. |
+| Temporal Server | — | Not started. Needs conflicts 4 and 5. |
+
+Hardening-loop input already found:
+
+- **H1.** The upstream `plugin-barman-cloud` ClusterRole grants cluster-wide
+  Secret `get/list/watch/create/delete` and Role/RoleBinding
+  create/patch/update. The fix to assess is namespace-scoping it to
+  `veridex-database` plus `cnpg-system`, which must be proven against the
+  plugin's watch behaviour before it is adopted.
+- **H2.** The `cnpg-manager` ClusterRole holds cluster-wide Secret write. That
+  is upstream's design for a cluster-wide operator. The alternative is
+  single-namespace operator mode (`WATCH_NAMESPACE`).
 
 ## 7. Not in scope for this gate
 
