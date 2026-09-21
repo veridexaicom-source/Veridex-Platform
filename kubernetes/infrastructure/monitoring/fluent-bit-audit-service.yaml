@@ -1,0 +1,30 @@
+---
+# Gate 13: the endpoint MinIO's audit webhook posts to.
+#
+# ClusterIP only. Fluent Bit is a DaemonSet, so this load-balances MinIO's
+# audit posts across whichever instances are ready rather than pinning them
+# to one node's Fluent Bit -- losing a single node must not silently drop the
+# audit trail for the others.
+#
+# Port 9880 carries unauthenticated plain HTTP inside the cluster. It is not
+# published on any host (no NodePort, and veridex-deny-nodeport would refuse
+# one outside kube-system anyway). What it accepts is only ever appended to
+# Loki under job=minio-audit, so the exposure is "anyone in the cluster can
+# write audit-shaped lines", not "anyone can read the audit trail".
+apiVersion: v1
+kind: Service
+metadata:
+  name: fluent-bit-audit
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: fluent-bit
+    veridex.io/gate: "13"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: fluent-bit
+  ports:
+    - name: audit
+      port: 9880
+      targetPort: audit
+      protocol: TCP

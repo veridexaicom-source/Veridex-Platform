@@ -182,6 +182,30 @@ spec:
             # B2's own keys, not under this one -- verify that there.
             - name: MINIO_KMS_AUTO_ENCRYPTION
               value: "on"
+            # Gate 13 End state: audit logging. MinIO's S3-request audit log
+            # is never written to stdout -- it only goes to a configured
+            # target -- so pod-log scraping would not capture it. Each event is
+            # posted to Fluent Bit's http input and lands in Loki as
+            # {job="minio-audit"}.
+            #
+            # The default target (no _<name> suffix) is used deliberately:
+            # `mc admin config get ... audit_webhook` shows the default
+            # subsystem, which is what these names configure.
+            #
+            # No queue_dir. A persistent queue needs a writable directory that
+            # survives restarts, and this pod's only writable path is an
+            # emptyDir at /tmp. Events therefore sit in MinIO's in-memory
+            # queue (100,000 by default) while Fluent Bit is unreachable, and
+            # are lost if MinIO restarts during that outage. Recorded as a
+            # limitation rather than papered over with a queue that would not
+            # survive the restart it exists for.
+            #
+            # CHANGING THESE REQUIRES DELETING ALL FOUR PODS AT ONCE -- see the
+            # updateStrategy comment above. A rolling update deadlocks.
+            - name: MINIO_AUDIT_WEBHOOK_ENABLE
+              value: "on"
+            - name: MINIO_AUDIT_WEBHOOK_ENDPOINT
+              value: "http://fluent-bit-audit.monitoring.svc.cluster.local:9880"
             - name: MINIO_API_ENABLE_OBJECT_LOCK
               value: "on"
             - name: MINIO_PROMETHEUS_AUTH_TYPE
