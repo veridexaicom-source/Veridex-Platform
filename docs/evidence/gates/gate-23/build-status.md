@@ -164,9 +164,17 @@ is exposed, and the S3 and console APIs still require credentials.
 
 ## 7. Known limitations
 
-- **Nothing is deployed by this gate yet.** The CI job runs on the next PR;
-  the two alerts need the monitoring Application to reconcile before they
-  evaluate. Neither has been observed live at the time of writing.
+- **`MinIOPodCountLow` shipped broken and was corrected.** Its first version
+  joined against `kube_pod_labels` to select pods by
+  `app.kubernetes.io/name=minio`. It went `pending` the moment it deployed,
+  against a completely healthy four-pod set. Cause, verified live:
+  kube-state-metrics does not export custom pod labels unless started with
+  `--metric-labels-allowlist`, so that query returns **0 series** here — the
+  join matched nothing and the `absent()` guard fired. It now selects by pod
+  name (`pod=~"minio-.*"`) against `kube_pod_status_ready`, which returns 4.
+  The alert caught its own bug, which is the cheapest possible way for it to
+  have happened, but it is a reminder that an alert is not evidence until it
+  has been observed evaluating against real data.
 - The CI guard is **static**. It reads manifests, so it cannot catch drift in
   a running cluster — that is C8's job, and C8 in turn cannot catch a bad
   manifest that has not been applied.
