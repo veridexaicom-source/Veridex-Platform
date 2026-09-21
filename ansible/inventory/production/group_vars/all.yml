@@ -372,6 +372,66 @@ longhorn_data_locality: "best-effort"
 # is the natural gate before installing the chart.
 
 # =============================================================================
+# MinIO (Gate 13)
+# =============================================================================
+# One distributed MinIO deployment of exactly four server pods forming a single
+# server set across four labelled node/storage domains (plan line 72). Never
+# "four replicas" and never four independent instances.
+#
+# Domain selection. The plan's Target topology assigns one MinIO failure domain
+# to each RS 2000 worker and requires "at least two control-plane nodes" to
+# provide the remaining two, since only two workers exist. The two chosen are
+# server-1 and server-2 -- exactly the two the longhorn_storage_nodes list
+# above leaves free, so MinIO's four domains and Longhorn's three overlap on
+# the agents only, and server-3 carries Longhorn while servers 1-2 carry MinIO.
+# Free-capacity arithmetic: docs/architecture/capacity-budget.md section 6.
+#
+# VERIFIED live 2026-09-20 on all four nodes: each has a single virtio disk
+# (vda) with one root partition (vda3, ext4) and no second device. So a
+# "distinct storage device" is not available on this hardware and the plan's
+# third option -- a dedicated filesystem path -- is what these domains use.
+# The path below is therefore distinct from /var/lib/longhorn/ on every node
+# that carries both roles, which is what Gate 12's deferred criterion EG121
+# (ordering decision O7) requires Gate 13 to prove.
+#
+# RESIDUAL RISK, carried to Gate 24 (capacity policy): on server-1 and
+# server-2 this path shares the root filesystem with etcd. A MinIO drive that
+# fills the root filesystem would stop an etcd voter, so Gate 24's write-stop
+# threshold is not a nicety here -- it is what keeps object growth from
+# reaching the control plane. minio_drive_capacity below is advisory to the
+# scheduler only; it does NOT cap what MinIO writes.
+minio_storage_nodes:
+  - veridex-agent-1
+  - veridex-agent-2
+  - veridex-server-1
+  - veridex-server-2
+
+# The dedicated filesystem path each MinIO server pod is backed by. One path
+# per node, never shared, never under /var/lib/longhorn/.
+minio_data_path: "/var/lib/minio/data"
+
+# Ownership of that path. The pinned MinIO image runs as uid/gid 1000 and the
+# pod's securityContext sets the same, so the directory must be owned by 1000
+# on the host or the server exits with a permission error on first start.
+minio_data_owner: 1000
+minio_data_group: 1000
+minio_data_mode: "0750"
+
+# The label that marks a node as one of the four MinIO domains. The
+# StatefulSet's nodeAffinity requires it, so exactly four nodes may carry it:
+# a fifth would let the scheduler place a pod outside the declared domains,
+# and a third on the agents alone would violate the four-domain requirement.
+minio_domain_label_key: "veridex.io/storage-domain"
+minio_domain_label_value: "minio"
+
+# Advisory capacity of each local PersistentVolume. Equal across all four so
+# the erasure set is uniform -- MinIO sizes an erasure set by its smallest
+# drive, so unequal values would waste the difference. 150Gi leaves the
+# 251G control-plane root filesystems roughly 79G of headroom for the OS,
+# etcd and container images. Gate 24 owns the operational thresholds.
+minio_drive_capacity: "150Gi"
+
+# =============================================================================
 # SSH access (Gate 1)
 # =============================================================================
 # Administrative SSH public keys authorized for root on every node. Managed

@@ -1,0 +1,23 @@
+---
+# Gate 13 preflight. Run BEFORE Argo CD first syncs the minio Application.
+#
+# The local PersistentVolumes the StatefulSet binds carry node affinity to the
+# four domain nodes and point at minio_data_path. A PV whose path does not
+# exist on its node binds and then fails the pod at mount time, so the
+# directories and the labels must both exist first. Neither task restarts k3s,
+# Cilium, CoreDNS, kube-vip or a storage service.
+#
+# Idempotent: a second run reports changed=0.
+- name: Create the MinIO data path on the four storage domains
+  hosts: k3s_servers:k3s_agents
+  become: true
+  gather_facts: false
+  roles:
+    - minio-node-storage
+
+- name: Label the four MinIO storage domains
+  hosts: k3s_servers
+  become: true
+  gather_facts: false
+  roles:
+    - minio-node-labels
