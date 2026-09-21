@@ -1,0 +1,71 @@
+---
+# Gate 13. One distributed MinIO server set of four pods across four
+# node/storage domains. Manifests live in kubernetes/platform/object-storage/.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO -- both must be true before this
+# Application first syncs:
+#
+#   1. ansible/playbooks/prepare-minio-nodes.yml has run. It creates
+#      /var/lib/minio/data owned by 1000:1000 on the four domain nodes and
+#      labels exactly those four veridex.io/storage-domain=minio. A local PV
+#      whose path is missing binds and then fails its pod at mount time, and
+#      a missing label leaves all four pods Pending.
+#
+#   2. The minio-root-credentials Secret exists in veridex-object, created
+#      from the SOPS-encrypted source (see the secret's own file header).
+#      MinIO will not start without MINIO_ROOT_USER/MINIO_ROOT_PASSWORD.
+#
+# The repo's root Application syncs automatically on merge with prune and
+# selfHeal, so merging this file IS the deployment. There is no separate
+# apply step and no dry run after the fact -- treat the merge as the
+# mutation it is.
+#
+# Hand-authored manifests, not a rendered chart. Longhorn is rendered from
+# its pinned chart because the chart is the upstream unit of truth for a CRD
+# set of that size. MinIO here is the opposite case: Gate 23 requires exact,
+# enforceable control of replica count, required anti-affinity, PV node
+# affinity, tolerations and a disruption budget, and expressing those through
+# chart values adds a translation layer between the requirement and the
+# object without removing any work. The image is pinned by digest either way.
+#
+# No resources-finalizer: deleting this Application must never cascade into
+# deleting the PersistentVolumes. The PVs are Retain and hold the only copy
+# of this cluster's object data until Gate 25's B2 mirror exists.
+#
+# The namespace is owned by cluster-namespaces (sync wave 0), not by this
+# Application.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minio
+  namespace: argocd
+  annotations:
+    # Wave 2: after the namespace (0) and after cert-manager's issuers are
+    # reconciled (1), because the StatefulSet will not start until the
+    # minio-tls Secret its certificate produces exists.
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/object-storage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-object
+  syncPolicy:
+    automated:
+      # prune true matches every other Application here, but note what it
+      # cannot do: a PersistentVolume removed from Git is pruned as an API
+      # object while the data on the node's path stays exactly where it is.
+      # Recreating the PV rebinds the same drive.
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
