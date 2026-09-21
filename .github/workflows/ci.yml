@@ -162,6 +162,35 @@ jobs:
       - name: Validate inventory against schemas/inventory.schema.json
         run: python3 scripts/validate-inventory.py
 
+  minio-topology:
+    name: MinIO topology (Gate 23)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned lint dependencies
+        run: |
+          pip install --disable-pip-version-check \
+            -r scripts/requirements-lint.txt
+
+      # The plan (Gate 23) states "a preferred topology rule is insufficient".
+      # The failure this is built to catch is not a typo: it is someone later
+      # relaxing requiredDuringScheduling to preferredDuringScheduling because
+      # pods would not schedule, which turns a hard guarantee into a hint and
+      # collapses four failure domains into however many the scheduler picks.
+      #
+      # 04-statefulset.yaml cited this script as its CI enforcement before the
+      # script existed. The Tier 2 review of Gate 13 caught that; this job is
+      # the control the comment was describing.
+      - name: Verify MinIO topology guarantees are not weakened
+        run: python3 scripts/verify-minio-topology.py
+
   secret-register:
     name: Secret register (names only)
     runs-on: ubuntu-latest

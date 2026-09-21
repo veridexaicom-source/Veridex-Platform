@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Gate 23: refuse a change that weakens MinIO's topology guarantees.
+
+    python3 scripts/verify-minio-topology.py
+
+Reads the committed manifests and the inventory. Touches no cluster. Exits
+non-zero on the first violation, naming the file and what it expected.
+
+WHY THIS EXISTS, stated plainly because it was missing for a while:
+kubernetes/platform/object-storage/04-statefulset.yaml cited this script as
+the CI enforcement for its replica count before the script was written. A
+comment asserting a control that does not exist is worse than an
+acknowledged gap -- it reads as coverage. The Tier 2 review of Gate 13
+(docs/evidence/gates/gate-13/tier2-review.md, finding 2) caught it.
+
+WHAT IT GUARDS. The plan (Gate 23) states "a preferred topology rule is
+insufficient" and lists eight enforceable requirements. The ones that can be
+checked statically, from the repository, are checked here. The failure this
+is built to catch is not a typo -- it is someone later relaxing
+`requiredDuringSchedulingIgnoredDuringExecution` to
+`preferredDuringSchedulingIgnoredDuringExecution` because pods would not
+schedule, which turns a hard guarantee into a hint and silently collapses
+four failure domains into however many the scheduler happens to pick.
+
+WHAT IT CANNOT GUARD. Live drift. A running cluster can diverge from these
+manifests; that is what the MinIOPodCountLow / MinIODomainCountLow alerts in
+vmalert are for. Static and runtime checks are complements, not substitutes.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+import yaml
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+OBJECT_STORAGE = REPO / "kubernetes" / "platform" / "object-storage"
+INVENTORY = REPO / "ansible" / "inventory" / "production" / "group_vars" / "all.yml"
+
+EXPECTED_REPLICAS = 4
+EXPECTED_DOMAINS = 4
+HOSTNAME_KEY = "kubernetes.io/hostname"
+DOMAIN_LABEL = "veridex.io/storage-domain"
+DOMAIN_VALUE = "minio"
+LONGHORN_PATH = "/var/lib/longhorn"
+
+errors: list[str] = []
+
+
+def fail(where: str, message: str) -> None:
+    errors.append(f"{where}: {message}")
+
+
+def load_all(path: pathlib.Path) -> list[dict]:
+    if not path.exists():
+        fail(path.relative_to(REPO).as_posix(), "file is missing")
+        return []
+    with path.open(encoding="utf-8") as fh:
+        return [d for d in yaml.safe_load_all(fh) if d]
+
+
+def find(docs: list[dict], kind: str) -> list[dict]:
+    return [d for d in docs if d.get("kind") == kind]
+
+
+def check_statefulset() -> None:
+    rel = "kubernetes/platform/object-storage/04-statefulset.yaml"
+    docs = load_all(OBJECT_STORAGE / "04-statefulset.yaml")
+    sts_list = find(docs, "StatefulSet")
+    if len(sts_list) != 1:
+        fail(rel, f"expected exactly one StatefulSet, found {len(sts_list)}")
+        return
+    spec = sts_list[0]["spec"]
+
+    # "StatefulSet replicas exactly four."
+    if spec.get("replicas") != EXPECTED_REPLICAS:
+        fail(rel, f"replicas is {spec.get('replicas')!r}, must be exactly {EXPECTED_REPLICAS}")
+
+    # A distributed MinIO set forms only once every member is reachable, so
+    # OrderedReady deadlocks: pod 0 never becomes Ready, so pod 1 never starts.
+    if spec.get("podManagementPolicy") != "Parallel":
+        fail(rel, f"podManagementPolicy is {spec.get('podManagementPolicy')!r}, must be Parallel or the set cannot form")
+
+    pod_spec = spec["template"]["spec"]
+    affinity = pod_spec.get("affinity") or {}
+
+    # "Required pod anti-affinity using kubernetes.io/hostname."
+    anti = affinity.get("podAntiAffinity") or {}
+    if anti.get("preferredDuringSchedulingIgnoredDuringExecution"):
+        fail(rel, "podAntiAffinity uses preferredDuringScheduling -- the plan states a preferred topology rule is insufficient")
+    required_anti = anti.get("requiredDuringSchedulingIgnoredDuringExecution") or []
+    if not required_anti:
+        fail(rel, "podAntiAffinity has no requiredDuringSchedulingIgnoredDuringExecution term")
+    for term in required_anti:
+        if term.get("topologyKey") != HOSTNAME_KEY:
+            fail(rel, f"anti-affinity topologyKey is {term.get('topologyKey')!r}, must be {HOSTNAME_KEY}")
+
+    # "Exactly four eligible labelled nodes" -- the StatefulSet side of it.
+    # Tier 2 review finding 3: the acceptance harness inferred this from where
+    # pods happened to be running and never inspected the constraint itself,
+    # so a downgrade here would have passed unnoticed. Checked explicitly.
+    node_aff = affinity.get("nodeAffinity") or {}
+    if node_aff.get("preferredDuringSchedulingIgnoredDuringExecution"):
+        fail(rel, "nodeAffinity uses preferredDuringScheduling -- pods could be placed outside the declared storage domains")
+    required_node = node_aff.get("requiredDuringSchedulingIgnoredDuringExecution")
+    if not required_node:
+        fail(rel, "nodeAffinity has no requiredDuringSchedulingIgnoredDuringExecution -- nothing pins pods to the labelled domains")
+    else:
+        terms = required_node.get("nodeSelectorTerms") or []
+        matched = any(
+            expr.get("key") == DOMAIN_LABEL
+            and expr.get("operator") == "In"
+            and DOMAIN_VALUE in (expr.get("values") or [])
+            for term in terms
+            for expr in (term.get("matchExpressions") or [])
+        )
+        if not matched:
+            fail(rel, f"nodeAffinity does not require {DOMAIN_LABEL}={DOMAIN_VALUE}")
+
+    # "Explicit control-plane tolerations for the selected server nodes."
+    # Two of the four domains are control-plane nodes. The taint is
+    # PreferNoSchedule, so this is not what makes scheduling work -- it is
+    # what makes the placement a recorded decision rather than a preference
+    # the scheduler happened to overrule.
+    tolerations = pod_spec.get("tolerations") or []
+    if not any(t.get("key") == "node-role.kubernetes.io/control-plane" for t in tolerations):
+        fail(rel, "no explicit control-plane toleration; two of the four domains are control-plane nodes")
+
+
+def check_persistent_volumes() -> None:
+    rel = "kubernetes/platform/object-storage/01-persistentvolumes.yaml"
+    pvs = find(load_all(OBJECT_STORAGE / "01-persistentvolumes.yaml"), "PersistentVolume")
+
+    # "PersistentVolume node affinity; four unique local devices or paths."
+    if len(pvs) != EXPECTED_DOMAINS:
+        fail(rel, f"found {len(pvs)} PersistentVolumes, expected exactly {EXPECTED_DOMAINS}")
+
+    seen: dict[tuple[str, str], str] = {}
+    for pv in pvs:
+        name = pv["metadata"]["name"]
+        spec = pv["spec"]
+
+        if spec.get("csi") is not None:
+            fail(rel, f"{name} is CSI-provisioned; MinIO data must be direct local storage so erasure coding stays the sole replication layer")
+            continue
+        local = spec.get("local")
+        if not local:
+            fail(rel, f"{name} has no .spec.local source")
+            continue
+
+        path = local.get("path", "")
+        if path == LONGHORN_PATH or path.startswith(LONGHORN_PATH + "/"):
+            fail(rel, f"{name} path {path} is inside Longhorn's data path -- that is Longhorn-backed MinIO data")
+
+        if spec.get("persistentVolumeReclaimPolicy") != "Retain":
+            fail(rel, f"{name} reclaimPolicy is {spec.get('persistentVolumeReclaimPolicy')!r}, must be Retain so releasing a claim never erases a drive")
+
+        required = ((spec.get("nodeAffinity") or {}).get("required") or {})
+        terms = required.get("nodeSelectorTerms") or []
+        nodes = [
+            value
+            for term in terms
+            for expr in (term.get("matchExpressions") or [])
+            if expr.get("key") == HOSTNAME_KEY
+            for value in (expr.get("values") or [])
+        ]
+        if len(nodes) != 1:
+            fail(rel, f"{name} must pin to exactly one node via {HOSTNAME_KEY}, got {nodes}")
+            continue
+
+        key = (nodes[0], path)
+        if key in seen:
+            fail(rel, f"{name} and {seen[key]} both bind {path} on {nodes[0]} -- a shared storage path is one failure domain, not two")
+        seen[key] = name
+
+    if len(seen) != EXPECTED_DOMAINS and not errors:
+        fail(rel, f"expected {EXPECTED_DOMAINS} unique node/path pairs, found {len(seen)}")
+
+
+def check_disruption_budget() -> None:
+    rel = "kubernetes/platform/object-storage/05-poddisruptionbudget.yaml"
+    pdbs = find(load_all(OBJECT_STORAGE / "05-poddisruptionbudget.yaml"), "PodDisruptionBudget")
+
+    # "PodDisruptionBudget and a MinIO-aware maintenance guard."
+    #
+    # The budget IS the maintenance guard, and minAvailable is what makes it
+    # MinIO-aware: at four pods it permits one voluntary eviction, and it
+    # stops permitting any the moment the set is already short a member. A
+    # drain therefore cannot remove a second drive while the first is still
+    # healing. maxUnavailable: 1 is arithmetically identical at four pods and
+    # would NOT do this -- it keeps allowing one eviction at any set size.
+    if len(pdbs) != 1:
+        fail(rel, f"expected exactly one PodDisruptionBudget, found {len(pdbs)}")
+        return
+    spec = pdbs[0]["spec"]
+    if "maxUnavailable" in spec:
+        fail(rel, "PDB uses maxUnavailable; use minAvailable so the guard tightens if the replica count ever changes")
+    if spec.get("minAvailable") != EXPECTED_REPLICAS - 1:
+        fail(rel, f"PDB minAvailable is {spec.get('minAvailable')!r}, must be {EXPECTED_REPLICAS - 1}")
+
+
+def check_inventory() -> None:
+    rel = "ansible/inventory/production/group_vars/all.yml"
+    if not INVENTORY.exists():
+        fail(rel, "file is missing")
+        return
+    data = yaml.safe_load(INVENTORY.read_text(encoding="utf-8")) or {}
+
+    nodes = data.get("minio_storage_nodes")
+    if not isinstance(nodes, list) or len(nodes) != EXPECTED_DOMAINS:
+        fail(rel, f"minio_storage_nodes must list exactly {EXPECTED_DOMAINS} hosts, got {nodes!r}")
+    elif len(set(nodes)) != EXPECTED_DOMAINS:
+        fail(rel, f"minio_storage_nodes contains duplicates: {nodes!r}")
+
+    path = data.get("minio_data_path", "")
+    if not str(path).startswith("/"):
+        fail(rel, f"minio_data_path {path!r} must be absolute")
+    if path == LONGHORN_PATH or str(path).startswith(LONGHORN_PATH + "/"):
+        fail(rel, f"minio_data_path {path!r} is inside Longhorn's data path")
+
+    if data.get("minio_domain_label_key") != DOMAIN_LABEL:
+        fail(rel, f"minio_domain_label_key is {data.get('minio_domain_label_key')!r}, must be {DOMAIN_LABEL}")
+    if data.get("minio_domain_label_value") != DOMAIN_VALUE:
+        fail(rel, f"minio_domain_label_value is {data.get('minio_domain_label_value')!r}, must be {DOMAIN_VALUE}")
+
+
+def check_kustomization_coverage() -> None:
+    """Under a plugin source Argo renders kustomization.yaml, not the directory.
+
+    A manifest present but unlisted is silently not deployed -- which for
+    01-persistentvolumes.yaml or 05-poddisruptionbudget.yaml would remove a
+    topology guarantee without changing a single line of it.
+    """
+    rel = "kubernetes/platform/object-storage/kustomization.yaml"
+    kdocs = load_all(OBJECT_STORAGE / "kustomization.yaml")
+    if not kdocs:
+        return
+    k = kdocs[0]
+    listed = set(k.get("resources") or []) | set(k.get("generators") or [])
+
+    gdocs = load_all(OBJECT_STORAGE / "ksops-generator.yaml")
+    encrypted = {f.lstrip("./") for f in (gdocs[0].get("files") or [])} if gdocs else set()
+
+    present = {p.name for p in OBJECT_STORAGE.glob("*.yaml")} - {"kustomization.yaml"}
+    missing = sorted(present - (listed | encrypted))
+    if missing:
+        fail(rel, f"present but not listed, so Argo will not deploy them: {', '.join(missing)}")
+
+
+def main() -> int:
+    check_statefulset()
+    check_persistent_volumes()
+    check_disruption_budget()
+    check_inventory()
+    check_kustomization_coverage()
+
+    if errors:
+        print("MinIO topology check FAILED -- Gate 23 forbids weakening these guarantees:\n")
+        for e in errors:
+            print(f"  ERROR: {e}")
+        print(
+            "\nIf a change here is deliberate, it is a topology change: update "
+            "docs/evidence/gates/gate-23/ and this script together, and say why."
+        )
+        return 1
+
+    print(
+        f"MinIO topology OK: {EXPECTED_REPLICAS} replicas, required hostname anti-affinity, "
+        f"required {DOMAIN_LABEL}={DOMAIN_VALUE} node affinity, {EXPECTED_DOMAINS} unique "
+        f"node/path local PVs (Retain, non-CSI, outside {LONGHORN_PATH}), control-plane "
+        f"toleration present, PDB minAvailable={EXPECTED_REPLICAS - 1}, inventory agrees, "
+        "kustomization covers every manifest."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
