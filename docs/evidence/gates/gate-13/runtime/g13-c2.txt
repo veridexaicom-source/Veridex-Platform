@@ -1,0 +1,21 @@
+gate: 13
+check: G13-C2
+captured_utc: 2026-09-21T08:27:42Z
+repo_commit: 678b173
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G13-C2 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:/Users/Daniel/AppData/Local/Temp/claude/c--Users-Daniel-Documents-Veridex-Platform/d8aa466b-626b-42e7-896b-62a2e606e8ff/scratchpad/minio-ca.crt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19000): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod
+duration: 5.583s
+
+Write, read and delete one object, verifying content on the way back
+
+bucket gate13-acceptance ready
+wrote gate13/20260921T082736Z-12563720/g13-c2/roundtrip (1048576 bytes, sha256 efb2259d9b7759363ef19908117c147a25f95b693bc5666136396e15b90e0e1a)
+read back 1048576 bytes, sha256 matches
+deleted gate13/20260921T082736Z-12563720/g13-c2/roundtrip; stat now reports NoSuchKey
