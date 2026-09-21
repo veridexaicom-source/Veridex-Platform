@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Enforce ordering decision O10: Wave 6 network policy DECLARED, not ENFORCED.
+
+O10 (docs/evidence/gate-ledger.md) lets Gate 14 run workloads in four Wave 6
+namespaces before Gate 33 authorizes network enforcement. While O10 is active
+this check requires, for each covered namespace:
+
+  DECLARED  kubernetes/cluster/network-policy/declared/<ns>/ holds a
+            default-deny for ingress and egress, DNS egress only to CoreDNS,
+            and at least one allow policy selecting every registered workload.
+  ENFORCED  false: no Argo CD Application -- the root app included -- would
+            render a NetworkPolicy or CiliumNetworkPolicy for the namespace,
+            or a CiliumClusterwideNetworkPolicy whose endpoint selector could
+            match it. A CCNP that selects only host endpoints (nodeSelector,
+            no endpointSelector) is allowed: it cannot select a pod.
+
+It also enforces O10's bounds: the namespaces carry the deferred-O10
+annotation; O10 fails CI from 2026-11-01T00:00:00Z unless an appended ledger
+row renews it ("renews O10 until <ISO-8601 Z>") or closes it ("closes O10");
+and Gate 15 cannot have a closed-gate row while O10 is active.
+
+O10 ends when Gate 33 has a closed-gate row, or a row closes it. After that
+this check passes without asserting ENFORCED=false, because enforcing the
+declared set is then the expected next change.
+
+Anything it cannot render faithfully -- a Helm source, multiple sources, a
+remote kustomize resource -- is an error, not a skip. Fails closed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fnmatch
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+COVERED = ("cnpg-system", "veridex-database", "veridex-messaging", "veridex-derived")
+DECLARED_DIR = "kubernetes/cluster/network-policy/declared"
+ACTIVE_NS_DIR = "kubernetes/cluster/namespaces/active"
+LEDGER = "docs/evidence/gate-ledger.md"
+WORKLOAD_MAP = "docs/architecture/workload-namespace-map.yaml"
+ANNOTATION = ("veridex.io/network-enforcement", "deferred-O10")
+DEFAULT_EXPIRY = dt.datetime(2026, 10, 31, 23, 59, 59, tzinfo=dt.timezone.utc)
+POLICY_KINDS = {"NetworkPolicy", "CiliumNetworkPolicy"}
+CCNP = "CiliumClusterwideNetworkPolicy"
+NS_LABEL_KEYS = {
+    "k8s:io.kubernetes.pod.namespace",
+    "io.kubernetes.pod.namespace",
+    "k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name",
+}
+CONTROLLER_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"}
+
+
+def load_docs(path: Path):
+    try:
+        return [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if isinstance(d, dict)]
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise ValueError(f"cannot parse {path.as_posix()}: {exc}") from exc
+
+
+# --------------------------------------------------------------------- ledger
+
+def o10_state(root: Path, now: dt.datetime):
+    """Return (active, expiry, errors)."""
+    text = (root / LEDGER).read_text(encoding="utf-8")
+    rows = [line for line in text.splitlines() if line.startswith("|")]
+    if not any(r.startswith("| O10 |") for r in rows):
+        return False, None, ["ledger has no O10 row; this check has nothing to enforce"]
+    closed_gates = {m.group(1) for r in rows if (m := re.match(r"^\| (\d+) \|", r))}
+    after_o10 = rows[next(i for i, r in enumerate(rows) if r.startswith("| O10 |")) + 1:]
+    decision_rows = [r for r in after_o10 if re.match(r"^\| O\d+ \|", r)]
+    if "33" in closed_gates or any("closes O10" in r for r in decision_rows):
+        return False, None, []
+    expiry = DEFAULT_EXPIRY
+    for r in decision_rows:
+        for ts in re.findall(r"renews O10 until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)", r):
+            expiry = max(expiry, dt.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc))
+    errors = []
+    if now > expiry:
+        errors.append(
+            f"O10 expired at {expiry.isoformat()}; append a decision row that renews "
+            "('renews O10 until <ISO Z>') or closes ('closes O10') it"
+        )
+    if "15" in closed_gates:
+        errors.append("Gate 15 has a closed-gate row while O10 is active; O10 forbids it")
+    return True, expiry, errors
+
+
+# ------------------------------------------------------------------ selectors
+
+def selector_matches(selector, labels) -> bool:
+    """Kubernetes LabelSelector semantics. None never matches; {} matches all."""
+    if selector is None:
+        return False
+    for key, value in (selector.get("matchLabels") or {}).items():
+        if labels.get(key) != value:
+            return False
+    for expr in selector.get("matchExpressions") or []:
+        key, op, values = expr.get("key"), expr.get("operator"), expr.get("values") or []
+        if op == "In" and labels.get(key) not in values:
+            return False
+        if op == "NotIn" and labels.get(key) in values:
+            return False
+        if op == "Exists" and key not in labels:
+            return False
+        if op == "DoesNotExist" and key in labels:
+            return False
+        if op not in {"In", "NotIn", "Exists", "DoesNotExist"}:
+            return False
+    return True
+
+
+def ccnp_selector_excludes_covered(selector) -> bool:
+    """True only if the endpoint selector provably cannot match a covered namespace."""
+    for key, value in (selector.get("matchLabels") or {}).items():
+        if key in NS_LABEL_KEYS and value not in COVERED:
+            return True
+    for expr in selector.get("matchExpressions") or []:
+        if expr.get("key") not in NS_LABEL_KEYS:
+            continue
+        values = set(expr.get("values") or [])
+        if expr.get("operator") == "In" and not values & set(COVERED):
+            return True
+        if expr.get("operator") == "NotIn" and set(COVERED) <= values:
+            return True
+    return False
+
+
+# ----------------------------------------------------------------- rendering
+
+def kustomize_files(root: Path, directory: Path, errors, seen=None, override=None):
+    """Return (file, namespace_override) pairs. A kustomization's top-level
+    `namespace:` rewrites every object beneath it, and an outer one wins."""
+    seen = seen if seen is not None else set()
+    if directory in seen:
+        return []
+    seen.add(directory)
+    kfile = next((directory / n for n in ("kustomization.yaml", "kustomization.yml", "Kustomization") if (directory / n).exists()), None)
+    if kfile is None:
+        errors.append(f"{directory.relative_to(root).as_posix()}: kustomize/plugin source has no kustomization")
+        return []
+    k = (load_docs(kfile) or [{}])[0]
+    override = override or k.get("namespace")
+    for field in ("helmCharts", "helmChartInflationGenerator", "components", "patches", "patchesStrategicMerge", "patchesJson6902"):
+        if k.get(field):
+            if field.startswith("patch"):
+                # Patches cannot add a new object kind, but a patch could rewrite a
+                # namespace; refuse rather than model it.
+                errors.append(f"{kfile.relative_to(root).as_posix()}: '{field}' not modelled by this check")
+            else:
+                errors.append(f"{kfile.relative_to(root).as_posix()}: '{field}' cannot be rendered by this check")
+    out = []
+    for res in k.get("resources") or []:
+        if "://" in res or res.startswith("github.com"):
+            errors.append(f"{kfile.relative_to(root).as_posix()}: remote resource {res!r}")
+            continue
+        target = (directory / res).resolve()
+        if target.is_dir():
+            out.extend(kustomize_files(root, target, errors, seen, override))
+        elif target.exists():
+            out.append((target, override))
+        else:
+            errors.append(f"{kfile.relative_to(root).as_posix()}: missing resource {res!r}")
+    return out
+
+
+def directory_files(root: Path, base: Path, directory_spec):
+    recurse = bool((directory_spec or {}).get("recurse"))
+    include = (directory_spec or {}).get("include")
+    exclude = (directory_spec or {}).get("exclude")
+
+    def patterns(value):
+        if not value:
+            return []
+        value = value.strip()
+        if value.startswith("{") and value.endswith("}"):
+            return [p.strip() for p in value[1:-1].split(",")]
+        return [value]
+
+    inc, exc = patterns(include), patterns(exclude)
+    paths = base.rglob("*") if recurse else base.glob("*")
+    out = []
+    for p in sorted(paths):
+        if not p.is_file() or p.suffix not in {".yaml", ".yml", ".json"}:
+            continue
+        rel = p.relative_to(base).as_posix()
+        if inc and not any(fnmatch.fnmatch(rel, pat) for pat in inc):
+            continue
+        if exc and any(fnmatch.fnmatch(rel, pat) for pat in exc):
+            continue
+        out.append(p)
+    return out
+
+
+def applications(root: Path):
+    apps = []
+    for p in sorted((root / "gitops").rglob("*.y*ml")):
+        try:
+            docs = load_docs(p)
+        except ValueError:
+            continue
+        for d in docs:
+            if d.get("kind") == "Application":
+                apps.append((p.relative_to(root).as_posix(), d))
+    return apps
+
+
+def rendered(root: Path, errors):
+    """Yield (app_file, app_name, dest_namespace, doc) for every rendered object."""
+    for rel, app in applications(root):
+        spec = app.get("spec") or {}
+        name = (app.get("metadata") or {}).get("name")
+        if spec.get("sources"):
+            errors.append(f"{rel}: multi-source Applications are not modelled by this check")
+            continue
+        src = spec.get("source") or {}
+        if src.get("chart") or src.get("helm"):
+            errors.append(f"{rel}: Helm sources are not modelled by this check")
+            continue
+        path = src.get("path")
+        if not path:
+            errors.append(f"{rel}: Application has no source path")
+            continue
+        base = (root / path).resolve()
+        if not base.is_dir():
+            errors.append(f"{rel}: source path {path!r} does not exist")
+            continue
+        dest = (spec.get("destination") or {}).get("namespace")
+        if src.get("plugin") is not None or src.get("kustomize") is not None or (base / "kustomization.yaml").exists():
+            files = kustomize_files(root, base, errors)
+        else:
+            files = [(f, None) for f in directory_files(root, base, src.get("directory"))]
+        for f, override in files:
+            rel_f = f.relative_to(root).as_posix()
+            if not rel_f.startswith(DECLARED_DIR + "/"):
+                # Every policy kind this check looks for contains the string
+                # "NetworkPolicy"; skip parsing files that cannot hold one.
+                try:
+                    if "NetworkPolicy" not in f.read_text(encoding="utf-8"):
+                        continue
+                except (OSError, UnicodeDecodeError) as exc:
+                    errors.append(f"cannot read {rel_f}: {exc}")
+                    continue
+            try:
+                docs = load_docs(f)
+            except ValueError as exc:
+                errors.append(str(exc))
+                continue
+            for d in docs:
+                if override:
+                    d = {**d, "metadata": {**(d.get("metadata") or {}), "namespace": override}}
+                yield rel, name, dest, f.relative_to(root).as_posix(), d
+
+
+def check_not_enforced(root: Path):
+    errors, findings = [], []
+    for app_rel, app_name, dest, file_rel, doc in rendered(root, errors):
+        kind = doc.get("kind")
+        if file_rel.startswith(DECLARED_DIR + "/"):
+            findings.append(f"Application {app_name} ({app_rel}) renders {file_rel}, the declared-only directory")
+            continue
+        if kind in POLICY_KINDS:
+            ns = (doc.get("metadata") or {}).get("namespace") or dest
+            if ns in COVERED:
+                findings.append(f"Application {app_name} renders {kind}/{(doc.get('metadata') or {}).get('name')} into {ns} ({file_rel})")
+        elif kind == CCNP:
+            specs = ([doc["spec"]] if doc.get("spec") else []) + list(doc.get("specs") or [])
+            for s in specs:
+                ep = s.get("endpointSelector")
+                if ep is None and s.get("nodeSelector") is not None:
+                    continue  # host endpoints only; cannot select a pod
+                if ep is None or not ccnp_selector_excludes_covered(ep):
+                    findings.append(
+                        f"Application {app_name} renders {CCNP}/{(doc.get('metadata') or {}).get('name')} "
+                        f"whose endpoint selector could match a covered namespace ({file_rel})"
+                    )
+    return errors + findings
+
+
+# ------------------------------------------------------------------ declared
+
+def pod_labels_for_registered(root: Path, namespace: str, errors):
+    """Pod-template labels of every registered controller in the namespace."""
+    doc = load_docs(root / WORKLOAD_MAP)[0]
+    out = []
+    for item in (doc.get("spec") or {}).get("deployedResources") or []:
+        if item.get("namespace") != namespace:
+            continue
+        path = root / item["path"]
+        found = None
+        for d in load_docs(path) if path.exists() else []:
+            meta = d.get("metadata") or {}
+            if d.get("kind") == item["kind"] and meta.get("name") == item["name"]:
+                found = d
+        if not found:
+            errors.append(f"{namespace}: registered {item['kind']}/{item['name']} not found at {item['path']}")
+            continue
+        spec = found.get("spec") or {}
+        if item["kind"] == "CronJob":
+            spec = ((spec.get("jobTemplate") or {}).get("spec")) or {}
+        labels = (((spec.get("template") or {}).get("metadata") or {}).get("labels")) or {}
+        out.append((f"{item['kind']}/{item['name']}", labels))
+    return out
+
+
+def extra_pod_labels(root: Path, namespace: str):
+    """Operator-managed pods that no controller manifest declares.
+
+    CloudNativePG creates instance pods from a Cluster resource and labels
+    them cnpg.io/cluster=<name>. They are workloads for coverage purposes.
+    """
+    out = []
+    for p in sorted((root / "kubernetes").rglob("*.y*ml")):
+        if (DECLARED_DIR + "/") in p.relative_to(root).as_posix() + "/":
+            continue
+        try:
+            if "postgresql.cnpg.io" not in p.read_text(encoding="utf-8"):
+                continue
+            docs = load_docs(p)
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        for d in docs:
+            meta = d.get("metadata") or {}
+            if d.get("kind") == "Cluster" and str(d.get("apiVersion", "")).startswith("postgresql.cnpg.io/") and meta.get("namespace") == namespace:
+                out.append((f"Cluster/{meta.get('name')}", {"cnpg.io/cluster": meta.get("name")}))
+    return out
+
+
+def check_declared(root: Path):
+    errors = []
+    for ns in COVERED:
+        d = root / DECLARED_DIR / ns
+        if not d.is_dir():
+            errors.append(f"{ns}: no declared policy directory {DECLARED_DIR}/{ns}")
+            continue
+        policies = []
+        for f in sorted(d.glob("*.y*ml")):
+            for doc in load_docs(f):
+                if doc.get("kind") not in POLICY_KINDS:
+                    errors.append(f"{f.relative_to(root).as_posix()}: only NetworkPolicy/CiliumNetworkPolicy belong here, found {doc.get('kind')}")
+                    continue
+                if (doc.get("metadata") or {}).get("namespace") != ns:
+                    errors.append(f"{f.relative_to(root).as_posix()}: policy namespace must be {ns}")
+                    continue
+                policies.append(doc)
+        np = [p for p in policies if p["kind"] == "NetworkPolicy"]
+        deny = [
+            p for p in np
+            if (p.get("spec") or {}).get("podSelector") == {}
+            and set((p.get("spec") or {}).get("policyTypes") or []) == {"Ingress", "Egress"}
+            and not (p.get("spec") or {}).get("ingress") and not (p.get("spec") or {}).get("egress")
+        ]
+        if not deny:
+            errors.append(f"{ns}: DECLARED requires a default-deny NetworkPolicy for Ingress and Egress")
+        dns_ok = False
+        for p in np:
+            for rule in (p.get("spec") or {}).get("egress") or []:
+                peers = rule.get("to") or []
+                ports = {(x.get("protocol", "TCP"), x.get("port")) for x in rule.get("ports") or []}
+                if peers and all(
+                    (peer.get("namespaceSelector") or {}).get("matchLabels") == {"kubernetes.io/metadata.name": "kube-system"}
+                    and (peer.get("podSelector") or {}).get("matchLabels") == {"k8s-app": "kube-dns"}
+                    for peer in peers
+                ) and {("UDP", 53), ("TCP", 53)} <= ports:
+                    dns_ok = True
+                elif any(x.get("port") == 53 for x in rule.get("ports") or []):
+                    errors.append(f"{ns}: {p['metadata']['name']} allows port 53 to something other than CoreDNS")
+        if not dns_ok:
+            errors.append(f"{ns}: DECLARED requires DNS egress (UDP+TCP 53) to kube-system/k8s-app=kube-dns only")
+        allows = [p for p in policies if p not in deny and (p.get("spec") or {}).get("podSelector", (p.get("spec") or {}).get("endpointSelector")) != {}]
+        for workload, labels in pod_labels_for_registered(root, ns, errors) + extra_pod_labels(root, ns):
+            if not labels:
+                errors.append(f"{ns}: {workload} has no pod-template labels; no policy can select it")
+                continue
+            sel = lambda p: (p.get("spec") or {}).get("podSelector") if p["kind"] == "NetworkPolicy" else (p.get("spec") or {}).get("endpointSelector")
+            if not any(selector_matches(sel(p), labels) for p in allows):
+                errors.append(f"{ns}: DECLARED requires an allow policy selecting {workload} (labels {labels})")
+    return errors
+
+
+def check_annotations(root: Path):
+    errors = []
+    for ns in COVERED:
+        f = root / ACTIVE_NS_DIR / f"{ns}.yaml"
+        if not f.exists():
+            errors.append(f"{ns}: not an active namespace ({f.relative_to(root).as_posix()} missing)")
+            continue
+        anns = ((load_docs(f)[0].get("metadata") or {}).get("annotations")) or {}
+        if anns.get(ANNOTATION[0]) != ANNOTATION[1]:
+            errors.append(f"{ns}: namespace must carry {ANNOTATION[0]}: {ANNOTATION[1]} while O10 is active")
+    return errors
+
+
+def validate(root: Path, now: dt.datetime | None = None):
+    now = now or dt.datetime.now(dt.timezone.utc)
+    active, _, errors = o10_state(root, now)
+    if not active:
+        return errors
+    return errors + check_annotations(root) + check_declared(root) + check_not_enforced(root)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", default=".")
+    ap.add_argument("--now", help="override the clock (ISO 8601, Z) for testing")
+    args = ap.parse_args()
+    now = dt.datetime.strptime(args.now, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc) if args.now else None
+    root = Path(args.root).resolve()
+    errors = validate(root, now)
+    active, expiry, _ = o10_state(root, now or dt.datetime.now(dt.timezone.utc))
+    if errors:
+        for e in errors:
+            print(f"ERROR: {e}")
+        print(f"{len(errors)} O10 violation(s).")
+        return 1
+    if active:
+        print(f"O10 active until {expiry.isoformat()}: {len(COVERED)} namespaces DECLARED=true ENFORCED=false.")
+    else:
+        print("O10 not active (closed or Gate 33 closed); nothing to enforce.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

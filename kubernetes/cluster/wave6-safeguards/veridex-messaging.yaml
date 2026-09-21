@@ -1,0 +1,86 @@
+---
+# Ordering decision O10 safeguards for veridex-messaging: the non-network controls that
+# must be live before any workload starts here. Network policies for this
+# namespace are declared in kubernetes/cluster/network-policy/declared/veridex-messaging/
+# and are deliberately NOT part of this Application or any other until Gate 33
+# authorizes enforcement (scripts/lint-wave6-network-deferral.py enforces it).
+#
+# Holds NATS JetStream (3 peers, O9) now and Temporal Server later. Only
+# NATS uses PVCs; storage may land only on longhorn-strict-local.
+#
+# Quota figures are initial budgets from the planned requests plus headroom,
+# not measurements. Re-size from VictoriaMetrics once the workload has run.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: wave6-baseline
+  namespace: veridex-messaging
+spec:
+  hard:
+    requests.cpu: "2500m"
+    requests.memory: "4Gi"
+    limits.cpu: "6"
+    limits.memory: "8Gi"
+    count/pods: "20"
+    persistentvolumeclaims: "3"
+    requests.storage: "40Gi"
+    longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims: "3"
+    longhorn-strict-local.storageclass.storage.k8s.io/requests.storage: "40Gi"
+    services.nodeports: "0"
+    services.loadbalancers: "0"
+    longhorn.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    minio-local.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: wave6-baseline
+  namespace: veridex-messaging
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        cpu: 200m
+        memory: 256Mi
+      max:
+        cpu: "2"
+        memory: 2Gi
+---
+# The namespace default ServiceAccount is never used by a workload here and
+# carries no token. Every workload names its own ServiceAccount.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: veridex-messaging
+automountServiceAccountToken: false
+---
+# Gate 34 pair: a Role with no rules, bound to this namespace's workload
+# ServiceAccounts. Whatever API access a workload genuinely needs is granted by
+# its own manifests and recorded there; this pair grants nothing, so the
+# committed baseline for every workload identity here is "no namespace access".
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: workload-baseline
+  namespace: veridex-messaging
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workload-baseline
+  namespace: veridex-messaging
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: workload-baseline
+subjects:
+  - kind: ServiceAccount
+    name: nats
+    namespace: veridex-messaging

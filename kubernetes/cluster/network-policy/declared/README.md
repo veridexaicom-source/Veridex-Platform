@@ -1,0 +1,28 @@
+# Declared, not enforced (ordering decision O10)
+
+Network policies for the Wave 6 namespaces Gate 14 uses. They are reviewed
+and validated in Git, but **no Argo CD Application sources this directory**,
+so none of them is rendered or applied while O10 is active. On Cilium, any
+policy that selects an endpoint, including an allow, puts that direction into
+default-deny, so a policy that exists live is enforced.
+
+| Namespace | O10 state |
+|---|---|
+| `cnpg-system` | DECLARED, not ENFORCED |
+| `veridex-database` | DECLARED, not ENFORCED |
+| `veridex-messaging` | DECLARED, not ENFORCED |
+| `veridex-derived` | DECLARED, not ENFORCED |
+
+`scripts/lint-wave6-network-deferral.py` requires, per namespace:
+
+- **DECLARED**: default-deny for ingress and egress, DNS egress only to CoreDNS,
+  and at least one allow policy selecting every registered workload.
+- **ENFORCED = false**: no Application, including the root app, would render
+  a `NetworkPolicy` or `CiliumNetworkPolicy` for the namespace, nor a
+  `CiliumClusterwideNetworkPolicy` whose endpoint selector could match it.
+
+CI cannot prove a policy set is *complete*; Gate 33's peer review is the check
+for that. Enforcement begins only when Gate 33 authorizes it, by moving these
+files under a source path in a reviewed change.
+
+O10 ends when Gate 33 closes and expires `2026-10-31T23:59:59Z`.

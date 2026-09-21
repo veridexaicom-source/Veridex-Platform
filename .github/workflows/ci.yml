@@ -74,6 +74,16 @@ jobs:
           python3 scripts/lint-namespace-contract.py
           python3 -m unittest tests/test_namespace_contract.py
 
+      # Ordering decision O10: the four Gate 14 Wave 6 namespaces must have a
+      # complete DECLARED policy set that no Application renders (ENFORCED
+      # false), within O10's expiry. Mutation tests are the adversarial
+      # self-test. o10-expiry.yml runs the same check daily, so the expiry
+      # fails on its own date rather than on the next push.
+      - name: Validate O10 network-policy deferral
+        run: |
+          python3 scripts/lint-wave6-network-deferral.py
+          python3 -m unittest tests/test_wave6_network_deferral.py
+
   yaml-lint:
     name: YAML lint
     runs-on: ubuntu-latest

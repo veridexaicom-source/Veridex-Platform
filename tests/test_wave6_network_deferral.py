@@ -1,0 +1,264 @@
+"""Adversarial self-test for scripts/lint-wave6-network-deferral.py (O10).
+
+Each test mutates a copy of the repository the way a real mistake or bypass
+would, and asserts the check rejects it. Rerunning the happy path is not the
+point; the negative cases are.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import importlib.util
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "wave6_deferral", ROOT / "scripts" / "lint-wave6-network-deferral.py"
+)
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader
+SPEC.loader.exec_module(MODULE)
+
+BEFORE_EXPIRY = dt.datetime(2026, 10, 1, tzinfo=dt.timezone.utc)
+AT_EXPIRY = dt.datetime(2026, 10, 31, 23, 59, 59, tzinfo=dt.timezone.utc)
+AFTER_EXPIRY = dt.datetime(2026, 11, 1, 0, 0, 0, tzinfo=dt.timezone.utc)
+DECLARED = "kubernetes/cluster/network-policy/declared"
+
+DENY_ALL = {
+    "apiVersion": "networking.k8s.io/v1",
+    "kind": "NetworkPolicy",
+    "metadata": {"name": "sneaky-deny"},
+    "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]},
+}
+
+
+def ccnp(name, spec):
+    return {"apiVersion": "cilium.io/v2", "kind": "CiliumClusterwideNetworkPolicy",
+            "metadata": {"name": name}, "spec": spec}
+
+
+class Wave6DeferralTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        for part in ("gitops", "kubernetes"):
+            shutil.copytree(ROOT / part, self.root / part)
+        shutil.copytree(ROOT / "docs" / "architecture", self.root / "docs" / "architecture")
+        (self.root / "docs" / "evidence").mkdir(parents=True)
+        shutil.copy(ROOT / "docs" / "evidence" / "gate-ledger.md", self.root / "docs" / "evidence" / "gate-ledger.md")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def errors(self, now=BEFORE_EXPIRY):
+        return MODULE.validate(self.root, now)
+
+    def write(self, relative, docs):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
+
+    def append_ledger_row(self, row):
+        path = self.root / "docs" / "evidence" / "gate-ledger.md"
+        lines = path.read_text(encoding="utf-8").split("\n")
+        anchor = max(i for i, line in enumerate(lines) if line.startswith("| O"))
+        lines.insert(anchor + 1, row)
+        path.write_text("\n".join(lines), encoding="utf-8")
+
+    def append_closed_gate(self, gate):
+        path = self.root / "docs" / "evidence" / "gate-ledger.md"
+        lines = path.read_text(encoding="utf-8").split("\n")
+        anchor = max(i for i, line in enumerate(lines) if line.startswith("| 12 |") or line.startswith("| 32 |"))
+        lines.insert(anchor + 1, f"| {gate} | test | D0 | EG0 | 2026-10-01 | x | x | x | x |")
+        path.write_text("\n".join(lines), encoding="utf-8")
+
+    def assertRejected(self, needle, now=BEFORE_EXPIRY):
+        errors = self.errors(now)
+        self.assertTrue(any(needle in e for e in errors), f"{needle!r} not in {errors}")
+
+    # ------------------------------------------------------------ happy path
+
+    def test_repository_passes(self):
+        self.assertEqual([], self.errors())
+
+    def test_passes_on_last_second_before_expiry(self):
+        self.assertEqual([], self.errors(AT_EXPIRY))
+
+    # ------------------------------------------------------------ ENFORCED
+
+    def test_rejects_declared_policy_copied_into_a_sourced_path(self):
+        src = self.root / DECLARED / "veridex-database" / "00-baseline.yaml"
+        shutil.copy(src, self.root / "kubernetes/cluster/wave6-safeguards/leak.yaml")
+        self.assertRejected("renders NetworkPolicy/default-deny-ingress-egress into veridex-database")
+
+    def test_rejects_policy_that_inherits_the_application_destination(self):
+        # No metadata.namespace: Argo would place it in the destination namespace.
+        self.write("kubernetes/platform/databases/operator/zz-policy.yaml", [DENY_ALL])
+        self.assertRejected("into cnpg-system")
+
+    def test_rejects_allow_policy_too(self):
+        allow = {**DENY_ALL, "metadata": {"name": "only-an-allow", "namespace": "veridex-derived"},
+                 "spec": {"podSelector": {}, "policyTypes": ["Ingress"], "ingress": [{}]}}
+        self.write("kubernetes/cluster/wave6-safeguards/allow.yaml", [allow])
+        self.assertRejected("only-an-allow")
+
+    def test_rejects_policy_dropped_under_gitops_rendered_by_root(self):
+        deny = {**DENY_ALL, "metadata": {"name": "root-rendered", "namespace": "veridex-messaging"}}
+        self.write("gitops/platform/nats/policy.yaml", [deny])
+        self.assertRejected("root-rendered")
+
+    def test_rejects_application_sourcing_the_declared_directory(self):
+        app = yaml.safe_load((self.root / "gitops/infrastructure/wave6-safeguards.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "enforce-early"
+        app["spec"]["source"]["path"] = f"{DECLARED}/veridex-derived"
+        self.write("gitops/infrastructure/enforce-early.yaml", [app])
+        self.assertRejected("declared-only directory")
+
+    def test_rejects_recursive_application_over_a_parent_of_declared(self):
+        app = yaml.safe_load((self.root / "gitops/infrastructure/wave6-safeguards.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "too-broad"
+        app["spec"]["source"]["path"] = "kubernetes/cluster/network-policy"
+        app["spec"]["source"]["directory"] = {"recurse": True}
+        self.write("gitops/infrastructure/too-broad.yaml", [app])
+        self.assertRejected("declared-only directory")
+
+    def test_rejects_ccnp_selecting_every_endpoint(self):
+        self.write("kubernetes/cluster/policies/zz-all.yaml", [ccnp("all-pods", {"endpointSelector": {}, "ingress": [{}]})])
+        self.assertRejected("CiliumClusterwideNetworkPolicy/all-pods")
+
+    def test_rejects_ccnp_selecting_a_covered_namespace(self):
+        sel = {"matchLabels": {"k8s:io.kubernetes.pod.namespace": "veridex-database"}}
+        self.write("kubernetes/cluster/policies/zz-db.yaml", [ccnp("db", {"endpointSelector": sel, "ingress": [{}]})])
+        self.assertRejected("CiliumClusterwideNetworkPolicy/db")
+
+    def test_rejects_ccnp_notin_that_leaves_a_covered_namespace(self):
+        sel = {"matchExpressions": [{"key": "k8s:io.kubernetes.pod.namespace", "operator": "NotIn", "values": ["cnpg-system"]}]}
+        self.write("kubernetes/cluster/policies/zz-notin.yaml", [ccnp("notin", {"endpointSelector": sel, "ingress": [{}]})])
+        self.assertRejected("CiliumClusterwideNetworkPolicy/notin")
+
+    def test_rejects_ccnp_with_both_node_and_endpoint_selectors(self):
+        spec = {"nodeSelector": {}, "endpointSelector": {}, "ingress": [{}]}
+        self.write("kubernetes/cluster/policies/zz-both.yaml", [ccnp("both", spec)])
+        self.assertRejected("CiliumClusterwideNetworkPolicy/both")
+
+    def test_rejects_ccnp_hidden_in_specs_list(self):
+        doc = ccnp("multi", None)
+        doc.pop("spec")
+        doc["specs"] = [{"nodeSelector": {}, "ingress": [{}]}, {"endpointSelector": {}, "ingress": [{}]}]
+        self.write("kubernetes/cluster/policies/zz-multi.yaml", [doc])
+        self.assertRejected("CiliumClusterwideNetworkPolicy/multi")
+
+    def test_allows_host_only_ccnp(self):
+        self.write("kubernetes/cluster/policies/zz-host.yaml", [ccnp("host-only", {"nodeSelector": {}, "ingress": [{}]})])
+        self.assertEqual([], self.errors())
+
+    def test_allows_ccnp_scoped_to_an_uncovered_namespace(self):
+        sel = {"matchLabels": {"k8s:io.kubernetes.pod.namespace": "monitoring"}}
+        self.write("kubernetes/cluster/policies/zz-mon.yaml", [ccnp("mon", {"endpointSelector": sel, "ingress": [{}]})])
+        self.assertEqual([], self.errors())
+
+    def test_fails_closed_on_helm_source(self):
+        app = yaml.safe_load((self.root / "gitops/infrastructure/wave6-safeguards.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "helmy"
+        app["spec"]["source"] = {"repoURL": "https://example.invalid", "chart": "x", "targetRevision": "1"}
+        self.write("gitops/infrastructure/helmy.yaml", [app])
+        self.assertRejected("Helm sources are not modelled")
+
+    def test_fails_closed_on_remote_kustomize_resource(self):
+        k = self.root / "kubernetes/platform/object-storage/kustomization.yaml"
+        doc = yaml.safe_load(k.read_text(encoding="utf-8"))
+        doc["resources"].append("https://example.invalid/policy.yaml")
+        k.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        self.assertRejected("remote resource")
+
+    def test_rejects_policy_moved_into_covered_namespace_by_kustomize(self):
+        k = self.root / "kubernetes/platform/object-storage/kustomization.yaml"
+        doc = yaml.safe_load(k.read_text(encoding="utf-8"))
+        doc["namespace"] = "veridex-database"
+        doc["resources"].append("zz-policy.yaml")
+        k.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        elsewhere = {**DENY_ALL, "metadata": {"name": "rewritten", "namespace": "veridex-object"}}
+        self.write("kubernetes/platform/object-storage/zz-policy.yaml", [elsewhere])
+        self.assertRejected("rewritten into veridex-database")
+
+    # ------------------------------------------------------------ DECLARED
+
+    def test_rejects_missing_default_deny(self):
+        path = self.root / DECLARED / "veridex-messaging" / "00-baseline.yaml"
+        docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d and d["metadata"]["name"] != "default-deny-ingress-egress"]
+        self.write(f"{DECLARED}/veridex-messaging/00-baseline.yaml", docs)
+        self.assertRejected("veridex-messaging: DECLARED requires a default-deny")
+
+    def test_rejects_ingress_only_default_deny(self):
+        path = self.root / DECLARED / "veridex-derived" / "00-baseline.yaml"
+        docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        docs[0]["spec"]["policyTypes"] = ["Ingress"]
+        self.write(f"{DECLARED}/veridex-derived/00-baseline.yaml", docs)
+        self.assertRejected("veridex-derived: DECLARED requires a default-deny")
+
+    def test_rejects_dns_to_arbitrary_destination(self):
+        path = self.root / DECLARED / "veridex-database" / "00-baseline.yaml"
+        docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        docs[1]["spec"]["egress"][0]["to"] = [{"ipBlock": {"cidr": "0.0.0.0/0"}}]
+        self.write(f"{DECLARED}/veridex-database/00-baseline.yaml", docs)
+        self.assertRejected("allows port 53 to something other than CoreDNS")
+
+    def test_rejects_uncovered_registered_workload(self):
+        (self.root / DECLARED / "cnpg-system" / "10-operator.yaml").unlink()
+        self.assertRejected("allow policy selecting Deployment/cnpg-controller-manager")
+
+    def test_rejects_non_policy_object_in_declared_dir(self):
+        cm = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x", "namespace": "cnpg-system"}}
+        self.write(f"{DECLARED}/cnpg-system/99-extra.yaml", [cm])
+        self.assertRejected("only NetworkPolicy/CiliumNetworkPolicy belong here")
+
+    def test_rejects_declared_policy_for_wrong_namespace(self):
+        path = self.root / DECLARED / "veridex-derived" / "00-baseline.yaml"
+        docs = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        docs[0]["metadata"]["namespace"] = "site"
+        self.write(f"{DECLARED}/veridex-derived/00-baseline.yaml", docs)
+        self.assertRejected("policy namespace must be veridex-derived")
+
+    # ------------------------------------------------------------ bounds
+
+    def test_rejects_missing_deferral_annotation(self):
+        path = self.root / "kubernetes/cluster/namespaces/active/veridex-derived.yaml"
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        doc["metadata"]["annotations"].pop("veridex.io/network-enforcement")
+        path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        self.assertRejected("must carry veridex.io/network-enforcement")
+
+    def test_rejects_after_expiry(self):
+        self.assertRejected("O10 expired", AFTER_EXPIRY)
+
+    def test_renewal_row_extends_expiry(self):
+        self.append_ledger_row("| O99 | 2026-10-30 | x | renews O10 until 2026-11-30T23:59:59Z | owner |")
+        self.assertEqual([], self.errors(AFTER_EXPIRY))
+
+    def test_renewal_text_in_a_non_decision_row_does_not_count(self):
+        path = self.root / "docs" / "evidence" / "gate-ledger.md"
+        path.write_text(path.read_text(encoding="utf-8") + "\nnote: renews O10 until 2027-01-01T00:00:00Z\n", encoding="utf-8")
+        self.assertRejected("O10 expired", AFTER_EXPIRY)
+
+    def test_rejects_gate_15_closed_while_active(self):
+        self.append_closed_gate(15)
+        self.assertRejected("Gate 15 has a closed-gate row while O10 is active")
+
+    def test_gate_33_closure_ends_o10(self):
+        self.append_closed_gate(33)
+        self.write("kubernetes/cluster/wave6-safeguards/enforced.yaml",
+                   [{**DENY_ALL, "metadata": {"name": "now-allowed", "namespace": "veridex-database"}}])
+        self.assertEqual([], self.errors(AFTER_EXPIRY))
+
+    def test_closing_row_ends_o10(self):
+        self.append_ledger_row("| O99 | 2026-10-30 | x | closes O10 | owner |")
+        self.assertEqual([], self.errors(AFTER_EXPIRY))
+
+
+if __name__ == "__main__":
+    unittest.main()
