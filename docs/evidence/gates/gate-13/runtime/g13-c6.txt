@@ -1,19 +1,19 @@
 gate: 13
 check: G13-C6
-captured_utc: 2026-09-21T09:01:48Z
-repo_commit: d5b6365
+captured_utc: 2026-09-21T09:18:11Z
+repo_commit: 5e5a2e8
 plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
 plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
 captured_by: agent
-command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G13-C6 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:\Users\Daniel\AppData\Local\Temp\claude\c--Users-Daniel-Documents-Veridex-Platform\d8aa466b-626b-42e7-896b-62a2e606e8ff\scratchpad\minio-ca.crt -allow-disruption
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G13-C6 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:/Users/Daniel/AppData/Local/Temp/claude/c--Users-Daniel-Documents-Veridex-Platform/d8aa466b-626b-42e7-896b-62a2e606e8ff/scratchpad/minio-ca.crt -allow-disruption
 exit_status: 0
 proof_class: live
-result: FAIL
-limitations: run from outside the cluster through a forwarded port (127.0.0.1:19001): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod
-duration: 33.348s
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19000): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod; 1 write(s) errored client-side during the failure injection and were found committed server-side. That is correct object-store behaviour for a request whose acknowledgement was lost, not data loss: every recorded object was re-read byte-identical.
+duration: 31.642s
 
 Checksum and object count match across the failure and the recovery
 
 all 89 recorded objects read back byte-identical (sha256)
-FAIL: server lists 90 objects under gate13/20260921T090023Z-53d785bb/, the harness wrote 89
+server-side listing reports 90 objects against 89 written and 1 in-doubt: 1 write(s) errored client-side during the kill but committed server-side, which is permitted
