@@ -38,6 +38,31 @@ spec:
   # once every member is reachable, so starting pod 1 only after pod 0 is
   # Ready would deadlock: pod 0 cannot become Ready until the set forms.
   podManagementPolicy: Parallel
+  # RollingUpdate is correct for image, resource and probe changes. It
+  # DEADLOCKS on any change to a MINIO_* environment variable, and Gate 22's
+  # KMS rollout hit it live on 2026-09-21.
+  #
+  # Why: MinIO refuses to join a set whose peers have different MINIO_* env --
+  # "Expected MINIO_* environment name and values across all servers to be
+  # same". A StatefulSet rolling update is ORDERED regardless of
+  # podManagementPolicy (Parallel governs creation and scaling, not updates),
+  # so the controller updates minio-3 first and then waits for it to be Ready
+  # before touching minio-2. minio-3 cannot become Ready until its peers carry
+  # the same env. Nothing proceeds.
+  #
+  # The failure is in the safe direction: the other three pods keep serving on
+  # write quorum, so the update stalls rather than the service failing. It is
+  # still a stall that only a human can clear.
+  #
+  # TO CHANGE ANY MINIO_* VALUE: merge the change, then delete every pod at
+  # once so they all come back on the new spec --
+  #   kubectl delete pod minio-0 minio-1 minio-2 minio-3 -n veridex-object
+  # That is a brief full outage of the set, and it is unavoidable: the
+  # consistency requirement is MinIO's, not Kubernetes'.
+  #
+  # Deliberately NOT switched to OnDelete. That would force manual pod
+  # deletion for every change including routine image bumps, trading a rare
+  # footgun for constant toil, and the footgun's failure mode is already safe.
   updateStrategy:
     type: RollingUpdate
   selector:
