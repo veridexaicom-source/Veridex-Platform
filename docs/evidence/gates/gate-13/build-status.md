@@ -126,6 +126,32 @@ Remaining build items, each named rather than quietly dropped:
 5. **CI topology guard and the "fewer than four pods/nodes" alert** (Gate 23
    items 7 and 8).
 
+## 5a. Adversarial hardening loop
+
+**Iterations run: 1.** Verifier independence: **Tier 0** — the same context that
+wrote the change. Skill §6 requires **Tier 2 or higher** for a high-risk gate to
+PASS, so this is disclosed as insufficient for closure, not presented as done.
+An independent review of this branch is owed before Gate 13 closes.
+
+| # | Finding | Fix | Attack tried | Outcome |
+|---|---|---|---|---|
+| 1 | Certificates mounted at `/opt/minio/certs` but MinIO never told to look there; it defaults to `$HOME/.minio/certs`, which does not exist for uid 1000 on a read-only root filesystem. TLS would not load and the `https://` peer URLs would never form the set. | Explicit `--certs-dir /opt/minio/certs` (`55ef89a`) | Checked whether a missing certificate could now fail *quietly*: with an explicit certs-dir and https peer URLs it cannot — startup fails loudly instead. | Fixed |
+| 2 | `fsGroup: 1000` with no `fsGroupChangePolicy` makes the kubelet recursively chown the whole drive on every start — minutes of churn per restart on a 150Gi member, running during exactly the recovery G13-C5 measures. | `fsGroupChangePolicy: OnRootMismatch` (`55ef89a`) | Considered the case where the path root is already correct but files beneath it are not: `OnRootMismatch` would skip the walk and MinIO could fail to write. `roles/minio-node-storage` owns the root, so the root is authoritative. Accepted, recorded. | Fixed |
+| 3 | G13-C6 reconciled a **bucket-wide** listing against this run's record, so leftovers from an earlier run inflated the count — and could mask an object this run actually lost. | Per-run key prefix, listing scoped to it (`4089555`) | Two runs starting in the same second would share a timestamp prefix. Closed by adding a random nonce to the prefix. | Fixed |
+
+Re-identification after the fixes surfaced one new issue, deliberately not
+fixed: nothing deletes acceptance objects afterwards, so the bucket grows by
+one prefix per run. Automatic teardown is a delete loop against a bucket and
+should be an explicit operator action, not something a test does on its own.
+
+**IIR check.** *Immutable* — every fix committed on the branch, image pinned by
+digest, chart-free manifests, `minio-go` and `client-go` pinned in `go.mod`.
+*Idempotent* — both Ansible roles report `changed=0` on a rerun by construction
+(file state and `kubectl label --overwrite`), though this has **not been
+executed**, so it is `ASSUMED`, not `VERIFIED`. *Reproducible* — `go build` and
+`go vet` are clean from a clean module cache; the manifests validate against the
+live API under `--dry-run=server`.
+
 ## 6. Open risks found during the build
 
 - **`VERIFIED` — MinIO shares a filesystem with etcd on two domains.** Every
