@@ -66,14 +66,39 @@ and it is accepted deliberately — see §7.
 
 ## 3. Thresholds
 
-Measured against **usable** capacity (~300 GiB), which is what
-`minio_cluster_capacity_usable_total_bytes` reports.
+Expressed as **absolute object bytes**, measured by
+`minio_cluster_usage_total_bytes`.
 
-| Threshold | Level | Usable consumed | Action |
-|---|---|---|---|
-| **Warning** | P3 | 60% (~180 GiB) | Plan expansion. No operational restriction. |
-| **Critical** | P2 | 75% (~225 GiB) | Expansion must be scheduled. Stop onboarding new bulk workloads. |
-| **Write-stop / escalation** | **P1** | **80% (~240 GiB)** | Stop accepting new writes. Page the on-call. Do not wait for expansion. |
+| Threshold | Level | Object data | Bytes | Action |
+|---|---|---|---|---|
+| **Warning** | P3 | 180 GiB (60%) | `193273528320` | Plan expansion. No operational restriction. |
+| **Critical** | P2 | 225 GiB (75%) | `241591910400` | Expansion must be scheduled. Stop onboarding new bulk workloads. |
+| **Write-stop / escalation** | **P1** | **240 GiB (80%)** | `257698037760` | Stop accepting new writes. Page the on-call. Do not wait for expansion. |
+
+**Why absolute bytes and not a percentage of MinIO's own capacity metric.**
+`VERIFIED` live 2026-09-21, once the set was scraped for the first time:
+
+```
+minio_cluster_capacity_raw_total_bytes     1445.75 GiB
+minio_cluster_capacity_usable_total_bytes   964.60 GiB
+minio_cluster_usage_total_bytes               0.09 GiB
+```
+
+MinIO sizes itself from the **filesystem each drive sits on** — the whole
+503G and 251G root partitions, OS usage included. It knows nothing about the
+150 GiB the PersistentVolumes declare, because that number is advisory and
+enforces nothing.
+
+So a percentage of MinIO's usable metric is the wrong trigger. 80% of
+964.6 GiB is 771 GiB of object data, and long before reaching that the 229G
+control-plane drives would have filled and taken etcd with them — the exact
+outcome this policy exists to prevent. The thresholds above come from §2's
+300 GiB policy capacity and are compared against object bytes, which exclude
+OS usage.
+
+This was caught by deploying the monitoring and reading the real metrics, not
+from the design. An earlier revision of this policy used percentages and
+would not have protected etcd.
 
 **Why write-stop is at 80%, not 90%.** Two reasons, both specific to this
 cluster:
@@ -227,9 +252,10 @@ Required signals, with the alert that carries each. Rules live in
 | Offline drives | `MinIODrivesOffline` | any drive offline for 2m |
 | Write quorum | `MinIOWriteQuorumLost` | fewer than 3 drives online |
 | Healing backlog | `MinIOHealingBacklog` | heal queue non-empty for 30m |
-| Capacity — warning | `MinIOCapacityWarning` | usable ≥ 60% for 15m |
-| Capacity — critical | `MinIOCapacityCritical` | usable ≥ 75% for 15m |
-| Capacity — write-stop | `MinIOCapacityWriteStop` | usable ≥ 80% for 5m |
+| Capacity — warning | `MinIOCapacityWarning` | object bytes ≥ 180 GiB for 15m |
+| Capacity — critical | `MinIOCapacityCritical` | object bytes ≥ 225 GiB for 15m |
+| Capacity — write-stop | `MinIOCapacityWriteStop` | object bytes ≥ 240 GiB for 5m |
+| Object count | `MinIOObjectCountHigh` | ≥ 2,000,000 objects for 30m |
 | Node filesystem | `MinIODomainFilesystemLow` | a domain's `/` below 15% free |
 | Scrape health | `MinIOMetricsMissing` | no MinIO metrics for 15m |
 
