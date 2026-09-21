@@ -196,6 +196,38 @@ data:
       # Control-plane nodes only -- agents run no etcd. Without this the only
       # etcd_* series available were the API server's client-side view, with no
       # quorum, leader, WAL-latency or database-size signal at all.
+      # MinIO, the four-domain server set in veridex-object (Gate 13). Scraped
+      # for Gate 24's capacity policy: drives online, write quorum, healing
+      # backlog and usable-capacity consumption.
+      #
+      # dns_sd against the HEADLESS service, not the ClusterIP one: the
+      # cluster endpoint reports set-wide state, but drive-level and heal
+      # metrics are per-server, and a ClusterIP scrape would hit one arbitrary
+      # pod each interval and silently miss the others.
+      #
+      # https with verification, not insecure_skip_verify: MinIO serves TLS
+      # from the cert-manager chain built at Gate 13, and disabling
+      # verification here would be weakening a security control for
+      # convenience. The CA is mounted from the minio-ca ConfigMap; a CA
+      # certificate is public material and is meant to be distributed.
+      #
+      # server_name is pinned to the headless service name because dns_sd
+      # resolves each pod to an IP, and the certificate carries DNS names
+      # only -- without this every target would fail verification on its IP.
+      #
+      # No auth: the StatefulSet sets MINIO_PROMETHEUS_AUTH_TYPE=public, so
+      # the metrics endpoints need no bearer token. That is deliberate and
+      # scoped to metrics; the S3 and console APIs are unaffected.
+      - job_name: minio
+        scheme: https
+        metrics_path: /minio/v2/metrics/cluster
+        tls_config:
+          ca_file: /etc/vmagent/minio-ca/ca.crt
+          server_name: minio-headless.veridex-object.svc.cluster.local
+        dns_sd_configs:
+          - names: ["minio-headless.veridex-object.svc.cluster.local"]
+            type: A
+            port: 9000
       - job_name: etcd
         kubernetes_sd_configs:
           - role: node
@@ -280,9 +312,17 @@ spec:
               readOnly: true
             - name: persist-queue
               mountPath: /vmagentdata
+            # Gate 24: the CA that signs MinIO's server certificate, so the
+            # minio scrape job can verify TLS instead of skipping it.
+            - name: minio-ca
+              mountPath: /etc/vmagent/minio-ca
+              readOnly: true
       volumes:
         - name: scrape-config
           configMap:
             name: vmagent-scrape-config
         - name: persist-queue
           emptyDir: {}
+        - name: minio-ca
+          configMap:
+            name: minio-ca

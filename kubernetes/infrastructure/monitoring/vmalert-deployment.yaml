@@ -300,6 +300,110 @@ data:
               class: capacity
             annotations:
               summary: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} was OOMKilled -- its memory limit is too low for its real workload, or it is leaking"
+      # Gate 24, MinIO capacity policy. Thresholds and their derivation:
+      # docs/data-plane/minio-capacity-policy.md. The percentages here are not
+      # a general safety margin -- they come from that document's arithmetic
+      # and must be changed with it, in the same commit.
+      - name: minio
+        interval: 30s
+        rules:
+          # Availability first. The set is four drives at EC:2, so it tolerates
+          # two drive failures for reads but needs three online to accept
+          # writes. One offline drive is degraded, not an outage (proven live
+          # at Gate 13, G13-C4) -- it is still P2, because the second failure
+          # is the one that stops writes.
+          - alert: MinIODrivesOffline
+            expr: minio_cluster_drive_offline_total > 0
+            for: 2m
+            labels:
+              severity: P2
+              class: storage
+            annotations:
+              summary: "MinIO has {{ $value }} drive(s) offline -- the set is degraded and one further failure stops writes"
+          - alert: MinIOWriteQuorumLost
+            expr: minio_cluster_drive_online_total < 3
+            for: 1m
+            labels:
+              severity: P1
+              class: storage
+            annotations:
+              summary: "MinIO has only {{ $value }} drive(s) online: below write quorum for a 4-drive EC:2 set, so the set is read-only or unavailable"
+          # A heal that never drains means a drive came back but its share is
+          # not being reconstructed. 30m is the healing-time objective from
+          # the capacity policy §6 -- itself a target, not a measured figure.
+          - alert: MinIOHealingBacklog
+            expr: minio_heal_objects_heal_total - minio_heal_objects_total < 0 or minio_heal_objects_errors_total > 0
+            for: 30m
+            labels:
+              severity: P3
+              class: storage
+            annotations:
+              summary: "MinIO healing has not drained in 30m -- past the healing-time objective; a drive's share may not be reconstructing"
+          # Capacity, measured against USABLE (post-erasure-coding) bytes,
+          # which is what the policy's thresholds are expressed in.
+          - alert: MinIOCapacityWarning
+            expr: (1 - (minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes)) >= 0.60
+            for: 15m
+            labels:
+              severity: P3
+              class: capacity
+            annotations:
+              summary: "MinIO usable capacity is {{ $value | humanizePercentage }} consumed (warning threshold 60%) -- plan expansion"
+          - alert: MinIOCapacityCritical
+            expr: (1 - (minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes)) >= 0.75
+            for: 15m
+            labels:
+              severity: P2
+              class: capacity
+            annotations:
+              summary: "MinIO usable capacity is {{ $value | humanizePercentage }} consumed (critical threshold 75%) -- expansion must be scheduled now"
+          # The write-stop threshold. Nothing enforces it automatically: MinIO
+          # has no per-drive quota and this deployment sets no bucket quota
+          # yet, so this alert IS the enforcement until Gate 18 defines the
+          # buckets that bucket-level hard quotas can be attached to.
+          - alert: MinIOCapacityWriteStop
+            expr: (1 - (minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes)) >= 0.80
+            for: 5m
+            labels:
+              severity: P1
+              class: capacity
+            annotations:
+              summary: "MinIO usable capacity is {{ $value | humanizePercentage }} consumed: STOP WRITES. Past 80% the set cannot heal a failed drive reliably"
+          # The alert that protects etcd, and the reason it watches the
+          # FILESYSTEM rather than MinIO's own accounting: on veridex-server-1
+          # and veridex-server-2 the MinIO data path shares / with etcd, and
+          # MinIO's usable-capacity metric knows nothing about that. This is
+          # the last line of defence if the per-drive cap is ever raised or
+          # bypassed. Sourced from node-exporter, not from MinIO.
+          - alert: MinIODomainFilesystemLow
+            expr: |
+              (
+                node_filesystem_avail_bytes{mountpoint="/"}
+                / node_filesystem_size_bytes{mountpoint="/"}
+              ) < 0.15
+              and on(instance) (
+                label_replace(
+                  kube_node_labels{label_veridex_io_storage_domain="minio"},
+                  "instance", "$1", "node", "(.*)"
+                )
+              )
+            for: 10m
+            labels:
+              severity: P1
+              class: capacity
+            annotations:
+              summary: "MinIO domain {{ $labels.instance }} has under 15% root filesystem free -- on a control-plane domain this threatens etcd, not just MinIO"
+          # A silent scrape failure would hide every alert above it. Also the
+          # signal that the minio-ca ConfigMap has gone stale against a
+          # reissued CA (see minio-ca-configmap.yaml).
+          - alert: MinIOMetricsMissing
+            expr: absent(minio_cluster_drive_online_total)
+            for: 15m
+            labels:
+              severity: P2
+              class: observability
+            annotations:
+              summary: "No MinIO metrics for 15m -- every MinIO capacity and availability alert is blind; check the minio scrape job and the minio-ca ConfigMap"
       - name: longhorn
         interval: 30s
         rules:
