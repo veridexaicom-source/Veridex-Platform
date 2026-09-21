@@ -324,18 +324,28 @@ data:
             expr: minio_cluster_drive_online_total < 3
             for: 1m
             labels:
-              severity: P1
+              # P0 per observability-catalogue.md section 7, which lists "MinIO
+              # below write quorum" as a named P0 example (quorum loss).
+              severity: P0
               class: storage
             annotations:
               summary: "MinIO has only {{ $value }} drive(s) online: below write quorum for a 4-drive EC:2 set, so the set is read-only or unavailable"
           # A heal that never drains means a drive came back but its share is
           # not being reconstructed. 30m is the healing-time objective from
           # the capacity policy §6 -- itself a target, not a measured figure.
+          # The first version used minio_heal_objects_heal_total and
+          # minio_heal_objects_errors_total. On this cluster the first returns
+          # 0 series outside an active heal and the second does not exist at
+          # all, so the alert could never fire -- it sat `inactive` looking
+          # healthy. erasure_set_healing_drives is always reported and counts
+          # drives currently being healed; one that stays non-zero for the
+          # 30-minute healing-time objective is a heal that is not draining.
           - alert: MinIOHealingBacklog
-            expr: minio_heal_objects_heal_total - minio_heal_objects_total < 0 or minio_heal_objects_errors_total > 0
+            expr: max(minio_cluster_health_erasure_set_healing_drives) > 0
             for: 30m
             labels:
-              severity: P3
+              # P2: a reliability risk needing same-day action (catalogue §7).
+              severity: P2
               class: storage
             annotations:
               summary: "MinIO healing has not drained in 30m -- past the healing-time objective; a drive's share may not be reconstructing"
@@ -364,7 +374,8 @@ data:
             expr: minio_cluster_usage_total_bytes >= 193273528320
             for: 15m
             labels:
-              severity: P3
+              # P2 per catalogue section 7: "capacity above warning" is a named P2 example.
+              severity: P2
               class: capacity
             annotations:
               summary: "MinIO holds {{ $value | humanize1024 }}B of objects, past the 180 GiB warning threshold (60% of the 300 GiB policy capacity) -- plan expansion"
@@ -410,12 +421,8 @@ data:
                 node_filesystem_avail_bytes{mountpoint="/"}
                 / node_filesystem_size_bytes{mountpoint="/"}
               ) < 0.15
-              and on(instance) (
-                label_replace(
-                  kube_node_labels{label_veridex_io_storage_domain="minio"},
-                  "instance", "$1", "node", "(.*)"
-                )
-              )
+              and on(node)
+              kube_node_labels{label_veridex_io_storage_domain="minio"}
             for: 10m
             labels:
               severity: P1
@@ -448,12 +455,15 @@ data:
           - alert: MinIOPodCountLow
             expr: |
               count(
-                kube_pod_status_ready{namespace="veridex-object", pod=~"minio-.*", condition="true"} == 1
+                kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"} == 1
               ) < 4
-              or absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-.*", condition="true"})
+              or absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})
             for: 5m
             labels:
-              severity: P1
+              # P2, matching MinIODrivesOffline: one pod down is the same event
+              # as one drive offline -- degraded, still on write quorum. Two
+              # down is MinIOWriteQuorumLost, which is P0.
+              severity: P2
               class: storage
             annotations:
               summary: "Fewer than four MinIO pods are Ready ({{ $value }}) -- the set is below its declared four-domain topology"
@@ -467,7 +477,7 @@ data:
             expr: |
               count(
                 count by (node) (
-                  kube_pod_info{namespace="veridex-object", pod=~"minio-.*"}
+                  kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"}
                 )
               ) < 4
             for: 5m
