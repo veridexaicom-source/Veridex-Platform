@@ -29,6 +29,14 @@ spec:
             - --resources=nodes,pods,namespaces,daemonsets,deployments,statefulsets,persistentvolumeclaims
             - --port=8080
             - --telemetry-port=8081
+            # Export exactly one custom node label: the MinIO storage-domain
+            # marker. kube-state-metrics exports NO custom labels by default,
+            # so MinIODomainFilesystemLow -- the alert protecting etcd on the
+            # two control-plane MinIO domains -- joined against a label that
+            # was never there and returned 0 series. It could never fire.
+            # Found 2026-09-21 by evaluating every alert expression stripped of
+            # its threshold. One label, on nodes only, to keep cardinality flat.
+            - --metric-labels-allowlist=nodes=[veridex.io/storage-domain]
           ports:
             - name: metrics
               containerPort: 8080
