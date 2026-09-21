@@ -339,36 +339,65 @@ data:
               class: storage
             annotations:
               summary: "MinIO healing has not drained in 30m -- past the healing-time objective; a drive's share may not be reconstructing"
-          # Capacity, measured against USABLE (post-erasure-coding) bytes,
-          # which is what the policy's thresholds are expressed in.
+          # Capacity, as ABSOLUTE object bytes -- not a percentage of MinIO's
+          # own usable-capacity metric.
+          #
+          # Why, measured live 2026-09-21: MinIO reports
+          # capacity_raw_total_bytes = 1445.75 GiB and
+          # capacity_usable_total_bytes = 964.6 GiB, because it sizes itself
+          # from the FILESYSTEM each drive sits on -- the whole 503G/251G root
+          # partitions, OS usage included. It knows nothing about the 150 GiB
+          # the PersistentVolumes declare, which is advisory and enforces
+          # nothing.
+          #
+          # A percentage of that metric is therefore the wrong trigger: 80% of
+          # 964.6 GiB is 771 GiB, and long before object data reached that the
+          # 229G control-plane drives would have filled and taken etcd with
+          # them. The thresholds below come from the POLICY's 300 GiB usable
+          # (4 x 150 GiB cap at EC:2), expressed in bytes, and are compared
+          # against minio_cluster_usage_total_bytes -- actual object data,
+          # which excludes OS usage.
+          #
+          # Change these only together with
+          # docs/data-plane/minio-capacity-policy.md §2-§3.
           - alert: MinIOCapacityWarning
-            expr: (1 - (minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes)) >= 0.60
+            expr: minio_cluster_usage_total_bytes >= 193273528320
             for: 15m
             labels:
               severity: P3
               class: capacity
             annotations:
-              summary: "MinIO usable capacity is {{ $value | humanizePercentage }} consumed (warning threshold 60%) -- plan expansion"
+              summary: "MinIO holds {{ $value | humanize1024 }}B of objects, past the 180 GiB warning threshold (60% of the 300 GiB policy capacity) -- plan expansion"
           - alert: MinIOCapacityCritical
-            expr: (1 - (minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes)) >= 0.75
+            expr: minio_cluster_usage_total_bytes >= 241591910400
             for: 15m
             labels:
               severity: P2
               class: capacity
             annotations:
-              summary: "MinIO usable capacity is {{ $value | humanizePercentage }} consumed (critical threshold 75%) -- expansion must be scheduled now"
+              summary: "MinIO holds {{ $value | humanize1024 }}B of objects, past the 225 GiB critical threshold (75%) -- expansion must be scheduled now"
+          # G24-C5's object ceiling, made operative. The binding limit is
+          # inodes on the smallest domain (16.5M free), not bytes.
+          - alert: MinIOObjectCountHigh
+            expr: minio_cluster_usage_object_total >= 2000000
+            for: 30m
+            labels:
+              severity: P2
+              class: capacity
+            annotations:
+              summary: "MinIO holds {{ $value }} objects, at the 2,000,000 supported maximum -- inode pressure on a control-plane root filesystem threatens etcd and the container runtime, and ext4 inodes cannot be added in place"
           # The write-stop threshold. Nothing enforces it automatically: MinIO
           # has no per-drive quota and this deployment sets no bucket quota
           # yet, so this alert IS the enforcement until Gate 18 defines the
           # buckets that bucket-level hard quotas can be attached to.
           - alert: MinIOCapacityWriteStop
-            expr: (1 - (minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes)) >= 0.80
+            expr: minio_cluster_usage_total_bytes >= 257698037760
             for: 5m
             labels:
               severity: P1
               class: capacity
             annotations:
-              summary: "MinIO usable capacity is {{ $value | humanizePercentage }} consumed: STOP WRITES. Past 80% the set cannot heal a failed drive reliably"
+              summary: "MinIO holds {{ $value | humanize1024 }}B of objects, past the 240 GiB write-stop threshold (80%): STOP WRITES. Past this the set cannot heal a failed drive reliably, and the reserve protecting etcd is gone"
           # The alert that protects etcd, and the reason it watches the
           # FILESYSTEM rather than MinIO's own accounting: on veridex-server-1
           # and veridex-server-2 the MinIO data path shares / with etcd, and
