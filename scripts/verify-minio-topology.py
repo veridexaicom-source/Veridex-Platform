@@ -260,6 +260,10 @@ ALLOWED_MINIO_ENV = {
     "MINIO_KMS_SECRET_KEY",
     "MINIO_KMS_AUTO_ENCRYPTION",
     "MINIO_PROMETHEUS_AUTH_TYPE",
+    # Audit: `enable` does not persist in MinIO's config store, so it cannot
+    # live there (verified 2026-09-21). See 04-statefulset.yaml.
+    "MINIO_AUDIT_WEBHOOK_ENABLE",
+    "MINIO_AUDIT_WEBHOOK_ENDPOINT",
 }
 SECRET_FILES = ("minio-root-credentials.enc.yaml", "minio-kms-key.enc.yaml")
 CHECKSUM_ANNOTATION = "veridex.io/secrets-checksum"

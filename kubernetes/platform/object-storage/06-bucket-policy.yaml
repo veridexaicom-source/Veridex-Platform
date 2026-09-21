@@ -49,8 +49,16 @@ data:
   #   unreachable and are lost if MinIO restarts during that outage.
   # heal max_sleep=1s: keeps healing from competing with client I/O on the
   #   4 vCPU control-plane domains; MinIO's default is 250ms.
+  # audit_webhook is deliberately NOT here. Its `enable` flag does not
+  # persist in the store, and every dynamic set re-disabled it on the peers
+  # (see the StatefulSet env comment). Set from here, the reconciler was
+  # flapping audit on one server and off on the other three every five
+  # minutes. It lives in the StatefulSet environment instead.
+  #
+  # Only put a subsystem here after confirming with `mc admin config export`
+  # that every key you set is actually persisted. heal max_sleep is: after a
+  # full restart all four servers came back with max_sleep=1s from the store.
   server-config: |
-    audit_webhook enable=on endpoint=http://fluent-bit-audit.monitoring.svc.cluster.local:9880
     heal max_sleep=1s
   # One bucket per line: name, hard quota, lifecycle document.
   buckets: |

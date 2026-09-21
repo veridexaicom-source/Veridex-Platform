@@ -211,6 +211,23 @@ spec:
             # keys -- verify that there.
             - name: MINIO_KMS_AUTO_ENCRYPTION
               value: "on"
+            # AUDIT LOGGING MUST BE ENVIRONMENT, not stored config. Verified
+            # live 2026-09-21, the hard way: moved into MinIO's config store,
+            # the `enable` flag was NOT persisted (`mc admin config export`
+            # showed the endpoint and no enable key), so after a restart all
+            # four servers loaded audit as OFF. A dynamic `mc admin config
+            # set` then enabled it only on the server that handled the request
+            # -- and the reload it propagated made every peer re-read the
+            # store and switch audit off again. Per-server canaries showed
+            # exactly one of four servers delivering, and which one tracked
+            # whichever had been set last. Environment is read identically by
+            # every server at start, which is the consistency audit needs.
+            # Changing these deadlocks the rollout (docs/data-plane/
+            # minio-operations.md section 2) -- acceptable; they rarely change.
+            - name: MINIO_AUDIT_WEBHOOK_ENABLE
+              value: "on"
+            - name: MINIO_AUDIT_WEBHOOK_ENDPOINT
+              value: "http://fluent-bit-audit.monitoring.svc.cluster.local:9880"
             # Metrics without a bearer token, for vmagent. Scoped to the
             # metrics endpoints; the S3 and console APIs still require
             # credentials. Env-only in MinIO, so it stays here.

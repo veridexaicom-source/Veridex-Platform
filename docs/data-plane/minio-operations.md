@@ -18,10 +18,23 @@ drift) and §15 (a hand-applied `kubectl` change is never the permanent fix).
 
 **Exercised 2026-09-21.**
 
-Audit webhook, heal and scanner settings are **not** environment variables.
-They are declared in `kubernetes/platform/object-storage/06-bucket-policy.yaml`
-under `server-config` and re-applied every five minutes by the
-`minio-bucket-policy` CronJob, through `mc admin config set`.
+Settings that MinIO **persists** in its config store are declared in
+`kubernetes/platform/object-storage/06-bucket-policy.yaml` under
+`server-config` and re-applied every five minutes by the
+`minio-bucket-policy` CronJob. Today that is only `heal max_sleep`.
+
+**Before adding a subsystem there, confirm every key persists:** set it, then
+`mc admin config export <alias>` and check the key appears. `audit_webhook`
+fails this test — its `enable` flag is not persisted — and putting it in
+`server-config` made the reconciler switch audit on for one server and off for
+the other three on every run (found 2026-09-21 with per-server canaries). A
+dynamic `mc admin config set` applies to the server that handles it; peers
+reload from the store. A value the store does not hold is lost on the peers
+immediately and on every server at the next restart.
+
+Audit logging therefore lives in the StatefulSet environment
+(`MINIO_AUDIT_WEBHOOK_ENABLE`, `MINIO_AUDIT_WEBHOOK_ENDPOINT`), and changing
+it follows §2.
 
 1. Edit `server-config` in Git. One subsystem per line:
    `<subsystem> key=value key=value`.
@@ -33,7 +46,7 @@ under `server-config` and re-applied every five minutes by the
    ```
 
 **Do not** add it as a `MINIO_*` environment variable instead. CI refuses
-that (`scripts/verify-minio-topology.py` allows exactly five `MINIO_*` names),
+that (`scripts/verify-minio-topology.py` allows exactly seven `MINIO_*` names: credentials, the KMS key and its auto-encryption switch, metrics auth, and the two audit variables),
 and the reason is §2.
 
 **If the CronJob fails with `REFUSING: <subsystem> requires a server
@@ -193,9 +206,12 @@ outage of it was not).
 MinIO → `fluent-bit-audit` Service (`monitoring`, port 9880) → Fluent Bit
 `http` input → Loki as `{job="minio-audit"}`.
 
-1. Does MinIO still hold the target? `mc admin config get <alias>
-   audit_webhook` should show `enable=on` and the endpoint. If not, the
-   CronJob (§1) will restore it within five minutes.
+1. Is audit enabled on **every** server? It is configured by environment, so
+   check each pod carries `MINIO_AUDIT_WEBHOOK_ENABLE=on`. Then prove
+   delivery per server: from each pod, make a request naming a unique bucket
+   (`mc ls <alias>/canary-<pod>-<time>` against `127.0.0.1`) and confirm each
+   canary appears in Loki. One server delivering does not mean all do — that
+   exact partial failure happened on 2026-09-21.
 2. Is Fluent Bit up on every node? `kubectl get pods -n monitoring -l
    app.kubernetes.io/name=fluent-bit`.
 3. Query Loki: `{job="minio-audit"}`.
