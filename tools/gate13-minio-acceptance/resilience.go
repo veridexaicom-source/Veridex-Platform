@@ -70,7 +70,7 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 				return
 			default:
 			}
-			key := fmt.Sprintf("g13-c4/during-io-%04d", i)
+			key := r.key(fmt.Sprintf("g13-c4/during-io-%04d", i))
 			f, err := putVerified(ioCtx, r, key, 256<<10)
 			mu.Lock()
 			switch {
@@ -188,7 +188,7 @@ func checkRestoreAndHeal(ctx context.Context, r *runner) result {
 			if err := r.ensureBucket(ctx); err != nil {
 				return res.fail("%v", err)
 			}
-			f, err := putVerified(ctx, r, "g13-c5/post-heal", 1<<20)
+			f, err := putVerified(ctx, r, r.key("g13-c5/post-heal"), 1<<20)
 			if err != nil {
 				return res.fail("write after recovery: %v", err)
 			}
@@ -237,14 +237,19 @@ func checkChecksumAndCount(ctx context.Context, r *runner) result {
 	// harness's bookkeeping: a set that lost an object would still pass a
 	// loop over a list it built itself.
 	listed := 0
-	for obj := range r.s3.ListObjects(ctx, r.cfg.bucket, minio.ListObjectsOptions{Recursive: true}) {
+	// Scoped to this run's prefix, so objects left behind by an earlier run
+	// neither inflate the count nor mask a missing object from this one.
+	for obj := range r.s3.ListObjects(ctx, r.cfg.bucket, minio.ListObjectsOptions{
+		Prefix:    r.runPrefix,
+		Recursive: true,
+	}) {
 		if obj.Err != nil {
 			return res.fail("list %s: %v", r.cfg.bucket, obj.Err)
 		}
 		listed++
 	}
 	if listed != len(written) {
-		return res.fail("server lists %d objects, the harness wrote %d", listed, len(written))
+		return res.fail("server lists %d objects under %s, the harness wrote %d", listed, r.runPrefix, len(written))
 	}
 	res.logf("server-side listing reports %d objects, matching the %d written", listed, len(written))
 

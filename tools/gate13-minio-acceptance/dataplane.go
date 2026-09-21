@@ -39,7 +39,7 @@ func checkWriteReadDelete(ctx context.Context, r *runner) result {
 	// A round trip that verifies content, not just that the calls returned.
 	// An object store that returns 200 and different bytes passes a
 	// call-level test and fails this one.
-	key := "g13-c2/roundtrip"
+	key := r.key("g13-c2/roundtrip")
 	payload := make([]byte, 1<<20)
 	if _, err := rand.Read(payload); err != nil {
 		return res.fail("generate payload: %v", err)
@@ -97,7 +97,7 @@ func checkMultipart(ctx context.Context, r *runner) result {
 	}
 
 	size := r.cfg.multipartSize
-	key := "g13-c3/multipart"
+	key := r.key("g13-c3/multipart")
 
 	// Hash while streaming rather than holding the object in memory twice.
 	hasher := sha256.New()

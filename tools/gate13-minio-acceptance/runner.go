@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"os"
@@ -27,6 +29,13 @@ type runner struct {
 	cfg  config
 	s3   *minio.Client
 	kube kubernetes.Interface
+
+	// runPrefix isolates this invocation's objects inside the acceptance
+	// bucket. Without it, G13-C6 reconciles a bucket-wide listing against
+	// only what this run wrote, so leftovers from an earlier or interrupted
+	// run make the count mismatch and the check fails for a reason that has
+	// nothing to do with MinIO.
+	runPrefix string
 
 	// targetIdentity is the kube-system namespace UID plus the API server
 	// URL. The skill (section 5) makes a check whose identity does not match
@@ -53,7 +62,17 @@ func newRunner(ctx context.Context, cfg config) (*runner, error) {
 		return nil, err
 	}
 
-	return &runner{cfg: cfg, s3: s3, kube: kube, targetIdentity: identity}, nil
+	// Timestamp plus randomness: the timestamp makes the prefix readable in
+	// the evidence, the random suffix keeps two runs started inside the same
+	// second from sharing one.
+	var nonce [4]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return nil, fmt.Errorf("generate run nonce: %w", err)
+	}
+	prefix := fmt.Sprintf("gate13/%s-%s/",
+		time.Now().UTC().Format("20060102T150405Z"), hex.EncodeToString(nonce[:]))
+
+	return &runner{cfg: cfg, s3: s3, kube: kube, targetIdentity: identity, runPrefix: prefix}, nil
 }
 
 func newKubeClient(cfg config) (kubernetes.Interface, *rest.Config, error) {
@@ -126,6 +145,9 @@ func newS3Client(cfg config) (*minio.Client, error) {
 	}
 	return client, nil
 }
+
+// key namespaces an object key under this run's prefix.
+func (r *runner) key(suffix string) string { return r.runPrefix + suffix }
 
 // minioPods returns the StatefulSet's pods sorted by name, so pod ordinals
 // line up with the drive ordinals in the evidence.
