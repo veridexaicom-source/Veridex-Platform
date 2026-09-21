@@ -33,6 +33,18 @@ func checks() []check {
 			fn:          checkRestoreAndHeal,
 		},
 		{
+			// Gate 22's step 7, not one of Gate 13's six. It lives in this
+			// harness because this is the MinIO acceptance harness and the
+			// check needs the same S3 client, CA and evidence plumbing.
+			// selectChecks sorts by id, and "G22-C7" sorts after every
+			// "G13-*", so in a full run this executes LAST. That is fine:
+			// it depends on nothing the other checks leave behind, and it
+			// adds its object to the G13-C6 corpus rather than reading it.
+			id:    "G22-C7",
+			title: "A write the client did not ask to encrypt comes back encrypted, and reads back intact",
+			fn:    checkServerSideEncryption,
+		},
+		{
 			id:    "G13-C6",
 			title: "Checksum and object count match across the failure and the recovery",
 			fn:    checkChecksumAndCount,
