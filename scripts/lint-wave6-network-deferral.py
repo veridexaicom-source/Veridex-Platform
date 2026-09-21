@@ -58,7 +58,9 @@ NS_LABEL_KEYS = {
     "k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name",
 }
 KSOPS_API = "viaduct.ai/v1"
-KSOPS_FIELDS = {"apiVersion", "kind", "metadata", "files", "secretFrom"}
+# secretFrom is deliberately absent: nothing in this repo uses it, and what it
+# can emit was never verified against the pinned ksops (review 2, Q1 residual).
+KSOPS_FIELDS = {"apiVersion", "kind", "metadata", "files"}
 CONTROLLER_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"}
 
 
@@ -184,7 +186,6 @@ def kustomize_files(root: Path, directory: Path, errors, seen=None, override=Non
                     out.append((target, override, True))
                 else:
                     errors.append(f"{gpath.relative_to(root).as_posix()}: ksops file {f!r} does not exist")
-            # secretFrom emits only Secrets, which cannot select an endpoint.
     for res in k.get("resources") or []:
         if "://" in res or res.startswith("github.com"):
             errors.append(f"{kfile.relative_to(root).as_posix()}: remote resource {res!r}")
@@ -240,6 +241,26 @@ def applications(root: Path):
     return apps
 
 
+def flatten(doc, where, errors, depth=0):
+    """Unwrap `kind: List` and any `<Kind>List` carrying `items:` (review 2,
+    finding Q1). kubectl, kustomize and Argo CD apply each item of a List as
+    its own object, so a policy wrapped in one is rendered live exactly like a
+    bare policy. Nested Lists are unwrapped too; a malformed List fails closed."""
+    kind = doc.get("kind")
+    if isinstance(kind, str) and kind.endswith("List") and "items" in doc:
+        items = doc.get("items")
+        if not isinstance(items, list) or depth > 8:
+            errors.append(f"{where}: {kind} with unusable items; cannot rule out a network policy")
+            return
+        for item in items:
+            if not isinstance(item, dict):
+                errors.append(f"{where}: {kind} item is not an object; cannot rule out a network policy")
+                continue
+            yield from flatten(item, where, errors, depth + 1)
+        return
+    yield doc
+
+
 def rendered(root: Path, errors, needles=("NetworkPolicy",)):
     """Yield (app_file, app_name, dest_namespace, file, doc) for rendered objects.
 
@@ -286,7 +307,7 @@ def rendered(root: Path, errors, needles=("NetworkPolicy",)):
             except ValueError as exc:
                 errors.append(str(exc))
                 continue
-            for d in docs:
+            for d in (item for doc in docs for item in flatten(doc, rel_f, errors)):
                 if generated and (not isinstance(d.get("kind"), str) or str(d.get("kind")).startswith("ENC[")):
                     errors.append(f"{rel_f}: generated object's kind is not readable in plaintext; cannot rule out a network policy")
                     continue

@@ -264,6 +264,55 @@ class Wave6DeferralTests(unittest.TestCase):
                    [{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "s"}, "stringData": {"k": "ENC[AES256_GCM,data:x,type:str]"}}])
         self.assertEqual([], self.errors())
 
+    # --- List wrappers (Q1, Tier 2 review iteration 2) -------------------
+
+    def listed(self, items, kind="List"):
+        return {"apiVersion": "v1", "kind": kind, "items": items}
+
+    def test_rejects_policy_wrapped_in_a_list(self):
+        # The reviewer's reproduction: a plain directory-source file.
+        pol = {**DENY_ALL, "metadata": {"name": "listed-allow-all", "namespace": "veridex-database"}}
+        self.write("kubernetes/cluster/wave6-safeguards/zz-list.yaml", [self.listed([pol])])
+        self.assertRejected("NetworkPolicy/listed-allow-all into veridex-database")
+
+    def test_rejects_policy_in_nested_typed_list(self):
+        pol = {**DENY_ALL, "metadata": {"name": "nested", "namespace": "veridex-derived"}}
+        inner = self.listed([pol], kind="NetworkPolicyList")
+        self.write("kubernetes/cluster/wave6-safeguards/zz-nested.yaml", [self.listed([inner])])
+        self.assertRejected("NetworkPolicy/nested into veridex-derived")
+
+    def test_rejects_ccnp_wrapped_in_a_list(self):
+        self.write("kubernetes/cluster/policies/zz-listed-ccnp.yaml",
+                   [self.listed([ccnp("listed-ccnp", {"endpointSelector": {}, "ingress": [{}]})])])
+        self.assertRejected("CiliumClusterwideNetworkPolicy/listed-ccnp")
+
+    def test_rejects_policy_wrapped_in_a_list_inside_a_ksops_file(self):
+        self.ksops_app()
+        self.ksops_generator(["./l.enc.yaml"])
+        self.write("kubernetes/zz-ksops/l.enc.yaml", [self.listed([DENY_ALL])])
+        self.assertRejected("renders NetworkPolicy/sneaky-deny into veridex-database")
+
+    def test_rejects_malformed_list(self):
+        self.write("kubernetes/cluster/wave6-safeguards/zz-bad.yaml",
+                   [{"apiVersion": "v1", "kind": "List", "items": "NetworkPolicy"}])
+        self.assertRejected("with unusable items")
+
+    def test_rejects_ksops_secret_from(self):
+        self.ksops_app()
+        self.ksops_generator([], secretFrom=[{"metadata": {"name": "s"}, "type": "Opaque", "files": ["./x"]}])
+        self.assertRejected("ksops fields ['secretFrom'] are not modelled")
+
+    def test_list_wrapped_controller_still_needs_an_allow(self):
+        deploy = {
+            "apiVersion": "apps/v1", "kind": "Deployment",
+            "metadata": {"name": "zz-listed-rogue", "namespace": "veridex-messaging"},
+            "spec": {"selector": {"matchLabels": {"app": "zz-listed-rogue"}},
+                     "template": {"metadata": {"labels": {"app": "zz-listed-rogue"}},
+                                  "spec": {"containers": [{"name": "c", "image": "x"}]}}},
+        }
+        self.write("gitops/platform/nats/listed-rogue.yaml", [self.listed([deploy])])
+        self.assertRejected("allow policy selecting Deployment/zz-listed-rogue")
+
     # ------------------------------------------------------------ DECLARED
 
     def test_rejects_missing_default_deny(self):
