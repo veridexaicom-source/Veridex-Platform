@@ -74,7 +74,7 @@ enumeration of every object's encryption status — recorded as a limitation.
 ## 5. Two findings from investigating rather than assuming
 
 **It is the live key there, not a placeholder.** `minio-default-key` reads
-like a default, and k3s-ha once carried a patch meant to override it from a
+like a default, and k3s-ha once carried a patch meant to override it from a <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->
 Secret. That repository's own comment records the patch sat at the wrong
 nesting level for the Application CRD, was **silently invalid from the day it
 was written**, and that "MinIO currently runs with the hardcoded literal key."
@@ -128,6 +128,6 @@ That needs verifying at Gate 25 rather than assumed here.
   means running the new key alongside the old, rewriting every object, then
   retiring the old one. Nothing here automates that.
 - The offline recovery path for this key is untested.
-- **k3s-ha remains exposed.** Its key is live, in three files, and this
+- **k3s-ha remains exposed.** Its key is live, in three files, and this <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->
   repository cannot change it. Recorded and handed to its owner; not
   remediated.
