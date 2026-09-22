@@ -103,12 +103,23 @@ measure.
 2026-09-17T05:12–05:20Z, read from Loki with the break-glass kubeconfig
 (`docs/security/incidents/2026-09-22-breakglass-read-loki.md`):
 
-- one `query_range` GET, 181 lines
-- raw response sha256
-  `1f64f17738968999ed38bd3a83b14ebec00c91a8d1ec5fcc7d0898efdefeca4c`, not
-  committed
-- the unedited message timeline, with routine refresh lines omitted, is in
-  `cluster-policies-310s-timeline-2026-09-17.txt`
+- **Query.** One `query_range` GET, returning 181 lines:
+  - query `{kubernetes_namespace_name="argocd",kubernetes_container_name="argocd-application-controller"} |= "cluster-policies"`
+  - start `2026-09-17T05:12:00Z`, end `2026-09-17T05:20:00Z` (UTC); limit
+    5000; direction forward
+  - Loki in namespace `monitoring`, fed by fluent-bit (`job="fluentbit"`)
+  - log times as emitted by the controller: the JSON `time` field in UTC
+- **Retained:** the unedited message timeline for those lines, with routine
+  refresh, comparison and GetRepoObjs lines omitted, in
+  `cluster-policies-310s-timeline-2026-09-17.txt`.
+- **Raw output: NOT durably retained.** The raw response (sha256
+  `1f64f17738968999ed38bd3a83b14ebec00c91a8d1ec5fcc7d0898efdefeca4c`) was
+  held only in the agent's temporary session scratchpad. The hash
+  identifies that response, but it cannot validate or reconstruct anything
+  once the file is gone.
+  - Loki itself holds the source lines until about 2026-10-01 (336 h
+    retention). Re-running the query above before then reproduces them.
+  - After that, the committed timeline is the only record.
 
 `VERIFIED` from those logs:
 
