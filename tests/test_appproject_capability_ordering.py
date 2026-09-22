@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -124,6 +125,39 @@ class OrderingTests(unittest.TestCase):
                                                                              encoding="utf-8")
         self.write("kubernetes/cluster/policies/zz-map.yaml", [vap("zz-new")])
         self.assertEqual([], [e for e in self.errors() if "zz-new" in e])
+
+    def test_same_application_is_not_exempt(self):
+        # Review X5: a dependent rendered by the Application that also renders
+        # the AppProject (root) is refused too.
+        self.widen({"group": "admissionregistration.k8s.io", "kind": "MutatingAdmissionPolicy"})
+        self.write("gitops/platform/zz-map.yaml", [vap("zz-root-rendered")])
+        errs = self.errors()
+        self.assertTrue(any("zz-root-rendered" in e and "the same Application (root)" in e for e in errs), errs)
+
+    def test_new_appproject_with_dependent_is_refused(self):
+        doc = self.project()
+        doc["metadata"]["name"] = "zz-new-project"
+        self.write("gitops/projects/zz-new.yaml", [doc])
+        app = yaml.safe_load((self.head / "gitops/infrastructure/cluster-policies.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "zz-uses-new"
+        app["spec"]["project"] = "zz-new-project"
+        self.write("gitops/infrastructure/zz-uses-new.yaml", [app])
+        self.assertTrue(any("AppProject zz-new-project" in e for e in self.errors()), self.errors())
+
+    def test_zero_base_ref_is_an_explicit_error(self):
+        # Review X9: a branch's first push has github.event.before = 000...0.
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/lint-appproject-capability-ordering.py"),
+                            "--base-ref", "0" * 40], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("empty or all-zero", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_unreachable_base_ref_is_an_explicit_error(self):
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/lint-appproject-capability-ordering.py"),
+                            "--base-ref", "deadbeef" * 5], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(1, r.returncode)
+        self.assertIn("cannot read base ref", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
     def test_no_exception_via_annotation_or_sync_wave(self):
         # A sync-wave or comment is not an enforceable orchestration mechanism.

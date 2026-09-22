@@ -14,9 +14,9 @@ failed "not permitted in project", and sat in retry backoff for 310 s.
 
 Rule: FAIL when, between the base and head trees, an AppProject gains a
 capability -- a clusterResourceWhitelist or namespaceResourceWhitelist
-entry, a destination, or a source repository -- AND an Application other
-than the one that renders that AppProject renders an object that depends on
-the new capability.
+entry, a destination, or a source repository -- AND any Application,
+including the one that renders that AppProject, renders an object that
+depends on the new capability.
 
 Required instead: two staged deployments. First, the AppProject expansion
 alone, merged, reconciled and verified live. Second, the dependent resource.
@@ -97,7 +97,11 @@ def validate(base: Path, head: Path):
         if not (added_cl or added_ns or added_dest or added_repos):
             continue
         for app_rel, app_name, dest, file_rel, d in head_objs:
-            if app_name == renderer:
+            # The same Application is NOT exempt (review X5). Nothing shows
+            # that widening a project and using the new permission within one
+            # sync is race-free (UNKNOWN; not verified against Argo CD
+            # source), so it is treated exactly like the cross-Application case.
+            if d.get("kind") == "AppProject":
                 continue
             app = head_apps.get(app_name) or {}
             aspec = app.get("spec") or {}
@@ -121,8 +125,9 @@ def validate(base: Path, head: Path):
             if src in added_repos:
                 hits.append(f"sourceRepo {src}")
             for h in sorted(set(hits)):
+                where = "the same Application" if app_name == renderer else f"Application {app_name}"
                 errors.append(
-                    f"AppProject {pname} (rendered by {renderer}) gains {h}, and Application {app_name} "
+                    f"AppProject {pname} (rendered by {renderer}) gains {h}, and {where} ({app_name}) "
                     f"renders dependent {group or 'core'}/{kind} {(d.get('metadata') or {}).get('name')} "
                     f"({file_rel}) in the same change; {REMEDIATION}"
                 )
@@ -130,7 +135,17 @@ def validate(base: Path, head: Path):
 
 
 def _tree_at(ref: str, dest: Path):
-    blob = subprocess.run(["git", "archive", ref], capture_output=True, check=True).stdout
+    """Extract `ref`. An all-zero SHA (a branch's first push) or an
+    unreachable ref (after a force-push) is an explicit error, never a
+    traceback and never a silent pass (review X9)."""
+    if not ref or set(ref) == {"0"}:
+        sys.exit(f"capability-ordering: base ref {ref!r} is empty or all-zero (a new branch?); pass --base-ref "
+                 "with a real base such as origin/main")
+    r = subprocess.run(["git", "archive", ref], capture_output=True)
+    if r.returncode != 0:
+        sys.exit(f"capability-ordering: cannot read base ref {ref!r} ({r.stderr.decode(errors='replace').strip()}); "
+                 "fetch it or pass a reachable --base-ref")
+    blob = r.stdout
     with tarfile.open(fileobj=BytesIO(blob)) as tf:
         tf.extractall(dest, filter="data")
 
