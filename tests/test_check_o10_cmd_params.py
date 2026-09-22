@@ -265,7 +265,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(1, r.returncode, r.stdout)
         self.assertIn("The 600-second guard recovery-or-alert objective is not yet demonstrated end to end.", r.stdout)
         self.assertIn("scenario F", r.stdout)
-        self.assertIn("no retry policy (Limit 0)", r.stdout)
+        self.assertIn("auto-sync built-in default (no spec.syncPolicy.retry): retries 5", r.stdout)
 
 
 class WebhookInventoryTests(unittest.TestCase):

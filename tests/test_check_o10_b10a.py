@@ -77,38 +77,54 @@ class B10ATests(unittest.TestCase):
         self.assertHas(fails, REASON)
         self.assertHas(fails, "P1 alert-delivery evidence not supplied")
 
-    def test_live_absence_of_retry_policy_is_explicit_not_defaulted(self):
-        # The live guard Application has no spec.syncPolicy.retry. It must be
-        # Limit 0 (no retries), NOT Argo CD's example 5s x2 3m backoff.
+    def test_live_absence_of_retry_policy_is_the_autosync_builtin_default(self):
+        # The live guard Application has no spec.syncPolicy.retry. In v3.5.3
+        # an automated sync then runs with RetryStrategy{Limit: 5} and the
+        # built-in 5s x2 3m backoff (review X3), which is exactly the
+        # 2026-09-17 incident's 10, 20, 40, 80, 160 s sequence.
         self.assertNotIn("retry", APP["spec"]["syncPolicy"])
         lines, _ = self.run_a()
-        self.assertHas(lines, "no retry policy (Limit 0)")
-        self.assertFalse(any("waits [5" in ln for ln in lines))
+        self.assertHas(lines, "auto-sync built-in default (no spec.syncPolicy.retry): retries 5, "
+                              "waits [10, 20, 40, 80, 160] (sum 310s)")
+
+    def test_explicit_limit_zero_means_no_retries(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["retry"] = {"limit": 0}
+        lines, _ = self.run_a(app=app)
+        self.assertHas(lines, "spec.syncPolicy.retry sets Limit 0")
 
     # ------------------------------------------------ deletion vs failed apply
 
     def test_deletion_drift_restores_through_self_heal(self):
         lines, _ = self.run_a()
-        self.assertHas(lines, "scenario D1 drift, watch event seen      : restore <= 300s")
-        self.assertHas(lines, "scenario D2 drift, watch event missed    : restore <= 480s")
+        self.assertHas(lines, "scenario D1 drift, watch event seen      : restore sync starts <= 300s")
+        self.assertHas(lines, "scenario D2 drift, watch event missed    : restore sync starts <= 480s")
 
-    def test_failed_apply_is_never_restored_without_retry_policy(self):
+    def test_deletion_drift_restoration_is_not_claimed_verified(self):
+        # Review X4: "restored and verified" -- the sync starting is not
+        # verification; only a live G14-B9 run (P1) verifies it.
         lines, _ = self.run_a()
-        self.assertHas(lines, "auto-sync will not retry a failed sync to the same revision")
+        self.assertHas(lines, "NOT verified -- restoration is verified only by a live G14-B9 run (P1)")
+        self.assertHas(lines, "D (drift): restoration is not verified without P1's live G14-B9 check")
+
+    def test_failed_apply_is_not_guaranteed_after_builtin_retries(self):
+        lines, _ = self.run_a()
+        self.assertHas(lines, "never after the last one (auto-sync will not start a new sync to the same revision)")
         self.assertHas(lines, "F (failed apply): automatic restoration cannot be guaranteed")
 
     def test_failed_apply_with_retry_policy_reports_schedule_but_still_needs_alert(self):
         app = copy.deepcopy(APP)
         app["spec"]["syncPolicy"]["retry"] = {"limit": 5, "backoff": {"duration": "10s", "factor": 2, "maxDuration": "3m"}}
         lines, _ = self.run_a(app=app)
-        self.assertHas(lines, "retries 5, waits [10, 20, 40, 80, 160] (sum 310s)")
+        # retry k waits min(10s * 2^k, 3m): 20, 40, 80, 160, 180
+        self.assertHas(lines, "spec.syncPolicy.retry: retries 5, waits [20, 40, 80, 160, 180] (sum 480s)")
         self.assertHas(lines, "F (failed apply): automatic restoration cannot be guaranteed")
 
     def test_retry_backoff_omitted_fields_use_argocd_defaults(self):
         app = copy.deepcopy(APP)
         app["spec"]["syncPolicy"]["retry"] = {"limit": 3}
         lines, _ = self.run_a(app=app)
-        self.assertHas(lines, "waits [5, 10, 20]")
+        self.assertHas(lines, "waits [10, 20, 40]")
 
     def test_retry_refresh_is_reported(self):
         app = copy.deepcopy(APP)
@@ -140,7 +156,7 @@ class B10ATests(unittest.TestCase):
         cm = copy.deepcopy(CM)
         cm["data"]["timeout.reconciliation"] = "10m"
         lines, _ = self.run_a(cm=cm)
-        self.assertHas(lines, "restore <= 960s")
+        self.assertHas(lines, "restore sync starts <= 960s")
         self.assertHas(lines, "D2 exceeds 600s")
 
     # ------------------------------------------------ preconditions
@@ -183,6 +199,36 @@ class B10ATests(unittest.TestCase):
                                         "applications": ["*"]}]
         _, fails = self.run_a(proj=proj)
         self.assertHas(fails, "allow window")
+
+    def test_window_with_no_selectors_matches_nothing(self):
+        # Review X7: Argo CD's SyncWindows.Matches matches nothing when no
+        # applications, clusters or namespaces are set.
+        proj = copy.deepcopy(PROJ)
+        proj["spec"]["syncWindows"] = [{"kind": "deny", "schedule": "* * * * *", "duration": "24h"}]
+        _, fails = self.run_a(proj=proj)
+        self.assertFalse(any("window" in f for f in fails), fails)
+
+    def test_window_matching_by_namespace_glob(self):
+        proj = copy.deepcopy(PROJ)
+        proj["spec"]["syncWindows"] = [{"kind": "deny", "schedule": "* * * * *", "duration": "1h",
+                                        "namespaces": ["argo*"]}]
+        _, fails = self.run_a(proj=proj)
+        self.assertHas(fails, "deny window")
+
+    def test_window_and_operator_requires_every_selector(self):
+        proj = copy.deepcopy(PROJ)
+        proj["spec"]["syncWindows"] = [{"kind": "deny", "schedule": "* * * * *", "duration": "1h",
+                                        "applications": ["cluster-policies"], "namespaces": ["nope"],
+                                        "andOperator": True}]
+        _, fails = self.run_a(proj=proj)
+        self.assertFalse(any("window" in f for f in fails), fails)
+
+    def test_window_of_unknown_kind_fails_closed(self):
+        proj = copy.deepcopy(PROJ)
+        proj["spec"]["syncWindows"] = [{"kind": "maybe", "schedule": "* * * * *", "duration": "1h",
+                                        "applications": ["*"]}]
+        _, fails = self.run_a(proj=proj)
+        self.assertHas(fails, "unknown kind")
 
     def test_deny_window_for_another_application_does_not_fail(self):
         proj = copy.deepcopy(PROJ)
@@ -230,6 +276,38 @@ class B10ATests(unittest.TestCase):
         _, fails = self.run_a(p1=self.p1(missed_run_test={"record": "p1/missed-run.md", "passed": False}))
         self.assertHas(fails, "missed-run detection not shown")
 
+    def test_p1_nan_or_infinite_delivery_time_fails(self):
+        # Review X1: NaN compares false both ways and slipped through.
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=bad):
+                _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"],
+                                                                      "delivered_within_seconds": bad}))
+                self.assertHas(fails, "alert delivery not shown within 600s")
+
+    def test_p1_string_or_bool_delivery_time_fails(self):
+        for bad in ("240", True):
+            with self.subTest(value=bad):
+                _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"],
+                                                                      "delivered_within_seconds": bad}))
+                self.assertHas(fails, "alert delivery not shown within 600s")
+
+    def test_p1_record_outside_the_repository_fails(self):
+        # Review X2: absolute paths and '..' escaped the repository root.
+        outside = Path(self.tmp.name).parent / "outside-record.md"
+        outside.write_text("x", encoding="utf-8")
+        try:
+            for rec in (str(outside), "../outside-record.md", "p1/../../outside-record.md"):
+                with self.subTest(record=rec):
+                    _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"],
+                                                                          "record": rec}))
+                    self.assertHas(fails, "alert delivery test record")
+        finally:
+            outside.unlink()
+
+    def test_p1_record_that_is_a_directory_fails(self):
+        _, fails = self.run_a(p1=self.p1(missed_run_test={"record": "p1", "passed": True}))
+        self.assertHas(fails, "missed-run test record 'p1' not found")
+
     def test_p1_record_file_must_exist(self):
         (self.root / "p1/delivery.md").unlink()
         _, fails = self.run_a(p1=self.p1())
@@ -262,12 +340,14 @@ class B10ATests(unittest.TestCase):
 
 class GoDurationTests(unittest.TestCase):
     def test_accepts_go_durations(self):
-        for raw, secs in (("0", 0), ("120s", 120), ("3m", 180), ("1h30m", 5400), ("1.5m", 90), ("500ms", 0.5)):
+        # Review X8: Go also accepts a leading-dot fraction and both mu signs.
+        for raw, secs in (("0", 0), ("120s", 120), ("3m", 180), ("1h30m", 5400), ("1.5m", 90), ("500ms", 0.5),
+                          (".5s", 0.5), ("1.s", 1), ("5\u00b5s", 5e-6), ("5\u03bcs", 5e-6)):
             with self.subTest(raw=raw):
                 self.assertAlmostEqual(secs, MODULE.parse_go_duration(raw))
 
     def test_rejects_what_go_rejects(self):
-        for raw in ("120", "", " 3m", "3 m", "3M", "-1s", "1d", "3m ", "abc"):
+        for raw in ("120", "", " 3m", "3 m", "3M", "-1s", "1d", "3m ", "abc", "1h-1m", "1e3s", ".s", "s"):
             with self.subTest(raw=raw):
                 self.assertIsNone(MODULE.parse_go_duration(raw))
 

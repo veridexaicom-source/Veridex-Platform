@@ -35,7 +35,9 @@ Exit 0 only if every rule passes.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -423,11 +425,21 @@ def cmd_params_values(cm):
 #   failed sync              auto-sync logs "failed previous sync attempt ...
 #                            will not retry" and does NOT retry the same
 #                            revision; self-heal does not override that.
-#   retry policy             spec.syncPolicy.retry; absent => Limit 0 => no
-#                            retries. Wait before retry n = min(duration *
-#                            factor^n, maxDuration); omitted backoff fields
-#                            default to 5s, x2, 3m; Limit < 0 = unlimited.
-#                            refresh: retry against the latest revision.
+#   retry policy             an AUTOMATED sync operation starts with
+#                            RetryStrategy{Limit: 5} (appcontroller.go autoSync,
+#                            `Retry: appv1.RetryStrategy{Limit: 5}`), replaced
+#                            only when spec.syncPolicy.retry is set. So an
+#                            absent policy means 5 retries with the built-in
+#                            backoff (5s, x2, cap 3m), NOT zero retries.
+#                            The controller decides each retry with
+#                            NextRetryAt(finishedAt, retryCount) after
+#                            incrementing retryCount, so retry k (k = 1..limit)
+#                            waits min(duration * factor^k, maxDuration): the
+#                            built-in default gives 10, 20, 40, 80, 160 s
+#                            (310 s) -- exactly the 2026-09-17 cluster-policies
+#                            incident. Limit 0 = no retries; Limit < 0 =
+#                            unlimited. refresh: retry against the latest
+#                            revision.
 #   sync timeout             controller.sync.timeout.seconds; 0 = never
 #                            terminate a running operation.
 
@@ -442,8 +454,12 @@ P1_REQUIRED_ALERT_FIELDS = {
 }
 B10B_INPUTS = ("cert_manager_root_cause", "cnpg_m1_m4", "hook_and_wave_durations", "retry_policy_inventory")
 
-_GO_DUR = re.compile(r"^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$")
-_GO_UNIT = {"ns": 1e-9, "us": 1e-6, "µs": 1e-6, "ms": 1e-3, "s": 1, "m": 60, "h": 3600}
+# Go time.ParseDuration grammar: [0-9]*(\.[0-9]*)? with at least one digit,
+# units ns us µs (U+00B5) μs (U+03BC) ms s m h (review X8).
+_GO_NUM = r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+_GO_UNITS = r"(?:ns|us|\u00b5s|\u03bcs|ms|s|m|h)"
+_GO_DUR = re.compile(rf"^(?:{_GO_NUM}{_GO_UNITS})+$")
+_GO_UNIT = {"ns": 1e-9, "us": 1e-6, "\u00b5s": 1e-6, "\u03bcs": 1e-6, "ms": 1e-3, "s": 1, "m": 60, "h": 3600}
 
 
 def parse_go_duration(raw):
@@ -457,49 +473,93 @@ def parse_go_duration(raw):
     if not _GO_DUR.match(raw):
         return None
     total = 0.0
-    for num, _, unit in re.findall(r"([0-9]+(\.[0-9]+)?)(ns|us|µs|ms|s|m|h)", raw):
+    for num, unit in re.findall(rf"({_GO_NUM})({_GO_UNITS})", raw):
         total += float(num) * _GO_UNIT[unit]
     return total
 
 
+AUTOSYNC_DEFAULT_RETRY = {"limit": 5}
+
+
 def retry_schedule(retry):
-    """(limit, list of waits in seconds, refresh) for an Application's
-    spec.syncPolicy.retry, or None if it cannot be evaluated. None input (no
-    policy) is Limit 0: no retries."""
+    """(limit, list of waits in seconds, refresh, source) for the retry
+    strategy an AUTOMATED sync of this Application uses, or None if it cannot
+    be evaluated. An absent spec.syncPolicy.retry is the controller's own
+    auto-sync default, Limit 5 with the built-in backoff -- stated as such,
+    never as zero retries (review X3)."""
+    source = "spec.syncPolicy.retry"
     if retry is None:
-        return 0, [], False
+        retry, source = AUTOSYNC_DEFAULT_RETRY, "auto-sync built-in default (no spec.syncPolicy.retry)"
     if not isinstance(retry, dict):
         return None
     limit = retry.get("limit", 0)
-    if not isinstance(limit, int):
+    if not isinstance(limit, int) or isinstance(limit, bool):
         return None
     backoff = retry.get("backoff") or {}
     dur = parse_go_duration(backoff["duration"]) if "duration" in backoff else 5.0
     mx = parse_go_duration(backoff["maxDuration"]) if "maxDuration" in backoff else 180.0
     factor = backoff.get("factor", 2)
-    if dur is None or mx is None or not isinstance(factor, int) or factor < 0:
+    if dur is None or mx is None or not isinstance(factor, int) or isinstance(factor, bool) or factor < 0:
         return None
     n = 50 if limit < 0 else min(limit, 50)
     waits = []
-    for i in range(n):
-        wait = dur * (factor ** i)
+    for k in range(1, n + 1):
+        wait = dur * (factor ** k)
         if mx > 0:
             wait = min(wait, mx)
         waits.append(wait)
-    return limit, waits, bool(retry.get("refresh", False))
+    return limit, waits, bool(retry.get("refresh", False)), source
 
 
-def windows_block(project, app_name):
-    """Sync windows on the AppProject that can stop the guard Application's
-    automated sync or self-heal."""
+def window_matches(w, app):
+    """Argo CD v3.5.3 SyncWindows.Matches for one window (types.go): OR over
+    applications / clusters / namespaces globs, or AND with andOperator. A
+    window that sets none of them matches nothing (review X7)."""
+    name = (app.get("metadata") or {}).get("name", "")
+    dst = (app.get("spec") or {}).get("destination") or {}
+    g = lambda pats, v: bool(v) and any(fnmatch.fnmatchcase(v, p) for p in pats)
+    tests = []
+    if w.get("applications"):
+        tests.append(g(w["applications"], name))
+    if w.get("clusters"):
+        tests.append(g(w["clusters"], dst.get("name", "")) or g(w["clusters"], dst.get("server", "")))
+    if w.get("namespaces"):
+        tests.append(g(w["namespaces"], dst.get("namespace", "")))
+    if not tests:
+        return False
+    return all(tests) if w.get("andOperator") else any(tests)
+
+
+def windows_block(project, app):
+    """Sync windows on the AppProject that apply to the guard Application and
+    can stop its automated sync or self-heal. An applicable allow window
+    confines automated sync to its schedule, so it blocks too."""
     out = []
+    name = (app.get("metadata") or {}).get("name", "?")
     for w in ((project.get("spec") or {}).get("syncWindows")) or []:
-        apps = w.get("applications") or []
-        if w.get("kind") == "deny" and (not apps or any(a in ("*", app_name) for a in apps)):
-            out.append(f"deny window {w.get('schedule')} for {w.get('duration')} applies to {app_name}")
+        if not window_matches(w, app):
+            continue
+        if w.get("kind") == "deny":
+            out.append(f"deny window {w.get('schedule')} for {w.get('duration')} applies to {name}")
         elif w.get("kind") == "allow":
-            out.append(f"allow window {w.get('schedule')} restricts automated sync to its schedule")
+            out.append(f"allow window {w.get('schedule')} applies to {name} and confines automated sync to its schedule")
+        else:
+            out.append(f"sync window of unknown kind {w.get('kind')!r} applies to {name}; cannot evaluate")
     return out
+
+
+def _record_ok(root, rec):
+    """A record must be a relative path to a regular file inside the
+    repository (review X2): no absolute paths, no escape via '..'."""
+    if not isinstance(rec, str) or not rec or Path(rec).is_absolute() or rec.startswith(("/", "\\")):
+        return False
+    base = Path(root).resolve()
+    p = (base / rec).resolve()
+    try:
+        p.relative_to(base)
+    except ValueError:
+        return False
+    return p.is_file()
 
 
 def check_p1_evidence(ev, root):
@@ -508,7 +568,8 @@ def check_p1_evidence(ev, root):
         return ["P1 alert-delivery evidence not supplied; the alert branch cannot satisfy B10"]
     d = ev.get("alert_delivery_test") or {}
     within = d.get("delivered_within_seconds")
-    if not isinstance(within, (int, float)) or isinstance(within, bool) or within <= 0 or within > OBJECTIVE_SECONDS:
+    if (not isinstance(within, (int, float)) or isinstance(within, bool) or not math.isfinite(within)
+            or within <= 0 or within > OBJECTIVE_SECONDS):
         fails.append(f"P1: alert delivery not shown within {OBJECTIVE_SECONDS}s (delivered_within_seconds={within!r}); "
                      "delivery, not generation, must complete in time")
     if d.get("severity") not in ("high", "critical"):
@@ -523,7 +584,7 @@ def check_p1_evidence(ev, root):
     if m.get("passed") is not True:
         fails.append("P1: missed-run detection not shown to have passed its test")
     for label, rec in (("alert delivery", d.get("record")), ("missed-run", m.get("record"))):
-        if not rec or not (Path(root) / rec).is_file():
+        if not _record_ok(root, rec):
             fails.append(f"P1: {label} test record {rec!r} not found in the repository")
     return fails
 
@@ -534,7 +595,7 @@ def check_b10b(ev, root):
     out = []
     for k in B10B_INPUTS:
         rec = ev.get(k)
-        if not rec or not (Path(root) / rec).is_file():
+        if not _record_ok(root, rec):
             out.append(f"B10-B input {k} missing (record {rec!r} not found)")
     return out
 
@@ -557,7 +618,7 @@ def check_b10a(argocd_cm, cmd_params_cm, guard_app, project, p1_evidence=None, b
         blocking.append("self-heal is not enabled")
     if spec.get("ignoreDifferences"):
         blocking.append("Application spec.ignoreDifferences is set")
-    for w in windows_block(project or {}, name):
+    for w in windows_block(project or {}, guard_app or {}):
         blocking.append(w)
     for b in blocking:
         fails.append(f"B10-A {name}: {b}")
@@ -578,7 +639,7 @@ def check_b10a(argocd_cm, cmd_params_cm, guard_app, project, p1_evidence=None, b
     if sched is None:
         fails.append("B10-A: spec.syncPolicy.retry could not be evaluated")
         return lines, fails
-    limit, waits, refresh = sched
+    limit, waits, refresh, rsource = sched
     sync_to = vals["controller.sync.timeout.seconds"]
 
     need_alert = []
@@ -587,27 +648,30 @@ def check_b10a(argocd_cm, cmd_params_cm, guard_app, project, p1_evidence=None, b
         need_alert.append("D (drift, apply succeeds): automated repair blocked or unbounded")
         lines.append("scenario D  drift, apply succeeds       : NOT bounded (preconditions fail)")
     else:
-        lines.append(f"scenario D1 drift, watch event seen      : restore <= {W}s (self-heal wait)")
+        lines.append(f"scenario D1 drift, watch event seen      : restore sync starts <= {W}s (self-heal wait); "
+                     "NOT verified -- restoration is verified only by a live G14-B9 run (P1)")
         if fallback is None:
             need_alert.append("D2 (drift, watch event missed): periodic reconciliation disabled (timeout.reconciliation 0)")
             lines.append("scenario D2 drift, watch event missed    : NOT bounded (periodic reconciliation disabled)")
         else:
             d2 = fallback + W
-            lines.append(f"scenario D2 drift, watch event missed    : restore <= {d2:.0f}s "
-                         f"(reconciliation {period:.0f}s + jitter {jitter:.0f}s + self-heal {W}s)")
+            lines.append(f"scenario D2 drift, watch event missed    : restore sync starts <= {d2:.0f}s "
+                         f"(reconciliation {period:.0f}s + jitter {jitter:.0f}s + self-heal {W}s); NOT verified")
             if d2 > OBJECTIVE_SECONDS:
                 need_alert.append(f"D2 exceeds {OBJECTIVE_SECONDS}s ({d2:.0f}s)")
     # Scenario F: the restoring apply fails (API, admission, dependency).
     if limit == 0:
-        lines.append("scenario F  restoring apply fails        : NOT restored automatically -- no retry policy "
-                     "(Limit 0), and auto-sync will not retry a failed sync to the same revision")
+        lines.append(f"scenario F  restoring apply fails        : NOT restored automatically -- {rsource} sets "
+                     "Limit 0, and auto-sync will not retry a failed sync to the same revision")
     else:
         total = sum(waits)
         lim = "unlimited" if limit < 0 else str(limit)
-        lines.append(f"scenario F  restoring apply fails        : retries {lim}, waits {[round(x) for x in waits[:8]]}"
-                     f"{'...' if len(waits) > 8 else ''} (sum {total:.0f}s), refresh={refresh}; restoration "
-                     "only if the failure clears, and never after the last retry")
+        lines.append(f"scenario F  restoring apply fails        : {rsource}: retries {lim}, waits "
+                     f"{[round(x) for x in waits[:8]]}{'...' if len(waits) > 8 else ''} (sum {total:.0f}s), "
+                     f"refresh={refresh}; restoration only if the failure clears within the retries, never after "
+                     "the last one (auto-sync will not start a new sync to the same revision)")
     need_alert.append("F (failed apply): automatic restoration cannot be guaranteed")
+    need_alert.append("D (drift): restoration is not verified without P1's live G14-B9 check")
     # Scenario S: an operation is already running on the guard Application.
     if sync_to == 0:
         lines.append("scenario S  stalled operation           : NOT bounded (sync timeout 0 never terminates it)")
