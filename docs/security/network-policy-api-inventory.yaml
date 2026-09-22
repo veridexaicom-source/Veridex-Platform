@@ -21,14 +21,24 @@
 #   agent-config   can change the Cilium agent's configuration, including
 #                  its policy enforcement mode. Owned by Ansible; checked live
 #                  by G14-B8.
+#   admission-control
+#                  an admission mechanism in the API server. It can refuse or
+#                  change objects before they are stored, which makes it a
+#                  cluster-wide security control, not a traffic policy.
 #   not-policy     state, IPAM, routing announcement or identity; cannot
 #                  select pods for enforcement.
 #
 # Sources: Kubernetes built-in APIs at k3s v1.36.4+k3s1; the CRDs Cilium
 # v1.20.1 ships (pkg/k8s/apis/cilium.io/client/crds/ at tag v1.20.1, read
-# 2026-09-21); kubernetes-sigs/network-policy-api v0.2.0. Which of these are
-# actually served live is UNKNOWN until G14-B8 runs; this file is DOCUMENTED,
-# not VERIFIED against the cluster.
+# 2026-09-21); kubernetes-sigs/network-policy-api v0.2.0.
+#
+# Compared with the live cluster 2026-09-22 (read-only, `kubectl api-resources
+# -o name`, captured in tests/fixtures/api-resources-2026-09-22.txt): every
+# served API matching the policy-capable pattern is listed here. Not served
+# live on that date: every Cilium steering CRD (Envoy config x2, local
+# redirect, egress gateway, datapath plugin), BGP, gateway class config,
+# endpoint slices, and all of policy.networking.k8s.io. The built-in APIs in
+# the last section were added after that comparison found them unlisted.
 version: 1
 cilium_version: "1.20.1"
 apis:
@@ -88,3 +98,23 @@ apis:
      reason: "Can refuse requests on the ingress path (e.g. IP allow-lists); cannot select pods or affect pod-to-pod traffic."}
   - {group: traefik.io, kind: MiddlewareTCP, resource: middlewaretcps, scope: Namespaced, class: steering,
      reason: "TCP form of Middleware; same classification."}
+  # -- Kubernetes built-in APIs (k3s v1.36.4; found unlisted by the live
+  #    comparison of 2026-09-22) --------------------------------------------
+  - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicy, resource: validatingadmissionpolicies, scope: Cluster, class: admission-control,
+     reason: "Security-policy mechanism, expected and used by O10: the guard itself is three of these. Its integrity is checked by lint-wave6-network-deferral.py (early warning) and live check G14-B9."}
+  - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicyBinding, resource: validatingadmissionpolicybindings, scope: Cluster, class: admission-control,
+     reason: "Binds ValidatingAdmissionPolicies; same classification and checks as above."}
+  - {group: admissionregistration.k8s.io, kind: MutatingAdmissionPolicy, resource: mutatingadmissionpolicies, scope: Cluster, class: admission-control,
+     reason: "Security-relevant mutation mechanism, served live. Mutating admission runs before validating admission, so the O10 guard judges the object after any mutation; a mutation cannot carry a denied policy past it. A privileged mutation policy is still a broad, cluster-wide control. Residual-risk item: docs/security/o10-network-policy-deferral.md."}
+  - {group: admissionregistration.k8s.io, kind: MutatingAdmissionPolicyBinding, resource: mutatingadmissionpolicybindings, scope: Cluster, class: admission-control,
+     reason: "Binds MutatingAdmissionPolicies; same classification as above."}
+  - {group: networking.k8s.io, kind: Ingress, resource: ingresses, scope: Namespaced, class: steering,
+     reason: "Exposure and routing control for traffic entering through an ingress controller; not a network-isolation policy and cannot select pods for enforcement."}
+  - {group: networking.k8s.io, kind: IngressClass, resource: ingressclasses, scope: Cluster, class: steering,
+     reason: "Selects the ingress controller for Ingress objects; routing configuration, not a network-isolation policy."}
+  - {group: networking.k8s.io, kind: IPAddress, resource: ipaddresses, scope: Cluster, class: not-policy,
+     reason: "Service-address allocation record; not an enforcement policy."}
+  - {group: networking.k8s.io, kind: ServiceCIDR, resource: servicecidrs, scope: Cluster, class: not-policy,
+     reason: "Service-address range; not an enforcement policy."}
+  - {group: policy, kind: PodDisruptionBudget, resource: poddisruptionbudgets, scope: Namespaced, class: not-policy,
+     reason: "Availability policy for voluntary disruption; not network or admission enforcement."}

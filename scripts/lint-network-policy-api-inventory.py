@@ -15,7 +15,11 @@ This check keeps that list honest. It fails when:
      not in the inventory -- a new enforcing API cannot arrive unclassified;
   3. a `covered` API is not matched by an O10 admission rule, or an O10
      admission rule matches an API that is not listed as `covered`;
-  4. an inventory entry is malformed or duplicated.
+  4. an inventory entry is malformed or duplicated;
+  5. with --api-resources FILE (the output of `kubectl api-resources -o name`
+     captured from the live cluster): a served API matching the pattern is
+     not in the inventory. This is the first part of acceptance check G14-B8,
+     made repeatable; it never contacts a cluster itself.
 
 Best effort, like the O10 check: the keyword match is a heuristic. What it
 cannot see: APIs installed outside Git (Cilium's own CRDs, installed
@@ -36,7 +40,7 @@ import yaml
 INVENTORY = "docs/security/network-policy-api-inventory.yaml"
 ADMISSION = "kubernetes/cluster/policies/o10-network-policy-deferral.yaml"
 ANSIBLE_VARS = "ansible/inventory/production/group_vars/all.yml"
-CLASSES = {"covered", "steering", "agent-config", "not-policy"}
+CLASSES = {"covered", "steering", "agent-config", "admission-control", "not-policy"}
 FIELDS = {"group", "kind", "resource", "scope", "class", "reason"}
 # Deliberately broad: a false match costs one inventory line; a miss is a
 # silent bypass of O10.
@@ -128,9 +132,30 @@ def admission_rules(root: Path, errors):
     return pairs
 
 
-def validate(root: Path):
+def served_unclassified(root: Path, api_resources_file: Path, errors):
+    """Served APIs (from `kubectl api-resources -o name`) that match the
+    policy-capable pattern and are not in the inventory."""
+    _, inv = load_inventory(root, [])
+    by_resource = {(a["group"], a["resource"]) for a in inv.values()}
+    out = []
+    for line in api_resources_file.read_text(encoding="utf-8").splitlines():
+        name = line.strip()
+        if not name:
+            continue
+        if not re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", name):
+            errors.append(f"{api_resources_file.name}: unexpected line {name!r}; expected `kubectl api-resources -o name` output")
+            continue
+        resource, _, group = name.partition(".")
+        if (POLICY_GROUP.search(group) or POLICY_KIND.search(resource)) and (group, resource) not in by_resource:
+            out.append(f"served API {group or 'core'}/{resource} matches the policy-capable pattern and is not classified in {INVENTORY}")
+    return out
+
+
+def validate(root: Path, api_resources_file: Path | None = None):
     errors = []
     data, inv = load_inventory(root, errors)
+    if api_resources_file is not None:
+        errors += served_unclassified(root, api_resources_file, errors)
 
     want = ansible_cilium_version(root)
     if str(data.get("cilium_version")) != str(want):
@@ -176,11 +201,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
     ap.add_argument("--derive-cilium", metavar="VERSION")
+    ap.add_argument("--api-resources", metavar="FILE",
+                    help="compare a captured `kubectl api-resources -o name` list with the inventory")
     args = ap.parse_args()
     if args.derive_cilium:
         derive_cilium(args.derive_cilium)
         return 0
-    errors = validate(Path(args.root).resolve())
+    errors = validate(Path(args.root).resolve(), Path(args.api_resources) if args.api_resources else None)
     if errors:
         for e in errors:
             print(f"ERROR: {e}")

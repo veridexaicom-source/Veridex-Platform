@@ -95,6 +95,48 @@ class InventoryTests(unittest.TestCase):
         (self.root / "kubernetes/infrastructure/zz-esc.yaml").write_text(text, encoding="utf-8")
         self.assertRejected("PodFirewallRule is not classified")
 
+    # --- live served-API comparison (G14-B8 part 1), fixture read 2026-09-22 ---
+
+    LIVE = ROOT / "tests/fixtures/api-resources-2026-09-22.txt"
+
+    def test_live_api_list_fully_classified(self):
+        self.assertEqual([], MODULE.validate(self.root, self.LIVE))
+
+    def test_live_list_detects_each_of_the_nine_if_unclassified(self):
+        nine = [("admissionregistration.k8s.io", "ValidatingAdmissionPolicy"),
+                ("admissionregistration.k8s.io", "ValidatingAdmissionPolicyBinding"),
+                ("admissionregistration.k8s.io", "MutatingAdmissionPolicy"),
+                ("admissionregistration.k8s.io", "MutatingAdmissionPolicyBinding"),
+                ("networking.k8s.io", "Ingress"), ("networking.k8s.io", "IngressClass"),
+                ("networking.k8s.io", "IPAddress"), ("networking.k8s.io", "ServiceCIDR"),
+                ("policy", "PodDisruptionBudget")]
+        for group, kind in nine:
+            with self.subTest(kind=kind):
+                data = self.inventory()
+                entry = next(a for a in data["apis"] if a["group"] == group and a["kind"] == kind)
+                data["apis"] = [a for a in data["apis"] if a is not entry]
+                self.save_inventory(data)
+                errs = MODULE.validate(self.root, self.LIVE)
+                self.assertTrue(any(f"{group}/{entry['resource']}" in e for e in errs), errs)
+                data["apis"].append(entry)
+                self.save_inventory(data)
+
+    def test_live_list_rejects_a_new_served_policy_api(self):
+        f = self.root / "live.txt"
+        f.write_text(self.LIVE.read_text(encoding="utf-8") + "clusterfirewallrules.security.example.io\n", encoding="utf-8")
+        self.assertTrue(any("security.example.io/clusterfirewallrules" in e for e in MODULE.validate(self.root, f)))
+
+    def test_live_list_rejects_unexpected_input(self):
+        f = self.root / "live.txt"
+        f.write_text("NAME SHORTNAMES APIVERSION\n", encoding="utf-8")
+        self.assertTrue(any("unexpected line" in e for e in MODULE.validate(self.root, f)))
+
+    def test_mutating_admission_policy_is_admission_control(self):
+        data = self.inventory()
+        classes = {a["kind"]: a["class"] for a in data["apis"]}
+        self.assertEqual("admission-control", classes["MutatingAdmissionPolicy"])
+        self.assertEqual("admission-control", classes["ValidatingAdmissionPolicy"])
+
     def test_rejects_cilium_bump_without_reinventory(self):
         p = self.root / "ansible/inventory/production/group_vars/all.yml"
         p.write_text(p.read_text(encoding="utf-8").replace('cilium_version: "1.20.1"', 'cilium_version: "1.21.0"'),
