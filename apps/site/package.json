@@ -8,6 +8,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "verify:sitemap-strategy": "node ../../scripts/verify-site-map-strategy.mjs",
+    "verify": "npm run verify:sitemap-strategy && npm run lint && npm test && npm run build",
     "dev": "vite"
   },
   "dependencies": {

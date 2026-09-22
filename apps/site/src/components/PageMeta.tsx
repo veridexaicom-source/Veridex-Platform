@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 interface PageMetaProps {
   title: string;
-  path: '/' | '/plans' | '/404';
+  path: '/' | '/plans' | '/site-map' | '/404';
 }
 
 export function PageMeta({ title, path }: PageMetaProps) {
