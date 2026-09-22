@@ -612,6 +612,122 @@ data:
               class: certificates
             annotations:
               summary: "cert-manager is not reporting metrics -- certificate alerting is blind"
+      # The log pipeline was the one component of this stack that watched
+      # everything except itself. Every alert above is evaluated on metrics;
+      # the evidence for "logs are still arriving" was that nobody had
+      # noticed them stop. Fluent Bit -> Loki carries container logs from all
+      # five nodes, Kubernetes events (events-exporter), delivered alerts
+      # (alert-sink) and MinIO's S3 audit trail, so a silent stop is both an
+      # observability outage and an audit gap.
+      #
+      # These rules read fluentbit_* series, which only exist because of the
+      # fluent-bit scrape job added to vmagent in the same change. If that
+      # job is ever removed or its metrics_path goes stale, the target stops
+      # parsing and LogShippersNotScraped fires -- these alerts fail loud
+      # rather than going quietly blind, the same pattern as
+      # LonghornMetricsMissing and CertManagerMetricsMissing above.
+      - name: log-pipeline
+        interval: 30s
+        rules:
+          - alert: LokiDown
+            expr: up{job="loki"} == 0
+            for: 5m
+            labels:
+              severity: P1
+              class: logging
+            annotations:
+              summary: "Loki is down -- no logs, events, delivered alerts or MinIO audit events are being stored"
+          # Removing the loki scrape job would otherwise silence LokiDown
+          # instead of firing it: `up{job="loki"} == 0` matches nothing when
+          # the series does not exist at all.
+          - alert: LokiScrapeMissing
+            expr: absent(up{job="loki"})
+            for: 10m
+            labels:
+              severity: P2
+              class: logging
+            annotations:
+              summary: "Loki is not being scraped at all -- LokiDown cannot fire and log-store health is unobserved"
+          # Five nodes, five DaemonSet pods. Fewer than five scraped means at
+          # least one node's logs are unobserved -- and a wrong metrics_path
+          # lands here too, because a response vmagent cannot parse is up=0,
+          # not a silently empty scrape.
+          - alert: LogShippersNotScraped
+            expr: >-
+              (count(up{job="fluent-bit"} == 1) or vector(0)) < 5
+            for: 10m
+            labels:
+              severity: P2
+              class: logging
+            annotations:
+              summary: "Fewer than 5 Fluent Bit shippers are being scraped: log delivery on at least one node is unobserved"
+          # A failed retry is a DROPPED record: Fluent Bit gave up on that
+          # chunk. Any sustained non-zero rate means log lines that existed
+          # on a node are now gone, which no later query can recover.
+          - alert: LogDeliveryFailing
+            expr: >-
+              sum by (node) (rate(fluentbit_output_retries_failed_total[10m])) > 0
+            for: 15m
+            labels:
+              severity: P2
+              class: logging
+            annotations:
+              summary: "Fluent Bit on {{ $labels.node }} is dropping records after failed retries -- logs are being lost"
+          # Cluster-wide zero, deliberately: a single quiet node is normal,
+          # five nodes processing nothing for 20 minutes is a stopped
+          # pipeline. Scoped to the Loki outputs so it tracks delivery rather
+          # than any future output plugin.
+          - alert: LogIngestionStalled
+            expr: >-
+              sum(rate(fluentbit_output_proc_records_total{name=~"loki.*"}[15m])) == 0
+            for: 20m
+            labels:
+              severity: P2
+              class: logging
+            annotations:
+              summary: "No log records have been delivered to Loki from any node for 20 minutes"
+          # Backpressure: an input pauses when its Mem_Buf_Limit is reached
+          # (tail is capped at 20MB), and a paused input stops reading. On
+          # the tail input that means the node's container logs rotate away
+          # unread; on the http input it means MinIO's audit posts are
+          # refused at the door.
+          # DOCUMENTED, not verified against this build: the Fluent Bit
+          # "Monitoring" docs list fluentbit_input_ingestion_paused with a
+          # `name` label per input instance (tail.0, http.1). If 5.1.2 does
+          # not export it, this rule matches nothing and is inert -- which is
+          # why it is not the load-bearing one. LogDeliveryFailing and
+          # LogIngestionStalled are, and LogPipelineMetricsMissing below
+          # catches the whole family being named differently.
+          - alert: LogIngestionPaused
+            expr: max by (node, name) (fluentbit_input_ingestion_paused) == 1
+            for: 10m
+            labels:
+              severity: P2
+              class: logging
+            annotations:
+              summary: "Fluent Bit input {{ $labels.name }} on {{ $labels.node }} is paused by backpressure -- it is not reading new records"
+          # The guard that makes the rules above honest. They are comparisons
+          # over a rate: if the series does not exist, the expression returns
+          # an empty vector and simply never fires. Absence is the one thing
+          # a threshold cannot express, so it gets its own rule (the pattern
+          # CapacityMetricsMissing, LonghornMetricsMissing and
+          # CertManagerMetricsMissing already follow).
+          #
+          # The name selector is repeated here deliberately, matching
+          # LogIngestionStalled exactly. `name` is the output INSTANCE name
+          # Fluent Bit assigns (loki.0, loki.1 -- plugin plus index; verified
+          # shape from the documented `stdout.0` sample). Guarding the bare
+          # metric family instead would still be satisfied by some other
+          # output's series, and LogIngestionStalled would go on evaluating
+          # over nothing while this rule reported everything was fine.
+          - alert: LogPipelineMetricsMissing
+            expr: absent(fluentbit_output_proc_records_total{name=~"loki.*"})
+            for: 15m
+            labels:
+              severity: P2
+              class: logging
+            annotations:
+              summary: "No Fluent Bit delivery metrics exist for the Loki outputs -- LogIngestionStalled is evaluating over nothing and cannot fire"
 ---
 apiVersion: apps/v1
 kind: Deployment

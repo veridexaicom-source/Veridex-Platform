@@ -116,6 +116,45 @@ jobs:
           python3 scripts/lint-appproject-resource-permissions.py
           python3 -m unittest tests/test_appproject_resource_permissions.py
 
+  monitoring-durability:
+    name: Monitoring durability and self-observation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned lint dependencies
+        run: |
+          pip install --disable-pip-version-check \
+            -r scripts/requirements-lint.txt
+
+      # The four 2026-09-22 findings, as invariants rather than as a fixed
+      # incident: component data off hostPath, PVCs protected from prune,
+      # every container bounded, and the log pipeline monitored by something
+      # other than nobody complaining. Mutation tests are the adversarial
+      # self-test -- they reintroduce each original bug and require the check
+      # to reject it.
+      - name: Validate monitoring durability invariants
+        run: |
+          python3 scripts/lint-monitoring-durability.py
+          python3 -m unittest tests/test_monitoring_durability.py
+
+      # The real vmalert and vmagent binaries, at the digests the Deployments
+      # pin, parsing the real ConfigMap contents. A rule file vmalert cannot
+      # parse is not one broken alert -- vmalert refuses to start, so every
+      # alert in this repository stops existing at once and the cluster goes
+      # quiet rather than loud. --self-test runs first and fails the job if a
+      # deliberately invalid expression is accepted.
+      - name: Parse the monitoring configs with the pinned binaries
+        run: |
+          python3 scripts/validate-monitoring-configs.py --self-test
+          python3 scripts/validate-monitoring-configs.py
+
   o10-admission:
     name: O10 admission guard (isolated k3s)
     runs-on: ubuntu-latest

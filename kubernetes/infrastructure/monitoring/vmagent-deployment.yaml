@@ -114,6 +114,44 @@ data:
       - job_name: grafana
         static_configs:
           - targets: ["grafana.monitoring.svc:3000"]
+      # Fluent Bit, added 2026-09-22. The loki job above proves Loki is up
+      # and accepting writes; it says nothing about whether the five shippers
+      # in front of it are still delivering. Without this job,
+      # fluentbit_output_* is absent from storage entirely, so "logs stopped
+      # arriving from one node" and "the MinIO audit webhook stopped being
+      # received" are both invisible -- and the only evidence this pipeline
+      # was healthy is the absence of complaints.
+      #
+      # role:pod SD, not a Service: a load-balanced scrape would report one
+      # arbitrary DaemonSet pod and hide the other four, which is exactly the
+      # per-node failure this is meant to catch. Kept to the monitoring
+      # namespace, and to the container port named `http` (2020) -- the pod
+      # also exposes `audit` (9880), and without the port filter role:pod SD
+      # emits one candidate per port, the same duplicate-target bug the
+      # coredns and cilium jobs above carry a comment about.
+      #
+      # metrics_path: Fluent Bit serves Prometheus text at
+      # /api/v2/metrics/prometheus, not /metrics (DOCUMENTED: Fluent Bit
+      # "Monitoring" docs). The default path returns the HTML-ish root
+      # document and the target would scrape "up" while yielding no series.
+      - job_name: fluent-bit
+        metrics_path: /api/v2/metrics/prometheus
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: ["monitoring"]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+            regex: fluent-bit
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_container_port_name]
+            regex: http
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+          - source_labels: [__meta_kubernetes_pod_ip]
+            target_label: __address__
+            replacement: "${1}:2020"
       # Traefik's metrics entrypoint (kubernetes/infrastructure/ingress/).
       # ClusterIP only -- deliberately not published on the NodePort Service.
       # No job for alert-sink: it is a webhook receiver, not an exporter, and

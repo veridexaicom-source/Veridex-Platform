@@ -64,6 +64,15 @@ kubelet-arg:
   - "system-reserved={{ k3s_kubelet_system_reserved }}"
   - "kube-reserved={{ k3s_kubelet_kube_reserved }}"
   - "eviction-hard={{ k3s_kubelet_eviction_hard }}"
+  # Point kubelet at the resolver file this role writes rather than the
+  # node's /etc/resolv.conf, which lists more nameservers than the
+  # resolver accepts and is therefore truncated -- silently dropping
+  # entries and re-warning (DNSConfigForming) on every pod sync. See
+  # kubelet_upstream_nameservers in inventory group_vars/all.yml.
+  #
+  # k3s reads config.yaml only at start, so this takes effect on the
+  # service restart the handler performs, not before.
+  - "resolv-conf={{ kubelet_resolv_conf_path }}"
 
 kube-apiserver-arg:
   - "enable-admission-plugins=NodeRestriction,PodSecurity"

@@ -58,12 +58,29 @@ spec:
               port: metrics
             initialDelaySeconds: 10
             periodSeconds: 15
+          # CPU limit raised from 100m on 2026-09-22. Evidence:
+          # ContainerCPUThrottlingHigh (over 25% of periods throttled, for
+          # 15m) fired 74 times in the 24 hours to 2026-09-22T16:45Z -- on
+          # all five nodes, continuously. A throttled node-exporter serves
+          # its scrape late or incompletely, which degrades exactly the node,
+          # disk and etcd-snapshot metrics the P1/P2 alerts are built on, and
+          # it buries every other capacity alert in its own noise.
+          #
+          # 250m matches the limit upstream kube-prometheus ships for this
+          # exporter (DOCUMENTED). The request rises 20m -> 50m so the
+          # scheduler reserves something closer to the steady state.
+          #
+          # ASSUMED, and stated as such: the precise steady-state usage was
+          # not measured -- reading container_cpu_usage_seconds_total needs
+          # metrics access this read-only identity does not have. The
+          # verification is the alert itself: if throttling persists at 250m,
+          # the sizing is wrong and it will keep saying so.
           resources:
             requests:
-              cpu: 20m
+              cpu: 50m
               memory: 32Mi
             limits:
-              cpu: 100m
+              cpu: 250m
               memory: 64Mi
           securityContext:
             allowPrivilegeEscalation: false
