@@ -426,6 +426,98 @@ class Wave6DeferralTests(unittest.TestCase):
         (self.root / self.ADMISSION).unlink()
         self.assertEqual([], self.errors())
 
+    # --- round 3: T1 (duplicate guard objects), T2 (escaped kinds) ------
+
+    WEAK_VAP = {
+        "apiVersion": "admissionregistration.k8s.io/v1", "kind": "ValidatingAdmissionPolicy",
+        "metadata": {"name": "veridex-o10-deny-namespaced-network-policy"},
+        "spec": {"failurePolicy": "Fail",
+                 "matchConstraints": {"resourceRules": [{"apiGroups": ["networking.k8s.io"], "apiVersions": ["*"],
+                                                         "operations": ["CREATE", "UPDATE"], "resources": ["networkpolicies"]}]},
+                 "validations": [{"expression": "true"}]},
+    }
+
+    def test_rejects_weaker_duplicate_guard_in_same_directory(self):
+        # The reviewer's reproduction: CI was green while a live cluster
+        # applied this copy and the guard stopped denying.
+        self.write("kubernetes/cluster/policies/zz-weaken-o10.yaml", [self.WEAK_VAP])
+        self.assertRejected("is also defined in kubernetes/cluster/policies/zz-weaken-o10.yaml")
+
+    def test_rejects_duplicate_guard_rendered_by_another_application(self):
+        self.write("kubernetes/cluster/wave6-safeguards/zz-vap.yaml", [self.WEAK_VAP])
+        self.assertRejected("rendered by wave6-safeguards")
+
+    def test_rejects_weaker_binding_duplicate(self):
+        b = {"apiVersion": "admissionregistration.k8s.io/v1", "kind": "ValidatingAdmissionPolicyBinding",
+             "metadata": {"name": "veridex-o10-deny-namespaced-network-policy"},
+             "spec": {"policyName": "veridex-o10-deny-namespaced-network-policy", "validationActions": ["Audit"]}}
+        self.write("kubernetes/cluster/policies/zz-binding.yaml", [b])
+        self.assertRejected("ValidatingAdmissionPolicyBinding veridex-o10-deny-namespaced-network-policy is also defined")
+
+    def test_rejects_duplicate_inside_the_guard_file(self):
+        path = self.root / self.ADMISSION
+        docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d]
+        docs.append(self.WEAK_VAP)
+        path.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
+        self.assertRejected("is defined 2 times")
+
+    def test_rejects_duplicate_hidden_in_a_list(self):
+        self.write("kubernetes/cluster/policies/zz-listed-vap.yaml",
+                   [{"apiVersion": "v1", "kind": "List", "items": [self.WEAK_VAP]}])
+        self.assertRejected("is also defined in kubernetes/cluster/policies/zz-listed-vap.yaml")
+
+    def test_rejects_duplicate_with_escaped_kind(self):
+        # Neither "ValidatingAdmissionPolicy" nor "veridex-o10" appears literally.
+        (self.root / "kubernetes/cluster/policies/zz-esc.json").write_text(
+            '{"apiVersion": "admissionregistration.k8s.io/v1", "kind": "Validating\\u0041dmissionPolicy", '
+            '"metadata": {"name": "\\u0076eridex-o10-deny-namespaced-network-policy"}, '
+            '"spec": {"failurePolicy": "Fail", "validations": [{"expression": "true"}]}}', encoding="utf-8")
+        self.assertRejected("is also defined in kubernetes/cluster/policies/zz-esc.json")
+
+    def test_rejects_guard_rendered_by_two_applications(self):
+        app = yaml.safe_load((self.root / "gitops/infrastructure/cluster-policies.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "cluster-policies-copy"
+        self.write("gitops/infrastructure/zz-cluster-policies-copy.yaml", [app])
+        self.assertRejected("is rendered 2 times")
+
+    def test_rejects_guard_application_ignoring_differences(self):
+        path = self.root / "gitops/infrastructure/cluster-policies.yaml"
+        app = yaml.safe_load(path.read_text(encoding="utf-8"))
+        app["spec"]["ignoreDifferences"] = [{"group": "admissionregistration.k8s.io", "kind": "ValidatingAdmissionPolicy",
+                                             "jsonPointers": ["/spec/validations"]}]
+        path.write_text(yaml.safe_dump(app, sort_keys=False), encoding="utf-8")
+        self.assertRejected("must not set ignoreDifferences")
+
+    def test_rejects_guard_application_without_self_heal(self):
+        path = self.root / "gitops/infrastructure/cluster-policies.yaml"
+        app = yaml.safe_load(path.read_text(encoding="utf-8"))
+        app["spec"]["syncPolicy"]["automated"]["selfHeal"] = False
+        path.write_text(yaml.safe_dump(app, sort_keys=False), encoding="utf-8")
+        self.assertRejected("must have syncPolicy.automated.selfHeal: true")
+
+    def test_rejects_escaped_kind_network_policy_in_plain_file(self):
+        # T2: a plain (non-generated) file whose text never contains
+        # "NetworkPolicy" but parses to one.
+        (self.root / "kubernetes/cluster/wave6-safeguards/zz-escaped.json").write_text(
+            '{"apiVersion": "networking.k8s.io/v1", "kind": "Network\\u0050olicy", '
+            '"metadata": {"name": "escaped", "namespace": "veridex-database"}, "spec": {"podSelector": {}}}',
+            encoding="utf-8")
+        self.assertRejected("renders NetworkPolicy/escaped into veridex-database")
+
+    def test_rejects_yaml_escaped_kind_in_plain_file(self):
+        (self.root / "kubernetes/cluster/wave6-safeguards/zz-escaped.yaml").write_text(
+            'apiVersion: networking.k8s.io/v1\nkind: "Network\\x50olicy"\n'
+            'metadata: {name: yaml-escaped, namespace: veridex-messaging}\nspec: {podSelector: {}}\n',
+            encoding="utf-8")
+        self.assertRejected("renders NetworkPolicy/yaml-escaped into veridex-messaging")
+
+    def test_rejects_line_continued_kind_in_plain_file(self):
+        (self.root / "kubernetes/cluster/wave6-safeguards/zz-cont.yaml").write_text(
+            'apiVersion: networking.k8s.io/v1\nkind: "Network\\\n  Policy"\n'
+            'metadata: {name: continued, namespace: cnpg-system}\nspec: {podSelector: {}}\n',
+            encoding="utf-8")
+        self.assertRejected("renders NetworkPolicy/continued into cnpg-system")
+
     # ------------------------------------------------------------ DECLARED
 
     def test_rejects_missing_default_deny(self):

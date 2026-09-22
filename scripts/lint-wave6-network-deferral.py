@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import fnmatch
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -68,9 +69,19 @@ KSOPS_FIELDS = {"apiVersion", "kind", "metadata", "files"}
 CONTROLLER_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"}
 
 
+# Parsed documents keyed by content hash. Several checks parse the same large
+# rendered files, and nothing here mutates a parsed document in place, so the
+# parse is shared. Keyed on content, not path, so a changed file is re-parsed.
+_PARSED: dict[str, list] = {}
+
+
 def load_docs(path: Path):
     try:
-        return [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if isinstance(d, dict)]
+        text = path.read_text(encoding="utf-8")
+        key = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if key not in _PARSED:
+            _PARSED[key] = [d for d in yaml.safe_load_all(text) if isinstance(d, dict)]
+        return list(_PARSED[key])
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise ValueError(f"cannot parse {path.as_posix()}: {exc}") from exc
 
@@ -299,9 +310,13 @@ def rendered(root: Path, errors, needles=("NetworkPolicy",)):
             # file encrypted with a different rule could hide its kind.
             if not generated and not rel_f.startswith(DECLARED_DIR + "/"):
                 # Skip parsing files that cannot hold what the caller wants.
+                # Only sound when the text cannot hide a word: a backslash
+                # (JSON/YAML escapes, line continuations) or a YAML `!!` tag
+                # can spell a kind without its literal text (review round 3,
+                # finding T2), so such files are always parsed.
                 try:
                     text = f.read_text(encoding="utf-8")
-                    if not any(n in text for n in needles):
+                    if "\\" not in text and "!!" not in text and not any(n in text for n in needles):
                         continue
                 except (OSError, UnicodeDecodeError) as exc:
                     errors.append(f"cannot read {rel_f}: {exc}")
@@ -596,16 +611,53 @@ def check_admission(root: Path):
     if b and (b.get("spec") or {}).get("matchResources"):
         errors.append(f"binding {VAP_ADMIN}: matchResources is not allowed; it could narrow the binding")
 
-    # It must actually reach the cluster: some Application must render it.
-    rendered_names = {
-        (d.get("kind"), (d.get("metadata") or {}).get("name"))
-        for _, _, _, _, d in rendered(root, errors, needles=("ValidatingAdmissionPolicy",))
-    }
+    # Within the guard file every object is defined once: the API server keeps
+    # the last one applied, so a second, weaker copy would silently win.
+    seen_in_file = {}
+    for d in load_docs(path):
+        for x in flatten(d, ADMISSION_FILE, errors):
+            key = (x.get("kind"), (x.get("metadata") or {}).get("name"))
+            seen_in_file[key] = seen_in_file.get(key, 0) + 1
+    for key, n in sorted(seen_in_file.items(), key=str):
+        if n > 1:
+            errors.append(f"{ADMISSION_FILE}: {key[0]} {key[1]} is defined {n} times")
+
+    # Across everything any Application renders (review round 3, finding T1):
+    # every veridex-o10-* admission object must come from the guard file, be
+    # rendered exactly once, by exactly one Application, and that Application
+    # must not tolerate live drift.
+    sources = {}
+    for app_rel, app_name, _, file_rel, d in rendered(
+            root, errors, needles=("ValidatingAdmissionPolicy", "veridex-o10")):
+        kind = d.get("kind")
+        name = (d.get("metadata") or {}).get("name")
+        if kind in ("ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding") \
+                and isinstance(name, str) and name.startswith("veridex-o10-"):
+            sources.setdefault((kind, name), []).append((app_rel, app_name, file_rel))
     wanted = [("ValidatingAdmissionPolicy", n) for n in (VAP_NS, VAP_CCNP, VAP_ADMIN)]
     wanted += [("ValidatingAdmissionPolicyBinding", n) for n in (VAP_NS, VAP_CCNP, VAP_ADMIN)]
     for key in wanted:
-        if key in objs and key not in rendered_names:
+        if key in objs and key not in sources:
             errors.append(f"{key[0]} {key[1]} is not rendered by any Application")
+    guard_apps = set()
+    for key, where in sorted(sources.items(), key=str):
+        foreign = [w for w in where if w[2] != ADMISSION_FILE]
+        for app_rel, app_name, file_rel in foreign:
+            errors.append(
+                f"{key[0]} {key[1]} is also defined in {file_rel} (rendered by {app_name}); "
+                f"O10 admission objects may be defined only in {ADMISSION_FILE}"
+            )
+        if len(where) > 1:
+            errors.append(f"{key[0]} {key[1]} is rendered {len(where)} times; exactly once is allowed")
+        guard_apps.update(w[0] for w in where if w[2] == ADMISSION_FILE)
+    apps = dict(applications(root))
+    for app_rel in sorted(guard_apps):
+        spec = (apps.get(app_rel) or {}).get("spec") or {}
+        automated = ((spec.get("syncPolicy") or {}).get("automated")) or {}
+        if automated.get("selfHeal") is not True:
+            errors.append(f"{app_rel} renders the O10 guard and must have syncPolicy.automated.selfHeal: true")
+        if spec.get("ignoreDifferences"):
+            errors.append(f"{app_rel} renders the O10 guard and must not set ignoreDifferences")
     return errors
 
 
