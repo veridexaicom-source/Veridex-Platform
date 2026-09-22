@@ -138,6 +138,31 @@ jobs:
       - name: Exercise the O10 admission guard
         run: python3 scripts/test-o10-admission.py
 
+  rbac-guard-admission:
+    name: RBAC admission guard (isolated k3s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Full history: the test replays the policy as deployed at a pinned
+      # commit to prove it still reproduces the 2026-09-22 incident.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # Throwaway k3s at the cluster's pinned version. Empty Roles must be
+      # admitted by every client path, `kubectl auth reconcile` (Argo CD's)
+      # included; every wildcard Role and privileged RoleBinding denied.
+      - name: Exercise the RBAC admission guard
+        run: python3 scripts/test-rbac-guard-admission.py
+
   yaml-lint:
     name: YAML lint
     runs-on: ubuntu-latest
