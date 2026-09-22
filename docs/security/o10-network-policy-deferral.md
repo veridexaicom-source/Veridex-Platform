@@ -147,36 +147,51 @@ B10 covers both. The guard kinds are `ValidatingAdmissionPolicy` and
    | `controller.self.heal.backoff.cap.seconds` | 300 | **no cap** |
    | `controller.status.processors` | 20 | apps are never reconciled |
    | `controller.operation.processors` | 10 | no sync or self-heal runs |
+   | `controller.sync.timeout.seconds` | 0 | **no operation timeout**: a stalled sync is never terminated and blocks every later operation, self-heal included |
 
    `controller.self.heal.backoff.cooldown.seconds` is deprecated and has no
    effect in v3.5.3, so it is noted, not failed.
 
    **How a missing ConfigMap or key is treated.** Each key is wired with
    `configMapKeyRef optional: true`, so a missing ConfigMap or key means the
-   default. Argo CD also silently falls back to the default on a malformed or
-   out-of-range value. B10 still FAILs such a value, because it indicates a
-   mistake or tampering.
+   default. On a malformed or out-of-range value Argo CD falls back to the
+   default, logs a warning and does not reject the write. B10 still FAILs
+   such a value, because it indicates a mistake or tampering.
 
    **With backoff on**, attempt *n* waits `backoff × factor^(n−1)`. The cap
    applies after each step, so the **first delay is never capped**.
 
    **Bounds.** B10 fails on any of these:
    - a malformed, negative or non-integer value;
-   - either timeout above the objective;
+   - the fixed self-heal timeout above the objective while backoff is off
+     (it is inert, and not bounded, while backoff is on);
+   - the initial backoff above the objective;
    - a factor above 10;
    - a cap above the objective;
    - a cap of `0` when the factor is above 1 (unbounded);
    - zero status or operation processors;
-   - a worst-case single self-heal wait above the objective, computed by
-     emulating Kubernetes `wait.Backoff` with Go's int64 nanosecond
-     duration, where overflow counts as unbounded.
+   - a sync timeout of `0`, which is the upstream default and is unbounded;
+   - a **combined** worst-case recovery (self-heal wait plus sync timeout)
+     above the objective. A stalled operation must time out before the next
+     self-heal attempt can start, so the two add. The self-heal wait is
+     computed by emulating Kubernetes `wait.Backoff` with Go's int64
+     nanosecond duration, where overflow counts as unbounded.
+     `SelfHealAttemptsCount` carries forward across drift episodes, so the
+     wait converges to the cap; the cap is the right worst case.
 
    Unrelated `argocd-cmd-params-cm` keys are not failed.
 
    **O10 drift-response objective (PROPOSED, owner confirmation pending):**
-   the worst-case wait before a single self-heal attempt of the guard is at
-   most **600 seconds**. Argo CD's defaults give 300 s: 2 s, ×3, capped at
-   300 s.
+   the combined worst-case recovery (self-heal wait plus sync timeout) is at
+   most **600 seconds**. Argo CD's self-heal defaults give 300 s (2 s, ×3,
+   capped at 300 s).
+
+   **Upstream defaults therefore FAIL B10**, because the default sync timeout
+   is unbounded. Passing requires `controller.sync.timeout.seconds` to be set
+   between 1 and 300 s with the default self-heal settings. That is a change
+   to Argo CD's configuration, owned by `roles/argocd-bootstrap`, and a
+   decision for the owner. The sync timeout is global, so it also terminates
+   any other Application's sync that runs longer.
 
    **Live status: NOT evaluated.** The live `argocd-cmd-params-cm` has not
    been read. `scripts/check-o10-argocd-config.py` reports B10 as FAIL until

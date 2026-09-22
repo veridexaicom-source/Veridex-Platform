@@ -244,6 +244,11 @@ def check_argocd_cm(cm: dict):
 #   controller.self.heal.backoff.cooldown.seconds   330      deprecated; "has no effect" in v3.5.3
 #   controller.status.processors                    20       no status processing: apps never reconciled
 #   controller.operation.processors                 10       no operations: self-heal never runs
+#   controller.sync.timeout.seconds                 0        NO operation timeout: a stalled sync is
+#                                                            never terminated (appcontroller.go only
+#                                                            terminates when syncTimeout != 0), and it
+#                                                            blocks every later operation, self-heal
+#                                                            included, on that Application
 #
 # With backoff on, attempt n waits timeout * factor^(n-1); the cap is applied
 # only after a step, so the FIRST delay is never capped (k8s wait.Backoff).
@@ -266,6 +271,7 @@ CMD_PARAM_DEFAULTS = {
     "controller.self.heal.backoff.cap.seconds": 300,
     "controller.status.processors": 20,
     "controller.operation.processors": 10,
+    "controller.sync.timeout.seconds": 0,
 }
 CMD_PARAM_NO_EFFECT = {"controller.self.heal.backoff.cooldown.seconds"}
 _INT = re.compile(r"^[0-9]{1,10}$")
@@ -339,9 +345,15 @@ def check_cmd_params(cm):
     b = val["controller.self.heal.backoff.timeout.seconds"]
     f = val["controller.self.heal.backoff.factor"]
     c = val["controller.self.heal.backoff.cap.seconds"]
-    for key, v in (("controller.self.heal.timeout.seconds", t), ("controller.self.heal.backoff.timeout.seconds", b)):
-        if v > MAX_SELF_HEAL_WAIT_SECONDS:
-            fails.append(f"{key}: {v}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    # The fixed timeout is used only when backoff is off (backoff timeout 0);
+    # with backoff on it is inert and is not bounded (review W2).
+    if b == 0 and t > MAX_SELF_HEAL_WAIT_SECONDS:
+        fails.append(f"controller.self.heal.timeout.seconds: {t}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    elif b != 0 and "controller.self.heal.timeout.seconds" in data:
+        notes.append("controller.self.heal.timeout.seconds: inert while backoff is on "
+                     "(controller.self.heal.backoff.timeout.seconds != 0)")
+    if b > MAX_SELF_HEAL_WAIT_SECONDS:
+        fails.append(f"controller.self.heal.backoff.timeout.seconds: {b}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
     if f > MAX_BACKOFF_FACTOR:
         fails.append(f"controller.self.heal.backoff.factor: {f} exceeds {MAX_BACKOFF_FACTOR}")
     if b != 0 and f > 1 and c == 0:
@@ -352,14 +364,24 @@ def check_cmd_params(cm):
     for key in ("controller.status.processors", "controller.operation.processors"):
         if val[key] == 0:
             fails.append(f"{key}: 0 means no {'status reconciliation' if 'status' in key else 'sync or self-heal'} runs at all")
+    s_to = val["controller.sync.timeout.seconds"]
+    if s_to == 0:
+        fails.append("controller.sync.timeout.seconds: 0 (the default) means no operation timeout; a stalled "
+                     "sync is never terminated and blocks self-heal of the guard indefinitely (review W1)")
     w = worst_case_wait(t, b, f, c)
     if w is None:
         fails.append("self-heal worst-case wait is unbounded or overflows; cannot meet the objective")
-    elif w > MAX_SELF_HEAL_WAIT_SECONDS:
-        fails.append(f"self-heal worst-case wait {w}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
-    elif not fails:
-        mode = "fixed timeout" if b == 0 else f"backoff {b}s x{f} cap {c}s"
-        allowed.append(f"self-heal worst-case wait {w}s ({mode}) within the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    elif s_to != 0:
+        # A stalled operation must time out before the next self-heal attempt
+        # can start, so the recovery bound is the two together.
+        combined = w + s_to
+        if combined > MAX_SELF_HEAL_WAIT_SECONDS:
+            fails.append(f"combined worst-case recovery {combined}s (self-heal wait {w}s + sync timeout {s_to}s) "
+                         f"exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+        elif not fails:
+            mode = "fixed timeout" if b == 0 else f"backoff {b}s x{f} cap {c}s"
+            allowed.append(f"combined worst-case recovery {combined}s (self-heal wait {w}s, {mode}; sync timeout "
+                           f"{s_to}s) within the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
     return fails, allowed, notes
 
 
