@@ -180,6 +180,19 @@ class NamespacedTests(Base):
             {"server": "https://kubernetes.default.svc", "namespace": "veridex-*-x"}))
         self.assertHas(self.errors(), "pattern 'veridex-*-x' is outside the modelled gobwas subset")
 
+    def test_unsupported_deny_pattern_never_permits(self):
+        # Re-review finding 1: "!!x" strips to "!x", outside the subset. It
+        # must not become "not unsupported" == permitted.
+        with self.assertRaises(MODULE.Unsupported):
+            MODULE.glob_match("!!x", "!x", True)
+        spec = {"destinations": [{"server": "https://kubernetes.default.svc", "namespace": "!!x"}]}
+        self.assertFalse(MODULE.destination_permitted(spec, "https://kubernetes.default.svc", "in-cluster", "!x"))
+        self.assertFalse(MODULE.destination_permitted(spec, "https://kubernetes.default.svc", "in-cluster", "site"))
+
+    def test_non_mapping_metadata_fails_cleanly(self):
+        self.write(f"{POLICIES_DIR}/zz.yaml", [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": "oops"}])
+        self.assertHas(self.errors(), "object whose metadata is not a mapping")
+
     def test_deny_pattern_uses_argo_cd_negation(self):
         self.assertFalse(MODULE.glob_match("!monitoring", "monitoring", True))
         self.assertTrue(MODULE.glob_match("!monitoring", "site", True))
@@ -199,11 +212,11 @@ class OwnershipAndFailClosedTests(Base):
     def test_object_without_name_fails_closed(self):
         # Review finding 3.
         self.write(f"{POLICIES_DIR}/zz.yaml", [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"namespace": "kube-system"}}])
-        self.assertHas(self.errors(), "ConfigMap without a readable apiVersion and metadata.name")
+        self.assertHas(self.errors(), "ConfigMap without a readable apiVersion and/or metadata.name")
 
     def test_object_without_api_version_fails_closed(self):
         self.write(f"{POLICIES_DIR}/zz.yaml", [{"kind": "ConfigMap", "metadata": {"name": "zz", "namespace": "kube-system"}}])
-        self.assertHas(self.errors(), "ConfigMap without a readable apiVersion and metadata.name")
+        self.assertHas(self.errors(), "ConfigMap without a readable apiVersion and/or metadata.name")
 
     def test_unknown_scope_fails_closed(self):
         self.write(f"{POLICIES_DIR}/zz.yaml", [obj("example.invalid/v1", "Widget", "zz", ns="kube-system")])

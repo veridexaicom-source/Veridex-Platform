@@ -183,13 +183,6 @@ def go_path_match(pattern: str, value: str) -> bool:
         return False
 
 
-def _gobwas_match(pattern: str, value: str) -> bool:
-    """util/glob.Match: a pattern that fails to compile does not match."""
-    try:
-        return re.fullmatch(_gobwas_regex(pattern), value, re.S) is not None
-    except BadPattern:
-        return False
-
 
 # Destination patterns go through gobwas/glob v0.2.3 (Argo CD v3.5.3's pinned
 # version). Its compiler optimises patterns, and some optimisations change
@@ -229,21 +222,17 @@ def _gobwas_compile(pattern: str):
     raise Unsupported(pattern)
 
 
-def _gobwas_match(pattern: str, value: str) -> bool:
-    try:
-        return _gobwas_compile(pattern)(value)
-    except Unsupported:
-        return False  # reported by pattern_errors; the check fails anyway
-
-
 def glob_match(pattern: str, value: str, allow_negation: bool) -> bool:
-    """Argo CD's globMatch (app_project_types.go) over util/glob.Match."""
+    """Argo CD's globMatch (app_project_types.go) over util/glob.Match.
+
+    Raises Unsupported for a pattern outside the modelled subset, so no
+    caller can turn "not modelled" into a match or, through a deny
+    pattern's negation, into a permit (re-review finding 1)."""
     if allow_negation and pattern.startswith("!"):
-        # A malformed deny pattern therefore matches everything.
-        return not _gobwas_match(pattern[1:], value)
+        return not _gobwas_compile(pattern[1:])(value)
     if pattern == "*":
         return True
-    return _gobwas_match(pattern, value)
+    return _gobwas_compile(pattern)(value)
 
 
 # ------------------------------------------------------------- permissions
@@ -275,7 +264,16 @@ def group_kind_name_permitted(spec, group, kind, name, namespaced):
 
 
 def destination_permitted(spec, server, name, namespace):
-    """isDestinationMatched, including its operator precedence."""
+    """isDestinationMatched, including its operator precedence. A pattern
+    outside the modelled subset makes the destination not permitted (fail
+    closed); pattern_errors reports the pattern itself."""
+    try:
+        return _destination_matched(spec, server, name, namespace)
+    except Unsupported:
+        return False
+
+
+def _destination_matched(spec, server, name, namespace):
     any_matched = False
     for item in spec.get("destinations") or []:
         iname, iserver, ins = item.get("name", ""), item.get("server", ""), item.get("namespace", "")
@@ -443,12 +441,15 @@ def validate(root: Path):
     for app_rel, app_name, dest, file_rel, d in objs:
         kind = d.get("kind")
         meta = d.get("metadata") or {}
+        if not isinstance(meta, dict):
+            errors.append(f"{file_rel}: object whose metadata is not a mapping; cannot verify its permission")
+            continue
         if not isinstance(kind, str) or not kind:
             errors.append(f"{file_rel}: object without a readable kind; cannot verify its permission")
             continue
         api, name = d.get("apiVersion"), meta.get("name")
         if not isinstance(api, str) or not api or not isinstance(name, str) or not name:
-            errors.append(f"{file_rel}: {kind} without a readable apiVersion and metadata.name; "
+            errors.append(f"{file_rel}: {kind} without a readable apiVersion and/or metadata.name; "
                           "cannot verify its permission")
             continue
         group = _group(api)
