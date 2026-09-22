@@ -118,3 +118,7 @@ apis:
      reason: "Service-address range; not an enforcement policy."}
   - {group: policy, kind: PodDisruptionBudget, resource: poddisruptionbudgets, scope: Namespaced, class: not-policy,
      reason: "Availability policy for voluntary disruption; not network or admission enforcement."}
+  - {group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration, resource: mutatingwebhookconfigurations, scope: Cluster, class: admission-control,
+     reason: "Admission mutation mechanism; material residual risk. Mutating webhooks run before validating admission and the O10 guard judges the resulting object, which supports O10, but a privileged webhook can alter admission behaviour broadly. Whitelisted in the veridex AppProject for cert-manager (repository evidence; live whitelist not yet read). Not matched by the inventory keyword pattern, so classified explicitly."}
+  - {group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration, resource: validatingwebhookconfigurations, scope: Cluster, class: admission-control,
+     reason: "Admission validation mechanism; material residual risk. A privileged validating webhook can refuse writes broadly, including the guard's own reconciliation (a failurePolicy Fail webhook that is down blocks matched writes). Whitelisted in the veridex AppProject for cert-manager (repository evidence). Not matched by the inventory keyword pattern, so classified explicitly."}
