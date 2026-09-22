@@ -42,10 +42,32 @@ spec:
             # own recommended exclusion set.
             - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
             - --web.listen-address=:9100
+          # No hostPort, removed 2026-09-22. It was redundant and inadmissible
+          # at the same time:
+          #
+          #   Redundant -- `hostNetwork: true` above puts this container in
+          #   the host's own network namespace, so --web.listen-address=:9100
+          #   already binds the node's interfaces. A hostPort adds a second
+          #   publishing mechanism for a port that is, by construction,
+          #   already on the host. vmagent's `role: node` discovery scrapes
+          #   <node-ip>:9100 and is unaffected.
+          #
+          #   Inadmissible -- kubernetes/cluster/policies/host-exposure.yaml
+          #   denies hostPort outside kube-system. These pods were created on
+          #   2026-09-15, BEFORE that policy existed, so the running
+          #   DaemonSet outlived a rule its own manifest violates. Nothing
+          #   surfaced that: admission runs at pod CREATE, and no pod was
+          #   created for a week.
+          #
+          # It surfaced on 2026-09-22, when a resource-limit change rolled
+          # the DaemonSet: the replacement pod on veridex-server-3 was denied
+          # ("hostPort is not permitted in this namespace"), the old pod was
+          # already gone, and that node lost node-exporter entirely while
+          # maxUnavailable=1 held the rollout. The same denial was waiting
+          # for any reboot, eviction or image bump.
           ports:
             - name: metrics
               containerPort: 9100
-              hostPort: 9100
           readinessProbe:
             httpGet:
               path: /metrics
