@@ -161,10 +161,18 @@ retries are Argo CD's built-in auto-sync default.
 - **Recorded durations mostly measure waiting.** A long `deployStartedAt` to
   `deployedAt` span can be almost entirely retry backoff on a dependency. The
   work itself can take milliseconds.
-- **A sync timeout would not have lost anything here.** A 300 s timeout
-  would have terminated this operation 10 s before its successful attempt.
-  The retry would then have come from automated sync or self-heal, not from
-  the terminated operation: a delay, not a permanent failure.
+- **A sync timeout could have left this unrecovered.** A 300-second
+  operation timeout would have terminated the 310-second sync before its
+  successful retry. Argo CD does not automatically reattempt a failed sync
+  against the same revision and parameters after the configured retry
+  sequence is exhausted. Recovery would therefore not be guaranteed without
+  a new revision, an explicit retry, or another independently verified
+  recovery mechanism.
+
+  *Correction (2026-09-22, owner review):* an earlier version said the
+  retry "would then have come from automated sync or self-heal … a delay,
+  not a permanent failure". That contradicted the verified auto-sync rule
+  (the scenario F row of `docs/security/o10-network-policy-deferral.md`).
 - **Retry backoff is a second delay source.** Every automated sync
   retries: up to 5 times with the built-in backoff when no
   `spec.syncPolicy.retry` is set, or per that policy when it is (for example
@@ -252,8 +260,25 @@ its reason. In this incident the retries instead waited for a human fix.
   AppProject. `lint-namespace-contract.py` checks only that the default
   project's whitelists are empty.
 
-**Also observed, outside the question:** at 02:16:05Z the first
+**Also observed: `UNKNOWN`, OUT OF SCOPE.** At 02:16:05Z the first
 cert-manager controller pod shut down its work queues, and a second pod of
-the same ReplicaSet started and took the leader lease. The cause is
-`UNKNOWN` from these lines. It happened after the 391 s operation, and no
-further query was made.
+the same ReplicaSet started and took the leader lease. It happened after the
+sync had completed and does not affect the root cause. No further query
+will be made for this investigation.
+
+**Closure (owner determination, 2026-09-22): `VERIFIED`, closed.**
+- *Root cause:* PR #53 introduced MutatingWebhookConfiguration and
+  ValidatingWebhookConfiguration through the `cert-manager` Application
+  before AppProject `veridex` permitted those kinds. Argo CD rejected every
+  apply attempt immediately. PR #54 added the permission about six minutes
+  later, and the next scheduled retry completed in about 1.8 s.
+- *Duration:* the 391 s was retry waiting plus human remediation, not
+  cert-manager installation or webhook readiness.
+- *Webhook finding:* cert-manager emitted no startup logs until after
+  Argo CD's successful apply, so webhook startup could not have caused the
+  preceding delay.
+- *Access:* the authorized read was compliant, narrowly scoped, recorded and
+  non-mutating.
+- *Follow-up:* the control gap is tracked separately in
+  `docs/security/open-remediation-register.md` ("A rendered resource can
+  use a kind its AppProject never permits").
