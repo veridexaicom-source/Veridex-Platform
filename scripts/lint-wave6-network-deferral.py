@@ -66,6 +66,7 @@ KSOPS_API = "viaduct.ai/v1"
 # secretFrom is deliberately absent: nothing in this repo uses it, and what it
 # can emit was never verified against the pinned ksops (review 2, Q1 residual).
 KSOPS_FIELDS = {"apiVersion", "kind", "metadata", "files"}
+JSONNET_SUFFIXES = {".jsonnet", ".libsonnet"}
 CONTROLLER_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob"}
 
 
@@ -232,7 +233,14 @@ def directory_files(root: Path, base: Path, directory_spec):
     paths = base.rglob("*") if recurse else base.glob("*")
     out = []
     for p in sorted(paths):
-        if not p.is_file() or p.suffix not in {".yaml", ".yml", ".json"}:
+        if not p.is_file():
+            continue
+        if p.suffix in JSONNET_SUFFIXES:
+            # Argo CD's directory source evaluates Jsonnet, which this check
+            # cannot (review round 4, finding U1). Fail closed.
+            out.append(p)
+            continue
+        if p.suffix not in {".yaml", ".yml", ".json"}:
             continue
         rel = p.relative_to(base).as_posix()
         if inc and not any(fnmatch.fnmatch(rel, pat) for pat in inc):
@@ -245,7 +253,7 @@ def directory_files(root: Path, base: Path, directory_spec):
 
 def applications(root: Path):
     apps = []
-    for p in sorted((root / "gitops").rglob("*.y*ml")):
+    for p in sorted(q for q in (root / "gitops").rglob("*") if q.suffix in {".yaml", ".yml", ".json"}):
         try:
             docs = load_docs(p)
         except ValueError:
@@ -306,21 +314,13 @@ def rendered(root: Path, errors, needles=("NetworkPolicy",)):
             files = [(f, None, False) for f in directory_files(root, base, src.get("directory"))]
         for f, override, generated in files:
             rel_f = f.relative_to(root).as_posix()
-            # Generated (e.g. SOPS-encrypted) files skip the text prefilter: a
-            # file encrypted with a different rule could hide its kind.
-            if not generated and not rel_f.startswith(DECLARED_DIR + "/"):
-                # Skip parsing files that cannot hold what the caller wants.
-                # Only sound when the text cannot hide a word: a backslash
-                # (JSON/YAML escapes, line continuations) or a YAML `!!` tag
-                # can spell a kind without its literal text (review round 3,
-                # finding T2), so such files are always parsed.
-                try:
-                    text = f.read_text(encoding="utf-8")
-                    if "\\" not in text and "!!" not in text and not any(n in text for n in needles):
-                        continue
-                except (OSError, UnicodeDecodeError) as exc:
-                    errors.append(f"cannot read {rel_f}: {exc}")
-                    continue
+            # Every rendered file is parsed; there is no text prefilter.
+            # Round 3 (T2) showed a prefilter can be defeated by escapes, and
+            # round 4 (U2) that it silently skipped malformed input, which must
+            # fail. `needles` is kept in the signature for callers but unused.
+            if f.suffix in JSONNET_SUFFIXES:
+                errors.append(f"{rel_f}: Jsonnet is rendered by Argo CD but not modelled by this check")
+                continue
             try:
                 docs = load_docs(f)
             except ValueError as exc:
@@ -651,14 +651,60 @@ def check_admission(root: Path):
             errors.append(f"{key[0]} {key[1]} is rendered {len(where)} times; exactly once is allowed")
         guard_apps.update(w[0] for w in where if w[2] == ADMISSION_FILE)
     apps = dict(applications(root))
+    guard_projects = set()
     for app_rel in sorted(guard_apps):
-        spec = (apps.get(app_rel) or {}).get("spec") or {}
+        app = apps.get(app_rel) or {}
+        spec = app.get("spec") or {}
         automated = ((spec.get("syncPolicy") or {}).get("automated")) or {}
         if automated.get("selfHeal") is not True:
             errors.append(f"{app_rel} renders the O10 guard and must have syncPolicy.automated.selfHeal: true")
+        if automated.get("enabled") is False:
+            errors.append(f"{app_rel} renders the O10 guard and must not set syncPolicy.automated.enabled: false")
         if spec.get("ignoreDifferences"):
             errors.append(f"{app_rel} renders the O10 guard and must not set ignoreDifferences")
+        guard_projects.add(spec.get("project"))
+
+    # The guard objects themselves carry no Argo CD annotations (compare or
+    # sync options could exclude them from diffing or syncing).
+    for key, obj in objs.items():
+        anns = ((obj.get("metadata") or {}).get("annotations")) or {}
+        for a in sorted(anns):
+            if a.startswith("argocd.argoproj.io/"):
+                errors.append(f"{key[0]} {key[1]}: annotation {a} is not allowed on the O10 guard")
+
+    # Global drift suppression (review round 4, finding U3): argocd-cm can set
+    # resource.customizations.ignoreDifferences, resource.exclusions and
+    # similar for a whole kind, outside any Application. Nothing in this repo
+    # manages argocd-cm; rendering one from Git is refused while O10 is active.
+    for _, app_name, dest, file_rel, d in rendered(root, errors):
+        if d.get("kind") == "ConfigMap" and (d.get("metadata") or {}).get("name") == "argocd-cm":
+            errors.append(
+                f"{file_rel}: Application {app_name} renders argocd-cm; Argo CD's global config can "
+                "suppress O10 guard drift and must not be managed from Git while O10 is active"
+            )
+
+    # A deny sync window on the guard's AppProject stops self-heal.
+    for _, proj in applications_and_projects(root):
+        if (proj.get("metadata") or {}).get("name") in guard_projects:
+            for w in ((proj.get("spec") or {}).get("syncWindows")) or []:
+                if w.get("kind") == "deny" or w.get("manualSync") is False:
+                    errors.append(
+                        f"AppProject {proj['metadata']['name']} has a {w.get('kind')} sync window; "
+                        "it can stop the O10 guard's self-heal"
+                    )
     return errors
+
+
+def applications_and_projects(root: Path):
+    out = []
+    for p in sorted(q for q in (root / "gitops").rglob("*") if q.suffix in {".yaml", ".yml", ".json"}):
+        try:
+            for d in load_docs(p):
+                if d.get("kind") == "AppProject":
+                    out.append((p.relative_to(root).as_posix(), d))
+        except ValueError:
+            continue
+    return out
 
 
 def check_annotations(root: Path):

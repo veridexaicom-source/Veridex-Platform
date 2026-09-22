@@ -518,6 +518,80 @@ class Wave6DeferralTests(unittest.TestCase):
             encoding="utf-8")
         self.assertRejected("renders NetworkPolicy/continued into cnpg-system")
 
+    # --- round 4: U1 (jsonnet), U2 (malformed skipped), U3 (argocd-cm) ---
+
+    def test_rejects_jsonnet_shadow_guard(self):
+        # The reviewer's reproduction.
+        (self.root / "kubernetes/cluster/policies/o10-shadow.jsonnet").write_text(
+            '[{apiVersion: "admissionregistration.k8s.io/v1", kind: "ValidatingAdmissionPolicy", '
+            'metadata: {name: "veridex-o10-deny-namespaced-network-policy"}, '
+            'spec: {failurePolicy: "Ignore", validations: [{expression: "true"}]}}]', encoding="utf-8")
+        self.assertRejected("Jsonnet is rendered by Argo CD but not modelled")
+
+    def test_rejects_libsonnet_in_rendered_path(self):
+        (self.root / "kubernetes/cluster/wave6-safeguards/lib.libsonnet").write_text("{}", encoding="utf-8")
+        self.assertRejected("Jsonnet is rendered by Argo CD but not modelled")
+
+    def test_rejects_malformed_yaml_without_needles(self):
+        # The reviewer's reproduction: no backslash, no !!, no needle word.
+        (self.root / "kubernetes/cluster/policies/o10-garbage.yaml").write_text("foo: [unclosed\n", encoding="utf-8")
+        self.assertRejected("cannot parse")
+
+    def test_rejects_malformed_json_in_rendered_path(self):
+        (self.root / "kubernetes/cluster/wave6-safeguards/bad.json").write_text('{"kind": ', encoding="utf-8")
+        self.assertRejected("cannot parse")
+
+    def test_rejects_application_written_as_json(self):
+        # An Application the root app renders from a .json file must be modelled.
+        app = yaml.safe_load((self.root / "gitops/infrastructure/wave6-safeguards.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "json-app"
+        app["spec"]["source"]["path"] = "kubernetes/zz-json-app"
+        app["spec"]["destination"]["namespace"] = "veridex-database"
+        import json as _json
+        (self.root / "gitops/infrastructure/zz-json-app.json").write_text(_json.dumps(app), encoding="utf-8")
+        self.write("kubernetes/zz-json-app/policy.yaml", [DENY_ALL])
+        self.assertRejected("Application json-app renders NetworkPolicy/sneaky-deny into veridex-database")
+
+    def test_rejects_rendered_argocd_cm(self):
+        # The reviewer's reproduction: global ignoreDifferences for the guard's kinds.
+        cm = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "argocd-cm", "namespace": "argocd"},
+              "data": {"resource.customizations.ignoreDifferences.admissionregistration.k8s.io_ValidatingAdmissionPolicy":
+                       "jsonPointers:\n- /spec/validations\n"}}
+        self.write("gitops/infrastructure/argocd-config.yaml", [cm])
+        self.assertRejected("renders argocd-cm")
+
+    def test_rejects_rendered_argocd_cm_with_exclusions(self):
+        cm = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "argocd-cm", "namespace": "argocd"},
+              "data": {"resource.exclusions": "- apiGroups: [admissionregistration.k8s.io]\n  kinds: ['*']\n  clusters: ['*']\n"}}
+        self.write("kubernetes/cluster/policies/zz-cm.yaml", [cm])
+        self.assertRejected("renders argocd-cm")
+
+    def test_rejects_argocd_annotation_on_guard_object(self):
+        def ann(d):
+            d["metadata"]["annotations"] = {"argocd.argoproj.io/compare-options": "IgnoreExtraneous"}
+        self.mutate_admission("ValidatingAdmissionPolicy", self.NS, ann)
+        self.assertRejected("annotation argocd.argoproj.io/compare-options is not allowed")
+
+    def test_rejects_automated_sync_disabled(self):
+        path = self.root / "gitops/infrastructure/cluster-policies.yaml"
+        app = yaml.safe_load(path.read_text(encoding="utf-8"))
+        app["spec"]["syncPolicy"]["automated"]["enabled"] = False
+        path.write_text(yaml.safe_dump(app, sort_keys=False), encoding="utf-8")
+        self.assertRejected("must not set syncPolicy.automated.enabled: false")
+
+    def test_rejects_deny_sync_window_on_guard_project(self):
+        path = self.root / "gitops/projects/veridex.yaml"
+        proj = yaml.safe_load(path.read_text(encoding="utf-8"))
+        proj["spec"]["syncWindows"] = [{"kind": "deny", "schedule": "* * * * *", "duration": "24h", "applications": ["*"]}]
+        path.write_text(yaml.safe_dump(proj, sort_keys=False), encoding="utf-8")
+        self.assertRejected("sync window; it can stop the O10 guard's self-heal")
+
+    def test_cache_does_not_hide_a_changed_file(self):
+        # Same path, different content between two validations.
+        self.assertEqual([], self.errors())
+        self.write("kubernetes/cluster/policies/zz-weaken-o10.yaml", [self.WEAK_VAP])
+        self.assertRejected("is also defined in kubernetes/cluster/policies/zz-weaken-o10.yaml")
+
     # ------------------------------------------------------------ DECLARED
 
     def test_rejects_missing_default_deny(self):
