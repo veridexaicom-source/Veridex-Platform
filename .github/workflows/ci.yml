@@ -53,6 +53,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: the capability-ordering check compares with the
+          # base commit, and its self-test replays the 2026-09-17 incident.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -94,7 +98,16 @@ jobs:
       # The executable form of live check G14-B10. CI runs only its self-test
       # against a captured argocd-cm; the live evaluation needs the cluster.
       - name: Self-test the G14-B10 Argo CD configuration check
-        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py
+        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py
+
+      # Owner decision O11: a change may not both widen an AppProject and use
+      # the new capability through another Application; stage it instead.
+      - name: AppProject capability ordering
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          python3 scripts/lint-appproject-capability-ordering.py --base-ref "${BASE_REF:-HEAD^}"
+          python3 -m unittest tests/test_appproject_capability_ordering.py
 
   o10-admission:
     name: O10 admission guard (isolated k3s)
