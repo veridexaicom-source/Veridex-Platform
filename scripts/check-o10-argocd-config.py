@@ -2,7 +2,9 @@
 """Acceptance check G14-B10: Argo CD cannot suppress O10 guard drift or its reconciliation.
 
     kubectl --context veridex-netcup -n argocd get configmap argocd-cm -o json > cm.json
-    python scripts/check-o10-argocd-config.py --argocd-cm cm.json
+    kubectl --context veridex-netcup -n argocd get configmap argocd-cmd-params-cm -o json > params.json
+    python scripts/check-o10-argocd-config.py --argocd-cm cm.json --argocd-cmd-params-cm params.json
+    #   (pass `--argocd-cmd-params-cm absent` if that ConfigMap does not exist)
     # after deployment, also the live guard objects:
     kubectl --context veridex-netcup get validatingadmissionpolicies,validatingadmissionpolicybindings -o json > guard.json
     python scripts/check-o10-argocd-config.py --argocd-cm cm.json --guard-objects guard.json
@@ -23,6 +25,9 @@ Two families of Argo CD setting can hide a change to the guard:
   reconciliation-trigger resource.customizations.ignoreResourceUpdates.*
   suppression            (kind-specific and .all), and the per-object
                          argocd.argoproj.io/ignore-resource-updates annotation
+  self-heal timing       argocd-cmd-params-cm controller.self.heal.* and the
+                         status/operation processor counts, bounded by the
+                         O10 drift-response objective
 
 Exit 0 only if every rule passes.
 """
@@ -222,6 +227,142 @@ def check_argocd_cm(cm: dict):
     return fails, allowed, notes
 
 
+# ------------------------------------------------ argocd-cmd-params-cm (B10.5)
+#
+# Semantics VERIFIED from Argo CD v3.5.3 source (the version roles/argocd-
+# bootstrap pins; tests fail if that pin moves without re-deriving this):
+#   cmd/argocd-application-controller/commands/argocd_application_controller.go
+#   controller/appcontroller.go selfHealRemainingBackoff
+#   util/env/env.go ParseNumFromEnv
+#   manifests/install.yaml (each key wired with configMapKeyRef optional: true)
+#
+#   key                                             default  meaning of 0
+#   controller.self.heal.timeout.seconds            0        no wait (used only when backoff is off)
+#   controller.self.heal.backoff.timeout.seconds    2        backoff OFF; fixed timeout above applies
+#   controller.self.heal.backoff.factor             3        delay stays constant (no growth)
+#   controller.self.heal.backoff.cap.seconds        300      NO cap: delay grows without limit
+#   controller.self.heal.backoff.cooldown.seconds   330      deprecated; "has no effect" in v3.5.3
+#   controller.status.processors                    20       no status processing: apps never reconciled
+#   controller.operation.processors                 10       no operations: self-heal never runs
+#
+# With backoff on, attempt n waits timeout * factor^(n-1); the cap is applied
+# only after a step, so the FIRST delay is never capped (k8s wait.Backoff).
+# A missing ConfigMap or key leaves the env var unset and the default applies.
+# A malformed or out-of-range value is replaced by the default at runtime with
+# only a log warning -- it is still a FAIL here: it is a mistake or tampering,
+# and nothing guarantees the next release keeps that fallback.
+
+ARGOCD_VERSION = "3.5.3"
+# Proposed O10 drift-response objective: the worst-case wait before a single
+# self-heal attempt of the guard. Owner confirmation pending
+# (docs/security/o10-network-policy-deferral.md, B10 rule 5).
+MAX_SELF_HEAL_WAIT_SECONDS = 600
+MAX_BACKOFF_FACTOR = 10
+
+CMD_PARAM_DEFAULTS = {
+    "controller.self.heal.timeout.seconds": 0,
+    "controller.self.heal.backoff.timeout.seconds": 2,
+    "controller.self.heal.backoff.factor": 3,
+    "controller.self.heal.backoff.cap.seconds": 300,
+    "controller.status.processors": 20,
+    "controller.operation.processors": 10,
+}
+CMD_PARAM_NO_EFFECT = {"controller.self.heal.backoff.cooldown.seconds"}
+_INT = re.compile(r"^[0-9]{1,10}$")
+_INT64_MAX = 2**63 - 1
+
+
+def _parse_param(key, raw, fails):
+    if not isinstance(raw, str):
+        fails.append(f"{key}: value is not a string; cannot evaluate")
+        return None
+    if not _INT.match(raw):
+        fails.append(f"{key}: {raw!r} is not a plain non-negative integer (Argo CD would silently use the "
+                     "default; treated as a FAIL)")
+        return None
+    return int(raw)
+
+
+def worst_case_wait(timeout, backoff, factor, cap, attempts=64):
+    """Largest wait before any single self-heal attempt, in seconds, emulating
+    k8s wait.Backoff.Step as Argo CD v3.5.3 uses it, including Go's int64
+    nanosecond Duration. Returns None when the wait is unbounded or the
+    arithmetic would leave int64 (where Go's behaviour is not a delay one can
+    rely on)."""
+    if backoff == 0:
+        return timeout
+    ns = 1_000_000_000
+    duration, cap_ns = backoff * ns, cap * ns
+    worst = 0
+    for _ in range(attempts):
+        worst = max(worst, duration)
+        if factor != 0:
+            nxt = duration * factor
+            if nxt > _INT64_MAX:
+                return None
+            duration = nxt
+            if cap_ns > 0 and duration > cap_ns:
+                duration = cap_ns
+    if factor > 1 and cap == 0:
+        return None
+    return worst // ns
+
+
+def check_cmd_params(cm):
+    """B10 rule 5. `cm` is the argocd-cmd-params-cm ConfigMap, or None when it
+    does not exist (every setting then takes its default)."""
+    fails, allowed, notes = [], [], []
+    if cm is None:
+        notes.append("argocd-cmd-params-cm absent: every controller setting takes its v3.5.3 default "
+                     "(configMapKeyRef optional: true)")
+        data = {}
+    else:
+        if (cm.get("metadata") or {}).get("name") != "argocd-cmd-params-cm":
+            fails.append("input is not the argocd-cmd-params-cm ConfigMap")
+        data = cm.get("data") or {}
+    val = {}
+    for key, default in CMD_PARAM_DEFAULTS.items():
+        if key in data:
+            v = _parse_param(key, data[key], fails)
+            val[key] = v
+        else:
+            val[key] = default
+            notes.append(f"{key}: absent, default {default}")
+    for key in sorted(set(data) & CMD_PARAM_NO_EFFECT):
+        notes.append(f"{key}: deprecated and has no effect in Argo CD v{ARGOCD_VERSION}")
+    for key in sorted(set(data) - set(CMD_PARAM_DEFAULTS) - CMD_PARAM_NO_EFFECT):
+        notes.append(f"{key}: not a self-heal or processing setting; not evaluated")
+    if any(v is None for v in val.values()):
+        return fails, allowed, notes
+
+    t = val["controller.self.heal.timeout.seconds"]
+    b = val["controller.self.heal.backoff.timeout.seconds"]
+    f = val["controller.self.heal.backoff.factor"]
+    c = val["controller.self.heal.backoff.cap.seconds"]
+    for key, v in (("controller.self.heal.timeout.seconds", t), ("controller.self.heal.backoff.timeout.seconds", b)):
+        if v > MAX_SELF_HEAL_WAIT_SECONDS:
+            fails.append(f"{key}: {v}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    if f > MAX_BACKOFF_FACTOR:
+        fails.append(f"controller.self.heal.backoff.factor: {f} exceeds {MAX_BACKOFF_FACTOR}")
+    if b != 0 and f > 1 and c == 0:
+        fails.append("controller.self.heal.backoff.cap.seconds: 0 means no cap, and with factor "
+                     f"{f} > 1 the self-heal delay grows without limit")
+    if c > MAX_SELF_HEAL_WAIT_SECONDS:
+        fails.append(f"controller.self.heal.backoff.cap.seconds: {c}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    for key in ("controller.status.processors", "controller.operation.processors"):
+        if val[key] == 0:
+            fails.append(f"{key}: 0 means no {'status reconciliation' if 'status' in key else 'sync or self-heal'} runs at all")
+    w = worst_case_wait(t, b, f, c)
+    if w is None:
+        fails.append("self-heal worst-case wait is unbounded or overflows; cannot meet the objective")
+    elif w > MAX_SELF_HEAL_WAIT_SECONDS:
+        fails.append(f"self-heal worst-case wait {w}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    elif not fails:
+        mode = "fixed timeout" if b == 0 else f"backoff {b}s x{f} cap {c}s"
+        allowed.append(f"self-heal worst-case wait {w}s ({mode}) within the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    return fails, allowed, notes
+
+
 def check_guard_objects(listing: dict):
     fails, notes = [], []
     items = listing.get("items") if listing.get("kind", "").endswith("List") else [listing]
@@ -245,8 +386,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--argocd-cm", required=True, help="kubectl get configmap argocd-cm -o json output")
     ap.add_argument("--guard-objects", help="kubectl get validatingadmissionpolicies,validatingadmissionpolicybindings -o json output")
+    ap.add_argument("--argocd-cmd-params-cm", metavar="FILE|absent",
+                    help="kubectl get configmap argocd-cmd-params-cm -o json output, or the word "
+                         "'absent' if the ConfigMap does not exist (defaults then apply)")
     args = ap.parse_args()
     fails, allowed, notes = check_argocd_cm(json.loads(Path(args.argocd_cm).read_text(encoding="utf-8")))
+    if args.argocd_cmd_params_cm:
+        cp = None if args.argocd_cmd_params_cm == "absent" else \
+            json.loads(Path(args.argocd_cmd_params_cm).read_text(encoding="utf-8"))
+        f3, a3, n3 = check_cmd_params(cp)
+        fails += f3
+        allowed += a3
+        notes += n3
+    else:
+        notes.append("argocd-cmd-params-cm NOT evaluated (no --argocd-cmd-params-cm given); B10 is incomplete")
+        fails.append("argocd-cmd-params-cm not supplied; B10 rule 5 cannot be evaluated")
     if args.guard_objects:
         f2, n2 = check_guard_objects(json.loads(Path(args.guard_objects).read_text(encoding="utf-8")))
         fails += f2

@@ -131,12 +131,57 @@ B10 covers both. The guard kinds are `ValidatingAdmissionPolicy` and
    JSON pointers are checked token by token: empty, `.` and `..` tokens
    fail.
 
-**Not covered by B10: `argocd-cmd-params-cm`.** The application
-controller's self-heal timing (for example
-`controller.self.heal.timeout.seconds`) lives in that ConfigMap, not in
-`argocd-cm`. A very long self-heal backoff there would delay self-heal
-without changing anything B10 reads. It is recorded here as a gap and is
-not yet a B10 criterion.
+5. **Self-heal timing in `argocd-cmd-params-cm`.** The application
+   controller reads its self-heal timing and processor counts from this
+   ConfigMap, not from `argocd-cm`. Semantics are `VERIFIED` from Argo CD
+   v3.5.3, the version `roles/argocd-bootstrap` pins; a test fails if that
+   pin moves.
+
+   **Settings evaluated:**
+
+   | Setting | Default | What `0` means |
+   |---|---|---|
+   | `controller.self.heal.timeout.seconds` | 0 | no wait |
+   | `controller.self.heal.backoff.timeout.seconds` | 2 | backoff off; the fixed timeout applies |
+   | `controller.self.heal.backoff.factor` | 3 | constant delay |
+   | `controller.self.heal.backoff.cap.seconds` | 300 | **no cap** |
+   | `controller.status.processors` | 20 | apps are never reconciled |
+   | `controller.operation.processors` | 10 | no sync or self-heal runs |
+
+   `controller.self.heal.backoff.cooldown.seconds` is deprecated and has no
+   effect in v3.5.3, so it is noted, not failed.
+
+   **How a missing ConfigMap or key is treated.** Each key is wired with
+   `configMapKeyRef optional: true`, so a missing ConfigMap or key means the
+   default. Argo CD also silently falls back to the default on a malformed or
+   out-of-range value. B10 still FAILs such a value, because it indicates a
+   mistake or tampering.
+
+   **With backoff on**, attempt *n* waits `backoff × factor^(n−1)`. The cap
+   applies after each step, so the **first delay is never capped**.
+
+   **Bounds.** B10 fails on any of these:
+   - a malformed, negative or non-integer value;
+   - either timeout above the objective;
+   - a factor above 10;
+   - a cap above the objective;
+   - a cap of `0` when the factor is above 1 (unbounded);
+   - zero status or operation processors;
+   - a worst-case single self-heal wait above the objective, computed by
+     emulating Kubernetes `wait.Backoff` with Go's int64 nanosecond
+     duration, where overflow counts as unbounded.
+
+   Unrelated `argocd-cmd-params-cm` keys are not failed.
+
+   **O10 drift-response objective (PROPOSED, owner confirmation pending):**
+   the worst-case wait before a single self-heal attempt of the guard is at
+   most **600 seconds**. Argo CD's defaults give 300 s: 2 s, ×3, capped at
+   300 s.
+
+   **Live status: NOT evaluated.** The live `argocd-cmd-params-cm` has not
+   been read. `scripts/check-o10-argocd-config.py` reports B10 as FAIL until
+   that ConfigMap is supplied (or declared absent), so B10 cannot pass
+   without it.
 
 **Observed 2026-09-22 (read-only).**
 
@@ -219,8 +264,14 @@ An actor with enough privilege can still defeat O10:
   - *Mitigated by:* restricted access and detection by the scheduled
     G14-B10.
 - **A mutating admission mechanism.** `MutatingAdmissionPolicy` and its
-  binding are served on this cluster (read 2026-09-22).
-  `MutatingWebhookConfiguration` is also available.
+  binding are served on this cluster (read 2026-09-22), and so are
+  `MutatingWebhookConfiguration` and `ValidatingWebhookConfiguration`. All
+  four are classified `admission-control` in the inventory.
+  - *Webhooks:* mutating webhooks also run before validating admission, and
+    validation sees the resulting object, which supports the guard. A
+    privileged webhook of either kind can still change admission behaviour
+    broadly. A validating webhook with `failurePolicy: Fail` that is down
+    can even block the guard's own reconciliation.
   - *How mutation interacts with the guard:* mutating admission runs before
     validating admission, so the guard evaluates the object as mutated.
     That supports O10. A mutation cannot carry a denied policy past the
@@ -239,8 +290,9 @@ An actor with enough privilege can still defeat O10:
   - *To be verified live:* the AppProject whitelist, recorded as part of B8.
   - *Mitigated by:* the AppProject whitelist, restricted administrative
     access, and inventory classification.
-  - Neither webhook kind matches the inventory's keyword pattern, so a new
-    webhook would not be flagged by the inventory check.
+  - Neither webhook kind matches the inventory's keyword pattern. Both are
+    therefore classified explicitly, and a test requires each to appear
+    exactly once.
 - **Write to etcd directly, or bypass admission.** This is outside what any
   admission control can stop.
   - *Mitigated by:* host access controls (Gates 1 and 3).

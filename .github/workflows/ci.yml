@@ -94,7 +94,7 @@ jobs:
       # The executable form of live check G14-B10. CI runs only its self-test
       # against a captured argocd-cm; the live evaluation needs the cluster.
       - name: Self-test the G14-B10 Argo CD configuration check
-        run: python3 -m unittest tests/test_check_o10_argocd_config.py
+        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py
 
   o10-admission:
     name: O10 admission guard (isolated k3s)
