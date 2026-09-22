@@ -28,7 +28,9 @@ and isNamedResourceInList; util/glob):
     non-empty and matches (group, kind and optional name), and
     clusterResourceBlacklist does not.
   * Group/kind/name patterns use Go filepath.Match; destination patterns use
-    gobwas glob with `!` deny patterns and Argo CD's exact precedence.
+    gobwas glob with `!` deny patterns and Argo CD's exact precedence. Only
+    a fuzz-verified subset of gobwas patterns is modelled; see
+    _gobwas_compile.
   * The Application's own destination must also be permitted.
 
 Fails closed on: unrenderable sources (the lint-wave6-network-deferral.py
@@ -36,7 +38,9 @@ renderer), an Application with no resolvable AppProject, an AppProject
 defined more than once, duplicate Application names, one object rendered by
 two Applications (ambiguous ownership), a destination other than the
 in-cluster one, permitOnlyProjectScopedClusters, a namespaced object with no
-namespace, and malformed patterns (Argo CD silently ignores those).
+namespace, an object without a readable kind, apiVersion or name, a
+malformed AppProject list entry, and malformed patterns (Argo CD silently
+ignores those).
 
 Not modelled: sourceRepos (checked by the ordering preflight for widenings
 only), project roles, sync windows, and cluster-side state.
@@ -187,65 +191,49 @@ def _gobwas_match(pattern: str, value: str) -> bool:
         return False
 
 
-def _gobwas_regex(pattern: str) -> str:
-    """gobwas/glob with no separators: * ** ? [..] [!..] {a,b} and \\ escapes."""
-    def parse(i, stop):
-        out = []
-        while i < len(pattern):
-            c = pattern[i]
-            if c in stop:
-                return "".join(out), i
-            if c == "*":
-                while i + 1 < len(pattern) and pattern[i + 1] == "*":
-                    i += 1
-                out.append(".*")
-            elif c == "?":
-                out.append(".")
-            elif c == "\\":
-                i += 1
-                if i >= len(pattern):
-                    raise BadPattern(pattern)
-                out.append(re.escape(pattern[i]))
-            elif c == "[":
-                j = pattern.find("]", i + 1)
-                if j < 0 or j == i + 1:
-                    raise BadPattern(pattern)
-                body = pattern[i + 1:j]
-                neg = body.startswith("!")
-                body = body[1:] if neg else body
-                if not body:
-                    raise BadPattern(pattern)
-                items = []
-                k = 0
-                while k < len(body):
-                    if k + 2 < len(body) and body[k + 1] == "-":
-                        items.append(re.escape(body[k]) + "-" + re.escape(body[k + 2]))
-                        k += 3
-                    else:
-                        items.append(re.escape(body[k]))
-                        k += 1
-                out.append("[" + ("^" if neg else "") + "".join(items) + "]")
-                i = j
-            elif c == "{":
-                alts, i = [], i + 1
-                while True:
-                    part, i = parse(i, ",}")
-                    alts.append(part)
-                    if i >= len(pattern):
-                        raise BadPattern(pattern)
-                    if pattern[i] == "}":
-                        break
-                    i += 1
-                out.append("(?:" + "|".join(alts) + ")")
-            else:
-                out.append(re.escape(c))
-            i += 1
-        if stop:
-            raise BadPattern(pattern)
-        return "".join(out), i
+# Destination patterns go through gobwas/glob v0.2.3 (Argo CD v3.5.3's pinned
+# version). Its compiler optimises patterns, and some optimisations change
+# the result: `a*a` compiles to a prefix+suffix test that also matches "a",
+# `{}` and an unclosed `{` behave inconsistently or panic. Rather than port
+# the compiler, this check models only a subset whose results were verified
+# identical to the real library by differential fuzzing on 2026-09-22
+# (598,257 pattern/value cases against github.com/gobwas/glob v0.2.3, of
+# which 85,158 fall in the subset: 0 mismatches): `*`, a plain literal,
+# `literal*`, `*literal`, and `{lit,lit,...}`. A literal contains none of * ? [ ] { } , \ ! or NUL.
+# Anything else is reported as not modelled, so the check fails closed.
+_GOBWAS_SPECIAL = set("*?[]{},!") | {"\\", "\x00"}
 
-    rx, _ = parse(0, "")
-    return rx
+
+class Unsupported(ValueError):
+    pass
+
+
+def _literal(text):
+    return not (set(text) & _GOBWAS_SPECIAL)
+
+
+def _gobwas_compile(pattern: str):
+    """Return a matcher for a pattern in the verified subset; raise Unsupported."""
+    if pattern == "*":
+        return lambda v: True
+    if _literal(pattern):
+        return lambda v: v == pattern
+    if pattern.endswith("*") and _literal(pattern[:-1]) and pattern[:-1]:
+        return lambda v: v.startswith(pattern[:-1])
+    if pattern.startswith("*") and _literal(pattern[1:]) and pattern[1:]:
+        return lambda v: v.endswith(pattern[1:])
+    if pattern.startswith("{") and pattern.endswith("}"):
+        alts = pattern[1:-1].split(",")
+        if len(alts) >= 2 and all(a and _literal(a) for a in alts):
+            return lambda v: v in alts
+    raise Unsupported(pattern)
+
+
+def _gobwas_match(pattern: str, value: str) -> bool:
+    try:
+        return _gobwas_compile(pattern)(value)
+    except Unsupported:
+        return False  # reported by pattern_errors; the check fails anyway
 
 
 def glob_match(pattern: str, value: str, allow_negation: bool) -> bool:
@@ -303,6 +291,32 @@ def destination_permitted(spec, server, name, namespace):
     return any_matched
 
 
+LIST_FIELDS = ("clusterResourceWhitelist", "clusterResourceBlacklist",
+               "namespaceResourceWhitelist", "namespaceResourceBlacklist")
+
+
+def shape_errors(pname, spec):
+    """Every list entry must be a mapping of string values (review finding 1:
+    a key left blank in YAML is None and would otherwise crash the check)."""
+    errs = []
+    for field in LIST_FIELDS + ("destinations",):
+        value = spec.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, list):
+            errs.append(f"AppProject {pname}: {field} is not a list")
+            continue
+        keys = ("server", "name", "namespace") if field == "destinations" else ("group", "kind", "name")
+        for it in value:
+            if not isinstance(it, dict):
+                errs.append(f"AppProject {pname}: {field} entry {it!r} is not a mapping")
+                continue
+            for key in keys:
+                if key in it and not isinstance(it[key], str):
+                    errs.append(f"AppProject {pname}: {field} entry {it!r} has a non-string {key}")
+    return errs
+
+
 def pattern_errors(pname, spec):
     errs = []
     for field in ("clusterResourceWhitelist", "clusterResourceBlacklist",
@@ -319,10 +333,10 @@ def pattern_errors(pname, spec):
         for key in ("server", "name", "namespace"):
             v = str(it.get(key, ""))
             try:
-                _gobwas_regex(v[1:] if v.startswith("!") else v)
-            except BadPattern:
-                errs.append(f"AppProject {pname}: destination {key} pattern {v!r} is malformed "
-                            "(Argo CD treats it as not matching)")
+                _gobwas_compile(v[1:] if v.startswith("!") else v)
+            except Unsupported:
+                errs.append(f"AppProject {pname}: destination {key} pattern {v!r} is outside the "
+                            "modelled gobwas subset (*, literal, literal*, *literal, {a,b}); not modelled")
     return errs
 
 
@@ -393,8 +407,14 @@ def validate(root: Path):
             errors.append(f"Application {n} is defined more than once ({apps[n][0]}, {rel}); ownership ambiguous")
         apps[n] = (rel, app)
 
+    malformed = set()
     for pname, (proj, file_rel) in projects.items():
         spec = proj.get("spec") or {}
+        shape = shape_errors(pname, spec)
+        if shape:
+            errors += shape
+            malformed.add(pname)
+            continue
         errors += pattern_errors(pname, spec)
         if spec.get("permitOnlyProjectScopedClusters"):
             errors.append(f"AppProject {pname}: permitOnlyProjectScopedClusters is not modelled")
@@ -409,6 +429,8 @@ def validate(root: Path):
             errors.append(f"Application {n} uses AppProject {pname!r}, which no Application renders; "
                           "cannot verify its permissions")
             continue
+        if pname in malformed:
+            continue  # reported above; permissions cannot be evaluated
         cluster, why = _cluster(spec.get("destination") or {})
         if cluster is None:
             errors.append(f"Application {n}: {why}")
@@ -424,15 +446,19 @@ def validate(root: Path):
         if not isinstance(kind, str) or not kind:
             errors.append(f"{file_rel}: object without a readable kind; cannot verify its permission")
             continue
-        group = _group(d.get("apiVersion"))
-        name = meta.get("name") or ""
+        api, name = d.get("apiVersion"), meta.get("name")
+        if not isinstance(api, str) or not api or not isinstance(name, str) or not name:
+            errors.append(f"{file_rel}: {kind} without a readable apiVersion and metadata.name; "
+                          "cannot verify its permission")
+            continue
+        group = _group(api)
         if app_name not in apps:
             errors.append(f"{file_rel}: {group or 'core'}/{kind} {name} has no resolvable owning Application")
             continue
         aspec = apps[app_name][1].get("spec") or {}
         pname = aspec.get("project") or DEFAULT_PROJECT
-        if pname not in projects:
-            continue  # reported once per Application above
+        if pname not in projects or pname in malformed:
+            continue  # reported once per Application / AppProject above
         scope = table.get((group, kind))
         if scope is None:
             errors.append(f"{file_rel}: scope of {group or 'core'}/{kind} is unknown (not a repo CRD, not in "

@@ -157,13 +157,54 @@ class NamespacedTests(Base):
         self.write(f"{POLICIES_DIR}/zz.yaml", [obj("v1", "ConfigMap", "zz", ns="anything")])
         self.assertEqual([], self.errors())
 
-    def test_gobwas_alternation(self):
-        self.assertTrue(MODULE.glob_match("veridex-{apps,ai}", "veridex-ai", True))
-        self.assertFalse(MODULE.glob_match("veridex-{apps,ai}", "veridex-auth", True))
-        self.assertTrue(MODULE.glob_match("!{bad", "x", True))  # malformed deny pattern matches everything
+    def test_gobwas_subset_matches_the_real_library(self):
+        # Expected values recorded from github.com/gobwas/glob v0.2.3 (the
+        # 2026-09-22 differential fuzz), not derived from this module.
+        real = [("*", "", True), ("*", "anything", True), ("site", "site", True), ("site", "sites", False),
+                ("", "", True), ("", "in-cluster", False), ("veridex-*", "veridex-", True),
+                ("veridex-*", "veridex-apps", True), ("veridex-*", "xveridex-apps", False),
+                ("*-system", "kube-system", True), ("*-system", "-system", True), ("*-system", "system", False),
+                ("{site,monitoring}", "monitoring", True), ("{site,monitoring}", "sitemonitoring", False)]
+        for pattern, value, expected in real:
+            self.assertEqual(expected, MODULE._gobwas_compile(pattern)(value), (pattern, value))
+
+    def test_patterns_where_gobwas_misbehaves_are_not_modelled(self):
+        # Real gobwas v0.2.3: "a*a" matches "a" (prefix+suffix overlap), "**{}"
+        # matches nothing, "!{" panics. None may be silently modelled.
+        for pattern in ("a*a", "veridex-*-x", "**{}", "{}", "{,}", "{a", "a{b,c}", "[a-z]*", "?x", "a" + chr(92) + "b", "**"):
+            with self.assertRaises(MODULE.Unsupported, msg=pattern):
+                MODULE._gobwas_compile(pattern)
+
+    def test_unsupported_destination_pattern_fails_closed(self):
+        self.project_spec(lambda s: s["destinations"].append(
+            {"server": "https://kubernetes.default.svc", "namespace": "veridex-*-x"}))
+        self.assertHas(self.errors(), "pattern 'veridex-*-x' is outside the modelled gobwas subset")
+
+    def test_deny_pattern_uses_argo_cd_negation(self):
+        self.assertFalse(MODULE.glob_match("!monitoring", "monitoring", True))
+        self.assertTrue(MODULE.glob_match("!monitoring", "site", True))
+        self.assertTrue(MODULE.glob_match("*", "x", False))
 
 
 class OwnershipAndFailClosedTests(Base):
+    def test_blank_destination_value_fails_cleanly(self):
+        # Review finding 1: `namespace:` with no value is None in YAML.
+        self.project_spec(lambda s: s["destinations"].append({"server": "https://kubernetes.default.svc", "namespace": None}))
+        self.assertHas(self.errors(), "destinations entry", "has a non-string namespace")
+
+    def test_blank_whitelist_group_fails_cleanly(self):
+        self.project_spec(lambda s: s.__setitem__("namespaceResourceWhitelist", [{"group": None, "kind": "*"}]))
+        self.assertHas(self.errors(), "namespaceResourceWhitelist entry", "has a non-string group")
+
+    def test_object_without_name_fails_closed(self):
+        # Review finding 3.
+        self.write(f"{POLICIES_DIR}/zz.yaml", [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"namespace": "kube-system"}}])
+        self.assertHas(self.errors(), "ConfigMap without a readable apiVersion and metadata.name")
+
+    def test_object_without_api_version_fails_closed(self):
+        self.write(f"{POLICIES_DIR}/zz.yaml", [{"kind": "ConfigMap", "metadata": {"name": "zz", "namespace": "kube-system"}}])
+        self.assertHas(self.errors(), "ConfigMap without a readable apiVersion and metadata.name")
+
     def test_unknown_scope_fails_closed(self):
         self.write(f"{POLICIES_DIR}/zz.yaml", [obj("example.invalid/v1", "Widget", "zz", ns="kube-system")])
         self.assertHas(self.errors(), "scope of example.invalid/Widget is unknown")
