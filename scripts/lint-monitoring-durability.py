@@ -278,9 +278,13 @@ def check_hostports(root: Path) -> list[str]:
     rollout. A reboot or an image bump would have done the same thing, with no
     change to blame.
 
-    hostNetwork is not the same thing and is not checked: it is how
-    node-exporter legitimately reaches the host, and the policy does not deny
-    it.
+    hostNetwork is legitimate here -- it is how node-exporter reaches the
+    host -- but a hostNetwork pod may not declare `ports` either: the API
+    server DEFAULTS hostPort to containerPort for every declared port when
+    hostNetwork is set, so the created pod carries a hostPort nobody wrote
+    and admission denies it. Removing only the explicit hostPort (PR #153)
+    left the DaemonSet still undeployable for exactly that reason, and the
+    rollout stalled at 1 of 5 nodes on 2026-09-22 (VERIFIED live).
     """
     errors = []
     for path, doc in manifests(root):
@@ -290,6 +294,15 @@ def check_hostports(root: Path) -> list[str]:
         owner = f"{doc['kind']} {doc.get('metadata', {}).get('name', '?')}"
         containers = (spec.get("containers") or []) + (spec.get("initContainers") or [])
         for container in containers:
+            if spec.get("hostNetwork") and container.get("ports"):
+                errors.append(
+                    f"{rel(root, path)}: {owner} container {container.get('name', '?')} "
+                    "runs with hostNetwork and declares ports. The API server defaults "
+                    "hostPort to containerPort for a hostNetwork pod, so the created pod "
+                    "carries a hostPort and host-exposure.yaml denies it. Under hostNetwork "
+                    "the container already listens on the node; drop the ports stanza and "
+                    "address the port by number in probes."
+                )
             for port in container.get("ports") or []:
                 if port.get("hostPort"):
                     errors.append(
