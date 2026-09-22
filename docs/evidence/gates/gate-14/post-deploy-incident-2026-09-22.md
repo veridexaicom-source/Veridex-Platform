@@ -78,5 +78,17 @@ The pre-merge server-side dry run was skipped by owner decision. The same failur
 ## Follow-ups
 
 1. Treat the pre-merge server-side dry run as a hard gate for any PR that adds objects governed by an admission policy. Skipping it is an owner decision recorded as such, as here.
-2. Survey the other admission policies for `has(x) || x.all(...)` on a field without `omitempty`.
-3. The remaining Gate 14 prerequisites (P1, P2, full G14-B9) are unchanged by this incident.
+2. ~~Survey the other admission policies for `has(x) || x.all(...)` on a field without `omitempty`.~~ **Done 2026-09-22: no other exposure found.**
+
+   Every `has()`-guarded field in `kubernetes/cluster/policies/` was submitted as an explicit `null` against the pinned k3s v1.36.4, with the committed policies applied (`VERIFIED`, isolated):
+
+   | Field | Result |
+   |---|---|
+   | `Pod.spec.containers` | Rejected by validation before admission ("Required value") |
+   | `Pod.spec.initContainers`, `.ephemeralContainers`, container `.ports` | Admitted, no evaluation error |
+   | `CiliumClusterwideNetworkPolicy.spec` / `.specs` | Rejected by the CRD schema ("spec or specs must be provided") |
+   | `PersistentVolume.spec.hostPath` / `.local` | Admitted, no evaluation error |
+   | `Role.rules` | Admitted (the fixed case) |
+
+   The rule that explains all of it: a null value reaches a policy only when the field's Go API type has no `omitempty` **and** an empty value is valid. `Role.rules` is the only guarded field that meets both. Elsewhere the API server normalises null to absent, so `has()` is false, or rejects the object before the policy runs.
+3. The remaining Gate 14 prerequisites are unchanged by this incident. G14-B9 has since passed (`b9-2026-09-22.md`); P1 and P2 are recorded as blocked (`docs/security/p1-scheduled-drift-check.md`, `docs/security/p2-code-owner-review.md`).
