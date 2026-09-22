@@ -258,8 +258,9 @@ def check_argocd_cm(cm: dict):
 # and nothing guarantees the next release keeps that fallback.
 
 ARGOCD_VERSION = "3.5.3"
-# Proposed O10 drift-response objective: the worst-case wait before a single
-# self-heal attempt of the guard. Owner confirmation pending
+# O10 drift-response objective, APPROVED by the owner 2026-09-22: the combined
+# worst-case recovery of the guard (self-heal wait plus sync timeout) is at most
+# 600 s. Only the objective is approved; how to meet it is not decided
 # (docs/security/o10-network-policy-deferral.md, B10 rule 5).
 MAX_SELF_HEAL_WAIT_SECONDS = 600
 MAX_BACKOFF_FACTOR = 10

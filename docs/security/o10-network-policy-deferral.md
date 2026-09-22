@@ -181,17 +181,27 @@ B10 covers both. The guard kinds are `ValidatingAdmissionPolicy` and
 
    Unrelated `argocd-cmd-params-cm` keys are not failed.
 
-   **O10 drift-response objective (PROPOSED, owner confirmation pending):**
-   the combined worst-case recovery (self-heal wait plus sync timeout) is at
-   most **600 seconds**. Argo CD's self-heal defaults give 300 s (2 s, ×3,
-   capped at 300 s).
+   **O10 drift-response objective (APPROVED by the owner, 2026-09-22):** the
+   combined worst-case recovery (self-heal wait plus sync timeout) is at most
+   **600 seconds**. Argo CD's self-heal defaults give 300 s (2 s, ×3, capped
+   at 300 s).
 
-   **Upstream defaults therefore FAIL B10**, because the default sync timeout
-   is unbounded. Passing requires `controller.sync.timeout.seconds` to be set
-   between 1 and 300 s with the default self-heal settings. That is a change
-   to Argo CD's configuration, owned by `roles/argocd-bootstrap`, and a
-   decision for the owner. The sync timeout is global, so it also terminates
-   any other Application's sync that runs longer.
+   **Only the objective is approved. The mechanism for meeting it is not.**
+   Upstream defaults FAIL B10, because the default sync timeout is
+   unbounded, and B10 stays FAIL until a mechanism is selected, authorized
+   and tested. No remediation is approved, including any value of
+   `controller.sync.timeout.seconds`.
+
+   Options to evaluate separately, from measured Argo CD sync-duration
+   evidence (ordinary Applications, CNPG bootstrap and recovery, hooks,
+   multi-wave Applications, long-running operations):
+   - **A global operation timeout.** It affects every Application and could
+     terminate legitimate long syncs.
+   - **A narrower O10-specific reconciliation control.**
+   - **A separately authorized change to the objective,** if the evidence
+     shows 600 s is operationally inappropriate.
+
+   Argo CD configuration is owned by `roles/argocd-bootstrap`.
 
    **Live status: NOT evaluated.** The live `argocd-cmd-params-cm` has not
    been read. `scripts/check-o10-argocd-config.py` reports B10 as FAIL until
