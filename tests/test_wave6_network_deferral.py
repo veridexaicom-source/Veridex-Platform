@@ -572,6 +572,12 @@ class Wave6DeferralTests(unittest.TestCase):
         self.mutate_admission("ValidatingAdmissionPolicy", self.NS, ann)
         self.assertRejected("annotation argocd.argoproj.io/compare-options is not allowed")
 
+    def test_rejects_ignore_resource_updates_annotation_on_guard(self):
+        def ann(d):
+            d["metadata"]["annotations"] = {"argocd.argoproj.io/ignore-resource-updates": "true"}
+        self.mutate_admission("ValidatingAdmissionPolicyBinding", self.CC, ann)
+        self.assertRejected("annotation argocd.argoproj.io/ignore-resource-updates is not allowed")
+
     def test_rejects_automated_sync_disabled(self):
         path = self.root / "gitops/infrastructure/cluster-policies.yaml"
         app = yaml.safe_load(path.read_text(encoding="utf-8"))

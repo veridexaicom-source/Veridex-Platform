@@ -74,10 +74,67 @@ deployment.
 | Check | Before merging PR 1 | After deployment, and on every scheduled run |
 |---|---|---|
 | **G14-B9** guard live and unchanged | Server-side dry run (`kubectl apply --dry-run=server`) of the guard file succeeds against the live API, proving the pinned API server accepts it. The guard cannot yet deny anything live, because merging PR 1 is what deploys it. | The three policies and bindings exist live with a `spec` equal to Git's, and `status.typeChecking` reports no warnings. A server-side dry-run NetworkPolicy in each of the four namespaces is denied by the guard. |
-| **G14-B10** Argo CD cannot suppress guard drift | The live `argocd/argocd-cm` has no `resource.customizations.ignoreDifferences.*`, `resource.exclusions`, `resource.inclusions` or `resource.compareoptions` entry covering `admissionregistration.k8s.io`. | Same, plus: no `argocd.argoproj.io/*` annotation on the live guard objects, and the rendering Application is `Synced` with automated sync and `selfHeal: true`. |
+| **G14-B10** Argo CD cannot suppress guard drift or its reconciliation | The live `argocd/argocd-cm` meets the B10 rules below, for both key families: diff suppression (`ignoreDifferences`, `exclusions`, `inclusions`, `compareoptions`) and reconciliation-trigger suppression (`ignoreResourceUpdates`). | Same, plus: no `argocd.argoproj.io/*` annotation on the live guard objects, including `argocd.argoproj.io/ignore-resource-updates`; the rendering Application is `Synced` with automated sync and `selfHeal: true`. |
 
 A FAIL of either check before merge blocks the merge. A FAIL after deployment
 is an incident: O10's guarantee is not being provided.
+
+#### B10 rules for `argocd-cm`
+
+Argo CD has two separate families of settings that can hide a change to the
+guard:
+
+- **Diff settings** stop Argo CD reporting a difference.
+- **`ignoreResourceUpdates`** stops a change to a watched field from
+  triggering reconciliation, which delays or prevents self-heal. See Argo CD's
+  "Reconcile Optimization" documentation.
+
+B10 covers both. The guard kinds are `ValidatingAdmissionPolicy` and
+`ValidatingAdmissionPolicyBinding` in `admissionregistration.k8s.io`. A rule
+*covers* them when it names that group or kind, or applies to all kinds (the
+`.all` key, or a `*` group or kind).
+
+1. **Diff suppression.** No `resource.customizations.ignoreDifferences.*`,
+   `resource.exclusions`, `resource.inclusions` or `resource.compareoptions`
+   entry covers the guard kinds. An exclusion of the guard kinds, or an
+   inclusion list that leaves them out, is a FAIL.
+2. **Reconciliation-trigger suppression.** Inspect every
+   `resource.customizations.ignoreResourceUpdates.<group>_<kind>` entry that
+   names a guard kind, and the `.all` entry.
+   - **Allowed** only if every `jsonPointers` path and every
+     `jqPathExpressions` expression is limited to a non-authoritative runtime
+     field: `/status` or below, `/metadata/resourceVersion`,
+     `/metadata/generation`, or `/metadata/managedFields`.
+   - **FAIL** if a covering rule can ignore:
+     - `/spec` or anything below it;
+     - `/metadata` as a whole, or any annotation or label (they carry Argo
+       CD's own tracking and sync options);
+     - the whole object (`/` or `.`);
+     - anything through a JQ expression that is not a plain path to one of
+       the allowed fields. An ambiguous or computed expression is a FAIL,
+       not a judgement call.
+3. **Per-object annotation.** No live guard object carries
+   `argocd.argoproj.io/ignore-resource-updates`, or any other
+   `argocd.argoproj.io/*` annotation. The CI check refuses these annotations
+   in Git as well.
+
+**Observed 2026-09-22 (read-only).**
+
+- **ALLOWED:** `resource.customizations.ignoreResourceUpdates.all` with
+  `jsonPointers: [/status]`. It covers the guard kinds, but only their
+  `status`. The guard's enforcement lives in `spec` and the binding's `spec`,
+  so a missed status update cannot hide a weakened guard. It is also
+  upstream Argo CD's default.
+- **Do not cover the guard kinds:** the other seven `ignoreResourceUpdates`
+  entries. They name ConfigMap, Endpoints, ReplicaSet, Application, Rollout,
+  HorizontalPodAutoscaler and EndpointSlice.
+- **Does not cover the guard kinds:** `resource.exclusions`. It names core
+  `Endpoints`/`EndpointSlice`, `Lease`, the authn/authz review kinds,
+  `CertificateSigningRequest`, cert-manager `CertificateRequest`, Cilium
+  identity and endpoint kinds, and Kyverno report kinds. It has no
+  `admissionregistration.k8s.io` and no `*`.
+- **Absent:** no `ignoreDifferences`, `inclusions` or `compareoptions`.
+- **Unmanaged:** the config map carries no Argo CD tracking annotation.
 
 ## Gate 14 closure prerequisites
 
@@ -141,6 +198,29 @@ An actor with enough privilege can still defeat O10:
   sync window.
   - *Mitigated by:* restricted access and detection by the scheduled
     G14-B10.
+- **A mutating admission mechanism.** `MutatingAdmissionPolicy` and its
+  binding are served on this cluster (read 2026-09-22).
+  `MutatingWebhookConfiguration` is also available.
+  - *How mutation interacts with the guard:* mutating admission runs before
+    validating admission, so the guard evaluates the object as mutated.
+    That supports O10. A mutation cannot carry a denied policy past the
+    guard, because the guard judges the final object.
+  - *What stays at risk:* a privileged mutation policy is still a broad,
+    cluster-wide security control. It can change any object it matches,
+    including workloads in the four namespaces, and it is not an O10
+    control.
+  - *Repository evidence only* (not yet read live):
+    `gitops/projects/veridex.yaml`'s `clusterResourceWhitelist` does not
+    list `MutatingAdmissionPolicy` or `MutatingAdmissionPolicyBinding`, so
+    Argo CD under that project should refuse to create them. It **does**
+    list `MutatingWebhookConfiguration`, justified for cert-manager's
+    webhook, whose rules were checked at v1.21.2 to cover only cert-manager
+    resources.
+  - *To be verified live:* the AppProject whitelist, recorded as part of B8.
+  - *Mitigated by:* the AppProject whitelist, restricted administrative
+    access, and inventory classification.
+  - Neither webhook kind matches the inventory's keyword pattern, so a new
+    webhook would not be flagged by the inventory check.
 - **Write to etcd directly, or bypass admission.** This is outside what any
   admission control can stop.
   - *Mitigated by:* host access controls (Gates 1 and 3).
