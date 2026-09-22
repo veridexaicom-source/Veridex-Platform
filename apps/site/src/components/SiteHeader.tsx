@@ -11,6 +11,7 @@ export function SiteHeader() {
           <NavLink to="/">Home</NavLink>
           <NavLink to="/plans">Plans</NavLink>
           <NavLink to="/site-map">Site map</NavLink>
+          <NavLink to="/web-graph">Web graph</NavLink>
         </div>
       </nav>
     </header>
