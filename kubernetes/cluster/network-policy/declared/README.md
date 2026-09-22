@@ -13,7 +13,11 @@ default-deny, so a policy that exists live is enforced.
 | `veridex-messaging` | DECLARED, not ENFORCED |
 | `veridex-derived` | DECLARED, not ENFORCED |
 
-`scripts/lint-wave6-network-deferral.py` requires, per namespace:
+`scripts/lint-wave6-network-deferral.py` checks, per namespace, as a
+best-effort early warning (it models Argo CD rendering and cannot prove it;
+the admission guard in `kubernetes/cluster/policies/o10-network-policy-deferral.yaml`
+is what actually refuses these policies — see
+`docs/security/o10-network-policy-deferral.md`):
 
 - **DECLARED**: default-deny for ingress and egress, DNS egress only to CoreDNS,
   and at least one allow policy selecting every registered workload.

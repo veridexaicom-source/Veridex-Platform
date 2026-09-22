@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Enforce ordering decision O10: Wave 6 network policy DECLARED, not ENFORCED.
+"""Early warning for ordering decision O10: Wave 6 network policy DECLARED, not ENFORCED.
+
+BEST EFFORT, NOT PROOF. This is a static model of what Argo CD will render
+and reconcile. Argo CD has more ways to change what is applied than any such
+model covers; four independent review rounds each found one this missed
+(docs/evidence/gates/gate-14/build-status.md). A green run means no known
+construct was found, not that nothing Argo CD applies weakens O10. The
+enforcement boundary is the admission guard; drift is detected by the live
+checks G14-B9/B10. See docs/security/o10-network-policy-deferral.md.
 
 O10 (docs/evidence/gate-ledger.md) lets Gate 14 run workloads in four Wave 6
 namespaces before Gate 33 authorizes network enforcement. While O10 is active
@@ -31,7 +39,7 @@ Kustomize `generators:` are rendered when they are ksops generators (every
 listed file is scanned, with no text prefilter, and an unreadable kind is an
 error); any other generator is an error.
 
-Anything it cannot render faithfully -- a Helm source, multiple sources, a
+Within what it models, anything it cannot render faithfully -- a Helm source, multiple sources, a
 remote kustomize resource, an unknown generator -- is an error, not a skip.
 Fails closed.
 """

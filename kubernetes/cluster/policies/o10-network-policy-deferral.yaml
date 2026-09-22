@@ -11,7 +11,9 @@
 # then List objects -- that reached the render unseen. These policies run in
 # the API server against the final object, however it was produced: Argo CD,
 # a List, a generator, an operator, server-side apply, or a person with
-# kubectl. The CI check stays as the early warning; this is the control.
+# kubectl. This is the preventive runtime control; the CI check is a
+# best-effort early warning, not proof. Full model and residual risk:
+# docs/security/o10-network-policy-deferral.md.
 #
 # WHAT IS DENIED, AND WHAT IS NOT
 #   - CREATE and UPDATE of every NetworkPolicy and CiliumNetworkPolicy in the
@@ -35,10 +37,14 @@
 # docs/security/network-policy-api-inventory.yaml, and CI fails if a new one
 # appears unclassified.
 #
-# REMOVING OR RELAXING THIS FILE is checked: lint-wave6-network-deferral.py
-# fails while O10 is active unless all three policies and bindings are present
-# with failurePolicy Fail, action Deny, CREATE+UPDATE and exactly the four
-# namespaces. Gate 33 lifts it by closing O10 in the ledger first.
+# REMOVING OR RELAXING THIS FILE: lint-wave6-network-deferral.py fails while
+# O10 is active unless all three policies and bindings are present, defined
+# once, rendered by one self-healing Application, with failurePolicy Fail,
+# action Deny, CREATE+UPDATE and exactly the four namespaces. That is an early
+# warning, not a guarantee: required code-owner review (Gate 14 closure
+# prerequisite P2) is what stops a weakening change reaching main, and the
+# scheduled live check G14-B9 (prerequisite P1) detects a weakened live guard.
+# Gate 33 lifts it by closing O10 in the ledger first.
 #
 # Failure mode worth stating: failurePolicy Fail means that if the API server
 # cannot evaluate these policies, the matched writes are refused. That blocks
