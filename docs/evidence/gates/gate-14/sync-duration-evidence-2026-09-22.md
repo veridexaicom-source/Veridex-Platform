@@ -33,20 +33,20 @@ measure.
 
 ## Results
 
-| Application | Syncs recorded | Min (s) | Median (s) | Max (s) | Retry policy |
+| Application | Syncs recorded | Min (s) | Median (s) | Max (s) | Retry policy (read only for the Applications with a sync over 60 s) |
 |---|---|---|---|---|---|
 | cert-manager | 3 | 1 | 3 | **391** | 5 retries, backoff 15 s ×2 up to 3 m |
 | cluster-access | 2 | 1 | 71 | 71 | none |
 | cluster-namespaces | 8 | 0 | 0 | 1 | none |
 | **cluster-policies** (renders the O10 guard) | 9 | 0 | 1 | **310** | none |
-| longhorn | 3 | 1 | 1 | 1 | yes |
+| longhorn | 3 | 1 | 1 | 1 | not checked |
 | minio | 5 | 1 | 1 | 93 | 5 retries, 15 s ×2 up to 3 m |
-| monitoring | 10 | 1 | 2 | 2 | — |
-| policy-test | 8 | 1 | 1 | 2 | — |
-| root | 10 | 7 | 7 | 12 | — |
+| monitoring | 10 | 1 | 2 | 2 | not checked |
+| policy-test | 8 | 1 | 1 | 2 | not checked |
+| root | 10 | 7 | 7 | 12 | not checked |
 | site | 5 | 1 | 1 | 140 | 5 retries, 10 s ×2 up to 2 m |
-| sops-age-validation | 1 | 0 | 0 | 0 | — |
-| traefik | 6 | 0 | 1 | 3 | — |
+| sops-age-validation | 1 | 0 | 0 | 0 | not checked |
+| traefik | 6 | 0 | 1 | 3 | not checked |
 
 - **All syncs:** 70 recorded operations. p90 is 8 s. Two exceeded 300 s;
   none exceeded 600 s.
