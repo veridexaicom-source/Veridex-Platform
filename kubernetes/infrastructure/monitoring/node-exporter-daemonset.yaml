@@ -65,19 +65,31 @@ spec:
           # already gone, and that node lost node-exporter entirely while
           # maxUnavailable=1 held the rollout. The same denial was waiting
           # for any reboot, eviction or image bump.
-          ports:
-            - name: metrics
-              containerPort: 9100
+          #
+          # NO `ports:` BLOCK AT ALL, and that is the load-bearing part.
+          # Deleting just the hostPort field did NOT work (2026-09-22, PR
+          # #153): for a pod with hostNetwork: true the API server DEFAULTS
+          # hostPort to containerPort during pod creation, so the object
+          # admission sees carries hostPort 9100 no matter what this file
+          # says. Proven here, not assumed -- with the field already removed
+          # from this template, the create was still denied at 19:03:05Z by a
+          # policy whose only condition is hostPort != 0.
+          #
+          # Declaring a container port buys nothing under hostNetwork:
+          # --web.listen-address=:9100 binds the node's interfaces directly,
+          # and vmagent's `role: node` discovery targets <node-ip>:9100
+          # without consulting this list. The probes below therefore address
+          # 9100 numerically; there is no named port left to reference.
           readinessProbe:
             httpGet:
               path: /metrics
-              port: metrics
+              port: 9100
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /metrics
-              port: metrics
+              port: 9100
             initialDelaySeconds: 10
             periodSeconds: 15
           # CPU limit raised from 100m on 2026-09-22. Evidence:

@@ -40,9 +40,12 @@ The checks:
       being down, on shippers not being scraped, on failed-retry drops and on
       total ingestion stall.
   C5  every alert rule carries severity and class labels and a summary.
-  C6  no container declares a hostPort. `monitoring` is in scope for
-      kubernetes/cluster/policies/host-exposure.yaml, which denies hostPort
-      outside kube-system -- so a manifest with one is admitted only for as
+  C6  no pod ends up with a hostPort -- which is NOT the same as "no
+      manifest writes one". Under hostNetwork the API server defaults
+      hostPort to containerPort, so on a hostNetwork pod any declared
+      container port becomes a hostPort at creation. `monitoring` is in
+      scope for kubernetes/cluster/policies/host-exposure.yaml, which denies
+      hostPort outside kube-system, so either shape is admitted only for as
       long as nobody recreates the pod.
 
 Fails closed: an unreadable or unparsable manifest is an error, not a skip.
@@ -267,20 +270,28 @@ def check_alert_metadata(root: Path) -> list[str]:
 
 
 def check_hostports(root: Path) -> list[str]:
-    """C6. A hostPort here is a pod that cannot be recreated.
+    """C6. A pod that cannot be recreated, in either of its two shapes.
 
-    Found the hard way on 2026-09-22. node-exporter declared hostPort 9100 and
-    ran happily for a week -- its pods predated
-    kubernetes/cluster/policies/host-exposure.yaml, and admission only runs
-    when a pod is CREATED. The first routine change to the DaemonSet rolled a
-    pod, the replacement was denied, the old one was already gone, and
-    veridex-server-3 lost node-exporter with maxUnavailable=1 holding the
-    rollout. A reboot or an image bump would have done the same thing, with no
-    change to blame.
+    Found the hard way on 2026-09-22, twice.
 
-    hostNetwork is not the same thing and is not checked: it is how
-    node-exporter legitimately reaches the host, and the policy does not deny
-    it.
+    First shape: node-exporter declared hostPort 9100 and ran for a week --
+    its pods predated kubernetes/cluster/policies/host-exposure.yaml, and
+    admission only runs when a pod is CREATED. The first routine change to
+    the DaemonSet rolled a pod, the replacement was denied, the old one was
+    already gone, and veridex-server-3 lost node-exporter with
+    maxUnavailable=1 holding the rollout.
+
+    Second shape, which the first version of this check missed and which cost
+    another failed deploy: deleting the hostPort field is not enough. For a
+    pod with hostNetwork: true the API server defaults hostPort to
+    containerPort, so the object admission evaluates still has hostPort 9100.
+    The manifest was clean, this lint passed, and the create was denied
+    anyway. On a hostNetwork pod the only safe answer is no container port
+    at all -- the process binds the node's interfaces regardless, and probes
+    can address the port numerically.
+
+    hostNetwork itself is not flagged: it is how node-exporter legitimately
+    reads the host, and the policy does not deny it.
     """
     errors = []
     for path, doc in manifests(root):
@@ -288,17 +299,25 @@ def check_hostports(root: Path) -> list[str]:
         if spec is None:
             continue
         owner = f"{doc['kind']} {doc.get('metadata', {}).get('name', '?')}"
+        host_network = bool(spec.get("hostNetwork"))
         containers = (spec.get("containers") or []) + (spec.get("initContainers") or [])
         for container in containers:
+            where = f"{rel(root, path)}: {owner} container {container.get('name', '?')}"
             for port in container.get("ports") or []:
                 if port.get("hostPort"):
                     errors.append(
-                        f"{rel(root, path)}: {owner} container {container.get('name', '?')} "
-                        f"declares hostPort {port['hostPort']}. host-exposure.yaml denies "
-                        "hostPort in this namespace, so this pod is admitted only until "
-                        "something recreates it -- a rollout, a reboot, an eviction. With "
-                        "hostNetwork the port is already on the host; without it, route "
-                        "through the ingress controller."
+                        f"{where} declares hostPort {port['hostPort']}. host-exposure.yaml "
+                        "denies hostPort in this namespace, so this pod is admitted only "
+                        "until something recreates it -- a rollout, a reboot, an eviction."
+                    )
+                elif host_network:
+                    errors.append(
+                        f"{where} declares containerPort {port.get('containerPort')} on a "
+                        "hostNetwork pod. The API server defaults hostPort to containerPort "
+                        "for hostNetwork pods, so this becomes a hostPort at creation and "
+                        "host-exposure.yaml denies it -- even though no hostPort appears "
+                        "here. Remove the ports block; the process already binds the node, "
+                        "and probes can use the number directly."
                     )
     return errors
 

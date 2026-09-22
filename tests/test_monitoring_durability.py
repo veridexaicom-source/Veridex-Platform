@@ -215,20 +215,37 @@ class TestAlertMetadata(Case):
 
 
 class TestHostPort(Case):
-    def test_a_hostport_is_rejected(self):
-        # The 2026-09-22 failure, as a test: a manifest that admission will
-        # refuse the next time anything recreates the pod.
+    def test_an_explicit_hostport_is_rejected(self):
+        # The first shape of the 2026-09-22 failure.
         def mutate(doc):
-            doc["spec"]["template"]["spec"]["containers"][0]["ports"][0]["hostPort"] = 9100
+            doc["spec"]["template"]["spec"]["containers"][0]["ports"] = [
+                {"name": "metrics", "containerPort": 9100, "hostPort": 9100}
+            ]
 
         self.edit("node-exporter-daemonset.yaml", "DaemonSet", "node-exporter", mutate)
         self.assertRejected("declares hostPort 9100")
 
-    def test_hostnetwork_alone_is_accepted(self):
-        # node-exporter still needs the host's network namespace. If this ever
-        # fails, the check has overreached and will be deleted rather than
-        # obeyed.
+    def test_a_containerport_on_a_hostnetwork_pod_is_rejected(self):
+        # The second shape, and the one that cost a failed deploy: the
+        # manifest names no hostPort, but the API server defaults one in.
+        def mutate(doc):
+            doc["spec"]["template"]["spec"]["containers"][0]["ports"] = [
+                {"name": "metrics", "containerPort": 9100}
+            ]
+
+        self.edit("node-exporter-daemonset.yaml", "DaemonSet", "node-exporter", mutate)
+        self.assertRejected("defaults hostPort to containerPort")
+
+    def test_hostnetwork_without_ports_is_accepted(self):
+        # node-exporter as it now stands. If this fails, the check has
+        # overreached into banning hostNetwork itself.
         self.assertEqual(MODULE.check_hostports(self.tmp), [])
+
+    def test_a_containerport_without_hostnetwork_is_accepted(self):
+        # Loki declares containerPort 3100 and is not hostNetwork. Flagging
+        # that would make the check useless noise on every ordinary pod.
+        errors = MODULE.check_hostports(self.tmp)
+        self.assertFalse([e for e in errors if "loki" in e], errors)
 
 
 class TestFailsClosed(Case):
