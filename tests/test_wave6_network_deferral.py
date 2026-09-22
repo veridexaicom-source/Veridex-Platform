@@ -598,6 +598,20 @@ class Wave6DeferralTests(unittest.TestCase):
         self.write("kubernetes/cluster/policies/zz-weaken-o10.yaml", [self.WEAK_VAP])
         self.assertRejected("is also defined in kubernetes/cluster/policies/zz-weaken-o10.yaml")
 
+    def test_application_rendered_outside_gitops_fails_closed(self):
+        # Review X6: an Application rendered from kubernetes/ would render
+        # objects this check never sees.
+        app = yaml.safe_load((self.root / "gitops/infrastructure/wave6-safeguards.yaml").read_text(encoding="utf-8"))
+        app["metadata"]["name"] = "zz-nested"
+        self.write("kubernetes/cluster/wave6-safeguards/zz-nested-app.yaml", [app])
+        self.assertRejected("Application rendered outside gitops/ is not modelled")
+
+    def test_appproject_rendered_outside_gitops_fails_closed(self):
+        proj = yaml.safe_load((self.root / "gitops/projects/veridex.yaml").read_text(encoding="utf-8"))
+        proj["metadata"]["name"] = "zz-shadow"
+        self.write("kubernetes/cluster/policies/zz-project.yaml", [proj])
+        self.assertRejected("AppProject rendered outside gitops/ is not modelled")
+
     # ------------------------------------------------------------ DECLARED
 
     def test_rejects_missing_default_deny(self):

@@ -335,6 +335,12 @@ def rendered(root: Path, errors, needles=("NetworkPolicy",)):
                 errors.append(str(exc))
                 continue
             for d in (item for doc in docs for item in flatten(doc, rel_f, errors)):
+                if d.get("kind") in ("Application", "AppProject", "ApplicationSet") and not rel_f.startswith("gitops/"):
+                    # Only gitops/ Applications are modelled; an Application or
+                    # AppProject rendered from elsewhere would render objects
+                    # this check never sees (review X6). Fail closed.
+                    errors.append(f"{rel_f}: {d.get('kind')} rendered outside gitops/ is not modelled by this check")
+                    continue
                 if generated and (not isinstance(d.get("kind"), str) or str(d.get("kind")).startswith("ENC[")):
                     errors.append(f"{rel_f}: generated object's kind is not readable in plaintext; cannot rule out a network policy")
                     continue
