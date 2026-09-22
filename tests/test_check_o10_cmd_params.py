@@ -63,19 +63,19 @@ class CmdParamsTests(unittest.TestCase):
     # ------------------------------------------------ missing ConfigMap / keys -> defaults
 
     def test_missing_configmap_uses_defaults(self):
-        # Defaults apply. The self-heal defaults are within bounds (2s x3,
-        # capped at 300s), but the default sync timeout is 0 = no timeout,
-        # which is unbounded, so upstream defaults FAIL B10 (review W1).
-        fails, _, notes = MODULE.check_cmd_params(None)
+        # Defaults apply and pass rule 5. The default sync timeout (0, no
+        # operation timeout) is not a FAIL by itself under O11: it makes the
+        # B10-A stalled-operation scenario need the alert branch.
+        fails, allowed, notes = MODULE.check_cmd_params(None)
+        self.assertEqual([], fails)
         self.assertTrue(any("absent" in n for n in notes))
-        self.assertEqual(1, len(fails), fails)
-        self.assertIn("controller.sync.timeout.seconds: 0 (the default)", fails[0])
-        self.assertEqual(300, MODULE.worst_case_wait(0, 2, 3, 300))
+        self.assertTrue(any("sync.timeout.seconds: 0" in n and "stalled-operation" in n for n in notes))
+        self.assertTrue(any("300s" in a for a in allowed), allowed)
 
     def test_missing_keys_use_defaults(self):
         fails, allowed, notes = MODULE.check_cmd_params(ok(**{"server.insecure": "true"}))
         self.assertEqual([], fails)
-        self.assertTrue(any("480s" in a for a in allowed), allowed)  # 300s self-heal + 180s sync timeout
+        self.assertTrue(any("300s" in a for a in allowed), allowed)
         for key in (T, B, F, C, SP, OP):
             self.assertTrue(any(key in n and "default" in n for n in notes), key)
 
@@ -90,10 +90,9 @@ class CmdParamsTests(unittest.TestCase):
     def test_fixed_timeout_mode_within_objective_passes(self):
         self.assertPasses(ok(**{B: "0", T: "120"}))
 
-    def test_cap_at_objective_passes_only_without_sync_timeout_headroom_used(self):
-        # 600s self-heal + any sync timeout exceeds the combined objective.
-        self.assertFails(ok(**{C: "600"}), "combined worst-case recovery 780s")
-        self.assertPasses(cm(**{C: "300", ST: "300"}))
+    def test_cap_at_objective_passes(self):
+        self.assertPasses(ok(**{C: "600"}))
+        self.assertFails(ok(**{C: "601"}), "exceeds the 600s objective")
 
     # ------------------------------------------------ extremely large values
 
@@ -188,13 +187,11 @@ class CmdParamsTests(unittest.TestCase):
 
     # ------------------------------------------------ W1: sync timeout
 
-    def test_zero_sync_timeout_is_unbounded_and_fails(self):
-        self.assertFails(cm(**{ST: "0"}), "no operation timeout")
-
-    def test_sync_timeout_counts_toward_the_combined_bound(self):
-        self.assertPasses(cm(**{ST: "300"}))                       # 300 + 300 = 600
-        self.assertFails(cm(**{ST: "301"}), "combined worst-case recovery 601s")
-        self.assertPasses(cm(**{ST: "600", B: "0", T: "0"}))       # fixed 0s + 600s
+    def test_zero_sync_timeout_is_noted_not_failed_by_rule_5(self):
+        # O11: the consequence is modelled in B10-A scenario S, not here.
+        fails, _, notes = MODULE.check_cmd_params(cm(**{ST: "0"}))
+        self.assertEqual([], fails)
+        self.assertTrue(any("no operation timeout" in n for n in notes))
 
     def test_malformed_sync_timeout_fails(self):
         self.assertFails(cm(**{ST: "10m"}), "not a plain non-negative integer")
@@ -232,12 +229,11 @@ class CmdParamsTests(unittest.TestCase):
                 for c in (0, 1, 300, 600):
                     for t in (0, 600):
                         with self.subTest(t=t, b=b, f=f, c=c):
-                            for s in (1, 180, 600):
-                                fails = self.fails(cm(**{T: str(t), B: str(b), F: str(f), C: str(c), ST: str(s)}))
-                                w = MODULE.worst_case_wait(t, b, f, c)
-                                if not fails:
-                                    self.assertIsNotNone(w)
-                                    self.assertLessEqual(w + s, MODULE.MAX_SELF_HEAL_WAIT_SECONDS)
+                            fails = self.fails(cm(**{T: str(t), B: str(b), F: str(f), C: str(c)}))
+                            w = MODULE.worst_case_wait(t, b, f, c)
+                            if not fails:
+                                self.assertIsNotNone(w)
+                                self.assertLessEqual(w, MODULE.MAX_SELF_HEAL_WAIT_SECONDS)
 
 
 class CommandLineTests(unittest.TestCase):
@@ -254,22 +250,22 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("argocd-cmd-params-cm not supplied", r.stdout)
         self.assertIn("G14-B10: FAIL", r.stdout)
 
-    def test_b10_fails_on_upstream_defaults_because_sync_timeout_is_unbounded(self):
-        # With no argocd-cmd-params-cm every default applies, including the
-        # unbounded sync timeout, so B10 FAILs on an untouched Argo CD.
+    GUARD = ["--guard-application", str(ROOT / "tests/fixtures/guard-application-2026-09-22.json"),
+             "--appproject", str(ROOT / "gitops/projects/veridex.yaml")]
+
+    def test_b10_fails_without_guard_application_inputs(self):
         r = self.run_cli("--argocd-cmd-params-cm", "absent")
         self.assertEqual(1, r.returncode, r.stdout)
-        self.assertIn("controller.sync.timeout.seconds: 0 (the default)", r.stdout)
+        self.assertIn("--guard-application and --appproject are required", r.stdout)
 
-    def test_b10_passes_on_observed_argocd_cm_with_bounded_cmd_params(self):
-        import json as _json
-        import tempfile
-        with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "params.json"
-            p.write_text(_json.dumps(cm(**{ST: "180"})), encoding="utf-8")
-            r = self.run_cli("--argocd-cmd-params-cm", str(p))
-        self.assertEqual(0, r.returncode, r.stdout)
-        self.assertIn("G14-B10: PASS", r.stdout)
+    def test_b10_fails_on_observed_inputs_with_the_stated_reason(self):
+        # Captured argocd-cm + guard Application, upstream cmd-params
+        # defaults, no P1 evidence: the stated O11 failure reason.
+        r = self.run_cli("--argocd-cmd-params-cm", "absent", *self.GUARD)
+        self.assertEqual(1, r.returncode, r.stdout)
+        self.assertIn("The 600-second guard recovery-or-alert objective is not yet demonstrated end to end.", r.stdout)
+        self.assertIn("scenario F", r.stdout)
+        self.assertIn("no retry policy (Limit 0)", r.stdout)
 
 
 class WebhookInventoryTests(unittest.TestCase):

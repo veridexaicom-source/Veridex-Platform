@@ -1,0 +1,276 @@
+"""Tests for B10-A (guard recovery-or-alert) and B10-B (global timeout safety).
+
+Owner decision O11 (docs/evidence/gate-ledger.md, 2026-09-22). Argo CD
+semantics are v3.5.3, verified from source (see scripts/check-o10-argocd-
+config.py). The guard Application fixture is the live cluster-policies
+Application read 2026-09-22; the AppProject is the repository's
+gitops/projects/veridex.yaml (repository evidence, not a live read).
+"""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("b10", ROOT / "scripts" / "check-o10-argocd-config.py")
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader
+SPEC.loader.exec_module(MODULE)
+
+CM = json.loads((ROOT / "tests/fixtures/argocd-cm-2026-09-22.json").read_text(encoding="utf-8"))
+APP = json.loads((ROOT / "tests/fixtures/guard-application-2026-09-22.json").read_text(encoding="utf-8"))
+PROJ = yaml.safe_load((ROOT / "gitops/projects/veridex.yaml").read_text(encoding="utf-8"))
+REASON = "The 600-second guard recovery-or-alert objective is not yet demonstrated end to end."
+
+
+def params(**data):
+    return {"apiVersion": "v1", "kind": "ConfigMap",
+            "metadata": {"name": "argocd-cmd-params-cm", "namespace": "argocd"}, "data": data}
+
+
+class B10ATests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        for rel in ("p1/delivery.md", "p1/missed-run.md", "b10b/cert.md", "b10b/cnpg.md",
+                    "b10b/hooks.md", "b10b/retry.md"):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_text("record", encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def p1(self, **over):
+        ev = {
+            "alert_delivery_test": {"record": "p1/delivery.md", "delivered_within_seconds": 240,
+                                    "severity": "high", "destination": "ops-pager", "destination_monitored": True},
+            "alert_fields_verified": sorted(MODULE.P1_REQUIRED_ALERT_FIELDS),
+            "missed_run_test": {"record": "p1/missed-run.md", "passed": True},
+        }
+        for k, v in over.items():
+            ev[k] = v
+        return ev
+
+    def b10b(self):
+        return {"cert_manager_root_cause": "b10b/cert.md", "cnpg_m1_m4": "b10b/cnpg.md",
+                "hook_and_wave_durations": "b10b/hooks.md", "retry_policy_inventory": "b10b/retry.md"}
+
+    def run_a(self, cm=None, cp=None, app=None, proj=None, p1=None, b10b=None):
+        return MODULE.check_b10a(cm or copy.deepcopy(CM), cp, app or copy.deepcopy(APP),
+                                 proj or copy.deepcopy(PROJ), p1, b10b, str(self.root))
+
+    def assertHas(self, items, needle):
+        self.assertTrue(any(needle in x for x in items), f"{needle!r} not in {items}")
+
+    # ------------------------------------------------ observed state
+
+    def test_observed_state_fails_with_the_stated_reason(self):
+        lines, fails = self.run_a()
+        self.assertHas(fails, REASON)
+        self.assertHas(fails, "P1 alert-delivery evidence not supplied")
+
+    def test_live_absence_of_retry_policy_is_explicit_not_defaulted(self):
+        # The live guard Application has no spec.syncPolicy.retry. It must be
+        # Limit 0 (no retries), NOT Argo CD's example 5s x2 3m backoff.
+        self.assertNotIn("retry", APP["spec"]["syncPolicy"])
+        lines, _ = self.run_a()
+        self.assertHas(lines, "no retry policy (Limit 0)")
+        self.assertFalse(any("waits [5" in ln for ln in lines))
+
+    # ------------------------------------------------ deletion vs failed apply
+
+    def test_deletion_drift_restores_through_self_heal(self):
+        lines, _ = self.run_a()
+        self.assertHas(lines, "scenario D1 drift, watch event seen      : restore <= 300s")
+        self.assertHas(lines, "scenario D2 drift, watch event missed    : restore <= 480s")
+
+    def test_failed_apply_is_never_restored_without_retry_policy(self):
+        lines, _ = self.run_a()
+        self.assertHas(lines, "auto-sync will not retry a failed sync to the same revision")
+        self.assertHas(lines, "F (failed apply): automatic restoration cannot be guaranteed")
+
+    def test_failed_apply_with_retry_policy_reports_schedule_but_still_needs_alert(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["retry"] = {"limit": 5, "backoff": {"duration": "10s", "factor": 2, "maxDuration": "3m"}}
+        lines, _ = self.run_a(app=app)
+        self.assertHas(lines, "retries 5, waits [10, 20, 40, 80, 160] (sum 310s)")
+        self.assertHas(lines, "F (failed apply): automatic restoration cannot be guaranteed")
+
+    def test_retry_backoff_omitted_fields_use_argocd_defaults(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["retry"] = {"limit": 3}
+        lines, _ = self.run_a(app=app)
+        self.assertHas(lines, "waits [5, 10, 20]")
+
+    def test_retry_refresh_is_reported(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["retry"] = {"limit": 2, "refresh": True}
+        lines, _ = self.run_a(app=app)
+        self.assertHas(lines, "refresh=True")
+
+    def test_unlimited_retries_are_reported_as_unlimited(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["retry"] = {"limit": -1}
+        lines, _ = self.run_a(app=app)
+        self.assertHas(lines, "retries unlimited")
+
+    def test_malformed_retry_policy_fails(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["retry"] = {"limit": 3, "backoff": {"duration": "ten seconds"}}
+        _, fails = self.run_a(app=app)
+        self.assertHas(fails, "spec.syncPolicy.retry could not be evaluated")
+
+    # ------------------------------------------------ periodic reconciliation fallback
+
+    def test_disabled_periodic_reconciliation_makes_missed_watch_unbounded(self):
+        cm = copy.deepcopy(CM)
+        cm["data"]["timeout.reconciliation"] = "0"
+        lines, _ = self.run_a(cm=cm)
+        self.assertHas(lines, "D2 drift, watch event missed    : NOT bounded (periodic reconciliation disabled)")
+
+    def test_long_reconciliation_pushes_missed_watch_past_objective(self):
+        cm = copy.deepcopy(CM)
+        cm["data"]["timeout.reconciliation"] = "10m"
+        lines, _ = self.run_a(cm=cm)
+        self.assertHas(lines, "restore <= 960s")
+        self.assertHas(lines, "D2 exceeds 600s")
+
+    # ------------------------------------------------ preconditions
+
+    def test_self_heal_disabled_fails(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["automated"]["selfHeal"] = False
+        _, fails = self.run_a(app=app)
+        self.assertHas(fails, "self-heal is not enabled")
+
+    def test_automated_sync_absent_fails(self):
+        app = copy.deepcopy(APP)
+        del app["spec"]["syncPolicy"]["automated"]
+        _, fails = self.run_a(app=app)
+        self.assertHas(fails, "automated sync is not enabled")
+
+    def test_automated_enabled_false_fails(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["automated"]["enabled"] = False
+        _, fails = self.run_a(app=app)
+        self.assertHas(fails, "automated sync is disabled")
+
+    def test_application_ignore_differences_fails(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["ignoreDifferences"] = [{"group": "admissionregistration.k8s.io", "kind": "ValidatingAdmissionPolicy",
+                                             "jsonPointers": ["/spec"]}]
+        _, fails = self.run_a(app=app)
+        self.assertHas(fails, "Application spec.ignoreDifferences is set")
+
+    def test_deny_sync_window_fails(self):
+        proj = copy.deepcopy(PROJ)
+        proj["spec"]["syncWindows"] = [{"kind": "deny", "schedule": "0 * * * *", "duration": "1h",
+                                        "applications": ["cluster-policies"]}]
+        _, fails = self.run_a(proj=proj)
+        self.assertHas(fails, "deny window")
+
+    def test_allow_sync_window_fails(self):
+        proj = copy.deepcopy(PROJ)
+        proj["spec"]["syncWindows"] = [{"kind": "allow", "schedule": "0 2 * * *", "duration": "1h",
+                                        "applications": ["*"]}]
+        _, fails = self.run_a(proj=proj)
+        self.assertHas(fails, "allow window")
+
+    def test_deny_window_for_another_application_does_not_fail(self):
+        proj = copy.deepcopy(PROJ)
+        proj["spec"]["syncWindows"] = [{"kind": "deny", "schedule": "0 * * * *", "duration": "1h",
+                                        "applications": ["site"]}]
+        _, fails = self.run_a(proj=proj)
+        self.assertFalse(any("deny window" in f for f in fails), fails)
+
+    # ------------------------------------------------ alert branch (P1)
+
+    def test_valid_p1_evidence_satisfies_the_alert_branch(self):
+        lines, fails = self.run_a(p1=self.p1())
+        self.assertEqual([], fails)
+        self.assertHas(lines, "alert branch: P1 evidence shows delivery within 600s")
+
+    def test_p1_delivery_after_600s_fails(self):
+        _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"],
+                                                              "delivered_within_seconds": 601}))
+        self.assertHas(fails, "alert delivery not shown within 600s")
+        self.assertHas(fails, REASON)
+
+    def test_p1_generation_without_delivery_fails(self):
+        d = dict(self.p1()["alert_delivery_test"])
+        del d["delivered_within_seconds"]
+        _, fails = self.run_a(p1=self.p1(alert_delivery_test=d))
+        self.assertHas(fails, "delivery, not generation, must complete in time")
+
+    def test_p1_low_severity_fails(self):
+        _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"], "severity": "warning"}))
+        self.assertHas(fails, "is not high or critical")
+
+    def test_p1_unmonitored_destination_fails(self):
+        _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"],
+                                                              "destination_monitored": False}))
+        self.assertHas(fails, "not shown to be monitored")
+
+    def test_p1_missing_actionable_fields_fail(self):
+        for missing in sorted(MODULE.P1_REQUIRED_ALERT_FIELDS):
+            with self.subTest(field=missing):
+                fields = sorted(MODULE.P1_REQUIRED_ALERT_FIELDS - {missing})
+                _, fails = self.run_a(p1=self.p1(alert_fields_verified=fields))
+                self.assertHas(fails, missing)
+
+    def test_p1_missed_run_test_not_passed_fails(self):
+        _, fails = self.run_a(p1=self.p1(missed_run_test={"record": "p1/missed-run.md", "passed": False}))
+        self.assertHas(fails, "missed-run detection not shown")
+
+    def test_p1_record_file_must_exist(self):
+        (self.root / "p1/delivery.md").unlink()
+        _, fails = self.run_a(p1=self.p1())
+        self.assertHas(fails, "alert delivery test record 'p1/delivery.md' not found")
+
+    # ------------------------------------------------ B10-B
+
+    def test_zero_sync_timeout_needs_alert_but_not_b10b(self):
+        lines, fails = self.run_a(p1=self.p1())
+        self.assertHas(lines, "S (stalled operation): no sync timeout")
+        self.assertFalse(any("B10-B" in f for f in fails), fails)
+
+    def test_nonzero_sync_timeout_without_b10b_evidence_fails(self):
+        _, fails = self.run_a(cp=params(**{"controller.sync.timeout.seconds": "300"}), p1=self.p1())
+        self.assertHas(fails, "a nonzero global sync timeout is set without the evidence B10-B requires")
+
+    def test_nonzero_sync_timeout_with_complete_b10b_evidence_passes(self):
+        lines, fails = self.run_a(cp=params(**{"controller.sync.timeout.seconds": "300"}), p1=self.p1(), b10b=self.b10b())
+        self.assertEqual([], fails)
+        self.assertHas(lines, "terminated after 300s")
+
+    def test_each_b10b_input_is_required(self):
+        for key in MODULE.B10B_INPUTS:
+            with self.subTest(missing=key):
+                ev = self.b10b()
+                del ev[key]
+                _, fails = self.run_a(cp=params(**{"controller.sync.timeout.seconds": "300"}), p1=self.p1(), b10b=ev)
+                self.assertHas(fails, f"B10-B input {key} missing")
+
+
+class GoDurationTests(unittest.TestCase):
+    def test_accepts_go_durations(self):
+        for raw, secs in (("0", 0), ("120s", 120), ("3m", 180), ("1h30m", 5400), ("1.5m", 90), ("500ms", 0.5)):
+            with self.subTest(raw=raw):
+                self.assertAlmostEqual(secs, MODULE.parse_go_duration(raw))
+
+    def test_rejects_what_go_rejects(self):
+        for raw in ("120", "", " 3m", "3 m", "3M", "-1s", "1d", "3m ", "abc"):
+            with self.subTest(raw=raw):
+                self.assertIsNone(MODULE.parse_go_duration(raw))
+
+
+if __name__ == "__main__":
+    unittest.main()

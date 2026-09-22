@@ -170,43 +170,104 @@ B10 covers both. The guard kinds are `ValidatingAdmissionPolicy` and
    - a cap above the objective;
    - a cap of `0` when the factor is above 1 (unbounded);
    - zero status or operation processors;
-   - a sync timeout of `0`, which is the upstream default and is unbounded;
-   - a **combined** worst-case recovery (self-heal wait plus sync timeout)
-     above the objective. A stalled operation must time out before the next
-     self-heal attempt can start, so the two add. The self-heal wait is
-     computed by emulating Kubernetes `wait.Backoff` with Go's int64
-     nanosecond duration, where overflow counts as unbounded.
-     `SelfHealAttemptsCount` carries forward across drift episodes, so the
-     wait converges to the cap; the cap is the right worst case.
+   - a worst-case self-heal wait above the objective. It is computed by
+     emulating Kubernetes `wait.Backoff` with Go's int64 nanosecond
+     duration, where overflow counts as unbounded. `SelfHealAttemptsCount`
+     carries forward across drift episodes, so the wait converges to the
+     cap; the cap is the right worst case.
+
+   A sync timeout of `0` (the upstream default) is **not** a failure by
+   itself under O11. It means a stalled operation is never terminated, which
+   B10-A models as scenario S.
 
    Unrelated `argocd-cmd-params-cm` keys are not failed.
 
-   **O10 drift-response objective (APPROVED by the owner, 2026-09-22):** the
-   combined worst-case recovery (self-heal wait plus sync timeout) is at most
-   **600 seconds**. Argo CD's self-heal defaults give 300 s (2 s, ×3, capped
-   at 300 s).
+#### The objective (decision O11, 2026-09-22)
 
-   **Only the objective is approved. The mechanism for meeting it is not.**
-   Upstream defaults FAIL B10, because the default sync timeout is
-   unbounded, and B10 stays FAIL until a mechanism is selected, authorized
-   and tested. No remediation is approved, including any value of
-   `controller.sync.timeout.seconds`.
+> Within 600 seconds of unauthorized O10 guard drift, either the guard is
+> automatically restored and verified, or a high-severity actionable
+> incident alert is successfully delivered. An alert does not authorize
+> continued deployment or make the missing guard acceptable; the affected
+> rollout stops until protection is restored and verified.
 
-   Options to evaluate separately, from measured Argo CD sync-duration
-   evidence (ordinary Applications, CNPG bootstrap and recovery, hooks,
-   multi-wave Applications, long-running operations):
-   - **A global operation timeout.** It affects every Application and could
-     terminate legitimate long syncs.
-   - **A narrower O10-specific reconciliation control.**
-   - **A separately authorized change to the objective,** if the evidence
-     shows 600 s is operationally inappropriate.
+It supplements O10 (`docs/evidence/gate-ledger.md`, row O11) and replaces
+the earlier restoration-only reading. **No mechanism for meeting it is
+approved**, including any value of `controller.sync.timeout.seconds`.
 
-   Argo CD configuration is owned by `roles/argocd-bootstrap`.
+**An actionable alert** includes:
+- the affected guard object and the detected difference;
+- the cluster identity;
+- the detection timestamp and elapsed time;
+- the current Argo CD ownership and sync state;
+- a link or reference to the recovery runbook;
+- delivery to a monitored destination;
+- tested missed-run detection;
+- evidence that **delivery**, not merely generation, completed within
+  600 s.
 
-   **Live status: NOT evaluated.** The live `argocd-cmd-params-cm` has not
-   been read. `scripts/check-o10-argocd-config.py` reports B10 as FAIL until
-   that ConfigMap is supplied (or declared absent), so B10 cannot pass
-   without it.
+#### B10-A: guard recovery
+
+B10-A is computed for the guard-owning Application only
+(`scripts/check-o10-argocd-config.py --guard-application --appproject`). The
+Argo CD v3.5.3 behaviour it rests on is `VERIFIED` from source.
+
+**Preconditions.** Any of these FAILs B10:
+- automated sync absent, or `automated.enabled: false`;
+- self-heal off;
+- any Application `ignoreDifferences`;
+- any deny window, or any allow window, on the Application's AppProject;
+- system-level suppression (the rules above).
+
+**Scenarios:**
+
+| Scenario | What happens | Bound with observed settings |
+|---|---|---|
+| D1: guard deleted or changed, watch event seen | Self-heal, after its backoff | ≤ 300 s |
+| D2: as D1, watch event missed | Periodic reconciliation (`timeout.reconciliation`, default **120 s**, plus up to `timeout.reconciliation.jitter`, default 60 s; `0` disables it), then self-heal | ≤ 480 s |
+| F: the restoring apply fails (API, admission, missing dependency) | Auto-sync **never retries a failed sync to the same revision**, and self-heal does not override that. Only the Application's own `spec.syncPolicy.retry` retries it, and never after its last retry. | **Not restorable automatically.** The live guard Application has **no retry policy**, which is Limit 0, not Argo CD's example defaults. |
+| S: an operation is already running or stalled | Blocks self-heal. `controller.sync.timeout.seconds: 0` never terminates it. | **Not bounded** (sync timeout 0) |
+
+So scenarios F and S can only meet the objective through the **alert
+branch**. The alert branch is satisfied only by P1 evidence showing
+delivery within 600 s, a high or critical severity, a monitored
+destination, every actionable field above, and a passed missed-run test.
+Until that evidence exists, B10 FAILs with:
+
+> The 600-second guard recovery-or-alert objective is not yet demonstrated end to end.
+
+#### B10-B: global timeout safety
+
+B10-B stays **open** until all four inputs exist:
+- the `cert-manager` 391 s root cause;
+- CNPG measurements M1–M4;
+- legitimate hook and wave durations;
+- an Application retry-policy inventory.
+
+A **nonzero** global sync timeout FAILs B10 while B10-B is open, because a
+global timeout affects every Application.
+
+#### Ordering: widen an AppProject, then use it
+
+`scripts/lint-appproject-capability-ordering.py` runs in CI against the PR
+base. It FAILs a change that both expands an AppProject (a whitelist entry,
+destination or source repository) and introduces a resource depending on
+that expansion through another Application.
+
+- **The required pattern:** two staged deployments. The permission goes
+  first and is verified live; the dependent resource follows in a later
+  change.
+- **No exception path exists.** A comment, an annotation or an ordinary
+  sync wave does not count. An exception needs a reviewed change to the
+  check, adding an enforceable and tested orchestration mechanism.
+- **Replayed against the 2026-09-17 incident** (`d34e943`), the check
+  refuses it.
+
+**Live status.**
+- The live `argocd-cmd-params-cm` has not been read.
+- The guard Application fixture is the live `cluster-policies` Application
+  read 2026-09-22.
+- The AppProject input used in tests is the repository file, not a live
+  read.
 
 **Observed 2026-09-22 (read-only).**
 

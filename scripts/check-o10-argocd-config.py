@@ -196,6 +196,12 @@ def check_argocd_cm(cm: dict):
                 continue
             if not (isinstance(entries, list) and any(isinstance(e, dict) and selector_covers(e) for e in entries)):
                 fails.append("resource.inclusions: present and does not include the guard kinds")
+        elif key in RECONCILIATION_KEYS:
+            if parse_go_duration(raw) is None:
+                fails.append(f"{key}: {raw!r} is not a Go duration Argo CD accepts (it would silently use the "
+                             "default); treated as a FAIL")
+            else:
+                notes.append(f"{key}: {raw} (modelled by B10-A periodic-reconciliation fallback)")
         elif key.startswith(KNOWN_TYPE_FIELDS):
             # knownTypeFields changes how Argo CD normalises a kind for diffing.
             if key_covers_guard(key[len(KNOWN_TYPE_FIELDS):]):
@@ -367,23 +373,259 @@ def check_cmd_params(cm):
             fails.append(f"{key}: 0 means no {'status reconciliation' if 'status' in key else 'sync or self-heal'} runs at all")
     s_to = val["controller.sync.timeout.seconds"]
     if s_to == 0:
-        fails.append("controller.sync.timeout.seconds: 0 (the default) means no operation timeout; a stalled "
-                     "sync is never terminated and blocks self-heal of the guard indefinitely (review W1)")
+        # Not a FAIL by itself (owner decision O11): with no operation timeout
+        # a stalled operation is never terminated, so the stalled-operation
+        # scenario in B10-A has no automatic bound and needs the alert branch.
+        notes.append("controller.sync.timeout.seconds: 0 (the default): no operation timeout; see B10-A "
+                     "stalled-operation scenario")
     w = worst_case_wait(t, b, f, c)
     if w is None:
         fails.append("self-heal worst-case wait is unbounded or overflows; cannot meet the objective")
-    elif s_to != 0:
-        # A stalled operation must time out before the next self-heal attempt
-        # can start, so the recovery bound is the two together.
-        combined = w + s_to
-        if combined > MAX_SELF_HEAL_WAIT_SECONDS:
-            fails.append(f"combined worst-case recovery {combined}s (self-heal wait {w}s + sync timeout {s_to}s) "
-                         f"exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
-        elif not fails:
-            mode = "fixed timeout" if b == 0 else f"backoff {b}s x{f} cap {c}s"
-            allowed.append(f"combined worst-case recovery {combined}s (self-heal wait {w}s, {mode}; sync timeout "
-                           f"{s_to}s) within the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    elif w > MAX_SELF_HEAL_WAIT_SECONDS:
+        fails.append(f"self-heal worst-case wait {w}s exceeds the {MAX_SELF_HEAL_WAIT_SECONDS}s objective")
+    elif not fails:
+        mode = "fixed timeout" if b == 0 else f"backoff {b}s x{f} cap {c}s"
+        allowed.append(f"self-heal worst-case wait {w}s ({mode})")
     return fails, allowed, notes
+
+
+def cmd_params_values(cm):
+    """Parsed controller timing values (defaults applied), or None if any is
+    malformed. Used by the B10-A scenario model."""
+    data = {} if cm is None else (cm.get("data") or {})
+    out = {}
+    for key, default in CMD_PARAM_DEFAULTS.items():
+        if key in data:
+            raw = data[key]
+            if not isinstance(raw, str) or not _INT.match(raw):
+                return None
+            out[key] = int(raw)
+        else:
+            out[key] = default
+    return out
+
+
+# ------------------------------------------------------------ B10-A / B10-B
+#
+# Owner decision O11 (docs/evidence/gate-ledger.md, 2026-09-22): within 600 s
+# of unauthorized O10 guard drift, EITHER the guard is automatically restored
+# and verified, OR a high-severity actionable incident alert is successfully
+# delivered. An alert does not make the missing guard acceptable.
+#
+# Argo CD v3.5.3 behaviour this model rests on, VERIFIED from source:
+#   periodic reconciliation  argocd-cm timeout.reconciliation, default 120s;
+#                            0 disables it (the controller sets 100 years);
+#                            plus up to timeout.reconciliation.jitter, default
+#                            60s. This is the fallback when a watch event is
+#                            missed.
+#   self-heal                only after a SUCCESSFUL sync to the same revision;
+#                            waits the self-heal backoff (cmd-params).
+#   failed sync              auto-sync logs "failed previous sync attempt ...
+#                            will not retry" and does NOT retry the same
+#                            revision; self-heal does not override that.
+#   retry policy             spec.syncPolicy.retry; absent => Limit 0 => no
+#                            retries. Wait before retry n = min(duration *
+#                            factor^n, maxDuration); omitted backoff fields
+#                            default to 5s, x2, 3m; Limit < 0 = unlimited.
+#                            refresh: retry against the latest revision.
+#   sync timeout             controller.sync.timeout.seconds; 0 = never
+#                            terminate a running operation.
+
+RECONCILIATION_KEYS = {"timeout.reconciliation", "timeout.reconciliation.jitter", "timeout.hard.reconciliation"}
+RECONCILIATION_DEFAULTS = {"timeout.reconciliation": 120, "timeout.reconciliation.jitter": 60,
+                           "timeout.hard.reconciliation": 0}
+OBJECTIVE_SECONDS = 600
+FAILURE_REASON = "The 600-second guard recovery-or-alert objective is not yet demonstrated end to end."
+P1_REQUIRED_ALERT_FIELDS = {
+    "guard_object", "detected_difference", "cluster_identity", "detection_timestamp",
+    "elapsed_time", "argocd_ownership_sync_state", "runbook_reference",
+}
+B10B_INPUTS = ("cert_manager_root_cause", "cnpg_m1_m4", "hook_and_wave_durations", "retry_policy_inventory")
+
+_GO_DUR = re.compile(r"^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$")
+_GO_UNIT = {"ns": 1e-9, "us": 1e-6, "µs": 1e-6, "ms": 1e-3, "s": 1, "m": 60, "h": 3600}
+
+
+def parse_go_duration(raw):
+    """Seconds for a Go time.ParseDuration string ("120s", "3m", "1h30m", "0"),
+    or None when Go would reject it. A bare "0" is valid Go; other bare
+    numbers are not."""
+    if not isinstance(raw, str):
+        return None
+    if raw == "0":
+        return 0.0
+    if not _GO_DUR.match(raw):
+        return None
+    total = 0.0
+    for num, _, unit in re.findall(r"([0-9]+(\.[0-9]+)?)(ns|us|µs|ms|s|m|h)", raw):
+        total += float(num) * _GO_UNIT[unit]
+    return total
+
+
+def retry_schedule(retry):
+    """(limit, list of waits in seconds, refresh) for an Application's
+    spec.syncPolicy.retry, or None if it cannot be evaluated. None input (no
+    policy) is Limit 0: no retries."""
+    if retry is None:
+        return 0, [], False
+    if not isinstance(retry, dict):
+        return None
+    limit = retry.get("limit", 0)
+    if not isinstance(limit, int):
+        return None
+    backoff = retry.get("backoff") or {}
+    dur = parse_go_duration(backoff["duration"]) if "duration" in backoff else 5.0
+    mx = parse_go_duration(backoff["maxDuration"]) if "maxDuration" in backoff else 180.0
+    factor = backoff.get("factor", 2)
+    if dur is None or mx is None or not isinstance(factor, int) or factor < 0:
+        return None
+    n = 50 if limit < 0 else min(limit, 50)
+    waits = []
+    for i in range(n):
+        wait = dur * (factor ** i)
+        if mx > 0:
+            wait = min(wait, mx)
+        waits.append(wait)
+    return limit, waits, bool(retry.get("refresh", False))
+
+
+def windows_block(project, app_name):
+    """Sync windows on the AppProject that can stop the guard Application's
+    automated sync or self-heal."""
+    out = []
+    for w in ((project.get("spec") or {}).get("syncWindows")) or []:
+        apps = w.get("applications") or []
+        if w.get("kind") == "deny" and (not apps or any(a in ("*", app_name) for a in apps)):
+            out.append(f"deny window {w.get('schedule')} for {w.get('duration')} applies to {app_name}")
+        elif w.get("kind") == "allow":
+            out.append(f"allow window {w.get('schedule')} restricts automated sync to its schedule")
+    return out
+
+
+def check_p1_evidence(ev, root):
+    fails = []
+    if ev is None:
+        return ["P1 alert-delivery evidence not supplied; the alert branch cannot satisfy B10"]
+    d = ev.get("alert_delivery_test") or {}
+    within = d.get("delivered_within_seconds")
+    if not isinstance(within, (int, float)) or isinstance(within, bool) or within <= 0 or within > OBJECTIVE_SECONDS:
+        fails.append(f"P1: alert delivery not shown within {OBJECTIVE_SECONDS}s (delivered_within_seconds={within!r}); "
+                     "delivery, not generation, must complete in time")
+    if d.get("severity") not in ("high", "critical"):
+        fails.append(f"P1: alert severity {d.get('severity')!r} is not high or critical")
+    if d.get("destination_monitored") is not True or not d.get("destination"):
+        fails.append("P1: alert destination missing or not shown to be monitored")
+    fields = set(ev.get("alert_fields_verified") or [])
+    missing = sorted(P1_REQUIRED_ALERT_FIELDS - fields)
+    if missing:
+        fails.append(f"P1: actionable alert fields not verified: {missing}")
+    m = ev.get("missed_run_test") or {}
+    if m.get("passed") is not True:
+        fails.append("P1: missed-run detection not shown to have passed its test")
+    for label, rec in (("alert delivery", d.get("record")), ("missed-run", m.get("record"))):
+        if not rec or not (Path(root) / rec).is_file():
+            fails.append(f"P1: {label} test record {rec!r} not found in the repository")
+    return fails
+
+
+def check_b10b(ev, root):
+    if ev is None:
+        return [f"B10-B evidence not supplied: {list(B10B_INPUTS)}"]
+    out = []
+    for k in B10B_INPUTS:
+        rec = ev.get(k)
+        if not rec or not (Path(root) / rec).is_file():
+            out.append(f"B10-B input {k} missing (record {rec!r} not found)")
+    return out
+
+
+def check_b10a(argocd_cm, cmd_params_cm, guard_app, project, p1_evidence=None, b10b_evidence=None, root="."):
+    """Return (verdict_lines, fails). Scenario model for the guard-owning
+    Application only; never applied to other Applications."""
+    lines, fails, blocking = [], [], []
+    spec = (guard_app or {}).get("spec") or {}
+    name = ((guard_app or {}).get("metadata") or {}).get("name", "?")
+    sp = spec.get("syncPolicy") or {}
+    auto = sp.get("automated")
+
+    # Preconditions: anything that stops automated repair outright.
+    if auto is None:
+        blocking.append("automated sync is not enabled")
+    elif auto.get("enabled") is False:
+        blocking.append("automated sync is disabled (automated.enabled: false)")
+    elif auto.get("selfHeal") is not True:
+        blocking.append("self-heal is not enabled")
+    if spec.get("ignoreDifferences"):
+        blocking.append("Application spec.ignoreDifferences is set")
+    for w in windows_block(project or {}, name):
+        blocking.append(w)
+    for b in blocking:
+        fails.append(f"B10-A {name}: {b}")
+
+    vals = cmd_params_values(cmd_params_cm)
+    data = (argocd_cm or {}).get("data") or {}
+    rec = {}
+    for k, default in RECONCILIATION_DEFAULTS.items():
+        rec[k] = parse_go_duration(data[k]) if k in data else float(default)
+    if vals is None or any(v is None for v in rec.values()):
+        fails.append("B10-A: controller timing values could not be parsed; see rule 5 / argocd-cm findings")
+        return lines, fails
+    W = worst_case_wait(vals["controller.self.heal.timeout.seconds"], vals["controller.self.heal.backoff.timeout.seconds"],
+                        vals["controller.self.heal.backoff.factor"], vals["controller.self.heal.backoff.cap.seconds"])
+    period, jitter = rec["timeout.reconciliation"], rec["timeout.reconciliation.jitter"]
+    fallback = None if period == 0 else period + jitter
+    sched = retry_schedule(sp.get("retry"))
+    if sched is None:
+        fails.append("B10-A: spec.syncPolicy.retry could not be evaluated")
+        return lines, fails
+    limit, waits, refresh = sched
+    sync_to = vals["controller.sync.timeout.seconds"]
+
+    need_alert = []
+    # Scenario D: guard deleted or changed, apply would succeed.
+    if blocking or W is None:
+        need_alert.append("D (drift, apply succeeds): automated repair blocked or unbounded")
+        lines.append("scenario D  drift, apply succeeds       : NOT bounded (preconditions fail)")
+    else:
+        lines.append(f"scenario D1 drift, watch event seen      : restore <= {W}s (self-heal wait)")
+        if fallback is None:
+            need_alert.append("D2 (drift, watch event missed): periodic reconciliation disabled (timeout.reconciliation 0)")
+            lines.append("scenario D2 drift, watch event missed    : NOT bounded (periodic reconciliation disabled)")
+        else:
+            d2 = fallback + W
+            lines.append(f"scenario D2 drift, watch event missed    : restore <= {d2:.0f}s "
+                         f"(reconciliation {period:.0f}s + jitter {jitter:.0f}s + self-heal {W}s)")
+            if d2 > OBJECTIVE_SECONDS:
+                need_alert.append(f"D2 exceeds {OBJECTIVE_SECONDS}s ({d2:.0f}s)")
+    # Scenario F: the restoring apply fails (API, admission, dependency).
+    if limit == 0:
+        lines.append("scenario F  restoring apply fails        : NOT restored automatically -- no retry policy "
+                     "(Limit 0), and auto-sync will not retry a failed sync to the same revision")
+    else:
+        total = sum(waits)
+        lim = "unlimited" if limit < 0 else str(limit)
+        lines.append(f"scenario F  restoring apply fails        : retries {lim}, waits {[round(x) for x in waits[:8]]}"
+                     f"{'...' if len(waits) > 8 else ''} (sum {total:.0f}s), refresh={refresh}; restoration "
+                     "only if the failure clears, and never after the last retry")
+    need_alert.append("F (failed apply): automatic restoration cannot be guaranteed")
+    # Scenario S: an operation is already running on the guard Application.
+    if sync_to == 0:
+        lines.append("scenario S  stalled operation           : NOT bounded (sync timeout 0 never terminates it)")
+        need_alert.append("S (stalled operation): no sync timeout")
+    else:
+        lines.append(f"scenario S  stalled operation           : terminated after {sync_to}s, then scenario D")
+        b10b = check_b10b(b10b_evidence, root)
+        if b10b:
+            fails.append("B10-B: a nonzero global sync timeout is set without the evidence B10-B requires: " + "; ".join(b10b))
+
+    lines.append("alert branch required for: " + "; ".join(need_alert))
+    p1 = check_p1_evidence(p1_evidence, root)
+    if p1:
+        fails += p1
+        fails.append(FAILURE_REASON)
+    else:
+        lines.append(f"alert branch: P1 evidence shows delivery within {OBJECTIVE_SECONDS}s")
+    return lines, fails
 
 
 def check_guard_objects(listing: dict):
@@ -412,6 +654,11 @@ def main():
     ap.add_argument("--argocd-cmd-params-cm", metavar="FILE|absent",
                     help="kubectl get configmap argocd-cmd-params-cm -o json output, or the word "
                          "'absent' if the ConfigMap does not exist (defaults then apply)")
+    ap.add_argument("--guard-application", help="kubectl get application <guard owner> -n argocd -o json output")
+    ap.add_argument("--appproject", help="the guard Application's AppProject (JSON or YAML)")
+    ap.add_argument("--p1-evidence", help="P1 alert-delivery evidence manifest (YAML)")
+    ap.add_argument("--b10b-evidence", help="B10-B global-timeout evidence manifest (YAML)")
+    ap.add_argument("--root", default=".", help="repository root for evidence record paths")
     args = ap.parse_args()
     fails, allowed, notes = check_argocd_cm(json.loads(Path(args.argocd_cm).read_text(encoding="utf-8")))
     if args.argocd_cmd_params_cm:
@@ -424,6 +671,21 @@ def main():
     else:
         notes.append("argocd-cmd-params-cm NOT evaluated (no --argocd-cmd-params-cm given); B10 is incomplete")
         fails.append("argocd-cmd-params-cm not supplied; B10 rule 5 cannot be evaluated")
+    if not (args.guard_application and args.appproject):
+        fails.append("B10-A: --guard-application and --appproject are required")
+        fails.append(FAILURE_REASON)
+    else:
+        load = lambda f: None if f is None else json.loads(Path(f).read_text(encoding="utf-8"))
+        loady = lambda f: None if f is None else yaml.safe_load(Path(f).read_text(encoding="utf-8"))
+        cp = None
+        if args.argocd_cmd_params_cm and args.argocd_cmd_params_cm != "absent":
+            cp = load(args.argocd_cmd_params_cm)
+        lines, f4 = check_b10a(json.loads(Path(args.argocd_cm).read_text(encoding="utf-8")), cp,
+                               load(args.guard_application), loady(args.appproject),
+                               loady(args.p1_evidence), loady(args.b10b_evidence), args.root)
+        for ln in lines:
+            print(f"B10-A:   {ln}")
+        fails += f4
     if args.guard_objects:
         f2, n2 = check_guard_objects(json.loads(Path(args.guard_objects).read_text(encoding="utf-8")))
         fails += f2

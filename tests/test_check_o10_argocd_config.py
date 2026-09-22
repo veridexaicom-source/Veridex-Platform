@@ -101,12 +101,13 @@ class B10Tests(unittest.TestCase):
 
     # --- focused review V1-V5 -----------------------------------------------
 
-    def test_v1_timeout_reconciliation_fails(self):
-        # The reviewer's reproduction: slows reconciliation, and passed before.
-        self.assertFails(self.cm(**{"timeout.reconciliation": "24h"}), "timeout.reconciliation: argocd-cm key not modelled")
-
-    def test_v1_hard_reconciliation_timeout_fails(self):
-        self.assertFails(self.cm(**{"timeout.hard.reconciliation": "0s"}), "not modelled by B10")
+    def test_v1_reconciliation_keys_are_now_modelled_not_silently_passed(self):
+        # O11: timeout.reconciliation feeds the B10-A missed-watch fallback
+        # (tests/test_check_o10_b10a.py). A malformed value still FAILs.
+        self.assertFails(self.cm(**{"timeout.reconciliation": "24 hours"}), "is not a Go duration")
+        self.assertFails(self.cm(**{"timeout.hard.reconciliation": "180"}), "is not a Go duration")
+        self.assertEqual([], self.fails(self.cm(**{"timeout.reconciliation": "180s",
+                                                   "timeout.reconciliation.jitter": "30s"})))
 
     def test_v1_instance_label_key_fails(self):
         # Changes resource tracking: Argo CD could stop recognising the guard as its own.
