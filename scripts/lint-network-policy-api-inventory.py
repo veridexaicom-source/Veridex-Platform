@@ -17,7 +17,8 @@ This check keeps that list honest. It fails when:
      admission rule matches an API that is not listed as `covered`;
   4. an inventory entry is malformed or duplicated.
 
-What it cannot see: APIs installed outside Git (Cilium's own CRDs, installed
+Best effort, like the O10 check: the keyword match is a heuristic. What it
+cannot see: APIs installed outside Git (Cilium's own CRDs, installed
 by roles/cilium). Condition 1 ties those to the pinned Cilium version, and the
 live comparison is acceptance check G14-B8.
 """
@@ -85,13 +86,15 @@ def ansible_cilium_version(root: Path):
 def repo_crds(root: Path, errors):
     out = []
     for base in ("kubernetes", "gitops"):
-        for p in sorted((root / base).rglob("*.y*ml")):
+        for p in sorted(q for q in (root / base).rglob("*") if q.suffix in {".yaml", ".yml", ".json"}):
             try:
                 text = p.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError) as exc:
                 errors.append(f"cannot read {p.relative_to(root).as_posix()}: {exc}")
                 continue
-            if "CustomResourceDefinition" not in text:
+            # Skip only files that cannot spell the kind in any encoding: no
+            # literal kind, no backslash escape or continuation, no YAML tag.
+            if "CustomResourceDefinition" not in text and "\\" not in text and "!!" not in text:
                 continue
             try:
                 for d in docs(p):

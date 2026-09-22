@@ -77,6 +77,24 @@ class InventoryTests(unittest.TestCase):
                      "items": [crd("policy.networking.k8s.io", "FutureNetworkPolicy", "futurenetworkpolicies", "Cluster")]}])
         self.assertRejected("FutureNetworkPolicy is not classified")
 
+    def test_rejects_unclassified_crd_in_json_with_escaped_kind(self):
+        import json as _json
+        doc = crd("security.example.io", "PodFirewallRule", "podfirewallrules")
+        text = _json.dumps(doc).replace("CustomResourceDefinition", "Custom\\u0052esourceDefinition")
+        self.assertNotIn("CustomResourceDefinition", text)
+        (self.root / "gitops/vendor/zz.json").write_text(text, encoding="utf-8")
+        self.assertRejected("PodFirewallRule is not classified")
+
+    def test_rejects_unclassified_crd_in_yaml_with_escaped_kind(self):
+        text = ('apiVersion: apiextensions.k8s.io/v1\n'
+                'kind: "Custom\\x52esourceDefinition"\n'
+                'metadata: {name: podfirewallrules.security.example.io}\n'
+                'spec: {group: security.example.io, scope: Namespaced, '
+                'names: {kind: PodFirewallRule, plural: podfirewallrules}}\n')
+        self.assertNotIn("CustomResourceDefinition", text)
+        (self.root / "kubernetes/infrastructure/zz-esc.yaml").write_text(text, encoding="utf-8")
+        self.assertRejected("PodFirewallRule is not classified")
+
     def test_rejects_cilium_bump_without_reinventory(self):
         p = self.root / "ansible/inventory/production/group_vars/all.yml"
         p.write_text(p.read_text(encoding="utf-8").replace('cilium_version: "1.20.1"', 'cilium_version: "1.21.0"'),
