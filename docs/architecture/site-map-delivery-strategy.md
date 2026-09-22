@@ -146,7 +146,7 @@ For each deployable frontend or backend add, in one reviewed change:
 
 Never put tenant isolation in namespace assumptions. Enforce it through PostgreSQL RLS, store-specific tenant filters/prefixes, immutable message/workflow tenant identity, and negative cross-tenant tests.
 
-If Workspace and Tenant Admin share the proposed `app.entrepeai.com` hostname, Traefik must route `/app/admin/` through the tenant-admin chain with explicit higher specificity/priority than the Workspace catch-all. Admission/static tests and live negative probes must prove an unauthorized caller cannot reach an admin response through any slash, encoding, case, normalization, query, legacy, or fallback variant. Ambiguous routing fails closed. Share tokens and document identifiers are redacted from ingress, application, analytics and trace attributes.
+If Workspace and Tenant Admin share the proposed `app.veridexeai.com` hostname, Traefik must route `/app/admin/` through the tenant-admin chain with explicit higher specificity/priority than the Workspace catch-all. Admission/static tests and live negative probes must prove an unauthorized caller cannot reach an admin response through any slash, encoding, case, normalization, query, legacy, or fallback variant. Ambiguous routing fails closed. Share tokens and document identifiers are redacted from ingress, application, analytics and trace attributes.
 
 ## 9. Delivery waves and exit gates
 
