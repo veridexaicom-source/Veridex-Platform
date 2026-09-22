@@ -58,6 +58,11 @@ spec:
         object.roleRef.kind != 'ClusterRole' ||
         object.roleRef.name == 'view'
       message: RoleBindings to cluster-admin or unapproved ClusterRoles are forbidden.
+    # Unlike Role.rules, RoleBinding.subjects is `omitempty` in the RBAC API
+    # type, so a null subjects list is decoded as absent and `has()` guards
+    # it. Verified on the pinned API server, including by a raw POST
+    # (scripts/test-rbac-guard-admission.py P02, B01, B02). Re-check the
+    # API type before copying this `has() || .all()` pattern to a new field.
     - expression: >-
         !has(object.subjects) || object.subjects.all(subject,
           subject.kind != 'ServiceAccount' ||
