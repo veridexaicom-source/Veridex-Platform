@@ -2,5 +2,15 @@
 - name: Install k3s agents
   hosts: k3s_agents
   become: true
+  # One worker at a time, for the same reason install-k3s-servers.yml takes
+  # one server at a time: this playbook is also how a config change reaches
+  # an ALREADY LIVE cluster. The k3s-agent role's handler restarts k3s-agent,
+  # which bounces every pod's kubelet on that node, and these two hosts are
+  # the only workers -- without serial, Ansible's default forks restart both
+  # at once and every workload goes down together. Added 2026-09-22 after a
+  # review of the kubelet resolv-conf change (PR #151), which is the first
+  # change that will trigger that handler.
+  serial: 1
+  any_errors_fatal: true
   roles:
     - k3s-agent
