@@ -93,5 +93,61 @@ measure.
   hooks, Temporal, long multi-wave Applications). None is deployed yet, so
   none appears here. They can only be measured in a later, separately
   authorized test.
-- **Why the `cluster-policies` sync took 310 s.** Its operation detail is
-  not retained in the current status.
+- **Whether `cert-manager`'s 391 s had the same cause.** Not investigated.
+  Its retry policy and first-install webhooks make a dependency wait
+  plausible, but that is `ASSUMED`.
+
+## Root cause of the 310 s `cluster-policies` sync (resolved 2026-09-22)
+
+**Source.** Argo CD application-controller logs for `cluster-policies`,
+2026-09-17T05:12–05:20Z, read from Loki with the break-glass kubeconfig
+(`docs/security/incidents/2026-09-22-breakglass-read-loki.md`):
+
+- one `query_range` GET, 181 lines
+- raw response sha256
+  `1f64f17738968999ed38bd3a83b14ebec00c91a8d1ec5fcc7d0898efdefeca4c`, not
+  committed
+- the unedited message timeline, with routine refresh lines omitted, is in
+  `cluster-policies-310s-timeline-2026-09-17.txt`
+
+`VERIFIED` from those logs:
+
+1. **05:13:03Z.** An automated sync of `cluster-policies` to `d34e943` began.
+   That revision also changed the `veridex` AppProject to permit
+   `ValidatingAdmissionPolicy` and its binding (PR #57). But the AppProject is
+   reconciled by a different Application, `root`, which had not applied it
+   yet.
+2. **Every attempt failed at once.** The error was: "resource
+   admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in
+   project". Each attempt took about 10 ms.
+3. **The operation retried with exponential backoff.** Attempts ran at
+   05:13:13, 05:13:33, 05:14:13 and 05:15:33Z, waiting 10, 20, 40 and 80 s.
+4. **05:15:45–05:15:51Z.** `root` synced, and the AppProject permission took
+   effect.
+5. **05:18:13Z.** The next attempt, after a 160 s wait, succeeded. The final
+   operation reported `sync/terminate complete` with a duration of about
+   308 s, and every task applied in milliseconds.
+
+**Cause.** A cross-Application ordering race (a child Application synced
+before `root` had delivered the project permission it needed) plus
+retry-policy backoff. **It was not a slow or stuck apply.** The retry policy
+in force then is not in the current spec (`cluster-policies` shows no retry
+policy today). When and why it changed is not investigated.
+
+**What this means for the mechanism decision:**
+
+- **Recorded durations mostly measure waiting.** A long `deployStartedAt` to
+  `deployedAt` span can be almost entirely retry backoff on a dependency. The
+  work itself can take milliseconds.
+- **A sync timeout would not have lost anything here.** A 300 s timeout
+  would have terminated this operation 10 s before its successful attempt.
+  The retry would then have come from automated sync or self-heal, not from
+  the terminated operation: a delay, not a permanent failure.
+- **Retry policies are a second delay source.** An Application's own
+  `spec.syncPolicy.retry` backoff (for example 15 s ×2, up to 3 m, on the
+  Applications that have one) delays recovery too. B10 does not yet model
+  it. It is in each Application's spec, not in `argocd-cmd-params-cm`.
+- **The guard's own deployment could meet this race.** It does not today:
+  PR 1 does not change the AppProject, whose whitelist already permits the
+  admission-policy kinds. Any later change that both widens the AppProject
+  and adds resources depending on that widening can repeat it.
