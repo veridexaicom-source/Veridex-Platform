@@ -222,13 +222,26 @@ Argo CD v3.5.3 behaviour it rests on is `VERIFIED` from source.
 
 | Scenario | What happens | Bound with observed settings |
 |---|---|---|
-| D1: guard deleted or changed, watch event seen | Self-heal, after its backoff | ≤ 300 s |
-| D2: as D1, watch event missed | Periodic reconciliation (`timeout.reconciliation`, default **120 s**, plus up to `timeout.reconciliation.jitter`, default 60 s; `0` disables it), then self-heal | ≤ 480 s |
-| F: the restoring apply fails (API, admission, missing dependency) | Auto-sync **never retries a failed sync to the same revision**, and self-heal does not override that. Only the Application's own `spec.syncPolicy.retry` retries it, and never after its last retry. | **Not restorable automatically.** The live guard Application has **no retry policy**, which is Limit 0, not Argo CD's example defaults. |
+| D1: guard deleted or changed, watch event seen | The self-heal sync starts after its backoff | sync starts ≤ 300 s. **Not verified**: only a live G14-B9 run (P1) verifies restoration. |
+| D2: as D1, watch event missed | Periodic reconciliation (`timeout.reconciliation`, default **120 s**, plus up to `timeout.reconciliation.jitter`, default 60 s; `0` disables it), then self-heal | sync starts ≤ 480 s. **Not verified.** |
+| F: the restoring apply fails (API, admission, missing dependency) | The operation retries: per `spec.syncPolicy.retry`, or, when none is set, with the **built-in auto-sync default** `RetryStrategy{Limit: 5}` and 5 s ×2 backoff (`appcontroller.go` `autoSync`). Retry *k* waits `min(d × f^k, max)`. After the last retry, auto-sync **never starts a new sync to the same revision**, and self-heal does not override that. | **Not guaranteed.** The live guard Application sets no retry policy, so the built-in 5 retries apply: 10, 20, 40, 80, 160 s (310 s). It is restored only if the failure clears within them. |
 | S: an operation is already running or stalled | Blocks self-heal. `controller.sync.timeout.seconds: 0` never terminates it. | **Not bounded** (sync timeout 0) |
 
 So scenarios F and S can only meet the objective through the **alert
-branch**. The alert branch is satisfied only by P1 evidence showing
+branch**. D1 and D2 bound when the restoring sync *starts*; the objective
+requires restoration to be *verified*, which only P1's live G14-B9 run
+does.
+
+- **Sync windows** apply when they match the Application in the way Argo
+  CD's `SyncWindows.Matches` does: by application, cluster or namespace
+  globs, OR-ed, or AND-ed with `andOperator`. A window that sets none of
+  them matches nothing.
+- **Fail closed:** an Application or AppProject rendered from outside
+  `gitops/` fails the check.
+- **Capability ordering:** the ordering check applies to the Application
+  that renders the AppProject as well. Whether widening a project and
+  using the new permission within one sync is race-free is `UNKNOWN` (not
+  checked against Argo CD source), so that case is refused too. The alert branch is satisfied only by P1 evidence showing
 delivery within 600 s, a high or critical severity, a monitored
 destination, every actionable field above, and a passed missed-run test.
 Until that evidence exists, B10 FAILs with:

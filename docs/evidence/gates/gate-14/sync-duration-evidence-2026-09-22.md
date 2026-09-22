@@ -38,7 +38,7 @@ measure.
 | cert-manager | 3 | 1 | 3 | **391** | 5 retries, backoff 15 s ×2 up to 3 m |
 | cluster-access | 2 | 1 | 71 | 71 | none |
 | cluster-namespaces | 8 | 0 | 0 | 1 | none |
-| **cluster-policies** (renders the O10 guard) | 9 | 0 | 1 | **310** | none |
+| **cluster-policies** (renders the O10 guard) | 9 | 0 | 1 | **310** | none set; automated syncs use Argo CD's built-in Limit 5 (see root cause) |
 | longhorn | 3 | 1 | 1 | 1 | not checked |
 | minio | 5 | 1 | 1 | 93 | 5 retries, 15 s ×2 up to 3 m |
 | monitoring | 10 | 1 | 2 | 2 | not checked |
@@ -57,8 +57,9 @@ measure.
     backoff.
   - `cluster-policies`, 310 s: history id 2, revision `d34e943` (PR #57, the
     change that first let the AppProject create ValidatingAdmissionPolicies),
-    started 2026-09-17T05:13:03Z, automated. It has no retry policy, so this
-    was one operation. **Why it took 310 s is UNKNOWN.**
+    started 2026-09-17T05:13:03Z, automated. The cause is explained below:
+    Argo CD's built-in auto-sync retries (Limit 5, 5 s ×2) during a
+    cross-Application ordering race.
 - **Current state:** every Application's current operation is `Succeeded`
   and every Application is Synced. `policy-test` reports health `Degraded`,
   which is separate from this question and not investigated here.
@@ -133,6 +134,13 @@ measure.
    project". Each attempt took about 10 ms.
 3. **The operation retried with exponential backoff.** Attempts ran at
    05:13:13, 05:13:33, 05:14:13 and 05:15:33Z, waiting 10, 20, 40 and 80 s.
+   These are Argo CD's **built-in** auto-sync retries.
+   `cluster-policies` sets no `spec.syncPolicy.retry`, and in v3.5.3 an
+   automated sync then starts with `RetryStrategy{Limit: 5}`
+   (`controller/appcontroller.go`, `autoSync`). Retry *k* waits
+   `min(5 s × 2^k, 3 m)`: 10, 20, 40, 80 and 160 s, which is 310 s. The
+   previous operation, to an older revision, had exhausted its own 5
+   retries at 05:13:03Z ("Attempt #5").
 4. **05:15:45–05:15:51Z.** `root` synced, and the AppProject permission took
    effect.
 5. **05:18:13Z.** The next attempt, after a 160 s wait, succeeded. The final
@@ -140,10 +148,13 @@ measure.
    308 s, and every task applied in milliseconds.
 
 **Cause.** A cross-Application ordering race (a child Application synced
-before `root` had delivered the project permission it needed) plus
-retry-policy backoff. **It was not a slow or stuck apply.** The retry policy
-in force then is not in the current spec (`cluster-policies` shows no retry
-policy today). When and why it changed is not investigated.
+before `root` had delivered the project permission it needed) plus Argo CD's
+built-in auto-sync retry backoff. **It was not a slow or stuck apply.**
+
+*Correction (2026-09-22, focused review X3):* an earlier version of this
+file said the operation had no retries and that a retry policy "in force
+then" had since been removed. Both were wrong. No policy was ever set; the
+retries are Argo CD's built-in auto-sync default.
 
 **What this means for the mechanism decision:**
 
@@ -154,10 +165,10 @@ policy today). When and why it changed is not investigated.
   would have terminated this operation 10 s before its successful attempt.
   The retry would then have come from automated sync or self-heal, not from
   the terminated operation: a delay, not a permanent failure.
-- **Retry policies are a second delay source.** An Application's own
-  `spec.syncPolicy.retry` backoff (for example 15 s ×2, up to 3 m, on the
-  Applications that have one) delays recovery too. B10 does not yet model
-  it. It is in each Application's spec, not in `argocd-cmd-params-cm`.
+- **Retry backoff is a second delay source.** Every automated sync
+  retries: up to 5 times with the built-in backoff when no
+  `spec.syncPolicy.retry` is set, or per that policy when it is (for example
+  15 s ×2, up to 3 m). B10-A now models it.
 - **The guard's own deployment could meet this race.** It does not today:
   PR 1 does not change the AppProject, whose whitelist already permits the
   admission-policy kinds. Any later change that both widens the AppProject

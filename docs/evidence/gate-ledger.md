@@ -20,6 +20,19 @@ spent by the Public TLS gap-closure plan are spent whether or not they are ever
 built, and this Position line must be moved past any it allocates before the
 next gate closes.
 
+**Correction, 2026-09-22 (decision O11's wording).** Row O11 describes
+B10-A as treating an absent `spec.syncPolicy.retry` "explicitly as no
+retries". That paraphrase is factually wrong for automated syncs.
+
+- In Argo CD v3.5.3, `autoSync` starts every automated operation with
+  `RetryStrategy{Limit: 5}`, and replaces it only when a policy is set.
+- So an absent policy means 5 retries with the built-in 5 s ×2, 3 m backoff.
+  That is not zero retries, and not a documentation example.
+- The owner's actual requirement stands and is what the check implements:
+  treat the absence explicitly, and do not substitute example defaults.
+- The O11 row itself is not edited (the table is append-only). Found by the
+  focused Tier 2 review (finding X3), 2026-09-22.
+
 **Numbers allocated outside the gates.** The Public TLS gap-closure plan
 (`docs/Engineering Documents/Gap Closure Plan — Public TLS.md`, Revision 3)
 uses this same cumulative sequence, confirmed by the repository owner (its
