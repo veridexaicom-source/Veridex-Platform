@@ -10,10 +10,10 @@ export function SiteHeader() {
         <div className="nav-links">
           <NavLink to="/">Home</NavLink>
           <NavLink to="/plans">Plans</NavLink>
+          <NavLink to="/site-map">Site map</NavLink>
         </div>
       </nav>
     </header>
   );
 }
-
 
