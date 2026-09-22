@@ -10,8 +10,9 @@
 Read-only: it evaluates captured JSON and never contacts a cluster. The rules
 are the "B10 rules for argocd-cm" in docs/security/o10-network-policy-deferral.md;
 this script is their executable form. Anything it cannot evaluate with
-certainty -- unparsable YAML, an unknown option, a computed JQ expression --
-is a FAIL, not a pass.
+certainty -- unparsable YAML, an unknown option, a computed JQ expression, a
+non-clean JSON pointer, or ANY argocd-cm key no rule here models (for example
+timeout.reconciliation) -- is a FAIL, not a pass.
 
 Two families of Argo CD setting can hide a change to the guard:
 
@@ -52,6 +53,9 @@ ALLOWED_COMPAREOPTIONS = {"ignoreResourceStatusField", "ignoreAggregatedRoles"}
 
 IRU = "resource.customizations.ignoreResourceUpdates."
 IDF = "resource.customizations.ignoreDifferences."
+KNOWN_TYPE_FIELDS = "resource.customizations.knownTypeFields."
+NON_DRIFT_CUSTOMIZATIONS = ("resource.customizations.health.", "resource.customizations.actions.",
+                            "resource.customizations.useOpenLibs.")
 
 
 def key_covers_guard(suffix: str) -> bool:
@@ -67,16 +71,40 @@ def key_covers_guard(suffix: str) -> bool:
 
 
 def selector_covers(entry: dict) -> bool:
+    # `clusters` is deliberately ignored: this check cannot know which API
+    # server URL Argo CD uses for this cluster, so an entry scoped to "some
+    # other cluster" is still treated as covering. Over-cautious by design
+    # (review V4): a false FAIL, never a false PASS.
     groups = entry.get("apiGroups") or []
     kinds = entry.get("kinds") or []
     return (GROUP in groups or "*" in groups) and (any(k in KINDS for k in kinds) or "*" in kinds)
 
 
+def pointer_tokens(p):
+    """RFC 6901 tokens of a JSON pointer, or None if it is not a clean pointer.
+    Empty tokens (a trailing or doubled slash) and `.`/`..` tokens are refused:
+    JSON Pointer has no parent traversal, so such a pointer is either inert or
+    a mistake, and neither may be trusted as "limited to status" (review V2)."""
+    if not isinstance(p, str) or not p.startswith("/"):
+        return None
+    toks = [t.replace("~1", "/").replace("~0", "~") for t in p[1:].split("/")]
+    if any(t in ("", ".", "..") for t in toks):
+        return None
+    return toks
+
+
+ALLOWED_POINTER_TOKENS = [pointer_tokens(a) for a in ALLOWED_POINTERS]
+
+
 def pointer_allowed(p) -> bool:
-    return isinstance(p, str) and any(p == a or p.startswith(a + "/") for a in ALLOWED_POINTERS)
+    toks = pointer_tokens(p)
+    return toks is not None and any(toks[: len(a)] == a for a in ALLOWED_POINTER_TOKENS)
 
 
-def evaluate_iru(key: str, raw: str, fails: list, allowed: list):
+def evaluate_iru(key: str, raw, fails: list, allowed: list):
+    if not isinstance(raw, str):
+        fails.append(f"{key}: value is not a string; cannot evaluate")
+        return
     try:
         rule = yaml.safe_load(raw)
     except yaml.YAMLError as exc:
@@ -88,6 +116,10 @@ def evaluate_iru(key: str, raw: str, fails: list, allowed: list):
     unknown = set(rule) - IRU_FIELDS
     if unknown:
         fails.append(f"{key}: fields {sorted(unknown)} are not modelled; cannot rule out suppression")
+    for field in IRU_FIELDS & set(rule):
+        if not isinstance(rule[field], list):
+            fails.append(f"{key}: {field} is not a list; cannot evaluate")
+            return
     for p in rule.get("jsonPointers") or []:
         if not pointer_allowed(p):
             fails.append(f"{key}: jsonPointer {p!r} covers the guard kinds and is not limited to a runtime field")
@@ -106,6 +138,9 @@ def check_argocd_cm(cm: dict):
     if (cm.get("metadata") or {}).get("name") != "argocd-cm":
         fails.append("input is not the argocd-cm ConfigMap")
     for key, raw in sorted(data.items()):
+        if not isinstance(raw, str):
+            fails.append(f"{key}: value is not a string; cannot evaluate")
+            continue
         if key.startswith(IRU):
             if key_covers_guard(key[len(IRU):]):
                 evaluate_iru(key, raw, fails, allowed)
@@ -156,6 +191,16 @@ def check_argocd_cm(cm: dict):
                 continue
             if not (isinstance(entries, list) and any(isinstance(e, dict) and selector_covers(e) for e in entries)):
                 fails.append("resource.inclusions: present and does not include the guard kinds")
+        elif key.startswith(KNOWN_TYPE_FIELDS):
+            # knownTypeFields changes how Argo CD normalises a kind for diffing.
+            if key_covers_guard(key[len(KNOWN_TYPE_FIELDS):]):
+                fails.append(f"{key}: knownTypeFields covers the guard kinds and changes how their diff is computed")
+            else:
+                notes.append(f"{key}: does not cover the guard kinds")
+        elif key.startswith(NON_DRIFT_CUSTOMIZATIONS):
+            # health, actions and Lua library settings change status or offer
+            # UI actions; they do not change diffing or reconciliation.
+            notes.append(f"{key}: health/action customization; not a drift or reconciliation setting")
         elif key == "resource.compareoptions":
             try:
                 opts = yaml.safe_load(raw) or {}
@@ -166,6 +211,14 @@ def check_argocd_cm(cm: dict):
             if unknown:
                 fails.append(f"resource.compareoptions: options {sorted(unknown)} are not known to be limited "
                              "to status or ClusterRoles; cannot rule out suppression")
+        else:
+            # Fail closed (review V1): argocd-cm holds settings that change when
+            # and how Argo CD reconciles -- timeout.reconciliation,
+            # timeout.hard.reconciliation, application.instanceLabelKey (resource
+            # tracking), and more in later releases. A key no rule here models
+            # is a FAIL until a reviewed rule is added for it.
+            fails.append(f"{key}: argocd-cm key not modelled by B10; it may change reconciliation or "
+                         "resource tracking, so it fails until a reviewed rule covers it")
     return fails, allowed, notes
 
 

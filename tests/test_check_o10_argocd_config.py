@@ -99,6 +99,51 @@ class B10Tests(unittest.TestCase):
     def test_unrelated_kind_rule_ignoring_spec_is_not_a_guard_failure(self):
         self.assertEqual([], self.fails(self.cm(**{IRU + "apps_Deployment": "jsonPointers:\n- /spec\n"})))
 
+    # --- focused review V1-V5 -----------------------------------------------
+
+    def test_v1_timeout_reconciliation_fails(self):
+        # The reviewer's reproduction: slows reconciliation, and passed before.
+        self.assertFails(self.cm(**{"timeout.reconciliation": "24h"}), "timeout.reconciliation: argocd-cm key not modelled")
+
+    def test_v1_hard_reconciliation_timeout_fails(self):
+        self.assertFails(self.cm(**{"timeout.hard.reconciliation": "0s"}), "not modelled by B10")
+
+    def test_v1_instance_label_key_fails(self):
+        # Changes resource tracking: Argo CD could stop recognising the guard as its own.
+        self.assertFails(self.cm(**{"application.instanceLabelKey": "other"}), "application.instanceLabelKey")
+
+    def test_v1_any_unknown_key_fails(self):
+        self.assertFails(self.cm(**{"some.future.setting": "true"}), "not modelled by B10")
+
+    def test_known_type_fields_for_guard_fails(self):
+        key = "resource.customizations.knownTypeFields." + VAP
+        self.assertFails(self.cm(**{key: "- field: spec\n  type: string\n"}), "knownTypeFields covers the guard kinds")
+
+    def test_health_customization_is_not_a_drift_setting(self):
+        key = "resource.customizations.health." + VAP
+        self.assertEqual([], self.fails(self.cm(**{key: "hs = {}\nreturn hs\n"})))
+
+    def test_v2_parent_traversal_pointer_fails(self):
+        self.assertFails(self.cm(**{IRU + "all": "jsonPointers:\n- /status/../spec\n"}), "'/status/../spec'")
+
+    def test_v2_trailing_slash_pointer_fails(self):
+        self.assertFails(self.cm(**{IRU + "all": "jsonPointers:\n- /status/\n"}), "'/status/'")
+
+    def test_v2_prefix_lookalike_pointer_fails(self):
+        self.assertFails(self.cm(**{IRU + "all": "jsonPointers:\n- /statusX\n"}), "'/statusX'")
+
+    def test_v2_escaped_slash_is_one_token(self):
+        # "~1" is an escaped "/" inside one token, so this stays under /status.
+        self.assertEqual([], self.fails(self.cm(**{IRU + "all": "jsonPointers:\n- /status/a~1b\n"})))
+
+    def test_v3_non_list_pointers_fail_cleanly(self):
+        f = self.fails(self.cm(**{IRU + "all": "jsonPointers: /spec\n"}))
+        self.assertEqual(1, len(f), f)
+        self.assertIn("jsonPointers is not a list", f[0])
+
+    def test_v5_non_string_value_fails_cleanly(self):
+        self.assertFails(self.cm(**{IRU + "all": True}), "value is not a string")
+
     # ---------------------------------------------------- diff suppression
 
     def test_ignore_differences_for_guard_fails(self):

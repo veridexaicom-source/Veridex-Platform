@@ -117,6 +117,26 @@ B10 covers both. The guard kinds are `ValidatingAdmissionPolicy` and
    `argocd.argoproj.io/ignore-resource-updates`, or any other
    `argocd.argoproj.io/*` annotation. The CI check refuses these annotations
    in Git as well.
+4. **Every other `argocd-cm` key fails** until a reviewed rule covers it.
+   `argocd-cm` also holds settings that change when and how Argo CD
+   reconciles, for example:
+   - `timeout.reconciliation` and `timeout.hard.reconciliation`
+   - `application.instanceLabelKey`, which sets how Argo CD tracks the
+     resources it owns
+
+   A key B10 does not model is a FAIL, not a pass (focused review V1).
+   `resource.customizations.knownTypeFields.*` covering the guard kinds is a
+   FAIL, because it changes how their diff is computed. Health, action and
+   Lua-library customizations are not drift settings and are allowed.
+   JSON pointers are checked token by token: empty, `.` and `..` tokens
+   fail.
+
+**Not covered by B10: `argocd-cmd-params-cm`.** The application
+controller's self-heal timing (for example
+`controller.self.heal.timeout.seconds`) lives in that ConfigMap, not in
+`argocd-cm`. A very long self-heal backoff there would delay self-heal
+without changing anything B10 reads. It is recorded here as a gap and is
+not yet a B10 criterion.
 
 **Observed 2026-09-22 (read-only).**
 
