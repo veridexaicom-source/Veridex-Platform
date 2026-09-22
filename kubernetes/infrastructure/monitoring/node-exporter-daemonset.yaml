@@ -65,19 +65,30 @@ spec:
           # already gone, and that node lost node-exporter entirely while
           # maxUnavailable=1 held the rollout. The same denial was waiting
           # for any reboot, eviction or image bump.
-          ports:
-            - name: metrics
-              containerPort: 9100
+          # No `ports:` stanza at all, deliberately. Removing only the
+          # explicit hostPort (2026-09-22, PR #153) did NOT make the pod
+          # admissible: with hostNetwork the API server DEFAULTS hostPort to
+          # containerPort for every declared port, so every replacement pod
+          # was still created with hostPort 9100 and still denied by
+          # kubernetes/cluster/policies/host-exposure.yaml. VERIFIED live:
+          # after #153 the DaemonSet template had no hostPort, yet
+          # FailedCreate kept reporting "hostPort is not permitted", and the
+          # rollout stalled until node-exporter ran on 1 of 5 nodes.
+          #
+          # Under hostNetwork the container already listens on the node's
+          # 9100; a ports entry publishes nothing extra and only invites that
+          # defaulting. The probes therefore address the port by number, and
+          # vmagent's `role: node` discovery scrapes <node-ip>:9100 as before.
           readinessProbe:
             httpGet:
               path: /metrics
-              port: metrics
+              port: 9100
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /metrics
-              port: metrics
+              port: 9100
             initialDelaySeconds: 10
             periodSeconds: 15
           # CPU limit raised from 100m on 2026-09-22. Evidence:

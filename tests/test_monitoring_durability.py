@@ -219,10 +219,30 @@ class TestHostPort(Case):
         # The 2026-09-22 failure, as a test: a manifest that admission will
         # refuse the next time anything recreates the pod.
         def mutate(doc):
-            doc["spec"]["template"]["spec"]["containers"][0]["ports"][0]["hostPort"] = 9100
+            doc["spec"]["template"]["spec"]["containers"][0]["ports"] = [
+                {"name": "metrics", "containerPort": 9100, "hostPort": 9100}
+            ]
 
         self.edit("node-exporter-daemonset.yaml", "DaemonSet", "node-exporter", mutate)
         self.assertRejected("declares hostPort 9100")
+
+    def test_ports_under_hostnetwork_are_rejected(self):
+        # The 2026-09-22 sequel: removing only the explicit hostPort is not
+        # enough. The API server defaults hostPort to containerPort for a
+        # hostNetwork pod, so a bare `ports` stanza is still undeployable.
+        def mutate(doc):
+            doc["spec"]["template"]["spec"]["containers"][0]["ports"] = [
+                {"name": "metrics", "containerPort": 9100}
+            ]
+
+        self.edit("node-exporter-daemonset.yaml", "DaemonSet", "node-exporter", mutate)
+        self.assertRejected("hostNetwork and declares ports")
+
+    def test_node_exporter_declares_no_ports(self):
+        ds = next(d for d in self.docs("node-exporter-daemonset.yaml")
+                  if d.get("kind") == "DaemonSet" and d["metadata"]["name"] == "node-exporter")
+        for container in MODULE.pod_spec(ds)["containers"]:
+            self.assertIsNone(container.get("ports"), container.get("name"))
 
     def test_hostnetwork_alone_is_accepted(self):
         # node-exporter still needs the host's network namespace. If this ever
