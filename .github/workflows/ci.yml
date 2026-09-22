@@ -109,6 +109,13 @@ jobs:
           python3 scripts/lint-appproject-capability-ordering.py --base-ref "${BASE_REF:-HEAD^}"
           python3 -m unittest tests/test_appproject_capability_ordering.py
 
+      # Every rendered resource must be permitted by its Application's
+      # AppProject (the 2026-09-17 cert-manager 391 s sync, PR #53).
+      - name: AppProject resource permissions
+        run: |
+          python3 scripts/lint-appproject-resource-permissions.py
+          python3 -m unittest tests/test_appproject_resource_permissions.py
+
   o10-admission:
     name: O10 admission guard (isolated k3s)
     runs-on: ubuntu-latest
