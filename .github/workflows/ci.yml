@@ -53,6 +53,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: the capability-ordering check compares with the
+          # base commit, and its self-test replays the 2026-09-17 incident.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -73,6 +77,66 @@ jobs:
           # Mutation tests below are the adversarial self-test.
           python3 scripts/lint-namespace-contract.py
           python3 -m unittest tests/test_namespace_contract.py
+
+      # Ordering decision O10: the four Gate 14 Wave 6 namespaces must have a
+      # complete DECLARED policy set that no Application renders (ENFORCED
+      # false), within O10's expiry. Mutation tests are the adversarial
+      # self-test. o10-expiry.yml runs the same check daily, so the expiry
+      # fails on its own date rather than on the next push.
+      - name: Validate O10 network-policy deferral
+        run: |
+          python3 scripts/lint-wave6-network-deferral.py
+          python3 -m unittest tests/test_wave6_network_deferral.py
+
+      # Every network-policy-capable API is classified, and every `covered`
+      # one is denied by the O10 admission guard.
+      - name: Validate network-policy API inventory
+        run: |
+          python3 scripts/lint-network-policy-api-inventory.py
+          python3 -m unittest tests/test_network_policy_api_inventory.py
+
+      # The executable form of live check G14-B10. CI runs only its self-test
+      # against a captured argocd-cm; the live evaluation needs the cluster.
+      - name: Self-test the G14-B10 Argo CD configuration check
+        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py
+
+      # Owner decision O11: a change may not both widen an AppProject and use
+      # the new capability through another Application; stage it instead.
+      - name: AppProject capability ordering
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          python3 scripts/lint-appproject-capability-ordering.py --base-ref "${BASE_REF:-HEAD^}"
+          python3 -m unittest tests/test_appproject_capability_ordering.py
+
+      # Every rendered resource must be permitted by its Application's
+      # AppProject (the 2026-09-17 cert-manager 391 s sync, PR #53).
+      - name: AppProject resource permissions
+        run: |
+          python3 scripts/lint-appproject-resource-permissions.py
+          python3 -m unittest tests/test_appproject_resource_permissions.py
+
+  o10-admission:
+    name: O10 admission guard (isolated k3s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # Starts a throwaway k3s at the cluster's pinned version, applies the
+      # committed admission guard, and attempts every create/update/patch/
+      # server-side-apply/List/service-account/CCNP case against the real API
+      # server. Proof class isolated; the live check is G14-B1.
+      - name: Exercise the O10 admission guard
+        run: python3 scripts/test-o10-admission.py
 
   yaml-lint:
     name: YAML lint

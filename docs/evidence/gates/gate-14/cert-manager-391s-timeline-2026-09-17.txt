@@ -1,0 +1,197 @@
+# cert-manager 391 s sync, 2026-09-17: Loki excerpt (read 2026-09-22T13:18Z, break-glass, read-only)
+# NOT an unedited log. Routine lines are omitted; every omission is marked in place
+# with its line count and message prefixes. Kept lines: Loki timestamp (UTC), container,
+# the log's msg field verbatim, then selected structured fields of the same record in braces.
+# Raw responses were temporary and are not durably retained (see the evidence doc).
+
+## Q1  {kubernetes_namespace_name="argocd",kubernetes_container_name="argocd-application-controller"} |= "cert-manager"
+##     2026-09-17T02:07:00Z to 02:17:00Z, limit 5000, forward. 489 lines returned.
+    [OMITTED 9 line(s): 3 x 'Tasks'; 1 x 'Applying resource'; 1 x 'Adding resource result, status: 'Synced''; 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'Requesting app refresh caused by object update'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:08:43.683Z argocd-application-controller Initiated automated sync to 'cd5a3199ab865d4e39bf7e57d69b7a01a36aa795'  {'application': 'cert-manager', 'reason': 'OperationStarted'}
+2026-09-17T02:08:43.688Z argocd-application-controller Initiated automated sync to 'cd5a3199ab865d4e39bf7e57d69b7a01a36aa795'  {'application': 'cert-manager'}
+2026-09-17T02:08:43.688Z argocd-application-controller Updated sync status:  -> OutOfSync  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+2026-09-17T02:08:43.694Z argocd-application-controller Updated health status:  -> Missing  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+2026-09-17T02:08:43.699Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:08:43.699Z argocd-application-controller Initialized new operation: {&SyncOperation{Revision:cd5a3199ab865d4e39bf7e57d69b7a01a36aa795,Prune:true,DryRun:false,SyncStrategy:nil,Resources:[]SyncOperationResource{},Source:&ApplicationSource{RepoURL:https://github.com/caribrefresh-source/Veridex-Platform.git,Path:kubernetes/infrastructure/cert-manager,TargetRevision:main,Helm:nil,Kustomize:nil,Directory:nil,Plugin:nil,Chart:,Ref:,Name:,TagPrefix:,},Manifests:[],SyncOptions:[ServerSideApply=true],Sources:[]ApplicationSource{},Revisions:[],SelfHealAttemptsCount:0,} { true} [] {5 &Backoff{Duration:15s,Factor:*2,MaxDuration:3m,} false}}  {'application': 'cert-manager'}
+    [OMITTED 4 line(s): 1 x 'Comparing app state'; 1 x 'Update successful'; 1 x 'Reconciliation completed'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:08:43.770Z argocd-application-controller Syncing  {'application': 'cert-manager', 'syncId': '00102-RoevY'}
+2026-09-17T02:08:43.791Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00102-RoevY', 'kind': 'ValidatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:08:43.794Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00102-RoevY', 'kind': 'MutatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:08:43.794Z argocd-application-controller Updating operation state. phase: Running -> Failed, message: '' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00102-RoevY'}
+2026-09-17T02:08:43.794Z argocd-application-controller sync/terminate complete  {'application': 'cert-manager', 'syncId': '00102-RoevY', 'duration': 23967844}
+2026-09-17T02:08:43.814Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:08:43.821Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:09:13Z  {'application': 'cert-manager'}
+2026-09-17T02:08:43.826Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:09:13Z  {'application': 'cert-manager'}
+    [OMITTED 3 line(s): 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:09:13.058Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed']
+2026-09-17T02:09:13.104Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:09:13.104Z argocd-application-controller Retrying operation. Attempt #1  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:09:13.136Z argocd-application-controller Syncing  {'application': 'cert-manager', 'syncId': '00103-ZsUzi'}
+2026-09-17T02:09:13.153Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00103-ZsUzi', 'kind': 'ValidatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:09:13.156Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00103-ZsUzi', 'kind': 'MutatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:09:13.163Z argocd-application-controller Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #1' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00103-ZsUzi'}
+2026-09-17T02:09:13.163Z argocd-application-controller sync/terminate complete  {'application': 'cert-manager', 'syncId': '00103-ZsUzi', 'duration': 26988954}
+2026-09-17T02:09:13.184Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:09:13.190Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:10:13Z  {'application': 'cert-manager'}
+2026-09-17T02:09:13.197Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:10:13Z  {'application': 'cert-manager'}
+2026-09-17T02:09:46.983Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:10:13Z  {'application': 'cert-manager'}
+    [OMITTED 3 line(s): 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:10:13.059Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed']
+2026-09-17T02:10:13.115Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:10:13.115Z argocd-application-controller Retrying operation. Attempt #2  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:10:13.155Z argocd-application-controller Syncing  {'application': 'cert-manager', 'syncId': '00104-sKLpB'}
+2026-09-17T02:10:13.191Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00104-sKLpB', 'kind': 'ValidatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:10:13.194Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00104-sKLpB', 'kind': 'MutatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:10:13.194Z argocd-application-controller Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #2' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00104-sKLpB'}
+2026-09-17T02:10:13.194Z argocd-application-controller sync/terminate complete  {'application': 'cert-manager', 'syncId': '00104-sKLpB', 'duration': 39021823}
+2026-09-17T02:10:13.216Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:10:13.222Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:12:13Z  {'application': 'cert-manager'}
+2026-09-17T02:10:13.229Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:12:13Z  {'application': 'cert-manager'}
+    [OMITTED 1 line(s): 1 x 'Tasks']
+2026-09-17T02:10:25.593Z argocd-application-controller Applying resource Namespace/cert-manager in cluster: https://10.45.0.1:443, namespace: argocd
+    [OMITTED 2 line(s): 1 x 'Adding resource result, status: 'Synced''; 1 x 'Requesting app refresh caused by object update']
+2026-09-17T02:11:46.984Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:12:13Z  {'application': 'cert-manager'}
+2026-09-17T02:12:05.650Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:12:13Z  {'application': 'cert-manager'}
+    [OMITTED 3 line(s): 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:12:13.367Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 4 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed'; 1 x 'Refreshing app status'; 1 x 'Comparing app state']
+2026-09-17T02:12:13.422Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:12:13.422Z argocd-application-controller Retrying operation. Attempt #3  {'application': 'cert-manager'}
+    [OMITTED 3 line(s): 2 x 'GetRepoObjs stats'; 1 x 'Comparing app state']
+2026-09-17T02:12:13.458Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'No status changes. Skipping patch'; 1 x 'Reconciliation completed']
+2026-09-17T02:12:13.459Z argocd-application-controller Syncing  {'application': 'cert-manager', 'syncId': '00106-TORRz'}
+2026-09-17T02:12:13.473Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00106-TORRz', 'kind': 'ValidatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:12:13.484Z argocd-application-controller Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00106-TORRz', 'kind': 'MutatingWebhookConfiguration', 'name': 'cert-manager-webhook'}
+2026-09-17T02:12:13.485Z argocd-application-controller Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #3' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:MutatingWebhookConfiguration is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is not permitted in project veridex'  {'application': 'cert-manager', 'syncId': '00106-TORRz'}
+2026-09-17T02:12:13.485Z argocd-application-controller sync/terminate complete  {'application': 'cert-manager', 'syncId': '00106-TORRz', 'duration': 25761467}
+2026-09-17T02:12:13.508Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:12:13.516Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:15:13Z  {'application': 'cert-manager'}
+2026-09-17T02:12:13.524Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:15:13Z  {'application': 'cert-manager'}
+2026-09-17T02:12:27.180Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:15:13Z  {'application': 'cert-manager'}
+2026-09-17T02:13:46.983Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:15:13Z  {'application': 'cert-manager'}
+    [OMITTED 5 line(s): 2 x 'Tasks'; 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:14:24.432Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed']
+2026-09-17T02:14:24.460Z argocd-application-controller Skipping retrying in-progress operation. Attempting again at: 2026-09-17T02:15:13Z  {'application': 'cert-manager'}
+    [OMITTED 6 line(s): 1 x 'Tasks'; 1 x 'Applying resource'; 1 x 'Adding resource result, status: 'Synced''; 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:15:13.064Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed']
+2026-09-17T02:15:13.120Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:15:13.120Z argocd-application-controller Retrying operation. Attempt #4  {'application': 'cert-manager'}
+    [OMITTED 2 line(s): 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:15:13.206Z argocd-application-controller Syncing  {'application': 'cert-manager', 'syncId': '00110-RygTx'}
+    [OMITTED 1 line(s): 1 x 'Tasks']
+2026-09-17T02:15:13.633Z argocd-application-controller Updating operation state. phase: Running -> Running, message: 'Retrying operation. Attempt #4' -> 'one or more tasks are running'  {'application': 'cert-manager', 'syncId': '00110-RygTx'}
+    [OMITTED 24 line(s): 9 x 'Applying resource'; 7 x 'Adding resource result, status: 'Synced''; 3 x 'Requesting app refresh caused by object update'; 2 x 'Reconciling Kubernetes APIs'; 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:15:14.258Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+2026-09-17T02:15:14.258Z argocd-application-controller Updated health status: Missing -> Healthy  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+    [OMITTED 78 line(s): 39 x 'Adding resource result, status: 'Synced''; 37 x 'Applying resource'; 1 x 'Update successful'; 1 x 'Reconciliation completed']
+2026-09-17T02:15:14.989Z argocd-application-controller Updating operation state. phase: Running -> Succeeded, message: 'one or more tasks are running' -> 'successfully synced (all tasks run)'  {'application': 'cert-manager', 'syncId': '00110-RygTx'}
+2026-09-17T02:15:14.989Z argocd-application-controller sync/terminate complete  {'application': 'cert-manager', 'syncId': '00110-RygTx', 'duration': 1782835303}
+2026-09-17T02:15:15.058Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Succeeded)  {'application': 'cert-manager'}
+2026-09-17T02:15:15.058Z argocd-application-controller Sync operation to cd5a3199ab865d4e39bf7e57d69b7a01a36aa795 succeeded  {'application': 'cert-manager', 'reason': 'OperationCompleted'}
+    [OMITTED 5 line(s): 2 x 'Requesting app refresh caused by object update'; 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:15:16.594Z argocd-application-controller Already attempted sync: comparing synced revisions to [c01ce3c55983e160965b18a9d853710f2bf86ac3]  {'application': 'cert-manager'}
+2026-09-17T02:15:16.628Z argocd-application-controller Initiated automated sync to 'c01ce3c55983e160965b18a9d853710f2bf86ac3'  {'application': 'cert-manager', 'reason': 'OperationStarted'}
+2026-09-17T02:15:16.635Z argocd-application-controller Initiated automated sync to 'c01ce3c55983e160965b18a9d853710f2bf86ac3'  {'application': 'cert-manager'}
+2026-09-17T02:15:16.635Z argocd-application-controller Updated health status: Healthy -> Progressing  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+    [OMITTED 4 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed'; 1 x 'Refreshing app status'; 1 x 'Comparing app state']
+2026-09-17T02:15:16.691Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:15:16.691Z argocd-application-controller Initialized new operation: {&SyncOperation{Revision:c01ce3c55983e160965b18a9d853710f2bf86ac3,Prune:true,DryRun:false,SyncStrategy:nil,Resources:[]SyncOperationResource{},Source:&ApplicationSource{RepoURL:https://github.com/caribrefresh-source/Veridex-Platform.git,Path:kubernetes/infrastructure/cert-manager,TargetRevision:main,Helm:nil,Kustomize:nil,Directory:nil,Plugin:nil,Chart:,Ref:,Name:,TagPrefix:,},Manifests:[],SyncOptions:[ServerSideApply=true],Sources:[]ApplicationSource{},Revisions:[],SelfHealAttemptsCount:0,} { true} [] {5 &Backoff{Duration:15s,Factor:*2,MaxDuration:3m,} false}}  {'application': 'cert-manager'}
+    [OMITTED 41 line(s): 38 x 'Requesting app refresh caused by object update'; 2 x 'GetRepoObjs stats'; 1 x 'Comparing app state']
+2026-09-17T02:15:16.862Z argocd-application-controller Syncing  {'application': 'cert-manager', 'syncId': '00111-uoaTc'}
+    [OMITTED 1 line(s): 1 x 'Tasks']
+2026-09-17T02:15:17.050Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 5 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed'; 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats']
+2026-09-17T02:15:17.371Z argocd-application-controller Updating operation state. phase: Running -> Running, message: '' -> 'one or more tasks are running'  {'application': 'cert-manager', 'syncId': '00111-uoaTc'}
+    [OMITTED 57 line(s): 32 x 'Applying resource'; 25 x 'Adding resource result, status: 'Synced'']
+2026-09-17T02:15:17.717Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 42 line(s): 21 x 'Adding resource result, status: 'Synced''; 14 x 'Applying resource'; 2 x 'No status changes. Skipping patch'; 2 x 'Reconciliation completed'; 2 x 'Refreshing app status'; 1 x 'Requesting app refresh caused by object update']
+2026-09-17T02:15:17.932Z argocd-application-controller Updating operation state. phase: Running -> Succeeded, message: 'one or more tasks are running' -> 'successfully synced (all tasks run)'  {'application': 'cert-manager', 'syncId': '00111-uoaTc'}
+2026-09-17T02:15:17.932Z argocd-application-controller sync/terminate complete  {'application': 'cert-manager', 'syncId': '00111-uoaTc', 'duration': 1070449772}
+2026-09-17T02:15:17.975Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Succeeded)  {'application': 'cert-manager'}
+2026-09-17T02:15:17.975Z argocd-application-controller Sync operation to c01ce3c55983e160965b18a9d853710f2bf86ac3 succeeded  {'application': 'cert-manager', 'reason': 'OperationCompleted'}
+    [OMITTED 6 line(s): 1 x 'No status changes. Skipping patch'; 1 x 'Reconciliation completed'; 1 x 'Refreshing app status'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats'; 1 x 'Requesting app refresh caused by object update']
+2026-09-17T02:15:18.437Z argocd-application-controller Already attempted sync: comparing synced revisions to [c01ce3c55983e160965b18a9d853710f2bf86ac3]  {'application': 'cert-manager'}
+2026-09-17T02:15:18.465Z argocd-application-controller Initiated automated sync to 'c01ce3c55983e160965b18a9d853710f2bf86ac3'  {'application': 'cert-manager', 'reason': 'OperationStarted'}
+2026-09-17T02:15:18.474Z argocd-application-controller Initiated automated sync to 'c01ce3c55983e160965b18a9d853710f2bf86ac3'  {'application': 'cert-manager'}
+    [OMITTED 4 line(s): 1 x 'Update successful'; 1 x 'Reconciliation completed'; 1 x 'Refreshing app status'; 1 x 'Comparing app state']
+2026-09-17T02:15:18.516Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Running)  {'application': 'cert-manager'}
+2026-09-17T02:15:18.516Z argocd-application-controller Initialized new operation: {&SyncOperation{Revision:c01ce3c55983e160965b18a9d853710f2bf86ac3,Prune:true,DryRun:false,SyncStrategy:nil,Resources:[]SyncOperationResource{SyncOperationResource{Group:apiextensions.k8s.io,Kind:CustomResourceDefinition,Name:clusterissuers.cert-manager.io,Namespace:,},SyncOperationResource{Group:apiextensions.k8s.io,Kind:CustomResourceDefinition,Name:challenges.acme.cert-manager.io,Namespace:,},SyncOperationResource{Group:apiextensions.k8s.io,Kind:CustomResourceDefinition,Name:issuers.cert-manager.io,Namespace:,},},Source:&ApplicationSource{RepoURL:https://github.com/caribrefresh-source/Veridex-Platform.git,Path:kubernetes/infrastructure/cert-manager,TargetRevision:main,Helm:nil,Kustomize:nil,Directory:nil,Plugin:nil,Chart:,Ref:,Name:,TagPrefix:,},Manifests:[],SyncOptions:[ServerSideApply=true],Sources:[]ApplicationSource{},Revisions:[],SelfHealAttemptsCount:1,} { true} [] {5 &Backoff{Duration:15s,Factor:*2,MaxDuration:3m,} false}}  {'application': 'cert-manager'}
+    [OMITTED 3 line(s): 2 x 'GetRepoObjs stats'; 1 x 'Comparing app state']
+2026-09-17T02:15:18.877Z argocd-application-controller Syncing  {'application': 'cert-manager', 'syncId': '00112-uJnvK'}
+    [OMITTED 1 line(s): 1 x 'Tasks']
+2026-09-17T02:15:18.988Z argocd-application-controller Updating operation state. phase: Running -> Running, message: '' -> 'one or more tasks are running'  {'application': 'cert-manager', 'syncId': '00112-uJnvK'}
+    [OMITTED 3 line(s): 3 x 'Applying resource']
+2026-09-17T02:15:19.075Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+2026-09-17T02:15:19.075Z argocd-application-controller Updated sync status: OutOfSync -> Synced  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+    [OMITTED 5 line(s): 3 x 'Adding resource result, status: 'Synced''; 1 x 'Update successful'; 1 x 'Reconciliation completed']
+2026-09-17T02:15:19.191Z argocd-application-controller Updating operation state. phase: Running -> Succeeded, message: 'one or more tasks are running' -> 'successfully synced (all tasks run)'  {'application': 'cert-manager', 'syncId': '00112-uJnvK'}
+2026-09-17T02:15:19.192Z argocd-application-controller sync/terminate complete  {'application': 'cert-manager', 'syncId': '00112-uJnvK', 'duration': 314416445}
+    [OMITTED 4 line(s): 2 x 'Requesting app refresh caused by object update'; 1 x 'Refreshing app status'; 1 x 'Comparing app state']
+2026-09-17T02:15:19.216Z argocd-application-controller updated 'argocd/cert-manager' operation (phase: Succeeded)  {'application': 'cert-manager'}
+2026-09-17T02:15:19.216Z argocd-application-controller Partial sync operation to c01ce3c55983e160965b18a9d853710f2bf86ac3 succeeded  {'application': 'cert-manager', 'reason': 'OperationCompleted'}
+    [OMITTED 1 line(s): 1 x 'GetRepoObjs stats']
+2026-09-17T02:15:19.655Z argocd-application-controller Skipping auto-sync: another operation is in progress  {'application': 'cert-manager'}
+    [OMITTED 16 line(s): 3 x 'Reconciliation completed'; 3 x 'Refreshing app status'; 2 x 'No status changes. Skipping patch'; 2 x 'Comparing app state'; 2 x 'GetRepoObjs stats'; 2 x 'Skipping auto-sync: application status is Synced'; 1 x 'Update successful'; 1 x 'Requesting app refresh caused by object update']
+2026-09-17T02:15:22.987Z argocd-application-controller Updated health status: Progressing -> Healthy  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+    [OMITTED 13 line(s): 3 x 'Reconciliation completed'; 3 x 'Refreshing app status'; 2 x 'No status changes. Skipping patch'; 1 x 'Update successful'; 1 x 'Requesting app refresh caused by object update'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats'; 1 x 'Skipping auto-sync: application status is Synced']
+2026-09-17T02:16:05.447Z argocd-application-controller Updated health status: Healthy -> Progressing  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+    [OMITTED 13 line(s): 3 x 'Reconciliation completed'; 3 x 'Refreshing app status'; 2 x 'No status changes. Skipping patch'; 1 x 'Update successful'; 1 x 'Requesting app refresh caused by object update'; 1 x 'Comparing app state'; 1 x 'GetRepoObjs stats'; 1 x 'Skipping auto-sync: application status is Synced']
+2026-09-17T02:16:06.025Z argocd-application-controller Updated health status: Progressing -> Healthy  {'application': 'cert-manager', 'reason': 'ResourceUpdated'}
+    [OMITTED 5 line(s): 2 x 'Reconciliation completed'; 1 x 'Update successful'; 1 x 'Refreshing app status'; 1 x 'No status changes. Skipping patch']
+## Q1 totals: 98 kept, 391 omitted
+
+## Q2  {kubernetes_namespace_name="cert-manager"}
+##     same window, limit and direction. 220 lines returned, 4 streams.
+##     Kept: process start, webhook serving and serving-certificate ready, leader lease, CA injection.
+2026-09-17T02:15:17.463Z cert-manager-webhook I0917 02:15:17.463762       1 webhook.go:46] "starting cert-manager webhook" logger="cert-manager.webhook.webhook" version="v1.21.2" git_commit="922a06aa49ee4bb802db268ef72a174af70edd32" go_version="go1.26.8" platform="linux/amd64"
+    [OMITTED 18 line(s): 10 x 'envvar.go:195 Feature gate default state'; 2 x 'server.go:183 Registering webhook'; 1 x 'webhook.go:133 using dynamic certificate generating using CA stored in Secret resource'; 1 x 'webhook.go:145 serving insecurely as tls certificate data not provided'; 1 x 'server.go:228 listening for insecure healthz connections'; 1 x 'server.go:208 Starting metrics server'; 1 x 'server.go:191 Starting webhook server'; 1 x 'server.go:247 Serving metrics server']
+2026-09-17T02:15:17.466Z cert-manager-webhook I0917 02:15:17.466674       1 server.go:242] "Serving webhook server" logger="cert-manager.controller-runtime.webhook" host="" port=10250
+    [OMITTED 4 line(s): 1 x 'dynamic_source.go:225 try to generate a serving certificate'; 1 x 'dynamic_source.go:228 Certificate is not yet created, retrying...'; 1 x 'reflector.go:507 Caches populated'; 1 x 'authority.go:267 Will regenerate CA']
+2026-09-17T02:15:17.579Z cert-manager-cainjector I0917 02:15:17.579203       1 cainjector.go:47] "starting cert-manager ca-injector" logger="cert-manager.cainjector" version="v1.21.2" git_commit="922a06aa49ee4bb802db268ef72a174af70edd32" go_version="go1.26.8" platform="linux/amd64"
+    [OMITTED 23 line(s): 10 x 'envvar.go:195 Feature gate default state'; 4 x 'setup.go:122 Registering a reconciler for injectable'; 4 x 'reflector.go:507 Caches populated'; 1 x 'authority.go:405 Created new root CA Secret'; 1 x 'authority.go:287 Detected change in CA secret data, update current CA data and notify watches'; 1 x 'server.go:208 Starting metrics server'; 1 x 'server.go:247 Serving metrics server'; 1 x 'leaderelection.go:258 Attempting to acquire leader lease...']
+2026-09-17T02:15:17.821Z cert-manager-cainjector I0917 02:15:17.821020       1 leaderelection.go:272] "Successfully acquired lease" logger="cert-manager" lock="kube-system/cert-manager-cainjector-leader-election"
+    [OMITTED 18 line(s): 16 x 'controller.go:369 Starting EventSource'; 1 x 'recorder.go:116 cert-manager-cainjector-6f49978b7c-25bhn_a9df19fa-284b-40eb-9af8-6fcd325a96cb became leader'; 1 x 'reflector.go:507 Caches populated']
+2026-09-17T02:15:17.869Z cert-manager-controller I0917 02:15:17.869382       1 controller.go:76] "starting cert-manager controller" logger="cert-manager.controller" version="v1.21.2" git_commit="922a06aa49ee4bb802db268ef72a174af70edd32" go_version="go1.26.8" platform="linux/amd64"
+    [OMITTED 19 line(s): 10 x 'envvar.go:195 Feature gate default state'; 1 x 'controller.go:301 configured acme dns01 nameservers'; 1 x 'controller.go:503 configured PEM size limits'; 1 x 'controller.go:96 enabled controllers: [certificaterequests-approver certificaterequests-issuer-acme certificaterequests-issuer-ca certificaterequests-issuer-selfsigned certificaterequests-issuer-vault certificaterequests-issuer-venafi certificates-issuing certificates-key-manager certificates-metrics certificates-readiness certificates-request-manager certificates-revision-manager certificates-trigger challenges clusterissuers ingress-shim issuers orders]'; 1 x 'controller.go:455 serving insecurely as tls certificate data not provided'; 1 x 'controller.go:109 listening for insecure connections'; 1 x 'controller.go:193 starting leader election'; 1 x 'controller.go:140 starting metrics server'; 1 x 'controller.go:186 starting healthz server'; 1 x 'leaderelection.go:258 Attempting to acquire leader lease...']
+2026-09-17T02:15:17.900Z cert-manager-controller I0917 02:15:17.900578       1 leaderelection.go:272] "Successfully acquired lease" logger="cert-manager.controller" lock="kube-system/cert-manager-controller"
+    [OMITTED 32 line(s): 18 x 'controller.go:257 starting controller'; 7 x 'controller.go:240 skipping disabled controller'; 5 x 'reflector.go:507 Caches populated'; 1 x 'dynamic_source.go:225 try to generate a serving certificate'; 1 x 'dynamic_source.go:299 Updated cert-manager TLS certificate']
+2026-09-17T02:15:18.470Z cert-manager-webhook I0917 02:15:18.470273       1 dynamic_source.go:234] "Serving certificate generated successfully" logger="cert-manager"
+    [OMITTED 3 line(s): 1 x 'dynamic_source.go:177 Detected root CA rotation - regenerating serving certificates'; 1 x 'dynamic_source.go:225 try to generate a serving certificate'; 1 x 'dynamic_source.go:299 Updated cert-manager TLS certificate']
+2026-09-17T02:15:18.472Z cert-manager-webhook I0917 02:15:18.472627       1 dynamic_source.go:234] "Serving certificate generated successfully" logger="cert-manager"
+    [OMITTED 14 line(s): 6 x 'reflector.go:507 Caches populated'; 4 x 'controller.go:302 Starting Controller'; 4 x 'controller.go:305 Starting workers']
+2026-09-17T02:15:19.044Z cert-manager-cainjector I0917 02:15:19.044061       1 reconciler.go:137] "Updated object" logger="cert-manager" kind="validatingwebhookconfiguration" name="cert-manager-webhook"
+2026-09-17T02:15:19.045Z cert-manager-cainjector I0917 02:15:19.045515       1 reconciler.go:137] "Updated object" logger="cert-manager" kind="mutatingwebhookconfiguration" name="cert-manager-webhook"
+    [OMITTED 1 line(s): 1 x 'reflector.go:507 Caches populated']
+2026-09-17T02:15:19.108Z cert-manager-cainjector I0917 02:15:19.108313       1 reconciler.go:137] "Updated object" logger="cert-manager" kind="validatingwebhookconfiguration" name="cert-manager-webhook"
+2026-09-17T02:15:19.124Z cert-manager-cainjector I0917 02:15:19.124345       1 reconciler.go:137] "Updated object" logger="cert-manager" kind="mutatingwebhookconfiguration" name="cert-manager-webhook"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.154953       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificates-issuing"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155043       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificates-revision-manager"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155043       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.clusterissuers"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155060       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificaterequests-issuer-selfsigned"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155057       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.challenges"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155076       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificates-request-manager"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155084       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificaterequests-issuer-vault"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155088       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificaterequests-approver"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155093       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificaterequests-issuer-ca"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155111       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificates-metrics"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155099       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.orders"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155121       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificates-trigger"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155124       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificaterequests-issuer-acme"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155075       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.ingress-shim"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155103       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificates-key-manager"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155133       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificaterequests-issuer-venafi"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155172       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.issuers"
+2026-09-17T02:16:05.155Z cert-manager-controller I0917 02:16:05.155104       1 controller.go:120] "shutting down queue as workqueue signaled shutdown" logger="cert-manager.controller.certificates-readiness"
+    [OMITTED 1 line(s): 1 x 'controller.go:276 control loops exited']
+2026-09-17T02:16:05.765Z cert-manager-controller I0917 02:16:05.765278       1 controller.go:76] "starting cert-manager controller" logger="cert-manager.controller" version="v1.21.2" git_commit="922a06aa49ee4bb802db268ef72a174af70edd32" go_version="go1.26.8" platform="linux/amd64"
+    [OMITTED 19 line(s): 10 x 'envvar.go:195 Feature gate default state'; 1 x 'controller.go:301 configured acme dns01 nameservers'; 1 x 'controller.go:503 configured PEM size limits'; 1 x 'controller.go:96 enabled controllers: [certificaterequests-approver certificaterequests-issuer-acme certificaterequests-issuer-ca certificaterequests-issuer-selfsigned certificaterequests-issuer-vault certificaterequests-issuer-venafi certificates-issuing certificates-key-manager certificates-metrics certificates-readiness certificates-request-manager certificates-revision-manager certificates-trigger challenges clusterissuers ingress-shim issuers orders]'; 1 x 'controller.go:455 serving insecurely as tls certificate data not provided'; 1 x 'controller.go:109 listening for insecure connections'; 1 x 'controller.go:193 starting leader election'; 1 x 'controller.go:140 starting metrics server'; 1 x 'controller.go:186 starting healthz server'; 1 x 'leaderelection.go:258 Attempting to acquire leader lease...']
+2026-09-17T02:16:05.796Z cert-manager-controller I0917 02:16:05.796588       1 leaderelection.go:272] "Successfully acquired lease" logger="cert-manager.controller" lock="kube-system/cert-manager-controller"
+    [OMITTED 36 line(s): 18 x 'controller.go:257 starting controller'; 11 x 'reflector.go:507 Caches populated'; 7 x 'controller.go:240 skipping disabled controller']
+## Q2 totals: 32 kept, 188 omitted

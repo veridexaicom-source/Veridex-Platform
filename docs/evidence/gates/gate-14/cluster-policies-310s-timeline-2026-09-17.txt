@@ -1,0 +1,119 @@
+# argocd-application-controller log lines for application=cluster-policies, 2026-09-17T05:12Z-05:20Z
+# Source: Loki query_range (see sync-duration-evidence-2026-09-22.md). Routine refresh lines omitted; message text unedited.
+2026-09-17T05:12:15Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:13:03Z 
+2026-09-17T05:12:38Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:12:38Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:13:03Z 
+2026-09-17T05:12:51Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:13:03Z 
+2026-09-17T05:13:03Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:13:03Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:13:03Z info Retrying operation. Attempt #5 
+2026-09-17T05:13:03Z info Syncing {"syncId": "00119-edwqZ"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00119-edwqZ", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00119-edwqZ", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00119-edwqZ", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00119-edwqZ", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:03Z info Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #5' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00119-edwqZ"}
+2026-09-17T05:13:03Z info sync/terminate complete {"syncId": "00119-edwqZ", "duration": 10073438}
+2026-09-17T05:13:03Z info updated 'argocd/cluster-policies' operation (phase: Failed) 
+2026-09-17T05:13:03Z info Sync operation to 3946b8449853d8bcf076c20d38b232ccf1f53b2e failed: one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex (retried 5 times). {"reason": "OperationCompleted"}
+2026-09-17T05:13:03Z info Already attempted sync: comparing synced revisions to [d34e943758caa43e0ee7e795cc93188f5deb6e44] 
+2026-09-17T05:13:03Z info Initiated automated sync to 'd34e943758caa43e0ee7e795cc93188f5deb6e44' {"reason": "OperationStarted"}
+2026-09-17T05:13:03Z info Initiated automated sync to 'd34e943758caa43e0ee7e795cc93188f5deb6e44' 
+2026-09-17T05:13:03Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:13:03Z info Initialized new operation: {&SyncOperation{Revision:d34e943758caa43e0ee7e795cc93188f5deb6e44,Prune:true,DryRun:false,SyncStrategy:nil,Resources:[]SyncOperationResource{},Source:&ApplicationSource{RepoURL:https://github.com/caribrefresh-source/Veridex-Platform.git,Path:kubernetes/cluster/policies,TargetRevision:main,Helm:nil,Kustomize:nil,Directory:nil,Plugin:nil,Chart:,Ref:,Name:,TagPrefix:,},Manifests:[],SyncOptions:[],Sources:[]ApplicationSource{},Revisions:[],SelfHealAttemptsCount:0,} { true} [] {5 nil false}} 
+2026-09-17T05:13:03Z info Syncing {"syncId": "00120-IFSEH"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00120-IFSEH", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00120-IFSEH", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00120-IFSEH", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:03Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00120-IFSEH", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:03Z info Updating operation state. phase: Running -> Failed, message: '' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00120-IFSEH"}
+2026-09-17T05:13:03Z info sync/terminate complete {"syncId": "00120-IFSEH", "duration": 9308301}
+2026-09-17T05:13:03Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:13:03Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:13:13Z 
+2026-09-17T05:13:03Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:13:13Z 
+2026-09-17T05:13:13Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:13:13Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:13:13Z info Retrying operation. Attempt #1 
+2026-09-17T05:13:13Z info Syncing {"syncId": "00121-hdKiN"}
+2026-09-17T05:13:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00121-hdKiN", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00121-hdKiN", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00121-hdKiN", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00121-hdKiN", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:13Z info Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #1' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00121-hdKiN"}
+2026-09-17T05:13:13Z info sync/terminate complete {"syncId": "00121-hdKiN", "duration": 8373642}
+2026-09-17T05:13:13Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:13:13Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:13:33Z 
+2026-09-17T05:13:13Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:13:33Z 
+2026-09-17T05:13:33Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:13:33Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:13:33Z info Retrying operation. Attempt #2 
+2026-09-17T05:13:33Z info Syncing {"syncId": "00122-eQgxa"}
+2026-09-17T05:13:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00122-eQgxa", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00122-eQgxa", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:13:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00122-eQgxa", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00122-eQgxa", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:13:33Z info Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #2' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00122-eQgxa"}
+2026-09-17T05:13:33Z info sync/terminate complete {"syncId": "00122-eQgxa", "duration": 10717875}
+2026-09-17T05:13:33Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:13:33Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:14:13Z 
+2026-09-17T05:13:33Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:14:13Z 
+2026-09-17T05:13:47Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:14:13Z 
+2026-09-17T05:13:59Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:14:13Z 
+2026-09-17T05:14:13Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:14:13Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:14:13Z info Retrying operation. Attempt #3 
+2026-09-17T05:14:13Z info Syncing {"syncId": "00123-qENFm"}
+2026-09-17T05:14:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00123-qENFm", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:14:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00123-qENFm", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:14:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00123-qENFm", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:14:13Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00123-qENFm", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:14:13Z info Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #3' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00123-qENFm"}
+2026-09-17T05:14:13Z info sync/terminate complete {"syncId": "00123-qENFm", "duration": 11752952}
+2026-09-17T05:14:13Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:14:13Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:15:33Z 
+2026-09-17T05:14:13Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:15:33Z 
+2026-09-17T05:14:26Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:15:33Z 
+2026-09-17T05:15:33Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:15:33Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:15:33Z info Retrying operation. Attempt #4 
+2026-09-17T05:15:33Z info Syncing {"syncId": "00124-WmDiL"}
+2026-09-17T05:15:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00124-WmDiL", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:15:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00124-WmDiL", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:15:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex' {"syncId": "00124-WmDiL", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:15:33Z info Adding resource result, status: 'SyncFailed', phase: '', message: 'resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00124-WmDiL", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:15:33Z info Updating operation state. phase: Running -> Failed, message: 'Retrying operation. Attempt #4' -> 'one or more synchronization tasks are not valid: resource admissionregistration.k8s.io:ValidatingAdmissionPolicy is not permitted in project veridex; resource admissionregistration.k8s.io:ValidatingAdmissionPolicyBinding is not permitted in project veridex' {"syncId": "00124-WmDiL"}
+2026-09-17T05:15:33Z info sync/terminate complete {"syncId": "00124-WmDiL", "duration": 12427625}
+2026-09-17T05:15:33Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:15:33Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:18:13Z 
+2026-09-17T05:15:33Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:18:13Z 
+2026-09-17T05:15:45Z info Tasks (dry-run) {"syncId": "00125-hjNiH"}
+2026-09-17T05:15:46Z info Applying resource Application/cluster-policies in cluster: https://10.45.0.1:443, namespace: argocd 
+2026-09-17T05:15:46Z info Adding resource result, status: 'Synced', phase: 'Running', message: 'application.argoproj.io/cluster-policies unchanged' {"syncId": "00125-hjNiH", "kind": "Application", "name": "cluster-policies"}
+2026-09-17T05:15:47Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:18:13Z 
+2026-09-17T05:15:48Z info Tasks {"syncId": "00126-vERsJ"}
+2026-09-17T05:15:48Z info Updating resource result, status: 'Synced' -> 'Synced', phase 'Running' -> 'Succeeded', message 'application.argoproj.io/cluster-policies unchanged' -> 'application.argoproj.io/cluster-policies unchanged' {"syncId": "00126-vERsJ", "kind": "Application", "name": "cluster-policies"}
+2026-09-17T05:15:51Z info Tasks {"syncId": "00127-iuuaG"}
+2026-09-17T05:16:39Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:18:13Z 
+2026-09-17T05:17:47Z info Skipping retrying in-progress operation. Attempting again at: 2026-09-17T05:18:13Z 
+2026-09-17T05:18:13Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:18:13Z info updated 'argocd/cluster-policies' operation (phase: Running) 
+2026-09-17T05:18:13Z info Retrying operation. Attempt #5 
+2026-09-17T05:18:13Z info Syncing {"syncId": "00128-FKawB"}
+2026-09-17T05:18:13Z info Tasks (dry-run) {"syncId": "00128-FKawB"}
+2026-09-17T05:18:13Z info Updating operation state. phase: Running -> Running, message: 'Retrying operation. Attempt #5' -> 'one or more tasks are running' {"syncId": "00128-FKawB"}
+2026-09-17T05:18:13Z info Adding resource result, status: 'Synced', phase: 'Running', message: 'ciliumnetworkpolicy.cilium.io/argocd-allow-health-probes unchanged' {"syncId": "00128-FKawB", "kind": "CiliumNetworkPolicy", "name": "argocd-allow-health-probes"}
+2026-09-17T05:18:13Z info Adding resource result, status: 'Synced', phase: 'Running', message: 'validatingadmissionpolicy.admissionregistration.k8s.io/veridex-deny-hostport created' {"syncId": "00128-FKawB", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:18:13Z info Adding resource result, status: 'Synced', phase: 'Running', message: 'validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-deny-hostport created' {"syncId": "00128-FKawB", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:18:13Z info Adding resource result, status: 'Synced', phase: 'Running', message: 'validatingadmissionpolicy.admissionregistration.k8s.io/veridex-deny-nodeport created' {"syncId": "00128-FKawB", "kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:18:13Z info Adding resource result, status: 'Synced', phase: 'Running', message: 'validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-deny-nodeport created' {"syncId": "00128-FKawB", "kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:18:13Z info Updating operation state. phase: Running -> Succeeded, message: 'one or more tasks are running' -> 'successfully synced (all tasks run)' {"syncId": "00128-FKawB"}
+2026-09-17T05:18:13Z info sync/terminate complete {"syncId": "00128-FKawB", "duration": 308140322}
+2026-09-17T05:18:13Z info Requesting app refresh caused by object update {"kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-hostport"}
+2026-09-17T05:18:13Z info Requesting app refresh caused by object update {"kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-hostport"}
+2026-09-17T05:18:13Z info Requesting app refresh caused by object update {"kind": "ValidatingAdmissionPolicy", "name": "veridex-deny-nodeport"}
+2026-09-17T05:18:13Z info Requesting app refresh caused by object update {"kind": "ValidatingAdmissionPolicyBinding", "name": "veridex-deny-nodeport"}
+2026-09-17T05:18:13Z info Skipping auto-sync: another operation is in progress 
+2026-09-17T05:18:13Z info Updated sync status: OutOfSync -> Synced {"reason": "ResourceUpdated"}
+2026-09-17T05:18:13Z info updated 'argocd/cluster-policies' operation (phase: Succeeded) 
+2026-09-17T05:18:13Z info Sync operation to d34e943758caa43e0ee7e795cc93188f5deb6e44 succeeded {"reason": "OperationCompleted"}
+2026-09-17T05:18:13Z info Skipping auto-sync: application status is Synced 
