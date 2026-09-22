@@ -7,8 +7,8 @@ export function SiteFooter() {
       <nav aria-label="Footer">
         <Link to="/">Home</Link>
         <Link to="/plans">Plans</Link>
+        <Link to="/site-map">Site map</Link>
       </nav>
     </footer>
   );
 }
-
