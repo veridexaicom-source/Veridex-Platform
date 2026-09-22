@@ -94,9 +94,9 @@ measure.
   hooks, Temporal, long multi-wave Applications). None is deployed yet, so
   none appears here. They can only be measured in a later, separately
   authorized test.
-- **Whether `cert-manager`'s 391 s had the same cause.** Not investigated.
-  Its retry policy and first-install webhooks make a dependency wait
-  plausible, but that is `ASSUMED`.
+- **Whether `cert-manager`'s 391 s had the same cause.** Resolved
+  2026-09-22: a related but different cause. See *Root cause of the 391 s
+  `cert-manager` sync* below.
 
 ## Root cause of the 310 s `cluster-policies` sync (resolved 2026-09-22)
 
@@ -173,3 +173,87 @@ retries are Argo CD's built-in auto-sync default.
   PR 1 does not change the AppProject, whose whitelist already permits the
   admission-policy kinds. Any later change that both widens the AppProject
   and adds resources depending on that widening can repeat it.
+
+## Root cause of the 391 s `cert-manager` sync (resolved 2026-09-22)
+
+**Source.** Two Loki `query_range` GETs, read with the break-glass
+kubeconfig on 2026-09-22 from 13:18:06Z to 13:18:15Z
+(`docs/security/incidents/2026-09-22-breakglass-read-loki-cert-manager.md`).
+The default read-only identity was checked first and has neither
+`pods/portforward` nor `services/proxy` in `monitoring`.
+
+| | Q1: Argo CD's view | Q2: cert-manager's own startup |
+|---|---|---|
+| Query | `{kubernetes_namespace_name="argocd",kubernetes_container_name="argocd-application-controller"} \|= "cert-manager"` | `{kubernetes_namespace_name="cert-manager"}` |
+| Range (UTC) | 2026-09-17T02:07:00Z to 02:17:00Z | same |
+| Limit / direction | 5000 / forward | same |
+| Lines returned | 489 (1 stream) | 220 (4 streams: webhook, cainjector, two controller pods) |
+| Raw response SHA-256 | `1df46156ae92454fe6862e9790c8038865cf897c86e6762b20b805962c22e2ca` | `dbfee4aaa09736d8b9b96663b23ca6356cf2b091dd2ded8350c897d6cc1796ab` |
+
+- **Source system:** Loki in namespace `monitoring`, fed by fluent-bit.
+  Timestamps are Loki's entry timestamps, in UTC.
+- **Raw responses were temporary and are not durably retained.** They were
+  held only in the agent's session scratchpad. The hashes identify what was
+  analysed, but cannot be re-checked later.
+- **Retained:** `cert-manager-391s-timeline-2026-09-17.txt`. It keeps every
+  relevant message verbatim and is **not** an unedited log: every omission
+  is marked in place, with its line count and message prefixes. Q1: 98
+  lines kept, 391 omitted. Q2: 32 kept, 188 omitted.
+- Neither query reached the 5,000-line limit. Both responses were scanned
+  for PEM blocks, DER/base64 payloads, private keys, JWTs, and
+  password/token/secret assignments: none found.
+
+**What happened** (`VERIFIED` from the Loki lines and repository history):
+
+1. **02:08:43Z.** `root` created the `cert-manager` Application from
+   `cd5a319` (PR #53, the first cert-manager install). Its automated sync
+   started at once.
+2. **Every attempt failed validation at once**, with nothing applied:
+   "resource admissionregistration.k8s.io:ValidatingWebhookConfiguration is
+   not permitted in project veridex", and the same for
+   MutatingWebhookConfiguration. PR #53 added cert-manager's two webhook
+   configurations, but not the AppProject permission for them.
+3. **The operation retried under the Application's own retry policy**
+   (limit 5, 15 s ×2, cap 3 m). Attempts ran at 02:09:13, 02:10:13, 02:12:13
+   and 02:15:13Z, after waits of 30, 60, 120 and 180 s. That is
+   `min(15 s × 2^k, 3 m)` for k = 1…4, which independently confirms the
+   retry formula in B10-A (review X3).
+4. **02:14:17Z.** PR #54 (`c01ce3c`, "permit webhook configurations in the
+   veridex project") merged. `root` applied it at 02:14:24–26Z.
+5. **02:15:13Z.** Attempt #4 ran with the permission in place and succeeded
+   at 02:15:14.989Z (`sync/terminate complete`, duration about 1.8 s).
+
+The 391 s (02:08:43 to 02:15:14Z) is the recorded span of that one
+operation.
+
+**The webhook-startup hypothesis is refuted** by Q2:
+- no cert-manager container logged anything in the window before
+  02:15:17Z;
+- the webhook started at 02:15:17.463Z and was serving by 02:15:17.466Z;
+- its serving certificate was ready at 02:15:18.470Z;
+- the CA injector updated both webhook configurations at 02:15:19Z.
+
+All of this came after the operation had succeeded. The failed attempts
+never applied a workload, so they cannot have been waiting on the webhook.
+
+**Cause.** A missing AppProject permission, added by a follow-up change
+about 6 minutes later, plus retry backoff. **It was not a slow apply and
+not a webhook wait.** The retry policy's comment in
+`gitops/infrastructure/cert-manager.yaml` gives the webhook cold start as
+its reason. In this incident the retries instead waited for a human fix.
+
+**How this differs from the 310 s `cluster-policies` sync:**
+- There, one change widened the AppProject and used the permission, and the
+  two Applications raced.
+- Here, the permission was absent from the change entirely. The O11
+  capability-ordering preflight compares AppProject widenings, so **it would
+  not have flagged PR #53**.
+- No current CI check verifies that every rendered kind is permitted by its
+  AppProject. `lint-namespace-contract.py` checks only that the default
+  project's whitelists are empty.
+
+**Also observed, outside the question:** at 02:16:05Z the first
+cert-manager controller pod shut down its work queues, and a second pod of
+the same ReplicaSet started and took the leader lease. The cause is
+`UNKNOWN` from these lines. It happened after the 391 s operation, and no
+further query was made.
