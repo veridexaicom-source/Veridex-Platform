@@ -88,6 +88,18 @@ spec:
               command: ["sh", "-ec"]
               args:
                 - |
+                  # Resolve something allowed first, exactly as the allowed
+                  # and cross-namespace jobs do. This is not a delay for its
+                  # own sake: until Cilium has registered this pod's endpoint,
+                  # a dropped packet carries no pod or namespace label, and
+                  # the Hubble verification -- which filters by namespace --
+                  # cannot see it. The drops below are this suite's only
+                  # evidence that enforcement is real, so they have to be
+                  # attributable. VERIFIED 2026-09-22: runs where this job's
+                  # drops were unlabelled left policy-test-hubble with zero
+                  # DROPPED flows while the denied connections still timed
+                  # out, i.e. enforcement worked and the proof was missing.
+                  nslookup kubernetes.default.svc.cluster.local >/dev/null
                   if wget -qO- -T 3 http://policy-test-echo:8080; then exit 41; fi
                   if nslookup example.org 1.1.1.1; then exit 42; fi
                   if wget -qO- -T 3 http://1.1.1.1; then exit 43; fi
