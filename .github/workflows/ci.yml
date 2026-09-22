@@ -84,6 +84,35 @@ jobs:
           python3 scripts/lint-wave6-network-deferral.py
           python3 -m unittest tests/test_wave6_network_deferral.py
 
+      # Every network-policy-capable API is classified, and every `covered`
+      # one is denied by the O10 admission guard.
+      - name: Validate network-policy API inventory
+        run: |
+          python3 scripts/lint-network-policy-api-inventory.py
+          python3 -m unittest tests/test_network_policy_api_inventory.py
+
+  o10-admission:
+    name: O10 admission guard (isolated k3s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # Starts a throwaway k3s at the cluster's pinned version, applies the
+      # committed admission guard, and attempts every create/update/patch/
+      # server-side-apply/List/service-account/CCNP case against the real API
+      # server. Proof class isolated; the live check is G14-B1.
+      - name: Exercise the O10 admission guard
+        run: python3 scripts/test-o10-admission.py
+
   yaml-lint:
     name: YAML lint
     runs-on: ubuntu-latest
