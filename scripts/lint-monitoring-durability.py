@@ -40,6 +40,10 @@ The checks:
       being down, on shippers not being scraped, on failed-retry drops and on
       total ingestion stall.
   C5  every alert rule carries severity and class labels and a summary.
+  C6  no container declares a hostPort. `monitoring` is in scope for
+      kubernetes/cluster/policies/host-exposure.yaml, which denies hostPort
+      outside kube-system -- so a manifest with one is admitted only for as
+      long as nobody recreates the pod.
 
 Fails closed: an unreadable or unparsable manifest is an error, not a skip.
 """
@@ -262,12 +266,50 @@ def check_alert_metadata(root: Path) -> list[str]:
     return errors
 
 
+def check_hostports(root: Path) -> list[str]:
+    """C6. A hostPort here is a pod that cannot be recreated.
+
+    Found the hard way on 2026-09-22. node-exporter declared hostPort 9100 and
+    ran happily for a week -- its pods predated
+    kubernetes/cluster/policies/host-exposure.yaml, and admission only runs
+    when a pod is CREATED. The first routine change to the DaemonSet rolled a
+    pod, the replacement was denied, the old one was already gone, and
+    veridex-server-3 lost node-exporter with maxUnavailable=1 holding the
+    rollout. A reboot or an image bump would have done the same thing, with no
+    change to blame.
+
+    hostNetwork is not the same thing and is not checked: it is how
+    node-exporter legitimately reaches the host, and the policy does not deny
+    it.
+    """
+    errors = []
+    for path, doc in manifests(root):
+        spec = pod_spec(doc)
+        if spec is None:
+            continue
+        owner = f"{doc['kind']} {doc.get('metadata', {}).get('name', '?')}"
+        containers = (spec.get("containers") or []) + (spec.get("initContainers") or [])
+        for container in containers:
+            for port in container.get("ports") or []:
+                if port.get("hostPort"):
+                    errors.append(
+                        f"{rel(root, path)}: {owner} container {container.get('name', '?')} "
+                        f"declares hostPort {port['hostPort']}. host-exposure.yaml denies "
+                        "hostPort in this namespace, so this pod is admitted only until "
+                        "something recreates it -- a rollout, a reboot, an eviction. With "
+                        "hostNetwork the port is already on the host; without it, route "
+                        "through the ingress controller."
+                    )
+    return errors
+
+
 CHECKS = (
     ("C1 hostPath allowlist", check_hostpaths),
     ("C2 PVC prune/delete protection", check_pvc_protection),
     ("C3 container requests and limits", check_resources),
     ("C4 log pipeline monitored", check_log_pipeline_monitored),
     ("C5 alert metadata", check_alert_metadata),
+    ("C6 no hostPort", check_hostports),
 )
 
 

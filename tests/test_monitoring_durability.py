@@ -214,6 +214,23 @@ class TestAlertMetadata(Case):
         self.assertRejected("has no summary annotation")
 
 
+class TestHostPort(Case):
+    def test_a_hostport_is_rejected(self):
+        # The 2026-09-22 failure, as a test: a manifest that admission will
+        # refuse the next time anything recreates the pod.
+        def mutate(doc):
+            doc["spec"]["template"]["spec"]["containers"][0]["ports"][0]["hostPort"] = 9100
+
+        self.edit("node-exporter-daemonset.yaml", "DaemonSet", "node-exporter", mutate)
+        self.assertRejected("declares hostPort 9100")
+
+    def test_hostnetwork_alone_is_accepted(self):
+        # node-exporter still needs the host's network namespace. If this ever
+        # fails, the check has overreached and will be deleted rather than
+        # obeyed.
+        self.assertEqual(MODULE.check_hostports(self.tmp), [])
+
+
 class TestFailsClosed(Case):
     def test_unparsable_yaml_is_an_error_not_a_skip(self):
         self.path("loki-pvc.yaml").write_text("{ this: is: not: yaml", encoding="utf-8")
