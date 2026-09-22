@@ -14,6 +14,10 @@ this check requires, for each covered namespace:
             match it. A CCNP that selects only host endpoints (nodeSelector,
             no endpointSelector) is allowed: it cannot select a pod.
 
+It requires the O10 admission guard (kubernetes/cluster/policies/
+o10-network-policy-deferral.yaml) to be present, rendered by an Application,
+and no weaker than specified, so removing or relaxing it fails CI.
+
 It also enforces O10's bounds: the namespaces carry the deferred-O10
 annotation; O10 fails CI from 2026-11-01T00:00:00Z unless an appended ledger
 row renews it ("renews O10 until <ISO-8601 Z>") or closes it ("closes O10");
@@ -462,6 +466,149 @@ def check_declared(root: Path):
     return errors
 
 
+# ------------------------------------------------------------------ admission
+
+ADMISSION_FILE = "kubernetes/cluster/policies/o10-network-policy-deferral.yaml"
+VAP_NS = "veridex-o10-deny-namespaced-network-policy"
+VAP_CCNP = "veridex-o10-host-only-clusterwide-policy"
+VAP_ADMIN = "veridex-o10-deny-admin-network-policy"
+CCNP_EXPRESSIONS = [
+    "has(object.spec) || (has(object.specs) && size(object.specs) > 0)",
+    "!has(object.spec) || (has(object.spec.nodeSelector) && !has(object.spec.endpointSelector))",
+    "!has(object.specs) || object.specs.all(s, has(s.nodeSelector) && !has(s.endpointSelector))",
+]
+# Fields that could narrow or soften a policy or binding. None is allowed.
+VAP_FORBIDDEN = {"matchConditions", "paramKind", "variables", "auditAnnotations"}
+BINDING_FORBIDDEN = {"paramRef"}
+
+
+def _norm(expr):
+    return " ".join(str(expr).split())
+
+
+def _rules(vap):
+    out = []
+    for r in ((vap.get("spec") or {}).get("matchConstraints") or {}).get("resourceRules") or []:
+        for g in r.get("apiGroups") or []:
+            for res in r.get("resources") or []:
+                out.append((g, res, frozenset(r.get("operations") or []), tuple(r.get("apiVersions") or [])))
+    return out
+
+
+def check_admission(root: Path):
+    """The O10 admission policies must be present, rendered, and no weaker than
+    specified. Removing or relaxing them is an explicit, failing change while
+    O10 is active (owner's rule, 2026-09-21)."""
+    errors = []
+    path = root / ADMISSION_FILE
+    if not path.exists():
+        return [f"{ADMISSION_FILE} is missing; the O10 admission guard must exist while O10 is active"]
+    objs = {}
+    for d in load_docs(path):
+        for x in flatten(d, ADMISSION_FILE, errors):
+            objs[(x.get("kind"), (x.get("metadata") or {}).get("name"))] = x
+
+    def vap(name):
+        v = objs.get(("ValidatingAdmissionPolicy", name))
+        if not v:
+            errors.append(f"ValidatingAdmissionPolicy {name} is missing")
+            return None
+        spec = v.get("spec") or {}
+        if spec.get("failurePolicy") != "Fail":
+            errors.append(f"{name}: failurePolicy must be Fail")
+        for f in sorted(VAP_FORBIDDEN & set(spec)):
+            errors.append(f"{name}: {f} is not allowed; it could narrow the policy")
+        mc = spec.get("matchConstraints") or {}
+        for f in ("namespaceSelector", "objectSelector", "excludeResourceRules"):
+            if mc.get(f):
+                errors.append(f"{name}: matchConstraints.{f} is not allowed; it could narrow the policy")
+        if mc.get("matchPolicy", "Equivalent") != "Equivalent":
+            errors.append(f"{name}: matchPolicy must be Equivalent")
+        for g, res, ops, vers in _rules(v):
+            if ops != frozenset({"CREATE", "UPDATE"}):
+                errors.append(f"{name}: rule {g}/{res} must match exactly CREATE and UPDATE (DELETE stays allowed)")
+            if vers != ("*",):
+                errors.append(f"{name}: rule {g}/{res} must match apiVersions ['*']")
+        return v
+
+    def binding(name):
+        b = objs.get(("ValidatingAdmissionPolicyBinding", name))
+        if not b:
+            errors.append(f"ValidatingAdmissionPolicyBinding {name} is missing")
+            return None
+        spec = b.get("spec") or {}
+        if spec.get("policyName") != name:
+            errors.append(f"binding {name}: policyName must be {name}")
+        if spec.get("validationActions") != ["Deny"]:
+            errors.append(f"binding {name}: validationActions must be exactly [Deny]")
+        for f in sorted(BINDING_FORBIDDEN & set(spec)):
+            errors.append(f"binding {name}: {f} is not allowed")
+        return b
+
+    v = vap(VAP_NS)
+    if v:
+        got = {(g, r) for g, r, _, _ in _rules(v)}
+        if got != {("networking.k8s.io", "networkpolicies"), ("cilium.io", "ciliumnetworkpolicies")}:
+            errors.append(f"{VAP_NS}: must match exactly networkpolicies and ciliumnetworkpolicies, found {sorted(got)}")
+        if [_norm(x.get("expression")) for x in (v.get("spec") or {}).get("validations") or []] != ["false"]:
+            errors.append(f"{VAP_NS}: validations must be exactly one expression 'false'")
+    b = binding(VAP_NS)
+    if b:
+        mr = (b.get("spec") or {}).get("matchResources") or {}
+        extra = set(mr) - {"namespaceSelector"}
+        if extra:
+            errors.append(f"binding {VAP_NS}: matchResources may hold only namespaceSelector, found {sorted(extra)}")
+        sel = mr.get("namespaceSelector") or {}
+        exprs = sel.get("matchExpressions") or []
+        ok = (
+            not sel.get("matchLabels") and len(exprs) == 1
+            and exprs[0].get("key") == "kubernetes.io/metadata.name"
+            and exprs[0].get("operator") == "In"
+            and set(exprs[0].get("values") or []) == set(COVERED)
+            and len(exprs[0].get("values") or []) == len(COVERED)
+        )
+        if not ok:
+            errors.append(
+                f"binding {VAP_NS}: namespaceSelector must be exactly kubernetes.io/metadata.name In {list(COVERED)} "
+                "(the immutable name label, never the removable annotation)"
+            )
+
+    v = vap(VAP_CCNP)
+    if v:
+        got = {(g, r) for g, r, _, _ in _rules(v)}
+        if got != {("cilium.io", "ciliumclusterwidenetworkpolicies")}:
+            errors.append(f"{VAP_CCNP}: must match exactly ciliumclusterwidenetworkpolicies, found {sorted(got)}")
+        exprs = [_norm(x.get("expression")) for x in (v.get("spec") or {}).get("validations") or []]
+        if exprs != [_norm(e) for e in CCNP_EXPRESSIONS]:
+            errors.append(f"{VAP_CCNP}: validations must be exactly the three host-only expressions")
+    b = binding(VAP_CCNP)
+    if b and (b.get("spec") or {}).get("matchResources"):
+        errors.append(f"binding {VAP_CCNP}: matchResources is not allowed; it could narrow the binding")
+
+    v = vap(VAP_ADMIN)
+    if v:
+        got = {(g, r) for g, r, _, _ in _rules(v)}
+        if got != {("policy.networking.k8s.io", "*")}:
+            errors.append(f"{VAP_ADMIN}: must match exactly policy.networking.k8s.io/*, found {sorted(got)}")
+        if [_norm(x.get("expression")) for x in (v.get("spec") or {}).get("validations") or []] != ["false"]:
+            errors.append(f"{VAP_ADMIN}: validations must be exactly one expression 'false'")
+    b = binding(VAP_ADMIN)
+    if b and (b.get("spec") or {}).get("matchResources"):
+        errors.append(f"binding {VAP_ADMIN}: matchResources is not allowed; it could narrow the binding")
+
+    # It must actually reach the cluster: some Application must render it.
+    rendered_names = {
+        (d.get("kind"), (d.get("metadata") or {}).get("name"))
+        for _, _, _, _, d in rendered(root, errors, needles=("ValidatingAdmissionPolicy",))
+    }
+    wanted = [("ValidatingAdmissionPolicy", n) for n in (VAP_NS, VAP_CCNP, VAP_ADMIN)]
+    wanted += [("ValidatingAdmissionPolicyBinding", n) for n in (VAP_NS, VAP_CCNP, VAP_ADMIN)]
+    for key in wanted:
+        if key in objs and key not in rendered_names:
+            errors.append(f"{key[0]} {key[1]} is not rendered by any Application")
+    return errors
+
+
 def check_annotations(root: Path):
     errors = []
     for ns in COVERED:
@@ -480,7 +627,7 @@ def validate(root: Path, now: dt.datetime | None = None):
     active, _, errors = o10_state(root, now)
     if not active:
         return errors
-    return errors + check_annotations(root) + check_declared(root) + check_not_enforced(root)
+    return errors + check_annotations(root) + check_admission(root) + check_declared(root) + check_not_enforced(root)
 
 
 def main():

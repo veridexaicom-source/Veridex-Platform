@@ -313,6 +313,119 @@ class Wave6DeferralTests(unittest.TestCase):
         self.write("gitops/platform/nats/listed-rogue.yaml", [self.listed([deploy])])
         self.assertRejected("allow policy selecting Deployment/zz-listed-rogue")
 
+    # --- O10 admission guard: removal or relaxation is visible -------------
+
+    ADMISSION = "kubernetes/cluster/policies/o10-network-policy-deferral.yaml"
+
+    def mutate_admission(self, kind, name, fn):
+        path = self.root / self.ADMISSION
+        docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d]
+        hit = [d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name]
+        self.assertEqual(1, len(hit))
+        fn(hit[0])
+        path.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
+
+    NS = "veridex-o10-deny-namespaced-network-policy"
+    CC = "veridex-o10-host-only-clusterwide-policy"
+    AD = "veridex-o10-deny-admin-network-policy"
+
+    def test_admission_guard_present_passes(self):
+        self.assertEqual([], self.errors())
+
+    def test_rejects_removed_admission_file(self):
+        (self.root / self.ADMISSION).unlink()
+        self.assertRejected("admission guard must exist")
+
+    def test_rejects_admission_moved_out_of_rendered_path(self):
+        src = self.root / self.ADMISSION
+        dst = self.root / "kubernetes/cluster/o10-unrendered.yaml"
+        dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+        src.unlink()
+        self.assertRejected("admission guard must exist")
+
+    def test_rejects_failure_policy_ignore(self):
+        self.mutate_admission("ValidatingAdmissionPolicy", self.NS, lambda d: d["spec"].update(failurePolicy="Ignore"))
+        self.assertRejected("failurePolicy must be Fail")
+
+    def test_rejects_audit_only_binding(self):
+        self.mutate_admission("ValidatingAdmissionPolicyBinding", self.NS, lambda d: d["spec"].update(validationActions=["Audit"]))
+        self.assertRejected("validationActions must be exactly [Deny]")
+
+    def test_rejects_warn_added_to_ccnp_binding(self):
+        self.mutate_admission("ValidatingAdmissionPolicyBinding", self.CC, lambda d: d["spec"].update(validationActions=["Warn"]))
+        self.assertRejected("validationActions must be exactly [Deny]")
+
+    def test_rejects_dropped_namespace(self):
+        def drop(d):
+            d["spec"]["matchResources"]["namespaceSelector"]["matchExpressions"][0]["values"].remove("veridex-derived")
+        self.mutate_admission("ValidatingAdmissionPolicyBinding", self.NS, drop)
+        self.assertRejected("namespaceSelector must be exactly")
+
+    def test_rejects_selector_on_removable_annotation_label(self):
+        def swap(d):
+            d["spec"]["matchResources"]["namespaceSelector"] = {"matchLabels": {"veridex.io/network-enforcement": "deferred-O10"}}
+        self.mutate_admission("ValidatingAdmissionPolicyBinding", self.NS, swap)
+        self.assertRejected("namespaceSelector must be exactly")
+
+    def test_rejects_object_selector_escape_hatch(self):
+        def add_sel(d):
+            d["spec"]["matchResources"]["objectSelector"] = {"matchExpressions": [{"key": "o10-exempt", "operator": "DoesNotExist"}]}
+        self.mutate_admission("ValidatingAdmissionPolicyBinding", self.NS, add_sel)
+        self.assertRejected("matchResources may hold only namespaceSelector")
+
+    def test_rejects_match_conditions_escape_hatch(self):
+        self.mutate_admission("ValidatingAdmissionPolicy", self.NS,
+                              lambda d: d["spec"].update(matchConditions=[{"name": "x", "expression": "false"}]))
+        self.assertRejected("matchConditions is not allowed")
+
+    def test_rejects_delete_being_denied(self):
+        self.mutate_admission("ValidatingAdmissionPolicy", self.NS,
+                              lambda d: d["spec"]["matchConstraints"]["resourceRules"][0].update(operations=["CREATE", "UPDATE", "DELETE"]))
+        self.assertRejected("must match exactly CREATE and UPDATE")
+
+    def test_rejects_update_no_longer_denied(self):
+        self.mutate_admission("ValidatingAdmissionPolicy", self.NS,
+                              lambda d: d["spec"]["matchConstraints"]["resourceRules"][1].update(operations=["CREATE"]))
+        self.assertRejected("must match exactly CREATE and UPDATE")
+
+    def test_rejects_cnp_dropped_from_rules(self):
+        self.mutate_admission("ValidatingAdmissionPolicy", self.NS,
+                              lambda d: d["spec"]["matchConstraints"]["resourceRules"].pop(1))
+        self.assertRejected("must match exactly networkpolicies and ciliumnetworkpolicies")
+
+    def test_rejects_softened_namespaced_expression(self):
+        self.mutate_admission("ValidatingAdmissionPolicy", self.NS,
+                              lambda d: d["spec"]["validations"][0].update(expression="request.userInfo.username == 'x'"))
+        self.assertRejected("exactly one expression 'false'")
+
+    def test_rejects_relaxed_ccnp_expression(self):
+        def relax(d):
+            d["spec"]["validations"][2]["expression"] = "!has(object.specs) || object.specs.all(s, has(s.nodeSelector))"
+        self.mutate_admission("ValidatingAdmissionPolicy", self.CC, relax)
+        self.assertRejected("exactly the three host-only expressions")
+
+    def test_rejects_ccnp_binding_narrowed(self):
+        self.mutate_admission("ValidatingAdmissionPolicyBinding", self.CC,
+                              lambda d: d["spec"].update(matchResources={"objectSelector": {"matchLabels": {"a": "b"}}}))
+        self.assertRejected("matchResources is not allowed")
+
+    def test_rejects_admin_rule_narrowed(self):
+        self.mutate_admission("ValidatingAdmissionPolicy", self.AD,
+                              lambda d: d["spec"]["matchConstraints"]["resourceRules"][0].update(resources=["adminnetworkpolicies"]))
+        self.assertRejected("must match exactly policy.networking.k8s.io/*")
+
+    def test_rejects_missing_binding(self):
+        path = self.root / self.ADMISSION
+        docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d
+                and not (d["kind"] == "ValidatingAdmissionPolicyBinding" and d["metadata"]["name"] == self.CC)]
+        path.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
+        self.assertRejected(f"ValidatingAdmissionPolicyBinding {self.CC} is missing")
+
+    def test_admission_not_required_after_gate_33(self):
+        self.append_closed_gate(33)
+        (self.root / self.ADMISSION).unlink()
+        self.assertEqual([], self.errors())
+
     # ------------------------------------------------------------ DECLARED
 
     def test_rejects_missing_default_deny(self):
