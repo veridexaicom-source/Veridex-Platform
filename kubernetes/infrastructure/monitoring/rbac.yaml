@@ -107,6 +107,38 @@ subjects:
     name: vmagent
     namespace: monitoring
 ---
+# The same grant for this namespace, added 2026-09-22 with the fluent-bit
+# scrape job. role:pod service discovery is an authenticated List/Watch
+# against the API server, and the Role above covers kube-system only -- so
+# without this the new job discovers nothing, vmagent logs 403 Forbidden, and
+# the log-pipeline alerts evaluate over series that never appear. A second
+# namespace-scoped Role rather than widening the first to a ClusterRole:
+# vmagent needs to see pods in exactly two namespaces, and cluster-wide pod
+# read for two namespaces is not least privilege.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vmagent-pod-discovery
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vmagent-pod-discovery
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vmagent-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: vmagent
+    namespace: monitoring
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:

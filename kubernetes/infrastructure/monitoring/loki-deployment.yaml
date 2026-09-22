@@ -1,12 +1,32 @@
 # Loki 3.7.7 single-binary, digest-pinned for linux/amd64 (verified against
-# Docker Hub 2026-09-15). Filesystem storage, no object store -- MinIO
-# (Gate 13) doesn't exist yet and Gate 11 must not depend on it.
+# Docker Hub 2026-09-15). Filesystem storage on a PersistentVolume, no object
+# store: moving the schema to MinIO S3 is a separate change with its own
+# credential, and is not what this one does.
 #
-# hostPath on veridex-agent-2 (vmsingle already uses agent-1's disk for
-# metrics; splitting the two stateful components across the two big-disk
-# agent nodes spreads load rather than concentrating both on one node).
-# Same known limitation as vmsingle: no replication, node-local, tracked for
-# migration once Gate 12 (Longhorn) exists.
+# Storage: PersistentVolumeClaim loki-data (loki-pvc.yaml) on Longhorn.
+# Migrated from a hostPath on veridex-agent-2 on 2026-09-22, following the
+# same path vmsingle took on 2026-09-20 and for the same reason: the hostPath
+# held the only copy of every log line and pinned the pod to one node, so
+# that node's loss took both the history and the ability to reschedule.
+#
+# The migration is a CLEAN CUTOVER, decided by the repository owner on
+# 2026-09-22: Loki starts on an empty volume. Unlike vmsingle -- which had a
+# consistent snapshot mechanism to carry its data over -- Loki's chunks would
+# have to be copied out from under a live process by a privileged hostPath
+# Job, and the data at stake is at most 14 days of logs (retention_period
+# 336h). What this costs, stated plainly rather than buried: log history from
+# before the cutover, INCLUDING MinIO S3 audit events ({job="minio-audit"}),
+# is no longer queryable through Loki afterwards.
+#
+# Nothing is destroyed. The old directory /var/lib/monitoring/loki-data on
+# veridex-agent-2 is deliberately LEFT IN PLACE, exactly as vmsingle's was:
+# it is the rollback copy and the offline record of that pre-cutover window.
+# Remove it by hand once the PVC has carried the workload for a while.
+#
+# Scheduling: prefers the worker nodes (veridex.io/role=worker), preferred
+# rather than required, so a lost worker fails over instead of leaving Loki
+# Pending. The nodeSelector pinning this to veridex-agent-2 is gone with the
+# hostPath that required it.
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -75,31 +95,26 @@ spec:
         app.kubernetes.io/name: loki
     spec:
       serviceAccountName: loki
-      nodeSelector:
-        kubernetes.io/hostname: veridex-agent-2
-      initContainers:
-        - name: fix-data-dir-ownership
-          image: "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0"
-          command: ["/bin/sh", "-c", "chown -R 10001:10001 /loki"]
-          securityContext:
-            runAsUser: 0
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-              add:
-                # Same as vmsingle: CHOWN alone only suffices on a first run
-                # against an empty root-owned directory. After Loki has
-                # written, /loki/wal and friends are 0700 owned by 10001, and
-                # root needs DAC_OVERRIDE and FOWNER to traverse and re-own
-                # them -- otherwise every restart fails with
-                # "chown: /loki/wal: Permission denied".
-                - CHOWN
-                - DAC_OVERRIDE
-                - FOWNER
-          volumeMounts:
-            - name: data
-              mountPath: /loki
+      # fsGroup gives the volume group 10001 at mount, so the non-root
+      # container can write without a root init container. The previous
+      # fix-data-dir-ownership init container existed only because a hostPath
+      # is created root:root; it ran `chown -R` as root (with DAC_OVERRIDE and
+      # FOWNER) on every start, which on a network volume is both slow and an
+      # avoidable privilege. OnRootMismatch skips the recursive re-own when
+      # the volume root is already correct. Same change vmsingle made when it
+      # left its hostPath.
+      securityContext:
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: veridex.io/role
+                    operator: In
+                    values: [worker]
       containers:
         - name: loki
           image: "grafana/loki:3.7.7@sha256:550d599ec4efacd8ebc0a5871766855057cba2bd0c669c0711d898c00d6d901f"
@@ -120,13 +135,26 @@ spec:
               port: http
             initialDelaySeconds: 20
             periodSeconds: 15
+          # Memory raised from 128Mi/384Mi on 2026-09-22. Evidence, not a
+          # round-up: ContainerMemoryNearLimit (working set over 85% of the
+          # limit) fired and resolved 18 times for this container in the 24
+          # hours to 2026-09-22T16:44Z -- it was repeatedly within ~57Mi of
+          # being OOMKilled, and an OOMKill here loses the in-memory write
+          # path for every node's logs at once. 1Gi is ~2.7x the old ceiling
+          # so the observed working set sits near a quarter of it; the
+          # request rises with it so the scheduler reserves what Loki
+          # actually uses rather than 128Mi.
+          #
+          # This is headroom, not a diagnosis: if the working set keeps
+          # climbing into the new limit, the cause is ingestion volume or
+          # retention, and the alert will say so again.
           resources:
             requests:
               cpu: 50m
-              memory: 128Mi
+              memory: 256Mi
             limits:
               cpu: 300m
-              memory: 384Mi
+              memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -146,9 +174,8 @@ spec:
           configMap:
             name: loki-config
         - name: data
-          hostPath:
-            path: /var/lib/monitoring/loki-data
-            type: DirectoryOrCreate
+          persistentVolumeClaim:
+            claimName: loki-data
 ---
 apiVersion: v1
 kind: Service

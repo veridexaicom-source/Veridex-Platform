@@ -40,3 +40,13 @@ k3s_agent_restart_sec: 10
 # Registration only -- see tasks/main.yml for why readiness is not gated here.
 k3s_agent_register_retries: 40
 k3s_agent_register_delay: 10
+
+# Where this role writes the resolver file kubelet reads (--resolv-conf), so
+# pod DNS does not come from the node's /etc/resolv.conf, which lists more
+# nameservers than the resolver accepts and is therefore truncated with a
+# warning on every pod sync. Inventory group_vars/all.yml sets the same value
+# and wins; this default exists so the path is never undefined mid-install.
+# The nameserver list itself is deliberately NOT defaulted here: it is an
+# environment fact, and a silent default would be a guess at someone's
+# network.
+kubelet_resolv_conf_path: "/etc/rancher/k3s/resolv.conf"
