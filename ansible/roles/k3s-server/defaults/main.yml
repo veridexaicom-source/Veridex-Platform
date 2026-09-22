@@ -101,3 +101,11 @@ k3s_node_register_delay: 10
 # environment fact, and a silent default would be a guess at someone's
 # network.
 kubelet_resolv_conf_path: "/etc/rancher/k3s/resolv.conf"
+
+# systemd-resolved publishes two files: /etc/resolv.conf is a stub pointing at
+# 127.0.0.53, and this one carries the real uplink servers. k3s already
+# detects the stub and points kubelet here, which is why the DNSConfigForming
+# warning names netcup's resolvers rather than 127.0.0.53. It is therefore the
+# file to copy search/options from. Absent on a node without systemd-resolved,
+# where /etc/resolv.conf is the real thing and the tasks fall back to it.
+systemd_resolved_uplink_path: "/run/systemd/resolve/resolv.conf"
