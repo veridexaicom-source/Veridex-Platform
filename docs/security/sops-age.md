@@ -1,6 +1,6 @@
 # SOPS + age: build specification
 
-**Status (2026-09-20):** Specified, Coded, and Declared in the current worktree, and Verified in an isolated Argo CD. The declaration is not yet merged or reconciled; the production overlay remains disabled and live verification remains outstanding.
+**Status (2026-09-20):** Specified, Coded, Declared, Reconciled, and Running. The live functional path is verified at revision `f6e3f7be8775afd1240e7d116272c8b092e02aa1`; independent recovery-key verification is deferred because the intended USB recovery medium became unreadable. Unit 15 therefore remains **PARTIAL**, not fully Verified.
 **Unit / gate:** sequential-plan unit 15; Gate 22 step 4 ("introduce the approved encrypted-secret mechanism"). This document does not close Gate 22 or write a ledger row.
 **Decision of record:** gate ledger O5 (2026-09-17): SOPS + age is the single secret mechanism; Sealed Secrets is not adopted. `.claude/CLAUDE.md` §6.
 **Owning layers (§5):** Ansible owns the Argo CD install and its bootstrap secrets (`ansible/roles/argocd-bootstrap`); Argo CD cannot manage its own repo-server. Git owns encrypted manifests, including the root-reachable `sops-age-validation` child Application that proves decryption after the Ansible bootstrap is enabled.
@@ -15,7 +15,7 @@
 | Argo CD decryption path: repo-server overlay (shape B) | this doc | yes | Ansible-owned; feature off by default | no | no | isolated Argo CD only, section 11 |
 | SOPS validation Application and canary | this doc | yes | root-reachable in current worktree | no | no | static and isolated tests only |
 | Cluster key delivery (Ansible bootstrap tasks) | this doc | yes | no (feature off by default) | no | no | no |
-| Escrow of the recovery key | this doc | n/a | n/a | n/a | offline USB in office vault | recovery decrypt pending |
+| Escrow of the recovery key | this doc | n/a | n/a | n/a | intended USB unreadable; replacement deferred | not verified |
 | Migration of `manual_only` secrets | out of scope (section 8) | no | no | no | no | no |
 
 The repo-server overlay is intentionally Ansible-owned bootstrap state. "Declared" for the functional path means the encrypted canary and its opt-in child Application are reachable from the root Application; it does not falsely assign Argo CD ownership of its own repo-server.
@@ -81,7 +81,7 @@ The `cluster` private key reaches the cluster as a Kubernetes Secret created by 
 
 ### 4.5 Key generation and custody
 
-`age-keygen` runs on a trusted operator workstation, never on a cluster node and never in an agent session. The private keys must never appear in a chat transcript, a log, an evidence file, or Git. D2 was completed 2026-09-20: the cluster key is held in the operator-only workstation path; the recovery USB is offline in the office vault under dual control by Gessl Daniel and Natasha Daniel. Dropbox was closed during generation, and the superseded OneDrive key was removed locally and from OneDrive cloud/recycle-bin history. Evidence records paths and custody only, never private-key contents.
+`age-keygen` runs on a trusted operator workstation, never on a cluster node and never in an agent session. The private keys must never appear in a chat transcript, a log, an evidence file, or Git. The cluster key is held in the operator-only workstation path. The recovery key was written to a USB intended for the office vault under dual control by Gessl Daniel and Natasha Daniel, but a subsequent read attempt found the medium inaccessible; recovery custody is therefore `UNKNOWN`, not complete. Replacement was explicitly deferred by the repository owner on 2026-09-20. Dropbox was closed during generation, and the superseded OneDrive key was removed locally and from OneDrive cloud/recycle-bin history. Evidence records paths and custody only, never private-key contents.
 
 **Procedure.** `scripts/New-SopsAgeKeys.ps1`, run by the operator (D2 recommendation adopted 2026-09-20: both keys generated on the operator's workstation):
 
@@ -159,7 +159,7 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
 | # | Decision | Recommendation | Owner |
 | --- | --- | --- | --- |
 | D1 | Argo CD integration shape (§4.3) | B, with a recorded fallback rule | **Decided 2026-09-20: B.** The fallback rule (falling back to A deviates from O5) still needs to be recorded if B fails the section 7 step 3 test. |
-| D2 | Who generates and holds each private key, and where `recovery` is escrowed before Gate 18 exists | generate both on the operator workstation; `cluster` to Ansible bootstrap input only; `recovery` offline, two holders | **CLOSED 2026-09-20.** Gessl Daniel holds the operator cluster key; the recovery USB is offline in the office vault under dual control by Gessl Daniel and Natasha Daniel. |
+| D2 | Who generates and holds each private key, and where `recovery` is escrowed before Gate 18 exists | generate both on the operator workstation; `cluster` to Ansible bootstrap input only; `recovery` offline, two holders | **REOPENED / DEFERRED 2026-09-20.** Gessl Daniel holds the working operator cluster key. The intended recovery USB became unreadable before an independent recovery decrypt could pass. The repository owner explicitly deferred replacement to a later date; recovery remains unverified. |
 | D3 | Authorization for the live overlay apply (§7 step 5) | ask again at that step; not granted by this document | repository owner |
 | D4 | Accept that decrypted manifests are held in plaintext in Argo CD's Redis cache and repo-server API (section 5), or choose a different mechanism for the secrets that matter most | accept, with the mitigations reviewed first: Redis reachable only from Argo CD components, Redis auth on, no Redis persistence, repo-server mTLS on. | **ACCEPTED 2026-09-20** by the repository owner, conditional on the connectivity review in section 5.1. That review ran and passed the same day, so the condition is met and D4 is closed. |
 
