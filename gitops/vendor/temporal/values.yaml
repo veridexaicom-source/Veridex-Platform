@@ -1,0 +1,150 @@
+# Values for the pinned temporal chart 1.6.0, rendered by render.py into
+# kubernetes/platform/workflow/temporal/temporal.yaml. Gate 14, O12.
+# Images are set by render.py (digest-pinned), not here.
+
+# O10: a dedicated ServiceAccount, never `default`. Declared in
+# kubernetes/platform/workflow/temporal/00-serviceaccount.yaml (no token),
+# not created by the chart, whose only mechanism is a Helm pre-install hook.
+serviceAccount:
+  create: false
+  name: temporal
+
+server:
+  replicaCount: 1
+
+  # Every Temporal Server pod carries this label: it is the one client the
+  # declared network policy for the `temporal` CNPG Cluster admits
+  # (kubernetes/cluster/network-policy/declared/veridex-database/20-temporal-cnpg.yaml).
+  podLabels:
+    veridex.io/db-client: temporal
+
+  # Pod Security `restricted` (veridex-messaging enforces it).
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+  config:
+    logLevel: "info"
+    persistence:
+      defaultStore: default
+      visibilityStore: visibility
+      # Upstream default. Cannot be changed after first start without wiping
+      # the database; acceptable now because O10 allows test data only.
+      numHistoryShards: 512
+      datastores:
+        default:
+          sql:
+            pluginName: postgres12
+            driverName: postgres12
+            databaseName: temporal
+            connectAddr: "temporal-rw.veridex-database.svc.cluster.local:5432"
+            connectProtocol: tcp
+            user: temporal
+            # SOPS-encrypted copy in this namespace (temporal-db-credentials.enc.yaml);
+            # the chart renders no Secret when existingSecret is set.
+            existingSecret: temporal-db-credentials
+            secretKey: password
+            # The `temporal` Cluster is sized for small pools
+            # (kubernetes/platform/databases/temporal/10-cluster.yaml).
+            maxConns: 5
+            maxIdleConns: 5
+            maxConnLifetime: "1h"
+            # CloudNativePG already created both databases; the role cannot.
+            createDatabase: false
+            manageSchema: true
+            # Temporal v1.31 sets sslmode=require for this (session.go). No CA:
+            # CNPG's CA lives in veridex-database and nothing in the approved
+            # stack copies it here, so the server is not authenticated
+            # (verify-full). Tracked as a finding to close before Gate 15.
+            tls:
+              enabled: true
+              enableHostVerification: false
+        visibility:
+          sql:
+            pluginName: postgres12
+            driverName: postgres12
+            databaseName: temporal_visibility
+            connectAddr: "temporal-rw.veridex-database.svc.cluster.local:5432"
+            connectProtocol: tcp
+            user: temporal
+            existingSecret: temporal-db-credentials
+            secretKey: password
+            maxConns: 5
+            maxIdleConns: 5
+            maxConnLifetime: "1h"
+            createDatabase: false
+            manageSchema: true
+            tls:
+              enabled: true
+              enableHostVerification: false
+    namespaces:
+      create: true
+      namespace:
+        # The Gate 14 test namespace (G14-C5). Test data only (O10).
+        - name: gate14
+          retention: 3d
+
+  frontend:
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+    containerSecurityContext: &csc
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+  history:
+    resources:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {cpu: "1", memory: 1Gi}
+    containerSecurityContext: *csc
+  matching:
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+    containerSecurityContext: *csc
+  worker:
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+    containerSecurityContext: *csc
+
+# Schema setup/update and namespace creation run as Helm hooks, which Argo CD
+# maps to its own sync hooks.
+schema:
+  useHelmHooks: true
+  # The schema Job is the first thing to connect to PostgreSQL. Without this
+  # label the declared policy for the `temporal` CNPG Cluster would block
+  # schema setup and upgrades as soon as Gate 33 enforces it.
+  podLabels:
+    veridex.io/db-client: temporal
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+
+# Long-running admin-tools pod and the web UI: off. Neither is needed to run
+# Temporal, and each would be an unauthenticated surface under O10.
+admintools:
+  enabled: false
+web:
+  enabled: false

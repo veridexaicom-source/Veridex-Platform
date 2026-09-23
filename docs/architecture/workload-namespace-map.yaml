@@ -231,3 +231,37 @@ spec:
       name: redis-cache
       namespace: veridex-derived
       path: kubernetes/platform/cache/redis/20-deployment.yaml
+    # Gate 14, O12. Temporal Server, rendered from the pinned temporal chart by
+    # gitops/vendor/temporal/render.py: one Deployment per service, plus the
+    # chart's namespace-creation Job (the gate14 Temporal namespace) and the
+    # schema Job, which runs as a PreSync hook before the server starts.
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-frontend
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-history
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-matching
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-worker
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Job
+      name: temporal-namespace-1-6-0-1
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Job
+      name: temporal-schema
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml

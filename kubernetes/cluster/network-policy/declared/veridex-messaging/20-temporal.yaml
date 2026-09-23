@@ -1,0 +1,54 @@
+---
+# O10: declared only. Not rendered by any Application until Gate 33.
+#
+# Temporal Server (O12): frontend, history, matching and worker pods
+# (app.kubernetes.io/name=temporal). Ports are the temporal chart 1.6.0's:
+# 7233 frontend gRPC, 7243 frontend HTTP, 7234 history, 7235 matching,
+# 7239 worker, 6933-6939 membership (ringpop), 9090 metrics.
+#
+# Ingress: from the Temporal services themselves (membership and inter-service
+# gRPC), clients in veridex-workers to the frontend only, and vmagent to 9090.
+# Egress: to the dedicated `temporal` CNPG Cluster on 5432 only (paired with
+# 20-temporal-cnpg.yaml in veridex-database), to each other, and to DNS.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: temporal-server
+  namespace: veridex-messaging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: temporal
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-workers
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: vmagent
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: temporal
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-database
+            cnpg.io/cluster: temporal
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}

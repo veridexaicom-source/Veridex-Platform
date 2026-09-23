@@ -1,0 +1,16 @@
+---
+# Gate 14, O12. Temporal Server 1.31.2 in veridex-messaging, rendered from the
+# pinned temporal chart 1.6.0 by gitops/vendor/temporal/render.py
+# (temporal.yaml -- do not edit it by hand). Rendered through the ksops
+# config-management plugin because the database credential is SOPS-encrypted.
+#
+# temporal-db-credentials.enc.yaml holds the same password as
+# kubernetes/platform/databases/temporal/temporal-credentials.enc.yaml:
+# Secrets cannot be read across namespaces. Rotating it means changing both.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-serviceaccount.yaml
+  - temporal.yaml
+generators:
+  - ksops-generator.yaml
