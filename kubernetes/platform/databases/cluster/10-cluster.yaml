@@ -82,11 +82,14 @@ spec:
     nodeSelector:
       node.longhorn.io/create-default-disk: "true"
     # veridex-server-3 is one of the three Longhorn disk nodes and carries the
-    # control-plane taint.
+    # control-plane taint. Live (2026-09-23) its effect is PreferNoSchedule,
+    # not NoSchedule; a toleration only matches a taint of the same effect, so
+    # the previous `effect: NoSchedule` matched nothing. No effect is named
+    # here, so the key is tolerated whichever effect the node carries now or
+    # is hardened to later.
     tolerations:
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
-        effect: NoSchedule
 
   plugins:
     - name: barman-cloud.cloudnative-pg.io
