@@ -1,6 +1,6 @@
 # Repository Operating Contract
 
-**Version:** 1.2 (revised 2026-09-17: Section 6 stack decision — Longhorn approved, SOPS + age confirmed, backups via native producers) — supersedes 1.1 (2026-08-24).
+**Version:** 1.3 (revised 2026-09-23: Section 7 clarifies that Temporal's own persistence runs on a dedicated CloudNativePG Cluster, per gate ledger ordering decision O12) — supersedes 1.2 (2026-09-17: Section 6 stack decision — Longhorn approved, SOPS + age confirmed, backups via native producers).
 **Scope:** Governs AI-assisted analysis, changes, and validation in this repository.
 
 ## 0. Precedence (single source of truth)
@@ -90,7 +90,7 @@ Decided 2026-09-17; rationale in `docs/evidence/gate-ledger.md` ordering decisio
 
 ## 7. Data Plane Constraints
 
-- **CloudNativePG**: transactional relational data only. Never objects or workflow state.
+- **CloudNativePG**: transactional relational data only. Never objects or workflow state. The one exception is Temporal's own persistence, which runs on a dedicated CloudNativePG Cluster owned by the Temporal component, never shared with application databases (gate ledger O12). No application may use CloudNativePG to hold workflow state.
 - **Temporal**: durable workflow state only. Never a general-purpose app database.
 - **NATS JetStream**: event transport, streams, replay. Consumers MUST be idempotent — never assume exactly-once delivery.
 - **MinIO**: objects and backups only. Never a relational store.
