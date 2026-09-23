@@ -137,6 +137,13 @@ def kubectl(*args: str) -> dict:
     return json.loads(result.stdout)
 
 
+def kubectl_optional(*args: str) -> tuple[dict | None, str]:
+    try:
+        return kubectl(*args), ""
+    except RuntimeError as exc:
+        return None, str(exc)
+
+
 def live(checks: Checks, revision: str) -> None:
     nodes = kubectl("get", "nodes")["items"]
     names = {x["metadata"]["name"] for x in nodes}
@@ -157,12 +164,12 @@ def live(checks: Checks, revision: str) -> None:
     checks.add("repo-server is available with ksops sidecar", repo["status"].get("availableReplicas") == repo["spec"].get("replicas") and {"argocd-repo-server", "ksops"} <= containers, str(sorted(containers)))
     checks.add("age key volume is mounted only by ksops", [x for x in mounts if x[1] == "ksops-age-key"] == [("ksops", "ksops-age-key")])
 
-    dep = kubectl("-n", "veridex-policy-test", "get", "deployment", "sops-age-validation")
-    checks.add("canary Deployment is available", dep["status"].get("availableReplicas") == dep["spec"].get("replicas") == 1)
-    svc = kubectl("-n", "veridex-policy-test", "get", "service", "sops-age-validation")
-    slices = kubectl("-n", "veridex-policy-test", "get", "endpointslices", "-l", "kubernetes.io/service-name=sops-age-validation")["items"]
-    endpoints = [e for s in slices for e in s.get("endpoints", [])]
-    checks.add("Service exists with ready EndpointSlice", svc["spec"].get("clusterIP") not in (None, "None") and bool(endpoints) and all(e.get("conditions", {}).get("ready") is True for e in endpoints), f"endpoints={len(endpoints)}")
+    dep, dep_error = kubectl_optional("-n", "veridex-policy-test", "get", "deployment", "sops-age-validation")
+    checks.add("canary Deployment is available", bool(dep) and dep["status"].get("availableReplicas") == dep["spec"].get("replicas") == 1, dep_error)
+    svc, svc_error = kubectl_optional("-n", "veridex-policy-test", "get", "service", "sops-age-validation")
+    slice_doc, slice_error = kubectl_optional("-n", "veridex-policy-test", "get", "endpointslices", "-l", "kubernetes.io/service-name=sops-age-validation")
+    endpoints = [e for s in (slice_doc or {}).get("items", []) for e in s.get("endpoints", [])]
+    checks.add("Service exists with ready EndpointSlice", bool(svc) and svc["spec"].get("clusterIP") not in (None, "None") and bool(endpoints) and all(e.get("conditions", {}).get("ready") is True for e in endpoints), svc_error or slice_error or f"endpoints={len(endpoints)}")
 
 
 def main() -> int:
