@@ -15,6 +15,13 @@ Values live in values.yaml next to this file. What this script adds:
      published image yet; see VERSION.
   2. `helm template --skip-tests`.
   3. metadata.namespace set on every object, as for NATS.
+  4. The schema Job re-annotated from a Helm pre-install hook (which Argo CD
+     runs as PreSync, before any ordinary resource -- including the
+     `temporal` ServiceAccount it runs as, so its pod can never be created)
+     to an Argo CD Sync hook at sync-wave -1. 00-serviceaccount.yaml sits at
+     wave -2 and the server Deployments at the default wave 0, so Argo creates
+     the ServiceAccount, runs the schema Job to completion, then starts the
+     server. The Helm hook annotations are removed so only one set applies.
 
 Asserted on the output, so an upstream change of shape stops here:
   - no NetworkPolicy of any kind (O10), no Secret (the database password comes
@@ -26,7 +33,9 @@ Asserted on the output, so an upstream change of shape stops here:
   - Pod Security `restricted` on every pod and container: runAsNonRoot,
     RuntimeDefault seccomp, no privilege escalation, all capabilities dropped;
   - both datastores in the rendered server config use TLS and point at the
-    `temporal` Cluster; the schema jobs are Argo CD-recognisable hooks.
+    `temporal` Cluster;
+  - the schema Job is an Argo CD Sync hook at a wave after the ServiceAccount
+    and before every other object.
 """
 
 import argparse
@@ -62,6 +71,13 @@ RELEASE = "temporal"
 KUBE_VERSION = "1.36.4"
 DB_HOST = "temporal-rw.veridex-database.svc.cluster.local:5432"
 DB_LABEL = ("veridex.io/db-client", "temporal")
+SCHEMA_JOB = "temporal-schema"
+SCHEMA_WAVE = -1
+SCHEMA_HOOK = {
+    "argocd.argoproj.io/hook": "Sync",
+    "argocd.argoproj.io/hook-delete-policy": "BeforeHookCreation,HookSucceeded",
+    "argocd.argoproj.io/sync-wave": str(SCHEMA_WAVE),
+}
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -101,6 +117,24 @@ def helm_template(chart: bytes) -> str:
         if res.returncode != 0:
             sys.exit(f"helm template failed:\n{res.stderr}")
         return res.stdout
+
+
+def schema_as_sync_hook(docs):
+    """Turn the chart's pre-install schema hook into an Argo CD Sync hook (see 4. above)."""
+    for d in docs:
+        if d["kind"] == "Job" and d["metadata"]["name"] == SCHEMA_JOB:
+            ann = d["metadata"].get("annotations") or {}
+            if "pre-install" not in ann.get("helm.sh/hook", ""):
+                sys.exit(f"{SCHEMA_JOB} is no longer a Helm pre-install hook upstream; revisit render.py")
+            ann = {k: v for k, v in ann.items() if not k.startswith("helm.sh/hook")}
+            ann.update(SCHEMA_HOOK)
+            d["metadata"]["annotations"] = ann
+            return
+    sys.exit(f"{SCHEMA_JOB} Job not rendered")
+
+
+def wave(obj):
+    return int(((obj.get("metadata") or {}).get("annotations") or {}).get("argocd.argoproj.io/sync-wave", "0"))
 
 
 def pod_specs(docs):
@@ -161,15 +195,31 @@ def assert_shape(docs):
         sys.exit("rendered server config does not point both datastores at the temporal Cluster")
     if "enableHostVerification: false" not in config or "enabled: true" not in config:
         sys.exit("rendered server config lacks the TLS block for its datastores")
-    # The schema Job must run before the server starts, so it has to be a hook
-    # (Argo CD maps helm.sh/hook pre-install to PreSync). The chart's
-    # namespace Job is deliberately an ordinary Job whose name carries the
-    # chart version, so an upgrade creates a new Job instead of mutating an
-    # immutable one; it waits for the frontend itself.
+    # The schema Job must run after its ServiceAccount exists and before the
+    # server starts. The chart's namespace Job is deliberately an ordinary Job
+    # whose name carries the chart version, so an upgrade creates a new Job
+    # instead of mutating an immutable one; it waits for the frontend itself.
     jobs = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Job"}
-    schema = jobs.get("temporal-schema")
-    if not schema or "pre-install" not in (schema["metadata"].get("annotations") or {}).get("helm.sh/hook", ""):
-        sys.exit("temporal-schema Job missing or not a pre-install hook")
+    schema = jobs.get(SCHEMA_JOB)
+    if not schema:
+        sys.exit(f"{SCHEMA_JOB} Job missing")
+    ann = schema["metadata"].get("annotations") or {}
+    if any(k.startswith("helm.sh/hook") for k in ann) or any(ann.get(k) != v for k, v in SCHEMA_HOOK.items()):
+        sys.exit(f"{SCHEMA_JOB} is not exactly an Argo CD Sync hook at wave {SCHEMA_WAVE}: {ann}")
+    others = [d for d in docs if d is not schema and wave(d) <= SCHEMA_WAVE]
+    if others:
+        sys.exit(f"{[d['kind'] + '/' + d['metadata']['name'] for d in others]} would sync no later than {SCHEMA_JOB}")
+    sa = yaml.safe_load((OUT.parent / "00-serviceaccount.yaml").read_text(encoding="utf-8"))
+    if sa["kind"] != "ServiceAccount" or sa["metadata"]["name"] != "temporal" or wave(sa) >= SCHEMA_WAVE:
+        sys.exit(f"00-serviceaccount.yaml must declare ServiceAccount temporal at a sync-wave below {SCHEMA_WAVE}")
+    # The schema Job also reads temporal-db-credentials, generated by ksops in
+    # its own Kustomization (db-credentials/) specifically so it can carry a
+    # sync-wave via commonAnnotations -- see the comment there for why not a
+    # patch or an edit to the .enc.yaml itself.
+    cred_kust = yaml.safe_load((OUT.parent / "db-credentials" / "kustomization.yaml").read_text(encoding="utf-8"))
+    secret_wave = (cred_kust.get("commonAnnotations") or {}).get("argocd.argoproj.io/sync-wave")
+    if secret_wave is None or int(secret_wave) >= SCHEMA_WAVE:
+        sys.exit(f"db-credentials/kustomization.yaml must set commonAnnotations sync-wave below {SCHEMA_WAVE}")
     # The schema Job connects to PostgreSQL too, so it needs the same label as
     # the server pods or the declared database policy would block it.
     if (schema["spec"]["template"]["metadata"].get("labels") or {}).get(DB_LABEL[0]) != DB_LABEL[1]:
@@ -189,6 +239,7 @@ def main():
         if ns not in (None, NAMESPACE):
             sys.exit(f"{d['kind']}/{d['metadata']['name']} rendered into {ns}")
         d["metadata"]["namespace"] = NAMESPACE
+    schema_as_sync_hook(docs)
     assert_shape(docs)
     text = HEADER + yaml.safe_dump_all(docs, sort_keys=False, explicit_start=True, width=4096)
     if args.check:
