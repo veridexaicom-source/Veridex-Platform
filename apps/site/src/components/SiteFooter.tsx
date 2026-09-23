@@ -8,6 +8,7 @@ export function SiteFooter() {
         <Link to="/">Home</Link>
         <Link to="/plans">Plans</Link>
         <Link to="/site-map">Site map</Link>
+        <Link to="/web-graph">Web graph</Link>
       </nav>
     </footer>
   );

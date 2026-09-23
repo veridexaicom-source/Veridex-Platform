@@ -3,6 +3,9 @@ import { PageMeta } from '../components/PageMeta';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
 import { siteContracts, siteEdges, siteNodes, type Access } from '../data/siteGraph';
+import { pageDiagramFor } from '../data/pageDiagram';
+import { previewPath } from '../data/routePreview';
+import { Link, useSearchParams } from 'react-router-dom';
 
 type Filter = Access | 'All';
 
@@ -25,13 +28,15 @@ function edgeGeometry(from: { x: number; y: number }, to: { x: number; y: number
 }
 
 export function WebGraphPage() {
+  const [searchParams] = useSearchParams();
   const [filter, setFilter] = useState<Filter>('All');
-  const [selectedId, setSelectedId] = useState<string>('app');
+  const [selectedId, setSelectedId] = useState<string>(() => siteNodes.some((node) => node.id === searchParams.get('surface')) ? searchParams.get('surface')! : 'app');
   const visibleNodes = useMemo(() => siteNodes.filter((node) => filter === 'All' || node.access === filter), [filter]);
   const visibleIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
   const visibleEdges = useMemo(() => siteEdges.filter((edge) => visibleIds.has(edge.from) && visibleIds.has(edge.to)), [visibleIds]);
   const selectedNode = visibleNodes.find((node) => node.id === selectedId) ?? visibleNodes[0];
   const selectedContract = siteContracts[selectedNode.id];
+  const pageDiagram = pageDiagramFor(selectedNode);
   const nodeById = new Map(siteNodes.map((node) => [node.id, node]));
   const visibleRouteCount = visibleNodes.reduce((total, node) => total + node.routes.length, 0);
 
@@ -41,7 +46,7 @@ export function WebGraphPage() {
     <main>
       <header className="graph-hero">
         <div><p className="eyebrow">Proposed information architecture · v8.0</p><h1>One platform.<br /> Seven secure surfaces.</h1></div>
-        <p className="lead">This is a proposed route map, not a list of live features. The public Home and Plans pages are available now; other routes require implementation and verification.</p>
+        <div className="graph-hero-aside"><p className="lead">This is a proposed route map, not a list of live features. The public Home and Plans pages are available now; other routes require implementation and verification.</p><div className="graph-featured-preview"><span className="section-kicker">Featured page preview</span><strong>Document detail</strong><code>/app/documents/:documentId</code><Link className="button" to={previewPath('app', '/app/documents/:documentId')!}>Open Document detail preview →</Link></div></div>
       </header>
 
       <section className="graph-section" aria-labelledby="graph-title">
@@ -88,9 +93,19 @@ export function WebGraphPage() {
             <div><dt>Backend dependencies</dt><dd>{selectedContract.dependencies.join(' · ')}</dd></div>
             <div><dt>Required exception states</dt><dd>{selectedContract.exceptions.join(' · ')}</dd></div>
           </dl>
+          <section className="page-diagram" aria-labelledby="page-diagram-title">
+            <div className="page-diagram-heading"><p className="section-kicker">Website structure diagram</p><h4 id="page-diagram-title">Pages and subpages</h4><p>Lines show page hierarchy. Cross-links show proposed journeys to other surfaces.</p></div>
+            <div className="page-diagram-root"><strong>{selectedNode.name}</strong><small>{selectedNode.host}</small></div>
+            <div className="page-diagram-tree" role="list" aria-label={`${selectedNode.name} page hierarchy`}>
+              {pageDiagram.nodes.map((route) => <div className="page-diagram-row" role="listitem" key={route.id} style={{ '--page-depth': route.depth } as React.CSSProperties}>
+                <div className="page-diagram-card"><span><strong>{route.label}</strong><code>{route.path}</code></span><small>{route.live ? 'Live' : 'Planned'}</small></div>
+              </div>)}
+            </div>
+            {pageDiagram.links.length > 0 && <div className="page-diagram-crosslinks"><h5>Cross-links</h5><ul>{pageDiagram.links.map((link) => <li key={link.id}><span>{link.label}</span><span aria-hidden="true">→</span><strong>{link.target}</strong></li>)}</ul></div>}
+          </section>
           <div className="route-table" role="table" aria-label={`${selectedNode.name} routes`}>
             <div className="route-row route-heading" role="row"><span role="columnheader">Page</span><span role="columnheader">Route</span></div>
-            {selectedNode.routes.map((route) => <div className="route-row" role="row" key={`${selectedNode.id}:${route.path}`}><span role="cell">{route.label}</span><code role="cell">{route.path}</code></div>)}
+            {selectedNode.routes.map((route) => <div className="route-row" role="row" key={`${selectedNode.id}:${route.path}`}><span role="cell">{route.label}</span><code role="cell"><Link to={previewPath(selectedNode.id, route.path)!}>{route.path}</Link></code></div>)}
           </div>
           {selectedNode.note && <p className="node-note">{selectedNode.note}</p>}
         </article>
