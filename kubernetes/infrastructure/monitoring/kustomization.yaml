@@ -1,0 +1,32 @@
+---
+# Rendered through the ksops plugin because the Grafana IRM webhook URL is
+# SOPS-encrypted (alertmanager-irm-webhook.enc.yaml). Under a plugin source
+# Argo CD renders ONLY what is listed here, and this Application prunes: a
+# manifest added to this directory but not listed below is never applied,
+# and one removed from this list is deleted from the cluster.
+# scripts/lint-kustomization-complete.py fails CI on either mistake. The two
+# PVCs additionally carry Prune=false,Delete=false.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - alert-sink-deployment.yaml
+  - alertmanager-deployment.yaml
+  - events-exporter-deployment.yaml
+  - fluent-bit-audit-service.yaml
+  - fluent-bit-daemonset.yaml
+  - grafana-certificate.yaml
+  - grafana-ingressroute.yaml
+  - grafana-platform-dashboards.yaml
+  - grafana.yaml
+  - kube-state-metrics-deployment.yaml
+  - loki-deployment.yaml
+  - loki-pvc.yaml
+  - minio-ca-configmap.yaml
+  - node-exporter-daemonset.yaml
+  - rbac.yaml
+  - vmagent-deployment.yaml
+  - vmalert-deployment.yaml
+  - vmsingle-deployment.yaml
+  - vmsingle-pvc.yaml
+generators:
+  - ksops-generator.yaml

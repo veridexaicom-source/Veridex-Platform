@@ -50,7 +50,9 @@ than overwriting a change made in IRM. It never prints the webhook URL.
 3. Re-run with `apply` checked. Download the `alertmanager-irm-webhook`
    artifact: it is already SOPS-encrypted and expires after one day. Commit it
    at `kubernetes/infrastructure/monitoring/alertmanager-irm-webhook.enc.yaml`
-   in a reviewed PR.
+   in a reviewed PR. The `page` (P0) receiver reads it via `url_file`; the
+   monitoring Application renders through ksops, so the directory's
+   `kustomization.yaml` must list every manifest (CI enforces this).
 4. Re-running with `apply` is safe: same Secret value, new ciphertext (sops
    re-encrypts each run). On `DRIFT`, reconcile the named object in IRM or change the script;
    do not delete and recreate the integration, which issues a new URL.

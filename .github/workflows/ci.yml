@@ -177,6 +177,14 @@ jobs:
       - name: IRM bootstrap convergence
         run: python3 -m unittest tests/test_irm_bootstrap.py
 
+      # A plugin-rendered directory applies only what its kustomization.yaml
+      # lists, and monitoring prunes: an unlisted manifest is never applied
+      # and a dropped one is deleted. Every sibling must be listed.
+      - name: Kustomizations list every manifest in their directory
+        run: |
+          python3 -m unittest tests/test_kustomization_complete.py
+          python3 scripts/lint-kustomization-complete.py
+
   o10-admission:
     name: O10 admission guard (isolated k3s)
     runs-on: ubuntu-latest
