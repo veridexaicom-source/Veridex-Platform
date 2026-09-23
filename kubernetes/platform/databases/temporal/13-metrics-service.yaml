@@ -1,0 +1,21 @@
+---
+# Gate 14, O12. Headless Service over the `temporal` Cluster's instances so
+# vmagent finds each instance's metrics endpoint by DNS -- the same design as
+# `main` (kubernetes/platform/databases/cluster/12-metrics-service.yaml): no
+# RBAC, because the Wave 6 guard forbids a cross-namespace RoleBinding here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-metrics
+  namespace: veridex-database
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    cnpg.io/cluster: temporal
+    cnpg.io/podRole: instance
+  ports:
+    - name: metrics
+      port: 9187
+      targetPort: metrics
+      protocol: TCP

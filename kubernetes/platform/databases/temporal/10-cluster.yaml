@@ -1,0 +1,91 @@
+---
+# Gate 14, ordering decision O12. Temporal Server's own persistence: a
+# dedicated CloudNativePG Cluster, never shared with application databases
+# (CLAUDE.md §7). Same pattern as the `main` Cluster
+# (kubernetes/platform/databases/cluster/10-cluster.yaml), which is live and
+# verified; differences are only sizing and names.
+#
+# Storage (O9): each instance has its own single-replica, strict-local
+# Longhorn volume for data and another for WAL. CNPG streaming replication is
+# the only replication layer. Three instances, held to the three Longhorn disk
+# nodes and to distinct hosts, so no two instances share a node (Gate 14 stop
+# condition: no two-instance database accepted as HA, no co-located quorum).
+#
+# Connection security (O10): TLS-only through hostssl, SCRAM only, no
+# superuser access over the network.
+#
+# Databases: `temporal` (bootstrap) and `temporal_visibility`
+# (12-databases.yaml), both owned by the `temporal` role, whose password is a
+# SOPS-encrypted, test-only, generated credential (O10).
+#
+# Sizing is for test load (O10) and is coupled to Temporal Server: with
+# max_connections 100 and 512Mi, Temporal's SQL connection pools must be set
+# small (maxConns 5 per datastore per service: 4 services x 2 datastores x 5
+# = 40). Revisit both together from measurements.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: temporal
+  namespace: veridex-database
+  annotations:
+    # Deleting a Cluster deletes its PVCs, i.e. the database. Removing this
+    # file from Git, or deleting the Application, must never do that; a
+    # database is decommissioned by a separately authorized procedure.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1
+  primaryUpdateStrategy: unsupervised
+  enableSuperuserAccess: false
+
+  bootstrap:
+    initdb:
+      database: temporal
+      owner: temporal
+      secret:
+        name: temporal-credentials
+
+  postgresql:
+    parameters:
+      password_encryption: scram-sha-256
+      # Initial sizing for 512Mi of memory; revisit from measurements.
+      shared_buffers: 128MB
+      effective_cache_size: 384MB
+      max_connections: "100"
+    pg_hba:
+      - hostnossl all all all reject
+      - hostssl all all all scram-sha-256
+
+  storage:
+    storageClass: longhorn-strict-local
+    size: 10Gi
+  walStorage:
+    storageClass: longhorn-strict-local
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+    nodeSelector:
+      node.longhorn.io/create-default-disk: "true"
+    # No effect named: veridex-server-3's control-plane taint is
+    # PreferNoSchedule (live, 2026-09-23); omitting the effect tolerates the
+    # key whatever effect it carries now or is hardened to later (#163).
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: temporal-cnpg-backup
