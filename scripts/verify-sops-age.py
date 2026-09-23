@@ -41,6 +41,9 @@ KSOPS_APPLICATIONS = frozenset({
     # Gate 14, O12: Temporal's dedicated CNPG Cluster. Same reviewed shape as
     # main-cnpg; one input, temporal-credentials.enc.yaml, test-only-O10.
     ("gitops/platform/cnpg/temporal-cluster.yaml", "temporal-cnpg"),
+    # Gate 14, O12: Temporal Server. Same reviewed shape; one input,
+    # temporal-db-credentials.enc.yaml, test-only-O10.
+    ("gitops/platform/temporal/application.yaml", "temporal"),
 })
 EXPECTED_NODES = {
     "veridex-agent-1", "veridex-agent-2", "veridex-server-1",
