@@ -218,3 +218,10 @@ spec:
       name: barman-cloud
       namespace: cnpg-system
       path: kubernetes/platform/databases/operator/plugin-barman-cloud.yaml
+    # Gate 14. NATS JetStream: one StatefulSet of three peers, rendered from
+    # the pinned chart by gitops/vendor/nats/render.py.
+    - workload: nats-jetstream
+      kind: StatefulSet
+      name: nats
+      namespace: veridex-messaging
+      path: kubernetes/platform/messaging/nats/nats.yaml

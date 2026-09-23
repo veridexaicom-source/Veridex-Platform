@@ -1,0 +1,13 @@
+---
+# Gate 14. Decrypts the NATS user passwords at manifest-generation time in
+# the ksops sidecar of argocd-repo-server (ledger decision O5).
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: nats-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./nats-users.enc.yaml

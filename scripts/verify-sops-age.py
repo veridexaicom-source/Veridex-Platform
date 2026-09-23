@@ -27,11 +27,14 @@ SOURCE = Path("kubernetes/cluster/sops-age-validation")
 # plugin exactly {"name": "ksops"} with no env or parameters; project veridex;
 # a ksops-generator.yaml requesting only the ksops executable; and generator
 # inputs that are existing .enc.yaml files sealed to both .sops.yaml recipients
-# with only encrypted values.
+# with only encrypted values. nats (Gate 14) was reviewed against the same
+# controls on 2026-09-23 and its one input, nats-users.enc.yaml, decrypts with
+# the cluster key and carries the test-only-O10 credential class.
 KSOPS_APPLICATIONS = frozenset({
     ("gitops/infrastructure/sops-age-validation.yaml", "sops-age-validation"),
     ("gitops/platform/cnpg/cluster.yaml", "main-cnpg"),
     ("gitops/platform/minio/application.yaml", "minio"),
+    ("gitops/platform/nats/application.yaml", "nats"),
 })
 EXPECTED_NODES = {
     "veridex-agent-1", "veridex-agent-2", "veridex-server-1",
