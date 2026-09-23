@@ -12,10 +12,10 @@
 #     commonAnnotations, *can* rewrite a namespace or kind, so the control
 #     does not try to simulate one.
 #
-# sync-wave -2, same as ../00-serviceaccount.yaml: the schema Job (an Argo CD
-# Sync hook at wave -1, gitops/vendor/temporal/render.py) reads this Secret's
-# password, and Argo will not create a later-wave resource until the current
-# wave is Healthy -- so this Secret must exist no later than the
+# sync-wave -2, same as ../00-serviceaccount.yaml: the schema Job (an
+# ORDINARY resource at wave -1, not an Argo CD hook -- render.py) reads this
+# Secret's password, and Argo will not create a later-wave resource until the
+# current wave is Healthy -- so this Secret must exist no later than the
 # ServiceAccount the schema Job also needs, or the sync deadlocks.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
