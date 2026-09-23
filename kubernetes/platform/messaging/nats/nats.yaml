@@ -292,8 +292,7 @@ spec:
       shareProcessNamespace: true
       terminationGracePeriodSeconds: 60
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
       volumes:
       - configMap:
