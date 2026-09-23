@@ -139,6 +139,34 @@ subjects:
     name: vmagent
     namespace: monitoring
 ---
+# The same grant for veridex-database, added 2026-09-23 with the cnpg scrape
+# job (Gate 14): pod discovery for the CloudNativePG instances. A third
+# namespace-scoped Role, for the reason given above. Read verbs on pods only;
+# no Secrets, no exec.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vmagent-pod-discovery
+  namespace: veridex-database
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vmagent-pod-discovery
+  namespace: veridex-database
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vmagent-pod-discovery
+subjects:
+  - kind: ServiceAccount
+    name: vmagent
+    namespace: monitoring
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:

@@ -497,6 +497,74 @@ data:
               class: observability
             annotations:
               summary: "No MinIO metrics for 15m -- every MinIO capacity and availability alert is blind; check the minio scrape job and the minio-ca ConfigMap"
+      # Gate 14: CloudNativePG WAL archiving and base backups. Argo CD's
+      # built-in Cluster health check reads only status.phase, so a Cluster
+      # whose archiving or backups fail still shows Healthy there; these are
+      # the alerts for that. Metric names: pg_stat_archiver via CNPG's default
+      # monitoring queries, and the Barman Cloud plugin 0.15.0's
+      # barman_cloud_cloudnative_pg_io_* (the old cnpg_collector_*backup*
+      # metrics do not report plugin backups).
+      - name: cnpg-backup
+        interval: 60s
+        rules:
+          # PostgreSQL records the last success and the last failure. A newer
+          # failure than success means archiving is failing right now.
+          - alert: CNPGWALArchivingFailing
+            expr: cnpg_pg_stat_archiver_last_failed_time{role="primary"} > cnpg_pg_stat_archiver_last_archived_time{role="primary"}
+            for: 5m
+            labels:
+              severity: P1
+              class: backup
+            annotations:
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: WAL archiving to Backblaze B2 is failing on primary {{ $labels.pod }} -- point-in-time recovery is falling behind"
+          # WAL switches at least every few minutes even when idle (segments
+          # were archived about 5 minutes apart on an idle cluster,
+          # 2026-09-23). 30 minutes without one fires well inside the 1-hour
+          # RPO target (CLAUDE.md §2). -1 means nothing was ever archived.
+          - alert: CNPGWALArchivingStale
+            expr: (cnpg_pg_stat_archiver_seconds_since_last_archival{role="primary"} > 1800) or (cnpg_pg_stat_archiver_seconds_since_last_archival{role="primary"} == -1)
+            for: 15m
+            labels:
+              severity: P1
+              class: backup
+            annotations:
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: no WAL segment archived from primary {{ $labels.pod }} in over 30 minutes -- the 1-hour RPO target is at risk"
+          - alert: CNPGBackupFailed
+            expr: max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp) > max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
+            for: 5m
+            labels:
+              severity: P1
+              class: backup
+            annotations:
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: the most recent base backup failed"
+          # Base backups run nightly at 02:30 UTC; 26 hours allows one late
+          # run. A value of 0 (no backup yet) also fires, as it should.
+          - alert: CNPGBackupStale
+            expr: time() - max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 93600
+            for: 15m
+            labels:
+              severity: P1
+              class: backup
+            annotations:
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: no successful base backup in over 26 hours"
+          # Without this, a renamed or unexported plugin metric would make the
+          # two backup alerts above silently unable to fire.
+          - alert: CNPGBackupMetricsMissing
+            expr: absent(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
+            for: 30m
+            labels:
+              severity: P2
+              class: backup
+            annotations:
+              summary: "No Barman Cloud backup metrics for 30m -- CNPGBackupFailed and CNPGBackupStale cannot fire; check the cnpg scrape job and the plugin sidecar"
+          - alert: CNPGMetricsMissing
+            expr: (count(up{job="cnpg"} == 1) or vector(0)) < 3
+            for: 5m
+            labels:
+              severity: P2
+              class: backup
+            annotations:
+              summary: "Fewer than 3 CloudNativePG instances are being scraped -- WAL-archiving and backup state is partly unobserved"
       - name: longhorn
         interval: 30s
         rules:
