@@ -1,16 +1,18 @@
 # Alert notification fabric status
 
 Repository controls are implemented against the actual `monitoring` baseline:
-Alertmanager 0.34.0, 54 alert rules plus four fabric rules, and 16 groups.
+Alertmanager 0.34.0, 54 alert rules plus three fabric rules, and 16 groups.
 
 | Capability | Status |
 | --- | --- |
 | Pinned Alertmanager, vmalert, and vmagent config validation | Implemented |
 | Negative validation fixtures | Implemented |
-| Severity routing and reserved non-fallthrough watchdog route | Implemented |
-| Notification failure and evaluation-path meta-alerts | Implemented |
+| Severity routing and reserved non-fallthrough watchdog route | Implemented (route test in CI) |
+| Notification-failure and vmagent-down meta-alerts | Implemented |
+| Detection of vmalert or Alertmanager down, or zero rules loaded | Blocked on external heartbeat |
 | Telegram sealed credentials and live delivery | Operator-blocked |
-| Grafana IRM Terraform/escalation activation | Operator-blocked |
+| Grafana IRM escalation chain and integration (API bootstrap) | Implemented; not yet run |
+| IRM webhook wired into Alertmanager receivers | Not started (needs the encrypted Secret) |
 | Durable IRM maintenance-window restart proof | Live evidence required |
 | One-week budget and 30-day channel SLO gates | Elapsed-time evidence required |
 

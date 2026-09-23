@@ -2,13 +2,13 @@
 
 ## Safe change procedure
 
-1. Run `python scripts/validate-monitoring-configs.py --self-test`; both broken
-   Alertmanager and PromQL fixtures must be rejected.
-2. Run `python scripts/validate-monitoring-configs.py`; all three pinned images
-   must accept their rendered ConfigMap data.
-3. Inspect the route tree with the pinned image's `amtool config routes` and
-   confirm Watchdog terminates at `heartbeat-audit`.
-4. Merge only after CI passes. Confirm the monitoring Application is Synced and
+1. Run `python scripts/validate-monitoring-configs.py`; all three pinned images
+   must accept their rendered ConfigMap data, and the route test must confirm
+   Watchdog terminates at `heartbeat-audit`.
+2. Run `python scripts/validate-monitoring-configs.py --self-test`; after a
+   clean pass, exactly the broken Alertmanager and PromQL fixtures must be
+   rejected.
+3. Merge only after CI passes. Confirm the monitoring Application is Synced and
    Healthy and record delivery timestamps without copying secret values.
 
 ## Telegram activation
@@ -32,6 +32,28 @@ third-party processor before enrollment. Configure push → SMS → voice →
 secondary timing from the matrix and verify acknowledgement stops escalation.
 Use IRM maintenance windows as the durable source of truth; do not depend on
 Alertmanager's `emptyDir` silences across pod restarts.
+
+## Grafana IRM bootstrap
+
+`scripts/irm-bootstrap.py` is the only writer of the Veridex IRM objects:
+escalation chain `veridex-platform` (one important `notify_persons` step) and
+Alertmanager integration `veridex-alertmanager` routed to it. It creates what
+is missing, changes nothing that already matches, and exits 2 on drift rather
+than overwriting a change made in IRM. It never prints the webhook URL.
+
+1. Prerequisites: the `GRAFANA_IRM_TOKEN` Actions secret (service account
+   `veridex-irm`, IRM roles only, with an expiry) and the responder's IRM
+   username. Phone verification and personal notification rules are done by
+   each responder in IRM; no API sets them.
+2. Actions → **IRM bootstrap** → run with the API URL from IRM → Settings →
+   Admin & API and `apply` unchecked. Read the dry-run plan.
+3. Re-run with `apply` checked. Download the `alertmanager-irm-webhook`
+   artifact: it is already SOPS-encrypted and expires after one day. Commit it
+   at `kubernetes/infrastructure/monitoring/alertmanager-irm-webhook.enc.yaml`
+   in a reviewed PR.
+4. Re-running with `apply` is safe: same Secret value, new ciphertext (sops
+   re-encrypts each run). On `DRIFT`, reconcile the named object in IRM or change the script;
+   do not delete and recreate the integration, which issues a new URL.
 
 ## Quarterly game day
 
