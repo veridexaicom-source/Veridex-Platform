@@ -44,8 +44,10 @@ data:
           group_interval: 5m
           repeat_interval: 5m
           continue: false
-        # Page-worthy: short group_wait so nothing sits batching, and a tight
-        # repeat so an unacknowledged outage keeps asserting itself.
+        # Page-worthy: instant group_wait so nothing sits batching. The 4h
+        # repeat matches docs/operations/alert-notification-matrix.md; the
+        # escalation chain (push -> SMS 5m -> voice 10m) handles reassertion,
+        # not Alertmanager repeats.
         - matchers: ['severity="P0"']
           receiver: page
           group_wait: 0s
@@ -76,7 +78,16 @@ data:
         target_matchers: ['class=~"disk|capacity"']
         equal: ["node"]
       # A higher severity for the same alert on the same object suppresses
-      # the lower one, so one problem pages once.
+      # the lower one, so one problem pages once. Until rules carry the
+      # shared alertgroup label (plan D3), suppression keys on
+      # alertname+class; the alertgroup variant stays gated on
+      # alertgroup!="" so it only engages once the label rollout lands.
+      - source_matchers: ['severity="P0"', 'alertname!=""']
+        target_matchers: ['severity=~"P1|P2|P3"', 'alertname!=""']
+        equal: ["alertname", "class"]
+      - source_matchers: ['severity="P1"', 'alertname!=""']
+        target_matchers: ['severity=~"P2|P3"', 'alertname!=""']
+        equal: ["alertname", "class"]
       - source_matchers: ['severity="P0"', 'alertgroup!=""']
         target_matchers: ['severity=~"P1|P2|P3"', 'alertgroup!=""']
         equal: ["alertgroup", "namespace"]
