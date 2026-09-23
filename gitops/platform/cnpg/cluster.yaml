@@ -1,0 +1,53 @@
+---
+# Gate 14. The main CloudNativePG cluster, its Barman Cloud ObjectStore and
+# its nightly base backup. Manifests in kubernetes/platform/databases/cluster/.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. cnpg-operator (wave 2) is Healthy: the Cluster, ObjectStore and
+#      ScheduledBackup kinds and their admission webhooks come from it.
+#   2. wave6-safeguards (wave 1) is Healthy: quota, limits and the
+#      longhorn-strict-local StorageClass must exist before the first PVC.
+#   3. The longhorn-strict-local placement assumption has been proven live
+#      (see the StorageClass header). Proven on veridex-server-3, 2026-09-23:
+#      docs/evidence/gates/gate-14/longhorn-strict-local-placement-2026-09-23.md.
+#   4. The veridex-cnpg-backup bucket and its cnpg-b2-writer key exist, and
+#      the key's encrypted Secret is listed in ksops-generator.yaml.
+#
+# Merging this file IS the deployment of a three-instance database. Treat it
+# as the mutation it is.
+#
+# No resources-finalizer: deleting this Application must never cascade into
+# the Cluster, whose PVCs are the database. The Cluster itself also carries
+# Prune=false,Delete=false, so removing it from Git leaves it running; prune
+# stays on for everything else here. The StorageClass reclaimPolicy is Retain
+# for the same reason.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: main-cnpg
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/databases/cluster
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-database
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
