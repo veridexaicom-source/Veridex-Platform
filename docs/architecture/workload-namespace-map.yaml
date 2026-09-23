@@ -225,3 +225,9 @@ spec:
       name: nats
       namespace: veridex-messaging
       path: kubernetes/platform/messaging/nats/nats.yaml
+    # Gate 14. The shared Redis cache: one replica, no persistence.
+    - workload: shared-redis
+      kind: Deployment
+      name: redis-cache
+      namespace: veridex-derived
+      path: kubernetes/platform/cache/redis/20-deployment.yaml
