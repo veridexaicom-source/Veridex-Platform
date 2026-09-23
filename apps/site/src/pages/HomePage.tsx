@@ -22,14 +22,14 @@ const gates: readonly string[] = [
 
 export function HomePage() {
   return (
-    <div className="page-shell">
+    <div className="page-shell home">
       <PageMeta title="Veridex AI | Governed Document Intelligence" path="/" />
       <SiteHeader />
       <main>
         <section className="hero">
-          <div>
+          <div className="hero-copy">
             <p className="eyebrow">Governed Document Intelligence</p>
-            <h1>AI decisions your organization can defend.</h1>
+            <h1>AI decisions your organization can <span className="hl">defend</span>.</h1>
             <p className="lead">
               Turn sensitive documents into trusted, searchable knowledge through governed AI, human
               verification and complete decision lineage.
@@ -46,20 +46,23 @@ export function HomePage() {
           </div>
           <aside className="evidence" aria-label="Example decision evidence record">
             <header>
-              Decision evidence <b>● Verified</b>
+              <span className="evidence-title">Decision evidence</span> <b>● Verified</b>
             </header>
-            <div className="paper">Contract-042.pdf</div>
+            <div className="paper">
+              <span className="paper-chip">Contract-042.pdf</span>
+            </div>
             <dl>
               <div><dt>Source evidence</dt><dd>Cited</dd></div>
               <div><dt>Reviewer decision</dt><dd>Approved</dd></div>
               <div><dt>Version history</dt><dd>Retained</dd></div>
-              <div><dt>Verification path</dt><dd>Gates 1 → 4 → 6 → 7</dd></div>
+              <div className="path-row"><dt>Verification path</dt><dd>Gates 1 → 4 → 6 → 7</dd></div>
             </dl>
           </aside>
         </section>
 
         <section className="audience" aria-label="Target audiences">
-          Built for regulated teams · Legal · Healthcare · Finance · Insurance · Government
+          <span className="audience-label">Built for regulated teams</span>
+          <span>Legal</span><span>Healthcare</span><span>Finance</span><span>Insurance</span><span>Government</span>
         </section>
 
         <section className="section">
@@ -91,7 +94,7 @@ export function HomePage() {
           <ol aria-label="The seven governance gates">
             {gates.map((name, i) => (
               <li key={name}>
-                <b>{i + 1}</b>
+                <b>{String(i + 1).padStart(2, '0')}</b>
                 <span>{name}</span>
               </li>
             ))}
