@@ -1,0 +1,6 @@
+cloudnative-pg 1.30.0
+manifest: cnpg-1.30.0.yaml
+sha256: f8bede43fe4ee0d478c2355b204a36876b2ae4faac60f2a9452280b293da3b88
+plugin-barman-cloud 0.15.0
+manifest: manifest.yaml
+sha256: 1c483eae12a7424ad28ac66bdfee771b510ee8e234cb8756c3ade7254cef2fad

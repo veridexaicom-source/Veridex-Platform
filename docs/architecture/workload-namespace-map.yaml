@@ -206,3 +206,15 @@ spec:
       name: minio-bucket-policy
       namespace: veridex-object
       path: kubernetes/platform/object-storage/06-bucket-policy.yaml
+    # Gate 14. The CloudNativePG operator and its Barman Cloud plugin, both
+    # rendered from pinned release manifests by gitops/vendor/cnpg/render.py.
+    - workload: cnpg-operator
+      kind: Deployment
+      name: cnpg-controller-manager
+      namespace: cnpg-system
+      path: kubernetes/platform/databases/operator/cnpg-operator.yaml
+    - workload: cnpg-operator
+      kind: Deployment
+      name: barman-cloud
+      namespace: cnpg-system
+      path: kubernetes/platform/databases/operator/plugin-barman-cloud.yaml
