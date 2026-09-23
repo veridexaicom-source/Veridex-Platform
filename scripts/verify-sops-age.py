@@ -27,11 +27,23 @@ SOURCE = Path("kubernetes/cluster/sops-age-validation")
 # plugin exactly {"name": "ksops"} with no env or parameters; project veridex;
 # a ksops-generator.yaml requesting only the ksops executable; and generator
 # inputs that are existing .enc.yaml files sealed to both .sops.yaml recipients
-# with only encrypted values.
+# with only encrypted values. nats (Gate 14) was reviewed against the same
+# controls on 2026-09-23 and its one input, nats-users.enc.yaml, decrypts with
+# the cluster key and carries the test-only-O10 credential class. redis-cache
+# (Gate 14) was reviewed the same day against the same controls; its one
+# input, redis-cache-users.enc.yaml, is also test-only-O10.
 KSOPS_APPLICATIONS = frozenset({
     ("gitops/infrastructure/sops-age-validation.yaml", "sops-age-validation"),
     ("gitops/platform/cnpg/cluster.yaml", "main-cnpg"),
     ("gitops/platform/minio/application.yaml", "minio"),
+    ("gitops/platform/nats/application.yaml", "nats"),
+    ("gitops/platform/redis/application.yaml", "redis-cache"),
+    # Gate 14, O12: Temporal's dedicated CNPG Cluster. Same reviewed shape as
+    # main-cnpg; one input, temporal-credentials.enc.yaml, test-only-O10.
+    ("gitops/platform/cnpg/temporal-cluster.yaml", "temporal-cnpg"),
+    # Gate 14, O12: Temporal Server. Same reviewed shape; one input,
+    # temporal-db-credentials.enc.yaml, test-only-O10.
+    ("gitops/platform/temporal/application.yaml", "temporal"),
 })
 EXPECTED_NODES = {
     "veridex-agent-1", "veridex-agent-2", "veridex-server-1",

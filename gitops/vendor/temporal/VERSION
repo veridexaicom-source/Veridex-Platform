@@ -1,0 +1,8 @@
+temporal chart 1.6.0
+chart: temporal-1.6.0.tgz
+sha256: 4ea557365bca72e635ae82fc4a93d586df238946e5d5a19eb32a8a24748449f9
+server image: temporalio/server:1.31.2 (the chart's appVersion)
+admin-tools image: temporalio/admin-tools:1.31.2
+note: v1.31.3 (2026-09-18, a security release) has a GitHub release but no
+  published temporalio/server or admin-tools image as of 2026-09-23; move to
+  it when the images exist.

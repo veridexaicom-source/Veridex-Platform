@@ -1,0 +1,63 @@
+# Alert notification operations
+
+## Safe change procedure
+
+1. Run `python scripts/validate-monitoring-configs.py`; all three pinned images
+   must accept their rendered ConfigMap data, and the route test must confirm
+   Watchdog terminates at `heartbeat-audit`.
+2. Run `python scripts/validate-monitoring-configs.py --self-test`; after a
+   clean pass, exactly the broken Alertmanager and PromQL fixtures must be
+   rejected.
+3. Merge only after CI passes. Confirm the monitoring Application is Synced and
+   Healthy and record delivery timestamps without copying secret values.
+
+## Telegram activation
+
+Create the bot with BotFather, add it to a private operations chat with only the
+permissions required to post, and retrieve the numeric chat ID. Prefer one chat
+with P0/P1 and P2 topics. Store `bot_token` and `chat_id` in a SealedSecret;
+Alertmanager 0.34 supports both `bot_token_file` and `chat_id_file`. Mount the
+secret read-only, then add the receiver and routes in the same reviewed change.
+The message must iterate `.Alerts` and include status, severity, namespace,
+summary, and runbook. Test firing and resolved notifications, then invalidate a
+scratch token and prove the failure alert fires while other routes still work.
+Rotate by resealing a newly created token, waiting for healthy reconciliation,
+testing it, and revoking the old token.
+
+## IRM, privacy, and maintenance
+
+Store on-call numbers only in Grafana Cloud IRM. Access is limited to on-call
+administrators; remove numbers during offboarding and review Grafana as a
+third-party processor before enrollment. Configure push → SMS → voice →
+secondary timing from the matrix and verify acknowledgement stops escalation.
+Use IRM maintenance windows as the durable source of truth; do not depend on
+Alertmanager's `emptyDir` silences across pod restarts.
+
+## Grafana IRM bootstrap
+
+`scripts/irm-bootstrap.py` is the only writer of the Veridex IRM objects:
+escalation chain `veridex-platform` (one important `notify_persons` step) and
+Alertmanager integration `veridex-alertmanager` routed to it. It creates what
+is missing, changes nothing that already matches, and exits 2 on drift rather
+than overwriting a change made in IRM. It never prints the webhook URL.
+
+1. Prerequisites: the `GRAFANA_IRM_TOKEN` Actions secret (service account
+   `veridex-irm`, IRM roles only, with an expiry) and the responder's IRM
+   username. Phone verification and personal notification rules are done by
+   each responder in IRM; no API sets them.
+2. Actions → **IRM bootstrap** → run with the API URL from IRM → Settings →
+   Admin & API and `apply` unchecked. Read the dry-run plan.
+3. Re-run with `apply` checked. Download the `alertmanager-irm-webhook`
+   artifact: it is already SOPS-encrypted and expires after one day. Commit it
+   at `kubernetes/infrastructure/monitoring/alertmanager-irm-webhook.enc.yaml`
+   in a reviewed PR.
+4. Re-running with `apply` is safe: same Secret value, new ciphertext (sops
+   re-encrypts each run). On `DRIFT`, reconcile the named object in IRM or change the script;
+   do not delete and recreate the integration, which issues a new URL.
+
+## Quarterly game day
+
+During an approved maintenance window, stop the external heartbeat, then test
+vmalert and Alertmanager outages separately. Record timestamps, expected and
+actual channels, acknowledgement, resolution, open-incident count, and restore
+steps. Never mark the gate passed from configuration review alone.

@@ -1,0 +1,44 @@
+---
+# Gate 14. NATS JetStream: three peers, TLS on every listener, authenticated
+# users only. Chart rendered from its pinned release by
+# gitops/vendor/nats/render.py into kubernetes/platform/messaging/nats/.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. wave6-safeguards (wave 1) is Healthy: quota, limits and the
+#      longhorn-strict-local StorageClass exist before the first PVC.
+#   2. The longhorn-strict-local placement assumption has been proven live.
+#   3. cert-manager is reconciled; the StatefulSet cannot start without the
+#      nats-tls Secret.
+#
+# Merging this file IS the deployment. No resources-finalizer: deleting the
+# Application must never cascade into the StatefulSet's JetStream volumes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nats
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/messaging/nats
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-messaging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

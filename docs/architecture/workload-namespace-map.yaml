@@ -218,3 +218,52 @@ spec:
       name: barman-cloud
       namespace: cnpg-system
       path: kubernetes/platform/databases/operator/plugin-barman-cloud.yaml
+    # Gate 14. NATS JetStream: one StatefulSet of three peers, rendered from
+    # the pinned chart by gitops/vendor/nats/render.py.
+    - workload: nats-jetstream
+      kind: StatefulSet
+      name: nats
+      namespace: veridex-messaging
+      path: kubernetes/platform/messaging/nats/nats.yaml
+    # Gate 14. The shared Redis cache: one replica, no persistence.
+    - workload: shared-redis
+      kind: Deployment
+      name: redis-cache
+      namespace: veridex-derived
+      path: kubernetes/platform/cache/redis/20-deployment.yaml
+    # Gate 14, O12. Temporal Server, rendered from the pinned temporal chart by
+    # gitops/vendor/temporal/render.py: one Deployment per service, plus the
+    # chart's namespace-creation Job (the gate14 Temporal namespace; its name
+    # ends in a hash of its pod template, so any change to it renames it
+    # here too -- render.py, step 5) and the
+    # schema Job, which runs as a PreSync hook before the server starts.
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-frontend
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-history
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-matching
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-worker
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Job
+      name: temporal-namespace-1-6-0-39ca949e
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: temporal-server
+      kind: Job
+      name: temporal-schema
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml

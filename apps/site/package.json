@@ -9,8 +9,13 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify:sitemap-strategy": "node ../../scripts/verify-site-map-strategy.mjs",
-    "verify": "npm run verify:sitemap-strategy && npm run lint && npm test && npm run build",
-    "dev": "vite"
+    "verify": "npm run verify:sitemap-strategy && npm run lint && npm test && npm run build && npm run typecheck:website && npm run build:website",
+    "dev": "vite",
+    "dev:website": "vite --config experience/vite.config.ts",
+    "build:website": "vite build --config experience/vite.config.ts",
+    "typecheck:website": "tsc -p experience/tsconfig.json",
+    "verify:website": "npm run typecheck:website && npm run lint && npm run test:website && npm run build:website",
+    "test:website": "vitest run experience/src/website.test.tsx"
   },
   "dependencies": {
     "react": "19.0.0",

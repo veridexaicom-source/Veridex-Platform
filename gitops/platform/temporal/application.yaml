@@ -1,0 +1,51 @@
+---
+# Gate 14, ordering decision O12. Temporal Server 1.31.2 (frontend, history,
+# matching, worker) in veridex-messaging, persisting to the dedicated
+# `temporal` CloudNativePG Cluster. Manifests in
+# kubernetes/platform/workflow/temporal/, rendered by
+# gitops/vendor/temporal/render.py.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. temporal-cnpg (wave 3) is Healthy: the schema hook and the server
+#      connect to temporal-rw.veridex-database. Without it the PreSync schema
+#      Job keeps retrying and the sync does not finish.
+#   2. cert-manager is not needed: this build has no Temporal TLS (see the
+#      O10 note below).
+#
+# Merging this file IS the deployment. The schema setup runs as a PreSync
+# hook (helm.sh/hook pre-install), so the first sync creates Temporal's
+# tables in `temporal` and `temporal_visibility` before any server starts.
+#
+# O10 note: Temporal's frontend has no TLS or authentication in this build.
+# O10's bounds (test data only, credentials test-only) contain it; enabling
+# mTLS and an authorizer is an open decision before Gate 15.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: temporal
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/workflow/temporal
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-messaging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

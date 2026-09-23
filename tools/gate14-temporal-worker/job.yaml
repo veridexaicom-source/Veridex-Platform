@@ -1,0 +1,82 @@
+# G14-C5 test worker Job — a TEMPLATE, created once per run and deleted after
+# the evidence is captured. It is deliberately outside every Argo CD source
+# path: it is a test action, not desired state.
+#
+# Substitute before use:
+#   ${NONCE}      run nonce, <YYYYMMDDTHHMMSSZ>-<8 hex> (the harness
+#                 generates it so it knows the workflow id before the Job starts)
+#   ${NONCE_LC}   the same nonce lower-cased: object names must be RFC 1123
+#                 (no upper-case T/Z), label values and workflow ids need not
+#   ${IMAGE}      the worker image BY DIGEST (…@sha256:…); a tag is not accepted.
+#                 Take it from the summary of the "G14-C5 Temporal test worker"
+#                 workflow run for the commit being tested.
+#
+# TLS: the worker verifies the frontend against the Temporal CA, taken as
+# ca.crt ONLY from the temporal-frontend-tls Secret
+# (kubernetes/platform/workflow/temporal/02-frontend-tls.yaml). The address
+# is the certificate's DNS name, so no server-name override is needed.
+#
+# Fits the veridex-messaging O10 safeguards: Pod Security `restricted`, a
+# dedicated tokenless ServiceAccount, and requests/limits inside the
+# wave6-baseline quota and LimitRange.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: g14-c5-${NONCE_LC}
+  namespace: veridex-messaging
+  labels:
+    app.kubernetes.io/name: gate14-temporal-worker
+    veridex.io/check: G14-C5
+    veridex.io/run-nonce: ${NONCE}
+spec:
+  # One attempt: a retry would reuse the nonce, which the worker refuses.
+  backoffLimit: 0
+  # The criterion's 15 min, plus reading history and startup.
+  activeDeadlineSeconds: 1200
+  # Keep the pod's log (the evidence line) for a day.
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gate14-temporal-worker
+        veridex.io/check: G14-C5
+        veridex.io/run-nonce: ${NONCE}
+    spec:
+      serviceAccountName: gate14-temporal-verify
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: ${IMAGE}
+          args:
+            - -address=temporal-frontend.veridex-messaging.svc:7233
+            - -namespace=gate14
+            - -nonce=${NONCE}
+          env:
+            - name: TEMPORAL_TLS_CA_FILE
+              value: /etc/temporal/tls/ca/ca.crt
+          volumeMounts:
+            - name: frontend-ca
+              mountPath: /etc/temporal/tls/ca
+              readOnly: true
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: frontend-ca
+          secret:
+            secretName: temporal-frontend-tls
+            items:
+              - key: ca.crt
+                path: ca.crt

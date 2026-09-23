@@ -10,6 +10,12 @@
 #
 # Quota figures are initial budgets from the planned requests plus headroom,
 # not measurements. Re-size from VictoriaMetrics once the workload has run.
+#
+# limits.cpu 6 -> 8 on 2026-09-23 for Temporal Server (O12), from live use:
+# NATS holds 3150m of limits; Temporal's four services add 2500m and its
+# namespace Job 500m alongside them (6150m, over 6), and a rolling update of
+# history surges another 1000m (7150m). Requests (~1.7 of 2.5 CPU, ~3.5 of
+# 4Gi), memory limits (~6.2 of 8Gi) and pods (9 of 20) already fit.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -19,7 +25,7 @@ spec:
   hard:
     requests.cpu: "2500m"
     requests.memory: "4Gi"
-    limits.cpu: "6"
+    limits.cpu: "8"
     limits.memory: "8Gi"
     count/pods: "20"
     persistentvolumeclaims: "3"
@@ -83,4 +89,14 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: nats
+    namespace: veridex-messaging
+  # Gate 14, O12: Temporal Server
+  # (kubernetes/platform/workflow/temporal/00-serviceaccount.yaml).
+  - kind: ServiceAccount
+    name: temporal
+    namespace: veridex-messaging
+  # Gate 14, G14-C5: the test worker Job
+  # (kubernetes/platform/workflow/temporal/01-gate14-verification-serviceaccount.yaml).
+  - kind: ServiceAccount
+    name: gate14-temporal-verify
     namespace: veridex-messaging

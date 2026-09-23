@@ -1,0 +1,76 @@
+---
+# Gate 14. Redis cache TLS chain, the same shape as MinIO's and NATS's: a
+# self-signed Issuer mints a namespace-local CA, which issues the server
+# certificate. The public ACME ClusterIssuers cannot issue for
+# *.svc.cluster.local names. Clients verify the server against redis-cache-ca;
+# they authenticate with an ACL user and password, not a client certificate.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: redis-cache-selfsigned
+  namespace: veridex-derived
+  labels:
+    veridex.io/gate: "14"
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: redis-cache-ca
+  namespace: veridex-derived
+  labels:
+    veridex.io/gate: "14"
+spec:
+  isCA: true
+  commonName: veridex-derived redis-cache internal CA
+  secretName: redis-cache-ca
+  duration: 87600h    # 10 years; a rebuild reissues the whole chain
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: redis-cache-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: redis-cache-ca
+  namespace: veridex-derived
+  labels:
+    veridex.io/gate: "14"
+spec:
+  ca:
+    secretName: redis-cache-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: redis-cache-tls
+  namespace: veridex-derived
+  labels:
+    veridex.io/gate: "14"
+spec:
+  secretName: redis-cache-tls
+  duration: 2160h
+  renewBefore: 720h
+  usages:
+    - server auth
+    - digital signature
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - redis-cache
+    - redis-cache.veridex-derived
+    - redis-cache.veridex-derived.svc
+    - redis-cache.veridex-derived.svc.cluster.local
+  issuerRef:
+    name: redis-cache-ca
+    kind: Issuer
+    group: cert-manager.io

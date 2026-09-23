@@ -1,0 +1,3 @@
+# Compiled harness; build it with `go build .`
+gate14-c5-harness
+gate14-c5-harness.exe

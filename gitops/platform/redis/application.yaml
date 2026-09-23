@@ -1,0 +1,42 @@
+---
+# Gate 14. The shared Redis cache: one replica, no persistence, TLS only,
+# ACL users only (ordering decision O10). Hand-authored manifests in
+# kubernetes/platform/cache/redis/.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. wave6-safeguards (wave 1) is Healthy: quota and limits for
+#      veridex-derived exist before the pod.
+#   2. cert-manager is reconciled; the pod cannot start without the
+#      redis-cache-tls Secret.
+#
+# Merging this file IS the deployment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: redis-cache
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/cache/redis
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-derived
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

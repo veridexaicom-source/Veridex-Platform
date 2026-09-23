@@ -1,0 +1,40 @@
+---
+# O10: declared only. Not rendered by any Application until Gate 33.
+#
+# NATS JetStream peers. Ports from the pinned chart 2.14.6 render: 4222
+# clients (TLS, authenticated), 6222 cluster routes (mutual TLS), 8222
+# monitoring (HTTPS; kubelet probes). Clients are, for now, only the Gate 14
+# test clients in this namespace (label veridex.io/nats-client=true); the
+# Wave 5 veridex-workers clients are added under Gate 33's resolution.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: nats-peers
+  namespace: veridex-messaging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: nats
+      app.kubernetes.io/instance: nats
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: nats
+            app.kubernetes.io/instance: nats
+      toPorts:
+        - ports: [{port: "6222", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            veridex.io/nats-client: "true"
+      toPorts:
+        - ports: [{port: "4222", protocol: TCP}]
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports: [{port: "8222", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: nats
+            app.kubernetes.io/instance: nats
+      toPorts:
+        - ports: [{port: "6222", protocol: TCP}]

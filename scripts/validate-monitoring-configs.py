@@ -16,8 +16,12 @@ Requires Docker. Skipping is not an option: if Docker is unavailable this
 exits non-zero rather than passing, because "could not check" and "checked
 and fine" must not look the same.
 
-  --self-test  corrupt a copy of the rules and require rejection, proving the
-               check can actually fail.
+Alertmanager is checked the same way with the pinned image's amtool, plus a
+route test proving the Watchdog heartbeat cannot fall through to paging.
+
+  --self-test  after a clean pass, corrupt copies of the Alertmanager config
+               and the rules and require exactly those checks to reject them,
+               proving the check can actually fail.
 """
 
 from __future__ import annotations
@@ -33,8 +37,27 @@ import yaml
 
 MONITORING_DIR = "kubernetes/infrastructure/monitoring"
 
-# (manifest, container name, ConfigMap key, filename, dry-run argv)
+# (manifest, container name, ConfigMap key, dry-run argv)
 TARGETS = (
+    (
+        "alertmanager-deployment.yaml",
+        "alertmanager",
+        "alertmanager.yml",
+        ["amtool", "check-config", "/cfg/alertmanager.yml"],
+    ),
+    # The heartbeat must terminate at its own receiver; if it ever fell
+    # through to a severity route it would page every five minutes.
+    (
+        "alertmanager-deployment.yaml",
+        "alertmanager",
+        "alertmanager.yml",
+        [
+            "amtool", "config", "routes", "test",
+            "--config.file=/cfg/alertmanager.yml",
+            "--verify.receivers=heartbeat-audit",
+            "alertname=Watchdog", "severity=P3",
+        ],
+    ),
     (
         "vmalert-deployment.yaml",
         "vmalert",
@@ -73,23 +96,38 @@ def config_text(path: Path, key: str) -> str:
 
 
 def run_dry_run(image: str, workdir: Path, args: list[str]) -> tuple[int, str]:
+    command = ["docker", "run", "--rm", "-v", f"{workdir}:/cfg"]
+    if args and args[0] == "amtool":
+        command.extend(["--entrypoint", "/bin/amtool", image, *args[1:]])
+    else:
+        command.extend([image, *args])
     proc = subprocess.run(
-        ["docker", "run", "--rm", "-v", f"{workdir}:/cfg", image, *args],
+        command,
         capture_output=True,
         text=True,
     )
     return proc.returncode, proc.stdout + proc.stderr
 
 
-def validate(root: Path, corrupt: bool = False) -> list[str]:
+CORRUPTED_KEYS = {"alertmanager.yml", "rules.yml"}
+
+
+def validate(root: Path, corrupt: bool = False) -> list[tuple[str, str]]:
+    """(ConfigMap key, message) for every target whose binary rejected it."""
     errors = []
     directory = root / MONITORING_DIR
     with tempfile.TemporaryDirectory(prefix="monitoring-configs-") as tmp:
         workdir = Path(tmp).resolve()
+        # Alertmanager's pinned image runs as an unprivileged user. Linux CI
+        # creates TemporaryDirectory as 0700, so bind-mounted fixtures would
+        # otherwise be unreadable even though Docker Desktop permits them.
+        workdir.chmod(0o755)
         for manifest, container, key, args in TARGETS:
             path = directory / manifest
             text = config_text(path, key)
-            if corrupt and key == "rules.yml":
+            if corrupt and key == "alertmanager.yml":
+                text = text.replace("route:\n", "route: [malformed\n", 1)
+            elif corrupt and key == "rules.yml":
                 parsed = yaml.safe_load(text)
                 parsed["groups"].append(
                     {
@@ -98,11 +136,13 @@ def validate(root: Path, corrupt: bool = False) -> list[str]:
                     }
                 )
                 text = yaml.safe_dump(parsed)
-            (workdir / key).write_text(text, encoding="utf-8")
+            fixture = workdir / key
+            fixture.write_text(text, encoding="utf-8")
+            fixture.chmod(0o644)
             code, output = run_dry_run(pinned_image(path, container), workdir, args)
             if code != 0:
                 tail = "\n".join(output.strip().splitlines()[-3:])
-                errors.append(f"{manifest} ({key}) was rejected by {container}:\n{tail}")
+                errors.append((key, f"{manifest} ({key}) was rejected by {container}:\n{tail}"))
     return errors
 
 
@@ -117,23 +157,32 @@ def main() -> int:
         print("ERROR: docker is not available, so the configs were NOT validated.")
         return 1
 
-    if args.self_test:
-        if validate(root, corrupt=True):
-            print("self-test: a deliberately invalid PromQL expression was rejected.")
-            return 0
-        print("ERROR: self-test: invalid PromQL was ACCEPTED -- this check proves nothing.")
-        return 1
-
     try:
         errors = validate(root)
     except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}")
         return 1
     if errors:
-        for error in errors:
+        for _, error in errors:
             print(f"ERROR: {error}")
         return 1
-    print(f"monitoring configs: {len(TARGETS)} files parsed by the pinned binaries.")
+
+    if args.self_test:
+        # The clean run above passed, so a rejection now can only come from
+        # the corruption -- not from a failed image pull or unrelated config.
+        # Every target reading a corrupted key must fail, and nothing else.
+        errors = validate(root, corrupt=True)
+        rejected = [key for key, _ in errors]
+        expected = [t[2] for t in TARGETS if t[2] in CORRUPTED_KEYS]
+        if sorted(rejected) == sorted(expected):
+            print("self-test: malformed Alertmanager and PromQL fixtures were rejected.")
+            return 0
+        print(
+            "ERROR: self-test: expected rejections for "
+            f"{sorted(expected)}, got {sorted(rejected)} -- this check proves nothing."
+        )
+        return 1
+    print(f"monitoring configs: {len(TARGETS)} checks passed on the pinned binaries.")
     return 0
 
 

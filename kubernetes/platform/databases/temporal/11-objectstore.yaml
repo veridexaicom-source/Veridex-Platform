@@ -1,0 +1,61 @@
+---
+# Gate 14, O12. Where the Barman Cloud plugin sends the `temporal` Cluster's
+# base backups and WAL: the same veridex-cnpg-backup bucket as `main` (the
+# plan's one bucket for "PostgreSQL base backups and WAL"), under its own
+# `temporal/` prefix, so the two data sets never mix and restore
+# independently. The bucket's 30-day governance Object Lock default applies
+# (docs/evidence/gates/gate-14/b2-cnpg-retention-2026-09-22.md).
+#
+# Credentials: the existing bucket-scoped writer Secret cnpg-b2-writer
+# (listBuckets/listFiles/readFiles/writeFiles, no deleteFiles). It is
+# declared and reconciled by the main-cnpg Application; this Application only
+# references it, so it has exactly one owner.
+#
+# No retentionPolicy, deliberately, as for `main`: pruning is B2 lifecycle's
+# job and the writer key cannot delete.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: temporal-cnpg-backup
+  namespace: veridex-database
+spec:
+  configuration:
+    destinationPath: s3://veridex-cnpg-backup/temporal
+    endpointURL: https://s3.us-east-005.backblazeb2.com
+    s3Credentials:
+      accessKeyId:
+        name: cnpg-b2-writer
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: cnpg-b2-writer
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+---
+# A base backup every night, offset from `main` (02:30) so the two never
+# upload at once. WAL is archived continuously in between.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: temporal-nightly
+  namespace: veridex-database
+spec:
+  # CloudNativePG schedules take six fields, seconds first.
+  schedule: "0 0 3 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: temporal
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  immediate: true

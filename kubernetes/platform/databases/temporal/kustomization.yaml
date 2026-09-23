@@ -1,0 +1,14 @@
+---
+# Gate 14, O12. The dedicated `temporal` CloudNativePG Cluster. Rendered
+# through the ksops config-management plugin, because the bootstrap role
+# credential is SOPS-encrypted. Under a plugin source Argo CD renders only
+# what is listed here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 10-cluster.yaml
+  - 11-objectstore.yaml
+  - 12-databases.yaml
+  - 13-metrics-service.yaml
+generators:
+  - ksops-generator.yaml

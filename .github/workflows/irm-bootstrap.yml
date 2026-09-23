@@ -1,0 +1,107 @@
+---
+# Converge the Veridex objects in Grafana Cloud IRM (escalation chain,
+# Alertmanager integration, default route) with scripts/irm-bootstrap.py.
+#
+# Manual only. apply=false (the default) is a read-only dry run. apply=true
+# creates what is missing, then SOPS-encrypts the integration's webhook URL
+# into a Secret manifest and uploads ONLY the encrypted file as an artifact.
+# Encrypting needs just the public age recipients in .sops.yaml -- no cluster
+# access and no private key here. The artifact is committed by a reviewed PR;
+# Argo CD's ksops sidecar decrypts it in-cluster.
+#
+# Runbook: docs/runbooks/alert-notifications.md ("Grafana IRM bootstrap").
+name: IRM bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      irm_api_url:
+        description: "IRM > Settings > Admin & API > API URL"
+        required: true
+        type: string
+      responder:
+        description: "IRM username the escalation chain notifies"
+        required: true
+        default: veridexaicom
+        type: string
+      apply:
+        description: "Create missing objects and produce the encrypted Secret (false = dry run)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: irm-bootstrap
+  cancel-in-progress: false
+
+env:
+  GRAFANA_STACK_URL: https://whitecanoe2605.grafana.net
+  SECRET_PATH: kubernetes/infrastructure/monitoring/alertmanager-irm-webhook.enc.yaml
+  # Same pin as scripts/test-sops-age.py (docs/security/sops-age.md section 3).
+  SOPS_VERSION: v3.13.3
+  SOPS_SHA256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+
+jobs:
+  converge:
+    name: Converge IRM
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Inputs reach the shell through env, never interpolated into the
+      # script body, so an input cannot inject commands.
+      - name: Dry run
+        if: ${{ !inputs.apply }}
+        env:
+          GRAFANA_IRM_TOKEN: ${{ secrets.GRAFANA_IRM_TOKEN }}
+          IRM_API_URL: ${{ inputs.irm_api_url }}
+          RESPONDER: ${{ inputs.responder }}
+        run: |
+          python3 scripts/irm-bootstrap.py --api-url "$IRM_API_URL" \
+            --stack-url "$GRAFANA_STACK_URL" --responder "$RESPONDER" --dry-run
+
+      - name: Install pinned sops
+        if: ${{ inputs.apply }}
+        run: |
+          curl -fsSL -o sops "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  sops" | sha256sum -c -
+          sudo install -m 0755 sops /usr/local/bin/sops
+
+      - name: Converge and encrypt the webhook Secret
+        if: ${{ inputs.apply }}
+        env:
+          GRAFANA_IRM_TOKEN: ${{ secrets.GRAFANA_IRM_TOKEN }}
+          IRM_API_URL: ${{ inputs.irm_api_url }}
+          RESPONDER: ${{ inputs.responder }}
+        run: |
+          python3 scripts/irm-bootstrap.py --api-url "$IRM_API_URL" \
+            --stack-url "$GRAFANA_STACK_URL" --responder "$RESPONDER" \
+            --secret-out "$SECRET_PATH"
+          # The .enc.yaml path matches the .sops.yaml creation rule, so the
+          # repository's own recipients and encrypted_regex apply.
+          sops --encrypt --in-place "$SECRET_PATH"
+          # Fail closed: never upload unless the value is provably encrypted.
+          grep -q '^sops:' "$SECRET_PATH"
+          if grep -q 'integrations/v1' "$SECRET_PATH"; then
+            echo "ERROR: plaintext webhook URL survived encryption; not uploading."
+            rm -f "$SECRET_PATH"
+            exit 1
+          fi
+
+      - name: Upload the encrypted Secret
+        if: ${{ inputs.apply }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: alertmanager-irm-webhook
+          path: ${{ env.SECRET_PATH }}
+          retention-days: 1
+          if-no-files-found: error

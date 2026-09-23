@@ -1,0 +1,18 @@
+---
+# Gate 14, O12. Temporal Server 1.31.2 in veridex-messaging, rendered from the
+# pinned temporal chart 1.6.0 by gitops/vendor/temporal/render.py
+# (temporal.yaml -- do not edit it by hand).
+#
+# The database credential is a separate Kustomization, db-credentials/, so it
+# can carry its own sync-wave without a kustomize patch or hand-editing the
+# encrypted file -- see the comment there. It holds the same password as
+# kubernetes/platform/databases/temporal/temporal-credentials.enc.yaml:
+# Secrets cannot be read across namespaces. Rotating it means changing both.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-serviceaccount.yaml
+  - 01-gate14-verification-serviceaccount.yaml
+  - 02-frontend-tls.yaml
+  - temporal.yaml
+  - db-credentials/

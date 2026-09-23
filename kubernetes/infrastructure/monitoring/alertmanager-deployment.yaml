@@ -2,9 +2,9 @@
 # Docker Hub 2026-09-15).
 #
 # Known limitation (disclosed, not fixed here): no external notification
-# channel (Slack/email/PagerDuty) is authorized or configured yet. The
-# "null" receiver means "received" is proven by the alert appearing in
-# Alertmanager's own API/UI, not by a page reaching a human. Wiring a real
+# channel (Telegram/Grafana IRM) is authorized or configured yet. Every
+# receiver writes to the in-cluster alert sink, so "received" is proven by
+# the alert reaching Loki, not by a page reaching a human. Wiring a real
 # receiver needs its own credential and its own authorization -- out of
 # scope for this gate.
 ---
@@ -21,33 +21,45 @@ data:
     #   P2 capacity/backup/reliability risk needing same-day action
     #   P3 change, unusual event, optimisation opportunity
     #
-    # The receivers are deliberately no-op today: no external notification
-    # channel (Slack/email/PagerDuty) is approved or configured, and wiring
+    # The receivers are internal-only today: no external notification
+    # channel (Telegram/Grafana IRM) is approved or configured, and wiring
     # one needs its own credential and authorization. They are kept SEPARATE
-    # rather than collapsed into a single null sink so the routing tree is
-    # real and testable now -- adding a channel later is one block per tier,
-    # not a redesign. Until then a firing alert is visible in Alertmanager's
-    # own API and UI, which is what Gate 11 proves.
+    # rather than collapsed into one receiver so the routing tree is real
+    # and testable now -- adding a channel later is one block per tier, not
+    # a redesign. Until then every tier writes to the alert sink below, and a
+    # firing alert is visible in Alertmanager's own API and UI, which is what
+    # Gate 11 proves.
     route:
       receiver: default
-      group_by: ["alertname", "class"]
+      group_by: ["alertname", "alertgroup", "namespace"]
       group_wait: 30s
       group_interval: 5m
       repeat_interval: 4h
       routes:
-        # Page-worthy: short group_wait so nothing sits batching, and a tight
-        # repeat so an unacknowledged outage keeps asserting itself.
+        # This receiver is intentionally internal until a sealed external
+        # heartbeat URL has been provisioned. continue=false prevents the
+        # five-minute heartbeat from reaching paging routes.
+        - matchers: ['alertname="Watchdog"']
+          receiver: heartbeat-audit
+          group_wait: 0s
+          group_interval: 5m
+          repeat_interval: 5m
+          continue: false
+        # Page-worthy: instant group_wait so nothing sits batching. The 4h
+        # repeat matches docs/operations/alert-notification-matrix.md; the
+        # escalation chain (push -> SMS 5m -> voice 10m) handles reassertion,
+        # not Alertmanager repeats.
         - matchers: ['severity="P0"']
           receiver: page
           group_wait: 0s
           group_interval: 1m
-          repeat_interval: 30m
+          repeat_interval: 4h
           continue: false
         - matchers: ['severity="P1"']
           receiver: ops-urgent
           group_wait: 15s
           group_interval: 2m
-          repeat_interval: 1h
+          repeat_interval: 4h
         # Same-day, not same-minute: batch harder, repeat rarely.
         - matchers: ['severity="P2"']
           receiver: ops
@@ -67,12 +79,16 @@ data:
         target_matchers: ['class=~"disk|capacity"']
         equal: ["node"]
       # A higher severity for the same alert on the same object suppresses
-      # the lower one, so one problem pages once.
-      - source_matchers: ['severity="P0"']
-        target_matchers: ['severity=~"P1|P2|P3"']
+      # the lower one, so one problem pages once. Keyed on alertname, never
+      # alertgroup: vmalert adds alertgroup to every alert by default (no
+      # -disableAlertgroupLabel here), so a group-wide match was live, not
+      # gated, and let any P0/P1 hide unrelated alerts in its group --
+      # including the Watchdog heartbeat.
+      - source_matchers: ['severity="P0"', 'alertname!=""']
+        target_matchers: ['severity=~"P1|P2|P3"', 'alertname!=""']
         equal: ["alertname", "class"]
-      - source_matchers: ['severity="P1"']
-        target_matchers: ['severity=~"P2|P3"']
+      - source_matchers: ['severity="P1"', 'alertname!=""']
+        target_matchers: ['severity=~"P2|P3"', 'alertname!=""']
         equal: ["alertname", "class"]
 
     # Every tier delivers to the alert sink, which writes one JSON line per
@@ -83,6 +99,10 @@ data:
     # authorized, add it alongside these -- the sink remains the audit trail.
     # send_resolved so the log shows the full lifecycle, not just onset.
     receivers:
+      - name: heartbeat-audit
+        webhook_configs:
+          - url: http://alert-sink.monitoring.svc:9095/
+            send_resolved: true
       - name: default
         webhook_configs:
           - url: http://alert-sink.monitoring.svc:9095/

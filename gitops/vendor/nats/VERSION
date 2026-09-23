@@ -1,0 +1,4 @@
+nats chart 2.14.6
+chart: nats-2.14.6.tgz
+sha256: 72f7412d6856a6c75c80d4aa4a1ed88c3846f5728fa8e0cc134a76da0febe3d9
+server image: nats:2.14.7-alpine (patch over the chart's 2.14.6 default)
