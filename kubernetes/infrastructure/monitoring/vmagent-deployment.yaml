@@ -277,15 +277,22 @@ data:
       # cnpg_pg_replication_in_recovery in the rules; each target is
       # identified by its `instance` (pod IP:port).
       - job_name: cnpg
+        # One headless Service per Cluster: `main` and, per O12, Temporal's
+        # dedicated `temporal`. The cluster name comes from the DNS name that
+        # found the target (<cluster>-metrics.veridex-database...).
         dns_sd_configs:
-          - names: ["main-metrics.veridex-database.svc.cluster.local"]
+          - names:
+              - "main-metrics.veridex-database.svc.cluster.local"
+              - "temporal-metrics.veridex-database.svc.cluster.local"
             type: A
             port: 9187
         relabel_configs:
           - target_label: namespace
             replacement: veridex-database
-          - target_label: cnpg_cluster
-            replacement: main
+          - source_labels: [__meta_dns_name]
+            regex: '([a-z0-9-]+)-metrics\.veridex-database\.svc\.cluster\.local'
+            target_label: cnpg_cluster
+            replacement: '$1'
       - job_name: etcd
         kubernetes_sd_configs:
           - role: node
