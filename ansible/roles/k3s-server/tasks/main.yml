@@ -85,9 +85,27 @@
 
 # Read before write, so the search/options the node declares are preserved
 # rather than silently dropped when the nameserver list is replaced.
-- name: Read the node's own resolver configuration
+#
+# NOT /etc/resolv.conf. On these nodes that path is the systemd-resolved
+# STUB: a single `nameserver 127.0.0.53` pointing at the local resolver
+# (VERIFIED on all five nodes, 2026-09-22). kubelet never reads it -- k3s
+# detects the stub and uses the uplink file instead, which is where the four
+# nameservers that trigger the truncation actually live. Copying search and
+# options from the stub would take them from a file nothing in this path
+# consumes; on 2026-09-22 that would have added `options edns0 trust-ad` to
+# every pod's resolver config, because the stub carries it and the uplink
+# file does not.
+- name: Locate the resolver file kubelet reads
+  ansible.builtin.stat:
+    path: "{{ systemd_resolved_uplink_path }}"
+  register: _systemd_resolved_uplink
+
+- name: Read that resolver file
   ansible.builtin.slurp:
-    src: /etc/resolv.conf
+    src: >-
+      {{ systemd_resolved_uplink_path
+         if _systemd_resolved_uplink.stat.exists
+         else '/etc/resolv.conf' }}
   register: _node_resolv_conf
 
 - name: Write kubelet's resolver file
@@ -106,9 +124,11 @@
       # node's own /etc/resolv.conf is deliberately left exactly as netcup
       # delivered it: this changes what kubelet hands pods, nothing else.
       #
-      # search/options/sortlist below are copied verbatim from the node's
-      # /etc/resolv.conf at the time this ran, so a directive the host needs
-      # is not lost. Only the nameserver list is ours.
+      # search/options/sortlist below are copied verbatim from the file
+      # kubelet reads today (systemd-resolved's uplink file when it exists,
+      # otherwise /etc/resolv.conf), so a directive the host needs is not
+      # lost and nothing is added that pods were not already getting. Only
+      # the nameserver list is ours.
       {% for ns in kubelet_upstream_nameservers %}
       nameserver {{ ns }}
       {% endfor %}
