@@ -48,3 +48,10 @@
 @media(max-width:700px){.preview-page-panels{grid-template-columns:1fr}.preview-backend-trail{margin-top:-1.2rem}}
 
 .web-link-legend{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:1.25rem}.web-link-legend span{padding:.35rem .6rem;border:1px solid;border-radius:10rem;font-size:.73rem;font-weight:800}.legend-live{border-color:#6caa83!important;background:#eaf5ed;color:#1f6741}.legend-preview{border-color:#8aa6c5!important;background:#eaf2fa;color:#24577e}.legend-pending{border-color:#b98b3e!important;background:#fff7e8;color:#73511e}.web-link-destinations li a{color:#24577e}.web-link-destinations li a:hover{text-decoration-thickness:2px}
+
+
+/* Feature checklists on plans and hosted tiers */
+.plan-features{margin:.4rem 0 0;padding:0;list-style:none;text-align:left}
+.plan-features li{position:relative;padding:.4rem 0 .4rem 1.6rem;color:#64748b;line-height:1.5}
+.plan-features li:before{content:'\2713';position:absolute;left:0;color:#059669;font-weight:800}
+.cta .actions{justify-content:center;margin-bottom:0}
