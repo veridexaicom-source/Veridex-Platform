@@ -277,6 +277,26 @@ func TestRealTemplateRendersValidJob(t *testing.T) {
 	if !strings.Contains(strings.Join(spec.Containers[0].Args, " "), "-nonce="+testNonce) {
 		t.Error("worker not given the run nonce")
 	}
+
+	// Verified TLS: the CA, and only the CA, of the frontend certificate.
+	for _, a := range spec.Containers[0].Args {
+		if a == "-allow-plaintext" {
+			t.Error("job still runs the worker in plaintext")
+		}
+	}
+	var caFile string
+	for _, e := range spec.Containers[0].Env {
+		if e.Name == "TEMPORAL_TLS_CA_FILE" {
+			caFile = e.Value
+		}
+	}
+	if caFile != "/etc/temporal/tls/ca/ca.crt" {
+		t.Errorf("TEMPORAL_TLS_CA_FILE = %q", caFile)
+	}
+	if len(spec.Volumes) != 1 || spec.Volumes[0].Secret == nil || spec.Volumes[0].Secret.SecretName != "temporal-frontend-tls" ||
+		len(spec.Volumes[0].Secret.Items) != 1 || spec.Volumes[0].Secret.Items[0].Key != "ca.crt" {
+		t.Errorf("job must mount only ca.crt of temporal-frontend-tls, got %+v", spec.Volumes)
+	}
 }
 
 func TestRenderRejectsBadInput(t *testing.T) {
