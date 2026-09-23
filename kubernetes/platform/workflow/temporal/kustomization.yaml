@@ -12,5 +12,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - 00-serviceaccount.yaml
+  - 01-gate14-verification-serviceaccount.yaml
   - temporal.yaml
   - db-credentials/
