@@ -539,14 +539,17 @@ data:
           # cnpg_pg_replication_in_recovery. If that metric vanished or no
           # instance reported 0, they would silently never fire. Two primaries
           # is also wrong. Brief 0/2 during a switchover is absorbed by `for`.
+          # Per Cluster (`main`, `temporal`): the right-hand side gives every
+          # scraped cluster a 0, so a cluster with no primary reports 0
+          # instead of vanishing.
           - alert: CNPGPrimaryNotIdentified
-            expr: (count(cnpg_pg_replication_in_recovery == 0) or vector(0)) != 1
+            expr: (count by (cnpg_cluster) (cnpg_pg_replication_in_recovery == 0) or count by (cnpg_cluster) (cnpg_pg_replication_in_recovery) * 0) != 1
             for: 10m
             labels:
               severity: P2
               class: backup
             annotations:
-              summary: "Not exactly one CloudNativePG primary among the scraped instances -- CNPGWALArchivingFailing and CNPGWALArchivingStale cannot select the primary"
+              summary: "CloudNativePG {{ $labels.cnpg_cluster }}: not exactly one primary among the scraped instances -- CNPGWALArchivingFailing and CNPGWALArchivingStale cannot select its primary"
           - alert: CNPGBackupFailed
             expr: max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp) > max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
             for: 5m
@@ -555,8 +558,9 @@ data:
               class: backup
             annotations:
               summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: the most recent base backup failed"
-          # Base backups run nightly at 02:30 UTC; 26 hours allows one late
-          # run. A value of 0 (no backup yet) also fires, as it should.
+          # Base backups run nightly at 02:30 UTC (main) and 03:00 UTC
+          # (temporal); 26 hours allows one late run of either. A value of 0
+          # (no backup yet) also fires, as it should.
           - alert: CNPGBackupStale
             expr: time() - max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp) > 93600
             for: 15m
@@ -566,23 +570,26 @@ data:
             annotations:
               summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: no successful base backup in over 26 hours"
           # Without this, a renamed or unexported plugin metric would make the
-          # two backup alerts above silently unable to fire.
+          # two backup alerts above silently unable to fire. Per Cluster: any
+          # scraped cluster that exports no backup timestamp fires.
           - alert: CNPGBackupMetricsMissing
-            expr: absent(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
+            expr: count by (cnpg_cluster) (up{job="cnpg"} == 1) unless count by (cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
             for: 30m
             labels:
               severity: P2
               class: backup
             annotations:
-              summary: "No Barman Cloud backup metrics for 30m -- CNPGBackupFailed and CNPGBackupStale cannot fire; check the cnpg scrape job and the plugin sidecar"
+              summary: "CloudNativePG {{ $labels.cnpg_cluster }}: no Barman Cloud backup metrics for 30m -- CNPGBackupFailed and CNPGBackupStale cannot fire for it; check the cnpg scrape job and the plugin sidecar"
+          # Two Clusters of 3 instances each (`main`, `temporal`, O12). A
+          # whole cluster missing from DNS also lands here.
           - alert: CNPGMetricsMissing
-            expr: (count(up{job="cnpg"} == 1) or vector(0)) < 3
+            expr: (count(up{job="cnpg"} == 1) or vector(0)) < 6
             for: 5m
             labels:
               severity: P2
               class: backup
             annotations:
-              summary: "Fewer than 3 CloudNativePG instances are being scraped -- WAL-archiving and backup state is partly unobserved"
+              summary: "Fewer than 6 CloudNativePG instances (3 main + 3 temporal) are being scraped -- WAL-archiving and backup state is partly unobserved"
       - name: longhorn
         interval: 30s
         rules:
