@@ -80,6 +80,9 @@ rules:
       - apps
       - argoproj.io
       - autoscaling
+      # Gate 14: the Barman Cloud plugin's ObjectStore. Its spec names the
+      # credential Secret and key; it never contains the credential.
+      - barmancloud.cnpg.io
       - batch
       - cert-manager.io
       - certificates.k8s.io
@@ -99,6 +102,13 @@ rules:
       - networking.k8s.io
       - node.k8s.io
       - policy
+      # Gate 14: CloudNativePG's objects (Cluster, Backup, ScheduledBackup,
+      # Database, Pooler, ...). Without this an independent verifier holding
+      # this identity cannot see a Cluster's phase, its Ready,
+      # ContinuousArchiving and LastBackupSucceeded conditions, or backup
+      # outcomes. Read verbs only, and no Secret values: these objects name
+      # credential Secrets, they do not contain them.
+      - postgresql.cnpg.io
       - rbac.authorization.k8s.io
       - resource.k8s.io
       - scheduling.k8s.io
