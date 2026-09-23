@@ -33,8 +33,14 @@ import yaml
 
 MONITORING_DIR = "kubernetes/infrastructure/monitoring"
 
-# (manifest, container name, ConfigMap key, filename, dry-run argv)
+# (manifest, container name, ConfigMap key, dry-run argv)
 TARGETS = (
+    (
+        "alertmanager-deployment.yaml",
+        "alertmanager",
+        "alertmanager.yml",
+        ["amtool", "check-config", "/cfg/alertmanager.yml"],
+    ),
     (
         "vmalert-deployment.yaml",
         "vmalert",
@@ -73,8 +79,13 @@ def config_text(path: Path, key: str) -> str:
 
 
 def run_dry_run(image: str, workdir: Path, args: list[str]) -> tuple[int, str]:
+    command = ["docker", "run", "--rm", "-v", f"{workdir}:/cfg"]
+    if args and args[0] == "amtool":
+        command.extend(["--entrypoint", "/bin/amtool", image, *args[1:]])
+    else:
+        command.extend([image, *args])
     proc = subprocess.run(
-        ["docker", "run", "--rm", "-v", f"{workdir}:/cfg", image, *args],
+        command,
         capture_output=True,
         text=True,
     )
@@ -89,7 +100,9 @@ def validate(root: Path, corrupt: bool = False) -> list[str]:
         for manifest, container, key, args in TARGETS:
             path = directory / manifest
             text = config_text(path, key)
-            if corrupt and key == "rules.yml":
+            if corrupt and key == "alertmanager.yml":
+                text = text.replace("route:\n", "route: [malformed\n", 1)
+            elif corrupt and key == "rules.yml":
                 parsed = yaml.safe_load(text)
                 parsed["groups"].append(
                     {
@@ -118,8 +131,9 @@ def main() -> int:
         return 1
 
     if args.self_test:
-        if validate(root, corrupt=True):
-            print("self-test: a deliberately invalid PromQL expression was rejected.")
+        errors = validate(root, corrupt=True)
+        if len(errors) >= 2:
+            print("self-test: malformed Alertmanager and PromQL fixtures were rejected.")
             return 0
         print("ERROR: self-test: invalid PromQL was ACCEPTED -- this check proves nothing.")
         return 1
