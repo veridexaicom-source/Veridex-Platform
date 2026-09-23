@@ -39,4 +39,3 @@ During an approved maintenance window, stop the external heartbeat, then test
 vmalert and Alertmanager outages separately. Record timestamps, expected and
 actual channels, acknowledgement, resolution, open-incident count, and restore
 steps. Never mark the gate passed from configuration review alone.
-

@@ -24,4 +24,3 @@ Target escalation is push at 0 minutes, SMS after 5 unacknowledged minutes,
 voice after 10, and the secondary responder after 20. Acknowledgement stops the
 chain. Budget: at most 5 human pages per on-call per week and at most 3 paid
 attempts per incident; review any breach within five business days.
-

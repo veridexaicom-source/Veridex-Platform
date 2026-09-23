@@ -1,0 +1,14 @@
+---
+# Gate 14, O12. Decrypts the `temporal` Cluster's bootstrap role credential at
+# manifest-generation time inside the ksops sidecar of argocd-repo-server, the
+# only place the cluster age private key is mounted (ledger decision O5).
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: temporal-cnpg-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./temporal-credentials.enc.yaml

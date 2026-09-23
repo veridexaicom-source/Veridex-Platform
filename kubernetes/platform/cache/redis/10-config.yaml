@@ -1,0 +1,38 @@
+---
+# Gate 14. The shared Redis cache. CLAUDE.md §7: caches and transient state
+# only, never the sole durable record of anything -- so there is no
+# persistence at all, and losing this pod loses nothing durable (Gate 14
+# acceptance "Redis loss causes no durable loss").
+#
+# Ordering decision O10 while no network policy is enforced:
+#   port 0            no plaintext listener at all
+#   tls-port 6379     TLS only (server certificate from redis-cache-ca)
+#   aclfile           users come from the SOPS-encrypted redis-cache-users
+#                     Secret; the default user is off, so there is no
+#                     unauthenticated access, and passwords are stored as
+#                     SHA-256 hashes
+#   protected-mode    yes
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-cache-config
+  namespace: veridex-derived
+data:
+  redis.conf: |
+    bind * -::*
+    protected-mode yes
+    port 0
+    tls-port 6379
+    tls-cert-file /etc/redis/tls/tls.crt
+    tls-key-file /etc/redis/tls/tls.key
+    tls-ca-cert-file /etc/redis/tls/ca.crt
+    tls-auth-clients no
+    tls-protocols "TLSv1.3"
+    aclfile /etc/redis/acl/users.acl
+    # Cache semantics: bounded memory, evict least-recently-used keys.
+    maxmemory 200mb
+    maxmemory-policy allkeys-lru
+    # No persistence of any kind.
+    save ""
+    appendonly no
+    dir /data

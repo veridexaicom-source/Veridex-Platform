@@ -1,0 +1,111 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: redis-cache
+  namespace: veridex-derived
+automountServiceAccountToken: false
+---
+# One replica: a cache has no quorum and its loss is designed to be harmless.
+# No PodDisruptionBudget: with one replica it could only block node drains.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-cache
+  namespace: veridex-derived
+  labels:
+    app.kubernetes.io/name: redis-cache
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-cache
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis-cache
+    spec:
+      serviceAccountName: redis-cache
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: redis:8.8.3-alpine@sha256:72cb9be22a83a93d233f434b1c954544b0a8da98a9c600ba95a5a43a6d4d32d4
+          # Run the server directly: the image entrypoint's root-to-redis
+          # privilege drop has nothing to do when the pod is already non-root.
+          command: ["redis-server", "/etc/redis/conf/redis.conf"]
+          ports:
+            - name: redis-tls
+              containerPort: 6379
+              protocol: TCP
+          # TCP probes: a TLS-only server with no default user cannot answer
+          # an unauthenticated PING, and a probe must not carry a credential.
+          readinessProbe:
+            tcpSocket:
+              port: redis-tls
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: redis-tls
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: conf, mountPath: /etc/redis/conf, readOnly: true}
+            - {name: acl, mountPath: /etc/redis/acl, readOnly: true}
+            - {name: tls, mountPath: /etc/redis/tls, readOnly: true}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: conf
+          configMap:
+            name: redis-cache-config
+        - name: acl
+          secret:
+            secretName: redis-cache-users
+            defaultMode: 0440
+            items:
+              - key: users.acl
+                path: users.acl
+        - name: tls
+          secret:
+            secretName: redis-cache-tls
+            defaultMode: 0440
+        # Scratch only; never persisted (save "" / appendonly no).
+        - name: data
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-cache
+  namespace: veridex-derived
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: redis-cache
+  ports:
+    - name: redis-tls
+      port: 6379
+      targetPort: redis-tls
+      protocol: TCP

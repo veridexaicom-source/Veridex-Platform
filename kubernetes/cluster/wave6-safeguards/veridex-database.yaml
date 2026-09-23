@@ -5,12 +5,21 @@
 # and are deliberately NOT part of this Application or any other until Gate 33
 # authorizes enforcement (scripts/lint-wave6-network-deferral.py enforces it).
 #
-# Holds the main CNPG Cluster (3 instances, O9) plus room for one
-# recovery-bootstrap instance at a time (check G14-C2). Storage may land only
-# on longhorn-strict-local; every other class is capped at zero.
+# Holds the main CNPG Cluster (3 instances, O9), the dedicated `temporal` CNPG
+# Cluster (3 instances, O12), plus room for one recovery-bootstrap instance at
+# a time (check G14-C2). Storage may land only on longhorn-strict-local; every
+# other class is capped at zero.
 #
-# Quota figures are initial budgets from the planned requests plus headroom,
-# not measurements. Re-size from VictoriaMetrics once the workload has run.
+# Sized 2026-09-23 from live quota use, not plans. `main` today: requests
+# 1650m / 3264Mi, limits 4500m / 3840Mi, 6 PVCs, 75Gi (3 instances, each
+# postgres 500m-1 CPU, 1Gi + Barman sidecar 50m-500m, 64Mi-256Mi).
+# Added: `temporal`, 3 instances, each postgres 250m-1 CPU, 512Mi + the same
+# sidecar = requests 900m / 1728Mi, limits 4500m / 2304Mi, 6 PVCs (data +
+# WAL), 36Gi; and one `main`-sized recovery instance for G14-C2 = requests
+# 550m / 1088Mi, limits 1500m / 1280Mi, 2 PVCs, 25Gi.
+# Totals: requests 3100m / 6080Mi, limits 10500m / 7424Mi, 14 PVCs, 136Gi --
+# under the figures below. limits.memory and storage already fit and are
+# unchanged. Re-size from VictoriaMetrics once the workload has run.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -18,14 +27,14 @@ metadata:
   namespace: veridex-database
 spec:
   hard:
-    requests.cpu: "3"
-    requests.memory: "6Gi"
-    limits.cpu: "6"
+    requests.cpu: "4"
+    requests.memory: "8Gi"
+    limits.cpu: "11"
     limits.memory: "12Gi"
     count/pods: "12"
-    persistentvolumeclaims: "10"
+    persistentvolumeclaims: "16"
     requests.storage: "150Gi"
-    longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims: "10"
+    longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims: "16"
     longhorn-strict-local.storageclass.storage.k8s.io/requests.storage: "150Gi"
     services.nodeports: "0"
     services.loadbalancers: "0"
