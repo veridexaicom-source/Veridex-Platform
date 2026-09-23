@@ -171,6 +171,12 @@ jobs:
           python3 scripts/validate-monitoring-configs.py --self-test
           python3 scripts/validate-monitoring-configs.py
 
+      # The IRM bootstrap against a fake IRM API: converges from empty, writes
+      # nothing on re-run, refuses to overwrite drift, and never prints the
+      # webhook link or the token.
+      - name: IRM bootstrap convergence
+        run: python3 -m unittest tests/test_irm_bootstrap.py
+
   o10-admission:
     name: O10 admission guard (isolated k3s)
     runs-on: ubuntu-latest
