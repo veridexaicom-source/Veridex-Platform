@@ -814,6 +814,43 @@ data:
               class: logging
             annotations:
               summary: "No Fluent Bit delivery metrics exist for the Loki outputs -- LogIngestionStalled is evaluating over nothing and cannot fire"
+      - name: notification-fabric
+        interval: 30s
+        rules:
+          - alert: Watchdog
+            expr: vector(1)
+            labels:
+              severity: P3
+              class: meta
+            annotations:
+              summary: "Notification-fabric heartbeat"
+          - alert: AlertmanagerNotificationDeliveryFailing
+            expr: increase(alertmanager_notifications_failed_total[5m]) > 0
+            for: 1m
+            labels:
+              severity: P1
+              class: meta
+            annotations:
+              summary: "Alertmanager {{ $labels.integration }} notification delivery is failing"
+          - alert: AlertEvaluationPathDown
+            expr: up{job=~"vmalert|vmagent|alertmanager"} == 0 or absent(up{job="vmalert"}) or absent(up{job="vmagent"}) or absent(up{job="alertmanager"})
+            for: 2m
+            labels:
+              severity: P1
+              class: meta
+            annotations:
+              summary: "A notification-fabric component is absent or down"
+          # Every loaded group exports vmalert_iteration_duration_seconds.
+          # A syntactically valid but empty rules file therefore makes this
+          # series disappear even though config reload itself succeeded.
+          - alert: VMAlertRulesNotLoaded
+            expr: absent(vmalert_iteration_duration_seconds)
+            for: 2m
+            labels:
+              severity: P0
+              class: meta
+            annotations:
+              summary: "vmalert has loaded zero rule groups"
 ---
 apiVersion: apps/v1
 kind: Deployment
