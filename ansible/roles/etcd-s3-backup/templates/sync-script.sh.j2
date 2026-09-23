@@ -50,7 +50,20 @@ trap write_metrics EXIT
 source {{ etcd_s3_backup_cred_dir }}/credentials
 export B2_APPLICATION_KEY_ID B2_APPLICATION_KEY
 
+# Local snapshots older than etcd_s3_backup_max_upload_age_hours are never
+# uploaded: B2's lifecycle rule expires them, and re-uploading them is what
+# broke this sync (see the variable's comment in defaults/main.yml). Each is
+# excluded by its exact name, anchored and escaped.
+exclude_args=()
+while IFS= read -r -d '' old; do
+  name=${old##*/}
+  exclude_args+=(--exclude-regex "^$(printf '%s' "${name}" | sed 's/[][\.*^$()+?{}|\/]/\\&/g')\$")
+  echo "not uploading (older than {{ etcd_s3_backup_max_upload_age_hours }}h): ${name}"
+done < <(find "{{ etcd_s3_backup_snapshot_dir }}" -maxdepth 1 -type f \
+           -mmin +{{ (etcd_s3_backup_max_upload_age_hours | int) * 60 }} -print0)
+
 {{ etcd_s3_backup_cli_bin }} sync --no-progress \
+  ${exclude_args[@]+"${exclude_args[@]}"} \
   "{{ etcd_s3_backup_snapshot_dir }}" \
   "b2://{{ etcd_s3_backup_bucket }}/{{ etcd_s3_backup_folder }}/"
 # set -e means a sync failure exits before this line -- its absence in the

@@ -1,0 +1,62 @@
+---
+# Gate 14. Where the Barman Cloud plugin sends base backups and WAL: the
+# veridex-cnpg-backup bucket (plan Gate 18) on Backblaze B2 at the same
+# region endpoint the etcd producer uses (ansible/roles/etcd-s3-backup).
+#
+# Plain s3Credentials with an explicit endpointURL (plan Gate 21).
+#
+# No retentionPolicy, deliberately. Pruning is delegated to B2 lifecycle
+# rules, so the writer key needs no deleteFiles capability (plan Gate 20).
+# Before that key is accepted, an integration test must show that base
+# backup, WAL archiving and restore all succeed with it, and that nothing in
+# the plugin tries to delete (owner's condition, 2026-09-21).
+#
+# The bucket, its 30-day governance Object Lock default and the writer key
+# (Secret cnpg-b2-writer, cnpg-b2-writer.enc.yaml) exist since 2026-09-22;
+# see docs/evidence/gates/gate-14/b2-cnpg-retention-2026-09-22.md. The
+# integration test above is still owed: it is G14-C1/C2.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: veridex-cnpg-backup
+  namespace: veridex-database
+spec:
+  configuration:
+    destinationPath: s3://veridex-cnpg-backup/main
+    endpointURL: https://s3.us-east-005.backblazeb2.com
+    s3Credentials:
+      accessKeyId:
+        name: cnpg-b2-writer
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: cnpg-b2-writer
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+---
+# A base backup every night. WAL is archived continuously in between.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: main-nightly
+  namespace: veridex-database
+spec:
+  # CloudNativePG schedules take six fields, seconds first.
+  schedule: "0 30 2 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: main
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  immediate: true

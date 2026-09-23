@@ -1,0 +1,38 @@
+# Gate 14. Backblaze B2 application key for the Barman Cloud plugin's
+# ObjectStore (11-objectstore.yaml). Bucket-restricted to veridex-cnpg-backup;
+# capabilities listBuckets,listFiles,readFiles,writeFiles -- no deleteFiles, no
+# writeFileRetentions, no bypassGovernance, so this identity can neither prune
+# nor weaken retention. Pruning is delegated to B2 lifecycle rules (plan Gate 20).
+apiVersion: v1
+kind: Secret
+metadata:
+    name: cnpg-b2-writer
+    namespace: veridex-database
+type: Opaque
+stringData:
+    ACCESS_KEY_ID: ENC[AES256_GCM,data:U+Qan9eWu+H5VyqDfiEAdrg0jIMmGq3zQg==,iv:iu6glra0Zw1QP6kSzW7eYq2AOamIF0EexBRUlph03cY=,tag:aCC42PG3UpfWwzE8t0jrmQ==,type:str]
+    ACCESS_SECRET_KEY: ENC[AES256_GCM,data:YfiQXiATGUdA4iLbfpUf7GaUDzHqzCh1B7w1UH0zWQ==,iv:/V+ndyvXsPXXKv0uoOj7ZJYMV2OBPA8VnSq3GElLMzY=,tag:weiCund2leRmGp8QVb1yIw==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBkZ0llSE80SEpRTDlueDRH
+            eHRRZERPcFZ5YkZYOW9QM2JwdEtLZmwwR0NZCjJEUzNXVnFsNEEvYWVTei9ncC9J
+            Q0xZUExpTUVIVCsydldRNU5nTVVxWjQKLS0tIElmc2FoL284T0NSTElEYVVmMmY1
+            dU9rQ0YwbFVxQjA5MUJ3TVhEanVpbFUKztfp3UcBDOuGJttZJRmEwPMQL/ZTPf/6
+            v+fd8pTXl8gilGja2G1v5b48HUtiVtdyjuLijzAuZtO3Y3sHQ0Vlxw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBVTm44alRjOWsxb0NneWtC
+            QU5yL1NVWFhpdEsyTlZ4ejV6Q21Ud2JmTlVNClVocUljZVJqeng3enVUTUpjOW1n
+            Q3dVVWJaQ3RnREhSbXBVUm8xNEFmdGcKLS0tIFBDY3dJaU5KckpjUkZ6SkVLL1la
+            L25zVStaeC9NQzNMZUNtSnNMRGJOeVkKZlhCz6FEcu6KZORb6JA5pV/lhl5eZAFx
+            42EsmsuYDIAmWrFQuuxmjL1784CHmso2uqNk7SWU1v5bbRsp62NaRw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-09-22T22:39:40Z"
+    mac: ENC[AES256_GCM,data:Ws2BNk6kmntnm05zV/sfDl3YcQfKgfCbX8PkCJUotmb5/MDNSQpuFuhBFFzRTw8jvSYePdKxaarjjop9ZDTA7s5FRw2xpMRZUcEgvynJkl1orzkxnWlnZSMwMACEZBIhLTf9LqbedCn+/3otoK35kC1WIHswHlh7rll5sdoPMe8=,iv:2A4Hi/wSfDakH2LY/ylE/sIQXkydRmua5bVHEmzJocI=,tag:eF+P86Vf9QEYiExcW93l0A==,type:str]
+    version: 3.13.3

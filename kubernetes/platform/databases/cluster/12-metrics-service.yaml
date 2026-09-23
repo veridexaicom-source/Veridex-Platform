@@ -1,0 +1,33 @@
+---
+# Gate 14. Headless Service over the main Cluster's instances, so vmagent can
+# find each instance's metrics endpoint by DNS (one A record per pod), the same
+# way it finds Longhorn and MinIO.
+#
+# Why DNS and not Kubernetes pod discovery: pod discovery here needs a
+# RoleBinding in veridex-database granting monitoring/vmagent, and the Wave 6
+# guard veridex-deny-privileged-rolebindings forbids cross-namespace
+# ServiceAccount subjects in namespaces labelled veridex.io/data-classification.
+# That guard is right, so no RBAC is used: a headless Service needs none.
+#
+# CloudNativePG's own Services (main-rw, main-ro, main-r) are ClusterIP, which
+# resolve to one virtual IP; scraping through them would hit a different
+# instance on each scrape.
+#
+# publishNotReadyAddresses: an instance failing readiness is exactly when its
+# metrics matter, so it stays in DNS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: main-metrics
+  namespace: veridex-database
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    cnpg.io/cluster: main
+    cnpg.io/podRole: instance
+  ports:
+    - name: metrics
+      port: 9187
+      targetPort: metrics
+      protocol: TCP
