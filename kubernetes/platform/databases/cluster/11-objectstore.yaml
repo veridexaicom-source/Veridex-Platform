@@ -11,9 +11,10 @@
 # backup, WAL archiving and restore all succeed with it, and that nothing in
 # the plugin tries to delete (owner's condition, 2026-09-21).
 #
-# BLOCKED: the bucket and its key do not exist yet. Creating them is a
-# separately authorized action, so cnpg-b2-writer.enc.yaml is not in this
-# change and this Application cannot render until it is.
+# The bucket, its 30-day governance Object Lock default and the writer key
+# (Secret cnpg-b2-writer, cnpg-b2-writer.enc.yaml) exist since 2026-09-22;
+# see docs/evidence/gates/gate-14/b2-cnpg-retention-2026-09-22.md. The
+# integration test above is still owed: it is G14-C1/C2.
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:

@@ -8,7 +8,8 @@
 #   2. wave6-safeguards (wave 1) is Healthy: quota, limits and the
 #      longhorn-strict-local StorageClass must exist before the first PVC.
 #   3. The longhorn-strict-local placement assumption has been proven live
-#      (see the StorageClass header).
+#      (see the StorageClass header). Proven on veridex-server-3, 2026-09-23:
+#      docs/evidence/gates/gate-14/longhorn-strict-local-placement-2026-09-23.md.
 #   4. The veridex-cnpg-backup bucket and its cnpg-b2-writer key exist, and
 #      the key's encrypted Secret is listed in ksops-generator.yaml.
 #

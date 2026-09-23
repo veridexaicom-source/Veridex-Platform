@@ -3,10 +3,10 @@
 # bootstrap role credential is SOPS-encrypted. Under a plugin source Argo CD
 # renders only what is listed here.
 #
-# NOT MERGEABLE YET: 11-objectstore.yaml names the cnpg-b2-writer Secret,
-# which does not exist until the veridex-cnpg-backup bucket and its key are
-# created -- a separately authorized action. Merging before then would start
-# a cluster whose WAL archiving fails from its first segment.
+# The generator also decrypts cnpg-b2-writer.enc.yaml, the Secret that
+# 11-objectstore.yaml names. The veridex-cnpg-backup bucket and its writer
+# key exist since 2026-09-22
+# (docs/evidence/gates/gate-14/b2-cnpg-retention-2026-09-22.md).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
