@@ -137,21 +137,44 @@ def wave6_rbac():
     return roles, bindings
 
 
-def wait_policies(names):
-    """Wait until type checking has run on the current generation
-    (status.observedGeneration == metadata.generation)."""
-    for _ in range(30):
-        ok = True
-        for n in names:
+def wait_policies(names, budget=180):
+    """Wait until the policies are reconciled AND actually enforcing.
+
+    Two waits, because they answer different questions. `observedGeneration
+    == generation` says the type checker has looked at this revision, which
+    is what the no-warning assertion reads. It does not say the admission
+    plugin is applying the policy yet.
+
+    The old code waited 60s for the first and then slept 3s for the second.
+    Both were guesses, and on a loaded CI runner the first ran out: the job
+    failed with "admission policies never reported type checking" on an
+    unrelated pull request (2026-09-22). The budget is now larger, and the
+    second wait probes the real thing -- a wildcard Role must be refused --
+    so the suite starts when the guard is live rather than when a sleep
+    expires. The probe is a server-side dry run and stores nothing; every
+    version of this policy refuses wildcards, so it works for the replayed
+    policy too.
+    """
+    deadline = time.monotonic() + budget
+    pending = list(names)
+    while pending and time.monotonic() < deadline:
+        for n in list(pending):
             d = json.loads(kubectl("get", "validatingadmissionpolicy", n, "-o", "json").stdout or "{}")
             gen = (d.get("metadata") or {}).get("generation")
-            if gen is None or (d.get("status") or {}).get("observedGeneration") != gen:
-                ok = False
-        if ok:
-            time.sleep(3)  # let the admission plugin pick the policy up
+            if gen is not None and (d.get("status") or {}).get("observedGeneration") == gen:
+                pending.remove(n)
+        if pending:
+            time.sleep(2)
+    if pending:
+        sys.exit(f"admission policies never reported type checking within {budget}s: {pending}")
+
+    probe = dump(role("zz-wait-probe", [rule(verbs=["*"])]))
+    while time.monotonic() < deadline:
+        r = kubectl("create", "-f", "-", "--dry-run=server", stdin=probe)
+        if r.returncode != 0 and f"ValidatingAdmissionPolicy '{ROLE_POLICY}'" in r.stderr:
             return
         time.sleep(2)
-    sys.exit("admission policies never reported type checking")
+    sys.exit(f"{ROLE_POLICY} was applied but did not refuse a wildcard Role within {budget}s")
 
 
 def apply_policy(text):

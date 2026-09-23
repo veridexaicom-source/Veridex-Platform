@@ -266,6 +266,26 @@ data:
           - names: ["minio-headless.veridex-object.svc.cluster.local"]
             type: A
             port: 9000
+      # Gate 14: CloudNativePG instances. Each instance manager serves
+      # PostgreSQL's pg_stat_archiver and the Barman Cloud plugin's backup
+      # timestamps on port 9187 (plain HTTP). Discovered by DNS through the
+      # headless Service main-metrics, not by pod discovery: that would need
+      # a cross-namespace RoleBinding in veridex-database, which the Wave 6
+      # guard veridex-deny-privileged-rolebindings rightly forbids (see
+      # kubernetes/platform/databases/cluster/12-metrics-service.yaml).
+      # DNS gives no pod labels, so which instance is primary comes from
+      # cnpg_pg_replication_in_recovery in the rules; each target is
+      # identified by its `instance` (pod IP:port).
+      - job_name: cnpg
+        dns_sd_configs:
+          - names: ["main-metrics.veridex-database.svc.cluster.local"]
+            type: A
+            port: 9187
+        relabel_configs:
+          - target_label: namespace
+            replacement: veridex-database
+          - target_label: cnpg_cluster
+            replacement: main
       - job_name: etcd
         kubernetes_sd_configs:
           - role: node

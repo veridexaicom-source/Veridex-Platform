@@ -110,9 +110,19 @@ def install_crds():
         got = hashlib.sha256(body).hexdigest()
         if got != sha:
             sys.exit(f"CRD sha256 mismatch for {url}: {got}")
-        r = kubectl("apply", "--server-side", "-f", "-", stdin=body.decode())
-        if r.returncode != 0:
-            sys.exit(f"CRD install failed: {r.stderr}")
+        # Retry: /readyz reporting ok does not mean the API server will
+        # accept a CRD yet. On a loaded CI runner this failed twice on
+        # 2026-09-22 with an EMPTY error, which said nothing about why --
+        # hence both the retry and reporting stdout as well as stderr.
+        # Admission verdicts are never retried; this is cluster setup.
+        for attempt in range(6):
+            r = kubectl("apply", "--server-side", "-f", "-", stdin=body.decode())
+            if r.returncode == 0:
+                break
+            time.sleep(2 * (attempt + 1))
+        else:
+            sys.exit(f"CRD install failed for {url} after 6 attempts: "
+                     f"rc={r.returncode} stdout={r.stdout.strip()!r} stderr={r.stderr.strip()!r}")
     for crd in ("ciliumnetworkpolicies.cilium.io", "ciliumclusterwidenetworkpolicies.cilium.io",
                 "clusternetworkpolicies.policy.networking.k8s.io"):
         kubectl("wait", "--for=condition=Established", f"crd/{crd}", "--timeout=120s")

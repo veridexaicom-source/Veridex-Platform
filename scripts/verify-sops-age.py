@@ -19,6 +19,20 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 APP_PATH = Path("gitops/infrastructure/sops-age-validation.yaml")
 SOURCE = Path("kubernetes/cluster/sops-age-validation")
+# The exact set of Argo CD Applications permitted to render through the ksops
+# config-management plugin, as (manifest path, Application name). ksops is the
+# only path by which an Application makes argocd-repo-server decrypt with the
+# cluster age key, so adding an entry is a security review, not a convenience
+# edit. Each entry below was reviewed on 2026-09-22 for the same controls:
+# plugin exactly {"name": "ksops"} with no env or parameters; project veridex;
+# a ksops-generator.yaml requesting only the ksops executable; and generator
+# inputs that are existing .enc.yaml files sealed to both .sops.yaml recipients
+# with only encrypted values.
+KSOPS_APPLICATIONS = frozenset({
+    ("gitops/infrastructure/sops-age-validation.yaml", "sops-age-validation"),
+    ("gitops/platform/cnpg/cluster.yaml", "main-cnpg"),
+    ("gitops/platform/minio/application.yaml", "minio"),
+})
 EXPECTED_NODES = {
     "veridex-agent-1", "veridex-agent-2", "veridex-server-1",
     "veridex-server-2", "veridex-server-3",
@@ -45,6 +59,40 @@ def one(path: Path) -> dict:
     return docs[0]
 
 
+def _ksops_specs(doc: dict) -> list[dict]:
+    """The Application specs a document declares: its own, or an ApplicationSet's template."""
+    if doc.get("kind") == "Application":
+        return [doc.get("spec") or {}]
+    if doc.get("kind") == "ApplicationSet":
+        return [((doc.get("spec") or {}).get("template") or {}).get("spec") or {}]
+    return []
+
+
+def ksops_applications(root: Path) -> set[tuple[str, str]]:
+    """Every (manifest path, name) under gitops/ that renders through ksops.
+
+    Reads spec.source and every entry of multi-source spec.sources, in both
+    .yaml and .yml files, and ApplicationSet templates -- each is a way an
+    unreviewed Application could reach the plugin.
+    """
+    found: set[tuple[str, str]] = set()
+    files = sorted({*(root / "gitops").rglob("*.yaml"), *(root / "gitops").rglob("*.yml")})
+    for path in files:
+        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+            if not isinstance(doc, dict):
+                continue
+            for spec in _ksops_specs(doc):
+                sources = [spec.get("source") or {}] + list(spec.get("sources") or [])
+                if any(((s or {}).get("plugin") or {}).get("name") == "ksops" for s in sources):
+                    found.add((path.relative_to(root).as_posix(), str((doc.get("metadata") or {}).get("name"))))
+    return found
+
+
+def ksops_allowlist_diff(found: set[tuple[str, str]], allowed: frozenset = KSOPS_APPLICATIONS) -> tuple[list, list]:
+    """(unexpected, missing), each sorted. The control holds only if both are empty."""
+    return sorted(set(found) - allowed), sorted(allowed - set(found))
+
+
 def static(checks: Checks) -> None:
     config = one(Path(".sops.yaml"))
     rule = config["creation_rules"][0]
@@ -63,12 +111,9 @@ def static(checks: Checks) -> None:
     checks.add("validation Application targets the canary directory", source.get("path") == SOURCE.as_posix())
     checks.add("validation Application tracks main", source.get("targetRevision") == "main")
 
-    plugin_apps = []
-    for path in (ROOT / "gitops").rglob("*.yaml"):
-        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
-            if isinstance(doc, dict) and doc.get("kind") == "Application" and (doc.get("spec", {}).get("source", {}).get("plugin") or {}).get("name") == "ksops":
-                plugin_apps.append(path.relative_to(ROOT).as_posix())
-    checks.add("ksops opt-in is allowlisted to one reviewed Application", plugin_apps == [APP_PATH.as_posix()], str(plugin_apps))
+    unexpected, missing = ksops_allowlist_diff(ksops_applications(ROOT))
+    checks.add("no unexpected ksops-enabled Application", not unexpected, str(unexpected))
+    checks.add("every reviewed ksops Application is present", not missing, str(missing))
 
     generator = one(SOURCE / "ksops-generator.yaml")
     fn = yaml.safe_load(generator["metadata"]["annotations"]["config.kubernetes.io/function"])

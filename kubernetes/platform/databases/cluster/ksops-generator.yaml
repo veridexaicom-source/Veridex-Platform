@@ -1,0 +1,15 @@
+---
+# Gate 14. Decrypts the Cluster's SOPS-encrypted Secrets at manifest-
+# generation time inside the ksops sidecar of argocd-repo-server, the only
+# place the cluster age private key is mounted (ledger decision O5).
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: main-cnpg-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./main-gate14-credentials.enc.yaml
+  - ./cnpg-b2-writer.enc.yaml
