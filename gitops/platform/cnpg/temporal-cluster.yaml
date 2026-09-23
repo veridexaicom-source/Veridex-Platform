@@ -1,0 +1,49 @@
+---
+# Gate 14, ordering decision O12. Temporal Server's dedicated CloudNativePG
+# Cluster, its ObjectStore, nightly base backup, visibility database and
+# metrics Service. Manifests in kubernetes/platform/databases/temporal/.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. cnpg-operator (wave 2) is Healthy.
+#   2. wave6-safeguards is Healthy WITH the raised veridex-database quota
+#      (16 PVCs, 4 CPU / 8Gi requests, 11 CPU limits); on the old quota the
+#      third instance's PVCs are refused.
+#   3. main-cnpg is Healthy: it owns the cnpg-b2-writer Secret this Cluster's
+#      ObjectStore references.
+#
+# Merging this file IS the deployment of a three-instance database. Treat it
+# as the mutation it is.
+#
+# No resources-finalizer: deleting this Application must never cascade into
+# the Cluster, whose PVCs are the database. The Cluster itself also carries
+# Prune=false,Delete=false.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: temporal-cnpg
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/databases/temporal
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-database
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

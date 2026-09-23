@@ -1,0 +1,18 @@
+---
+# Gate 14, O12. Temporal Server needs two databases: `temporal` (created at
+# bootstrap by 10-cluster.yaml) and `temporal_visibility`, declared here so
+# CloudNativePG keeps reconciling it (bootstrap.initdb runs only once).
+# Owned by the same `temporal` role. reclaimPolicy retain: removing this file
+# never drops the database.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: temporal-visibility
+  namespace: veridex-database
+spec:
+  cluster:
+    name: temporal
+  name: temporal_visibility
+  owner: temporal
+  ensure: present
+  databaseReclaimPolicy: retain
