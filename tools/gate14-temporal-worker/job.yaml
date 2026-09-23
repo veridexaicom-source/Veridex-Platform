@@ -3,11 +3,13 @@
 # path: it is a test action, not desired state.
 #
 # Substitute before use:
-#   ${NONCE}  run nonce, <YYYYMMDDTHHMMSSZ>-<8 hex> (the harness generates it
-#             so it knows the workflow id before the Job starts)
-#   ${IMAGE}  the worker image BY DIGEST (…@sha256:…); a tag is not accepted.
-#             Take it from the summary of the "G14-C5 Temporal test worker"
-#             workflow run for the commit being tested.
+#   ${NONCE}      run nonce, <YYYYMMDDTHHMMSSZ>-<8 hex> (the harness
+#                 generates it so it knows the workflow id before the Job starts)
+#   ${NONCE_LC}   the same nonce lower-cased: object names must be RFC 1123
+#                 (no upper-case T/Z), label values and workflow ids need not
+#   ${IMAGE}      the worker image BY DIGEST (…@sha256:…); a tag is not accepted.
+#                 Take it from the summary of the "G14-C5 Temporal test worker"
+#                 workflow run for the commit being tested.
 #
 # TLS: the frontend serves plaintext as of 2026-09-23, so this template passes
 # -allow-plaintext and the run can reach NOT_EVIDENCE at best, never PASS
@@ -20,7 +22,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: g14-c5-${NONCE}
+  name: g14-c5-${NONCE_LC}
   namespace: veridex-messaging
   labels:
     app.kubernetes.io/name: gate14-temporal-worker

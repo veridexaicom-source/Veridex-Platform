@@ -1,7 +1,8 @@
 name: G14-C5 Temporal test worker
 
-# Tests tools/gate14-temporal-worker on every change to it and, once the
-# change is on main, publishes its image to GHCR. The image is referenced by
+# Tests tools/gate14-temporal-worker and the operator-side harness
+# tools/gate14-c5-harness on every change to either and, once the
+# change is on main, publishes the worker image to GHCR. The image is referenced by
 # DIGEST in tools/gate14-temporal-worker/job.yaml; the digest is printed in
 # the run summary. There is no `latest` tag.
 #
@@ -13,10 +14,12 @@ on:
     branches: [main]
     paths:
       - "tools/gate14-temporal-worker/**"
+      - "tools/gate14-c5-harness/**"
       - ".github/workflows/gate14-temporal-worker.yml"
   pull_request:
     paths:
       - "tools/gate14-temporal-worker/**"
+      - "tools/gate14-c5-harness/**"
       - ".github/workflows/gate14-temporal-worker.yml"
   workflow_dispatch:
 
@@ -50,9 +53,28 @@ jobs:
       # because the workflow's 120 s timer is real.
       - run: go test -tags integration -run Integration -count=1 -timeout 10m ./...
 
+  harness:
+    name: Test operator-side harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/gate14-c5-harness
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/gate14-c5-harness/go.mod
+          cache-dependency-path: tools/gate14-c5-harness/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      # Includes rendering the committed job.yaml into a valid Job.
+      - run: go test -count=1 ./...
+
   publish:
     name: Publish image
-    needs: test
+    needs: [test, harness]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
