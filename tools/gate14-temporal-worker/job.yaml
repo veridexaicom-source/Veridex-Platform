@@ -5,7 +5,9 @@
 # Substitute before use:
 #   ${NONCE}  run nonce, <YYYYMMDDTHHMMSSZ>-<8 hex> (the harness generates it
 #             so it knows the workflow id before the Job starts)
-#   ${IMAGE}  the worker image BY DIGEST (…@sha256:…); a tag is not accepted
+#   ${IMAGE}  the worker image BY DIGEST (…@sha256:…); a tag is not accepted.
+#             Take it from the summary of the "G14-C5 Temporal test worker"
+#             workflow run for the commit being tested.
 #
 # TLS: the frontend serves plaintext as of 2026-09-23, so this template passes
 # -allow-plaintext and the run can reach NOT_EVIDENCE at best, never PASS
