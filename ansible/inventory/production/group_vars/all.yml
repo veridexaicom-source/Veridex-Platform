@@ -162,6 +162,44 @@ k3s_tls_san:
 k3s_cluster_cidr: "10.44.0.0/16"
 k3s_service_cidr: "10.45.0.0/16"
 
+# Upstream resolvers kubelet hands to pods, added 2026-09-22.
+#
+# The problem, VERIFIED live on 2026-09-22: every host-network pod on every
+# node emits a DNSConfigForming warning event -- "Nameserver limits were
+# exceeded, some nameservers have been omitted, the applied nameserver line
+# is: 46.38.252.230 46.38.225.230 2a03:4000:8000::fce6". kubelet composes a
+# host-network pod's resolver config from the node's /etc/resolv.conf and
+# truncates it to the 3 nameservers the resolver library accepts. netcup's
+# delivered configuration lists more than 3, so kubelet silently drops the
+# rest and re-warns on every pod sync: 7,900+ events per pod object by
+# 2026-09-22, for cilium-envoy, kube-vip and node-exporter alike. The
+# omissions are silent and the warning flood is permanent.
+#
+# The fix is to give kubelet its own resolver file with a list that does not
+# need truncating (--resolv-conf), rather than to rewrite the node's own
+# /etc/resolv.conf. Deliberate: the node's resolution -- apt, SSH,
+# everything outside Kubernetes -- keeps working exactly as netcup delivered
+# it, so the blast radius of this change stays inside kubelet.
+#
+# The two addresses are netcup's own IPv4 resolvers, taken verbatim from
+# kubelet's own message above (they are the two it kept). Declared here, not
+# discovered at run time, so every future build gets the same resolver set
+# rather than whatever the image shipped that month. If netcup changes its
+# resolvers, this is the one place to change.
+#
+# IPv6 is deliberately absent: the cluster's pod and service CIDRs are IPv4
+# and no workload resolves over IPv6 today. Three would also be within the
+# limit -- two is simply the smallest set that keeps redundancy.
+#
+# search/options directives from the node's own /etc/resolv.conf are carried
+# over by the roles that write this file, so nothing the host declares is
+# lost; only the nameserver list is replaced. See
+# roles/k3s-server/tasks/main.yml.
+kubelet_resolv_conf_path: "/etc/rancher/k3s/resolv.conf"
+kubelet_upstream_nameservers:
+  - "46.38.252.230"
+  - "46.38.225.230"
+
 # =============================================================================
 # Cilium
 # =============================================================================

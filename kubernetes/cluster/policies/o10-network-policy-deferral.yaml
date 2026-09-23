@@ -1,0 +1,165 @@
+---
+# Ordering decision O10 (docs/evidence/gate-ledger.md): no network policy may
+# take effect on the four Gate 14 Wave 6 namespaces until Gate 33 authorizes
+# enforcement. On Cilium any policy that selects an endpoint -- an allow as
+# much as a deny -- puts that traffic direction into default-deny, so "no
+# policy" is the only non-enforcing state.
+#
+# WHY ADMISSION, NOT ONLY CI. scripts/lint-wave6-network-deferral.py predicts
+# what Argo CD will render, and two independent reviews (2026-09-21, findings
+# R1 and Q1) each found a construct it did not model -- kustomize generators,
+# then List objects -- that reached the render unseen. These policies run in
+# the API server against the final object, however it was produced: Argo CD,
+# a List, a generator, an operator, server-side apply, or a person with
+# kubectl. This is the preventive runtime control; the CI check is a
+# best-effort early warning, not proof. Full model and residual risk:
+# docs/security/o10-network-policy-deferral.md.
+#
+# WHAT IS DENIED, AND WHAT IS NOT
+#   - CREATE and UPDATE of every NetworkPolicy and CiliumNetworkPolicy in the
+#     four namespaces, matched by the immutable kubernetes.io/metadata.name
+#     label the API server sets, never by the removable deferred-O10
+#     annotation.
+#   - CREATE and UPDATE of any CiliumClusterwideNetworkPolicy with a rule that
+#     can select a pod: every rule, in spec and in each specs[] entry, must
+#     have a nodeSelector and no endpointSelector (Cilium's host-policy form).
+#     This does NOT try to prove that an endpointSelector excludes the four
+#     namespaces -- that would recreate the prediction problem in CEL. It is
+#     broader than O10 strictly needs: no pod-targeting CCNP can be created or
+#     changed anywhere while O10 is active. Bounded by O10's expiry.
+#   - CREATE and UPDATE of anything in policy.networking.k8s.io
+#     (AdminNetworkPolicy, BaselineAdminNetworkPolicy, ClusterNetworkPolicy,
+#     and any later kind). None is served here today; covered pre-emptively.
+#   - DELETE is allowed everywhere, so an accidentally existing policy can be
+#     removed. Status subresources are not matched.
+#
+# Every other served API that could steer or drop traffic is classified in
+# docs/security/network-policy-api-inventory.yaml, and CI fails if a new one
+# appears unclassified.
+#
+# REMOVING OR RELAXING THIS FILE: lint-wave6-network-deferral.py fails while
+# O10 is active unless all three policies and bindings are present, defined
+# once, rendered by one self-healing Application, with failurePolicy Fail,
+# action Deny, CREATE+UPDATE and exactly the four namespaces. That is an early
+# warning, not a guarantee: required code-owner review (Gate 14 closure
+# prerequisite P2) is what stops a weakening change reaching main, and the
+# scheduled live check G14-B9 (prerequisite P1) detects a weakened live guard.
+# Gate 33 lifts it by closing O10 in the ledger first.
+#
+# Failure mode worth stating: failurePolicy Fail means that if the API server
+# cannot evaluate these policies, the matched writes are refused. That blocks
+# only network-policy writes, which is the safe direction during O10.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: veridex-o10-deny-namespaced-network-policy
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["networkpolicies"]
+      - apiGroups: ["cilium.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["ciliumnetworkpolicies"]
+  validations:
+    - expression: "false"
+      reason: Forbidden
+      message: >-
+        Ordering decision O10: network policies may not be created or changed
+        in this namespace until Gate 33 authorizes enforcement. Declare it
+        under kubernetes/cluster/network-policy/declared/ instead. DELETE is
+        allowed.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: veridex-o10-deny-namespaced-network-policy
+spec:
+  policyName: veridex-o10-deny-namespaced-network-policy
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values:
+            - cnpg-system
+            - veridex-database
+            - veridex-messaging
+            - veridex-derived
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: veridex-o10-host-only-clusterwide-policy
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cilium.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["ciliumclusterwidenetworkpolicies"]
+  validations:
+    - expression: >-
+        has(object.spec) || (has(object.specs) && size(object.specs) > 0)
+      reason: Forbidden
+      message: >-
+        Ordering decision O10: a CiliumClusterwideNetworkPolicy must carry at
+        least one rule in spec or specs.
+    - expression: >-
+        !has(object.spec) ||
+        (has(object.spec.nodeSelector) && !has(object.spec.endpointSelector))
+      reason: Forbidden
+      message: >-
+        Ordering decision O10: spec must be a host-only rule (nodeSelector and
+        no endpointSelector). Pod-targeting cluster-wide policies are refused
+        until Gate 33.
+    - expression: >-
+        !has(object.specs) ||
+        object.specs.all(s, has(s.nodeSelector) && !has(s.endpointSelector))
+      reason: Forbidden
+      message: >-
+        Ordering decision O10: every specs[] entry must be a host-only rule
+        (nodeSelector and no endpointSelector). Pod-targeting cluster-wide
+        policies are refused until Gate 33.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: veridex-o10-host-only-clusterwide-policy
+spec:
+  policyName: veridex-o10-host-only-clusterwide-policy
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: veridex-o10-deny-admin-network-policy
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["policy.networking.k8s.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["*"]
+  validations:
+    - expression: "false"
+      reason: Forbidden
+      message: >-
+        Ordering decision O10: cluster-scoped Kubernetes network policies
+        (policy.networking.k8s.io) are refused until Gate 33 authorizes
+        enforcement. DELETE is allowed.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: veridex-o10-deny-admin-network-policy
+spec:
+  policyName: veridex-o10-deny-admin-network-policy
+  validationActions: [Deny]

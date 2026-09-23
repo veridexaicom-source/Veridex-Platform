@@ -12,8 +12,16 @@ spec:
         operations: ["CREATE", "UPDATE"]
         resources: ["roles"]
   validations:
+    # `rules` can be present but null: `kubectl auth reconcile` (how Argo CD
+    # applies Roles) sends `rules: null` for an empty Role, and the API server
+    # presents an omitted `rules` as null too. `has()` is true for a null
+    # field, and `.all()` on null is an evaluation error that failurePolicy
+    # Fail turns into a denial (2026-09-22 post-deploy incident: the four
+    # empty wave6 workload-baseline Roles). A null list holds no wildcard.
+    # `type(...) == null_type` type-checks cleanly; `object.rules == null`
+    # does not (no matching overload). scripts/test-rbac-guard-admission.py.
     - expression: >-
-        !has(object.rules) || object.rules.all(rule,
+        !has(object.rules) || type(object.rules) == null_type || object.rules.all(rule,
           (!has(rule.verbs) || !rule.verbs.exists(value, value == '*')) &&
           (!has(rule.apiGroups) || !rule.apiGroups.exists(value, value == '*')) &&
           (!has(rule.resources) || !rule.resources.exists(value, value == '*')) &&
@@ -50,6 +58,11 @@ spec:
         object.roleRef.kind != 'ClusterRole' ||
         object.roleRef.name == 'view'
       message: RoleBindings to cluster-admin or unapproved ClusterRoles are forbidden.
+    # Unlike Role.rules, RoleBinding.subjects is `omitempty` in the RBAC API
+    # type, so a null subjects list is decoded as absent and `has()` guards
+    # it. Verified on the pinned API server, including by a raw POST
+    # (scripts/test-rbac-guard-admission.py P02, B01, B02). Re-check the
+    # API type before copying this `has() || .all()` pattern to a new field.
     - expression: >-
         !has(object.subjects) || object.subjects.all(subject,
           subject.kind != 'ServiceAccount' ||

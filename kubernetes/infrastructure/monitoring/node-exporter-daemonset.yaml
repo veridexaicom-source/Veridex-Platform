@@ -42,28 +42,78 @@ spec:
             # own recommended exclusion set.
             - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
             - --web.listen-address=:9100
-          ports:
-            - name: metrics
-              containerPort: 9100
-              hostPort: 9100
+          # No hostPort, removed 2026-09-22. It was redundant and inadmissible
+          # at the same time:
+          #
+          #   Redundant -- `hostNetwork: true` above puts this container in
+          #   the host's own network namespace, so --web.listen-address=:9100
+          #   already binds the node's interfaces. A hostPort adds a second
+          #   publishing mechanism for a port that is, by construction,
+          #   already on the host. vmagent's `role: node` discovery scrapes
+          #   <node-ip>:9100 and is unaffected.
+          #
+          #   Inadmissible -- kubernetes/cluster/policies/host-exposure.yaml
+          #   denies hostPort outside kube-system. These pods were created on
+          #   2026-09-15, BEFORE that policy existed, so the running
+          #   DaemonSet outlived a rule its own manifest violates. Nothing
+          #   surfaced that: admission runs at pod CREATE, and no pod was
+          #   created for a week.
+          #
+          # It surfaced on 2026-09-22, when a resource-limit change rolled
+          # the DaemonSet: the replacement pod on veridex-server-3 was denied
+          # ("hostPort is not permitted in this namespace"), the old pod was
+          # already gone, and that node lost node-exporter entirely while
+          # maxUnavailable=1 held the rollout. The same denial was waiting
+          # for any reboot, eviction or image bump.
+          # No `ports:` stanza at all, deliberately. Removing only the
+          # explicit hostPort (2026-09-22, PR #153) did NOT make the pod
+          # admissible: with hostNetwork the API server DEFAULTS hostPort to
+          # containerPort for every declared port, so every replacement pod
+          # was still created with hostPort 9100 and still denied by
+          # kubernetes/cluster/policies/host-exposure.yaml. VERIFIED live:
+          # after #153 the DaemonSet template had no hostPort, yet
+          # FailedCreate kept reporting "hostPort is not permitted", and the
+          # rollout stalled until node-exporter ran on 1 of 5 nodes.
+          #
+          # Under hostNetwork the container already listens on the node's
+          # 9100; a ports entry publishes nothing extra and only invites that
+          # defaulting. The probes therefore address the port by number, and
+          # vmagent's `role: node` discovery scrapes <node-ip>:9100 as before.
           readinessProbe:
             httpGet:
               path: /metrics
-              port: metrics
+              port: 9100
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /metrics
-              port: metrics
+              port: 9100
             initialDelaySeconds: 10
             periodSeconds: 15
+          # CPU limit raised from 100m on 2026-09-22. Evidence:
+          # ContainerCPUThrottlingHigh (over 25% of periods throttled, for
+          # 15m) fired 74 times in the 24 hours to 2026-09-22T16:45Z -- on
+          # all five nodes, continuously. A throttled node-exporter serves
+          # its scrape late or incompletely, which degrades exactly the node,
+          # disk and etcd-snapshot metrics the P1/P2 alerts are built on, and
+          # it buries every other capacity alert in its own noise.
+          #
+          # 250m matches the limit upstream kube-prometheus ships for this
+          # exporter (DOCUMENTED). The request rises 20m -> 50m so the
+          # scheduler reserves something closer to the steady state.
+          #
+          # ASSUMED, and stated as such: the precise steady-state usage was
+          # not measured -- reading container_cpu_usage_seconds_total needs
+          # metrics access this read-only identity does not have. The
+          # verification is the alert itself: if throttling persists at 250m,
+          # the sizing is wrong and it will keep saying so.
           resources:
             requests:
-              cpu: 20m
+              cpu: 50m
               memory: 32Mi
             limits:
-              cpu: 100m
+              cpu: 250m
               memory: 64Mi
           securityContext:
             allowPrivilegeEscalation: false

@@ -48,6 +48,22 @@ etcd_s3_backup_snapshot_dir: "{{ k3s_data_dir }}/server/db/snapshots"
 # race.
 etcd_s3_backup_cron_minute: 5
 
+# Never upload a local snapshot older than this. The bucket's lifecycle rule
+# on etcd-snapshots/ (B2-side, set at Gate 9 bootstrap, not managed by this
+# role; read live 2026-09-23) hides a file 3 days after upload and deletes it
+# 1 day after hiding. k3s prunes its scheduled snapshots locally after 48
+# hourly runs, but never prunes on-demand ones (gate9-validate*, stage-e-*).
+# Mirroring those forever against a bucket that expires them broke the sync
+# in a loop: once lifecycle hid a file, `b2 sync` refused it ("source file is
+# older than destination") and the whole run failed -- no snapshot went
+# off-site from 2026-09-23T02:05Z; once lifecycle deleted it, the next run
+# uploaded it again (gate9-validate* were re-uploaded 2026-09-20), restarting
+# the cycle. Excluding files older than this window means every new snapshot,
+# on-demand included, still goes off-site within the hour, B2 expires it on
+# its own schedule, and the sync never resurrects it. Must stay below the
+# lifecycle's 3-day hide so a hide marker can never meet an in-window file.
+etcd_s3_backup_max_upload_age_hours: 48
+
 # Gate 11 (baseline observability): the sync script writes success/attempt
 # timestamps here as a Prometheus textfile-collector metric so vmalert can
 # alert on a stale or missing etcd snapshot sync. Must match the

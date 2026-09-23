@@ -27,17 +27,23 @@ metadata:
   name: policy-test-hubble
   namespace: veridex-policy-test
 spec:
-  schedule: "*/2 * * * *"
+  # Every 5 minutes: a run now follows flows for 180s, and on a 2-minute
+  # schedule concurrencyPolicy Forbid would skip alternate runs.
+  schedule: "*/5 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 60
   successfulJobsHistoryLimit: 2
-  failedJobsHistoryLimit: 0
+  # Keep one failed job: its pod log is the only evidence of why a run
+  # failed, and with 0 the pod was deleted before it could be read.
+  failedJobsHistoryLimit: 1
   jobTemplate:
     metadata:
       labels:
         veridex.io/policy-test-suite: hubble
     spec:
       backoffLimit: 0
+      # The follow window is 180s; fail rather than hang if hubble never returns.
+      activeDeadlineSeconds: 300
       ttlSecondsAfterFinished: 86400
       template:
         metadata:
@@ -59,11 +65,41 @@ spec:
               command: ["sh", "-ec"]
               args:
                 - |
-                  sleep 60
-                  flows="$(hubble observe --server hubble-relay.kube-system.svc.cluster.local:80 \
-                    --since 10m --namespace veridex-policy-test --output json \
-                    | grep -E 'FORWARDED|DROPPED|POLICY_DENIED')"
+                  # Follow flows for 180s rather than querying the last ten
+                  # minutes. Hubble's per-agent ring buffer holds only what
+                  # recent traffic leaves room for: on 2026-09-22, after Loki
+                  # moved onto Longhorn, a `--since 10m` query on
+                  # veridex-agent-1 returned just 61 seconds of flows
+                  # (VERIFIED: 365 flows spanning 19:40:02-19:41:03Z). The
+                  # policy-test-denied pods run every 2 minutes, so their
+                  # POLICY_DENIED drops were evicted before this job looked,
+                  # and every run failed from 18:42Z. Enforcement was never
+                  # affected: the denied jobs kept timing out, as they should.
+                  #
+                  # Following makes the window explicit instead of a race
+                  # against buffer pressure -- 180s always spans at least one
+                  # policy-test-denied run. `--since 60s` also replays what
+                  # the buffer still holds, so a drop from just before this
+                  # job started still counts. timeout sends SIGINT so hubble
+                  # flushes its output; it then exits 124, which `|| true`
+                  # absorbs under `set -e`.
+                  flows="$(timeout -s INT 180 hubble observe \
+                    --server hubble-relay.kube-system.svc.cluster.local:80 \
+                    --follow --since 60s --namespace veridex-policy-test \
+                    --output json || true)"
+                  flows="$(printf '%s\n' "$flows" \
+                    | grep -E 'FORWARDED|DROPPED|POLICY_DENIED' || true)"
                   printf '%s\n' "$flows"
+                  # Diagnostic only; never asserted. A drop from an endpoint
+                  # Cilium has not yet labelled carries no namespace, so the
+                  # filtered stream above cannot see it. Counting drops
+                  # without the filter distinguishes "enforcement stopped"
+                  # from "the drop was unattributable", which cost an hour to
+                  # work out by hand on 2026-09-22.
+                  unfiltered="$(timeout -s INT 20 hubble observe \
+                    --server hubble-relay.kube-system.svc.cluster.local:80 \
+                    --type drop --since 3m --output json || true)"
+                  echo "diagnostic: unfiltered POLICY_DENIED drops in the last 3m: $(printf '%s\n' "$unfiltered" | grep -c POLICY_DENIED || true)"
                   printf '%s\n' "$flows" | grep '"verdict":"FORWARDED"' >/dev/null
                   printf '%s\n' "$flows" | grep '"verdict":"DROPPED"' >/dev/null
                   printf '%s\n' "$flows" | grep '"drop_reason_desc":"POLICY_DENIED"' >/dev/null

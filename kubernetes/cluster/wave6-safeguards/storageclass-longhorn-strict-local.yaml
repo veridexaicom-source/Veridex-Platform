@@ -1,0 +1,41 @@
+---
+# Ordering decision O9: CloudNativePG instances and NATS JetStream peers use a
+# single Longhorn replica held on the pod's own node. The application
+# replicates (CNPG streaming across 3 instances, JetStream R3), so Longhorn
+# must not replicate a second time. This is a Gate 14 class, not one of Gate
+# 26's final tiers, and Gate 27 may reverse it on measured evidence.
+#
+# Parameters are Longhorn 1.12.1 StorageClass parameters (DOCUMENTED:
+# Longhorn "Data Locality" and "Storage Class Parameters" docs).
+#   numberOfReplicas "1"        -- required by strict-local.
+#   dataLocality strict-local   -- the replica lives on the node the volume is
+#                                  attached to; there is no network data path.
+#   WaitForFirstConsumer        -- the volume is created only once the pod is
+#                                  scheduled, so it is created for that node.
+#   ASSUMED, must be proven live before any database uses this class: with
+#   WaitForFirstConsumer, Longhorn places the single replica on the scheduled
+#   node's disk. Test: bind a PVC from a pod pinned to veridex-server-3 and
+#   confirm the replica's nodeID is veridex-server-3.
+#
+# reclaimPolicy Retain: deleting a PVC -- which is how a failed CNPG instance
+# is re-cloned -- must never delete the only local copy of that instance's
+# data by itself. Orphaned Longhorn volumes are then removed deliberately.
+#
+# Not the default class, and never to become one. Namespace quotas cap every
+# other class at zero where these workloads run.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-strict-local
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: driver.longhorn.io
+parameters:
+  numberOfReplicas: "1"
+  dataLocality: strict-local
+  staleReplicaTimeout: "30"
+  fsType: ext4
+  dataEngine: v1
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true

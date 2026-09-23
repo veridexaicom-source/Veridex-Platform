@@ -50,7 +50,7 @@ spec:
       owner: platform-security
       recoveryClass: reconcile
     - name: cnpg-system
-      lifecycle: planned
+      lifecycle: active
       wave: 6
       role: database-operator
       owner: platform-data
@@ -98,7 +98,7 @@ spec:
       owner: platform-ai
       recoveryClass: redeploy-cache-repull
     - name: veridex-database
-      lifecycle: planned
+      lifecycle: active
       wave: 6
       role: authoritative-database
       owner: platform-data
@@ -110,13 +110,13 @@ spec:
       owner: platform-data
       recoveryClass: restore-remirror
     - name: veridex-messaging
-      lifecycle: planned
+      lifecycle: active
       wave: 6
       role: durable-messaging
       owner: platform-data
       recoveryClass: restore
     - name: veridex-derived
-      lifecycle: planned
+      lifecycle: active
       wave: 6
       role: derived-state
       owner: platform-data

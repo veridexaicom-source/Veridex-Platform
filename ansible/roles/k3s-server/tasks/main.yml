@@ -70,6 +70,75 @@
       release before overriding this.
     quiet: true
 
+- name: Assert the declared resolver list stays within kubelet's limit
+  ansible.builtin.assert:
+    that:
+      - kubelet_upstream_nameservers | length >= 1
+      - kubelet_upstream_nameservers | length <= 3
+    fail_msg: >-
+      kubelet_upstream_nameservers has
+      {{ kubelet_upstream_nameservers | length }} entries. More than 3 is the
+      exact condition this file exists to remove -- kubelet would truncate the
+      list again and resume warning on every pod sync, which is the bug, not
+      the fix. Fewer than 1 leaves pods with no upstream resolver at all.
+    quiet: true
+
+# Read before write, so the search/options the node declares are preserved
+# rather than silently dropped when the nameserver list is replaced.
+#
+# NOT /etc/resolv.conf. On these nodes that path is the systemd-resolved
+# STUB: a single `nameserver 127.0.0.53` pointing at the local resolver
+# (VERIFIED on all five nodes, 2026-09-22). kubelet never reads it -- k3s
+# detects the stub and uses the uplink file instead, which is where the four
+# nameservers that trigger the truncation actually live. Copying search and
+# options from the stub would take them from a file nothing in this path
+# consumes; on 2026-09-22 that would have added `options edns0 trust-ad` to
+# every pod's resolver config, because the stub carries it and the uplink
+# file does not.
+- name: Locate the resolver file kubelet reads
+  ansible.builtin.stat:
+    path: "{{ systemd_resolved_uplink_path }}"
+  register: _systemd_resolved_uplink
+
+- name: Read that resolver file
+  ansible.builtin.slurp:
+    src: >-
+      {{ systemd_resolved_uplink_path
+         if _systemd_resolved_uplink.stat.exists
+         else '/etc/resolv.conf' }}
+  register: _node_resolv_conf
+
+- name: Write kubelet's resolver file
+  ansible.builtin.copy:
+    dest: "{{ kubelet_resolv_conf_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # MANAGED BY ANSIBLE -- roles/k3s-server/tasks/main.yml
+      # Manual edits are overwritten on the next run. Change
+      # kubelet_upstream_nameservers in inventory group_vars instead.
+      #
+      # kubelet reads this file (--resolv-conf) instead of /etc/resolv.conf
+      # when it composes DNS for pods that use the node's resolvers. The
+      # node's own /etc/resolv.conf is deliberately left exactly as netcup
+      # delivered it: this changes what kubelet hands pods, nothing else.
+      #
+      # search/options/sortlist below are copied verbatim from the file
+      # kubelet reads today (systemd-resolved's uplink file when it exists,
+      # otherwise /etc/resolv.conf), so a directive the host needs is not
+      # lost and nothing is added that pods were not already getting. Only
+      # the nameserver list is ours.
+      {% for ns in kubelet_upstream_nameservers %}
+      nameserver {{ ns }}
+      {% endfor %}
+      {% for line in (_node_resolv_conf.content | b64decode).splitlines() %}
+      {% if (line.split() | first | default('')) in ['search', 'options', 'sortlist'] %}
+      {{ line }}
+      {% endif %}
+      {% endfor %}
+  notify: restart k3s
+
 - name: Write k3s config.yaml
   ansible.builtin.template:
     src: config.yaml.j2

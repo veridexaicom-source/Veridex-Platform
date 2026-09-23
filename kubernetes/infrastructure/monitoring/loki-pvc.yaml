@@ -1,0 +1,43 @@
+---
+# Loki's log store, on Longhorn -- the same move vmsingle made on 2026-09-20
+# (vmsingle-pvc.yaml), for the same reason: a hostPath holds the only copy of
+# the data and pins the pod to one node, so losing that node loses both the
+# history and the ability to reschedule.
+#
+# 20Gi is ASSUMED, not measured: the previous store was a hostPath on
+# veridex-agent-2 and this identity cannot read a node filesystem or query
+# Loki's own ingestion metrics, so there is no measured bytes/day to size
+# from. The number is therefore chosen to be comfortably larger than a
+# plausible 14-day working set for a 5-node cluster rather than derived.
+# Two things make the guess safe rather than load-bearing:
+#   - PVCUsageHigh (vmalert, capacity group) fires at 75% used, so filling up
+#     is an alert and not a surprise;
+#   - Longhorn's StorageClass sets allowVolumeExpansion, so correcting this
+#     later is an edit to one field, not a migration.
+# Re-size from measurement once loki_distributor_bytes_received_total has a
+# few weeks of history.
+#
+# NOT backed up off-cluster: Longhorn's backupstore to Backblaze B2 is Gates
+# 17-21. Replicas survive the loss of a node, not of the cluster -- the same
+# stated gap as vmsingle, acceptable for observability data and closed when
+# those gates land.
+#
+# Prune=false,Delete=false: the StorageClass reclaimPolicy is Delete, so
+# removing this object deletes the volume and every log line in it. Argo CD
+# must never prune it because someone removed a file from Git by accident.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: loki-data
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: loki
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 20Gi

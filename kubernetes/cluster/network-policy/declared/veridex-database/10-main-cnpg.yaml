@@ -1,0 +1,77 @@
+---
+# O10: declared only. Not rendered by any Application until Gate 33.
+#
+# The main CNPG cluster's instances (cnpg.io/cluster=main). Ports are
+# CloudNativePG 1.30.0's: 5432 PostgreSQL (clients and streaming replication,
+# TLS only -- 10-cluster.yaml rejects non-TLS), 8000 the instance manager's
+# status endpoint (operator and kubelet probes), 9187 metrics.
+#
+# B2 egress is an FQDN rule for the single regional endpoint the ObjectStore
+# names. FQDN policy needs Cilium's DNS proxy to see the lookup, hence the
+# DNS rule with an L7 dns section. The plan requires this to be designed and
+# failure-tested per namespace (Gate 30) -- it is declared here as the
+# starting point, not as proven.
+#
+# Client ingress is limited to this namespace for now: the Gate 14 test
+# clients run here. Temporal (veridex-messaging) and applications are added
+# in their own reviewed changes.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: main-cnpg-instances
+  namespace: veridex-database
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: main
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cnpg-system
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: main
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            veridex.io/db-client: main
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: vmagent
+      toPorts:
+        - ports: [{port: "9187", protocol: TCP}]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: main
+      toPorts:
+        - ports: [{port: "5432", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: s3.us-east-005.backblazeb2.com
+              - matchPattern: "*.svc.cluster.local"
+    - toFQDNs:
+        - matchName: s3.us-east-005.backblazeb2.com
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]

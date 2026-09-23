@@ -1,0 +1,124 @@
+# Network-policy-capable API inventory (ordering decision O10).
+#
+# Every API this cluster serves, or could serve through a pinned component,
+# that can allow, deny, redirect or intercept pod traffic is listed here with
+# a deliberate classification. scripts/lint-network-policy-api-inventory.py
+# fails CI when:
+#   - cilium_version below differs from ansible's cilium_version (a Cilium
+#     bump can add CRDs, so it forces this inventory to be re-derived);
+#   - a CustomResourceDefinition anywhere in kubernetes/ or gitops/ has a
+#     policy-capable group or kind and is not listed here;
+#   - a `covered` entry is not matched by the O10 admission policies in
+#     kubernetes/cluster/policies/o10-network-policy-deferral.yaml, or those
+#     policies match something not listed as covered.
+#
+# Classes
+#   covered        can enforce access control on pods; CREATE/UPDATE denied by
+#                  the O10 admission policies while O10 is active.
+#   steering       cannot express an allow/deny rule, but can redirect or
+#                  intercept traffic. Not covered by admission; the feature
+#                  state and live object count are checked by G14-B8.
+#   agent-config   can change the Cilium agent's configuration, including
+#                  its policy enforcement mode. Owned by Ansible; checked live
+#                  by G14-B8.
+#   admission-control
+#                  an admission mechanism in the API server. It can refuse or
+#                  change objects before they are stored, which makes it a
+#                  cluster-wide security control, not a traffic policy.
+#   not-policy     state, IPAM, routing announcement or identity; cannot
+#                  select pods for enforcement.
+#
+# Sources: Kubernetes built-in APIs at k3s v1.36.4+k3s1; the CRDs Cilium
+# v1.20.1 ships (pkg/k8s/apis/cilium.io/client/crds/ at tag v1.20.1, read
+# 2026-09-21); kubernetes-sigs/network-policy-api v0.2.0.
+#
+# Compared with the live cluster 2026-09-22 (read-only, `kubectl api-resources
+# -o name`, captured in tests/fixtures/api-resources-2026-09-22.txt): every
+# served API matching the policy-capable pattern is listed here. Not served
+# live on that date: every Cilium steering CRD (Envoy config x2, local
+# redirect, egress gateway, datapath plugin), BGP, gateway class config,
+# endpoint slices, and all of policy.networking.k8s.io. The built-in APIs in
+# the last section were added after that comparison found them unlisted.
+version: 1
+cilium_version: "1.20.1"
+apis:
+  # -- covered ------------------------------------------------------------
+  - {group: networking.k8s.io, kind: NetworkPolicy, resource: networkpolicies, scope: Namespaced, class: covered,
+     reason: "Kubernetes NetworkPolicy; any selecting policy enforces default-deny for its direction."}
+  - {group: cilium.io, kind: CiliumNetworkPolicy, resource: ciliumnetworkpolicies, scope: Namespaced, class: covered,
+     reason: "Cilium namespaced policy; same effect as NetworkPolicy plus L7."}
+  - {group: cilium.io, kind: CiliumClusterwideNetworkPolicy, resource: ciliumclusterwidenetworkpolicies, scope: Cluster, class: covered,
+     reason: "Cluster-wide policy; pod-targeting rules (endpointSelector) refused, host-only rules (nodeSelector) allowed."}
+  - {group: policy.networking.k8s.io, kind: AdminNetworkPolicy, resource: adminnetworkpolicies, scope: Cluster, class: covered,
+     reason: "network-policy-api v1alpha1; not served here; covered pre-emptively by a group-wide rule."}
+  - {group: policy.networking.k8s.io, kind: BaselineAdminNetworkPolicy, resource: baselineadminnetworkpolicies, scope: Cluster, class: covered,
+     reason: "network-policy-api v1alpha1; not served here; covered pre-emptively by a group-wide rule."}
+  - {group: policy.networking.k8s.io, kind: ClusterNetworkPolicy, resource: clusternetworkpolicies, scope: Cluster, class: covered,
+     reason: "network-policy-api v0.2.0; not served here; covered pre-emptively by a group-wide rule."}
+  # -- steering -------------------------------------------------------------
+  - {group: cilium.io, kind: CiliumEnvoyConfig, resource: ciliumenvoyconfigs, scope: Namespaced, class: steering,
+     reason: "Redirects service traffic through Envoy listeners. Not an allow/deny rule; no Cilium ingress/gateway feature is enabled by roles/cilium."}
+  - {group: cilium.io, kind: CiliumClusterwideEnvoyConfig, resource: ciliumclusterwideenvoyconfigs, scope: Cluster, class: steering,
+     reason: "Cluster-scoped form of CiliumEnvoyConfig; same classification."}
+  - {group: cilium.io, kind: CiliumLocalRedirectPolicy, resource: ciliumlocalredirectpolicies, scope: Namespaced, class: steering,
+     reason: "Redirects traffic for a frontend address to local pods. Feature not set by roles/cilium; default off (ASSUMED until G14-B8)."}
+  - {group: cilium.io, kind: CiliumEgressGatewayPolicy, resource: ciliumegressgatewaypolicies, scope: Cluster, class: steering,
+     reason: "Routes selected pods' egress via a gateway node. Feature not set by roles/cilium; default off (ASSUMED until G14-B8)."}
+  - {group: cilium.io, kind: CiliumDatapathPlugin, resource: ciliumdatapathplugins, scope: Cluster, class: steering,
+     reason: "v2alpha1 datapath extension; could alter packet handling. Not configured here."}
+  # -- agent-config ---------------------------------------------------------
+  - {group: cilium.io, kind: CiliumNodeConfig, resource: ciliumnodeconfigs, scope: Namespaced, class: agent-config,
+     reason: "Per-node agent configuration; could set policy enforcement to 'always' (default-deny everywhere). Unused here; G14-B8 checks none exists and cilium-config enable-policy is 'default'."}
+  # -- not-policy -----------------------------------------------------------
+  - {group: cilium.io, kind: CiliumCIDRGroup, resource: ciliumcidrgroups, scope: Cluster, class: not-policy,
+     reason: "A named CIDR set referenced by policies; selects nothing by itself."}
+  - {group: cilium.io, kind: CiliumEndpoint, resource: ciliumendpoints, scope: Namespaced, class: not-policy, reason: "Agent-written endpoint state."}
+  - {group: cilium.io, kind: CiliumEndpointSlice, resource: ciliumendpointslices, scope: Cluster, class: not-policy, reason: "Agent-written endpoint state."}
+  - {group: cilium.io, kind: CiliumIdentity, resource: ciliumidentities, scope: Cluster, class: not-policy, reason: "Agent-written identity state."}
+  - {group: cilium.io, kind: CiliumNode, resource: ciliumnodes, scope: Cluster, class: not-policy, reason: "Agent-written node state and IPAM."}
+  - {group: cilium.io, kind: CiliumPodIPPool, resource: ciliumpodippools, scope: Cluster, class: not-policy, reason: "IPAM pool."}
+  - {group: cilium.io, kind: CiliumLoadBalancerIPPool, resource: ciliumloadbalancerippools, scope: Cluster, class: not-policy, reason: "Service IP allocation."}
+  - {group: cilium.io, kind: CiliumL2AnnouncementPolicy, resource: ciliuml2announcementpolicies, scope: Cluster, class: not-policy,
+     reason: "Announces service IPs over ARP; routing, not pod access control. Feature not enabled."}
+  - {group: cilium.io, kind: CiliumBGPClusterConfig, resource: ciliumbgpclusterconfigs, scope: Cluster, class: not-policy, reason: "BGP routing; feature not enabled."}
+  - {group: cilium.io, kind: CiliumBGPPeerConfig, resource: ciliumbgppeerconfigs, scope: Cluster, class: not-policy, reason: "BGP routing; feature not enabled."}
+  - {group: cilium.io, kind: CiliumBGPAdvertisement, resource: ciliumbgpadvertisements, scope: Cluster, class: not-policy, reason: "BGP routing; feature not enabled."}
+  - {group: cilium.io, kind: CiliumBGPNodeConfig, resource: ciliumbgpnodeconfigs, scope: Cluster, class: not-policy, reason: "BGP routing; feature not enabled."}
+  - {group: cilium.io, kind: CiliumBGPNodeConfigOverride, resource: ciliumbgpnodeconfigoverrides, scope: Cluster, class: not-policy, reason: "BGP routing; feature not enabled."}
+  - {group: cilium.io, kind: CiliumGatewayClassConfig, resource: ciliumgatewayclassconfigs, scope: Namespaced, class: not-policy,
+     reason: "Gateway API class parameters; Cilium Gateway API is not enabled (Traefik is the ingress)."}
+  # -- ingress (Traefik, kubernetes/infrastructure/ingress/crds.yaml) -------
+  - {group: traefik.io, kind: IngressRoute, resource: ingressroutes, scope: Namespaced, class: steering,
+     reason: "Routes traffic entering through Traefik to a backend Service. Affects only the ingress path, never pod-to-pod traffic."}
+  - {group: traefik.io, kind: IngressRouteTCP, resource: ingressroutetcps, scope: Namespaced, class: steering,
+     reason: "TCP form of IngressRoute; same classification."}
+  - {group: traefik.io, kind: IngressRouteUDP, resource: ingressrouteudps, scope: Namespaced, class: steering,
+     reason: "UDP form of IngressRoute; same classification."}
+  - {group: traefik.io, kind: Middleware, resource: middlewares, scope: Namespaced, class: steering,
+     reason: "Can refuse requests on the ingress path (e.g. IP allow-lists); cannot select pods or affect pod-to-pod traffic."}
+  - {group: traefik.io, kind: MiddlewareTCP, resource: middlewaretcps, scope: Namespaced, class: steering,
+     reason: "TCP form of Middleware; same classification."}
+  # -- Kubernetes built-in APIs (k3s v1.36.4; found unlisted by the live
+  #    comparison of 2026-09-22) --------------------------------------------
+  - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicy, resource: validatingadmissionpolicies, scope: Cluster, class: admission-control,
+     reason: "Security-policy mechanism, expected and used by O10: the guard itself is three of these. Its integrity is checked by lint-wave6-network-deferral.py (early warning) and live check G14-B9."}
+  - {group: admissionregistration.k8s.io, kind: ValidatingAdmissionPolicyBinding, resource: validatingadmissionpolicybindings, scope: Cluster, class: admission-control,
+     reason: "Binds ValidatingAdmissionPolicies; same classification and checks as above."}
+  - {group: admissionregistration.k8s.io, kind: MutatingAdmissionPolicy, resource: mutatingadmissionpolicies, scope: Cluster, class: admission-control,
+     reason: "Security-relevant mutation mechanism, served live. Mutating admission runs before validating admission, so the O10 guard judges the object after any mutation; a mutation cannot carry a denied policy past it. A privileged mutation policy is still a broad, cluster-wide control. Residual-risk item: docs/security/o10-network-policy-deferral.md."}
+  - {group: admissionregistration.k8s.io, kind: MutatingAdmissionPolicyBinding, resource: mutatingadmissionpolicybindings, scope: Cluster, class: admission-control,
+     reason: "Binds MutatingAdmissionPolicies; same classification as above."}
+  - {group: networking.k8s.io, kind: Ingress, resource: ingresses, scope: Namespaced, class: steering,
+     reason: "Exposure and routing control for traffic entering through an ingress controller; not a network-isolation policy and cannot select pods for enforcement."}
+  - {group: networking.k8s.io, kind: IngressClass, resource: ingressclasses, scope: Cluster, class: steering,
+     reason: "Selects the ingress controller for Ingress objects; routing configuration, not a network-isolation policy."}
+  - {group: networking.k8s.io, kind: IPAddress, resource: ipaddresses, scope: Cluster, class: not-policy,
+     reason: "Service-address allocation record; not an enforcement policy."}
+  - {group: networking.k8s.io, kind: ServiceCIDR, resource: servicecidrs, scope: Cluster, class: not-policy,
+     reason: "Service-address range; not an enforcement policy."}
+  - {group: policy, kind: PodDisruptionBudget, resource: poddisruptionbudgets, scope: Namespaced, class: not-policy,
+     reason: "Availability policy for voluntary disruption; not network or admission enforcement."}
+  - {group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration, resource: mutatingwebhookconfigurations, scope: Cluster, class: admission-control,
+     reason: "Admission mutation mechanism; material residual risk. Mutating webhooks run before validating admission and the O10 guard judges the resulting object, which supports O10, but a privileged webhook can alter admission behaviour broadly. Whitelisted in the veridex AppProject for cert-manager (repository evidence; live whitelist not yet read). Not matched by the inventory keyword pattern, so classified explicitly."}
+  - {group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration, resource: validatingwebhookconfigurations, scope: Cluster, class: admission-control,
+     reason: "Admission validation mechanism; material residual risk. A privileged validating webhook can refuse writes broadly, including the guard's own reconciliation (a failurePolicy Fail webhook that is down blocks matched writes). Whitelisted in the veridex AppProject for cert-manager (repository evidence). Not matched by the inventory keyword pattern, so classified explicitly."}

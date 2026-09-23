@@ -1,0 +1,42 @@
+---
+# Ordering decision O10: the non-network safeguards for the four Wave 6
+# namespaces Gate 14 uses (cnpg-system, veridex-database, veridex-messaging,
+# veridex-derived) -- ResourceQuota, LimitRange, a tokenless default
+# ServiceAccount, the Gate 34 Role/RoleBinding pair -- plus the O9
+# longhorn-strict-local StorageClass.
+#
+# Sync wave 1: after cluster-namespaces (0) creates the namespaces and before
+# any workload Application (2+), so no workload pod can start in them before
+# its quota, limits and identity controls exist.
+#
+# Network policies for these namespaces are NOT here and must never be added
+# to this path while O10 is active: they are declared in
+# kubernetes/cluster/network-policy/declared/, outside every Application's
+# source. scripts/lint-wave6-network-deferral.py fails CI if any Application
+# would render one.
+#
+# prune true: these are declarative controls, and a control removed from Git
+# must disappear live. The StorageClass is safe to prune -- deleting a
+# StorageClass never touches the PVs already provisioned through it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: wave6-safeguards
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/cluster/wave6-safeguards
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false

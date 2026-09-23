@@ -1,0 +1,35 @@
+name: O10 expiry
+
+# Ordering decision O10 (docs/evidence/gate-ledger.md) expires
+# 2026-10-31T23:59:59Z. The check is clock-dependent, and ci.yml runs only on
+# push and pull request, so an expired O10 would go unnoticed until someone
+# pushed. This runs the same check daily against main, so the failure appears
+# on the expiry date itself. It fails until a ledger row renews or closes O10,
+# or Gate 33 closes. Delete this workflow when O10 has ended.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  o10:
+    name: O10 still within its bounds
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      - name: Validate O10 network-policy deferral
+        run: python3 scripts/lint-wave6-network-deferral.py

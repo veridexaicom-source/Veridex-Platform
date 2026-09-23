@@ -10,11 +10,15 @@
 # no effect on them. A NodePort on 31500 -- a port that allowlist has never
 # contained -- answered 200 from the public internet on every node tested.
 #
-# So the control point cannot be nftables. Until Cilium's own host firewall is
-# enabled (enable-host-firewall is currently false; turning it on needs a
-# Cilium restart, which CLAUDE.md §9 forbids without RCA and explicit
-# authorization), admission control is what stands between "someone creates a
-# Service" and "it is on the internet".
+# So the control point cannot be nftables. Cilium's own host firewall is now
+# enabled: roles/cilium sets hostFirewall.enabled=true (commit 75c34d9, "inert
+# for now", D87), and the live cilium-config read 2026-09-22 shows
+# enable-host-firewall: true. Whether the host policies in
+# host-ingress-policy.yaml now filter NodePort and hostPort traffic has NOT
+# been re-tested since the 2026-09-17 finding, so this admission control
+# remains what stands between "someone creates a Service" and "it is on the
+# internet". Do not treat the host firewall as a substitute until that is
+# proven live.
 #
 # This is a PREVENTIVE control, not a network control. It stops new exposure
 # being created. It does not filter traffic to something already exposed, and

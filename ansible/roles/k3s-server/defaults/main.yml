@@ -91,3 +91,21 @@ k3s_api_ready_retries: 40
 k3s_api_ready_delay: 5
 k3s_node_register_retries: 60
 k3s_node_register_delay: 10
+
+# Where this role writes the resolver file kubelet reads (--resolv-conf), so
+# pod DNS does not come from the node's /etc/resolv.conf, which lists more
+# nameservers than the resolver accepts and is therefore truncated with a
+# warning on every pod sync. Inventory group_vars/all.yml sets the same value
+# and wins; this default exists so the path is never undefined mid-install.
+# The nameserver list itself is deliberately NOT defaulted here: it is an
+# environment fact, and a silent default would be a guess at someone's
+# network.
+kubelet_resolv_conf_path: "/etc/rancher/k3s/resolv.conf"
+
+# systemd-resolved publishes two files: /etc/resolv.conf is a stub pointing at
+# 127.0.0.53, and this one carries the real uplink servers. k3s already
+# detects the stub and points kubelet here, which is why the DNSConfigForming
+# warning names netcup's resolvers rather than 127.0.0.53. It is therefore the
+# file to copy search/options from. Absent on a node without systemd-resolved,
+# where /etc/resolv.conf is the real thing and the tasks fall back to it.
+systemd_resolved_uplink_path: "/run/systemd/resolve/resolv.conf"
