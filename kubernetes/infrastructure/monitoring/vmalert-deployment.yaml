@@ -507,28 +507,46 @@ data:
       - name: cnpg-backup
         interval: 60s
         rules:
+          # Only the primary archives; replicas keep -1/0 in pg_stat_archiver.
+          # Targets are found by DNS and carry no pod labels, so the primary
+          # is the instance whose cnpg_pg_replication_in_recovery is 0
+          # (CNPG's default pg_replication query; verified in the live
+          # cnpg-default-monitoring ConfigMap, 2026-09-23).
+          #
           # PostgreSQL records the last success and the last failure. A newer
           # failure than success means archiving is failing right now.
           - alert: CNPGWALArchivingFailing
-            expr: cnpg_pg_stat_archiver_last_failed_time{role="primary"} > cnpg_pg_stat_archiver_last_archived_time{role="primary"}
+            expr: (cnpg_pg_stat_archiver_last_failed_time > cnpg_pg_stat_archiver_last_archived_time) and on(instance) (cnpg_pg_replication_in_recovery == 0)
             for: 5m
             labels:
               severity: P1
               class: backup
             annotations:
-              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: WAL archiving to Backblaze B2 is failing on primary {{ $labels.pod }} -- point-in-time recovery is falling behind"
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: WAL archiving to Backblaze B2 is failing on the primary ({{ $labels.instance }}) -- point-in-time recovery is falling behind"
           # WAL switches at least every few minutes even when idle (segments
           # were archived about 5 minutes apart on an idle cluster,
           # 2026-09-23). 30 minutes without one fires well inside the 1-hour
           # RPO target (CLAUDE.md §2). -1 means nothing was ever archived.
           - alert: CNPGWALArchivingStale
-            expr: (cnpg_pg_stat_archiver_seconds_since_last_archival{role="primary"} > 1800) or (cnpg_pg_stat_archiver_seconds_since_last_archival{role="primary"} == -1)
+            expr: ((cnpg_pg_stat_archiver_seconds_since_last_archival > 1800) or (cnpg_pg_stat_archiver_seconds_since_last_archival == -1)) and on(instance) (cnpg_pg_replication_in_recovery == 0)
             for: 15m
             labels:
               severity: P1
               class: backup
             annotations:
-              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: no WAL segment archived from primary {{ $labels.pod }} in over 30 minutes -- the 1-hour RPO target is at risk"
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: no WAL segment archived from the primary ({{ $labels.instance }}) in over 30 minutes -- the 1-hour RPO target is at risk"
+          # The two alerts above find the primary through
+          # cnpg_pg_replication_in_recovery. If that metric vanished or no
+          # instance reported 0, they would silently never fire. Two primaries
+          # is also wrong. Brief 0/2 during a switchover is absorbed by `for`.
+          - alert: CNPGPrimaryNotIdentified
+            expr: (count(cnpg_pg_replication_in_recovery == 0) or vector(0)) != 1
+            for: 10m
+            labels:
+              severity: P2
+              class: backup
+            annotations:
+              summary: "Not exactly one CloudNativePG primary among the scraped instances -- CNPGWALArchivingFailing and CNPGWALArchivingStale cannot select the primary"
           - alert: CNPGBackupFailed
             expr: max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp) > max by (namespace, cnpg_cluster) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp)
             for: 5m
