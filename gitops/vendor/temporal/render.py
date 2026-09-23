@@ -46,7 +46,12 @@ Asserted on the output, so an upstream change of shape stops here:
     `temporal` Cluster;
   - the schema Job is an ORDINARY resource (no Argo CD hook annotation) at a
     sync-wave after the ServiceAccount and Secret and before every other
-    object.
+    object;
+  - frontend TLS: the server config names the frontend certificate, key and
+    CA; every server Deployment mounts the temporal-frontend-tls Secret as a
+    whole directory (no subPath, so renewals arrive); the namespace Job
+    mounts only its ca.crt and has the CLI's CA variable; nothing mounts the
+    temporal-ca Secret (the CA private key).
 """
 
 import argparse
@@ -84,6 +89,11 @@ DB_HOST = "temporal-rw.veridex-database.svc.cluster.local:5432"
 DB_LABEL = ("veridex.io/db-client", "temporal")
 SCHEMA_JOB = "temporal-schema"
 SCHEMA_WAVE = -1
+NAMESPACE_JOB_PREFIX = "temporal-namespace-"
+TLS_SECRET = "temporal-frontend-tls"
+CA_SECRET = "temporal-ca"
+CA_VOLUME = "frontend-ca"
+CLI_CA_ENV = "TEMPORAL_TLS_SERVER_CA_CERT_PATH"
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -138,6 +148,33 @@ def schema_as_ordinary_resource(docs):
             d["metadata"]["annotations"] = ann
             return
     sys.exit(f"{SCHEMA_JOB} Job not rendered")
+
+
+def namespace_job_tls(docs):
+    """Give the namespace Job the CA-only volume its mounts refer to, then
+    name it by content (see 5. above)."""
+    jobs = [d for d in docs if d["kind"] == "Job" and d["metadata"]["name"].startswith(NAMESPACE_JOB_PREFIX)]
+    if len(jobs) != 1:
+        sys.exit(f"expected one namespace Job, found {len(jobs)}")
+    job = jobs[0]
+    spec = job["spec"]["template"]["spec"]
+    if spec.get("volumes"):
+        sys.exit("the chart now declares volumes on the namespace Job; revisit render.py")
+    spec["volumes"] = [
+        {"name": CA_VOLUME, "secret": {"secretName": TLS_SECRET, "items": [{"key": "ca.crt", "path": "ca.crt"}]}}
+    ]
+    creators = [c for c in spec.get("initContainers", []) if c["name"].startswith("create-")]
+    if not creators:
+        sys.exit("namespace Job has no create-<namespace> init containers; revisit render.py")
+    for c in creators:
+        c.setdefault("env", []).append({"name": CLI_CA_ENV, "value": "/etc/temporal/tls/ca/ca.crt"})
+        c.setdefault("volumeMounts", []).append({"name": CA_VOLUME, "mountPath": "/etc/temporal/tls/ca", "readOnly": True})
+    digest = hashlib.sha256(
+        yaml.safe_dump(job["spec"]["template"], sort_keys=True).encode()
+    ).hexdigest()[:8]
+    name = f"{NAMESPACE_JOB_PREFIX}{CHART_VERSION.replace('.', '-')}-{digest}"
+    job["metadata"]["name"] = name
+    job["spec"]["template"]["metadata"]["name"] = name
 
 
 def wave(obj):
@@ -204,8 +241,9 @@ def assert_shape(docs):
         sys.exit("rendered server config lacks the TLS block for its datastores")
     # The schema Job must run after its ServiceAccount exists and before the
     # server starts. The chart's namespace Job is deliberately an ordinary Job
-    # whose name carries the chart version, so an upgrade creates a new Job
-    # instead of mutating an immutable one; it waits for the frontend itself.
+    # whose name carries the chart version and a hash of its pod template
+    # (namespace_job_tls), so a change creates a new Job instead of mutating
+    # an immutable one; it waits for the frontend itself.
     jobs = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Job"}
     schema = jobs.get(SCHEMA_JOB)
     if not schema:
@@ -233,8 +271,52 @@ def assert_shape(docs):
     # the server pods or the declared database policy would block it.
     if (schema["spec"]["template"]["metadata"].get("labels") or {}).get(DB_LABEL[0]) != DB_LABEL[1]:
         sys.exit(f"temporal-schema Job pods lack {DB_LABEL[0]}={DB_LABEL[1]}")
-    if not any(n.startswith("temporal-namespace-") for n in jobs):
+    if not any(n.startswith(NAMESPACE_JOB_PREFIX) for n in jobs):
         sys.exit("namespace-creation Job missing (the gate14 Temporal namespace)")
+    assert_tls(docs, config)
+
+
+def assert_tls(docs, config):
+    """Frontend TLS: see the docstring's last assertion."""
+    for needle in (
+        "certFile: /etc/temporal/tls/frontend/tls.crt",
+        "keyFile: /etc/temporal/tls/frontend/tls.key",
+        "serverName: temporal-frontend.veridex-messaging.svc",
+        "- /etc/temporal/tls/frontend/ca.crt",
+        "refreshInterval: 1h",
+    ):
+        if needle not in config:
+            sys.exit(f"rendered server config lacks frontend TLS setting {needle!r}")
+    for name, template in pod_specs(docs):
+        spec = template["spec"]
+        volumes = {v["name"]: v for v in spec.get("volumes") or []}
+        # A mount with no volume is an invalid pod: the API server rejects it.
+        for c in spec.get("containers", []) + spec.get("initContainers", []):
+            for m in c.get("volumeMounts") or []:
+                if m["name"] not in volumes:
+                    sys.exit(f"{name}/{c['name']} mounts {m['name']!r}, which the pod does not declare")
+        if name == "Job/" + SCHEMA_JOB and TLS_SECRET in yaml.safe_dump(template):
+            sys.exit(f"{SCHEMA_JOB} references {TLS_SECRET}; it talks only to PostgreSQL and is immutable")
+        for v in volumes.values():
+            if (v.get("secret") or {}).get("secretName") == CA_SECRET:
+                sys.exit(f"{name} mounts {CA_SECRET}, which holds the CA private key")
+        containers = spec.get("containers", []) + spec.get("initContainers", [])
+        if name.startswith("Deployment/"):
+            tls = [v for v in volumes.values() if (v.get("secret") or {}).get("secretName") == TLS_SECRET]
+            if len(tls) != 1 or tls[0]["secret"].get("items"):
+                sys.exit(f"{name} must mount the whole {TLS_SECRET} Secret exactly once")
+            mounts = [m for c in containers for m in c.get("volumeMounts") or [] if m["name"] == tls[0]["name"]]
+            if not mounts or any(m.get("subPath") or m["mountPath"] != "/etc/temporal/tls/frontend" for m in mounts):
+                sys.exit(f"{name} must mount {TLS_SECRET} at /etc/temporal/tls/frontend without subPath")
+        elif name.startswith("Job/" + NAMESPACE_JOB_PREFIX):
+            ca = volumes.get(CA_VOLUME) or {}
+            items = (ca.get("secret") or {}).get("items") or []
+            if (ca.get("secret") or {}).get("secretName") != TLS_SECRET or [i["key"] for i in items] != ["ca.crt"]:
+                sys.exit(f"{name} must mount only ca.crt of {TLS_SECRET}")
+            for c in [c for c in spec.get("initContainers", []) if c["name"].startswith("create-")]:
+                env = {e["name"]: e.get("value") for e in c.get("env") or []}
+                if env.get(CLI_CA_ENV) != "/etc/temporal/tls/ca/ca.crt":
+                    sys.exit(f"{name}/{c['name']} lacks {CLI_CA_ENV}")
 
 
 def main():
@@ -249,6 +331,7 @@ def main():
             sys.exit(f"{d['kind']}/{d['metadata']['name']} rendered into {ns}")
         d["metadata"]["namespace"] = NAMESPACE
     schema_as_ordinary_resource(docs)
+    namespace_job_tls(docs)
     assert_shape(docs)
     text = HEADER + yaml.safe_dump_all(docs, sort_keys=False, explicit_start=True, width=4096)
     if args.check:

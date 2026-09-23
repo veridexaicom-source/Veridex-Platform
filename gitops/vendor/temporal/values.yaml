@@ -27,8 +27,41 @@ server:
     seccompProfile:
       type: RuntimeDefault
 
+  # The frontend certificate Secret (kubernetes/platform/workflow/temporal/
+  # 02-frontend-tls.yaml), on every server pod -- see that file for why the
+  # key goes to all four. A whole-directory mount (no subPath), so renewed
+  # files reach the pods.
+  additionalVolumes:
+    - name: frontend-tls
+      secret:
+        secretName: temporal-frontend-tls
+  additionalVolumeMounts:
+    - name: frontend-tls
+      mountPath: /etc/temporal/tls/frontend
+      readOnly: true
+
   config:
     logLevel: "info"
+    # Frontend TLS (G14-C5; spec common rule: clients verify the server
+    # certificate against the service's own CA). Rendered under global.tls.
+    # Verified against the Temporal 1.31.2 source: without an internal-
+    # frontend service, the system worker and local frontend clients dial
+    # the frontend with frontend.client, so it must name the CA and a DNS
+    # name in the certificate. The HTTP API (7243) serves with the same
+    # certificate. Server-side TLS only: clients are not authenticated.
+    tls:
+      # Re-read the certificate files hourly so a cert-manager renewal takes
+      # effect without a restart.
+      refreshInterval: 1h
+      frontend:
+        server:
+          certFile: /etc/temporal/tls/frontend/tls.crt
+          keyFile: /etc/temporal/tls/frontend/tls.key
+          requireClientAuth: false
+        client:
+          serverName: temporal-frontend.veridex-messaging.svc
+          rootCaFiles:
+            - /etc/temporal/tls/frontend/ca.crt
     persistence:
       defaultStore: default
       visibilityStore: visibility
@@ -146,5 +179,9 @@ schema:
 # Temporal, and each would be an unauthenticated surface under O10.
 admintools:
   enabled: false
+  # The namespace Job's CA (it calls the frontend over TLS) is added by
+  # render.py, NOT through admintools.additionalEnv/additionalVolumeMounts:
+  # the chart applies those to the schema Job too, which would mutate that
+  # immutable Job and give it a mount with no volume.
 web:
   enabled: false

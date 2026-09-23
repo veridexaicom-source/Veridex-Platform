@@ -13,5 +13,6 @@ kind: Kustomization
 resources:
   - 00-serviceaccount.yaml
   - 01-gate14-verification-serviceaccount.yaml
+  - 02-frontend-tls.yaml
   - temporal.yaml
   - db-credentials/
