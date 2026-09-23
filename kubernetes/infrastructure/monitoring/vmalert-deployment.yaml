@@ -840,17 +840,10 @@ data:
               class: meta
             annotations:
               summary: "A notification-fabric component is absent or down"
-          # Every loaded group exports vmalert_iteration_duration_seconds.
-          # A syntactically valid but empty rules file therefore makes this
-          # series disappear even though config reload itself succeeded.
-          - alert: VMAlertRulesNotLoaded
-            expr: absent(vmalert_iteration_duration_seconds)
-            for: 2m
-            labels:
-              severity: P0
-              class: meta
-            annotations:
-              summary: "vmalert has loaded zero rule groups"
+          # No "vmalert loaded zero rules" alert lives here: vmalert would
+          # evaluate it from the same file, so it vanishes exactly when it is
+          # needed. That failure is caught only by the external Watchdog
+          # heartbeat going silent.
 ---
 apiVersion: apps/v1
 kind: Deployment

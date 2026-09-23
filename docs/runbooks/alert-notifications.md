@@ -2,13 +2,13 @@
 
 ## Safe change procedure
 
-1. Run `python scripts/validate-monitoring-configs.py --self-test`; both broken
-   Alertmanager and PromQL fixtures must be rejected.
-2. Run `python scripts/validate-monitoring-configs.py`; all three pinned images
-   must accept their rendered ConfigMap data.
-3. Inspect the route tree with the pinned image's `amtool config routes` and
-   confirm Watchdog terminates at `heartbeat-audit`.
-4. Merge only after CI passes. Confirm the monitoring Application is Synced and
+1. Run `python scripts/validate-monitoring-configs.py`; all three pinned images
+   must accept their rendered ConfigMap data, and the route test must confirm
+   Watchdog terminates at `heartbeat-audit`.
+2. Run `python scripts/validate-monitoring-configs.py --self-test`; after a
+   clean pass, exactly the broken Alertmanager and PromQL fixtures must be
+   rejected.
+3. Merge only after CI passes. Confirm the monitoring Application is Synced and
    Healthy and record delivery timestamps without copying secret values.
 
 ## Telegram activation
