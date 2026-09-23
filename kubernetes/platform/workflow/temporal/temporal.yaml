@@ -876,8 +876,6 @@ metadata:
     app.kubernetes.io/version: 1.31.2
     app.kubernetes.io/part-of: temporal
   annotations:
-    argocd.argoproj.io/hook: Sync
-    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
     argocd.argoproj.io/sync-wave: '-1'
   namespace: veridex-messaging
 spec:

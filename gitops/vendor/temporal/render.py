@@ -15,13 +15,23 @@ Values live in values.yaml next to this file. What this script adds:
      published image yet; see VERSION.
   2. `helm template --skip-tests`.
   3. metadata.namespace set on every object, as for NATS.
-  4. The schema Job re-annotated from a Helm pre-install hook (which Argo CD
-     runs as PreSync, before any ordinary resource -- including the
-     `temporal` ServiceAccount it runs as, so its pod can never be created)
-     to an Argo CD Sync hook at sync-wave -1. 00-serviceaccount.yaml sits at
-     wave -2 and the server Deployments at the default wave 0, so Argo creates
-     the ServiceAccount, runs the schema Job to completion, then starts the
-     server. The Helm hook annotations are removed so only one set applies.
+  4. The schema Job stripped of its Helm pre-install hook annotations (Argo
+     CD does not run Helm hooks) and given sync-wave -1 as an ORDINARY
+     resource -- not an Argo CD hook. Live-verified 2026-09-23: an Argo hook
+     of any declared type runs as its own pass, before every ordinary
+     resource regardless of the ordinary resource's own sync-wave, so a
+     wave -2 ServiceAccount never gets created while a wave -1 hook is still
+     pending -- sync-wave only orders resources *within* the same category
+     (hook or ordinary), never a hook against a plain resource. The chart's
+     own namespace Job avoids this the same way: an ordinary resource, not a
+     hook. Argo's built-in Job health check (Healthy = Complete) gates the
+     next wave exactly as a hook's own completion would, so nothing but the
+     ordering mechanism changes. 00-serviceaccount.yaml sits at wave -2 and
+     the server Deployments at the default wave 0, so Argo creates the
+     ServiceAccount, runs the schema Job to completion, then starts the
+     server. Unlike a hook, a plain Job cannot be replaced if its spec ever
+     changes (Jobs are immutable); accepted for now since O10 is test data
+     only, tracked as a limitation for the next chart bump.
 
 Asserted on the output, so an upstream change of shape stops here:
   - no NetworkPolicy of any kind (O10), no Secret (the database password comes
@@ -34,8 +44,9 @@ Asserted on the output, so an upstream change of shape stops here:
     RuntimeDefault seccomp, no privilege escalation, all capabilities dropped;
   - both datastores in the rendered server config use TLS and point at the
     `temporal` Cluster;
-  - the schema Job is an Argo CD Sync hook at a wave after the ServiceAccount
-    and before every other object.
+  - the schema Job is an ORDINARY resource (no Argo CD hook annotation) at a
+    sync-wave after the ServiceAccount and Secret and before every other
+    object.
 """
 
 import argparse
@@ -73,11 +84,6 @@ DB_HOST = "temporal-rw.veridex-database.svc.cluster.local:5432"
 DB_LABEL = ("veridex.io/db-client", "temporal")
 SCHEMA_JOB = "temporal-schema"
 SCHEMA_WAVE = -1
-SCHEMA_HOOK = {
-    "argocd.argoproj.io/hook": "Sync",
-    "argocd.argoproj.io/hook-delete-policy": "BeforeHookCreation,HookSucceeded",
-    "argocd.argoproj.io/sync-wave": str(SCHEMA_WAVE),
-}
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -119,15 +125,16 @@ def helm_template(chart: bytes) -> str:
         return res.stdout
 
 
-def schema_as_sync_hook(docs):
-    """Turn the chart's pre-install schema hook into an Argo CD Sync hook (see 4. above)."""
+def schema_as_ordinary_resource(docs):
+    """Strip the chart's Helm pre-install hook off the schema Job and give it a
+    plain sync-wave instead (see 4. above -- not an Argo CD hook)."""
     for d in docs:
         if d["kind"] == "Job" and d["metadata"]["name"] == SCHEMA_JOB:
             ann = d["metadata"].get("annotations") or {}
             if "pre-install" not in ann.get("helm.sh/hook", ""):
                 sys.exit(f"{SCHEMA_JOB} is no longer a Helm pre-install hook upstream; revisit render.py")
             ann = {k: v for k, v in ann.items() if not k.startswith("helm.sh/hook")}
-            ann.update(SCHEMA_HOOK)
+            ann["argocd.argoproj.io/sync-wave"] = str(SCHEMA_WAVE)
             d["metadata"]["annotations"] = ann
             return
     sys.exit(f"{SCHEMA_JOB} Job not rendered")
@@ -204,8 +211,10 @@ def assert_shape(docs):
     if not schema:
         sys.exit(f"{SCHEMA_JOB} Job missing")
     ann = schema["metadata"].get("annotations") or {}
-    if any(k.startswith("helm.sh/hook") for k in ann) or any(ann.get(k) != v for k, v in SCHEMA_HOOK.items()):
-        sys.exit(f"{SCHEMA_JOB} is not exactly an Argo CD Sync hook at wave {SCHEMA_WAVE}: {ann}")
+    if any(k.startswith("helm.sh/hook") for k in ann) or "argocd.argoproj.io/hook" in ann:
+        sys.exit(f"{SCHEMA_JOB} still carries a hook annotation (Helm's or Argo CD's): {ann}")
+    if ann.get("argocd.argoproj.io/sync-wave") != str(SCHEMA_WAVE):
+        sys.exit(f"{SCHEMA_JOB} is not an ordinary resource at sync-wave {SCHEMA_WAVE}: {ann}")
     others = [d for d in docs if d is not schema and wave(d) <= SCHEMA_WAVE]
     if others:
         sys.exit(f"{[d['kind'] + '/' + d['metadata']['name'] for d in others]} would sync no later than {SCHEMA_JOB}")
@@ -239,7 +248,7 @@ def main():
         if ns not in (None, NAMESPACE):
             sys.exit(f"{d['kind']}/{d['metadata']['name']} rendered into {ns}")
         d["metadata"]["namespace"] = NAMESPACE
-    schema_as_sync_hook(docs)
+    schema_as_ordinary_resource(docs)
     assert_shape(docs)
     text = HEADER + yaml.safe_dump_all(docs, sort_keys=False, explicit_start=True, width=4096)
     if args.check:
