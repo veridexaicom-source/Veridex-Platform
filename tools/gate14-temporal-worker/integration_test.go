@@ -64,6 +64,27 @@ func TestIntegrationCheckAgainstDevServer(t *testing.T) {
 		t.Error("a second run with the same nonce was accepted")
 	}
 
+	// The restore test's marker: started, persisted, left running with no
+	// poller, and never started twice under one id.
+	mcfg := markerConfig{address: srv.FrontendHostPort(), namespace: "gate14", nonce: testNonce, tag: "A"}
+	m, err := startMarker(ctx, mcfg, nil, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.WorkflowID != markerID(testNonce, "A") || m.RunID == "" || m.TLS.Verified {
+		t.Errorf("marker result %+v", m)
+	}
+	desc, err := c.DescribeWorkflowExecution(ctx, m.WorkflowID, m.RunID)
+	if err != nil {
+		t.Fatalf("marker not persisted: %v", err)
+	}
+	if st := desc.GetWorkflowExecutionInfo().GetStatus().String(); st != "Running" {
+		t.Errorf("marker status %s, want Running", st)
+	}
+	if _, err := startMarker(ctx, mcfg, nil, log); err == nil {
+		t.Error("a second marker with the same nonce and tag was accepted")
+	}
+
 	r := worker.NewWorkflowReplayer()
 	r.RegisterWorkflow(C5Workflow)
 	if err := r.ReplayWorkflowHistory(nil, &historypb.History{Events: hist}); err != nil {

@@ -23,6 +23,9 @@
 // best, never PASS. As of 2026-09-23 the frontend serves plaintext only.
 //
 // Exit status: 0 PASS, 3 NOT_EVIDENCE, 1 FAIL or any error.
+//
+// The `marker` subcommand (marker.go) serves the Temporal database restore
+// test instead; it starts one marker workflow and exits.
 package main
 
 import (
@@ -82,6 +85,9 @@ type evidence struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "marker" {
+		os.Exit(runMarker(os.Args[2:], os.Stdout))
+	}
 	os.Exit(run())
 }
 

@@ -240,6 +240,61 @@
     'created' in _rbac_overlay_apply.stdout or 'configured' in _rbac_overlay_apply.stdout
   when: is_first_server | bool
 
+# Application health rule (docs/operations/argocd-app-of-apps-ordering.md):
+# makes the root app's sync waves wait for each child Application to be
+# Synced and Healthy, so a wave's contents exist before the next wave starts.
+# Applied with its own field manager and only its one key, so it never takes
+# or removes anything the install manifest set. With
+# argocd_app_health_ordering false the same apply carries no key, and
+# server-side apply removes it: that is the rollback.
+- name: Render the Application health rule for argocd-cm
+  ansible.builtin.copy:
+    content: "{{ _cm | to_nice_yaml(width=4096) }}"
+    dest: /tmp/argocd-cm-app-health.yaml
+    mode: "0644"
+  vars:
+    _cm:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-cm
+        namespace: "{{ argocd_namespace }}"
+      data: "{{ {argocd_app_health_key: lookup('ansible.builtin.file', 'application-health.lua')} if argocd_app_health_ordering | bool else {} }}"
+  when: is_first_server | bool
+
+- name: Diff the Application health rule against the live argocd-cm
+  # kubectl diff exits 0 for no difference, 1 for a difference, >1 on error.
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl diff -f /tmp/argocd-cm-app-health.yaml --server-side
+      --field-manager={{ argocd_app_health_field_manager }}
+  environment:
+    KUBECONFIG: "{{ argocd_kubeconfig }}"
+  register: _app_health_diff
+  changed_when: false
+  failed_when: _app_health_diff.rc > 1
+  when: is_first_server | bool
+
+- name: Apply the Application health rule
+  # No --force-conflicts: if another manager already owns this key, stop
+  # and find out why rather than take it over.
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl apply -f /tmp/argocd-cm-app-health.yaml --server-side
+      --field-manager={{ argocd_app_health_field_manager }}
+  environment:
+    KUBECONFIG: "{{ argocd_kubeconfig }}"
+  changed_when: true
+  when:
+    - is_first_server | bool
+    - _app_health_diff.rc == 1
+
+- name: Remove the rendered Application health rule
+  ansible.builtin.file:
+    path: /tmp/argocd-cm-app-health.yaml
+    state: absent
+  when: is_first_server | bool
+
 # SOPS + age decryption (docs/security/sops-age.md, shape B; gate ledger O5).
 # Skipped unless argocd_ksops_enabled is set, so a default run changes nothing.
 # Enabling it restarts argocd-repo-server: manifest generation pauses for every

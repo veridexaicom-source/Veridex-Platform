@@ -64,6 +64,16 @@ type world struct {
 	natsDeleteOpts []metav1.DeleteOptions
 	follows        int
 
+	// TR
+	trTLS           bool
+	trNotPersisted  string // marker tag whose source rows are missing
+	trClockStuck    bool
+	trRestoreLacksA bool
+	trRestoreHasB   bool
+	trInRecovery    bool
+	trSchemaDiff    bool
+	walPositions    int
+
 	switches     int
 	polls        map[string]int
 	archived     map[string]bool
@@ -82,6 +92,7 @@ func newWorld(t *testing.T) *world {
 		uid: ledgerKubeSystemUID, pgTLSVerified: true, archivedAfter: 1,
 		restoreCount: 3, redisReplace: true, pgMD5After: "", natsPass: true,
 		e5Lines: []string{"startup noise", "G14E5LEADER nats-1"}, e5OldLeader: "nats-1", e5Pass: true, e5AckedAfter: 1200, e5TLS: true,
+		trTLS: true,
 		polls: map[string]int{}, archived: map[string]bool{},
 	}
 }
@@ -124,12 +135,23 @@ func mainClusterObj() *unstructured.Unstructured {
 }
 
 func backupObj() *unstructured.Unstructured {
+	return backupOf("main", "main-nightly-1")
+}
+
+func backupOf(cluster, name string) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "postgresql.cnpg.io/v1", "kind": "Backup",
-		"metadata": map[string]any{"name": "main-nightly-1", "namespace": nsDatabase},
-		"spec":     map[string]any{"cluster": map[string]any{"name": "main"}},
+		"metadata": map[string]any{"name": name, "namespace": nsDatabase},
+		"spec":     map[string]any{"cluster": map[string]any{"name": cluster}},
 		"status":   map[string]any{"phase": "completed", "startedAt": "2026-09-24T02:30:00Z", "stoppedAt": "2026-09-24T02:31:00Z"},
 	}}
+}
+
+func temporalClusterObj() *unstructured.Unstructured {
+	u := mainClusterObj()
+	u.SetName("temporal")
+	unstructured.SetNestedField(u.Object, "temporal-2", "status", "currentPrimary")
+	return u
 }
 
 // build wires the fakes and returns a harness over them.
@@ -139,6 +161,7 @@ func (w *world) build() *harness {
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: types.UID(w.uid)}},
 		&appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "nats", Namespace: nsMessaging}, Spec: appsv1.StatefulSetSpec{Replicas: &three}, Status: appsv1.StatefulSetStatus{ReadyReplicas: 3}},
 		ready("main-1", nsDatabase, "veridex-agent-1", "u-main-1", nil),
+		ready("temporal-2", nsDatabase, "veridex-agent-2", "u-temporal-2", nil),
 		ready("redis-cache-a", nsDerived, "veridex-agent-1", "u-redis-a", map[string]string{"app.kubernetes.io/name": "redis-cache"}),
 	)
 	scheme := runtime.NewScheme()
@@ -152,7 +175,7 @@ func (w *world) build() *harness {
 	}
 	w.dyn = dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{
 		gvrCluster: "ClusterList", gvrBackup: "BackupList", gvrObjectStore: "ObjectStoreList", gvrLHVolume: "VolumeList",
-	}, mainClusterObj(), backupObj())
+	}, mainClusterObj(), backupObj(), temporalClusterObj(), backupOf("temporal", "temporal-nightly-1"))
 
 	// A Job "runs" at creation: it gets a pod and a Complete condition.
 	w.cs.PrependReactor("create", "jobs", func(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -267,6 +290,44 @@ func (w *world) build() *harness {
 		case strings.Contains(sql, "pg_switch_wal"):
 			w.switches++
 			return "0/10000000\n0\n", "", nil
+		case strings.Contains(sql, "pg_walfile_name"):
+			w.walPositions++
+			seg := walA
+			if w.walPositions > 1 {
+				seg = walB
+			}
+			return seg + "|" + w.clock.Format("2006-01-02T15:04:05.000000Z") + "\n", "", nil
+		case strings.Contains(sql, "now() >"):
+			if w.trClockStuck {
+				return "f\n", "", nil
+			}
+			return "t\n", "", nil
+		case strings.Contains(sql, "current_executions"):
+			tag := "A"
+			if strings.Contains(sql, "-B'") {
+				tag = "B"
+			}
+			present := true
+			if strings.Contains(pod, "restore") {
+				present = (tag == "A" && !w.trRestoreLacksA) || (tag == "B" && w.trRestoreHasB)
+			} else if w.trNotPersisted == tag {
+				present = false
+			}
+			if present {
+				return "1|1\n", "", nil
+			}
+			return "0|0\n", "", nil
+		case strings.Contains(sql, "schema_version"):
+			v := map[string]string{"temporal": "1.18", "temporal_visibility": "1.12"}[cmd[7]]
+			if w.trSchemaDiff && strings.Contains(pod, "restore") && cmd[7] == "temporal_visibility" {
+				v = "1.11"
+			}
+			return v + "\n", "", nil
+		case strings.Contains(sql, "pg_is_in_recovery"):
+			if w.trInRecovery {
+				return "t\n", "", nil
+			}
+			return "f\n", "", nil
 		case strings.Contains(sql, "last_archived_wal"):
 			last := walC1
 			if w.archived[walB] {
@@ -309,8 +370,8 @@ func (f *fakeB2) List(ctx context.Context, prefix string) ([]object, error) {
 	w := f.w
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if prefix == b2WALPrefix {
-		return []object{{Key: b2WALPrefix + "0000000100000000/000000010000000000000001.gz", Size: 1000}}, nil
+	if prefix == b2WALPrefix || prefix == temporalWALBase {
+		return []object{{Key: prefix + "0000000100000000/000000010000000000000001.gz", Size: 1000}}, nil
 	}
 	w.polls[prefix]++
 	if w.neverArchive || w.polls[prefix] <= w.archivedAfter {
@@ -372,6 +433,8 @@ func (w *world) workerLog(args []string) string {
 		res = map[string]any{"tls": map[string]any{"version": "TLS 1.3", "verified": w.e5TLS}, "stream": "G14_E5_x", "old_leader": w.e5OldLeader,
 			"new_leader": "nats-0", "new_leader_ms": 4000, "rejoin_ms": 60000, "acked_after_new_leader": w.e5AckedAfter,
 			"stream_deleted": true, "checks": checks, "pass": w.e5Pass}
+	case "marker":
+		res = map[string]any{"tls": map[string]any{"version": "TLS 1.3", "verified": w.trTLS}, "workflow_id": "g14-tr-" + flag("-nonce") + "-" + flag("-tag"), "run_id": "r-" + flag("-tag")}
 	case "redis-write":
 		res = map[string]any{"tls": okTLS, "keys": 1000, "written": 1000, "existing": 1000}
 	case "redis-exists":

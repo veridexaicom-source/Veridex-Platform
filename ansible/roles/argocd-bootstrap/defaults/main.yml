@@ -67,6 +67,12 @@ argocd_repo_pat: "{{ lookup('env', 'ARGOCD_REPO_PAT') | default('', true) }}"
 # Root-only scratch path for the rendered manifest; removed in an always block.
 argocd_repo_manifest_path: /root/.argocd-repo-credential.yaml
 
+# Application health rule in argocd-cm (files/application-health.lua,
+# docs/operations/argocd-app-of-apps-ordering.md). false removes it again.
+argocd_app_health_ordering: true
+argocd_app_health_key: resource.customizations.health.argoproj.io_Application
+argocd_app_health_field_manager: veridex-app-health
+
 # SOPS + age decryption for Argo CD (docs/security/sops-age.md, shape B).
 # Off by default: a play run without it changes nothing. Turning it on adds a
 # `ksops` sidecar to argocd-repo-server, which restarts that pod.
