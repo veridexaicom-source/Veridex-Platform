@@ -15,9 +15,16 @@
 # reaches this Service is `get` on services/proxy
 # (kubernetes/cluster/access/operator.yaml), i.e. HTTP GET only.
 #
-# vmauth also serves a few endpoints of its own on this port (/health,
-# /metrics, /flags, /-/reload, /debug/pprof/*). None of them reads or changes
-# vmsingle's data; /-/reload only re-reads this same ConfigMap.
+# vmauth also serves endpoints of its own on this port. /health stays open
+# (probes). /metrics, /flags, /-/reload and /debug/pprof/* are locked with a
+# random key that an init container generates into memory at every pod start
+# and that nobody ever holds, so they are unusable: nothing to store, rotate
+# or leak, and pprof cannot be used to load the proxy.
+#
+# max_concurrent_requests bounds how many queries run at once, so a burst of
+# heavy ad hoc queries cannot stack up on vmsingle (production monitoring,
+# 1Gi limit). -configCheckInterval re-reads the route list, so a change to
+# this ConfigMap takes effect without a manual pod restart.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -28,6 +35,7 @@ metadata:
 data:
   auth.yml: |
     unauthorized_user:
+      max_concurrent_requests: 4
       url_map:
         - src_paths:
             - "/api/v1/query"
@@ -61,9 +69,6 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: vm-readonly
-      annotations:
-        # Roll the pod when the route list changes.
-        veridex.io/config-rev: "1"
     spec:
       serviceAccountName: vm-readonly
       automountServiceAccountToken: false
@@ -73,12 +78,34 @@ spec:
         runAsGroup: 65534
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # A per-pod random key for vmauth's own admin endpoints, written to
+        # memory only. Same pinned image, so no extra image to trust.
+        - name: lock-admin-endpoints
+          image: "victoriametrics/vmauth:v1.152.0@sha256:b4d1e42c93f338dc9eeca47997b51f932f055bfadb47f59df96324da17da53d5"
+          command: ["/bin/sh", "-c", "umask 077 && head -c 48 /dev/urandom | base64 | tr -d '\n' > /keys/admin && test -s /keys/admin"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
       containers:
         - name: vmauth
           image: "victoriametrics/vmauth:v1.152.0@sha256:b4d1e42c93f338dc9eeca47997b51f932f055bfadb47f59df96324da17da53d5"
           args:
             - --auth.config=/etc/vmauth/auth.yml
             - --httpListenAddr=:8427
+            - --configCheckInterval=30s
+            - --pprofAuthKey=file:///keys/admin
+            - --flagsAuthKey=file:///keys/admin
+            - --metricsAuthKey=file:///keys/admin
+            - --reloadAuthKey=file:///keys/admin
           ports:
             - name: http
               containerPort: 8427
@@ -111,7 +138,14 @@ spec:
             - name: config
               mountPath: /etc/vmauth
               readOnly: true
+            - name: keys
+              mountPath: /keys
+              readOnly: true
       volumes:
+        - name: keys
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
         - name: config
           configMap:
             name: vm-readonly-config

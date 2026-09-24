@@ -177,6 +177,12 @@ def main() -> int:
             "/api/v1/query/%2e%2e/admin/tsdb/delete_series?match[]=g14_route_probe",
             "/api/v1/queryx",
             "/",
+            # vmauth's own endpoints, locked with the per-pod random key
+            "/debug/pprof/",
+            "/debug/pprof/profile?seconds=1",
+            "/flags",
+            "/metrics",
+            "/-/reload",
         ]
         for path in refused:
             r = as_operator(tok, "get", "--raw", route(path))
@@ -198,11 +204,30 @@ def main() -> int:
              kc("-n", "monitoring", "get", "pod", "-l", "app.kubernetes.io/name=vmsingle", "-o", "jsonpath={.items[0].metadata.name}").stdout +
              ":8428/proxy/api/v1/query?query=up"),
             ("proxy to a Service in another namespace", "/api/v1/namespaces/default/services/kubernetes:https/proxy/"),
+            ("the route by numeric port (not a listed name)", "/api/v1/namespaces/monitoring/services/vm-readonly:8427/proxy/api/v1/query?query=up"),
         ]:
             r = as_operator(tok, "get", "--raw", path)
             expect(f"RBAC refuses {label}", r.returncode != 0 and "forbidden" in r.stderr.lower(), r.stderr[:160])
         r = as_operator(tok, "auth", "can-i", "create", "services/proxy", "-n", "monitoring")
         expect("operator cannot create services/proxy", r.stdout.strip() == "no", r.stdout)
+
+        # --- a route-list change applies without a restart ----------------
+        pod_before = kc("-n", "monitoring", "get", "pod", "-l", "app.kubernetes.io/name=vm-readonly",
+                        "-o", "jsonpath={.items[0].metadata.uid}").stdout
+        tsdb = route("/api/v1/status/tsdb")
+        expect("route refuses /api/v1/status/tsdb before it is listed", as_operator(tok, "get", "--raw", tsdb).returncode != 0)
+        cm = ROUTE.read_text().split("---")[0].replace(
+            '- "/api/v1/status/buildinfo"', '- "/api/v1/status/buildinfo"\n            - "/api/v1/status/tsdb"')
+        kc("apply", "-f", "-", input=cm)
+        applied = False
+        end = time.time() + 180
+        while time.time() < end and not applied:
+            applied = as_operator(tok, "get", "--raw", tsdb).returncode == 0
+            time.sleep(5)
+        pod_after = kc("-n", "monitoring", "get", "pod", "-l", "app.kubernetes.io/name=vm-readonly",
+                       "-o", "jsonpath={.items[0].metadata.uid}").stdout
+        expect("a ConfigMap route change is applied within 180 s, same pod", applied and pod_before == pod_after,
+               f"applied={applied} same_pod={pod_before == pod_after}")
 
         # --- control: the refused endpoint is real ------------------------
         # vmsingle v1.152 accepts delete_series only as POST (GET is 405),
