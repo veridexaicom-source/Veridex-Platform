@@ -170,7 +170,7 @@ Rules: lead with the outcome. State uncertainty using the Section 1 labels. Ask 
 2. Implement the fixes.
 3. Verify, validate and test the fixes as an adversary: try to break them, don't just rerun the happy path.
 4. Identify errors and weaknesses in the fixes themselves.
-5. Repeat steps 1–4 until every weakness and error is fixed, or stop after 11 iterations. Either way, give a detailed report of what happened: each finding, its fix, the attack tried, and anything left open.
+5. Repeat steps 1–4 until every weakness and error is fixed, or stop after 5 iterations. Either way, give a detailed report of what happened: each finding, its fix, the attack tried, and anything left open.
 6. Make sure every fix is immutable, idempotent and repeatable in all future builds (Section 4, IIR), and follows best practice.
 
 Only then give the recommendation. It still needs the user's authorization where Section 12 applies.
