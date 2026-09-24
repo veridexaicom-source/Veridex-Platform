@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
@@ -33,10 +35,24 @@ func clientInfo(r *http.Request) (deviceInfo, ipAddress string) {
 
 type TokenHandler struct {
 	tokenService *service.TokenService
+	validator    tokenValidator
+	revocation   revocationChecker
+}
+
+// tokenValidator is the subset of auth.JWTService that introspection needs.
+type tokenValidator interface {
+	ValidateToken(ctx context.Context, tokenStr string) (*auth.UserClaims, error)
 }
 
 func NewTokenHandler(svc *service.TokenService) *TokenHandler {
 	return &TokenHandler{tokenService: svc}
+}
+
+// WithIntrospection wires the validator and revocation checks Enrich uses
+// -- the same two ForwardAuth applies to every request.
+func (h *TokenHandler) WithIntrospection(v tokenValidator, rc revocationChecker) *TokenHandler {
+	h.validator, h.revocation = v, rc
+	return h
 }
 
 func (h *TokenHandler) Refresh(w http.ResponseWriter, r *http.Request) {
@@ -92,14 +108,47 @@ func (h *TokenHandler) Enrich(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	augmented := map[string]interface{}{
-		"token": req.Token,
-		"valid": true,
+	// The source platform answered {"valid": true} for ANY string without
+	// checking it -- a public endpoint vouching for forged tokens. It now
+	// validates exactly as ForwardAuth does (signature, iss, aud, exp,
+	// required claims, then JTI and user revocation) and never defaults to
+	// valid: with no validator wired it refuses.
+	if h.validator == nil || h.revocation == nil {
+		middleware.WriteRFC7807(w, http.StatusServiceUnavailable, "introspection-unavailable", "token introspection is not configured")
+		return
 	}
-
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(augmented)
+	claims, err := h.validator.ValidateToken(r.Context(), req.Token)
+	if err != nil || h.isRevoked(r.Context(), claims) {
+		json.NewEncoder(w).Encode(map[string]interface{}{"valid": false})
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"valid":     true,
+		"sub":       claims.UserID,
+		"tenant_id": claims.TenantID,
+		"roles":     claims.Roles,
+		"scopes":    claims.Scopes,
+		"jti":       claims.JTI,
+		"iat":       claims.IssuedAt,
+		"exp":       claims.Expiry,
+	})
+}
+
+// isRevoked mirrors ForwardAuth: Redis errors fail open (already counted by
+// the checker's metric), an explicit revocation fails closed.
+func (h *TokenHandler) isRevoked(ctx context.Context, claims *auth.UserClaims) bool {
+	if claims.JTI != "" {
+		if revoked, _ := h.revocation.IsRevoked(ctx, claims.JTI); revoked {
+			return true
+		}
+	}
+	if claims.UserID != "" {
+		if revoked, _ := h.revocation.IsUserRevoked(ctx, claims.UserID, claims.IssuedAt); revoked {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *TokenHandler) JWKSHandler(w http.ResponseWriter, r *http.Request) {

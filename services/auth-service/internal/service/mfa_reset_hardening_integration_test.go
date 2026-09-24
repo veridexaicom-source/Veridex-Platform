@@ -285,3 +285,87 @@ func TestLogin_DatabaseErrorIsNotInvalidCredentials(t *testing.T) {
 		t.Fatalf("database down: got %v, want an internal error", err)
 	}
 }
+
+type countingSender struct {
+	mu    sync.Mutex
+	n     int
+	delay time.Duration
+}
+
+func (s *countingSender) Send(_, _, _ string) error {
+	time.Sleep(s.delay)
+	s.mu.Lock()
+	s.n++
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *countingSender) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.n
+}
+
+func newResetHandler(t *testing.T, sender *countingSender, perEmail int) (*handler.PasswordResetHandler, string) {
+	t.Helper()
+	pool := newTestPool(t)
+	redis := newTestRedis(t)
+	userStore := store.NewUserStore(pool)
+	auditSvc := service.NewAuditService(store.NewAuditStore(pool), "test-hmac-key-not-for-prod")
+	email := fmt.Sprintf("reset-cap-%s@example.test", uuid.NewString()[:8])
+	createTestTenantAndUser(t, pool, email)
+	privKey, pubKeySet := testSigningKey(t)
+	tokenSvc := service.NewTokenService(store.NewTokenStore(pool), userStore, store.NewRoleStore(pool), nil, nil, nil,
+		store.NewSessionStore(pool), redis, privKey, pubKeySet, 15*time.Minute, 720*time.Hour, "aud", "iss")
+	svc := service.NewPasswordResetService(store.NewPasswordResetStore(pool), userStore, store.NewSessionStore(pool),
+		tokenSvc, auditSvc, sender, 30*time.Minute, "https://app.example.test/reset")
+	return handler.NewPasswordResetHandler(svc).
+		WithPerEmailLimit(cache.NewResetRequestLimiter(redis, perEmail, time.Minute)), email
+}
+
+// Requests spread over many IPs must not flood one inbox, and the cap must
+// be invisible to the caller (still 204 every time).
+func TestPasswordResetRequest_PerEmailCap(t *testing.T) {
+	sender := &countingSender{}
+	h, email := newResetHandler(t, sender, 2)
+	for i := 0; i < 6; i++ {
+		// Case/whitespace variants must share the cap.
+		addr := email
+		if i%2 == 1 {
+			addr = "  " + strings.ToUpper(email) + " "
+		}
+		if rec := post(h.Request, fmt.Sprintf(`{"email":%q}`, addr)); rec.Code != http.StatusNoContent {
+			t.Fatalf("request %d: %d", i+1, rec.Code)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := h.Wait(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := sender.count(); got != 2 {
+		t.Fatalf("%d emails sent for one address, want the cap of 2", got)
+	}
+}
+
+// Shutdown must be able to wait for background sends instead of cutting
+// them off, and must not hang past its deadline.
+func TestPasswordResetRequest_WaitDrains(t *testing.T) {
+	sender := &countingSender{delay: 700 * time.Millisecond}
+	h, email := newResetHandler(t, sender, 100)
+	post(h.Request, fmt.Sprintf(`{"email":%q}`, email))
+
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := h.Wait(short); err == nil {
+		t.Fatal("Wait returned nil while a send was still in flight")
+	}
+	long, cancel2 := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel2()
+	if err := h.Wait(long); err != nil {
+		t.Fatalf("Wait: %v", err)
+	}
+	if sender.count() != 1 {
+		t.Fatalf("drained send count %d, want 1", sender.count())
+	}
+}

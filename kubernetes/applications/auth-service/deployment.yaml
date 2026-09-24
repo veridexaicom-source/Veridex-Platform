@@ -175,6 +175,14 @@ spec:
               port: http
             periodSeconds: 10
             failureThreshold: 3
+          # Keep serving for 5s after termination starts, so the endpoint is
+          # removed from the Service (and Traefik) before SIGTERM; then the
+          # server drains for up to SHUTDOWN_TIMEOUT. 5s + 20s fits the 30s
+          # grace period. Native sleep action: distroless has no shell.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           resources:
             requests:
               cpu: 100m

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
@@ -15,6 +17,8 @@ import (
 type PasswordResetHandler struct {
 	svc      *service.PasswordResetService
 	inflight chan struct{}
+	wg       sync.WaitGroup
+	perEmail *cache.AttemptLimiter
 }
 
 const (
@@ -26,6 +30,31 @@ const (
 
 func NewPasswordResetHandler(svc *service.PasswordResetService) *PasswordResetHandler {
 	return &PasswordResetHandler{svc: svc, inflight: make(chan struct{}, maxInflightResets)}
+}
+
+// WithPerEmailLimit caps reset requests per email address. The per-IP limit
+// alone lets requests spread over many addresses flood one victim's inbox.
+// It is enforced in the background work, after the uniform 204, so being
+// capped is invisible to the caller and cannot become an existence oracle.
+func (h *PasswordResetHandler) WithPerEmailLimit(l *cache.AttemptLimiter) *PasswordResetHandler {
+	h.perEmail = l
+	return h
+}
+
+// Wait blocks until background reset work finishes or ctx ends. Call it
+// during shutdown, after the HTTP server has stopped accepting requests.
+func (h *PasswordResetHandler) Wait(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		h.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Request always returns 204 regardless of whether the email is registered —
@@ -49,10 +78,19 @@ func (h *PasswordResetHandler) Request(w http.ResponseWriter, r *http.Request) {
 	email := req.Email
 	select {
 	case h.inflight <- struct{}{}:
+		h.wg.Add(1)
 		go func() {
+			defer h.wg.Done()
 			defer func() { <-h.inflight }()
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), resetDispatchTTL)
 			defer cancel()
+			if h.perEmail != nil {
+				// Redis errors fail open: the per-IP limit still applies.
+				if allowed, _, err := h.perEmail.Attempt(ctx, email); err == nil && !allowed {
+					slog.Warn("password reset per-email limit reached, request dropped")
+					return
+				}
+			}
 			if err := h.svc.RequestReset(ctx, email, ip); err != nil {
 				slog.Error("password reset request failed", "error", err)
 			}

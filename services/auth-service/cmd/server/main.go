@@ -68,7 +68,9 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		sigCh := make(chan os.Signal, 1)
 		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 		<-sigCh
@@ -76,11 +78,18 @@ func main() {
 		slog.Info("shutting down...")
 		shutCtx, shutCancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer shutCancel()
-		cancel() // stop background goroutines (JWKS refresh, RBAC pub/sub, audit flush)
 
+		// Order matters: drain HTTP requests first, then background reset
+		// work, and only then stop the background goroutines (JWKS refresh,
+		// RBAC pub/sub, audit flush) so audit rows written while draining
+		// still get flushed. The old order cancelled them first.
 		if err := srv.Shutdown(shutCtx); err != nil {
 			slog.Error("shutdown error", "error", err)
 		}
+		if err := deps.PasswordReset.Wait(shutCtx); err != nil {
+			slog.Warn("password reset work did not finish before shutdown", "error", err)
+		}
+		cancel()
 	}()
 
 	slog.Info("listening", "addr", srv.Addr)
@@ -88,6 +97,9 @@ func main() {
 		slog.Error("server error", "error", err)
 		os.Exit(1)
 	}
+	// ListenAndServe returns as soon as Shutdown starts; without this wait
+	// main exited and killed every in-flight request mid-drain.
+	<-shutdownDone
 
 	slog.Info("server stopped")
 }
@@ -234,7 +246,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		func() bool { return ready.Load() },
 	)
 	forwardAuthHandler := handler.NewForwardAuthHandler(jwtSvc, rbacCache, auditSvc, revocationChecker)
-	tokenHandler := handler.NewTokenHandler(tokenSvc)
+	tokenHandler := handler.NewTokenHandler(tokenSvc).WithIntrospection(jwtSvc, revocationChecker)
 	userHandler := handler.NewUserHandler(userSvc, sessionStore, tokenStore)
 	rbacHandler := handler.NewRBACHandler(rbacSvc)
 	tenantEntitlementHandler := handler.NewTenantEntitlementHandler(quotaStore)
@@ -251,7 +263,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	adminDSARHandler := handler.NewAdminDSARHandler(dsarSvc, auditSvc)
 	adminAuditHandler := handler.NewAdminAuditHandler(auditSvc, auditStore)
 	adminGroupHandler := handler.NewAdminGroupHandler(groupStore, userSvc)
-	passwordResetHandler := handler.NewPasswordResetHandler(passwordResetSvc)
+	passwordResetHandler := handler.NewPasswordResetHandler(passwordResetSvc).
+		WithPerEmailLimit(cache.NewResetRequestLimiter(redisClient, cfg.ResetMaxRequests, cfg.ResetRequestWindow))
 	userAPIKeyHandler := handler.NewUserAPIKeyHandler(apiKeyStore, auditSvc)
 	mfaHandler := handler.NewMFAHandler(mfaSvc)
 	// One per-user second-factor budget shared by login MFA and gate signing.

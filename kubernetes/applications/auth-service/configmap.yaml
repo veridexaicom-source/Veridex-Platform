@@ -45,6 +45,15 @@ data:
   MFA_MAX_ATTEMPTS: "10"
   MFA_ATTEMPT_WINDOW: "15m"
 
+  # Password-reset emails per address (per-IP limits alone let requests
+  # spread across many IPs flood one inbox).
+  RESET_MAX_REQUESTS: "3"
+  RESET_REQUEST_WINDOW: "1h"
+
+  # Drain window after SIGTERM; preStop (5s) + this must stay under the
+  # Deployment's terminationGracePeriodSeconds (30).
+  SHUTDOWN_TIMEOUT: "20s"
+
   # X-Forwarded-For is believed only from this network: the k3s pod CIDR
   # (ansible/inventory/production/group_vars/all.yml k3s_cluster_cidr; Cilium
   # runs ipam.mode=kubernetes, so pod IPs come from it). Traefik's pod IP

@@ -5,6 +5,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,5 +146,16 @@ func TestLogin_RedisDownFailsOpen(t *testing.T) {
 
 	if _, err := svc.Login(context.Background(), email, loginTestPassword, "ua", "203.0.113.5"); err != nil {
 		t.Fatalf("login failed while Redis is down: %v", err)
+	}
+}
+
+// Emails are stored lower-cased and trimmed; login must normalize the same
+// way, or " User@X " is "no such account" while the per-email throttle
+// (which does normalize) still counts it against the real account.
+func TestLogin_NormalizesSubmittedEmail(t *testing.T) {
+	svc, email := newLoginTestService(t, 100)
+	res, err := svc.Login(context.Background(), "  "+strings.ToUpper(email)+"\t", loginTestPassword, "ua", "203.0.113.7")
+	if err != nil || res.TokenPair == nil {
+		t.Fatalf("padded/upper-case email: %v", err)
 	}
 }

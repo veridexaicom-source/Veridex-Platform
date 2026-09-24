@@ -61,6 +61,11 @@ type Config struct {
 	MFAMaxAttempts   int           `envconfig:"MFA_MAX_ATTEMPTS" default:"10"`
 	MFAAttemptWindow time.Duration `envconfig:"MFA_ATTEMPT_WINDOW" default:"15m"`
 
+	// Password-reset emails per address, so one inbox cannot be flooded by
+	// requests spread over many IPs.
+	ResetMaxRequests   int           `envconfig:"RESET_MAX_REQUESTS" default:"3"`
+	ResetRequestWindow time.Duration `envconfig:"RESET_REQUEST_WINDOW" default:"1h"`
+
 	// TrustedProxyCIDRs lists the networks whose X-Forwarded-For is believed
 	// (comma-separated CIDRs, normally the pod network Traefik runs in).
 	// Empty means no forwarding header is trusted and the TCP peer is the
@@ -196,6 +201,12 @@ func Load() (*Config, error) {
 	}
 	if cfg.MFAAttemptWindow < time.Second {
 		return nil, fmt.Errorf("MFA_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.MFAAttemptWindow)
+	}
+	if cfg.ResetMaxRequests < 1 {
+		return nil, fmt.Errorf("RESET_MAX_REQUESTS must be at least 1, got %d", cfg.ResetMaxRequests)
+	}
+	if cfg.ResetRequestWindow < time.Second {
+		return nil, fmt.Errorf("RESET_REQUEST_WINDOW must be at least 1s, got %s", cfg.ResetRequestWindow)
 	}
 	cfg.TrustedProxies, err = ParseCIDRs(cfg.TrustedProxyCIDRs)
 	if err != nil {

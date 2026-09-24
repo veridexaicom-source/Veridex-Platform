@@ -62,6 +62,11 @@ func NewMFAAttemptLimiter(client rueidis.Client, maxAttempts int, window time.Du
 	return &AttemptLimiter{client: client, prefix: "mfa:attempts:", maxAttempts: maxAttempts, window: window}
 }
 
+// NewResetRequestLimiter caps password-reset emails per address.
+func NewResetRequestLimiter(client rueidis.Client, maxAttempts int, window time.Duration) *AttemptLimiter {
+	return &AttemptLimiter{client: client, prefix: "reset:requests:", maxAttempts: maxAttempts, window: window}
+}
+
 func (t *AttemptLimiter) key(subject string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(subject))))
 	return t.prefix + hex.EncodeToString(sum[:])

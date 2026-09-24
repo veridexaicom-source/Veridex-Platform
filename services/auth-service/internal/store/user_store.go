@@ -114,6 +114,9 @@ func (s *UserStore) GetByEmail(ctx context.Context, tenantID uuid.UUID, email st
 var ErrUserNotFound = errors.New("user not found")
 
 func (s *UserStore) GetByEmailGlobal(ctx context.Context, email string) (*model.User, error) {
+	// Normalize like Create does (lower + trim), so " Me@x.com " finds the
+	// account and matches the per-email limiter keys.
+	email = strings.TrimSpace(email)
 	var user model.User
 	err := s.pool.QueryRow(ctx,
 		`SELECT id, tenant_id, email, password_hash, display_name, status, department_id,
@@ -140,6 +143,9 @@ func (s *UserStore) GetByEmailGlobal(ctx context.Context, email string) (*model.
 // suspended/inactive accounts must not (same enumeration-safe silent-miss
 // behavior on no match).
 func (s *UserStore) GetActivatableByEmailGlobal(ctx context.Context, email string) (*model.User, error) {
+	// Normalize like Create does (lower + trim), so " Me@x.com " finds the
+	// account and matches the per-email limiter keys.
+	email = strings.TrimSpace(email)
 	var user model.User
 	err := s.pool.QueryRow(ctx,
 		`SELECT id, tenant_id, email, password_hash, display_name, status, department_id,
