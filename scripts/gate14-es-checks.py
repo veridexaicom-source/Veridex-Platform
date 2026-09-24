@@ -397,6 +397,12 @@ def main() -> int:
     ap.add_argument("--checks", default="E1,E2,E3,E4,S1,S2,S3,S4",
                     help="comma-separated subset, e.g. E1 (default: all)")
     a = ap.parse_args()
+    # Evidence names the commit it was produced from, so that commit must be
+    # the code that ran: refuse uncommitted changes to this script.
+    if run(["git", "status", "--porcelain", "--", "scripts/gate14-es-checks.py"]).strip():
+        print("refusing to run: scripts/gate14-es-checks.py has uncommitted changes, "
+              "so repo_commit would not name the code that ran", file=sys.stderr)
+        return 1
     a.repo_commit = run(["git", "rev-parse", "HEAD"]).strip()
     a.plan_commit = run(["git", "log", "-1", "--format=%H", "--", PLAN]).strip()
     a.plan_sha256 = hashlib.sha256(subprocess.run(["git", "show", f"{a.plan_commit}:{PLAN}"], capture_output=True, check=True).stdout).hexdigest()
