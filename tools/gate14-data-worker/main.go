@@ -1,5 +1,5 @@
 // Command gate14-data-worker is the in-cluster client side of Gate 14
-// acceptance checks G14-C1 to G14-C4
+// acceptance checks G14-C1 to G14-C4 and the NATS recovery test of G14-E5
 // (docs/evidence/gates/gate-14/acceptance-spec.md). The operator-side
 // harness, tools/gate14-data-harness, creates one short-lived Job per step,
 // in the namespace of the service the step talks to, and reads the single
@@ -12,7 +12,9 @@
 //   - reads its password from the environment, never from a flag;
 //   - prints exactly one line "G14RESULT <json>" on success, or
 //     "G14ERROR <json>" and exit status 1 on failure. Nothing else it prints
-//     is evidence.
+//     is evidence. The one exception is nats-e5, which also prints one
+//     "G14E5LEADER <server>" line mid-run: the harness deletes that
+//     server's pod.
 //
 // Subcommands:
 //
@@ -21,6 +23,7 @@
 //	pg-fingerprint     count and md5 over g14_markers
 //	pg-restore-verify  markers A/B, count and md5 in a restored cluster
 //	nats-c3            the whole of G14-C3 (stream, publish, redelivery)
+//	nats-e5            the NATS recovery test of G14-E5 (leader loss)
 //	nats-fingerprint   messages/first/last of every G14_* stream
 //	redis-write        write N keys and confirm all N exist
 //	redis-exists       count how many of the N keys exist
@@ -58,6 +61,7 @@ var subcommands = map[string]subcommand{
 	"pg-fingerprint":    runPGFingerprint,
 	"pg-restore-verify": runPGRestoreVerify,
 	"nats-c3":           runNATSC3,
+	"nats-e5":           runNATSE5,
 	"nats-fingerprint":  runNATSFingerprint,
 	"redis-write":       runRedisWrite,
 	"redis-exists":      runRedisExists,

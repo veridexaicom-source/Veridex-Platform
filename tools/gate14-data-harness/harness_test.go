@@ -52,6 +52,18 @@ type world struct {
 	bumpRestart      bool
 	natsPass         bool
 
+	// E5
+	e5Lines        []string // what the followed worker log shows
+	e5OldLeader    string   // the leader the worker measured
+	e5Pass         bool
+	e5AckedAfter   int
+	e5TLS          bool
+	natsNotReady   string // a NATS pod that is not Ready
+	natsNoReplace  bool   // the StatefulSet does not recreate a deleted pod
+	natsDeleted    []string
+	natsDeleteOpts []metav1.DeleteOptions
+	follows        int
+
 	switches     int
 	polls        map[string]int
 	archived     map[string]bool
@@ -69,6 +81,7 @@ func newWorld(t *testing.T) *world {
 		t: t, clock: time.Date(2026, 9, 24, 12, 0, 0, 0, time.UTC),
 		uid: ledgerKubeSystemUID, pgTLSVerified: true, archivedAfter: 1,
 		restoreCount: 3, redisReplace: true, pgMD5After: "", natsPass: true,
+		e5Lines: []string{"startup noise", "G14E5LEADER nats-1"}, e5OldLeader: "nats-1", e5Pass: true, e5AckedAfter: 1200, e5TLS: true,
 		polls: map[string]int{}, archived: map[string]bool{},
 	}
 }
@@ -126,10 +139,17 @@ func (w *world) build() *harness {
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: types.UID(w.uid)}},
 		&appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "nats", Namespace: nsMessaging}, Spec: appsv1.StatefulSetSpec{Replicas: &three}, Status: appsv1.StatefulSetStatus{ReadyReplicas: 3}},
 		ready("main-1", nsDatabase, "veridex-agent-1", "u-main-1", nil),
-		ready("nats-0", nsMessaging, "veridex-agent-1", "u-nats-0", nil),
 		ready("redis-cache-a", nsDerived, "veridex-agent-1", "u-redis-a", map[string]string{"app.kubernetes.io/name": "redis-cache"}),
 	)
 	scheme := runtime.NewScheme()
+	for i := range 3 {
+		name := fmt.Sprintf("nats-%d", i)
+		p := ready(name, nsMessaging, fmt.Sprintf("veridex-agent-%d", i+1), types.UID("u-"+name), natsLabels())
+		if name == w.natsNotReady {
+			p.Status.Conditions[0].Status = corev1.ConditionFalse
+		}
+		w.cs.Tracker().Add(p)
+	}
 	w.dyn = dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{
 		gvrCluster: "ClusterList", gvrBackup: "BackupList", gvrObjectStore: "ObjectStoreList", gvrLHVolume: "VolumeList",
 	}, mainClusterObj(), backupObj())
@@ -140,11 +160,17 @@ func (w *world) build() *harness {
 		w.mu.Lock()
 		w.jobsCreated = append(w.jobsCreated, j.Name)
 		w.mu.Unlock()
-		j.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+		phase := corev1.PodSucceeded
+		if j.Labels["veridex.io/check"] == "E5" {
+			// E5's worker runs until the harness has deleted the leader.
+			phase = corev1.PodRunning
+		} else {
+			j.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+		}
 		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: j.Name + "-pod", Namespace: j.Namespace,
 			Labels: map[string]string{"batch.kubernetes.io/job-name": j.Name, "app.kubernetes.io/name": workerName}},
 			Spec:   *j.Spec.Template.Spec.DeepCopy(),
-			Status: corev1.PodStatus{Phase: corev1.PodSucceeded}}
+			Status: corev1.PodStatus{Phase: phase}}
 		w.cs.Tracker().Add(pod)
 		return false, nil, nil
 	})
@@ -153,6 +179,20 @@ func (w *world) build() *harness {
 		d := a.(k8stesting.DeleteAction)
 		if d.GetNamespace() == nsDerived && w.redisReplace {
 			w.cs.Tracker().Add(ready("redis-cache-b", nsDerived, "veridex-agent-2", "u-redis-b", map[string]string{"app.kubernetes.io/name": "redis-cache"}))
+		}
+		if d.GetNamespace() == nsMessaging && strings.HasPrefix(d.GetName(), "nats-") {
+			w.natsDeleted = append(w.natsDeleted, d.GetName())
+			if da, ok := a.(k8stesting.DeleteActionImpl); ok {
+				w.natsDeleteOpts = append(w.natsDeleteOpts, da.DeleteOptions)
+			}
+			// The StatefulSet recreates the pod under a new UID, and the
+			// worker, having measured the failover, finishes.
+			w.cs.Tracker().Delete(corev1.SchemeGroupVersion.WithResource("pods"), nsMessaging, d.GetName())
+			if !w.natsNoReplace {
+				w.cs.Tracker().Add(ready(d.GetName(), nsMessaging, "veridex-agent-2", types.UID("u2-"+d.GetName()), natsLabels()))
+			}
+			w.completeE5()
+			return true, nil, nil
 		}
 		return false, nil, nil
 	})
@@ -201,6 +241,24 @@ func (w *world) build() *harness {
 		}
 		return w.workerLog(p.Spec.Containers[0].Args), nil
 	}
+	k.follow = func(ctx context.Context, ns, pod string) (<-chan string, error) {
+		w.mu.Lock()
+		w.follows++
+		lines := append([]string(nil), w.e5Lines...)
+		w.mu.Unlock()
+		ch := make(chan string, len(lines))
+		named := false
+		for _, l := range lines {
+			ch <- l
+			named = named || strings.HasPrefix(l, e5LeaderPrefix)
+		}
+		close(ch)
+		if !named {
+			// A worker that never names a leader still ends.
+			w.completeE5()
+		}
+		return ch, nil
+	}
 	k.exec = func(ctx context.Context, ns, pod, container string, cmd []string) (string, string, error) {
 		sql := strings.Join(cmd, " ")
 		w.mu.Lock()
@@ -221,6 +279,28 @@ func (w *world) build() *harness {
 		return "", "unexpected", fmt.Errorf("unexpected exec %q", sql)
 	}
 	return &harness{k: k, b2: &fakeB2{w: w}, image: testImage, nonce: testNonce, now: w.now, sleep: w.sleep}
+}
+
+func natsLabels() map[string]string {
+	return map[string]string{"app.kubernetes.io/name": "nats", "app.kubernetes.io/instance": "nats", "app.kubernetes.io/component": "nats"}
+}
+
+// completeE5 finishes the running E5 worker Job. It goes to the tracker
+// directly: it is called from inside a reactor, where the clientset's own
+// lock is held.
+func (w *world) completeE5() {
+	gvr := batchv1.SchemeGroupVersion.WithResource("jobs")
+	obj, err := w.cs.Tracker().List(gvr, batchv1.SchemeGroupVersion.WithKind("Job"), nsMessaging)
+	if err != nil {
+		return
+	}
+	for _, j := range obj.(*batchv1.JobList).Items {
+		if j.Labels["veridex.io/check"] != "E5" {
+			continue
+		}
+		j.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+		w.cs.Tracker().Update(gvr, &j, nsMessaging)
+	}
 }
 
 type fakeB2 struct{ w *world }
@@ -284,6 +364,14 @@ func (w *world) workerLog(args []string) string {
 			checks = append(checks, map[string]any{"name": fmt.Sprintf("clause %d", i+1), "pass": w.natsPass || i != 2, "detail": "d"})
 		}
 		res = map[string]any{"tls": okTLS, "stream": "G14_C3_x", "stream_deleted": true, "checks": checks, "pass": w.natsPass}
+	case "nats-e5":
+		checks := []any{}
+		for i := range 4 {
+			checks = append(checks, map[string]any{"name": fmt.Sprintf("clause %d", i+1), "pass": w.e5Pass || i != 1, "detail": "d"})
+		}
+		res = map[string]any{"tls": map[string]any{"version": "TLS 1.3", "verified": w.e5TLS}, "stream": "G14_E5_x", "old_leader": w.e5OldLeader,
+			"new_leader": "nats-0", "new_leader_ms": 4000, "rejoin_ms": 60000, "acked_after_new_leader": w.e5AckedAfter,
+			"stream_deleted": true, "checks": checks, "pass": w.e5Pass}
 	case "redis-write":
 		res = map[string]any{"tls": okTLS, "keys": 1000, "written": 1000, "existing": 1000}
 	case "redis-exists":
