@@ -1,0 +1,22 @@
+gate: 14
+check: G14-S3
+captured_utc: 2026-09-24T15:31:36Z
+repo_commit: 50c32a2aaff016a79777d4cd5af5e657e8326ad4
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; identity system:serviceaccount:veridex-access:veridex-operator
+captured_by: agent
+command: python scripts/gate14-es-checks.py --out docs/evidence/gates/gate-14 (read-only identity system:serviceaccount:veridex-access:veridex-operator)
+exit_status: 0
+proof_class: live
+result: NOT_TRIGGERED
+limitations: none identified
+run_nonce: 20260924T153136Z-19d0731f
+
+missing WAL restore
+
+--- clauses ---
+PASS  not triggered: G14-C2 passed  (docs/evidence/gates/gate-14/g14-c2-20260924t130442z-1b12c03a.txt: result PASS)
+PASS  not triggered: C2 passed with marker A present  (C2 evidence clause 'marker A present')
+
+--- unedited output ---
