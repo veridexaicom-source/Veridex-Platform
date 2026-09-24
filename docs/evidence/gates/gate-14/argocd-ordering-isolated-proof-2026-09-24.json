@@ -1,0 +1,200 @@
+{
+  "k3s": "rancher/k3s:v1.36.4-k3s1@sha256:edad48e12bf81c3a09ac1c05c0c0ffaaa22145980b989d6fae84543a76b83657",
+  "argocd_version": "3.5.3",
+  "install_manifest_sha256": "7efe2d6bbc03f63623640f1e4198f16c84009d510fb810ef71e56df1b7614ba9",
+  "rule_sha256": "86f49d0c60cc0a78c4cd2362d9b7d07fa6802595cfae05912405dd379aaaa52f",
+  "scenarios": {
+    "control": {
+      "raw": {
+        "revision": "4db9dfd8e3f471874dbefd1e2825aae889ddfbf5",
+        "root": {
+          "created": "2026-09-24T19:56:43Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T19:56:45Z",
+          "finishedAt": "2026-09-24T19:56:50Z",
+          "history": 1
+        },
+        "cluster-namespaces": {
+          "created": "2026-09-24T19:56:46Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T19:56:46Z",
+          "finishedAt": "2026-09-24T19:56:47Z",
+          "history": 1
+        },
+        "wave6-safeguards": {
+          "created": "2026-09-24T19:56:48Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T19:56:48Z",
+          "finishedAt": "2026-09-24T19:56:48Z",
+          "history": 1
+        },
+        "workload": {
+          "created": "2026-09-24T19:56:50Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T19:56:50Z",
+          "finishedAt": "2026-09-24T19:56:51Z",
+          "history": 1
+        },
+        "slow_available_at": "2026-09-24T19:58:10Z",
+        "root_messages": [
+          "waiting for healthy state of argoproj.io/Application/cluster-namespaces",
+          "successfully synced (all tasks run)"
+        ],
+        "root_phases": [
+          "Running",
+          "Succeeded",
+          "none"
+        ]
+      },
+      "checks": [
+        {
+          "check": "gap reproduced: wave6-safeguards created before wave 0 was Available",
+          "pass": true,
+          "detail": "created 19:56:48, wave 0 Available 19:58:10"
+        }
+      ]
+    },
+    "rule": {
+      "raw": {
+        "revision": "82267ac87b2ac77e3817ca7643245d6de9a2ceed",
+        "root": {
+          "created": "2026-09-24T19:59:35Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T20:01:03Z",
+          "finishedAt": "2026-09-24T20:01:03Z",
+          "history": 1
+        },
+        "cluster-namespaces": {
+          "created": "2026-09-24T19:59:39Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T19:59:39Z",
+          "finishedAt": "2026-09-24T19:59:39Z",
+          "history": 1
+        },
+        "wave6-safeguards": {
+          "created": "2026-09-24T20:01:01Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T20:01:01Z",
+          "finishedAt": "2026-09-24T20:01:02Z",
+          "history": 1
+        },
+        "workload": {
+          "created": "2026-09-24T20:01:03Z",
+          "health": "Healthy",
+          "sync": "Synced",
+          "phase": "Succeeded",
+          "message": "successfully synced (all tasks run)",
+          "retryCount": 0,
+          "startedAt": "2026-09-24T20:01:03Z",
+          "finishedAt": "2026-09-24T20:01:03Z",
+          "history": 1
+        },
+        "slow_available_at": "2026-09-24T20:01:00Z",
+        "root_messages": [
+          "waiting for healthy state of argoproj.io/Application/cluster-namespaces",
+          "successfully synced (all tasks run)"
+        ],
+        "root_phases": [
+          "Running",
+          "Succeeded",
+          "none"
+        ]
+      },
+      "checks": [
+        {
+          "check": "wave6-safeguards created only after wave 0 was Available",
+          "pass": true,
+          "detail": "created 20:01:01, wave 0 Available 20:01:00"
+        },
+        {
+          "check": "workload created only after wave6-safeguards finished syncing",
+          "pass": true,
+          "detail": "created 20:01:03, wave 1 finished 20:01:02"
+        },
+        {
+          "check": "root reported waiting on cluster-namespaces",
+          "pass": true,
+          "detail": "waiting for healthy state of argoproj.io/Application/cluster-namespaces; successfully synced (all tasks run)"
+        },
+        {
+          "check": "wave6-safeguards first sync succeeded, no retry",
+          "pass": true,
+          "detail": "phase Succeeded, retryCount 0, history 1"
+        },
+        {
+          "check": "root sync succeeded with no retry",
+          "pass": true,
+          "detail": "phase Succeeded, retryCount 0"
+        },
+        {
+          "check": "root never Failed",
+          "pass": true,
+          "detail": "phases seen ['Running', 'Succeeded', 'none']"
+        }
+      ]
+    },
+    "held": {
+      "raw": null,
+      "checks": [
+        {
+          "check": "Degraded child: root still Running after 180 s, never Failed",
+          "pass": true,
+          "detail": "phase Running, phases seen ['Running', 'none']"
+        },
+        {
+          "check": "Degraded child: wave6-safeguards not created",
+          "pass": true,
+          "detail": "absent"
+        },
+        {
+          "check": "held root does not apply a new commit (150 s after hard refresh)",
+          "pass": true,
+          "detail": "late-marker absent at 5c58799"
+        },
+        {
+          "check": "after the fix: wave6-safeguards created only after wave 0 Available",
+          "pass": true,
+          "detail": "created 20:10:31, wave 0 Available 20:10:30"
+        },
+        {
+          "check": "after the fix: workload created only after wave 1 finished",
+          "pass": true,
+          "detail": "created 20:10:33"
+        },
+        {
+          "check": "root then applied the queued commit and finished",
+          "pass": true,
+          "detail": "phase Succeeded, phases seen ['Running', 'Succeeded', 'none']"
+        }
+      ]
+    }
+  }
+}
