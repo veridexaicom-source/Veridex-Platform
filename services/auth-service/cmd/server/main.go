@@ -180,14 +180,15 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	}
 
 	// Current public key, plus the previous one during a key rotation.
-	pubKeySet, err := auth.BuildPublicKeySet(privKey, cfg.JWTPreviousPublicKeyPEM)
+	pubKeySet, err := auth.BuildPublicKeySet(privKey, cfg.JWTPreviousPublicKeyPEM, cfg.JWTNextPublicKeyPEM)
 	if err != nil {
 		return nil, fmt.Errorf("build JWKS: %w", err)
 	}
 
 	// 6. JWKS manager — fetches public keys periodically for token validation
-	jwksManager := auth.NewJWKSManager(cfg.JWKSURL)
-	go jwksManager.StartRefreshLoop(ctx, cfg.JWKSTTL)
+	// Own tokens are validated against the local key set, never a self-fetch
+	// over HTTP (see auth.NewStaticJWKSManager).
+	jwksManager := auth.NewStaticJWKSManager(pubKeySet)
 
 	// 7. JWT service — validates incoming tokens against the JWKS key set
 	jwtSvc := auth.NewJWTService(jwksManager, cfg.Audience, cfg.Issuer)

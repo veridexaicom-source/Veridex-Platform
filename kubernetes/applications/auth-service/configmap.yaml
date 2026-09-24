@@ -13,8 +13,6 @@ data:
   # auth.veridexeai.com on veridexeai.com).
   ISSUER: "auth.veridexeai.com"
   AUDIENCE: "auth.veridexeai.com"
-  # In-cluster JWKS fetch -- this service validates its own tokens.
-  JWKS_URL: "http://auth-service.veridex-auth.svc.cluster.local:8080/.well-known/jwks.json"
 
   # Browser-facing origins. Same subdomain layout as the source platform
   # (api./app.) on veridexeai.com. api.veridexeai.com is used across this

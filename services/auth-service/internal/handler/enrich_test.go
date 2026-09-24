@@ -36,7 +36,7 @@ func signingKeyPair(t *testing.T) (jwk.Key, jwk.Set) {
 	priv, _ := jwk.FromRaw(raw)
 	priv.Set(jwk.AlgorithmKey, jwa.RS256)
 	jwk.AssignKeyID(priv)
-	set, err := auth.BuildPublicKeySet(priv, "")
+	set, err := auth.BuildPublicKeySet(priv, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

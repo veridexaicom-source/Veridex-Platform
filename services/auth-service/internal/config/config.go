@@ -22,8 +22,6 @@ type Config struct {
 
 	RedisURL string `envconfig:"REDIS_URL" required:"true"`
 
-	JWKSURL         string        `envconfig:"JWKS_URL" required:"true"`
-	JWKSTTL         time.Duration `envconfig:"JWKS_TTL" default:"10m"`
 	JWKSRateLimit   int           `envconfig:"JWKS_RATE_LIMIT" default:"5"`
 	Audience        string        `envconfig:"AUDIENCE" required:"true"`
 	Issuer          string        `envconfig:"ISSUER" required:"true"`
@@ -48,6 +46,8 @@ type Config struct {
 	// already-issued tokens keep verifying until they expire. See
 	// auth.BuildPublicKeySet for the procedure.
 	JWTPreviousPublicKeyPEM string `envconfig:"JWT_PREVIOUS_PUBLIC_KEY_PEM" default:""`
+	// JWTNextPublicKeyPEM pre-publishes the next signing key (rotation step 1).
+	JWTNextPublicKeyPEM string `envconfig:"JWT_NEXT_PUBLIC_KEY_PEM" default:""`
 
 	// Per-account password attempt limit, shared across replicas via Redis.
 	// Counts every attempt for an email (existing or not) and resets on a

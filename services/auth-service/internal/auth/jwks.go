@@ -43,6 +43,19 @@ func NewJWKSManager(jwksURL string) *JWKSManager {
 	}
 }
 
+// NewStaticJWKSManager serves a fixed key set: the service's own public
+// keys, built at startup from its configuration. auth-service must validate
+// its own tokens this way, not by fetching its JWKS over HTTP from itself:
+// on a fresh deploy or full-cluster recovery no pod is ready yet, so every
+// pod's first self-fetch failed and all tokens were rejected until the next
+// refresh (JWKS_TTL, 10m); during a rollout a pod could also fetch an older
+// pod's set and reject its own newly signed tokens.
+func NewStaticJWKSManager(set jwk.Set) *JWKSManager {
+	m := NewJWKSManager("")
+	m.keySet = set
+	return m
+}
+
 func (m *JWKSManager) KeySet() jwk.Set {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

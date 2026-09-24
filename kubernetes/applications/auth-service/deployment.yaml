@@ -76,6 +76,10 @@ spec:
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: postgres-ca
+              mountPath: /etc/postgres-ca
+              readOnly: true
       containers:
         - name: auth-service
           image: ghcr.io/caribrefresh-source/veridex-auth-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -110,13 +114,20 @@ spec:
                 secretKeyRef:
                   name: auth-jwt-signing-key
                   key: private_key_pem
-            # Set only during a signing-key rotation (the retired key's
-            # PUBLIC PEM); optional so normal operation needs no value.
+            # Rotation step 2 (the retired key's PUBLIC PEM); optional so
+            # normal operation needs no value.
             - name: JWT_PREVIOUS_PUBLIC_KEY_PEM
               valueFrom:
                 secretKeyRef:
                   name: auth-jwt-signing-key
                   key: previous_public_key_pem
+                  optional: true
+            # Rotation step 1 (pre-publish); see internal/auth/keyset.go.
+            - name: JWT_NEXT_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: auth-jwt-signing-key
+                  key: next_public_key_pem
                   optional: true
             - name: MFA_ENCRYPTION_KEY_HEX
               valueFrom:
@@ -196,3 +207,19 @@ spec:
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: postgres-ca
+              mountPath: /etc/postgres-ca
+              readOnly: true
+      volumes:
+        # CloudNativePG's cluster CA, so DATABASE_URL can use
+        # sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt (the
+        # cluster only accepts hostssl). Only ca.crt is projected: the
+        # operator's <cluster>-ca Secret also holds ca.key, which must never
+        # reach an application pod.
+        - name: postgres-ca
+          secret:
+            secretName: auth-ca
+            items:
+              - key: ca.crt
+                path: ca.crt

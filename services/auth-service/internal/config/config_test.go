@@ -28,7 +28,7 @@ func TestParseCIDRs(t *testing.T) {
 func requiredEnv(t *testing.T) {
 	t.Helper()
 	for k, v := range map[string]string{
-		"DATABASE_URL": "postgres://x", "REDIS_URL": "redis://x", "JWKS_URL": "http://x",
+		"DATABASE_URL": "postgres://x", "REDIS_URL": "redis://x",
 		"AUDIENCE": "a", "ISSUER": "i", "AUDIT_HMAC_KEY": "k", "JWT_PRIVATE_KEY_PEM": "p",
 		"SMTP_FROM_ADDRESS": "f@x", "SMTP_FROM_NAME": "n", "PASSWORD_RESET_BASE_URL": "https://x",
 		"MFA_ENCRYPTION_KEY_HEX": "00", "MFA_ISSUER": "m", "WEBAUTHN_RPID": "x",

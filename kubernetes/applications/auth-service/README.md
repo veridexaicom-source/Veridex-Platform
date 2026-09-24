@@ -26,7 +26,9 @@ Velero (gate ledger O5: one restore mechanism per data set).
 - Password-reset, MFA and service-token rate limits shared across replicas.
 - Client IP comes from `X-Forwarded-For` only via `TRUSTED_PROXY_CIDRS`
   (chi `RealIP` trusted spoofable headers from anyone).
-- Signing-key rotation via `previous_public_key_pem`.
+- Zero-rejection signing-key rotation: pre-publish `next_public_key_pem`, switch, retire `previous_public_key_pem`.
+- Own tokens validated against the local key set (no HTTP self-fetch, which
+  rejected every token for up to 10 minutes after a fresh start).
 - No source-platform domain defaults; required config must be non-blank.
 - `/readyz` fails only on the database; Redis outages report `degraded`.
 - Dockerfile pinned by digest; build uses committed `go.mod` only.
@@ -54,10 +56,10 @@ Velero (gate ledger O5: one restore mechanism per data set).
 | Secret | Keys | Notes |
 |---|---|---|
 | `auth-db-owner-credentials` | `username`, `password` | basic-auth; CNPG initdb owner `authuser` |
-| `auth-db-credentials` | `database_url` | `postgres://…@auth-rw.veridex-auth.svc:5432/authdb?sslmode=verify-full` (hostssl only) |
+| `auth-db-credentials` | `database_url` | `postgres://authuser:…@auth-rw.veridex-auth.svc:5432/authdb?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt` (hostssl only; CA mounted from the operator-created `auth-ca` Secret, `ca.crt` only) |
 | `auth-redis-credentials` | `redis_url` | `rediss://` with an ACL user |
 | `auth-audit-key` | `hmac_key` | audit hash-chain key; blank refuses to start |
-| `auth-jwt-signing-key` | `private_key_pem`, optional `previous_public_key_pem` | RSA; previous key only during rotation |
+| `auth-jwt-signing-key` | `private_key_pem`, optional `next_public_key_pem`, `previous_public_key_pem` | RSA; three-step rotation (pre-publish next, switch, retire previous) documented in `internal/auth/keyset.go` |
 | `auth-mfa-key` | `encryption_key_hex` | 32-byte AES-256-GCM key, 64 hex chars |
 | `auth-internal-service-key` | `internal_service_api_key` | gates `/internal/v1/*` |
 | `auth-rag-orchestrator-internal-key` | `internal_service_api_key` | outbound to rag-orchestrator |
