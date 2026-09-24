@@ -11,7 +11,7 @@ Alertmanager 0.34.0, 54 alert rules plus three fabric rules, and 16 groups.
 | Notification-failure and vmagent-down meta-alerts | Implemented |
 | Detection of vmalert or Alertmanager down, or zero rules loaded | Blocked on external heartbeat |
 | Telegram sealed credentials and live delivery | Operator-blocked |
-| Grafana IRM escalation chain and integration (API bootstrap) | Implemented; not yet run |
+| Grafana IRM escalation chain and integration (API bootstrap) | Applied 2026-09-24 (run 36030674755); re-run converges with no writes (run 36030732181) |
 | IRM webhook wired into the P0 `page` receiver (monitoring app on ksops) | Implemented; live delivery unverified |
 | P1 paging to IRM | Not started: no rule is marked as explicitly paged yet |
 | Durable IRM maintenance-window restart proof | Live evidence required |

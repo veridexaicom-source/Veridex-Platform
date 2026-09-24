@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: alertmanager-irm-webhook
+    namespace: monitoring
+type: Opaque
+stringData:
+    url: ENC[AES256_GCM,data:msxjZ5DXm9aDkHCFoqLTuFoiD7ngutkPgWjNEQThqCRUfgD9DIcfJIs+ACjnKljMamXWJLNZsScAwI8u+DTUNh4K2zmLbr4pmsj21wgMJXT959JoVIjyvq2Qci5seOStXNXoE7mTU4ijug==,iv:GARcETRqzHRdb+oS1JAd3nvpo9RAiJHroWx7LXiwcTI=,tag:LPkxlGvROdd+fZsE78IeWg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA0ZTZpSVFJWUZFaFB0dWRS
+            c2ZQMHlXUlFldUZyUUsxQkU0MVQ5dTNZbkNFCkxUS2NhaktpTnZQd2JsMUtZQXRZ
+            cEhyU1dXKzZzUU9kVHNhdURhZEM2YjgKLS0tIFNJeTdjUjVDK2FLK2xtVXZkQlJS
+            M3Bpb3NwQTZZUjhXY2ZPTFRzV3E3TnMKCr8X2iunc+bhF+6o4808DhjLdWtCmqif
+            BlW5gRhNoZJBLfzrtckWevJwGpvFCO+qSymCPcRiNYAXXQ4kH+zsvw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBNQk0wZ2lPTWNlY3M5dnJQ
+            VVcrT0JZQ25NRHhIR3Q5NVExZzJtcG1teWdrCmgrLzIyTi84SzBoS1dUZStDUTFL
+            YWxSWkJremcxNThhandRSzVYKzdZNVUKLS0tIDlYc0tNNytFMmptaG9GN1ZScTg3
+            QnVLQmY1dUFpWkxQdG5qTm41VVlQNjAKqTCl/0LH5RomLzB3657KhntetWtCXv01
+            vxgs9TPzg8nBiNCaKHbCl76ubirxNdB4b08j4Vg3JDpQN0DbBgSabg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-09-24T16:55:15Z"
+    mac: ENC[AES256_GCM,data:Ylwc/6wsnkxaJTXYsOUttYtZp0ufFrXy5/CJltn1n+i65eEebUMUIiMfGC6zYnEgAbYgH8+hsLRIxTvLdbcyZJUEa27qQEgdPtmFljJBzj0XXA7v1lpYlj8wAvX0vn//ckvczf/xGYrf+KFmWO+6LBnvcUlKecUffqwRv88q9l8=,iv:G5WZGJ1PfRlJd5REOTrKUloeRUPziB10Ei49jPz845I=,tag:6Bs8lfgZ1A3RWcoNjF6yNQ==,type:str]
+    version: 3.13.3
