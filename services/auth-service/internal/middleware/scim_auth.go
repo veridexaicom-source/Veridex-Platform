@@ -34,7 +34,7 @@ func SCIMAuth(resolver SCIMTokenResolver) func(http.Handler) http.Handler {
 
 			tenantID, err := resolver.ResolveTenant(r.Context(), token)
 			if err != nil {
-				WriteRFC7807(w, http.StatusUnauthorized, "invalid_scim_token", err.Error())
+				WriteProblemLogged(w, r, http.StatusUnauthorized, "invalid_scim_token", "invalid SCIM bearer token", err)
 				return
 			}
 

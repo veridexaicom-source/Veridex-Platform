@@ -69,7 +69,7 @@ func (h *TokenHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	deviceInfo, ipAddress := clientInfo(r)
 	pair, err := h.tokenService.Refresh(r.Context(), req.RefreshToken, deviceInfo, ipAddress)
 	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "token-refresh-failed", err.Error())
+		middleware.WriteProblemLogged(w, r, http.StatusUnauthorized, "token-refresh-failed", "refresh token is invalid or expired", err)
 		return
 	}
 
@@ -90,7 +90,7 @@ func (h *TokenHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.tokenService.Revoke(r.Context(), req.RefreshToken); err != nil {
-		middleware.WriteRFC7807(w, http.StatusBadRequest, "revoke-failed", err.Error())
+		middleware.WriteProblemLogged(w, r, http.StatusBadRequest, "revoke-failed", "refresh token is invalid or already revoked", err)
 		return
 	}
 

@@ -69,7 +69,7 @@ func (h *MFAVerifyHandler) WebAuthnBegin(w http.ResponseWriter, r *http.Request)
 
 	assertion, err := h.webAuthnSvc.BeginLogin(r.Context(), userID, req.ChallengeID)
 	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusBadRequest, "begin-failed", err.Error())
+		middleware.WriteProblemLogged(w, r, http.StatusBadRequest, "begin-failed", "security key sign-in could not be started", err)
 		return
 	}
 

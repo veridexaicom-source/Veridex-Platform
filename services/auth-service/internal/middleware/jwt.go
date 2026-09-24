@@ -60,7 +60,7 @@ func JWTValidation(jwtSvc *auth.JWTService) func(http.Handler) http.Handler {
 
 			claims, err := jwtSvc.ValidateToken(r.Context(), tokenStr)
 			if err != nil {
-				WriteRFC7807(w, http.StatusUnauthorized, "invalid_token", err.Error())
+				WriteProblemLogged(w, r, http.StatusUnauthorized, "invalid_token", "invalid or expired token", err)
 				return
 			}
 

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pquerna/otp/totp"
@@ -476,5 +477,73 @@ func TestPasswordResetConfirm_InternalErrorIsGeneric(t *testing.T) {
 	rec := post(h.Confirm, `{"token":"anything","new_password":"Str0ng-Enough-Pass"}`)
 	if rec.Code != http.StatusInternalServerError || strings.Contains(strings.ToLower(rec.Body.String()), "pool") {
 		t.Fatalf("db down: %d %s, want generic 500", rec.Code, rec.Body)
+	}
+}
+
+// Refresh and revoke are public; a bogus refresh token must get a fixed
+// message, never the store's error text.
+func TestRefreshAndRevoke_BogusTokenFixedMessage(t *testing.T) {
+	pool := newTestPool(t)
+	redis := newTestRedis(t)
+	privKey, pubKeySet := testSigningKey(t)
+	svc := service.NewTokenService(store.NewTokenStore(pool), store.NewUserStore(pool), store.NewRoleStore(pool), nil, nil, nil,
+		store.NewSessionStore(pool), redis, privKey, pubKeySet, 15*time.Minute, 720*time.Hour, "aud", "iss")
+	h := handler.NewTokenHandler(svc)
+	for name, fn := range map[string]http.HandlerFunc{"refresh": h.Refresh, "revoke": h.Revoke} {
+		rec := post(fn, `{"refresh_token":"`+uuid.NewString()+`"}`)
+		body := strings.ToLower(rec.Body.String())
+		if rec.Code < 400 || strings.Contains(body, "no rows") || strings.Contains(body, "not found:") || strings.Contains(body, "sql") {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+}
+
+// With the database down, refresh and revoke must still answer with fixed
+// text, not the driver's error.
+func TestRefreshAndRevoke_DatabaseErrorNotLeaked(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://postgres:postgres@localhost:15432/authtest?sslmode=disable")
+	if err != nil {
+		t.Skip(err)
+	}
+	redis := newTestRedis(t)
+	privKey, pubKeySet := testSigningKey(t)
+	svc := service.NewTokenService(store.NewTokenStore(pool), store.NewUserStore(pool), store.NewRoleStore(pool), nil, nil, nil,
+		store.NewSessionStore(pool), redis, privKey, pubKeySet, 15*time.Minute, 720*time.Hour, "aud", "iss")
+	h := handler.NewTokenHandler(svc)
+	pool.Close()
+	for name, fn := range map[string]http.HandlerFunc{"refresh": h.Refresh, "revoke": h.Revoke} {
+		rec := post(fn, `{"refresh_token":"`+uuid.NewString()+`"}`)
+		if body := strings.ToLower(rec.Body.String()); strings.Contains(body, "pool") || strings.Contains(body, "closed") {
+			t.Errorf("%s leaks the database error: %s", name, rec.Body)
+		}
+	}
+}
+
+// SSO start/callback are public: with the database down, neither may echo
+// the driver's error (the unknown-provider path must not either).
+func TestSSO_ErrorsNotLeaked(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://postgres:postgres@localhost:15432/authtest?sslmode=disable")
+	if err != nil {
+		t.Skip(err)
+	}
+	redis := newTestRedis(t)
+	privKey, pubKeySet := testSigningKey(t)
+	userStore := store.NewUserStore(pool)
+	tokenSvc := service.NewTokenService(store.NewTokenStore(pool), userStore, store.NewRoleStore(pool), nil, nil, nil,
+		store.NewSessionStore(pool), redis, privKey, pubKeySet, 15*time.Minute, 720*time.Hour, "aud", "iss")
+	sso := service.NewSSOService(store.NewSSOStore(pool), userStore, tokenSvc, cache.NewSSOStateStore(redis, time.Minute), "https://api.example.test")
+	h := handler.NewSSOAuthHandler(sso)
+	r := chi.NewRouter()
+	r.Get("/v1/auth/sso/{provider_id}/login", h.Login)
+	r.Get("/v1/auth/sso/{provider_id}/callback", h.Callback)
+	pool.Close()
+
+	for _, path := range []string{"/login", "/callback?state=x&code=y"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/sso/"+uuid.NewString()+path, nil))
+		body := strings.ToLower(rec.Body.String())
+		if rec.Code < 400 || strings.Contains(body, "pool") || strings.Contains(body, "closed") || strings.Contains(body, "no rows") {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
 	}
 }

@@ -36,7 +36,7 @@ func (h *SSOAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	redirectURL, err := h.ssoService.InitiateLogin(r.Context(), providerID)
 	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusBadRequest, "sso-initiate-failed", err.Error())
+		middleware.WriteProblemLogged(w, r, http.StatusBadRequest, "sso-initiate-failed", "single sign-on could not be started", err)
 		return
 	}
 
@@ -52,7 +52,7 @@ func (h *SSOAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 
 	pair, err := h.ssoService.HandleCallback(r.Context(), providerID, r)
 	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "sso-callback-failed", err.Error())
+		middleware.WriteProblemLogged(w, r, http.StatusUnauthorized, "sso-callback-failed", "single sign-on could not be completed", err)
 		return
 	}
 

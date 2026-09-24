@@ -178,7 +178,7 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	claims, err := h.jwtService.ValidateToken(r.Context(), tokenStr)
 	if err != nil {
 		forwardAuthResults.WithLabelValues("invalid_token").Inc()
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-token", err.Error())
+		middleware.WriteProblemLogged(w, r, http.StatusUnauthorized, "invalid-token", "invalid or expired token", err)
 		return
 	}
 
