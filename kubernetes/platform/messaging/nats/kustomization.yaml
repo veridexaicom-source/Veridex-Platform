@@ -7,5 +7,6 @@ kind: Kustomization
 resources:
   - 00-tls.yaml
   - nats.yaml
+  - 10-gate14-verification-serviceaccount.yaml
 generators:
   - ksops-generator.yaml
