@@ -2,8 +2,12 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
+	"log/slog"
+	"math"
 	"net"
 	"net/http"
+	"strconv"
 
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
@@ -116,7 +120,24 @@ func (h *TokenHandler) Login(w http.ResponseWriter, r *http.Request) {
 	deviceInfo, ipAddress := clientInfo(r)
 	result, err := h.tokenService.Login(r.Context(), req.Email, req.Password, deviceInfo, ipAddress)
 	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-credentials", err.Error())
+		// Fixed messages only: err.Error() can carry internal detail
+		// (store, MFA-challenge or signing failures) that must not reach
+		// an unauthenticated caller.
+		var throttled *service.LoginThrottledError
+		switch {
+		case errors.As(err, &throttled):
+			secs := int(math.Ceil(throttled.RetryAfter.Seconds()))
+			if secs < 1 {
+				secs = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(secs))
+			middleware.WriteRFC7807(w, http.StatusTooManyRequests, "login-throttled", "too many login attempts, try again later")
+		case errors.Is(err, service.ErrInvalidCredentials):
+			middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-credentials", "invalid email or password")
+		default:
+			slog.Error("login failed", "error", err)
+			middleware.WriteRFC7807(w, http.StatusInternalServerError, "login-failed", "login could not be completed")
+		}
 		return
 	}
 

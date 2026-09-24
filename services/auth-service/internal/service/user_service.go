@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
@@ -22,12 +22,14 @@ func NewUserService(store *store.UserStore, roleStore *store.RoleStore, permStor
 }
 
 func (s *UserService) Create(ctx context.Context, req *model.CreateUserRequest) (*model.User, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	// auth.HashPassword, not bcrypt.DefaultCost (10): admin-created users
+	// must get the same work factor as every other password in the system.
+	hash, err := auth.HashPassword(req.Password)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 
-	req.Password = string(hash)
+	req.Password = hash
 	user, err := s.store.Create(ctx, req)
 	if err != nil {
 		return nil, err

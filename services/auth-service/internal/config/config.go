@@ -1,6 +1,10 @@
 package config
 
 import (
+	"fmt"
+	"net"
+	"reflect"
+	"strings"
 	"time"
 
 	"github.com/kelseyhightower/envconfig"
@@ -22,8 +26,8 @@ type Config struct {
 	JWKSTTL         time.Duration `envconfig:"JWKS_TTL" default:"10m"`
 	JWKSRateLimit   int           `envconfig:"JWKS_RATE_LIMIT" default:"5"`
 	Audience        string        `envconfig:"AUDIENCE" required:"true"`
-	Issuer          string        `envconfig:"ISSUER" default:"auth.entrepeai.com"`
-	TokenTTL        time.Duration `envconfig:"TOKEN_TTL" default:"30s"`
+	Issuer          string        `envconfig:"ISSUER" required:"true"`
+	TokenTTL        time.Duration `envconfig:"TOKEN_TTL" default:"15m"`
 	RefreshTokenTTL time.Duration `envconfig:"REFRESH_TOKEN_TTL" default:"720h"`
 
 	RBACCacheTTL time.Duration `envconfig:"RBAC_CACHE_TTL" default:"5m"`
@@ -39,6 +43,26 @@ type Config struct {
 	// Must be provided via the auth-jwt-signing-key SealedSecret. The corresponding
 	// public key is derived at startup and served at /.well-known/jwks.json.
 	JWTPrivateKeyPEM string `envconfig:"JWT_PRIVATE_KEY_PEM" required:"true"`
+	// JWTPreviousPublicKeyPEM is set only during a signing-key rotation: the
+	// retired key's PUBLIC PEM, published alongside the current key so
+	// already-issued tokens keep verifying until they expire. See
+	// auth.BuildPublicKeySet for the procedure.
+	JWTPreviousPublicKeyPEM string `envconfig:"JWT_PREVIOUS_PUBLIC_KEY_PEM" default:""`
+
+	// Per-account password attempt limit, shared across replicas via Redis.
+	// Counts every attempt for an email (existing or not) and resets on a
+	// correct password.
+	LoginMaxAttempts   int           `envconfig:"LOGIN_MAX_ATTEMPTS" default:"10"`
+	LoginAttemptWindow time.Duration `envconfig:"LOGIN_ATTEMPT_WINDOW" default:"15m"`
+
+	// TrustedProxyCIDRs lists the networks whose X-Forwarded-For is believed
+	// (comma-separated CIDRs, normally the pod network Traefik runs in).
+	// Empty means no forwarding header is trusted and the TCP peer is the
+	// client -- behind a proxy that collapses every caller into the proxy's
+	// IP, so per-IP limits become one shared limit. Parsed into
+	// TrustedProxies by Load.
+	TrustedProxyCIDRs string       `envconfig:"TRUSTED_PROXY_CIDRS" default:""`
+	TrustedProxies    []*net.IPNet `ignored:"true"`
 
 	// SMTP delivers password-reset emails (T-04.1). Left optional (not
 	// required:true) so existing deployments that predate this feature keep
@@ -49,10 +73,10 @@ type Config struct {
 	SMTPUsername          string        `envconfig:"SMTP_USERNAME" default:""`
 	SMTPPassword          string        `envconfig:"SMTP_PASSWORD" default:""`
 	SMTPUseTLS            bool          `envconfig:"SMTP_USE_TLS" default:"true"`
-	SMTPFromAddress       string        `envconfig:"SMTP_FROM_ADDRESS" default:"no-reply@entrepeai.com"`
-	SMTPFromName          string        `envconfig:"SMTP_FROM_NAME" default:"entrepeAI"`
+	SMTPFromAddress       string        `envconfig:"SMTP_FROM_ADDRESS" required:"true"`
+	SMTPFromName          string        `envconfig:"SMTP_FROM_NAME" required:"true"`
 	PasswordResetTokenTTL time.Duration `envconfig:"PASSWORD_RESET_TOKEN_TTL" default:"30m"`
-	PasswordResetBaseURL  string        `envconfig:"PASSWORD_RESET_BASE_URL" default:"https://app.entrepeai.com/signin/reset-password"`
+	PasswordResetBaseURL  string        `envconfig:"PASSWORD_RESET_BASE_URL" required:"true"`
 
 	// MFAEncryptionKeyHex is a 32-byte AES-256-GCM key (64 hex chars) used to
 	// encrypt TOTP secrets at rest. Unlike password/reset-token hashes, the
@@ -69,19 +93,17 @@ type Config struct {
 	// remove these two and the previous key can be safely discarded.
 	MFAEncryptionKeyHexPrevious     string        `envconfig:"MFA_ENCRYPTION_KEY_HEX_PREVIOUS" default:""`
 	MFAEncryptionKeyVersionPrevious int           `envconfig:"MFA_ENCRYPTION_KEY_VERSION_PREVIOUS" default:"0"`
-	MFAIssuer                       string        `envconfig:"MFA_ISSUER" default:"entrepeAI"`
+	MFAIssuer                       string        `envconfig:"MFA_ISSUER" required:"true"`
 	MFALoginChallengeTTL            time.Duration `envconfig:"MFA_LOGIN_CHALLENGE_TTL" default:"5m"`
 
 	// WebAuthn (T-04.3, optional per ratified Decision 5): a phishing-resistant
-	// second factor layered on the same MFA login-challenge as TOTP. Left
-	// optional (sensible defaults, not required:true) since it's an opt-in
-	// addition on top of TOTP, not a boot-blocking dependency like the MFA
-	// encryption key. RPID/RPOrigin must match the real deployment origin —
-	// WebAuthn ceremonies fail closed if they don't, so these defaults are
-	// only correct for the app.entrepeai.com deployment.
-	WebAuthnRPID          string        `envconfig:"WEBAUTHN_RPID" default:"entrepeai.com"`
-	WebAuthnRPDisplayName string        `envconfig:"WEBAUTHN_RP_DISPLAY_NAME" default:"entrepeAI"`
-	WebAuthnRPOrigin      string        `envconfig:"WEBAUTHN_RP_ORIGIN" default:"https://app.entrepeai.com"`
+	// second factor layered on the same MFA login-challenge as TOTP.
+	// RPID/RPOrigin must match the real deployment origin, so they are
+	// required with no default: a default would silently bind passkeys to
+	// some other domain.
+	WebAuthnRPID          string        `envconfig:"WEBAUTHN_RPID" required:"true"`
+	WebAuthnRPDisplayName string        `envconfig:"WEBAUTHN_RP_DISPLAY_NAME" required:"true"`
+	WebAuthnRPOrigin      string        `envconfig:"WEBAUTHN_RP_ORIGIN" required:"true"`
 	WebAuthnSessionTTL    time.Duration `envconfig:"WEBAUTHN_SESSION_TTL" default:"5m"`
 
 	// InternalServiceAPIKey gates the narrow /internal/v1/* endpoints used by
@@ -102,14 +124,14 @@ type Config struct {
 	// gates calls INTO this service; this one gates calls OUT to
 	// rag-orchestrator) -- sealed as auth-rag-orchestrator-internal-key
 	// (k3s/manifests/auth/auth-sealed-secrets.yaml).
-	RAGOrchestratorURL    string `envconfig:"RAG_ORCHESTRATOR_URL" default:"http://rag-orchestrator.data-plane.svc.cluster.local:8080"`
+	RAGOrchestratorURL    string `envconfig:"RAG_ORCHESTRATOR_URL" required:"true"`
 	RAGOrchestratorAPIKey string `envconfig:"RAG_ORCHESTRATOR_API_KEY" required:"true"`
 
 	// PublicBaseURL is this service's own externally-reachable origin, used
 	// to build OIDC/SAML redirect and ACS callback URLs (D164, Phase 13a) --
 	// it must match the real Traefik-exposed origin, not the in-cluster
 	// ClusterIP DNS name, since the browser (not another pod) follows these.
-	PublicBaseURL string        `envconfig:"PUBLIC_BASE_URL" default:"https://api.entrepeai.com"`
+	PublicBaseURL string        `envconfig:"PUBLIC_BASE_URL" required:"true"`
 	SSOStateTTL   time.Duration `envconfig:"SSO_STATE_TTL" default:"10m"`
 
 	// TenantSuspensionGracePeriod (D168, Phase 13a): time a suspended tenant
@@ -145,5 +167,45 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// envconfig's required:"true" only checks that the variable exists, so
+	// AUDIT_HMAC_KEY="" would boot with an empty audit-chain key and
+	// ISSUER="" with an empty issuer. Treat blank as missing.
+	v := reflect.ValueOf(cfg)
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Type().Field(i)
+		if f.Tag.Get("required") == "true" && f.Type.Kind() == reflect.String &&
+			strings.TrimSpace(v.Field(i).String()) == "" {
+			return nil, fmt.Errorf("required key %s is set but blank", f.Tag.Get("envconfig"))
+		}
+	}
+	// Zero or negative values would lock every account on its first attempt.
+	if cfg.LoginMaxAttempts < 1 {
+		return nil, fmt.Errorf("LOGIN_MAX_ATTEMPTS must be at least 1, got %d", cfg.LoginMaxAttempts)
+	}
+	if cfg.LoginAttemptWindow < time.Second {
+		return nil, fmt.Errorf("LOGIN_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.LoginAttemptWindow)
+	}
+	cfg.TrustedProxies, err = ParseCIDRs(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		return nil, fmt.Errorf("TRUSTED_PROXY_CIDRS: %w", err)
+	}
 	return &cfg, nil
+}
+
+// ParseCIDRs parses a comma-separated CIDR list. Any invalid entry is an
+// error: silently dropping one would quietly change who is trusted.
+func ParseCIDRs(s string) ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		_, n, err := net.ParseCIDR(part)
+		if err != nil {
+			return nil, fmt.Errorf("invalid CIDR %q: %w", part, err)
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }

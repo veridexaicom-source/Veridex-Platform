@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -37,6 +39,7 @@ type TokenService struct {
 	refreshTokenTTL   time.Duration
 	audience          string
 	issuer            string
+	loginThrottle     *cache.LoginThrottle
 }
 
 func NewTokenService(
@@ -168,14 +171,51 @@ func (s *TokenService) writeUserRevocation(ctx context.Context, userID uuid.UUID
 	_ = s.redisClient.Do(ctx, s.redisClient.B().Set().Key(key).Value(value).Ex(s.tokenTTL).Build()).Error()
 }
 
+// ErrInvalidCredentials is the only failure a caller may see for a wrong
+// email or password; it never says which one was wrong.
+var ErrInvalidCredentials = errors.New("invalid credentials")
+
+// LoginThrottledError means the account has used up its attempts for the
+// current window. It is returned for any submitted email, existing or not.
+type LoginThrottledError struct{ RetryAfter time.Duration }
+
+func (e *LoginThrottledError) Error() string { return "too many login attempts" }
+
+// WithLoginThrottle enables the per-account attempt limit on Login.
+func (s *TokenService) WithLoginThrottle(t *cache.LoginThrottle) *TokenService {
+	s.loginThrottle = t
+	return s
+}
+
 func (s *TokenService) Login(ctx context.Context, email, password, deviceInfo, ipAddress string) (*model.LoginResult, error) {
-	user, err := s.userStore.GetByEmailGlobal(ctx, email)
-	if err != nil {
-		return nil, fmt.Errorf("invalid credentials")
+	if s.loginThrottle != nil {
+		allowed, retryAfter, tErr := s.loginThrottle.Attempt(ctx, email)
+		switch {
+		case tErr != nil:
+			// Fail open on a Redis outage: login must not depend on the
+			// cache being up. The per-IP limit at the edge still applies.
+			slog.Warn("login throttle unavailable, continuing without per-account limit", "error", tErr)
+		case !allowed:
+			return nil, &LoginThrottledError{RetryAfter: retryAfter}
+		}
 	}
 
-	if !auth.VerifyPassword(user.PasswordHash, password) {
-		return nil, fmt.Errorf("invalid credentials")
+	user, err := s.userStore.GetByEmailGlobal(ctx, email)
+	found := err == nil
+	hash := ""
+	if found {
+		hash = user.PasswordHash
+	}
+	// Runs a full bcrypt even when the user is missing, so timing does not
+	// reveal whether the account exists.
+	if !auth.VerifyPasswordConstantTime(hash, found, password) {
+		return nil, ErrInvalidCredentials
+	}
+
+	if s.loginThrottle != nil {
+		if rErr := s.loginThrottle.Reset(ctx, email); rErr != nil {
+			slog.Warn("login throttle reset failed", "error", rErr)
+		}
 	}
 
 	if s.mfaStore != nil {

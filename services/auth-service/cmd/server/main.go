@@ -167,20 +167,10 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		return nil, fmt.Errorf("assign key ID to signing key: %w", err)
 	}
 
-	pubKey, errPub := jwk.PublicKeyOf(privKey)
-	if errPub != nil {
-		return nil, fmt.Errorf("derive public key from signing key: %w", errPub)
-	}
-	if err = pubKey.Set(jwk.AlgorithmKey, jwa.RS256); err != nil {
-		return nil, fmt.Errorf("set public key algorithm: %w", err)
-	}
-	if err = jwk.AssignKeyID(pubKey); err != nil {
-		return nil, fmt.Errorf("assign key ID to public key: %w", err)
-	}
-
-	pubKeySet := jwk.NewSet()
-	if err := pubKeySet.AddKey(pubKey); err != nil {
-		return nil, fmt.Errorf("add public key to JWKS: %w", err)
+	// Current public key, plus the previous one during a key rotation.
+	pubKeySet, err := auth.BuildPublicKeySet(privKey, cfg.JWTPreviousPublicKeyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("build JWKS: %w", err)
 	}
 
 	// 6. JWKS manager — fetches public keys periodically for token validation
@@ -198,7 +188,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	dsarSvc := service.NewDSARService(userStore, sessionStore, auditStore, apiKeyStore)
 	rbacSvc := service.NewRBACService(rbacCache, permStore, roleStore)
 	tokenSvc := service.NewTokenService(tokenStore, userStore, roleStore, mfaStore, mfaChallengeStore, webAuthnStore, sessionStore, redisClient, privKey, pubKeySet,
-		cfg.TokenTTL, cfg.RefreshTokenTTL, cfg.Audience, cfg.Issuer)
+		cfg.TokenTTL, cfg.RefreshTokenTTL, cfg.Audience, cfg.Issuer).
+		WithLoginThrottle(cache.NewLoginThrottle(redisClient, cfg.LoginMaxAttempts, cfg.LoginAttemptWindow))
 	mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc,
 		cfg.MFAEncryptionKeyHex, cfg.MFAEncryptionKeyVersion,
 		cfg.MFAEncryptionKeyHexPrevious, cfg.MFAEncryptionKeyVersionPrevious,
@@ -372,5 +363,6 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 			TenantAdminGuard: middleware.TenantAdminGuard,
 		},
 		MetricsHandler: promhttp.Handler(),
+		Redis:          redisClient,
 	}, nil
 }

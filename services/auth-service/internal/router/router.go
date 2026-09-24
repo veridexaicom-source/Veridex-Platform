@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/redis/rueidis"
 
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/config"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/handler"
@@ -59,6 +60,9 @@ type Dependencies struct {
 	SSOEntitlementCheck          func(http.Handler) http.Handler // capability="sso" + api_calls metering
 	Middleware                   *MiddlewareGroup
 	MetricsHandler               http.Handler
+	// Redis backs the rate limits shared by every replica. Nil falls back
+	// to per-pod limits.
+	Redis rueidis.Client
 }
 
 type MiddlewareGroup struct {
@@ -73,7 +77,9 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 
 	// Global middleware
 	r.Use(chiMiddleware.RequestID)
-	r.Use(chiMiddleware.RealIP)
+	// ClientIP, not chiMiddleware.RealIP: RealIP trusts client-supplied
+	// forwarding headers from anyone (see middleware/client_ip.go).
+	r.Use(middleware.ClientIP(cfg.TrustedProxies))
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
 	r.Use(chiMiddleware.Timeout(10 * time.Second))
@@ -143,7 +149,7 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 		// into a token-minting hot loop — well above legitimate demand, which
 		// is further reduced by the workers' own per-tenant token cache.
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RateLimiter(8, 50))
+			r.Use(middleware.SharedRateLimiter(deps.Redis, "service-tokens", 8, 50))
 			r.Post("/service-tokens", deps.ServiceToken.Mint)
 		})
 	})
@@ -174,7 +180,7 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 		// limited to blunt email-spam/token-guessing abuse; the service layer
 		// adds enumeration protection on top (never reveals account existence).
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RateLimiter(1, 5))
+			r.Use(middleware.SharedRateLimiter(deps.Redis, "password-reset", 1, 5))
 			r.Post("/auth/password-reset/request", deps.PasswordReset.Request)
 			r.Post("/auth/password-reset/confirm", deps.PasswordReset.Confirm)
 		})
@@ -183,7 +189,7 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 		// challenge ID plus code check is the security boundary. Rate
 		// limited to blunt brute-force guessing of 6-digit TOTP codes.
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.RateLimiter(1, 5))
+			r.Use(middleware.SharedRateLimiter(deps.Redis, "mfa-verify", 1, 5))
 			r.Post("/auth/mfa/verify", deps.MFAVerify.Verify)
 			r.Post("/auth/mfa/webauthn/begin", deps.MFAVerify.WebAuthnBegin)
 			r.Post("/auth/mfa/webauthn/finish", deps.MFAVerify.WebAuthnFinish)
