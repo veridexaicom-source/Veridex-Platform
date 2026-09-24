@@ -234,7 +234,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		FromName:    cfg.SMTPFromName,
 	})
 	passwordResetSvc := service.NewPasswordResetService(resetStore, userStore, sessionStore, tokenSvc, auditSvc,
-		smtpSender, cfg.PasswordResetTokenTTL, cfg.PasswordResetBaseURL)
+		smtpSender, cfg.PasswordResetTokenTTL, cfg.PasswordResetBaseURL).
+		WithVerifyGate(verifyGate)
 
 	// 9. Revocation checker — Redis jti blocklist, fail-open on Redis errors
 	revocationChecker := handler.NewRedisRevocationChecker(redisClient)

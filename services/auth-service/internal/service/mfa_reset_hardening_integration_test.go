@@ -433,3 +433,48 @@ func TestMFADisable_CorrectPasswordResetsBudget(t *testing.T) {
 		}
 	}
 }
+
+// A made-up reset token must be refused before bcrypt; hashing first let
+// anyone burn ~250ms of CPU per request.
+func TestPasswordResetConfirm_BogusTokenSkipsBcrypt(t *testing.T) {
+	sender := &countingSender{}
+	h, _ := newResetHandler(t, sender, 100)
+	start := time.Now()
+	const n = 5
+	for i := 0; i < n; i++ {
+		rec := post(h.Confirm, `{"token":"`+uuid.NewString()+`","new_password":"Str0ng-Enough-Pass"}`)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid or expired reset token") {
+			t.Fatalf("bogus token: %d %s", rec.Code, rec.Body)
+		}
+	}
+	// One bcrypt at cost 12 is ~250ms; five bogus confirms together must
+	// cost far less than a single hash.
+	if per := time.Since(start) / n; per > 100*time.Millisecond {
+		t.Fatalf("bogus-token confirm took %v each: bcrypt still runs first", per)
+	}
+	if rec := post(h.Confirm, `{"token":"x","new_password":"short"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("weak password: %d", rec.Code)
+	}
+}
+
+// A database failure must not be reported as the database's own message.
+func TestPasswordResetConfirm_InternalErrorIsGeneric(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://postgres:postgres@localhost:15432/authtest?sslmode=disable")
+	if err != nil {
+		t.Skip(err)
+	}
+	redis := newTestRedis(t)
+	userStore := store.NewUserStore(pool)
+	privKey, pubKeySet := testSigningKey(t)
+	tokenSvc := service.NewTokenService(store.NewTokenStore(pool), userStore, store.NewRoleStore(pool), nil, nil, nil,
+		store.NewSessionStore(pool), redis, privKey, pubKeySet, 15*time.Minute, 720*time.Hour, "aud", "iss")
+	svc := service.NewPasswordResetService(store.NewPasswordResetStore(pool), userStore, store.NewSessionStore(pool),
+		tokenSvc, service.NewAuditService(store.NewAuditStore(pool), "k"), &countingSender{}, time.Minute, "https://x")
+	h := handler.NewPasswordResetHandler(svc)
+	pool.Close()
+
+	rec := post(h.Confirm, `{"token":"anything","new_password":"Str0ng-Enough-Pass"}`)
+	if rec.Code != http.StatusInternalServerError || strings.Contains(strings.ToLower(rec.Body.String()), "pool") {
+		t.Fatalf("db down: %d %s, want generic 500", rec.Code, rec.Body)
+	}
+}

@@ -42,6 +42,25 @@ func (s *PasswordResetStore) Create(ctx context.Context, userID uuid.UUID, token
 	return t, nil
 }
 
+// ErrResetTokenInvalid: the token is unknown, used or expired.
+var ErrResetTokenInvalid = errors.New("invalid or expired reset token")
+
+// IsUsable reports whether tokenHash names an unused, unexpired reset
+// token. It is a cheap pre-check so CompleteReset can refuse a bogus token
+// before paying for bcrypt; CompleteActivation still re-validates and
+// consumes the token atomically, so the pre-check adds no race.
+func (s *PasswordResetStore) IsUsable(ctx context.Context, tokenHash string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM password_reset_tokens
+		 WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now())`, tokenHash,
+	).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check reset token: %w", err)
+	}
+	return ok, nil
+}
+
 // CompleteActivation atomically consumes a reset token, sets the new
 // password, and -- only when the account's current status is exactly
 // "invited" -- transitions it to "active". All three writes commit or fail
@@ -67,7 +86,7 @@ func (s *PasswordResetStore) CompleteActivation(ctx context.Context, tokenHash, 
 		 FOR UPDATE`, tokenHash,
 	).Scan(&tokenID, &userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, uuid.Nil, false, fmt.Errorf("invalid or expired reset token")
+			return uuid.Nil, uuid.Nil, false, ErrResetTokenInvalid
 		}
 		return uuid.Nil, uuid.Nil, false, fmt.Errorf("failed to get password reset token: %w", err)
 	}

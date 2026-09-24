@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
 
 type PasswordResetHandler struct {
@@ -114,7 +116,17 @@ func (h *PasswordResetHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.CompleteReset(r.Context(), req.Token, req.NewPassword); err != nil {
-		middleware.WriteRFC7807(w, http.StatusBadRequest, "reset-failed", err.Error())
+		switch {
+		case errors.Is(err, service.ErrResetBusy):
+			w.Header().Set("Retry-After", "1")
+			middleware.WriteRFC7807(w, http.StatusServiceUnavailable, "reset-busy", "try again shortly")
+		case errors.Is(err, store.ErrResetTokenInvalid), errors.Is(err, service.ErrWeakPassword):
+			middleware.WriteRFC7807(w, http.StatusBadRequest, "reset-failed", err.Error())
+		default:
+			// Internal failures (database, hashing) stay in the logs.
+			slog.Error("password reset confirm failed", "error", err)
+			middleware.WriteRFC7807(w, http.StatusInternalServerError, "reset-failed", "password reset could not be completed")
+		}
 		return
 	}
 

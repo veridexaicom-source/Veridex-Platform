@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -21,6 +22,7 @@ type PasswordResetService struct {
 	sender       mailer.Sender
 	tokenTTL     time.Duration
 	baseURL      string
+	verifyGate   *auth.VerifyGate
 }
 
 func NewPasswordResetService(
@@ -43,6 +45,18 @@ func NewPasswordResetService(
 		tokenTTL:     tokenTTL,
 		baseURL:      baseURL,
 	}
+}
+
+// ErrWeakPassword: the new password fails the password policy.
+var ErrWeakPassword = errors.New("password does not meet requirements")
+
+// ErrResetBusy means the pod is at its bcrypt limit; try again shortly.
+var ErrResetBusy = errors.New("password reset temporarily unavailable")
+
+// WithVerifyGate makes the new-password hash share login's bcrypt budget.
+func (s *PasswordResetService) WithVerifyGate(g *auth.VerifyGate) *PasswordResetService {
+	s.verifyGate = g
+	return s
 }
 
 // RequestReset never reveals whether the email is registered: it always
@@ -95,10 +109,26 @@ func (s *PasswordResetService) RequestReset(ctx context.Context, email, ipAddres
 
 func (s *PasswordResetService) CompleteReset(ctx context.Context, token, newPassword string) error {
 	if err := auth.ValidatePasswordStrength(newPassword); err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrWeakPassword, err)
 	}
 
 	tokenHash := auth.HashResetToken(token)
+	// Refuse a bogus token before bcrypt: hashing first let any caller burn
+	// ~250ms of CPU per request with a made-up token.
+	usable, err := s.resetStore.IsUsable(ctx, tokenHash)
+	if err != nil {
+		return err
+	}
+	if !usable {
+		return store.ErrResetTokenInvalid
+	}
+	if s.verifyGate != nil {
+		release, gerr := s.verifyGate.Acquire(ctx)
+		if gerr != nil {
+			return ErrResetBusy
+		}
+		defer release()
+	}
 	passwordHash, err := auth.HashPassword(newPassword)
 	if err != nil {
 		return fmt.Errorf("hash new password: %w", err)
