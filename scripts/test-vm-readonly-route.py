@@ -7,6 +7,9 @@ kubernetes/cluster/access/operator.yaml) in front of a real vmsingle of the
 pinned release, and then acts as the daily identity `veridex-operator`:
 
   must work   GET query, query_range, series, labels, label values
+  loaded      the repo's ValidatingAdmissionPolicies as deployed, with the
+              namespaces labelled as live, so a manifest the cluster would
+              refuse fails here too
   must fail   every write/delete/admin path through the route, path
               traversal, any non-GET method, proxying straight to vmsingle,
               proxying to any other Service or pod
@@ -118,8 +121,18 @@ def main() -> int:
     try:
         wait("k3s API", lambda: kc("get", "--raw", "/readyz", check=False).returncode == 0)
         wait("default ServiceAccount", lambda: kc("get", "sa", "default", check=False).returncode == 0)
+        # The repo's admission policies exactly as deployed, and the two
+        # namespaces labelled as they are live: the first version of this
+        # route passed a test without them and was refused in the cluster.
+        for f in ("host-exposure", "o10-network-policy-deferral", "pv-host-paths", "rbac-guard"):
+            kc("apply", "-f", "-", input=(ROOT / f"kubernetes/cluster/policies/{f}.yaml").read_text())
         for ns in ("monitoring", "veridex-access"):
             kc("create", "namespace", ns)
+            kc("label", "namespace", ns, "veridex.io/data-classification=restricted", "veridex.io/lifecycle=active")
+        wait("admission policies active", lambda: kc(
+            "create", "rolebinding", "probe", "-n", "monitoring", "--clusterrole=view",
+            "--serviceaccount=veridex-access:veridex-operator", "--dry-run=server", check=False).returncode != 0, timeout=120)
+        print("PASS  guard live in test: cross-namespace ServiceAccount RoleBinding in monitoring is refused")
         kc("apply", "-f", "-", input=VMSINGLE)
         kc("apply", "-f", "-", input=ROUTE.read_text())
         kc("apply", "-f", "-", input=ACCESS.read_text())
