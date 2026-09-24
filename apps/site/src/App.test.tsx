@@ -15,7 +15,7 @@ function renderPath(path: string) {
 describe('static frontend routes', () => {
   it('renders HomePage at /', () => {
     renderPath('/');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('AI decisions your organization can defend');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Every AI answer, backed by evidence');
   });
 
   it('renders PlansPage at /plans', () => {
@@ -115,10 +115,10 @@ describe('static frontend routes', () => {
   it('navigates in both directions', async () => {
     const user = userEvent.setup();
     renderPath('/');
-    await user.click(screen.getByRole('link', { name: 'Explore deployment options' }));
+    await user.click(screen.getByRole('link', { name: 'See deployment plans' }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Choose control first');
     await user.click(screen.getByRole('link', { name: /Return home/ }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('AI decisions your organization can defend');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Every AI answer, backed by evidence');
   });
 
   it('does not render a legacy route', () => {
