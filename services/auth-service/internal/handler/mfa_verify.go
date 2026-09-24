@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -26,10 +27,17 @@ type MFAVerifyHandler struct {
 	challengeStore *cache.MFAChallengeStore
 	userStore      *store.UserStore
 	auditSvc       *service.AuditService
+	attemptLimiter *cache.AttemptLimiter
 }
 
 func NewMFAVerifyHandler(mfaSvc *service.MFAService, webAuthnSvc *service.WebAuthnService, tokenSvc *service.TokenService, challengeStore *cache.MFAChallengeStore, userStore *store.UserStore, auditSvc *service.AuditService) *MFAVerifyHandler {
 	return &MFAVerifyHandler{mfaSvc: mfaSvc, webAuthnSvc: webAuthnSvc, tokenSvc: tokenSvc, challengeStore: challengeStore, userStore: userStore, auditSvc: auditSvc}
+}
+
+// WithAttemptLimiter caps code guesses per user across all challenges.
+func (h *MFAVerifyHandler) WithAttemptLimiter(l *cache.AttemptLimiter) *MFAVerifyHandler {
+	h.attemptLimiter = l
+	return h
 }
 
 // WebAuthnLoginBeginRequest carries only the login challenge — the browser
@@ -79,31 +87,27 @@ func (h *MFAVerifyHandler) WebAuthnFinish(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	userIDStr, err := h.challengeStore.Get(r.Context(), challengeID)
-	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-challenge", "MFA challenge not found or expired")
-		return
-	}
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-challenge", "MFA challenge not found or expired")
+	userID, ok := reserveChallenge(w, r, h.challengeStore, challengeID, "MFA challenge not found or expired")
+	if !ok {
 		return
 	}
 
 	if err := h.webAuthnSvc.FinishLogin(r.Context(), userID, challengeID, r); err != nil {
-		_ = h.challengeStore.RegisterFailedAttempt(r.Context(), challengeID)
+		slog.Info("WebAuthn login assertion rejected", "error", err)
 		h.logAttempt(r.Context(), userID, "webauthn", false)
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-assertion", err.Error())
+		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-assertion", "security key verification failed")
 		return
 	}
-
-	_ = h.challengeStore.Delete(r.Context(), challengeID)
+	if !consumeChallenge(w, r, h.challengeStore, challengeID, "MFA challenge not found or expired") {
+		return
+	}
 	h.logAttempt(r.Context(), userID, "webauthn", true)
 
 	deviceInfo, ipAddress := clientInfo(r)
 	pair, err := h.tokenSvc.CompleteMFALogin(r.Context(), userID, deviceInfo, ipAddress)
 	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusInternalServerError, "login-failed", err.Error())
+		slog.Error("complete MFA login", "error", err)
+		middleware.WriteRFC7807(w, http.StatusInternalServerError, "login-failed", "login could not be completed")
 		return
 	}
 
@@ -123,42 +127,31 @@ func (h *MFAVerifyHandler) Verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userIDStr, err := h.challengeStore.Get(r.Context(), req.ChallengeID)
-	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-challenge", "MFA challenge not found or expired")
+	// See mfa_guard.go for why each step is atomic and in this order.
+	userID, ok := reserveChallenge(w, r, h.challengeStore, req.ChallengeID, "MFA challenge not found or expired")
+	if !ok {
 		return
 	}
-	userID, err := uuid.Parse(userIDStr)
-	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-challenge", "MFA challenge not found or expired")
+	if !limitUserAttempts(w, r, h.attemptLimiter, userID) {
 		return
 	}
-
-	method := "totp"
-	var valid bool
-	if req.RecoveryCode != "" {
-		method = "recovery_code"
-		valid, err = h.mfaSvc.VerifyRecoveryCode(r.Context(), userID, req.RecoveryCode)
-	} else {
-		valid, err = h.mfaSvc.VerifyTOTP(r.Context(), userID, req.Code)
-	}
-	if err != nil || !valid {
-		_ = h.challengeStore.RegisterFailedAttempt(r.Context(), req.ChallengeID)
+	method, valid := checkSecondFactor(r.Context(), h.mfaSvc, h.challengeStore, userID, req.Code, req.RecoveryCode)
+	if !valid {
 		h.logAttempt(r.Context(), userID, method, false)
 		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-code", "invalid or expired code")
 		return
 	}
-
-	// Single-use: destroy the challenge before issuing tokens so it can never
-	// be replayed, even if the code itself would still validate (TOTP codes
-	// remain valid for the whole 30s window plus skew).
-	_ = h.challengeStore.Delete(r.Context(), req.ChallengeID)
+	if !consumeChallenge(w, r, h.challengeStore, req.ChallengeID, "MFA challenge not found or expired") {
+		return
+	}
+	resetUserAttempts(r.Context(), h.attemptLimiter, userID)
 	h.logAttempt(r.Context(), userID, method, true)
 
 	deviceInfo, ipAddress := clientInfo(r)
 	pair, err := h.tokenSvc.CompleteMFALogin(r.Context(), userID, deviceInfo, ipAddress)
 	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusInternalServerError, "login-failed", err.Error())
+		slog.Error("complete MFA login", "error", err)
+		middleware.WriteRFC7807(w, http.StatusInternalServerError, "login-failed", "login could not be completed")
 		return
 	}
 

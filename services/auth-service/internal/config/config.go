@@ -55,6 +55,12 @@ type Config struct {
 	LoginMaxAttempts   int           `envconfig:"LOGIN_MAX_ATTEMPTS" default:"10"`
 	LoginAttemptWindow time.Duration `envconfig:"LOGIN_ATTEMPT_WINDOW" default:"15m"`
 
+	// Per-user second-factor code guesses (TOTP/recovery), across every login
+	// and gate challenge. Not reset by a correct password, only by a correct
+	// code. 10 per 15m puts a 6-digit TOTP well out of reach of guessing.
+	MFAMaxAttempts   int           `envconfig:"MFA_MAX_ATTEMPTS" default:"10"`
+	MFAAttemptWindow time.Duration `envconfig:"MFA_ATTEMPT_WINDOW" default:"15m"`
+
 	// TrustedProxyCIDRs lists the networks whose X-Forwarded-For is believed
 	// (comma-separated CIDRs, normally the pod network Traefik runs in).
 	// Empty means no forwarding header is trusted and the TCP peer is the
@@ -184,6 +190,12 @@ func Load() (*Config, error) {
 	}
 	if cfg.LoginAttemptWindow < time.Second {
 		return nil, fmt.Errorf("LOGIN_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.LoginAttemptWindow)
+	}
+	if cfg.MFAMaxAttempts < 1 {
+		return nil, fmt.Errorf("MFA_MAX_ATTEMPTS must be at least 1, got %d", cfg.MFAMaxAttempts)
+	}
+	if cfg.MFAAttemptWindow < time.Second {
+		return nil, fmt.Errorf("MFA_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.MFAAttemptWindow)
 	}
 	cfg.TrustedProxies, err = ParseCIDRs(cfg.TrustedProxyCIDRs)
 	if err != nil {

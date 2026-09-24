@@ -54,25 +54,72 @@ func (s *MFAChallengeStore) Get(ctx context.Context, id string) (string, error) 
 	return userID, nil
 }
 
-// RegisterFailedAttempt increments the failure counter for a challenge and
-// deletes the challenge outright once maxVerifyAttempts is reached, forcing
-// the user back through password login rather than allowing indefinite guesses.
-func (s *MFAChallengeStore) RegisterFailedAttempt(ctx context.Context, id string) error {
-	count, err := s.client.Do(ctx, s.client.B().Incr().Key(attemptsKey(id)).Build()).ToInt64()
+// reserveScript atomically checks the challenge exists, counts one verify
+// attempt against it, and destroys it once maxVerifyAttempts is exceeded.
+// The attempt is counted BEFORE the code is checked: the previous
+// get-then-verify-then-count sequence let N parallel guesses all pass the
+// existence check before any failure was recorded, so the 5-guess bound
+// did not hold under concurrency.
+//
+// An exhausted challenge refuses further attempts but is NOT deleted here:
+// deleting it would also destroy it under an attempt already in flight, so
+// a caller holding the right code would lose its Consume to an attacker's
+// surplus request. It dies by Consume or by its TTL.
+//
+// KEYS[1] challenge, KEYS[2] attempts; ARGV[1] max, ARGV[2] ttl ms.
+// Returns the bound user ID, or false when the challenge is gone/exhausted.
+var reserveScript = rueidis.NewLuaScript(`
+local uid = redis.call('GET', KEYS[1])
+if not uid then return false end
+local n = redis.call('INCR', KEYS[2])
+if n == 1 then redis.call('PEXPIRE', KEYS[2], ARGV[2]) end
+if n > tonumber(ARGV[1]) then return false end
+return uid
+`)
+
+// Reserve spends one of the challenge's verify attempts and returns the
+// bound user ID. Call it before checking a code; call Consume on success.
+func (s *MFAChallengeStore) Reserve(ctx context.Context, id string) (string, error) {
+	uid, err := reserveScript.Exec(ctx, s.client,
+		[]string{challengeKey(id), attemptsKey(id)},
+		[]string{fmt.Sprint(maxVerifyAttempts), fmt.Sprint(s.ttl.Milliseconds())},
+	).ToString()
 	if err != nil {
-		return fmt.Errorf("increment MFA attempt counter: %w", err)
+		return "", fmt.Errorf("MFA challenge not found or expired")
 	}
-	if count == 1 {
-		_ = s.client.Do(ctx, s.client.B().Expire().Key(attemptsKey(id)).Seconds(int64(s.ttl.Seconds())).Build()).Error()
-	}
-	if count >= maxVerifyAttempts {
-		return s.Delete(ctx, id)
-	}
-	return nil
+	return uid, nil
 }
 
-// Delete invalidates a challenge (used on success, to enforce single-use).
-func (s *MFAChallengeStore) Delete(ctx context.Context, id string) error {
+// Consume atomically takes the challenge after a successful check. It
+// returns true for exactly one caller: two requests that both presented a
+// valid code cannot both be issued tokens (or both sign a gate).
+func (s *MFAChallengeStore) Consume(ctx context.Context, id string) (bool, error) {
+	_, err := s.client.Do(ctx, s.client.B().Getdel().Key(challengeKey(id)).Build()).ToString()
+	if rueidis.IsRedisNil(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("consume MFA challenge: %w", err)
+	}
 	_ = s.client.Do(ctx, s.client.B().Del().Key(attemptsKey(id)).Build()).Error()
-	return s.client.Do(ctx, s.client.B().Del().Key(challengeKey(id)).Build()).Error()
+	return true, nil
+}
+
+// totpReplayWindow covers the verifier's accepted window (current step plus
+// one step of skew either side, 30s each).
+const totpReplayWindow = 90 * time.Second
+
+// ClaimTOTPCode records that userID has used code and reports whether this
+// is the first use. RFC 6238 section 5.2: a verifier must not accept the same
+// OTP twice after a successful validation. Without this, a code seen once
+// (shoulder-surfed, phished in real time) works again for ~90s.
+func (s *MFAChallengeStore) ClaimTOTPCode(ctx context.Context, userID, code string) (bool, error) {
+	err := s.client.Do(ctx, s.client.B().Set().Key("mfa:totp-used:"+userID+":"+code).Value("1").Nx().Ex(totpReplayWindow).Build()).Error()
+	if rueidis.IsRedisNil(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("claim TOTP code: %w", err)
+	}
+	return true, nil
 }

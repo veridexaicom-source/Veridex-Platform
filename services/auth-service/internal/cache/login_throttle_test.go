@@ -111,7 +111,7 @@ func TestLoginThrottle_ResetAndWindowExpiry(t *testing.T) {
 // Redis must never hold the plaintext email.
 func TestLoginThrottle_KeyDoesNotContainEmail(t *testing.T) {
 	email := "Person@Example.com"
-	key := loginAttemptKey(email)
+	key := NewLoginThrottle(nil, 1, time.Second).key(email)
 	if strings.Contains(strings.ToLower(key), "person") || strings.Contains(strings.ToLower(key), "example") {
 		t.Fatalf("key %q leaks the email", key)
 	}

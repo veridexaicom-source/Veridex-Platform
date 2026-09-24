@@ -35,40 +35,50 @@ end
 return {1, 0}
 `)
 
-// LoginThrottle limits password attempts per account across every
-// auth-service replica. It complements the per-IP limit at the edge, which
-// an attacker spreading guesses over many addresses does not hit.
+// AttemptLimiter caps attempts per subject (an email, a user ID) across
+// every auth-service replica. It complements per-IP limits, which an
+// attacker spreading guesses over many addresses does not hit.
 //
-// The key is a hash of the normalized email, never the email itself, and it
-// is applied to every submitted email whether or not an account exists, so
-// being throttled reveals nothing about account existence.
-type LoginThrottle struct {
+// The key is a hash of the normalized subject, never the subject itself.
+type AttemptLimiter struct {
 	client      rueidis.Client
+	prefix      string
 	maxAttempts int
 	window      time.Duration
 }
 
-func NewLoginThrottle(client rueidis.Client, maxAttempts int, window time.Duration) *LoginThrottle {
-	return &LoginThrottle{client: client, maxAttempts: maxAttempts, window: window}
+// NewLoginThrottle limits password attempts per submitted email. It is
+// applied to every email whether or not an account exists, so being
+// throttled reveals nothing about account existence.
+func NewLoginThrottle(client rueidis.Client, maxAttempts int, window time.Duration) *AttemptLimiter {
+	return &AttemptLimiter{client: client, prefix: "login:attempts:", maxAttempts: maxAttempts, window: window}
 }
 
-func loginAttemptKey(email string) string {
-	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(email))))
-	return "login:attempts:" + hex.EncodeToString(sum[:])
+// NewMFAAttemptLimiter limits second-factor code guesses per user across
+// all of that user's challenges (login and gate). The per-challenge cap
+// alone is not enough: anyone holding the password can open a fresh
+// challenge at will, and the login throttle resets on a correct password.
+func NewMFAAttemptLimiter(client rueidis.Client, maxAttempts int, window time.Duration) *AttemptLimiter {
+	return &AttemptLimiter{client: client, prefix: "mfa:attempts:", maxAttempts: maxAttempts, window: window}
+}
+
+func (t *AttemptLimiter) key(subject string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(subject))))
+	return t.prefix + hex.EncodeToString(sum[:])
 }
 
 // Attempt reserves one attempt. allowed=false means the account is locked
 // for retryAfter.
-func (t *LoginThrottle) Attempt(ctx context.Context, email string) (allowed bool, retryAfter time.Duration, err error) {
+func (t *AttemptLimiter) Attempt(ctx context.Context, subject string) (allowed bool, retryAfter time.Duration, err error) {
 	res, err := loginAttemptScript.Exec(ctx, t.client,
-		[]string{loginAttemptKey(email)},
+		[]string{t.key(subject)},
 		[]string{fmt.Sprint(t.maxAttempts), fmt.Sprint(t.window.Milliseconds())},
 	).AsIntSlice()
 	if err != nil {
-		return false, 0, fmt.Errorf("login throttle: %w", err)
+		return false, 0, fmt.Errorf("attempt limiter: %w", err)
 	}
 	if len(res) != 2 {
-		return false, 0, fmt.Errorf("login throttle: unexpected reply %v", res)
+		return false, 0, fmt.Errorf("attempt limiter: unexpected reply %v", res)
 	}
 	if res[0] == 1 {
 		return true, 0, nil
@@ -76,7 +86,7 @@ func (t *LoginThrottle) Attempt(ctx context.Context, email string) (allowed bool
 	return false, time.Duration(res[1]) * time.Millisecond, nil
 }
 
-// Reset clears the account's counter after a successful password check.
-func (t *LoginThrottle) Reset(ctx context.Context, email string) error {
-	return t.client.Do(ctx, t.client.B().Del().Key(loginAttemptKey(email)).Build()).Error()
+// Reset clears the subject's counter after a successful check.
+func (t *AttemptLimiter) Reset(ctx context.Context, subject string) error {
+	return t.client.Do(ctx, t.client.B().Del().Key(t.key(subject)).Build()).Error()
 }

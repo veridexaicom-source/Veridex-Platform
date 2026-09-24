@@ -62,6 +62,11 @@ func ValidatePasswordStrength(password string) error {
 	if len(password) < 8 {
 		return errors.New("password must be at least 8 characters long")
 	}
+	// bcrypt only uses 72 bytes and x/crypto refuses to hash more
+	// (ErrPasswordTooLong), which surfaced as a 500 at hash time.
+	if len(password) > 72 {
+		return errors.New("password must be at most 72 bytes long")
+	}
 
 	var hasUpper, hasLower, hasDigit bool
 	for _, ch := range password {

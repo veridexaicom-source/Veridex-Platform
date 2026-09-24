@@ -254,10 +254,14 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	passwordResetHandler := handler.NewPasswordResetHandler(passwordResetSvc)
 	userAPIKeyHandler := handler.NewUserAPIKeyHandler(apiKeyStore, auditSvc)
 	mfaHandler := handler.NewMFAHandler(mfaSvc)
-	mfaVerifyHandler := handler.NewMFAVerifyHandler(mfaSvc, webAuthnSvc, tokenSvc, mfaChallengeStore, userStore, auditSvc)
+	// One per-user second-factor budget shared by login MFA and gate signing.
+	mfaAttemptLimiter := cache.NewMFAAttemptLimiter(redisClient, cfg.MFAMaxAttempts, cfg.MFAAttemptWindow)
+	mfaVerifyHandler := handler.NewMFAVerifyHandler(mfaSvc, webAuthnSvc, tokenSvc, mfaChallengeStore, userStore, auditSvc).
+		WithAttemptLimiter(mfaAttemptLimiter)
 	webAuthnHandler := handler.NewWebAuthnHandler(webAuthnSvc, mfaSvc)
 	internalServiceHandler := handler.NewInternalServiceHandler(userSvc, roleStore, deptStore, groupStore, tenantSvc)
-	internalGateHandler := handler.NewInternalGateHandler(mfaSvc, webAuthnSvc, mfaChallengeStore, auditSvc)
+	internalGateHandler := handler.NewInternalGateHandler(mfaSvc, webAuthnSvc, mfaChallengeStore, auditSvc).
+		WithAttemptLimiter(mfaAttemptLimiter)
 	serviceTokenHandler := handler.NewServiceTokenHandler(tokenSvc)
 	tenantAdminHandler := handler.NewTenantAdminHandler(userSvc, roleStore, groupStore, permStore, auditStore, tenantSettingsStore, auditSvc, lifecycleSvc)
 	internalTenantOffboardingHandler := handler.NewInternalTenantOffboardingHandler(tenantStateSvc, tenantOffboardingSvc)

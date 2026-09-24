@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,5 +61,25 @@ func TestVerifyPasswordConstantTime_NoTimingOracle(t *testing.T) {
 		if d < wrongPassword/2 {
 			t.Errorf("%s took %v, wrong-password took %v: timing reveals the case", name, d, wrongPassword)
 		}
+	}
+}
+
+// bcrypt uses 72 bytes and x/crypto refuses to hash more; validation must
+// reject it up front instead of letting the hash step fail with a 500.
+func TestValidatePasswordStrength_Length(t *testing.T) {
+	base := "Aa1" // satisfies the character-class rules
+	ok72 := base + strings.Repeat("x", 72-len(base))
+	if err := ValidatePasswordStrength(ok72); err != nil {
+		t.Fatalf("72 bytes rejected: %v", err)
+	}
+	if _, err := HashPassword(ok72); err != nil {
+		t.Fatalf("72-byte password does not hash: %v", err)
+	}
+	if err := ValidatePasswordStrength(ok72 + "x"); err == nil {
+		t.Fatal("73 bytes accepted")
+	}
+	// Multi-byte characters count as bytes, not characters.
+	if err := ValidatePasswordStrength(base + strings.Repeat("é", 35)); err == nil {
+		t.Fatal("73 bytes of UTF-8 accepted")
 	}
 }

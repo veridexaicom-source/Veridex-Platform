@@ -45,6 +45,8 @@ func TestLoad_RejectsUnsafeValues(t *testing.T) {
 		"zero attempts locks everyone": {"LOGIN_MAX_ATTEMPTS", "0", "LOGIN_MAX_ATTEMPTS"},
 		"sub-second window":            {"LOGIN_ATTEMPT_WINDOW", "10ms", "LOGIN_ATTEMPT_WINDOW"},
 		"bad proxy CIDR":               {"TRUSTED_PROXY_CIDRS", "10.44.0.0", "TRUSTED_PROXY_CIDRS"},
+		"zero MFA attempts":            {"MFA_MAX_ATTEMPTS", "0", "MFA_MAX_ATTEMPTS"},
+		"sub-second MFA window":        {"MFA_ATTEMPT_WINDOW", "1ms", "MFA_ATTEMPT_WINDOW"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

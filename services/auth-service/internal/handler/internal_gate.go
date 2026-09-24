@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -23,6 +24,15 @@ type InternalGateHandler struct {
 	webAuthnSvc    *service.WebAuthnService
 	challengeStore *cache.MFAChallengeStore
 	auditSvc       *service.AuditService
+	attemptLimiter *cache.AttemptLimiter
+}
+
+// WithAttemptLimiter caps code guesses per user across all challenges. Pass
+// the same limiter as the login MFA handler so gate and login guesses share
+// one budget.
+func (h *InternalGateHandler) WithAttemptLimiter(l *cache.AttemptLimiter) *InternalGateHandler {
+	h.attemptLimiter = l
+	return h
 }
 
 func NewInternalGateHandler(mfaSvc *service.MFAService, webAuthnSvc *service.WebAuthnService, challengeStore *cache.MFAChallengeStore, auditSvc *service.AuditService) *InternalGateHandler {
@@ -69,25 +79,22 @@ func (h *InternalGateHandler) VerifyTOTP(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	userID, ok := h.resolveChallenge(w, r, req.ChallengeID)
+	// See mfa_guard.go for why each step is atomic and in this order.
+	userID, ok := reserveChallenge(w, r, h.challengeStore, req.ChallengeID, gateChallengeNotFound)
 	if !ok {
 		return
 	}
-
-	var valid bool
-	var err error
-	if req.RecoveryCode != "" {
-		valid, err = h.mfaSvc.VerifyRecoveryCode(r.Context(), userID, req.RecoveryCode)
-	} else {
-		valid, err = h.mfaSvc.VerifyTOTP(r.Context(), userID, req.Code)
+	if !limitUserAttempts(w, r, h.attemptLimiter, userID) {
+		return
 	}
-	if err != nil || !valid {
-		_ = h.challengeStore.RegisterFailedAttempt(r.Context(), req.ChallengeID)
+	if _, valid := checkSecondFactor(r.Context(), h.mfaSvc, h.challengeStore, userID, req.Code, req.RecoveryCode); !valid {
 		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-code", "invalid or expired code")
 		return
 	}
-
-	_ = h.challengeStore.Delete(r.Context(), req.ChallengeID)
+	if !consumeChallenge(w, r, h.challengeStore, req.ChallengeID, gateChallengeNotFound) {
+		return
+	}
+	resetUserAttempts(r.Context(), h.attemptLimiter, userID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -122,16 +129,18 @@ func (h *InternalGateHandler) WebAuthnFinish(w http.ResponseWriter, r *http.Requ
 		middleware.WriteRFC7807(w, http.StatusBadRequest, "missing-field", "challenge_id query parameter is required")
 		return
 	}
-	userID, ok := h.resolveChallenge(w, r, challengeID)
+	userID, ok := reserveChallenge(w, r, h.challengeStore, challengeID, gateChallengeNotFound)
 	if !ok {
 		return
 	}
 	if err := h.webAuthnSvc.FinishLogin(r.Context(), userID, challengeID, r); err != nil {
-		_ = h.challengeStore.RegisterFailedAttempt(r.Context(), challengeID)
-		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-assertion", err.Error())
+		slog.Info("WebAuthn gate assertion rejected", "error", err)
+		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-assertion", "security key verification failed")
 		return
 	}
-	_ = h.challengeStore.Delete(r.Context(), challengeID)
+	if !consumeChallenge(w, r, h.challengeStore, challengeID, gateChallengeNotFound) {
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -183,8 +192,10 @@ func (h *InternalGateHandler) AuditLog(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"ref": ref})
 }
 
-// resolveChallenge maps a challenge ID to its bound user, writing the 401
-// itself on failure.
+const gateChallengeNotFound = "gate challenge not found or expired"
+
+// resolveChallenge maps a challenge ID to its bound user without spending an
+// attempt (WebAuthn begin only), writing the 401 itself on failure.
 func (h *InternalGateHandler) resolveChallenge(w http.ResponseWriter, r *http.Request, challengeID string) (uuid.UUID, bool) {
 	userIDStr, err := h.challengeStore.Get(r.Context(), challengeID)
 	if err != nil {

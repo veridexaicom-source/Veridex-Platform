@@ -80,6 +80,9 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 	// ClientIP, not chiMiddleware.RealIP: RealIP trusts client-supplied
 	// forwarding headers from anyone (see middleware/client_ip.go).
 	r.Use(middleware.ClientIP(cfg.TrustedProxies))
+	// 1 MiB is far above any JSON body this API takes; the bulk import is
+	// the one multipart upload (ParseMultipartForm(32 MiB) + form overhead).
+	r.Use(middleware.MaxBody(1<<20, map[string]int64{"/v1/admin/users/bulk": 33 << 20}))
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
 	r.Use(chiMiddleware.Timeout(10 * time.Second))

@@ -53,10 +53,7 @@ func SharedRateLimiter(client rueidis.Client, name string, ratePerSec, burst int
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := r.RemoteAddr
-			if host, _, err := net.SplitHostPort(ip); err == nil {
-				ip = host
-			}
+			ip := rateLimitSubject(r.RemoteAddr)
 
 			allowed, err := false, error(nil)
 			if client != nil {
@@ -90,4 +87,22 @@ func sharedAllow(r *http.Request, client rueidis.Client, key string, ratePerSec,
 		return false, err
 	}
 	return n == 1, nil
+}
+
+// rateLimitSubject is the bucket key for a client address. IPv6 clients
+// are grouped by /64: an ordinary allocation gives one customer at least a
+// /64, so a per-address key would hand them ~1.8e19 fresh buckets.
+func rateLimitSubject(remoteAddr string) string {
+	host := remoteAddr
+	if h, _, err := net.SplitHostPort(remoteAddr); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return host
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }

@@ -39,7 +39,7 @@ type TokenService struct {
 	refreshTokenTTL   time.Duration
 	audience          string
 	issuer            string
-	loginThrottle     *cache.LoginThrottle
+	loginThrottle     *cache.AttemptLimiter
 }
 
 func NewTokenService(
@@ -182,7 +182,7 @@ type LoginThrottledError struct{ RetryAfter time.Duration }
 func (e *LoginThrottledError) Error() string { return "too many login attempts" }
 
 // WithLoginThrottle enables the per-account attempt limit on Login.
-func (s *TokenService) WithLoginThrottle(t *cache.LoginThrottle) *TokenService {
+func (s *TokenService) WithLoginThrottle(t *cache.AttemptLimiter) *TokenService {
 	s.loginThrottle = t
 	return s
 }
@@ -201,6 +201,12 @@ func (s *TokenService) Login(ctx context.Context, email, password, deviceInfo, i
 	}
 
 	user, err := s.userStore.GetByEmailGlobal(ctx, email)
+	if err != nil && !errors.Is(err, store.ErrUserNotFound) {
+		// A database failure is not "wrong password": report it as an
+		// internal error instead of a 401 that hides the outage. It does
+		// not depend on the account, so it is not an existence oracle.
+		return nil, fmt.Errorf("look up user: %w", err)
+	}
 	found := err == nil
 	hash := ""
 	if found {

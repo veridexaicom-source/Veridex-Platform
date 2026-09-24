@@ -109,6 +109,10 @@ func (s *UserStore) GetByEmail(ctx context.Context, tenantID uuid.UUID, email st
 // inherited by GetActivatableByEmailGlobal below, flagged by security
 // review as worth a footnote rather than a fix (requires an already-
 // privileged tenant-admin actor to trigger deliberately).
+// ErrUserNotFound is returned by GetByEmailGlobal when no active user
+// matches, so callers can tell "no such account" from a database failure.
+var ErrUserNotFound = errors.New("user not found")
+
 func (s *UserStore) GetByEmailGlobal(ctx context.Context, email string) (*model.User, error) {
 	var user model.User
 	err := s.pool.QueryRow(ctx,
@@ -123,7 +127,7 @@ func (s *UserStore) GetByEmailGlobal(ctx context.Context, email string) (*model.
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("user not found")
+			return nil, ErrUserNotFound
 		}
 		return nil, fmt.Errorf("failed to get user by email: %w", err)
 	}
