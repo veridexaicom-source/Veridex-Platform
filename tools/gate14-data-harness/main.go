@@ -1,5 +1,6 @@
 // Command gate14-data-harness runs Gate 14 acceptance checks G14-C1 to
-// G14-C4 and end-state check G14-E5
+// G14-C4, end-state check G14-E5 and the Temporal database restore test
+// G14-TR (temporal.go)
 // (docs/evidence/gates/gate-14/acceptance-spec.md, fixed 2026-09-21
 // on branch feat/gate-14-06-acceptance-spec) end to end from an operator
 // machine, the same way tools/gate14-c5-harness runs G14-C5:
@@ -49,6 +50,7 @@ var imageRE = regexp.MustCompile(`^ghcr\.io/[a-z0-9-]+/gate14-data-worker@sha256
 
 type config struct {
 	kubeconfig, context, image, outDir string
+	temporalImage                      string
 	repoCommit, planCommit, planSHA256 string
 	capturedBy                         string
 	checks                             []string
@@ -68,6 +70,8 @@ type harness struct {
 	c1Passed       bool
 	keepRestore    bool
 	prereqEvidence map[string]string
+	// The gate14-temporal-worker image, for G14-TR's marker workflows.
+	temporalImage string
 }
 
 func realSleep(ctx context.Context, d time.Duration) error {
@@ -88,6 +92,8 @@ var checkClasses = map[string][]string{
 	// The spec lists create and disrupt; the stream and its messages are
 	// test data, so test-write is required as well.
 	"e5": {"test-write", "create", "disrupt"},
+	// Marker workflows are test data; the restore Cluster is created.
+	"tr": {"test-write", "create"},
 }
 
 var checkTitles = map[string]string{
@@ -96,6 +102,7 @@ var checkTitles = map[string]string{
 	"c3": "NATS redelivery",
 	"c4": "Redis loss causes no durable loss",
 	"e5": "recovery tests",
+	"tr": "Temporal database restore",
 }
 
 func main() { os.Exit(run(os.Args[1:])) }
@@ -116,7 +123,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "gate14-data-harness:", err)
 		return 1
 	}
-	h := &harness{k: k, image: cfg.image, nonce: nonce, now: time.Now, sleep: realSleep, keepRestore: cfg.keepRestore, prereqEvidence: cfg.prereqEvidence}
+	h := &harness{k: k, image: cfg.image, temporalImage: cfg.temporalImage, nonce: nonce, now: time.Now, sleep: realSleep, keepRestore: cfg.keepRestore, prereqEvidence: cfg.prereqEvidence}
 	if needsB2(cfg.checks) {
 		if l, err := newB2Lister(); err == nil {
 			h.b2 = l
@@ -164,7 +171,7 @@ func worse(a, b int) int {
 
 func needsB2(checks []string) bool {
 	for _, c := range checks {
-		if c == "c1" || c == "c2" {
+		if c == "c1" || c == "c2" || c == "tr" {
 			return true
 		}
 	}
@@ -182,7 +189,7 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 		want["c1"] = true
 	}
 	var order []string
-	for _, c := range []string{"c1", "c2", "c3", "c4", "e5"} {
+	for _, c := range []string{"c1", "c2", "c3", "c4", "e5", "tr"} {
 		if want[c] {
 			order = append(order, c)
 		}
@@ -225,6 +232,8 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 			h.runC4(ctx, r)
 		case "e5":
 			h.runE5(ctx, r)
+		case "tr":
+			h.runTR(ctx, r)
 		}
 	}
 	return reports
@@ -248,25 +257,26 @@ func parseFlags(args []string) (config, error) {
 	fs := flag.NewFlagSet("gate14-data-harness", flag.ContinueOnError)
 	fs.StringVar(&cfg.kubeconfig, "kubeconfig", "", "kubeconfig able to create Jobs/Clusters, exec and delete pods (required; the default read-only one cannot run this)")
 	fs.StringVar(&cfg.context, "context", "", "kubeconfig context (default: current-context)")
-	fs.StringVar(&cfg.image, "image", "", "worker image by digest, ghcr.io/…/gate14-data-worker@sha256:… (required)")
+	fs.StringVar(&cfg.image, "image", "", "worker image by digest, ghcr.io/…/gate14-data-worker@sha256:… (required unless -checks is only tr)")
+	fs.StringVar(&cfg.temporalImage, "temporal-image", "", "Temporal worker image by digest, ghcr.io/…/gate14-temporal-worker@sha256:… (required for tr)")
 	fs.StringVar(&cfg.outDir, "out", "", "directory for the evidence files (required)")
 	fs.StringVar(&cfg.repoCommit, "repo-commit", "", "commit the tested state was built from (required)")
 	fs.StringVar(&cfg.planCommit, "plan-commit", "", "plan commit, recorded in the evidence")
 	fs.StringVar(&cfg.planSHA256, "plan-sha256", "", "plan sha256, recorded in the evidence")
 	fs.StringVar(&cfg.capturedBy, "captured-by", "agent", "agent or operator-captured")
-	fs.StringVar(&checks, "checks", "", "comma-separated subset of c1,c2,c3,c4,e5 (required)")
+	fs.StringVar(&checks, "checks", "", "comma-separated subset of c1,c2,c3,c4,e5,tr (required)")
 	fs.BoolVar(&tw, "allow-test-write", false, "the owner authorized THIS run to write test data (markers, pg_switch_wal, stream, keys)")
-	fs.BoolVar(&cr, "allow-create", false, "the owner authorized THIS run to create (and afterwards delete) a restore Cluster, its ObjectStore, Secret, PVCs, PVs and Longhorn volumes")
+	fs.BoolVar(&cr, "allow-create", false, "the owner authorized THIS run to create (and afterwards delete) a restore Cluster, its ObjectStore, Secret, PVCs, PVs and Longhorn volumes (c2, tr)")
 	fs.BoolVar(&ds, "allow-disrupt", false, "the owner authorized THIS run to delete the Redis pod (c4) and the NATS stream leader's pod (e5)")
 	fs.StringVar(&c2ev, "c2-evidence", "", "G14-C2 evidence file (required for e5)")
 	fs.StringVar(&c4ev, "c4-evidence", "", "G14-C4 evidence file (required for e5)")
 	fs.StringVar(&c5ev, "c5-evidence", "", "G14-C5 evidence file (required for e5)")
-	fs.BoolVar(&cfg.keepRestore, "keep-restore", false, "leave C2's restore Cluster in place for inspection (then delete it by hand)")
+	fs.BoolVar(&cfg.keepRestore, "keep-restore", false, "leave the restore Cluster (c2, tr) in place for inspection (then delete it by hand)")
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
 	var missing []string
-	for name, v := range map[string]string{"-kubeconfig": cfg.kubeconfig, "-image": cfg.image, "-out": cfg.outDir, "-repo-commit": cfg.repoCommit, "-checks": checks} {
+	for name, v := range map[string]string{"-kubeconfig": cfg.kubeconfig, "-out": cfg.outDir, "-repo-commit": cfg.repoCommit, "-checks": checks} {
 		if v == "" {
 			missing = append(missing, name)
 		}
@@ -274,9 +284,6 @@ func parseFlags(args []string) (config, error) {
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		return cfg, fmt.Errorf("required: %s", strings.Join(missing, ", "))
-	}
-	if !imageRE.MatchString(cfg.image) {
-		return cfg, errors.New("-image must be ghcr.io/<owner>/gate14-data-worker@sha256:<64 hex>; a tag is not accepted")
 	}
 	if cfg.capturedBy != "agent" && cfg.capturedBy != "operator-captured" {
 		return cfg, errors.New("-captured-by must be agent or operator-captured")
@@ -291,6 +298,19 @@ func parseFlags(args []string) (config, error) {
 			cfg.checks = append(cfg.checks, c)
 			seen[c] = true
 		}
+	}
+	onlyTR := len(cfg.checks) == 1 && seen["tr"]
+	if cfg.image == "" && !onlyTR {
+		return cfg, errors.New("required: -image")
+	}
+	if cfg.image != "" && !imageRE.MatchString(cfg.image) {
+		return cfg, errors.New("-image must be ghcr.io/<owner>/gate14-data-worker@sha256:<64 hex>; a tag is not accepted")
+	}
+	if seen["tr"] && cfg.temporalImage == "" {
+		return cfg, errors.New("tr requires: -temporal-image")
+	}
+	if cfg.temporalImage != "" && !temporalImageRE.MatchString(cfg.temporalImage) {
+		return cfg, errors.New("-temporal-image must be ghcr.io/<owner>/gate14-temporal-worker@sha256:<64 hex>; a tag is not accepted")
 	}
 	if seen["e5"] {
 		var miss []string
@@ -324,8 +344,14 @@ func evidenceFile(cfg config, r *report, nonce string, exit int, now time.Time) 
 	if len(r.Limitations) > 0 {
 		lim = strings.Join(r.Limitations, "; ")
 	}
-	cmd := fmt.Sprintf("gate14-data-harness -kubeconfig <%s> -image %s -checks %s -out %s -repo-commit %s",
-		filepath.Base(cfg.kubeconfig), cfg.image, strings.Join(cfg.checks, ","), cfg.outDir, cfg.repoCommit)
+	cmd := fmt.Sprintf("gate14-data-harness -kubeconfig <%s>", filepath.Base(cfg.kubeconfig))
+	if cfg.image != "" {
+		cmd += " -image " + cfg.image
+	}
+	if cfg.temporalImage != "" {
+		cmd += " -temporal-image " + cfg.temporalImage
+	}
+	cmd += fmt.Sprintf(" -checks %s -out %s -repo-commit %s", strings.Join(cfg.checks, ","), cfg.outDir, cfg.repoCommit)
 	for _, cl := range []string{"test-write", "create", "disrupt"} {
 		if cfg.allow[cl] {
 			cmd += " -allow-" + cl

@@ -69,5 +69,10 @@ func (b *b2Lister) List(ctx context.Context, prefix string) ([]object, error) {
 
 // walKeyPrefix is where barman-cloud archives segment w (24 hex chars).
 func walKeyPrefix(w string) string {
-	return b2WALPrefix + w[:16] + "/" + w
+	return walKeyPrefixIn(b2WALPrefix, w)
+}
+
+// walKeyPrefixIn is walKeyPrefix under another server's WAL prefix.
+func walKeyPrefixIn(walBase, w string) string {
+	return walBase + w[:16] + "/" + w
 }

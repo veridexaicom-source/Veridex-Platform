@@ -33,6 +33,9 @@ type target struct {
 	env       []corev1.EnvVar
 	caSecret  string
 	netLabels map[string]string
+	// A different worker than the data worker: its image, tokenless
+	// ServiceAccount and app name. Empty means the data worker.
+	image, sa, app string
 }
 
 func secretEnv(name, secret, key string) corev1.EnvVar {
@@ -77,7 +80,7 @@ var redisTarget = target{
 // wave6-baseline LimitRange.
 func workerJob(t target, image, check, step, nonce string, args []string, deadline time.Duration) *batchv1.Job {
 	labels := map[string]string{
-		"app.kubernetes.io/name": workerName,
+		"app.kubernetes.io/name": orDefault(t.app, workerName),
 		"veridex.io/check":       strings.ToUpper(check),
 		"veridex.io/run-nonce":   nonce,
 		"veridex.io/step":        strings.ReplaceAll(step, ":", "."),
@@ -107,7 +110,7 @@ func workerJob(t target, image, check, step, nonce string, args []string, deadli
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: podLabels},
 				Spec: corev1.PodSpec{
-					ServiceAccountName:           workerSA,
+					ServiceAccountName:           orDefault(t.sa, workerSA),
 					AutomountServiceAccountToken: &no,
 					RestartPolicy:                corev1.RestartPolicyNever,
 					SecurityContext: &corev1.PodSecurityContext{
@@ -118,7 +121,7 @@ func workerJob(t target, image, check, step, nonce string, args []string, deadli
 					},
 					Containers: []corev1.Container{{
 						Name:  "worker",
-						Image: image,
+						Image: orDefault(t.image, image),
 						Args:  append([]string{step2cmd(step)}, args...),
 						Env:   t.env,
 						VolumeMounts: []corev1.VolumeMount{{
@@ -147,6 +150,13 @@ func workerJob(t target, image, check, step, nonce string, args []string, deadli
 			},
 		},
 	}
+}
+
+func orDefault(v, def string) string {
+	if v != "" {
+		return v
+	}
+	return def
 }
 
 // Step names are "<subcommand>" or "<subcommand>:<qualifier>", so one check
