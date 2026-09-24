@@ -1,0 +1,35 @@
+gate: 14
+check: G14-C4
+captured_utc: 2026-09-24T13:03:09Z
+repo_commit: 32c9ef8ab95490cad42b6ce117e0d55be409610b
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:d60c00f73d26ddc5e4f9e2189771435fbc24dbf473c2ff7a744437adffe0bbff -checks c2,c4 -out docs\evidence\gates\gate-14 -repo-commit 32c9ef8ab95490cad42b6ce117e0d55be409610b -allow-test-write -allow-create -allow-disrupt
+exit_status: 2
+proof_class: live
+result: BLOCKED
+limitations: none identified
+run_nonce: 20260924T130255Z-e2ac76bf
+authorization_classes: test-write, disrupt
+
+Redis loss causes no durable loss
+reason: step 1: g14_markers does not exist yet; the PostgreSQL fingerprint would be empty (run C1 first)
+
+--- PASS clauses ---
+
+--- harness ---
+13:02:56.827Z authorization classes enabled by the operator for this run: test-write, disrupt
+13:02:56.827Z step pg-fingerprint:before: create Job veridex-database/g14-c4-pg-fingerprint-before-20260924t130255z-e2ac76bf
+13:03:02.706Z step pg-fingerprint:before: Job g14-c4-pg-fingerprint-before-20260924t130255z-e2ac76bf deleted
+13:03:02.706Z step nats-fingerprint:before: create Job veridex-messaging/g14-c4-nats-fingerprint-before-20260924t130255z-e2ac76bf
+13:03:08.518Z step nats-fingerprint:before: Job g14-c4-nats-fingerprint-before-20260924t130255z-e2ac76bf deleted
+13:03:09.463Z durable fingerprint (before): g14_markers count=0 md5=; G14_* streams=[]; 16 containers in veridex-database and veridex-messaging
+13:03:09.463Z BLOCKED: step 1: g14_markers does not exist yet; the PostgreSQL fingerprint would be empty (run C1 first)
+
+--- worker pg-fingerprint:before, pod veridex-database/g14-c4-pg-fingerprint-before-20260924t130255z-e2ac76bf-7wj6t on veridex-agent-2 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"main-rw.veridex-database.svc","peer_cn":"main-rw"},"fingerprint":{"table_exists":false,"count":0,"md5":""}}
+
+--- worker nats-fingerprint:before, pod veridex-messaging/g14-c4-nats-fingerprint-before-20260924t130255z-e2ac76bf-7tx78 on veridex-agent-2 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"nats.veridex-messaging.svc"},"streams":[]}
