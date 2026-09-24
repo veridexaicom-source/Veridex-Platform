@@ -1,0 +1,166 @@
+# vm-readonly: a query-only route into VictoriaMetrics for the daily,
+# read-only kubectl identity (docs/security/kubectl-access.md).
+#
+# Why a proxy and not a grant on vmsingle itself: vmsingle's own HTTP port
+# also serves writes and deletes (/api/v1/import*, /api/v1/write,
+# /api/v1/admin/tsdb/delete_series, /snapshot/*, /internal/force_merge,
+# /internal/resetRollupResultCache, ...), several of them on GET, and this
+# deployment sets none of their auth keys. So `get services/proxy` on vmsingle
+# would not be read-only.
+#
+# vmauth v1.152.0 (same release as vmsingle, digest-pinned for linux/amd64,
+# resolved 2026-09-24) forwards ONLY the paths listed in the ConfigMap below.
+# src_paths are regular expressions that must match the whole path; any other
+# path is refused by vmauth and never reaches vmsingle. The only RBAC that
+# reaches this Service is `get` on services/proxy
+# (kubernetes/cluster/access/operator.yaml), i.e. HTTP GET only.
+#
+# vmauth also serves endpoints of its own on this port. /health stays open
+# (probes). /metrics, /flags, /-/reload and /debug/pprof/* are locked with a
+# random key that an init container generates into memory at every pod start
+# and that nobody ever holds, so they are unusable: nothing to store, rotate
+# or leak, and pprof cannot be used to load the proxy.
+#
+# max_concurrent_requests bounds how many queries run at once, so a burst of
+# heavy ad hoc queries cannot stack up on vmsingle (production monitoring,
+# 1Gi limit). -configCheckInterval re-reads the route list, so a change to
+# this ConfigMap takes effect without a manual pod restart.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vm-readonly-config
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: vm-readonly
+data:
+  auth.yml: |
+    unauthorized_user:
+      max_concurrent_requests: 4
+      url_map:
+        - src_paths:
+            - "/api/v1/query"
+            - "/api/v1/query_range"
+            - "/api/v1/series"
+            - "/api/v1/labels"
+            - "/api/v1/label/[^/]+/values"
+            - "/api/v1/status/buildinfo"
+          url_prefix: "http://vmsingle.monitoring.svc:8428"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vm-readonly
+  namespace: monitoring
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vm-readonly
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: vm-readonly
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vm-readonly
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vm-readonly
+    spec:
+      serviceAccountName: vm-readonly
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # A per-pod random key for vmauth's own admin endpoints, written to
+        # memory only. Same pinned image, so no extra image to trust.
+        - name: lock-admin-endpoints
+          image: "victoriametrics/vmauth:v1.152.0@sha256:b4d1e42c93f338dc9eeca47997b51f932f055bfadb47f59df96324da17da53d5"
+          command: ["/bin/sh", "-c", "umask 077 && head -c 48 /dev/urandom | base64 | tr -d '\n' > /keys/admin && test -s /keys/admin"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 50m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+      containers:
+        - name: vmauth
+          image: "victoriametrics/vmauth:v1.152.0@sha256:b4d1e42c93f338dc9eeca47997b51f932f055bfadb47f59df96324da17da53d5"
+          args:
+            - --auth.config=/etc/vmauth/auth.yml
+            - --httpListenAddr=:8427
+            - --configCheckInterval=30s
+            - --pprofAuthKey=file:///keys/admin
+            - --flagsAuthKey=file:///keys/admin
+            - --metricsAuthKey=file:///keys/admin
+            - --reloadAuthKey=file:///keys/admin
+          ports:
+            - name: http
+              containerPort: 8427
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          # Initial budget, not a measurement: vmauth is a thin proxy used by
+          # a person running ad hoc queries. Re-size from VictoriaMetrics.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/vmauth
+              readOnly: true
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+      volumes:
+        - name: keys
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: config
+          configMap:
+            name: vm-readonly-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vm-readonly
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: vm-readonly
+spec:
+  selector:
+    app.kubernetes.io/name: vm-readonly
+  ports:
+    - name: http
+      port: 8427
+      targetPort: http

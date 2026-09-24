@@ -1,0 +1,24 @@
+gate: 14
+check: G14-C2
+captured_utc: 2026-09-24T13:03:09Z
+repo_commit: 32c9ef8ab95490cad42b6ce117e0d55be409610b
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:d60c00f73d26ddc5e4f9e2189771435fbc24dbf473c2ff7a744437adffe0bbff -checks c2,c4 -out docs\evidence\gates\gate-14 -repo-commit 32c9ef8ab95490cad42b6ce117e0d55be409610b -allow-test-write -allow-create -allow-disrupt
+exit_status: 2
+proof_class: live
+result: BLOCKED
+limitations: none identified
+run_nonce: 20260924T130255Z-e2ac76bf
+authorization_classes: test-write, create
+
+database restore
+reason: precondition: G14-C1 did not pass in this run
+
+--- PASS clauses ---
+
+--- harness ---
+13:02:56.827Z authorization classes enabled by the operator for this run: test-write, create
+13:02:56.827Z BLOCKED: precondition: G14-C1 did not pass in this run

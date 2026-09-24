@@ -192,6 +192,12 @@ spec:
       name: vmsingle
       path: kubernetes/infrastructure/monitoring/vmsingle-deployment.yaml
       namespace: monitoring
+    # Query-only route into vmsingle for the read-only kubectl identity.
+    - workload: monitoring-stack
+      kind: Deployment
+      name: vm-readonly
+      namespace: monitoring
+      path: kubernetes/infrastructure/monitoring/vm-readonly.yaml
     # Gate 13. One StatefulSet of exactly four server pods forming a single
     # distributed MinIO server set -- not four replicas of one workload.
     - workload: minio
@@ -233,7 +239,9 @@ spec:
       path: kubernetes/platform/cache/redis/20-deployment.yaml
     # Gate 14, O12. Temporal Server, rendered from the pinned temporal chart by
     # gitops/vendor/temporal/render.py: one Deployment per service, plus the
-    # chart's namespace-creation Job (the gate14 Temporal namespace) and the
+    # chart's namespace-creation Job (the gate14 Temporal namespace; its name
+    # ends in a hash of its pod template, so any change to it renames it
+    # here too -- render.py, step 5) and the
     # schema Job, which runs as a PreSync hook before the server starts.
     - workload: temporal-server
       kind: Deployment
@@ -257,7 +265,7 @@ spec:
       path: kubernetes/platform/workflow/temporal/temporal.yaml
     - workload: temporal-server
       kind: Job
-      name: temporal-namespace-1-6-0-1
+      name: temporal-namespace-1-6-0-39ca949e
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/temporal.yaml
     - workload: temporal-server

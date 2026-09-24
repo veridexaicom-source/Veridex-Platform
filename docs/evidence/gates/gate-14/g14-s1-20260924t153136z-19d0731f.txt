@@ -1,0 +1,349 @@
+gate: 14
+check: G14-S1
+captured_utc: 2026-09-24T15:31:36Z
+repo_commit: 50c32a2aaff016a79777d4cd5af5e657e8326ad4
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; identity system:serviceaccount:veridex-access:veridex-operator
+captured_by: agent
+command: python scripts/gate14-es-checks.py --out docs/evidence/gates/gate-14 (read-only identity system:serviceaccount:veridex-access:veridex-operator)
+exit_status: 0
+proof_class: live
+result: NOT_TRIGGERED
+limitations: none identified
+run_nonce: 20260924T153136Z-19d0731f
+
+two-instance database accepted as fully HA without risk record
+
+--- clauses ---
+PASS  not triggered: Cluster main has >= 3 instances (no two-instance risk record needed)  (spec.instances=3)
+
+--- unedited output ---
+$ kubectl -n veridex-database get clusters.postgresql.cnpg.io main -o json
+{
+    "apiVersion": "postgresql.cnpg.io/v1",
+    "kind": "Cluster",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-options": "Prune=false,Delete=false",
+            "argocd.argoproj.io/tracking-id": "main-cnpg:postgresql.cnpg.io/Cluster:veridex-database/main",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"postgresql.cnpg.io/v1\",\"kind\":\"Cluster\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-options\":\"Prune=false,Delete=false\",\"argocd.argoproj.io/tracking-id\":\"main-cnpg:postgresql.cnpg.io/Cluster:veridex-database/main\"},\"name\":\"main\",\"namespace\":\"veridex-database\"},\"spec\":{\"affinity\":{\"enablePodAntiAffinity\":true,\"nodeSelector\":{\"node.longhorn.io/create-default-disk\":\"true\"},\"podAntiAffinityType\":\"required\",\"tolerations\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\"}],\"topologyKey\":\"kubernetes.io/hostname\"},\"bootstrap\":{\"initdb\":{\"database\":\"gate14\",\"owner\":\"gate14\",\"secret\":{\"name\":\"main-gate14-credentials\"}}},\"enableSuperuserAccess\":false,\"imageName\":\"ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1\",\"instances\":3,\"plugins\":[{\"isWALArchiver\":true,\"name\":\"barman-cloud.cloudnative-pg.io\",\"parameters\":{\"barmanObjectName\":\"veridex-cnpg-backup\"}}],\"postgresql\":{\"parameters\":{\"effective_cache_size\":\"768MB\",\"max_connections\":\"100\",\"password_encryption\":\"scram-sha-256\",\"shared_buffers\":\"256MB\"},\"pg_hba\":[\"hostnossl all all all reject\",\"hostssl all all all scram-sha-256\"]},\"primaryUpdateStrategy\":\"unsupervised\",\"resources\":{\"limits\":{\"cpu\":\"1\",\"memory\":\"1Gi\"},\"requests\":{\"cpu\":\"500m\",\"memory\":\"1Gi\"}},\"storage\":{\"size\":\"20Gi\",\"storageClass\":\"longhorn-strict-local\"},\"walStorage\":{\"size\":\"5Gi\",\"storageClass\":\"longhorn-strict-local\"}}}\n"
+        },
+        "creationTimestamp": "2026-09-23T00:54:24Z",
+        "generation": 2,
+        "name": "main",
+        "namespace": "veridex-database",
+        "resourceVersion": "6138973",
+        "uid": "e23744fa-d1b0-4ae1-bcfa-dd5b669de345"
+    },
+    "spec": {
+        "affinity": {
+            "enablePodAntiAffinity": true,
+            "nodeSelector": {
+                "node.longhorn.io/create-default-disk": "true"
+            },
+            "podAntiAffinityType": "required",
+            "tolerations": [
+                {
+                    "key": "node-role.kubernetes.io/control-plane",
+                    "operator": "Exists"
+                }
+            ],
+            "topologyKey": "kubernetes.io/hostname"
+        },
+        "bootstrap": {
+            "initdb": {
+                "database": "gate14",
+                "encoding": "UTF8",
+                "localeCType": "C",
+                "localeCollate": "C",
+                "owner": "gate14",
+                "secret": {
+                    "name": "main-gate14-credentials"
+                }
+            }
+        },
+        "enablePDB": true,
+        "enableSuperuserAccess": false,
+        "failoverDelay": 0,
+        "imageName": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+        "instances": 3,
+        "logLevel": "info",
+        "maxSyncReplicas": 0,
+        "minSyncReplicas": 0,
+        "monitoring": {
+            "customQueriesConfigMap": [
+                {
+                    "key": "queries",
+                    "name": "cnpg-default-monitoring"
+                }
+            ],
+            "disableDefaultQueries": false,
+            "enablePodMonitor": false
+        },
+        "plugins": [
+            {
+                "enabled": true,
+                "isWALArchiver": true,
+                "name": "barman-cloud.cloudnative-pg.io",
+                "parameters": {
+                    "barmanObjectName": "veridex-cnpg-backup"
+                }
+            }
+        ],
+        "postgresGID": 26,
+        "postgresUID": 26,
+        "postgresql": {
+            "parameters": {
+                "archive_mode": "on",
+                "archive_timeout": "5min",
+                "dynamic_shared_memory_type": "posix",
+                "effective_cache_size": "768MB",
+                "full_page_writes": "on",
+                "log_destination": "csvlog",
+                "log_directory": "/controller/log",
+                "log_filename": "postgres",
+                "log_rotation_age": "0",
+                "log_rotation_size": "0",
+                "log_truncate_on_rotation": "false",
+                "logging_collector": "on",
+                "max_connections": "100",
+                "max_parallel_workers": "32",
+                "max_replication_slots": "32",
+                "max_worker_processes": "32",
+                "password_encryption": "scram-sha-256",
+                "shared_buffers": "256MB",
+                "shared_memory_type": "mmap",
+                "shared_preload_libraries": "",
+                "ssl_max_protocol_version": "TLSv1.3",
+                "ssl_min_protocol_version": "TLSv1.3",
+                "wal_keep_size": "512MB",
+                "wal_level": "logical",
+                "wal_log_hints": "on",
+                "wal_receiver_timeout": "5s",
+                "wal_sender_timeout": "5s"
+            },
+            "pg_hba": [
+                "hostnossl all all all reject",
+                "hostssl all all all scram-sha-256"
+            ],
+            "syncReplicaElectionConstraint": {
+                "enabled": false
+            }
+        },
+        "primaryUpdateMethod": "restart",
+        "primaryUpdateStrategy": "unsupervised",
+        "probes": {
+            "liveness": {
+                "isolationCheck": {
+                    "connectionTimeout": 1000,
+                    "enabled": true,
+                    "requestTimeout": 1000
+                }
+            }
+        },
+        "replicationSlots": {
+            "highAvailability": {
+                "enabled": true,
+                "slotPrefix": "_cnpg_"
+            },
+            "synchronizeReplicas": {
+                "enabled": true
+            },
+            "updateInterval": 30
+        },
+        "resources": {
+            "limits": {
+                "cpu": "1",
+                "memory": "1Gi"
+            },
+            "requests": {
+                "cpu": "500m",
+                "memory": "1Gi"
+            }
+        },
+        "smartShutdownTimeout": 180,
+        "startDelay": 3600,
+        "stopDelay": 1800,
+        "storage": {
+            "resizeInUseVolumes": true,
+            "size": "20Gi",
+            "storageClass": "longhorn-strict-local"
+        },
+        "switchoverDelay": 3600,
+        "walStorage": {
+            "resizeInUseVolumes": true,
+            "size": "5Gi",
+            "storageClass": "longhorn-strict-local"
+        }
+    },
+    "status": {
+        "availableArchitectures": [
+            {
+                "goArch": "amd64",
+                "hash": "582a4e35fb052c39d3402794de5f6602a56cdc8cc4b92ce7abbe41a51a0bbc13"
+            },
+            {
+                "goArch": "arm64",
+                "hash": "e61cf87bb9c89f1bca69d41367fd9a5c5c02e3eb7491922560984d03f85ecff0"
+            }
+        ],
+        "certificates": {
+            "clientCASecret": "main-ca",
+            "expirations": {
+                "main-ca": "2026-12-22 00:49:24 +0000 UTC",
+                "main-replication": "2026-12-22 00:49:24 +0000 UTC",
+                "main-server": "2026-12-22 00:49:24 +0000 UTC"
+            },
+            "replicationTLSSecret": "main-replication",
+            "serverAltDNSNames": [
+                "main-rw",
+                "main-rw.veridex-database",
+                "main-rw.veridex-database.svc",
+                "main-rw.veridex-database.svc.cluster.local",
+                "main-r",
+                "main-r.veridex-database",
+                "main-r.veridex-database.svc",
+                "main-r.veridex-database.svc.cluster.local",
+                "main-ro",
+                "main-ro.veridex-database",
+                "main-ro.veridex-database.svc",
+                "main-ro.veridex-database.svc.cluster.local"
+            ],
+            "serverCASecret": "main-ca",
+            "serverTLSSecret": "main-server"
+        },
+        "cloudNativePGCommitHash": "4b5e244a7",
+        "cloudNativePGOperatorHash": "582a4e35fb052c39d3402794de5f6602a56cdc8cc4b92ce7abbe41a51a0bbc13",
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-09-23T00:54:26Z",
+                "message": "Cluster has been bootstrapped",
+                "reason": "BootstrapCompleted",
+                "status": "True",
+                "type": "Initialized"
+            },
+            {
+                "lastTransitionTime": "2026-09-23T00:55:18Z",
+                "message": "A single, unique system ID was found across reporting instances.",
+                "reason": "Unique",
+                "status": "True",
+                "type": "ConsistentSystemID"
+            },
+            {
+                "lastTransitionTime": "2026-09-23T08:49:11Z",
+                "message": "Cluster is Ready",
+                "reason": "ClusterIsReady",
+                "status": "True",
+                "type": "Ready"
+            },
+            {
+                "lastTransitionTime": "2026-09-23T00:55:22Z",
+                "message": "Continuous archiving is working",
+                "reason": "ContinuousArchivingSuccess",
+                "status": "True",
+                "type": "ContinuousArchiving"
+            },
+            {
+                "lastTransitionTime": "2026-09-24T02:30:22Z",
+                "message": "Backup was successful",
+                "reason": "LastBackupSucceeded",
+                "status": "True",
+                "type": "LastBackupSucceeded"
+            }
+        ],
+        "configMapResourceVersion": {
+            "metrics": {
+                "cnpg-default-monitoring": "5263918"
+            }
+        },
+        "currentPrimary": "main-1",
+        "currentPrimaryTimestamp": "2026-09-23T00:55:17.624697Z",
+        "healthyPVC": [
+            "main-1",
+            "main-1-wal",
+            "main-2",
+            "main-2-wal",
+            "main-3",
+            "main-3-wal"
+        ],
+        "image": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+        "instanceNames": [
+            "main-1",
+            "main-2",
+            "main-3"
+        ],
+        "instances": 3,
+        "instancesReportedState": {
+            "main-1": {
+                "ip": "10.44.4.134",
+                "isPrimary": true,
+                "timeLineID": 1
+            },
+            "main-2": {
+                "ip": "10.44.3.208",
+                "isPrimary": false,
+                "timeLineID": 1
+            },
+            "main-3": {
+                "ip": "10.44.1.124",
+                "isPrimary": false,
+                "timeLineID": 1
+            }
+        },
+        "instancesStatus": {
+            "healthy": [
+                "main-1",
+                "main-2",
+                "main-3"
+            ]
+        },
+        "managedRolesStatus": {},
+        "operatorCertificateFingerprint": "002ad2c1dc32259a37295fae7d6e03a8b49b40723ffdd3bda92b1301a33ce6de",
+        "pgDataImageInfo": {
+            "image": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+            "majorVersion": 18
+        },
+        "phase": "Cluster in healthy state",
+        "pluginStatus": [
+            {
+                "capabilities": [
+                    "TYPE_RECONCILER_HOOKS",
+                    "TYPE_LIFECYCLE_SERVICE",
+                    "TYPE_INSTANCE_SIDECAR_INJECTION"
+                ],
+                "name": "barman-cloud.cloudnative-pg.io",
+                "version": "0.15.0"
+            }
+        ],
+        "poolerIntegrations": {
+            "pgBouncerIntegration": {}
+        },
+        "pvcCount": 6,
+        "readService": "main-r",
+        "readyInstances": 3,
+        "secretsResourceVersion": {
+            "applicationSecretVersion": "5263839",
+            "clientCaSecretVersion": "5263880",
+            "replicationSecretVersion": "5263883",
+            "serverCaSecretVersion": "5263880",
+            "serverSecretVersion": "5263881"
+        },
+        "selector": "cnpg.io/cluster=main,cnpg.io/podRole=instance",
+        "switchReplicaClusterStatus": {},
+        "systemID": "7688527875187998740",
+        "targetPrimary": "main-1",
+        "targetPrimaryTimestamp": "2026-09-23T00:54:26.202324Z",
+        "timelineID": 1,
+        "topology": {
+            "instances": {
+                "main-1": {},
+                "main-2": {},
+                "main-3": {}
+            },
+            "nodesUsed": 3,
+            "successfullyExtracted": true
+        },
+        "writeService": "main-rw"
+    }
+}

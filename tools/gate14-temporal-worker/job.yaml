@@ -11,10 +11,10 @@
 #                 Take it from the summary of the "G14-C5 Temporal test worker"
 #                 workflow run for the commit being tested.
 #
-# TLS: the frontend serves plaintext as of 2026-09-23, so this template passes
-# -allow-plaintext and the run can reach NOT_EVIDENCE at best, never PASS
-# (acceptance spec, common rules). Once the frontend has a certificate, mount
-# its CA, set TEMPORAL_TLS_CA_FILE and drop the flag.
+# TLS: the worker verifies the frontend against the Temporal CA, taken as
+# ca.crt ONLY from the temporal-frontend-tls Secret
+# (kubernetes/platform/workflow/temporal/02-frontend-tls.yaml). The address
+# is the certificate's DNS name, so no server-name override is needed.
 #
 # Fits the veridex-messaging O10 safeguards: Pod Security `restricted`, a
 # dedicated tokenless ServiceAccount, and requests/limits inside the
@@ -58,7 +58,13 @@ spec:
             - -address=temporal-frontend.veridex-messaging.svc:7233
             - -namespace=gate14
             - -nonce=${NONCE}
-            - -allow-plaintext
+          env:
+            - name: TEMPORAL_TLS_CA_FILE
+              value: /etc/temporal/tls/ca/ca.crt
+          volumeMounts:
+            - name: frontend-ca
+              mountPath: /etc/temporal/tls/ca
+              readOnly: true
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {cpu: 200m, memory: 128Mi}
@@ -67,3 +73,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+      volumes:
+        - name: frontend-ca
+          secret:
+            secretName: temporal-frontend-tls
+            items:
+              - key: ca.crt
+                path: ca.crt

@@ -13,5 +13,6 @@ resources:
   - 10-cluster.yaml
   - 11-objectstore.yaml
   - 12-metrics-service.yaml
+  - 20-gate14-verification-serviceaccount.yaml
 generators:
   - ksops-generator.yaml

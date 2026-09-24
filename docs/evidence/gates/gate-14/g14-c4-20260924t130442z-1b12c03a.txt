@@ -1,0 +1,66 @@
+gate: 14
+check: G14-C4
+captured_utc: 2026-09-24T13:09:06Z
+repo_commit: 32c9ef8ab95490cad42b6ce117e0d55be409610b
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:d60c00f73d26ddc5e4f9e2189771435fbc24dbf473c2ff7a744437adffe0bbff -checks c2,c4 -out docs\evidence\gates\gate-14 -repo-commit 32c9ef8ab95490cad42b6ce117e0d55be409610b -allow-test-write -allow-create -allow-disrupt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: no G14_* JetStream stream existed (C3 deletes its stream), so the JetStream fingerprint compared two empty sets
+run_nonce: 20260924T130442Z-1b12c03a
+authorization_classes: test-write, disrupt
+
+Redis loss causes no durable loss
+
+--- PASS clauses ---
+PASS  replacement Redis pod Ready within 120 s  (replacement redis-cache-694dcd7b86-x2f7p (uid 6f98c82d-9d2d-4804-a292-f0deb46d6e59, node veridex-agent-2) after 7s)
+PASS  EXISTS returns 0 for all 1000 keys  (checked=1000 existing=0)
+PASS  PostgreSQL fingerprint identical before and after  (before count=3 md5=805279f7793895f7d21fd843cb89b9fb; after count=3 md5=805279f7793895f7d21fd843cb89b9fb)
+PASS  JetStream fingerprint identical before and after  (before=[] after=[])
+PASS  no restartCount changed in veridex-database or veridex-messaging  (16 containers compared; changed or replaced: [])
+
+--- harness ---
+13:08:22.020Z authorization classes enabled by the operator for this run: test-write, disrupt
+13:08:22.021Z step pg-fingerprint:before: create Job veridex-database/g14-c4-pg-fingerprint-before-20260924t130442z-1b12c03a
+13:08:27.834Z step pg-fingerprint:before: Job g14-c4-pg-fingerprint-before-20260924t130442z-1b12c03a deleted
+13:08:27.834Z step nats-fingerprint:before: create Job veridex-messaging/g14-c4-nats-fingerprint-before-20260924t130442z-1b12c03a
+13:08:33.939Z step nats-fingerprint:before: Job g14-c4-nats-fingerprint-before-20260924t130442z-1b12c03a deleted
+13:08:34.882Z durable fingerprint (before): g14_markers count=3 md5=805279f7793895f7d21fd843cb89b9fb; G14_* streams=[]; 16 containers in veridex-database and veridex-messaging
+13:08:34.883Z step redis-write: create Job veridex-derived/g14-c4-redis-write-20260924t130442z-1b12c03a
+13:08:40.700Z step redis-write: Job g14-c4-redis-write-20260924t130442z-1b12c03a deleted
+13:08:40.701Z step 2: wrote 1000 keys g14:20260924T130442Z-1b12c03a:<i>; 1000 exist (TLS TLS 1.3 verified)
+13:08:41.320Z step 3: deleted pod veridex-derived/redis-cache-694dcd7b86-l7nqh (uid 360c90ee-d97f-482d-b7fb-0c5a88684bd4, node veridex-agent-1) with grace period 0 at 2026-09-24T13:08:41.0186617Z
+13:08:48.234Z assert PASS: replacement Redis pod Ready within 120 s (replacement redis-cache-694dcd7b86-x2f7p (uid 6f98c82d-9d2d-4804-a292-f0deb46d6e59, node veridex-agent-2) after 7s)
+13:08:48.234Z step redis-exists: create Job veridex-derived/g14-c4-redis-exists-20260924t130442z-1b12c03a
+13:08:54.064Z step redis-exists: Job g14-c4-redis-exists-20260924t130442z-1b12c03a deleted
+13:08:54.064Z assert PASS: EXISTS returns 0 for all 1000 keys (checked=1000 existing=0)
+13:08:54.064Z step pg-fingerprint:after: create Job veridex-database/g14-c4-pg-fingerprint-after-20260924t130442z-1b12c03a
+13:08:59.934Z step pg-fingerprint:after: Job g14-c4-pg-fingerprint-after-20260924t130442z-1b12c03a deleted
+13:08:59.934Z step nats-fingerprint:after: create Job veridex-messaging/g14-c4-nats-fingerprint-after-20260924t130442z-1b12c03a
+13:09:05.691Z step nats-fingerprint:after: Job g14-c4-nats-fingerprint-after-20260924t130442z-1b12c03a deleted
+13:09:06.632Z durable fingerprint (after): g14_markers count=3 md5=805279f7793895f7d21fd843cb89b9fb; G14_* streams=[]; 16 containers in veridex-database and veridex-messaging
+13:09:06.632Z assert PASS: PostgreSQL fingerprint identical before and after (before count=3 md5=805279f7793895f7d21fd843cb89b9fb; after count=3 md5=805279f7793895f7d21fd843cb89b9fb)
+13:09:06.632Z assert PASS: JetStream fingerprint identical before and after (before=[] after=[])
+13:09:06.632Z assert PASS: no restartCount changed in veridex-database or veridex-messaging (16 containers compared; changed or replaced: [])
+
+--- worker pg-fingerprint:before, pod veridex-database/g14-c4-pg-fingerprint-before-20260924t130442z-1b12c03a-fn7fm on veridex-agent-2 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"main-rw.veridex-database.svc","peer_cn":"main-rw"},"fingerprint":{"table_exists":true,"count":3,"md5":"805279f7793895f7d21fd843cb89b9fb"}}
+
+--- worker nats-fingerprint:before, pod veridex-messaging/g14-c4-nats-fingerprint-before-20260924t130442z-1b12c03a-zwwdk on veridex-agent-2 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"nats.veridex-messaging.svc"},"streams":[]}
+
+--- worker redis-write, pod veridex-derived/g14-c4-redis-write-20260924t130442z-1b12c03a-gnr6q on veridex-agent-2 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"redis-cache.veridex-derived.svc"},"keys":1000,"written":1000,"existing":1000}
+
+--- worker redis-exists, pod veridex-derived/g14-c4-redis-exists-20260924t130442z-1b12c03a-mccbs on veridex-agent-1 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"redis-cache.veridex-derived.svc"},"keys":1000,"existing":0}
+
+--- worker pg-fingerprint:after, pod veridex-database/g14-c4-pg-fingerprint-after-20260924t130442z-1b12c03a-cgc47 on veridex-agent-1 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"main-rw.veridex-database.svc","peer_cn":"main-rw"},"fingerprint":{"table_exists":true,"count":3,"md5":"805279f7793895f7d21fd843cb89b9fb"}}
+
+--- worker nats-fingerprint:after, pod veridex-messaging/g14-c4-nats-fingerprint-after-20260924t130442z-1b12c03a-blhm6 on veridex-agent-1 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"nats.veridex-messaging.svc"},"streams":[]}

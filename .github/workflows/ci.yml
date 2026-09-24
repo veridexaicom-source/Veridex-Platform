@@ -207,6 +207,21 @@ jobs:
       - name: Exercise the O10 admission guard
         run: python3 scripts/test-o10-admission.py
 
+  vm-readonly-route:
+    name: VictoriaMetrics read-only route (isolated k3s)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # Throwaway k3s at the cluster's pinned version: the committed
+      # vm-readonly proxy and access RBAC in front of a real vmsingle. As the
+      # daily identity, queries must work and every write/delete/admin path,
+      # non-GET method and other proxy target must be refused; a control
+      # proves the refused delete endpoint is live. Proof class isolated.
+      - name: Exercise the read-only query route
+        run: python3 scripts/test-vm-readonly-route.py
+
   rbac-guard-admission:
     name: RBAC admission guard (isolated k3s)
     runs-on: ubuntu-latest

@@ -1,0 +1,105 @@
+---
+# Gate 14, G14-C5. Temporal frontend TLS chain, the same shape as NATS's
+# (kubernetes/platform/messaging/nats/00-tls.yaml): a self-signed Issuer
+# mints a Temporal-only CA, and that CA issues the frontend's serving
+# certificate. The public ACME ClusterIssuers cannot issue for *.svc names.
+#
+# Server authentication only: clients verify the frontend, the frontend does
+# not verify clients (requireClientAuth: false, gitops/vendor/temporal/
+# values.yaml). Client identity (mTLS or an authorizer) is a separate,
+# still-open gap.
+#
+# Consumers of the certificate Secret:
+#   all four Temporal Server Deployments mount it whole. Only the frontend
+#     serves with tls.crt/tls.key; the others need ca.crt (the system worker
+#     and local frontend clients dial the frontend over TLS). The key is on
+#     them too because every service reads the one shared server config, and
+#     with refreshInterval set (below) a service whose config names a key
+#     file it cannot read logs an error on every refresh. Same
+#     ServiceAccount, same namespace: accepted, recorded as a residual risk.
+#   the namespace Job and the G14-C5 test worker Job mount ca.crt ONLY.
+# Never mount the temporal-ca Secret anywhere: it holds the CA private key.
+#
+# Sync-wave -2: the Secret must exist before the server Deployments and the
+# namespace Job (wave 0) try to mount it.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: temporal-selfsigned
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: temporal-ca
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  isCA: true
+  commonName: veridex-messaging temporal internal CA
+  secretName: temporal-ca
+  duration: 87600h    # 10 years; a rebuild reissues the whole chain
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: temporal-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: temporal-ca
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  ca:
+    secretName: temporal-ca
+---
+# Renewal: cert-manager rewrites the Secret 720h before expiry, the kubelet
+# updates the mounted files, and Temporal re-reads them every refreshInterval
+# (1h, values.yaml global TLS), so no restart is needed.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: temporal-frontend-tls
+  namespace: veridex-messaging
+  labels:
+    veridex.io/gate: "14"
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  secretName: temporal-frontend-tls
+  duration: 2160h
+  renewBefore: 720h
+  usages:
+    - server auth
+    - digital signature
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - temporal-frontend
+    - temporal-frontend.veridex-messaging
+    - temporal-frontend.veridex-messaging.svc
+    - temporal-frontend.veridex-messaging.svc.cluster.local
+  issuerRef:
+    name: temporal-ca
+    kind: Issuer
+    group: cert-manager.io

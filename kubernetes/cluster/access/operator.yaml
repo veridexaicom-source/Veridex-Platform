@@ -43,7 +43,9 @@ type: kubernetes.io/service-account-token
 # repository credentials), which is the whole thing being removed.
 #
 # Read verbs only -- get/list/watch -- so exec, port-forward, attach, proxy,
-# create, patch and delete are all impossible by construction.
+# create, patch and delete are all impossible by construction. The one
+# exception is the GET-only VictoriaMetrics query route at the end of this
+# file, granted by its own Role.
 #
 # Groups listed from `kubectl api-resources` on 2026-09-18. A new CRD group
 # added later is NOT covered until listed here; that is intentional -- new
@@ -125,6 +127,56 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: veridex-operator-read
+subjects:
+  - kind: ServiceAccount
+    name: veridex-operator
+    namespace: veridex-access
+---
+# The one proxy grant: HTTP GET (RBAC verb `get` on services/proxy) to the
+# vm-readonly Service, and to nothing else. vm-readonly is a vmauth that
+# forwards only VictoriaMetrics query paths
+# (kubernetes/infrastructure/monitoring/vm-readonly.yaml), so this identity
+# can read metrics -- memory working sets, OOM history, quota sizing -- but
+# cannot write, delete, snapshot or force-merge. `kubectl top` does not work
+# here (metrics-server is disabled), so this is how measurements are read.
+#
+# Why cluster-scoped (CLAUDE.md section 13 justification): a namespaced
+# RoleBinding in `monitoring` naming this ServiceAccount from `veridex-access`
+# is -- correctly -- refused by the O10 guard
+# veridex-deny-privileged-rolebindings (no cross-namespace ServiceAccount
+# subjects in namespaces labelled veridex.io/data-classification). That
+# happened live on 2026-09-24 (PR #203; Argo CD's auth reconcile panicked on
+# the denial). The guard is not weakened and not side-stepped with a `User`
+# subject; this identity's read access is granted cluster-wide by
+# ClusterRoleBinding already (veridex-operator-read, above), and this follows
+# the same pattern.
+#
+# Trade-off, accepted: a ClusterRole cannot name a namespace, so the grant
+# covers a Service called vm-readonly in ANY namespace. Only one exists; this
+# identity cannot create Services; any new one arrives through reviewed Git.
+#
+# resourceNames: the API server names the proxied object by the raw path
+# segment, so .../services/vm-readonly:http/proxy/... is authorized against
+# "vm-readonly:http". Both spellings are listed; the numeric-port form is not,
+# and is refused.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: veridex-operator-vm-query
+rules:
+  - apiGroups: [""]
+    resources: ["services/proxy"]
+    resourceNames: ["vm-readonly", "vm-readonly:http"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: veridex-operator-vm-query
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: veridex-operator-vm-query
 subjects:
   - kind: ServiceAccount
     name: veridex-operator

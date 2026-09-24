@@ -16,6 +16,13 @@
 # namespace Job 500m alongside them (6150m, over 6), and a rolling update of
 # history surges another 1000m (7150m). Requests (~1.7 of 2.5 CPU, ~3.5 of
 # 4Gi), memory limits (~6.2 of 8Gi) and pods (9 of 20) already fit.
+#
+# persistentvolumeclaims 3 -> 4 (both the total and the longhorn-strict-local
+# count) on 2026-09-24. The three NATS peers used exactly 3 of 3, which fails
+# Gate 14 check G14-E3 ("used below hard for every resource") and would leave
+# no room to provision a replacement peer volume before the old one is
+# removed. requests.storage stays 40Gi: 30Gi is used, so a fourth 10Gi
+# volume still fits.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -28,9 +35,9 @@ spec:
     limits.cpu: "8"
     limits.memory: "8Gi"
     count/pods: "20"
-    persistentvolumeclaims: "3"
+    persistentvolumeclaims: "4"
     requests.storage: "40Gi"
-    longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims: "3"
+    longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims: "4"
     longhorn-strict-local.storageclass.storage.k8s.io/requests.storage: "40Gi"
     services.nodeports: "0"
     services.loadbalancers: "0"
@@ -99,4 +106,9 @@ subjects:
   # (kubernetes/platform/workflow/temporal/01-gate14-verification-serviceaccount.yaml).
   - kind: ServiceAccount
     name: gate14-temporal-verify
+    namespace: veridex-messaging
+  # Gate 14, G14-C3/C4: the test worker Jobs
+  # (kubernetes/platform/messaging/nats/10-gate14-verification-serviceaccount.yaml).
+  - kind: ServiceAccount
+    name: gate14-data-verify
     namespace: veridex-messaging
