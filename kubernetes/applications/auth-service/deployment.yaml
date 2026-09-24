@@ -1,0 +1,190 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: veridex-auth
+  labels:
+    app.kubernetes.io/name: auth-service
+    app.kubernetes.io/component: auth
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: auth-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: auth-service
+        app.kubernetes.io/component: auth
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: auth-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # One replica per node where possible, so a node loss never takes
+      # both default replicas.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: auth-service
+      initContainers:
+        # Concurrent runs from several replicas are safe: golang-migrate's
+        # postgres driver serializes them with pg_advisory_lock.
+        - name: migrate
+          # PLACEHOLDER digest -- no Veridex auth-service image has been
+          # built yet (README.md "Prerequisites"). Must match the main
+          # container's digest.
+          image: ghcr.io/caribrefresh-source/veridex-auth-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command: ["/app/migrate", "-up"]
+          workingDir: /app
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auth-db-credentials
+                  key: database_url
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      containers:
+        - name: auth-service
+          image: ghcr.io/caribrefresh-source/veridex-auth-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: auth-config
+          env:
+            - name: PORT
+              value: "8080"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auth-db-credentials
+                  key: database_url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: auth-redis-credentials
+                  key: redis_url
+            - name: AUDIT_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auth-audit-key
+                  key: hmac_key
+            - name: JWT_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: auth-jwt-signing-key
+                  key: private_key_pem
+            # Set only during a signing-key rotation (the retired key's
+            # PUBLIC PEM); optional so normal operation needs no value.
+            - name: JWT_PREVIOUS_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: auth-jwt-signing-key
+                  key: previous_public_key_pem
+                  optional: true
+            - name: MFA_ENCRYPTION_KEY_HEX
+              valueFrom:
+                secretKeyRef:
+                  name: auth-mfa-key
+                  key: encryption_key_hex
+            - name: INTERNAL_SERVICE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auth-internal-service-key
+                  key: internal_service_api_key
+            - name: RAG_ORCHESTRATOR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auth-rag-orchestrator-internal-key
+                  key: internal_service_api_key
+            # Optional: without it the pod still serves everything except
+            # password-reset email delivery.
+            - name: SMTP_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: auth-smtp
+                  key: host
+                  optional: true
+            - name: SMTP_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: auth-smtp
+                  key: username
+                  optional: true
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: auth-smtp
+                  key: password
+                  optional: true
+          # /startupz is 200 once dependencies are wired; /readyz fails only
+          # when the database is unreachable (Redis outages report
+          # "degraded" but keep the pod in service); /healthz is process
+          # liveness only, so a database outage never restarts pods.
+          startupProbe:
+            httpGet:
+              path: /startupz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

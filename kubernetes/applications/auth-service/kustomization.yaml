@@ -1,0 +1,21 @@
+# auth-service -- DECLARED, NOT DEPLOYED.
+#
+# No Argo CD Application references this path, and none may until the
+# veridex-auth namespace leaves "planned" and build-plan unit 51 is reached
+# (scripts/lint-namespace-contract.py rejects an Application targeting a
+# planned namespace). Prerequisites and open decisions: README.md here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: veridex-auth
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - service.yaml
+  - deployment.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - audit-chain-verify-cronjob.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: veridex
+    includeSelectors: false

@@ -1,0 +1,57 @@
+# Non-secret configuration. Every value the service would otherwise take
+# from a code default that gates behaviour is set explicitly here.
+# Secrets are NOT in this file; see README.md "Secret interface".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-config
+  namespace: veridex-auth
+  labels:
+    app.kubernetes.io/name: auth-service
+data:
+  # Identity of this deployment (confirmed by the repository owner:
+  # auth.veridexeai.com on veridexeai.com).
+  ISSUER: "auth.veridexeai.com"
+  AUDIENCE: "auth.veridexeai.com"
+  # In-cluster JWKS fetch -- this service validates its own tokens.
+  JWKS_URL: "http://auth-service.veridex-auth.svc.cluster.local:8080/.well-known/jwks.json"
+
+  # Browser-facing origins. Same subdomain layout as the source platform
+  # (api./app.) on veridexeai.com. api.veridexeai.com is used across this
+  # repo; app.veridexeai.com is still "proposed" in
+  # docs/architecture/site-map-delivery-strategy.md -- confirm before enabling.
+  PUBLIC_BASE_URL: "https://api.veridexeai.com"
+  PASSWORD_RESET_BASE_URL: "https://app.veridexeai.com/signin/reset-password"
+  WEBAUTHN_RPID: "veridexeai.com"
+  WEBAUTHN_RP_ORIGIN: "https://app.veridexeai.com"
+  WEBAUTHN_RP_DISPLAY_NAME: "Veridex"
+  MFA_ISSUER: "Veridex"
+  SMTP_FROM_NAME: "Veridex"
+  SMTP_FROM_ADDRESS: "no-reply@veridexeai.com"
+  SMTP_PORT: "587"
+  SMTP_USE_TLS: "true"
+
+  # Token lifetimes (explicit; the code default was once 30s and broke
+  # large-upload relays on the source platform).
+  TOKEN_TTL: "15m"
+  REFRESH_TOKEN_TTL: "720h"
+
+  # Per-account password attempt limit, shared across replicas via Redis.
+  LOGIN_MAX_ATTEMPTS: "10"
+  LOGIN_ATTEMPT_WINDOW: "15m"
+
+  # X-Forwarded-For is believed only from this network: the k3s pod CIDR
+  # (ansible/inventory/production/group_vars/all.yml k3s_cluster_cidr; Cilium
+  # runs ipam.mode=kubernetes, so pod IPs come from it). Traefik's pod IP
+  # must fall inside it -- verify client IPs in sessions/audit rows after
+  # the first deploy (README.md "Open decisions").
+  TRUSTED_PROXY_CIDRS: "10.44.0.0/16"
+
+  # rag-orchestrator lives in veridex-ai (docs/architecture/namespace-map.md);
+  # the Service name and port are carried over from the source platform and
+  # are unverified until that service is built.
+  RAG_ORCHESTRATOR_URL: "http://rag-orchestrator.veridex-ai.svc.cluster.local:8080"
+
+  # Empty = tenant offboarding returns 503 instead of starting a workflow.
+  # Temporal Server lives in veridex-messaging; set this when it is ready.
+  TEMPORAL_HOST: ""

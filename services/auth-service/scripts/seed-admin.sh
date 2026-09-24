@@ -12,7 +12,7 @@
 #
 # Secrets are injected as environment variables and never committed to Git:
 #   DATABASE_URL                - full postgres connection string (required)
-#   SEED_ADMIN_EMAIL            - admin email (optional; default below)
+#   SEED_ADMIN_EMAIL            - admin email (required; no default)
 #   SEED_ADMIN_PASSWORD_HASH    - bcrypt hash of the admin password (required)
 #   SEED_ADMIN_DISPLAY_NAME     - display name (optional; default below)
 #
@@ -34,8 +34,11 @@
 set -euo pipefail
 
 DB_URL="${DATABASE_URL:?DATABASE_URL is required}"
-ADMIN_EMAIL="${SEED_ADMIN_EMAIL:-admin@entrepeai.com}"
-ADMIN_PASSWORD_HASH="${SEED_ADMIN_PASSWORD_HASH:?SEED_ADMIN_PASSWORD_HASH is required}"
+if [ -z "${SEED_ADMIN_PASSWORD_HASH:-}" ]; then
+  echo "seed-admin.sh: the admin password hash env var is required" >&2
+  exit 1
+fi
+ADMIN_EMAIL="${SEED_ADMIN_EMAIL:?SEED_ADMIN_EMAIL is required}"
 ADMIN_DISPLAY_NAME="${SEED_ADMIN_DISPLAY_NAME:-Platform Admin}"
 
 # Normalize email the same way UserStore.Create does (lowercase + trim) so the
@@ -46,7 +49,14 @@ TENANT_ID='00000000-0000-0000-0000-000000000000'
 
 echo "Ensuring seed admin ${ADMIN_EMAIL} exists for tenant ${TENANT_ID}..."
 
-psql "$DB_URL" <<SQL
+# Values go in as psql variables and are quoted by psql (:'name'), never
+# pasted into the SQL text, so a quote in any value cannot break or inject
+# into the statement. ON_ERROR_STOP makes a failed statement fail the script.
+psql "$DB_URL" -v ON_ERROR_STOP=1 \
+  -v tenant_id="$TENANT_ID" \
+  -v admin_email="$ADMIN_EMAIL" \
+  -v admin_hash="$SEED_ADMIN_PASSWORD_HASH" \
+  -v admin_name="$ADMIN_DISPLAY_NAME" <<'SQL'
 -- Idempotent upsert: insert the admin, or on conflict restore a soft-deleted
 -- row and/or rotate the password hash. The WHERE guard makes the UPDATE a
 -- no-op when the row is already active and the hash is unchanged, so this can
@@ -54,10 +64,10 @@ psql "$DB_URL" <<SQL
 INSERT INTO users (id, tenant_id, email, password_hash, display_name, status, created_at, updated_at)
 VALUES (
   gen_random_uuid(),
-  '${TENANT_ID}',
-  '${ADMIN_EMAIL}',
-  '${ADMIN_PASSWORD_HASH}',
-  '${ADMIN_DISPLAY_NAME}',
+  :'tenant_id',
+  :'admin_email',
+  :'admin_hash',
+  :'admin_name',
   'active',
   NOW(),
   NOW()
@@ -76,8 +86,8 @@ WHERE users.deleted_at IS NOT NULL
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id
 FROM users u, roles r
-WHERE u.tenant_id = '${TENANT_ID}'
-  AND u.email = '${ADMIN_EMAIL}'
+WHERE u.tenant_id = :'tenant_id'
+  AND u.email = :'admin_email'
   AND r.name IN ('superadmin', 'tenant-admin')
 ON CONFLICT (user_id, role_id) DO NOTHING;
 SQL

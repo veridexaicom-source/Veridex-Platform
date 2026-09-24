@@ -273,3 +273,13 @@ spec:
       name: temporal-schema
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/temporal.yaml
+    - workload: auth-service
+      kind: Deployment
+      name: auth-service
+      namespace: veridex-auth
+      path: kubernetes/applications/auth-service/deployment.yaml
+    - workload: audit-chain-verify
+      kind: CronJob
+      name: audit-chain-verify
+      namespace: veridex-auth
+      path: kubernetes/applications/auth-service/audit-chain-verify-cronjob.yaml
