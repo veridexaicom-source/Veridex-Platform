@@ -1,0 +1,53 @@
+gate: 14
+check: G14-C1
+captured_utc: 2026-09-24T13:09:06Z
+repo_commit: 32c9ef8ab95490cad42b6ce117e0d55be409610b
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:d60c00f73d26ddc5e4f9e2189771435fbc24dbf473c2ff7a744437adffe0bbff -checks c2,c4 -out docs\evidence\gates\gate-14 -repo-commit 32c9ef8ab95490cad42b6ce117e0d55be409610b -allow-test-write -allow-create -allow-disrupt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: proves archiving of one segment; that it restores is G14-C2
+run_nonce: 20260924T130442Z-1b12c03a
+authorization_classes: test-write
+
+WAL reaches external backup
+
+--- PASS clauses ---
+PASS  C1: segment W listed with the read-only key within 300 s  (W=00000001000000000000000C key=main/main/wals/0000000100000000/00000001000000000000000C.gz after=11s)
+PASS  C1: segment size > 0  (size=63234)
+PASS  C1: pg_stat_archiver.last_archived_wal >= W  (last_archived_wal=00000001000000000000000C W=00000001000000000000000C)
+PASS  C1: pg_stat_archiver.failed_count = F0  (failed_count=0 F0=0)
+
+--- harness ---
+13:04:42.688Z authorization classes enabled by the operator for this run: test-write
+13:04:42.979Z Cluster main: instances=3 ready=3 primary=main-1 phase="Cluster in healthy state" conditions=map[ConsistentSystemID:True ContinuousArchiving:True Initialized:True LastBackupSucceeded:True Ready:True]
+13:04:43.322Z B2 (restore key): 14 objects under main/main/wals/, 11 in the <16 hex>/<24 hex>[.gz] layout
+13:04:43.322Z step pg-insert:c1: create Job veridex-database/g14-c1-pg-insert-c1-20260924t130442z-1b12c03a
+13:04:49.198Z step pg-insert:c1: Job g14-c1-pg-insert-c1-20260924t130442z-1b12c03a deleted
+13:04:49.198Z step 1: marker 20260924T130442Z-1b12c03a-C1 id=1 created_at=2026-09-24T13:04:45.139535Z, TLS TLS 1.3 verified; step 2: W=00000001000000000000000C (lsn 0/C041330)
+13:04:50.136Z C1: pg_switch_wal() on main-1 at 2026-09-24T13:04:49.1987734Z; W=00000001000000000000000C F0=0
+13:05:00.550Z B2 (restore key): main/main/wals/0000000100000000/00000001000000000000000C.gz size 63234, 11.352s after the switch
+13:05:00.550Z assert PASS: C1: segment W listed with the read-only key within 300 s (W=00000001000000000000000C key=main/main/wals/0000000100000000/00000001000000000000000C.gz after=11s)
+13:05:00.550Z assert PASS: C1: segment size > 0 (size=63234)
+13:05:01.197Z assert PASS: C1: pg_stat_archiver.last_archived_wal >= W (last_archived_wal=00000001000000000000000C W=00000001000000000000000C)
+13:05:01.197Z assert PASS: C1: pg_stat_archiver.failed_count = F0 (failed_count=0 F0=0)
+
+--- worker pg-insert:c1, pod veridex-database/g14-c1-pg-insert-c1-20260924t130442z-1b12c03a-bjhcq on veridex-agent-2 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"main-rw.veridex-database.svc","peer_cn":"main-rw"},"server_version":"18.6 (Debian 18.6-1.pgdg13+2)","row":{"id":1,"marker":"20260924T130442Z-1b12c03a-C1","created_at":"2026-09-24T13:04:45.139535Z","walfile":"00000001000000000000000C","lsn":"0/C041330"}}
+
+--- exec veridex-database/main-1 postgres: SELECT pg_switch_wal(); SELECT failed_count FROM pg_stat_archiver ---
+stdout:
+0/C041380
+0
+
+stderr:
+
+--- exec veridex-database/main-1 postgres: SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver ---
+stdout:
+00000001000000000000000C|0
+
+stderr:
