@@ -153,3 +153,57 @@
 @media(max-width:900px){.home .hp-hero{grid-template-columns:1fr;gap:3rem;padding:4.5rem 1.5rem}}
 @media(max-width:850px){.home .hp-split,.home .hp-gaps{grid-template-columns:1fr}.home .hp-pillar{grid-template-columns:4.4rem 1fr;gap:1.2rem}.home .hp-pillar p{grid-column:2}.home .hp-gate-row{grid-template-columns:3.4rem 1fr}}
 @media(prefers-reduced-motion:reduce){.home .hp-gap{transition:none}}
+
+/* ===== Zest pass: contrast + colour (scoped: .home) ===== */
+.home .hp-hero{max-width:100%;padding-top:5.5rem;padding-bottom:5.5rem;background:radial-gradient(52rem 34rem at -6% -14%,#f59e0b52,transparent 55%),radial-gradient(40rem 28rem at 104% 6%,#b4530945,transparent 60%),radial-gradient(30rem 40rem at 96% 110%,#7c3aed2e,transparent 60%),linear-gradient(160deg,#1c140a,#2b1c10 42%,#141310);border-bottom:6px solid #f59e0b;color:#faf8f4}
+.home .hp-hero-copy .hp-lede{color:#d6cfc2}
+.home .hp-title{color:#faf8f4}
+.home .hp-title em{background:linear-gradient(transparent 58%,#d97706 58%);color:#fbbf24}
+.home .hp-eyebrow{color:#fbbf24}
+.home .hp-hero .hp-btn-primary{background:#f59e0b;border-color:#f59e0b;color:#1c140a;box-shadow:0 10px 26px #0009}
+.home .hp-hero .hp-btn-primary:hover{background:#fbbf24;border-color:#fbbf24;color:#1c140a}
+.home .hp-hero .hp-btn-outline{border-color:#e6dfcd;color:#f4efe6}
+.home .hp-hero .hp-btn-outline:hover{background:#f4efe6;color:#1c140a}
+.home .hp-ledger{background:#221c14;border-color:#3c342a;box-shadow:0 1px 0 #00000066,10px 10px 0 #0000004d}
+.home .hp-ledger-head{color:#d6cfc2;border-color:#3c342a}
+.home .hp-ledger-rows li{border-color:#3c342a}
+.home .hp-ledger-rows li:nth-child(odd){background:#ffffff06}
+.home .hp-ledger-act{color:#f4efe6}
+.home .hp-ledger-meta{color:#a89f8d}
+.home .hp-ledger-gate{color:#34d399}
+.home .hp-ledger-rows li:nth-child(3) .hp-ledger-gate{color:#f0b24a}
+.home .hp-ledger-rows li:nth-child(4) .hp-ledger-gate{color:#38bdf8}
+.home .hp-strip{background:#1c140a;border-top:1px solid #3a2c1a;border-bottom:4px solid #f59e0b;color:#f4efe6}
+.home .hp-strip .hp-strip-label{color:#fbbf24}
+.home .hp-strip i{background:#f59e0b}
+.home .hp-gap{border:1px solid #ddd6c5;border-left-width:6px}
+.home .hp-gap:nth-child(1){border-left-color:#b45309}
+.home .hp-gap:nth-child(2){border-left-color:#0e7490}
+.home .hp-gap:nth-child(3){border-left-color:#7c3aed}
+.home .hp-gap:nth-child(1) h3{color:#b45309}
+.home .hp-gap:nth-child(2) h3{color:#0e7490}
+.home .hp-gap:nth-child(3) h3{color:#7c3aed}
+.home .hp-kicker{display:inline-flex;align-items:center;gap:.55rem}
+.home .hp-kicker:before{content:'';width:.55rem;height:.55rem;background:#f59e0b;transform:rotate(45deg)}
+.home .hp-pillar-num{color:#f59e0b}
+.home .hp-pillars{background:linear-gradient(180deg,#faf8f4,#f6f1e6)}
+.home .hp-gates{background:radial-gradient(44rem 26rem at 12% 0%,#7c3aed33,transparent 55%),radial-gradient(40rem 26rem at 88% 100%,#f59e0b26,transparent 60%),#17121f;border-top:6px solid #f59e0b}
+.home .hp-gate-row{border-color:#332b49}
+.home .hp-gate-row:last-child{border-color:#332b49}
+.home .hp-gate-num{color:#a78bfa}
+.home .hp-gate-row{transition:background-color .15s ease}
+.home .hp-gate-row:hover{background:#ffffff08}
+.home .hp-gate-row:hover .hp-gate-num{color:#fbbf24}
+.home .hp-gates-figure img{border-color:#332b49}
+.home .hp-artifacts li:nth-child(odd){border-color:#b45309;color:#92600e;background:#fdf2df}
+.home .hp-artifacts li:nth-child(even){border-color:#0e7490;color:#155e75;background:#eef6f8}
+.home .hp-deploy-list li{position:relative;padding-left:1.9rem}
+.home .hp-deploy-list li:before{content:'';position:absolute;left:0;top:2rem;width:.7rem;height:.7rem;background:#f59e0b;transform:rotate(45deg)}
+.home .hp-deploy-list li:nth-child(even):before{background:#0e7490}
+.home .hp-final{background:radial-gradient(36rem 24rem at 20% -20%,#fde68a66,transparent 60%),linear-gradient(150deg,#d97706,#b45309 45%,#7c2d12);border-top:6px solid #fbbf24}
+.home .hp-final .hp-kicker-dark{color:#1c140a}
+.home .hp-final-h2{color:#fffdf7}
+.home .hp-btn-light{background:#1c140a;border-color:#1c140a;color:#fbbf24}
+.home .hp-btn-light:hover{background:#2b2016;border-color:#2b2016}
+.home .hp-btn-ghost{border-color:#ffe6b3;color:#ffe6b3}
+.home .hp-btn-ghost:hover{background:#fffdf722;border-color:#fffdf7}
