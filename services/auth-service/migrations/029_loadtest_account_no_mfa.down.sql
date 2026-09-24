@@ -1,0 +1,6 @@
+-- Deliberate no-op. The up migration deletes accidental MFA enrollment
+-- state (an encrypted TOTP secret, an enrollment timestamp, any recovery
+-- codes) that cannot be reconstructed -- there is nothing correct to
+-- restore. Re-enrolling MFA on this account would only reintroduce the
+-- exact bug this migration exists to fix, so the down direction intentionally
+-- leaves the account MFA-free rather than fabricating a fake enrollment.

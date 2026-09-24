@@ -1,0 +1,149 @@
+package config
+
+import (
+	"time"
+
+	"github.com/kelseyhightower/envconfig"
+)
+
+type Config struct {
+	Port            string        `envconfig:"PORT" default:"8080"`
+	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"15s"`
+	ReadTimeout     time.Duration `envconfig:"READ_TIMEOUT" default:"10s"`
+	WriteTimeout    time.Duration `envconfig:"WRITE_TIMEOUT" default:"10s"`
+
+	DatabaseURL      string `envconfig:"DATABASE_URL" required:"true"`
+	DatabaseMaxConns int    `envconfig:"DATABASE_MAX_CONNS" default:"25"`
+	DatabaseMinConns int    `envconfig:"DATABASE_MIN_CONNS" default:"5"`
+
+	RedisURL string `envconfig:"REDIS_URL" required:"true"`
+
+	JWKSURL         string        `envconfig:"JWKS_URL" required:"true"`
+	JWKSTTL         time.Duration `envconfig:"JWKS_TTL" default:"10m"`
+	JWKSRateLimit   int           `envconfig:"JWKS_RATE_LIMIT" default:"5"`
+	Audience        string        `envconfig:"AUDIENCE" required:"true"`
+	Issuer          string        `envconfig:"ISSUER" default:"auth.entrepeai.com"`
+	TokenTTL        time.Duration `envconfig:"TOKEN_TTL" default:"30s"`
+	RefreshTokenTTL time.Duration `envconfig:"REFRESH_TOKEN_TTL" default:"720h"`
+
+	RBACCacheTTL time.Duration `envconfig:"RBAC_CACHE_TTL" default:"5m"`
+
+	AuditHMACKey string `envconfig:"AUDIT_HMAC_KEY" required:"true"`
+
+	OTLEndpoint    string `envconfig:"OTEL_ENDPOINT" default:""`
+	MetricsEnabled bool   `envconfig:"METRICS_ENABLED" default:"true"`
+
+	IdempotencyTTL time.Duration `envconfig:"IDEMPOTENCY_TTL" default:"24h"`
+
+	// JWTPrivateKeyPEM is a PEM-encoded RSA private key used to sign access tokens.
+	// Must be provided via the auth-jwt-signing-key SealedSecret. The corresponding
+	// public key is derived at startup and served at /.well-known/jwks.json.
+	JWTPrivateKeyPEM string `envconfig:"JWT_PRIVATE_KEY_PEM" required:"true"`
+
+	// SMTP delivers password-reset emails (T-04.1). Left optional (not
+	// required:true) so existing deployments that predate this feature keep
+	// starting; the password-reset endpoint fails at send-time, not at boot,
+	// if left unconfigured. Fill via the auth-smtp SealedSecret in production.
+	SMTPHost              string        `envconfig:"SMTP_HOST" default:""`
+	SMTPPort              string        `envconfig:"SMTP_PORT" default:"587"`
+	SMTPUsername          string        `envconfig:"SMTP_USERNAME" default:""`
+	SMTPPassword          string        `envconfig:"SMTP_PASSWORD" default:""`
+	SMTPUseTLS            bool          `envconfig:"SMTP_USE_TLS" default:"true"`
+	SMTPFromAddress       string        `envconfig:"SMTP_FROM_ADDRESS" default:"no-reply@entrepeai.com"`
+	SMTPFromName          string        `envconfig:"SMTP_FROM_NAME" default:"entrepeAI"`
+	PasswordResetTokenTTL time.Duration `envconfig:"PASSWORD_RESET_TOKEN_TTL" default:"30m"`
+	PasswordResetBaseURL  string        `envconfig:"PASSWORD_RESET_BASE_URL" default:"https://app.entrepeai.com/signin/reset-password"`
+
+	// MFAEncryptionKeyHex is a 32-byte AES-256-GCM key (64 hex chars) used to
+	// encrypt TOTP secrets at rest. Unlike password/reset-token hashes, the
+	// TOTP secret must be recoverable to verify codes, so a one-way hash
+	// cannot be used here. required:true is deliberate: booting without it
+	// would mean any enrolled secret becomes unrecoverable garbage. Fill via
+	// the auth-mfa SealedSecret before deploying this build.
+	MFAEncryptionKeyHex     string `envconfig:"MFA_ENCRYPTION_KEY_HEX" required:"true"`
+	MFAEncryptionKeyVersion int    `envconfig:"MFA_ENCRYPTION_KEY_VERSION" default:"1"`
+	// MFAEncryptionKeyHexPrevious/Version are optional: set both together
+	// during a key rotation so existing rows (stamped with the previous
+	// version) keep decrypting while new enrollments use the new current
+	// key. Once every row has naturally re-enrolled onto the new version,
+	// remove these two and the previous key can be safely discarded.
+	MFAEncryptionKeyHexPrevious     string        `envconfig:"MFA_ENCRYPTION_KEY_HEX_PREVIOUS" default:""`
+	MFAEncryptionKeyVersionPrevious int           `envconfig:"MFA_ENCRYPTION_KEY_VERSION_PREVIOUS" default:"0"`
+	MFAIssuer                       string        `envconfig:"MFA_ISSUER" default:"entrepeAI"`
+	MFALoginChallengeTTL            time.Duration `envconfig:"MFA_LOGIN_CHALLENGE_TTL" default:"5m"`
+
+	// WebAuthn (T-04.3, optional per ratified Decision 5): a phishing-resistant
+	// second factor layered on the same MFA login-challenge as TOTP. Left
+	// optional (sensible defaults, not required:true) since it's an opt-in
+	// addition on top of TOTP, not a boot-blocking dependency like the MFA
+	// encryption key. RPID/RPOrigin must match the real deployment origin —
+	// WebAuthn ceremonies fail closed if they don't, so these defaults are
+	// only correct for the app.entrepeai.com deployment.
+	WebAuthnRPID          string        `envconfig:"WEBAUTHN_RPID" default:"entrepeai.com"`
+	WebAuthnRPDisplayName string        `envconfig:"WEBAUTHN_RP_DISPLAY_NAME" default:"entrepeAI"`
+	WebAuthnRPOrigin      string        `envconfig:"WEBAUTHN_RP_ORIGIN" default:"https://app.entrepeai.com"`
+	WebAuthnSessionTTL    time.Duration `envconfig:"WEBAUTHN_SESSION_TTL" default:"5m"`
+
+	// InternalServiceAPIKey gates the narrow /internal/v1/* endpoints used by
+	// other in-cluster services (currently: notification-service resolving a
+	// user_id to an email address for its SMTP dispatcher, Wave E T-05.6).
+	// Deliberately a separate, narrower credential from admin JWTs — a
+	// leaked key only exposes email-lookup-by-id, not the full admin API.
+	// required:true: without it, /internal/v1/* would either be unreachable
+	// (safe but silently broken) or the middleware would have to fail open
+	// (unsafe) — failing to boot is the correct choice for an auth control.
+	InternalServiceAPIKey string `envconfig:"INTERNAL_SERVICE_API_KEY" required:"true"`
+
+	// RAGOrchestratorURL/APIKey let the admin LLM-provider-management API
+	// (/v1/admin/llm-providers) reach rag-orchestrator's
+	// /internal/v1/llm-providers/* surface (data-plane namespace), which
+	// holds the LiteLLM master key this service must never see directly.
+	// APIKey is a distinct credential from InternalServiceAPIKey (that one
+	// gates calls INTO this service; this one gates calls OUT to
+	// rag-orchestrator) -- sealed as auth-rag-orchestrator-internal-key
+	// (k3s/manifests/auth/auth-sealed-secrets.yaml).
+	RAGOrchestratorURL    string `envconfig:"RAG_ORCHESTRATOR_URL" default:"http://rag-orchestrator.data-plane.svc.cluster.local:8080"`
+	RAGOrchestratorAPIKey string `envconfig:"RAG_ORCHESTRATOR_API_KEY" required:"true"`
+
+	// PublicBaseURL is this service's own externally-reachable origin, used
+	// to build OIDC/SAML redirect and ACS callback URLs (D164, Phase 13a) --
+	// it must match the real Traefik-exposed origin, not the in-cluster
+	// ClusterIP DNS name, since the browser (not another pod) follows these.
+	PublicBaseURL string        `envconfig:"PUBLIC_BASE_URL" default:"https://api.entrepeai.com"`
+	SSOStateTTL   time.Duration `envconfig:"SSO_STATE_TTL" default:"10m"`
+
+	// TenantSuspensionGracePeriod (D168, Phase 13a): time a suspended tenant
+	// has before an admin may transition it to deprovisioned. Default 30
+	// days matches the platform's other grace-period conventions (e.g.
+	// retention holds).
+	TenantSuspensionGracePeriod time.Duration `envconfig:"TENANT_SUSPENSION_GRACE_PERIOD" default:"720h"`
+
+	// Temporal* (D169, Phase 13a): starts TenantOffboardingWorkflow on
+	// temporal-workers. Optional -- TemporalHost empty means the offboard
+	// endpoint returns 503 rather than failing this service's own boot,
+	// matching data-consistency's erasure-endpoint precedent.
+	TemporalHost      string `envconfig:"TEMPORAL_HOST" default:""`
+	TemporalNamespace string `envconfig:"TEMPORAL_NAMESPACE" default:"dip"`
+	TemporalTaskQueue string `envconfig:"TEMPORAL_TASK_QUEUE" default:"standard_default"`
+
+	// ImpersonationSessionTTL (D170, Phase 13a): hard cap on a break-glass
+	// impersonation session -- enforced at the JWT layer (exp claim), not
+	// just an application-level check.
+	ImpersonationSessionTTL time.Duration `envconfig:"IMPERSONATION_SESSION_TTL" default:"30m"`
+
+	// D171/D178 (Phase 13a): quota window/default limits. Per-tenant
+	// overrides live in tenant_quota_usage.limit_value (seeded from
+	// QuotaDefaultAPICallLimit on first use each window); these config
+	// values are the platform default, not a hard cluster-wide cap.
+	QuotaWindowSize          time.Duration `envconfig:"QUOTA_WINDOW_SIZE" default:"1m"`
+	QuotaDefaultAPICallLimit int64         `envconfig:"QUOTA_DEFAULT_API_CALL_LIMIT" default:"1000"`
+}
+
+func Load() (*Config, error) {
+	var cfg Config
+	err := envconfig.Process("", &cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}

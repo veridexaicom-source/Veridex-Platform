@@ -1,0 +1,85 @@
+#!/bin/bash
+# Seed/refresh the platform admin user into the auth-service database.
+# Idempotent: safe to run repeatedly (e.g. as an ArgoCD PostSync hook). A
+# re-run rotates the password hash when it changed and resurrects a
+# soft-deleted account, but otherwise leaves the row untouched.
+#
+# Prerequisites:
+#   - PostgreSQL must be running and accessible
+#   - The auth database must exist and migrations must be run
+#     (migration 001 creates users/roles and UNIQUE(tenant_id, email);
+#      migration 004 seeds the 'superadmin' and 'tenant-admin' roles)
+#
+# Secrets are injected as environment variables and never committed to Git:
+#   DATABASE_URL                - full postgres connection string (required)
+#   SEED_ADMIN_EMAIL            - admin email (optional; default below)
+#   SEED_ADMIN_PASSWORD_HASH    - bcrypt hash of the admin password (required)
+#   SEED_ADMIN_DISPLAY_NAME     - display name (optional; default below)
+#
+# The hash must be a bcrypt hash that auth.VerifyPassword accepts
+# (golang.org/x/crypto/bcrypt, CompareHashAndPassword -- cost 12 matches
+# internal/auth/password.go's HashPassword). Generate one with:
+#   htpasswd -bnBC 12 '' '<password>' | tr -d ':\n'   # yields a $2y$ hash
+# or via the service itself (auth.HashPassword).
+#
+# This is a bootstrap path only: it runs raw SQL against the database and
+# therefore bypasses the audited /v1/admin/users/{id}/roles HTTP API. Prefer
+# the audited API for any role change after first bootstrap.
+#
+# Usage:
+#   DATABASE_URL='postgres://...' \
+#   SEED_ADMIN_PASSWORD_HASH='$2a$12$...' \
+#   ./scripts/seed-admin.sh
+
+set -euo pipefail
+
+DB_URL="${DATABASE_URL:?DATABASE_URL is required}"
+ADMIN_EMAIL="${SEED_ADMIN_EMAIL:-admin@entrepeai.com}"
+ADMIN_PASSWORD_HASH="${SEED_ADMIN_PASSWORD_HASH:?SEED_ADMIN_PASSWORD_HASH is required}"
+ADMIN_DISPLAY_NAME="${SEED_ADMIN_DISPLAY_NAME:-Platform Admin}"
+
+# Normalize email the same way UserStore.Create does (lowercase + trim) so the
+# UNIQUE(tenant_id, email) lookup stays meaningful and login matches.
+ADMIN_EMAIL="$(printf '%s' "$ADMIN_EMAIL" | tr '[:upper:]' '[:lower:]' | xargs)"
+
+TENANT_ID='00000000-0000-0000-0000-000000000000'
+
+echo "Ensuring seed admin ${ADMIN_EMAIL} exists for tenant ${TENANT_ID}..."
+
+psql "$DB_URL" <<SQL
+-- Idempotent upsert: insert the admin, or on conflict restore a soft-deleted
+-- row and/or rotate the password hash. The WHERE guard makes the UPDATE a
+-- no-op when the row is already active and the hash is unchanged, so this can
+-- be reconciled endlessly without churning updated_at.
+INSERT INTO users (id, tenant_id, email, password_hash, display_name, status, created_at, updated_at)
+VALUES (
+  gen_random_uuid(),
+  '${TENANT_ID}',
+  '${ADMIN_EMAIL}',
+  '${ADMIN_PASSWORD_HASH}',
+  '${ADMIN_DISPLAY_NAME}',
+  'active',
+  NOW(),
+  NOW()
+)
+ON CONFLICT (tenant_id, email) DO UPDATE SET
+  password_hash = EXCLUDED.password_hash,
+  display_name  = EXCLUDED.display_name,
+  deleted_at    = NULL,
+  status        = 'active',
+  updated_at    = NOW()
+WHERE users.deleted_at IS NOT NULL
+   OR users.password_hash IS DISTINCT FROM EXCLUDED.password_hash;
+
+-- Idempotent role assignment. user_roles is (user_id, role_id) with no
+-- tenant_id column -- membership is resolved through the user's own tenant.
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id
+FROM users u, roles r
+WHERE u.tenant_id = '${TENANT_ID}'
+  AND u.email = '${ADMIN_EMAIL}'
+  AND r.name IN ('superadmin', 'tenant-admin')
+ON CONFLICT (user_id, role_id) DO NOTHING;
+SQL
+
+echo "Seed admin reconciliation complete."
