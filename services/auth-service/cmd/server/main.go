@@ -199,13 +199,17 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	bulkSvc := service.NewBulkService(userStore, jobStore)
 	dsarSvc := service.NewDSARService(userStore, sessionStore, auditStore, apiKeyStore)
 	rbacSvc := service.NewRBACService(rbacCache, permStore, roleStore)
+	// One bcrypt budget per pod, shared by login and password re-checks.
+	verifyGate := auth.NewVerifyGate(cfg.LoginVerifyConcurrency, cfg.LoginVerifyWait)
 	tokenSvc := service.NewTokenService(tokenStore, userStore, roleStore, mfaStore, mfaChallengeStore, webAuthnStore, sessionStore, redisClient, privKey, pubKeySet,
 		cfg.TokenTTL, cfg.RefreshTokenTTL, cfg.Audience, cfg.Issuer).
-		WithLoginThrottle(cache.NewLoginThrottle(redisClient, cfg.LoginMaxAttempts, cfg.LoginAttemptWindow))
+		WithLoginThrottle(cache.NewLoginThrottle(redisClient, cfg.LoginMaxAttempts, cfg.LoginAttemptWindow)).
+		WithVerifyGate(verifyGate)
 	mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc,
 		cfg.MFAEncryptionKeyHex, cfg.MFAEncryptionKeyVersion,
 		cfg.MFAEncryptionKeyHexPrevious, cfg.MFAEncryptionKeyVersionPrevious,
-		cfg.MFAIssuer)
+		cfg.MFAIssuer).
+		WithReauth(cache.NewReauthLimiter(redisClient, cfg.ReauthMaxAttempts, cfg.ReauthAttemptWindow), verifyGate)
 	webAuthnSvc := service.NewWebAuthnService(webAuthnCfg, webAuthnStore, userStore, webAuthnSessionStore, auditSvc)
 	ssoSvc := service.NewSSOService(ssoStore, userStore, tokenSvc, ssoStateStore, cfg.PublicBaseURL)
 	// Phase 16.5 D304: the single membership-termination funnel. Built once,

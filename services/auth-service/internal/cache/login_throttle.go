@@ -67,6 +67,12 @@ func NewResetRequestLimiter(client rueidis.Client, maxAttempts int, window time.
 	return &AttemptLimiter{client: client, prefix: "reset:requests:", maxAttempts: maxAttempts, window: window}
 }
 
+// NewReauthLimiter caps password re-checks per user on sensitive
+// operations (MFA disable, recovery-code regeneration).
+func NewReauthLimiter(client rueidis.Client, maxAttempts int, window time.Duration) *AttemptLimiter {
+	return &AttemptLimiter{client: client, prefix: "reauth:attempts:", maxAttempts: maxAttempts, window: window}
+}
+
 func (t *AttemptLimiter) key(subject string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(subject))))
 	return t.prefix + hex.EncodeToString(sum[:])

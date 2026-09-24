@@ -369,3 +369,67 @@ func TestPasswordResetRequest_WaitDrains(t *testing.T) {
 		t.Fatalf("drained send count %d, want 1", sender.count())
 	}
 }
+
+// A hijacked session (no password) must not be able to guess its way to
+// disabling MFA: after the re-check budget is spent, even the right
+// password is refused and MFA stays on.
+func TestMFADisable_PasswordRecheckIsRateLimited(t *testing.T) {
+	pool := newTestPool(t)
+	redis := newTestRedis(t)
+	ctx := context.Background()
+	userStore := store.NewUserStore(pool)
+	auditSvc := service.NewAuditService(store.NewAuditStore(pool), "test-hmac-key-not-for-prod")
+	email := fmt.Sprintf("reauth-%s@example.test", uuid.NewString()[:8])
+	tenantID, userID, password := createTestTenantAndUser(t, pool, email)
+
+	mfaSvc := service.NewMFAService(store.NewMFAStore(pool), userStore, auditSvc, testMFAEncryptionKeyHex, 1, "", 0, "Veridex Test").
+		WithReauth(cache.NewReauthLimiter(redis, 3, time.Minute), nil)
+	enroll, _ := mfaSvc.Enroll(ctx, userID, email)
+	code, _ := totp.GenerateCode(enroll.Secret, time.Now())
+	if _, err := mfaSvc.ConfirmEnroll(ctx, userID, tenantID, code); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 3; i++ {
+		if err := mfaSvc.Disable(ctx, userID, tenantID, "guess-"+fmt.Sprint(i)); !errors.Is(err, service.ErrReauthInvalid) {
+			t.Fatalf("guess %d: %v", i+1, err)
+		}
+	}
+	if err := mfaSvc.Disable(ctx, userID, tenantID, password); !errors.Is(err, service.ErrReauthThrottled) {
+		t.Fatalf("right password after budget spent: %v, want ErrReauthThrottled", err)
+	}
+	if _, err := mfaSvc.RegenerateRecoveryCodes(ctx, userID, tenantID, password); !errors.Is(err, service.ErrReauthThrottled) {
+		t.Fatalf("regenerate shares the budget: %v", err)
+	}
+	if st, _ := mfaSvc.Status(ctx, userID); !st.TOTPEnabled {
+		t.Fatal("MFA was disabled despite the lockout")
+	}
+}
+
+func TestMFADisable_CorrectPasswordResetsBudget(t *testing.T) {
+	pool := newTestPool(t)
+	redis := newTestRedis(t)
+	ctx := context.Background()
+	userStore := store.NewUserStore(pool)
+	auditSvc := service.NewAuditService(store.NewAuditStore(pool), "test-hmac-key-not-for-prod")
+	email := fmt.Sprintf("reauth-ok-%s@example.test", uuid.NewString()[:8])
+	tenantID, userID, password := createTestTenantAndUser(t, pool, email)
+	mfaSvc := service.NewMFAService(store.NewMFAStore(pool), userStore, auditSvc, testMFAEncryptionKeyHex, 1, "", 0, "Veridex Test").
+		WithReauth(cache.NewReauthLimiter(redis, 3, time.Minute), nil)
+	enroll, _ := mfaSvc.Enroll(ctx, userID, email)
+	code, _ := totp.GenerateCode(enroll.Secret, time.Now())
+	mfaSvc.ConfirmEnroll(ctx, userID, tenantID, code)
+
+	mfaSvc.RegenerateRecoveryCodes(ctx, userID, tenantID, "wrong")
+	mfaSvc.RegenerateRecoveryCodes(ctx, userID, tenantID, "wrong")
+	if _, err := mfaSvc.RegenerateRecoveryCodes(ctx, userID, tenantID, password); err != nil {
+		t.Fatalf("correct password within budget: %v", err)
+	}
+	// The budget is back to full: three more wrong guesses are plain
+	// "invalid password", not throttled.
+	for i := 0; i < 3; i++ {
+		if _, err := mfaSvc.RegenerateRecoveryCodes(ctx, userID, tenantID, "wrong"); !errors.Is(err, service.ErrReauthInvalid) {
+			t.Fatalf("guess %d after a correct password: %v", i+1, err)
+		}
+	}
+}

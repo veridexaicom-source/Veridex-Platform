@@ -50,6 +50,16 @@ data:
   RESET_MAX_REQUESTS: "3"
   RESET_REQUEST_WINDOW: "1h"
 
+  # Concurrent bcrypt verifications per pod (matches the 500m CPU limit) and
+  # the longest a login waits for a slot before a fast 503. Keeps a login
+  # flood from starving ForwardAuth, JWKS and the probes.
+  LOGIN_VERIFY_CONCURRENCY: "2"
+  LOGIN_VERIFY_WAIT: "2s"
+
+  # Password re-checks per user on MFA disable / recovery-code regeneration.
+  REAUTH_MAX_ATTEMPTS: "5"
+  REAUTH_ATTEMPT_WINDOW: "15m"
+
   # Drain window after SIGTERM; preStop (5s) + this must stay under the
   # Deployment's terminationGracePeriodSeconds (30).
   SHUTDOWN_TIMEOUT: "20s"

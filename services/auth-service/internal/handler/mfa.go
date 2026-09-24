@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -127,6 +128,10 @@ func (h *MFAHandler) Disable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.mfaSvc.Disable(r.Context(), userID, tenantID, req.Password); err != nil {
+		if errors.Is(err, service.ErrReauthThrottled) {
+			middleware.WriteRFC7807(w, http.StatusTooManyRequests, "reauth-throttled", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusBadRequest, "disable-failed", err.Error())
 		return
 	}
@@ -151,6 +156,10 @@ func (h *MFAHandler) RegenerateRecoveryCodes(w http.ResponseWriter, r *http.Requ
 
 	codes, err := h.mfaSvc.RegenerateRecoveryCodes(r.Context(), userID, tenantID, req.Password)
 	if err != nil {
+		if errors.Is(err, service.ErrReauthThrottled) {
+			middleware.WriteRFC7807(w, http.StatusTooManyRequests, "reauth-throttled", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusBadRequest, "regenerate-failed", err.Error())
 		return
 	}

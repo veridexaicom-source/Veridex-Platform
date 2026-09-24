@@ -40,6 +40,7 @@ type TokenService struct {
 	audience          string
 	issuer            string
 	loginThrottle     *cache.AttemptLimiter
+	verifyGate        *auth.VerifyGate
 }
 
 func NewTokenService(
@@ -181,6 +182,16 @@ type LoginThrottledError struct{ RetryAfter time.Duration }
 
 func (e *LoginThrottledError) Error() string { return "too many login attempts" }
 
+// ErrLoginBusy means the pod is at its password-verification limit; the
+// request was shed without touching the account or its attempt counter.
+var ErrLoginBusy = errors.New("login temporarily unavailable")
+
+// WithVerifyGate bounds concurrent bcrypt work on Login.
+func (s *TokenService) WithVerifyGate(g *auth.VerifyGate) *TokenService {
+	s.verifyGate = g
+	return s
+}
+
 // WithLoginThrottle enables the per-account attempt limit on Login.
 func (s *TokenService) WithLoginThrottle(t *cache.AttemptLimiter) *TokenService {
 	s.loginThrottle = t
@@ -188,6 +199,15 @@ func (s *TokenService) WithLoginThrottle(t *cache.AttemptLimiter) *TokenService 
 }
 
 func (s *TokenService) Login(ctx context.Context, email, password, deviceInfo, ipAddress string) (*model.LoginResult, error) {
+	// Take a verification slot first, so a shed request neither spends the
+	// account's attempts nor reveals anything about it.
+	if s.verifyGate != nil {
+		release, err := s.verifyGate.Acquire(ctx)
+		if err != nil {
+			return nil, ErrLoginBusy
+		}
+		defer release()
+	}
 	if s.loginThrottle != nil {
 		allowed, retryAfter, tErr := s.loginThrottle.Attempt(ctx, email)
 		switch {

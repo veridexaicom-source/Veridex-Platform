@@ -66,6 +66,16 @@ type Config struct {
 	ResetMaxRequests   int           `envconfig:"RESET_MAX_REQUESTS" default:"3"`
 	ResetRequestWindow time.Duration `envconfig:"RESET_REQUEST_WINDOW" default:"1h"`
 
+	// Concurrent bcrypt verifications per pod, and how long a login waits
+	// for a slot before being shed with 503. Keeps a login flood from
+	// starving ForwardAuth, JWKS and the probes of CPU.
+	LoginVerifyConcurrency int           `envconfig:"LOGIN_VERIFY_CONCURRENCY" default:"2"`
+	LoginVerifyWait        time.Duration `envconfig:"LOGIN_VERIFY_WAIT" default:"2s"`
+
+	// Password re-checks per user on MFA disable / recovery-code regeneration.
+	ReauthMaxAttempts   int           `envconfig:"REAUTH_MAX_ATTEMPTS" default:"5"`
+	ReauthAttemptWindow time.Duration `envconfig:"REAUTH_ATTEMPT_WINDOW" default:"15m"`
+
 	// TrustedProxyCIDRs lists the networks whose X-Forwarded-For is believed
 	// (comma-separated CIDRs, normally the pod network Traefik runs in).
 	// Empty means no forwarding header is trusted and the TCP peer is the
@@ -207,6 +217,18 @@ func Load() (*Config, error) {
 	}
 	if cfg.ResetRequestWindow < time.Second {
 		return nil, fmt.Errorf("RESET_REQUEST_WINDOW must be at least 1s, got %s", cfg.ResetRequestWindow)
+	}
+	if cfg.LoginVerifyConcurrency < 1 {
+		return nil, fmt.Errorf("LOGIN_VERIFY_CONCURRENCY must be at least 1, got %d", cfg.LoginVerifyConcurrency)
+	}
+	if cfg.LoginVerifyWait <= 0 {
+		return nil, fmt.Errorf("LOGIN_VERIFY_WAIT must be positive, got %s", cfg.LoginVerifyWait)
+	}
+	if cfg.ReauthMaxAttempts < 1 {
+		return nil, fmt.Errorf("REAUTH_MAX_ATTEMPTS must be at least 1, got %d", cfg.ReauthMaxAttempts)
+	}
+	if cfg.ReauthAttemptWindow < time.Second {
+		return nil, fmt.Errorf("REAUTH_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.ReauthAttemptWindow)
 	}
 	cfg.TrustedProxies, err = ParseCIDRs(cfg.TrustedProxyCIDRs)
 	if err != nil {

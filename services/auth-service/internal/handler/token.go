@@ -181,6 +181,9 @@ func (h *TokenHandler) Login(w http.ResponseWriter, r *http.Request) {
 			}
 			w.Header().Set("Retry-After", strconv.Itoa(secs))
 			middleware.WriteRFC7807(w, http.StatusTooManyRequests, "login-throttled", "too many login attempts, try again later")
+		case errors.Is(err, service.ErrLoginBusy):
+			w.Header().Set("Retry-After", "1")
+			middleware.WriteRFC7807(w, http.StatusServiceUnavailable, "login-busy", "login temporarily unavailable, try again shortly")
 		case errors.Is(err, service.ErrInvalidCredentials):
 			middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-credentials", "invalid email or password")
 		default:

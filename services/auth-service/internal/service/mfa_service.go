@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/pquerna/otp/totp"
 
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
@@ -27,6 +29,50 @@ type MFAService struct {
 	currentKeyVersion  int
 	previousKeyHex     string
 	previousKeyVersion int
+
+	reauthLimiter *cache.AttemptLimiter
+	verifyGate    *auth.VerifyGate
+}
+
+// ErrReauthThrottled means the user has used up their password re-checks.
+var ErrReauthThrottled = errors.New("too many password attempts, try again later")
+
+// ErrReauthInvalid is a wrong password on a re-check.
+var ErrReauthInvalid = errors.New("invalid password")
+
+// WithReauth bounds the password re-checks that guard Disable and
+// RegenerateRecoveryCodes. Without a per-user limit, a hijacked session --
+// exactly what those checks exist to stop -- could guess the password
+// without end; the gate shares login's bcrypt budget so the endpoints cannot
+// be used to burn CPU either.
+func (s *MFAService) WithReauth(l *cache.AttemptLimiter, g *auth.VerifyGate) *MFAService {
+	s.reauthLimiter, s.verifyGate = l, g
+	return s
+}
+
+// reverifyPassword is the single password re-check used by both guarded
+// operations.
+func (s *MFAService) reverifyPassword(ctx context.Context, userID uuid.UUID, hash, password string) error {
+	if s.verifyGate != nil {
+		release, err := s.verifyGate.Acquire(ctx)
+		if err != nil {
+			return ErrReauthThrottled
+		}
+		defer release()
+	}
+	if s.reauthLimiter != nil {
+		allowed, _, err := s.reauthLimiter.Attempt(ctx, userID.String())
+		if err == nil && !allowed {
+			return ErrReauthThrottled
+		}
+	}
+	if !auth.VerifyPassword(hash, password) {
+		return ErrReauthInvalid
+	}
+	if s.reauthLimiter != nil {
+		_ = s.reauthLimiter.Reset(ctx, userID.String())
+	}
+	return nil
 }
 
 // NewMFAService takes both the current encryption key/version and an
@@ -160,8 +206,8 @@ func (s *MFAService) Disable(ctx context.Context, userID, tenantID uuid.UUID, pa
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
 	}
-	if !auth.VerifyPassword(user.PasswordHash, password) {
-		return fmt.Errorf("invalid password")
+	if err := s.reverifyPassword(ctx, userID, user.PasswordHash, password); err != nil {
+		return err
 	}
 
 	if err := s.mfaStore.Delete(ctx, userID); err != nil {
@@ -185,8 +231,8 @@ func (s *MFAService) RegenerateRecoveryCodes(ctx context.Context, userID, tenant
 	if err != nil {
 		return nil, fmt.Errorf("get user: %w", err)
 	}
-	if !auth.VerifyPassword(user.PasswordHash, password) {
-		return nil, fmt.Errorf("invalid password")
+	if err := s.reverifyPassword(ctx, userID, user.PasswordHash, password); err != nil {
+		return nil, err
 	}
 
 	rec, err := s.mfaStore.Get(ctx, userID)
