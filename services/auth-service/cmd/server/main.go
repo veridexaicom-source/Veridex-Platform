@@ -52,7 +52,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	deps, err := initializeDependencies(ctx, cfg)
+	deps, auditSvc, err := initializeDependencies(ctx, cfg)
 	if err != nil {
 		slog.Error("failed to initialize dependencies", "error", err)
 		os.Exit(1)
@@ -89,6 +89,11 @@ func main() {
 		if err := deps.PasswordReset.Wait(shutCtx); err != nil {
 			slog.Warn("password reset work did not finish before shutdown", "error", err)
 		}
+		// Final audit flush, after every request that could log has
+		// finished and before the process exits.
+		if err := auditSvc.Shutdown(shutCtx); err != nil {
+			slog.Error("final audit flush did not complete before shutdown", "error", err)
+		}
 		cancel()
 	}()
 
@@ -104,17 +109,19 @@ func main() {
 	slog.Info("server stopped")
 }
 
-func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.Dependencies, error) {
+// initializeDependencies also returns the audit service, whose Shutdown
+// must run during graceful shutdown to persist its final buffered entries.
+func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.Dependencies, *service.AuditService, error) {
 	// 1. PostgreSQL connection pool
 	pool, err := store.NewPostgresPool(ctx, cfg.DatabaseURL, cfg.DatabaseMaxConns, cfg.DatabaseMinConns)
 	if err != nil {
-		return nil, fmt.Errorf("postgres pool: %w", err)
+		return nil, nil, fmt.Errorf("postgres pool: %w", err)
 	}
 
 	// 2. Redis client (shared across all cache and revocation uses)
 	redisClient, err := cache.NewRedisClient(ctx, cfg.RedisURL)
 	if err != nil {
-		return nil, fmt.Errorf("redis client: %w", err)
+		return nil, nil, fmt.Errorf("redis client: %w", err)
 	}
 
 	// 3. Data stores — all backed by the shared connection pool
@@ -164,25 +171,25 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		RPOrigins:     []string{cfg.WebAuthnRPOrigin},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("init webauthn config: %w", err)
+		return nil, nil, fmt.Errorf("init webauthn config: %w", err)
 	}
 
 	// 5. JWT signing key — PEM RSA private key; public key served at /.well-known/jwks.json
 	privKey, err := jwk.ParseKey([]byte(cfg.JWTPrivateKeyPEM), jwk.WithPEM(true))
 	if err != nil {
-		return nil, fmt.Errorf("parse JWT private key: %w", err)
+		return nil, nil, fmt.Errorf("parse JWT private key: %w", err)
 	}
 	if err := privKey.Set(jwk.AlgorithmKey, jwa.RS256); err != nil {
-		return nil, fmt.Errorf("set signing key algorithm: %w", err)
+		return nil, nil, fmt.Errorf("set signing key algorithm: %w", err)
 	}
 	if err := jwk.AssignKeyID(privKey); err != nil {
-		return nil, fmt.Errorf("assign key ID to signing key: %w", err)
+		return nil, nil, fmt.Errorf("assign key ID to signing key: %w", err)
 	}
 
 	// Current public key, plus the previous one during a key rotation.
 	pubKeySet, err := auth.BuildPublicKeySet(privKey, cfg.JWTPreviousPublicKeyPEM, cfg.JWTNextPublicKeyPEM)
 	if err != nil {
-		return nil, fmt.Errorf("build JWKS: %w", err)
+		return nil, nil, fmt.Errorf("build JWKS: %w", err)
 	}
 
 	// 6. JWKS manager — fetches public keys periodically for token validation
@@ -387,5 +394,5 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		},
 		MetricsHandler: promhttp.Handler(),
 		Redis:          redisClient,
-	}, nil
+	}, auditSvc, nil
 }

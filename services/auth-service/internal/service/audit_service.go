@@ -25,7 +25,15 @@ type AuditService struct {
 	bufferLimit int
 	flushCtx    context.Context
 	cancelFlush context.CancelFunc
+	// flushMu serializes flushes within this process and is held for the
+	// whole transaction, so an entry's hash fields are only ever read or
+	// written by the flush that owns it (see LogSync).
+	flushMu sync.Mutex
+	done    chan struct{}
 }
+
+// maxPendingAudit bounds the retry backlog during a long database outage.
+const maxPendingAudit = 10000
 
 func NewAuditService(auditStore *store.AuditStore, hmacKey string) *AuditService {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -36,6 +44,7 @@ func NewAuditService(auditStore *store.AuditStore, hmacKey string) *AuditService
 		bufferLimit: 100,
 		flushCtx:    ctx,
 		cancelFlush: cancel,
+		done:        make(chan struct{}),
 	}
 	// No chain-head bootstrap here anymore: hash-chaining now happens inside
 	// flush(), which reads the true tail fresh from the database on every
@@ -99,7 +108,7 @@ func (s *AuditService) enqueue(entry model.AuditEntry) *model.AuditEntry {
 				// rows are being LOST. This exact silence hid the
 				// audit_log-vs-audit_logs table-name defect (fixed
 				// 2026-07-10) for the service's entire history.
-				slog.Error("audit buffer flush failed — audit entries are being dropped", "error", err)
+				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
 			}
 		}()
 	}
@@ -126,14 +135,35 @@ func (s *AuditService) Log(ctx context.Context, entry model.AuditEntry) string {
 // the time flush() returns, and the 16-char prefix returned is the real
 // chain hash, not a placeholder.
 func (s *AuditService) LogSync(ctx context.Context, entry model.AuditEntry) (string, error) {
-	e := s.enqueue(entry)
-	if err := s.flush(ctx); err != nil {
-		return "", fmt.Errorf("flush audit buffer: %w", err)
-	}
-	if e.CurrentHash == "" {
-		return "", fmt.Errorf("audit entry %s has no chain hash after flush", e.ID)
+	e, err := s.writeSync(ctx, entry)
+	if err != nil {
+		return "", err
 	}
 	return e.CurrentHash[:16], nil
+}
+
+// writeSync enqueues entry, flushes, and reports whether THIS entry was
+// committed. Two defects in the previous version: if the background ticker
+// had already taken the entry and was mid-transaction, this call's flush
+// found an empty buffer and returned at once, so the caller could be told
+// "persisted" before the commit (or fail spuriously); and it read hash
+// fields another goroutine was writing. The outcome is now read under
+// flushMu, when no flush is in flight, and an entry that did not commit is
+// withdrawn so it can never be written after the caller was told it failed.
+func (s *AuditService) writeSync(ctx context.Context, entry model.AuditEntry) (*model.AuditEntry, error) {
+	e := s.enqueue(entry)
+	flushErr := s.flush(ctx)
+
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+	if e.CurrentHash != "" {
+		return e, nil // committed, possibly by another flush
+	}
+	s.discard(e)
+	if flushErr == nil {
+		flushErr = fmt.Errorf("audit entry %s was not persisted", e.ID)
+	}
+	return nil, fmt.Errorf("flush audit buffer: %w", flushErr)
 }
 
 // LogSyncReturningID is LogSync's twin for callers that need the entry's
@@ -141,12 +171,9 @@ func (s *AuditService) LogSync(ctx context.Context, entry model.AuditEntry) (str
 // genuine FK into this table, not a hash-derived value) rather than a chain-
 // hash correlation prefix.
 func (s *AuditService) LogSyncReturningID(ctx context.Context, entry model.AuditEntry) (uuid.UUID, error) {
-	e := s.enqueue(entry)
-	if err := s.flush(ctx); err != nil {
-		return uuid.Nil, fmt.Errorf("flush audit buffer: %w", err)
-	}
-	if e.CurrentHash == "" {
-		return uuid.Nil, fmt.Errorf("audit entry %s has no chain hash after flush", e.ID)
+	e, err := s.writeSync(ctx, entry)
+	if err != nil {
+		return uuid.Nil, err
 	}
 	return e.ID, nil
 }
@@ -159,6 +186,9 @@ func (s *AuditService) LogSyncReturningID(ctx context.Context, entry model.Audit
 // flush() by the underlying Postgres advisory lock, and each one sees the
 // true post-previous-flush tail rather than a stale in-memory copy.
 func (s *AuditService) flush(ctx context.Context) error {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+
 	s.mu.Lock()
 	if len(s.buffer) == 0 {
 		s.mu.Unlock()
@@ -168,7 +198,7 @@ func (s *AuditService) flush(ctx context.Context) error {
 	s.buffer = make([]*model.AuditEntry, 0, s.bufferLimit)
 	s.mu.Unlock()
 
-	return s.store.WithChainLock(ctx, func(tail string, insert func(model.AuditEntry) error) (string, error) {
+	err := s.store.WithChainLock(ctx, func(tail string, insert func(model.AuditEntry) error) (string, error) {
 		prev := tail
 		for _, e := range entries {
 			e.PrevHash = prev
@@ -188,6 +218,44 @@ func (s *AuditService) flush(ctx context.Context) error {
 		}
 		return prev, nil
 	})
+	if err != nil {
+		// The chain write is one transaction, so nothing from this batch
+		// was committed: clear the provisional hash fields and put the
+		// batch back for the next flush instead of losing it.
+		for _, e := range entries {
+			e.PrevHash, e.CurrentHash, e.HMACSignature = "", "", ""
+		}
+		s.requeue(entries)
+	}
+	return err
+}
+
+// requeue puts a failed batch back in front of anything buffered since,
+// preserving order. The backlog is capped; beyond it the newest entries are
+// dropped, loudly.
+func (s *AuditService) requeue(entries []*model.AuditEntry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	merged := make([]*model.AuditEntry, 0, len(entries)+len(s.buffer))
+	merged = append(merged, entries...)
+	merged = append(merged, s.buffer...)
+	if len(merged) > maxPendingAudit {
+		slog.Error("audit retry backlog full — newest entries dropped", "dropped", len(merged)-maxPendingAudit)
+		merged = merged[:maxPendingAudit]
+	}
+	s.buffer = merged
+}
+
+// discard withdraws e from the pending buffer. Caller holds flushMu.
+func (s *AuditService) discard(e *model.AuditEntry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, b := range s.buffer {
+		if b == e {
+			s.buffer = append(s.buffer[:i], s.buffer[i+1:]...)
+			return
+		}
+	}
 }
 
 func (s *AuditService) VerifyChain(ctx context.Context, from, to time.Time) (bool, error) {
@@ -308,6 +376,7 @@ func (s *AuditService) VerifyChain(ctx context.Context, from, to time.Time) (boo
 }
 
 func (s *AuditService) startFlushLoop() {
+	defer close(s.done)
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
@@ -315,7 +384,7 @@ func (s *AuditService) startFlushLoop() {
 		select {
 		case <-ticker.C:
 			if err := s.flush(s.flushCtx); err != nil {
-				slog.Error("audit buffer flush failed — audit entries are being dropped", "error", err)
+				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
 			}
 		case <-s.flushCtx.Done():
 			if err := s.flush(context.Background()); err != nil {
@@ -328,6 +397,20 @@ func (s *AuditService) startFlushLoop() {
 
 func (s *AuditService) Stop() {
 	s.cancelFlush()
+}
+
+// Shutdown stops the flush loop and waits for its final flush, so entries
+// buffered in the last seconds before exit are persisted. Stop alone only
+// signals; the process could exit before the final flush ran (and main
+// never called either, so every restart lost up to 5s of audit rows).
+func (s *AuditService) Shutdown(ctx context.Context) error {
+	s.cancelFlush()
+	select {
+	case <-s.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (s *AuditService) serializeForHash(entry model.AuditEntry) string {
