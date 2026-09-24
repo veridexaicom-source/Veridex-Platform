@@ -10,11 +10,15 @@ name: G14-C1..C4 data-service test worker
 # Only the runner's own docker CLI touches the registry: no third-party action
 # holds packages:write.
 #
-# Visibility: GHCR creates a package PRIVATE on first publish. The C5 worker
-# package was made PUBLIC by hand under owner decision 2026-09-23 ("option
-# A") so the cluster pulls it anonymously. This is a NEW package
-# (gate14-data-worker): it stays private, and the cluster cannot pull it,
-# until the owner decides its visibility. Public is irreversible on GHCR.
+# Visibility: the package is PUBLIC. It was already public after its first
+# publish on 2026-09-24 (merge f92df8f): VERIFIED via the GitHub packages API
+# and an anonymous pull. Nobody changed it by hand; GHCR appears to have
+# matched the repository, which was public then. The cluster therefore pulls
+# it anonymously, with no imagePullSecret, as it does the C5 worker (owner
+# decision 2026-09-23, "option A"). The image holds only the test binary
+# (open-source client libraries plus the G14-C1..C4 steps), no secrets.
+# Public is irreversible on GHCR; if the image must ever become private,
+# that needs a new decision and a new package.
 
 on:
   push:
