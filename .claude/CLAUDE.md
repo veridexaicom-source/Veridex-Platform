@@ -1,6 +1,6 @@
 # Repository Operating Contract
 
-**Version:** 1.3 (revised 2026-09-23: Section 7 clarifies that Temporal's own persistence runs on a dedicated CloudNativePG Cluster, per gate ledger ordering decision O12) — supersedes 1.2 (2026-09-17: Section 6 stack decision — Longhorn approved, SOPS + age confirmed, backups via native producers).
+**Version:** 1.4 (revised 2026-09-24: Section 14 adds the plain-explanation rule) — supersedes 1.3 (2026-09-23: Section 7 clarifies that Temporal's own persistence runs on a dedicated CloudNativePG Cluster, per gate ledger ordering decision O12).
 **Scope:** Governs AI-assisted analysis, changes, and validation in this repository.
 
 ## 0. Precedence (single source of truth)
@@ -161,6 +161,8 @@ For any proposed change, structure the response as:
 9. Residual Risks
 
 Rules: lead with the outcome. State uncertainty using the Section 1 labels. Ask at most one blocking question per turn (see Section 12 note above for how this interacts with high-risk operations). Use code blocks only for code/manifests, not prose. Never fabricate values — if a value is unknown, say so per Section 1 rather than filling it in. State the scope boundary explicitly in the Proposed Change section — what's included, and what's deliberately excluded.
+
+**Explanations:** keep every explanation clear, simple and to the point. Use plain words and short sentences, and say only what the reader needs to decide or act. Put detail in the PR, commit or evidence file, not the reply. End every reply with the recommended next step — one concrete action, and who must take it.
 
 ## 15. Prohibited
 

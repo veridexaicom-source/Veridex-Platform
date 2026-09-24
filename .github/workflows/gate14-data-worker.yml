@@ -1,0 +1,107 @@
+name: G14-C1..C4 data-service test worker
+
+# Tests tools/gate14-data-worker (unit, then integration against the real
+# PostgreSQL 18.6, NATS 2.14.7 three-peer JetStream and Redis 8.8.3 servers in
+# Docker, all TLS) and the operator-side harness tools/gate14-data-harness on
+# every change to either, and, once the change is on main, publishes the
+# worker image to GHCR. The harness takes the image BY DIGEST (-image); the
+# digest is printed in the run summary. There is no `latest` tag.
+#
+# Only the runner's own docker CLI touches the registry: no third-party action
+# holds packages:write.
+#
+# Visibility: GHCR creates a package PRIVATE on first publish. The C5 worker
+# package was made PUBLIC by hand under owner decision 2026-09-23 ("option
+# A") so the cluster pulls it anonymously. This is a NEW package
+# (gate14-data-worker): it stays private, and the cluster cannot pull it,
+# until the owner decides its visibility. Public is irreversible on GHCR.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/gate14-data-worker/**"
+      - "tools/gate14-data-harness/**"
+      - ".github/workflows/gate14-data-worker.yml"
+  pull_request:
+    paths:
+      - "tools/gate14-data-worker/**"
+      - "tools/gate14-data-harness/**"
+      - ".github/workflows/gate14-data-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate14-data-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: tools/gate14-data-worker
+
+jobs:
+  test:
+    name: Test worker (unit + TLS integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/gate14-data-worker/go.mod
+          cache-dependency-path: tools/gate14-data-worker/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./... && go vet -tags integration ./...
+      - run: go test -count=1 ./...
+      # Digest-pinned server images; ~2 min, most of it C3's AckWait pauses.
+      - run: go test -tags integration -run Integration -count=1 -timeout 15m ./...
+
+  harness:
+    name: Test operator-side harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/gate14-data-harness
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/gate14-data-harness/go.mod
+          cache-dependency-path: tools/gate14-data-harness/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+
+  publish:
+    name: Publish image
+    needs: [test, harness]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/gate14-data-worker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE:sha-${{ github.sha }}" .
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:sha-${{ github.sha }}"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:sha-${{ github.sha }}")
+          echo "Published \`$ref\` (tag sha-${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io

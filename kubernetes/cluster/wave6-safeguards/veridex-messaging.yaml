@@ -100,3 +100,8 @@ subjects:
   - kind: ServiceAccount
     name: gate14-temporal-verify
     namespace: veridex-messaging
+  # Gate 14, G14-C3/C4: the test worker Jobs
+  # (kubernetes/platform/messaging/nats/10-gate14-verification-serviceaccount.yaml).
+  - kind: ServiceAccount
+    name: gate14-data-verify
+    namespace: veridex-messaging
