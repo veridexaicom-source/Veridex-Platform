@@ -24,6 +24,7 @@ resources:
   - minio-ca-configmap.yaml
   - node-exporter-daemonset.yaml
   - rbac.yaml
+  - vm-readonly.yaml
   - vmagent-deployment.yaml
   - vmalert-deployment.yaml
   - vmsingle-deployment.yaml
