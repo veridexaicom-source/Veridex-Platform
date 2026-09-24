@@ -94,3 +94,8 @@ subjects:
   - kind: ServiceAccount
     name: main
     namespace: veridex-database
+  # Gate 14, G14-C1/C2/C4: the test worker Jobs
+  # (kubernetes/platform/databases/cluster/20-gate14-verification-serviceaccount.yaml).
+  - kind: ServiceAccount
+    name: gate14-data-verify
+    namespace: veridex-database

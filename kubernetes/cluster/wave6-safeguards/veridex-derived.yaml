@@ -79,3 +79,8 @@ subjects:
   - kind: ServiceAccount
     name: redis-cache
     namespace: veridex-derived
+  # Gate 14, G14-C4: the test worker Jobs
+  # (kubernetes/platform/cache/redis/30-gate14-verification-serviceaccount.yaml).
+  - kind: ServiceAccount
+    name: gate14-data-verify
+    namespace: veridex-derived
