@@ -5,6 +5,7 @@ package service_test
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -144,5 +145,50 @@ func TestAudit_ConcurrentLogSyncNeverReportsUncommitted(t *testing.T) {
 	}
 	if len(failures) > 0 {
 		t.Fatalf("%d of %d calls failed or returned before commit, e.g. %s", len(failures), n*rounds, failures[0])
+	}
+}
+
+// During a database outage the buffer stays over its limit, so every Log
+// call used to spawn a flush goroutine that queued behind the serialized
+// flush -- unbounded goroutine growth exactly when the system is degraded.
+// Afterwards every entry must still land and the chain must verify.
+func TestAudit_OutageDoesNotPileUpGoroutinesAndChainStaysValid(t *testing.T) {
+	pool := newTestPool(t)
+	svc := service.NewAuditService(store.NewAuditStore(pool), "test-hmac-key-not-for-prod")
+	ctx := context.Background()
+	tag := "outage-" + uuid.NewString()
+	from := time.Now().Add(-time.Second)
+
+	locker, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := locker.Exec(ctx, `LOCK TABLE audit_logs IN SHARE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	before := runtime.NumGoroutine()
+	const n = 500
+	for i := 0; i < n; i++ {
+		svc.Log(ctx, auditEntry(tag))
+	}
+	time.Sleep(200 * time.Millisecond)
+	grew := runtime.NumGoroutine() - before
+	locker.Rollback(ctx)
+
+	if grew > 20 {
+		t.Errorf("%d goroutines piled up for %d buffered entries during the outage", grew, n)
+	}
+	sctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	if err := svc.Shutdown(sctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditRows(t, pool, tag); got != n {
+		t.Fatalf("%d of %d entries persisted after the outage", got, n)
+	}
+	verifier := service.NewAuditService(store.NewAuditStore(pool), "test-hmac-key-not-for-prod")
+	defer verifier.Stop()
+	if ok, err := verifier.VerifyChain(ctx, from, time.Now().Add(time.Second)); err != nil || !ok {
+		t.Fatalf("hash chain after retried batches: ok=%v err=%v", ok, err)
 	}
 }

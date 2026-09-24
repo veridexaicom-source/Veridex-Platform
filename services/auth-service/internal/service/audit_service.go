@@ -30,6 +30,9 @@ type AuditService struct {
 	// written by the flush that owns it (see LogSync).
 	flushMu sync.Mutex
 	done    chan struct{}
+	// flushNow wakes the flush loop early when the buffer fills. One slot:
+	// any number of signals coalesce into a single pending flush.
+	flushNow chan struct{}
 }
 
 // maxPendingAudit bounds the retry backlog during a long database outage.
@@ -45,6 +48,7 @@ func NewAuditService(auditStore *store.AuditStore, hmacKey string) *AuditService
 		flushCtx:    ctx,
 		cancelFlush: cancel,
 		done:        make(chan struct{}),
+		flushNow:    make(chan struct{}, 1),
 	}
 	// No chain-head bootstrap here anymore: hash-chaining now happens inside
 	// flush(), which reads the true tail fresh from the database on every
@@ -102,15 +106,13 @@ func (s *AuditService) enqueue(entry model.AuditEntry) *model.AuditEntry {
 	s.mu.Unlock()
 
 	if shouldFlush {
-		go func() {
-			if err := s.flush(context.Background()); err != nil {
-				// Never swallow: a failing flush means hash-chained audit
-				// rows are being LOST. This exact silence hid the
-				// audit_log-vs-audit_logs table-name defect (fixed
-				// 2026-07-10) for the service's entire history.
-				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
-			}
-		}()
+		// Signal the flush loop instead of spawning a goroutine per call:
+		// during a database outage the buffer stays full, and a goroutine
+		// per Log queued behind the serialized flush without bound.
+		select {
+		case s.flushNow <- struct{}{}:
+		default: // a flush is already pending
+		}
 	}
 	return e
 }
@@ -383,6 +385,12 @@ func (s *AuditService) startFlushLoop() {
 	for {
 		select {
 		case <-ticker.C:
+			if err := s.flush(s.flushCtx); err != nil {
+				// Never swallow: this silence once hid a table-name defect
+				// for the service's entire history.
+				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
+			}
+		case <-s.flushNow:
 			if err := s.flush(s.flushCtx); err != nil {
 				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
 			}
