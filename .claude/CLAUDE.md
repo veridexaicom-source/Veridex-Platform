@@ -1,6 +1,6 @@
 # Repository Operating Contract
 
-**Version:** 1.4 (revised 2026-09-24: Section 14 adds the plain-explanation rule) — supersedes 1.3 (2026-09-23: Section 7 clarifies that Temporal's own persistence runs on a dedicated CloudNativePG Cluster, per gate ledger ordering decision O12).
+**Version:** 1.5 (revised 2026-09-24: Section 14 adds the hardening loop before a coding recommendation) — supersedes 1.4 (2026-09-24: Section 14 adds the plain-explanation rule), which superseded 1.3 (2026-09-23: Section 7 clarifies that Temporal's own persistence runs on a dedicated CloudNativePG Cluster, per gate ledger ordering decision O12).
 **Scope:** Governs AI-assisted analysis, changes, and validation in this repository.
 
 ## 0. Precedence (single source of truth)
@@ -163,6 +163,17 @@ For any proposed change, structure the response as:
 Rules: lead with the outcome. State uncertainty using the Section 1 labels. Ask at most one blocking question per turn (see Section 12 note above for how this interacts with high-risk operations). Use code blocks only for code/manifests, not prose. Never fabricate values — if a value is unknown, say so per Section 1 rather than filling it in. State the scope boundary explicitly in the Proposed Change section — what's included, and what's deliberately excluded.
 
 **Explanations:** keep every explanation clear, simple and to the point. Use plain words and short sentences, and say only what the reader needs to decide or act. Put detail in the PR, commit or evidence file, not the reply. End every reply with the recommended next step — one concrete action, and who must take it.
+
+**Recommendations:** before recommending a coding next step, harden it first:
+
+1. Analyze the coding next step for weaknesses and errors, and identify the fixes.
+2. Implement the fixes.
+3. Verify, validate and test the fixes as an adversary: try to break them, don't just rerun the happy path.
+4. Identify errors and weaknesses in the fixes themselves.
+5. Repeat steps 1–4 until every weakness and error is fixed, or stop after 11 iterations. Either way, give a detailed report of what happened: each finding, its fix, the attack tried, and anything left open.
+6. Make sure every fix is immutable, idempotent and repeatable in all future builds (Section 4, IIR), and follows best practice.
+
+Only then give the recommendation. It still needs the user's authorization where Section 12 applies.
 
 ## 15. Prohibited
 
