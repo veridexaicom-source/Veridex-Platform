@@ -1,0 +1,352 @@
+gate: 14
+check: G14-E4
+captured_utc: 2026-09-24T15:31:36Z
+repo_commit: 50c32a2aaff016a79777d4cd5af5e657e8326ad4
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; identity system:serviceaccount:veridex-access:veridex-operator
+captured_by: agent
+command: python scripts/gate14-es-checks.py --out docs/evidence/gates/gate-14 (read-only identity system:serviceaccount:veridex-access:veridex-operator)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: scope per spec: CNPG only; Redis has no backup by design; NATS JetStream backup is an open owner question
+run_nonce: 20260924T153136Z-19d0731f
+
+backups
+
+--- clauses ---
+PASS  main-nightly produced a completed plugin Backup within 24 h  (['main-nightly-20260924023000 stoppedAt 2026-09-24T02:30:12Z'])
+PASS  G14-C1 passed  (docs/evidence/gates/gate-14/g14-c1-20260924t130442z-1b12c03a.txt: result PASS)
+
+--- unedited output ---
+$ kubectl -n veridex-database get backups.postgresql.cnpg.io -o json
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "postgresql.cnpg.io/v1",
+            "kind": "Backup",
+            "metadata": {
+                "creationTimestamp": "2026-09-23T00:54:24Z",
+                "generation": 1,
+                "labels": {
+                    "cnpg.io/cluster": "main",
+                    "cnpg.io/immediateBackup": "true",
+                    "cnpg.io/scheduled-backup": "main-nightly"
+                },
+                "name": "main-nightly-20260923005424",
+                "namespace": "veridex-database",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "postgresql.cnpg.io/v1",
+                        "controller": true,
+                        "kind": "ScheduledBackup",
+                        "name": "main-nightly",
+                        "uid": "760ef2b0-07b0-4d11-9461-0c510a38165f"
+                    }
+                ],
+                "resourceVersion": "5265203",
+                "uid": "21304930-7603-43e6-9461-12c0c600537f"
+            },
+            "spec": {
+                "cluster": {
+                    "name": "main"
+                },
+                "method": "plugin",
+                "pluginConfiguration": {
+                    "name": "barman-cloud.cloudnative-pg.io"
+                }
+            },
+            "status": {
+                "backupId": "20260923T005526",
+                "backupName": "backup-20260923005525",
+                "beginLSN": "0/3000028",
+                "beginWal": "000000010000000000000003",
+                "endLSN": "0/3000158",
+                "endWal": "000000010000000000000003",
+                "instanceID": {
+                    "ContainerID": "containerd://246a1a1d060d84e40d1613800246344437b14bd3c2241db0be7dc6dda0d97328",
+                    "podName": "main-1",
+                    "sessionID": "dc0838be-8566-4960-bfb1-bc4ddb3bf507"
+                },
+                "majorVersion": 18,
+                "method": "plugin",
+                "online": true,
+                "phase": "completed",
+                "pluginMetadata": {
+                    "clusterUID": "e23744fa-d1b0-4ae1-bcfa-dd5b669de345",
+                    "displayName": "BarmanCloudInstance",
+                    "name": "barman-cloud.cloudnative-pg.io",
+                    "pluginName": "barman-cloud.cloudnative-pg.io",
+                    "timeline": "1",
+                    "version": "0.15.0"
+                },
+                "reconciliationStartedAt": "2026-09-23T00:55:25Z",
+                "reconciliationTerminatedAt": "2026-09-23T00:55:49Z",
+                "startedAt": "2026-09-23T00:55:26Z",
+                "stoppedAt": "2026-09-23T00:55:37Z"
+            }
+        },
+        {
+            "apiVersion": "postgresql.cnpg.io/v1",
+            "kind": "Backup",
+            "metadata": {
+                "creationTimestamp": "2026-09-23T02:30:00Z",
+                "generation": 1,
+                "labels": {
+                    "cnpg.io/cluster": "main",
+                    "cnpg.io/immediateBackup": "false",
+                    "cnpg.io/scheduled-backup": "main-nightly"
+                },
+                "name": "main-nightly-20260923023000",
+                "namespace": "veridex-database",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "postgresql.cnpg.io/v1",
+                        "controller": true,
+                        "kind": "ScheduledBackup",
+                        "name": "main-nightly",
+                        "uid": "760ef2b0-07b0-4d11-9461-0c510a38165f"
+                    }
+                ],
+                "resourceVersion": "5317914",
+                "uid": "5dc2f51b-49ad-40a5-9d27-a08bf9c57890"
+            },
+            "spec": {
+                "cluster": {
+                    "name": "main"
+                },
+                "method": "plugin",
+                "pluginConfiguration": {
+                    "name": "barman-cloud.cloudnative-pg.io"
+                }
+            },
+            "status": {
+                "backupId": "20260923T023001",
+                "backupName": "backup-20260923023000",
+                "beginLSN": "0/80345E0",
+                "beginWal": "000000010000000000000008",
+                "endLSN": "0/9000060",
+                "endWal": "000000010000000000000009",
+                "instanceID": {
+                    "ContainerID": "containerd://c3b4168420b700e79346a5f16b3c0336aa1182a9b8572b562e0f3502e3f39883",
+                    "podName": "main-2",
+                    "sessionID": "1fe2f047-9918-42f0-83bb-d7787936dce6"
+                },
+                "majorVersion": 18,
+                "method": "plugin",
+                "online": true,
+                "phase": "completed",
+                "pluginMetadata": {
+                    "clusterUID": "e23744fa-d1b0-4ae1-bcfa-dd5b669de345",
+                    "displayName": "BarmanCloudInstance",
+                    "name": "barman-cloud.cloudnative-pg.io",
+                    "pluginName": "barman-cloud.cloudnative-pg.io",
+                    "timeline": "1",
+                    "version": "0.15.0"
+                },
+                "reconciliationStartedAt": "2026-09-23T02:30:00Z",
+                "reconciliationTerminatedAt": "2026-09-23T02:30:22Z",
+                "startedAt": "2026-09-23T02:30:01Z",
+                "stoppedAt": "2026-09-23T02:30:12Z"
+            }
+        },
+        {
+            "apiVersion": "postgresql.cnpg.io/v1",
+            "kind": "Backup",
+            "metadata": {
+                "creationTimestamp": "2026-09-24T02:30:00Z",
+                "generation": 1,
+                "labels": {
+                    "cnpg.io/cluster": "main",
+                    "cnpg.io/immediateBackup": "false",
+                    "cnpg.io/scheduled-backup": "main-nightly"
+                },
+                "name": "main-nightly-20260924023000",
+                "namespace": "veridex-database",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "postgresql.cnpg.io/v1",
+                        "controller": true,
+                        "kind": "ScheduledBackup",
+                        "name": "main-nightly",
+                        "uid": "760ef2b0-07b0-4d11-9461-0c510a38165f"
+                    }
+                ],
+                "resourceVersion": "6138972",
+                "uid": "d5a0ac1c-0f61-4bb8-99d9-15f0e7d30c6e"
+            },
+            "spec": {
+                "cluster": {
+                    "name": "main"
+                },
+                "method": "plugin",
+                "pluginConfiguration": {
+                    "name": "barman-cloud.cloudnative-pg.io"
+                }
+            },
+            "status": {
+                "backupId": "20260924T023001",
+                "backupName": "backup-20260924023000",
+                "beginLSN": "0/A004960",
+                "beginWal": "00000001000000000000000A",
+                "endLSN": "0/C000000",
+                "endWal": "00000001000000000000000C",
+                "instanceID": {
+                    "ContainerID": "containerd://7be17311ef72e8a3369a9a57366bd9e7fe5e0b7c5d3abb607f97514bcd2a8a8c",
+                    "podName": "main-2",
+                    "sessionID": "91d8cd52-3d07-47e9-9510-9e5ce8d84c84"
+                },
+                "majorVersion": 18,
+                "method": "plugin",
+                "online": true,
+                "phase": "completed",
+                "pluginMetadata": {
+                    "clusterUID": "e23744fa-d1b0-4ae1-bcfa-dd5b669de345",
+                    "displayName": "BarmanCloudInstance",
+                    "name": "barman-cloud.cloudnative-pg.io",
+                    "pluginName": "barman-cloud.cloudnative-pg.io",
+                    "timeline": "1",
+                    "version": "0.15.0"
+                },
+                "reconciliationStartedAt": "2026-09-24T02:30:00Z",
+                "reconciliationTerminatedAt": "2026-09-24T02:30:22Z",
+                "startedAt": "2026-09-24T02:30:01Z",
+                "stoppedAt": "2026-09-24T02:30:12Z"
+            }
+        },
+        {
+            "apiVersion": "postgresql.cnpg.io/v1",
+            "kind": "Backup",
+            "metadata": {
+                "creationTimestamp": "2026-09-23T13:22:18Z",
+                "generation": 1,
+                "labels": {
+                    "cnpg.io/cluster": "temporal",
+                    "cnpg.io/immediateBackup": "true",
+                    "cnpg.io/scheduled-backup": "temporal-nightly"
+                },
+                "name": "temporal-nightly-20260923132218",
+                "namespace": "veridex-database",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "postgresql.cnpg.io/v1",
+                        "controller": true,
+                        "kind": "ScheduledBackup",
+                        "name": "temporal-nightly",
+                        "uid": "d8c39212-8724-4fd4-b47e-6351837e9a78"
+                    }
+                ],
+                "resourceVersion": "5681054",
+                "uid": "10374236-0d24-4bf3-89bc-e9181495211c"
+            },
+            "spec": {
+                "cluster": {
+                    "name": "temporal"
+                },
+                "method": "plugin",
+                "pluginConfiguration": {
+                    "name": "barman-cloud.cloudnative-pg.io"
+                }
+            },
+            "status": {
+                "backupId": "20260923T132320",
+                "backupName": "backup-20260923132319",
+                "beginLSN": "0/5000028",
+                "beginWal": "000000010000000000000005",
+                "endLSN": "0/7000050",
+                "endWal": "000000010000000000000007",
+                "instanceID": {
+                    "ContainerID": "containerd://5dd7dae19f6f8e0889ab28a8070ad68f36355be1026f3ffae823129c1459ed17",
+                    "podName": "temporal-1",
+                    "sessionID": "9e8d48bf-10c4-4009-a8ba-4d9074670535"
+                },
+                "majorVersion": 18,
+                "method": "plugin",
+                "online": true,
+                "phase": "completed",
+                "pluginMetadata": {
+                    "clusterUID": "11b8ac75-2661-44dc-a48d-462442806c99",
+                    "displayName": "BarmanCloudInstance",
+                    "name": "barman-cloud.cloudnative-pg.io",
+                    "pluginName": "barman-cloud.cloudnative-pg.io",
+                    "timeline": "1",
+                    "version": "0.15.0"
+                },
+                "reconciliationStartedAt": "2026-09-23T13:23:19Z",
+                "reconciliationTerminatedAt": "2026-09-23T13:25:20Z",
+                "startedAt": "2026-09-23T13:23:20Z",
+                "stoppedAt": "2026-09-23T13:25:09Z"
+            }
+        },
+        {
+            "apiVersion": "postgresql.cnpg.io/v1",
+            "kind": "Backup",
+            "metadata": {
+                "creationTimestamp": "2026-09-24T03:00:00Z",
+                "generation": 1,
+                "labels": {
+                    "cnpg.io/cluster": "temporal",
+                    "cnpg.io/immediateBackup": "false",
+                    "cnpg.io/scheduled-backup": "temporal-nightly"
+                },
+                "name": "temporal-nightly-20260924030000",
+                "namespace": "veridex-database",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "postgresql.cnpg.io/v1",
+                        "controller": true,
+                        "kind": "ScheduledBackup",
+                        "name": "temporal-nightly",
+                        "uid": "d8c39212-8724-4fd4-b47e-6351837e9a78"
+                    }
+                ],
+                "resourceVersion": "6156558",
+                "uid": "6d1e6b55-96fb-40f4-b733-4ec87167f939"
+            },
+            "spec": {
+                "cluster": {
+                    "name": "temporal"
+                },
+                "method": "plugin",
+                "pluginConfiguration": {
+                    "name": "barman-cloud.cloudnative-pg.io"
+                }
+            },
+            "status": {
+                "backupId": "20260924T030001",
+                "backupName": "backup-20260924030000",
+                "beginLSN": "0/70072AF8",
+                "beginWal": "000000010000000000000070",
+                "endLSN": "0/720091D8",
+                "endWal": "000000010000000000000072",
+                "instanceID": {
+                    "ContainerID": "containerd://58ca8e2aca47b928e97260b295025f8c2da79699c33eaef2e5f623ba36783aad",
+                    "podName": "temporal-2",
+                    "sessionID": "a8e44ba3-ceb7-4420-ba33-41e698839dd8"
+                },
+                "majorVersion": 18,
+                "method": "plugin",
+                "online": true,
+                "phase": "completed",
+                "pluginMetadata": {
+                    "clusterUID": "11b8ac75-2661-44dc-a48d-462442806c99",
+                    "displayName": "BarmanCloudInstance",
+                    "name": "barman-cloud.cloudnative-pg.io",
+                    "pluginName": "barman-cloud.cloudnative-pg.io",
+                    "timeline": "1",
+                    "version": "0.15.0"
+                },
+                "reconciliationStartedAt": "2026-09-24T03:00:00Z",
+                "reconciliationTerminatedAt": "2026-09-24T03:00:27Z",
+                "startedAt": "2026-09-24T03:00:01Z",
+                "stoppedAt": "2026-09-24T03:00:17Z"
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
