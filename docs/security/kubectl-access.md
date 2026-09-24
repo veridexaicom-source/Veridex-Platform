@@ -6,7 +6,7 @@ Two credentials, deliberately kept apart. Evidence labels per
 | | Daily | Break-glass |
 |---|---|---|
 | Identity | ServiceAccount `veridex-access/veridex-operator` | k3s built-in `system:admin` certificate |
-| Rights | **Read-only** (`veridex-operator-read`): get/list/watch, **no Secrets, no exec** | Full cluster-admin (`system:masters`) |
+| Rights | **Read-only** (`veridex-operator-read`): get/list/watch, **no Secrets, no exec**; plus GET-only VictoriaMetrics queries through `vm-readonly` (below) | Full cluster-admin (`system:masters`) |
 | Revocable | **Yes** — delete the token Secret | **No** — only by rotating k3s's certificates |
 | Kubeconfig | `~/.kube/config`, context `veridex-netcup` | `~/.kube/veridex-netcup-breakglass.yaml` only |
 | Use for | looking at the cluster | exec, emergency mutations, anything read-only cannot do |
@@ -34,6 +34,24 @@ works: its identity check only reads the `kube-system` namespace.
 Secrets are not readable, and that is intended: read access to Secrets would
 expose ServiceAccount tokens and repository credentials, which would make this
 identity admin-equivalent in practice.
+
+## Reading metrics (VictoriaMetrics)
+
+`kubectl top` does not work here (metrics-server is disabled). Metrics are
+read through `vm-readonly`, a vmauth proxy in `monitoring` that forwards only
+the query paths (`/api/v1/query`, `query_range`, `series`, `labels`,
+`label/<name>/values`, `status/buildinfo`) to vmsingle. The daily identity may
+send HTTP GET to that one Service (Role `veridex-operator-vm-query`), and
+nothing else: no POST, no proxy to vmsingle itself or to any other Service or
+pod. Writes, deletes, snapshots and force-merge are therefore out of reach.
+`scripts/test-vm-readonly-route.py` proves this in an isolated k3s on every
+CI run.
+
+```powershell
+kubectl get --raw "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=up"
+```
+
+URL-encode the query (for example with `[uri]::EscapeDataString(...)`).
 
 ## Break-glass use
 
