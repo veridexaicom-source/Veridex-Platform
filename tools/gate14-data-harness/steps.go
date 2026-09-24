@@ -166,6 +166,15 @@ func jobName(check, step, nonce string) string {
 // runStep creates the step's Job, waits for it, keeps its unedited log as
 // evidence, deletes it, and returns the worker's result JSON.
 func (h *harness) runStep(ctx context.Context, r *report, t target, check, step string, args []string, timeout time.Duration) (json.RawMessage, error) {
+	return h.runStepFollow(ctx, r, t, check, step, args, timeout, nil)
+}
+
+// runStepFollow is runStep that, while the Job runs, also hands each line
+// of the worker's log to onLine as it appears (E5 acts on one mid-run).
+// onLine runs on this goroutine and never after the Job has finished. A
+// broken log stream is reopened; it then replays from the start, so onLine
+// must ignore lines it has already handled.
+func (h *harness) runStepFollow(ctx context.Context, r *report, t target, check, step string, args []string, timeout time.Duration, onLine func(string)) (json.RawMessage, error) {
 	job := workerJob(t, h.image, check, step, h.nonce, append(args, "-ca", caMount+"/ca.crt"), timeout+30*time.Second)
 	name := job.Name
 	r.logf("step %s: create Job %s/%s", step, t.ns, name)
@@ -184,7 +193,15 @@ func (h *harness) runStep(ctx context.Context, r *report, t target, check, step 
 	}()
 
 	deadline := h.now().Add(timeout + 60*time.Second)
+	poll := 2 * time.Second
+	if onLine != nil {
+		// The reaction time to a followed line is part of what E5 measures.
+		poll = 250 * time.Millisecond
+	}
 	var pod *corev1.Pod
+	var lines <-chan string
+	fctx, stopFollow := context.WithCancel(ctx)
+	defer stopFollow()
 	for {
 		j, err := h.k.cs.BatchV1().Jobs(t.ns).Get(ctx, name, metav1.GetOptions{})
 		if err != nil {
@@ -193,11 +210,29 @@ func (h *harness) runStep(ctx context.Context, r *report, t target, check, step 
 		if finished(j) {
 			break
 		}
+		if onLine != nil {
+			if lines == nil {
+				lines = h.startFollow(fctx, t.ns, name)
+			}
+		drain:
+			for lines != nil {
+				select {
+				case l, ok := <-lines:
+					if !ok {
+						lines = nil // reopened on the next pass
+						break drain
+					}
+					onLine(l)
+				default:
+					break drain
+				}
+			}
+		}
 		if h.now().After(deadline) {
 			pods, _ := h.k.cs.CoreV1().Pods(t.ns).List(ctx, metav1.ListOptions{LabelSelector: "batch.kubernetes.io/job-name=" + name})
 			return nil, fmt.Errorf("Job %s did not finish in %s (pod status: %s)", name, timeout, podStatusSummary(pods.Items))
 		}
-		if err := h.sleep(ctx, 2*time.Second); err != nil {
+		if err := h.sleep(ctx, poll); err != nil {
 			return nil, err
 		}
 	}
@@ -212,6 +247,20 @@ func (h *harness) runStep(ctx context.Context, r *report, t target, check, step 
 	}
 	r.raw(fmt.Sprintf("worker %s, pod %s/%s on %s (unedited log)", step, t.ns, pod.Name, pod.Spec.NodeName), log)
 	return parseWorkerLog(log)
+}
+
+// startFollow opens the log stream of the Job's pod once its container
+// runs; nil until then.
+func (h *harness) startFollow(ctx context.Context, ns, job string) <-chan string {
+	pods, err := h.k.cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: "batch.kubernetes.io/job-name=" + job})
+	if err != nil || len(pods.Items) == 0 || pods.Items[0].Status.Phase != corev1.PodRunning {
+		return nil
+	}
+	ch, err := h.k.follow(ctx, ns, pods.Items[0].Name)
+	if err != nil {
+		return nil
+	}
+	return ch
 }
 
 func finished(j *batchv1.Job) bool {

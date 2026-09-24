@@ -44,18 +44,24 @@ func (n *natsFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&n.server, "server-name", "", "name the server certificate must carry (default: the URL host)")
 }
 
-func natsConnect(n natsFlags) (*nats.Conn, *tlsInfo, error) {
+// natsConnect connects as gate14 over verified TLS. -url may list several
+// servers, comma-separated, all tls://; the certificate name is taken from
+// the first. Extra options (E5's reconnect policy) override the defaults.
+func natsConnect(n natsFlags, extra ...nats.Option) (*nats.Conn, *tlsInfo, error) {
 	if err := required(map[string]string{"-url": n.url, "-ca": n.ca}); err != nil {
 		return nil, nil, err
 	}
-	if !strings.HasPrefix(n.url, "tls://") {
-		return nil, nil, errors.New("-url must be tls://")
+	urls := strings.Split(n.url, ",")
+	for _, u := range urls {
+		if !strings.HasPrefix(u, "tls://") {
+			return nil, nil, errors.New("-url must be tls://")
+		}
 	}
 	pw, err := secretEnv("G14_NATS_PASSWORD")
 	if err != nil {
 		return nil, nil, err
 	}
-	host := strings.TrimPrefix(n.url, "tls://")
+	host := strings.TrimPrefix(urls[0], "tls://")
 	if i := strings.LastIndex(host, ":"); i >= 0 {
 		host = host[:i]
 	}
@@ -66,13 +72,14 @@ func natsConnect(n natsFlags) (*nats.Conn, *tlsInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	nc, err := nats.Connect(n.url,
+	opts := append([]nats.Option{
 		nats.UserInfo("gate14", pw),
 		nats.Secure(tc),
 		nats.Name("gate14-data-worker"),
-		nats.Timeout(15*time.Second),
+		nats.Timeout(15 * time.Second),
 		nats.MaxReconnects(5),
-	)
+	}, extra...)
+	nc, err := nats.Connect(n.url, opts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("connect %s as gate14: %w", n.url, err)
 	}

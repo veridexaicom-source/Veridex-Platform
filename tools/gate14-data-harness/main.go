@@ -1,5 +1,6 @@
 // Command gate14-data-harness runs Gate 14 acceptance checks G14-C1 to
-// G14-C4 (docs/evidence/gates/gate-14/acceptance-spec.md, fixed 2026-09-21
+// G14-C4 and end-state check G14-E5
+// (docs/evidence/gates/gate-14/acceptance-spec.md, fixed 2026-09-21
 // on branch feat/gate-14-06-acceptance-spec) end to end from an operator
 // machine, the same way tools/gate14-c5-harness runs G14-C5:
 //
@@ -12,8 +13,11 @@
 //     namespace of the service it talks to, as that service's gate14 test
 //     user, over verified TLS. Operator steps (pg_switch_wal, the B2
 //     listing with the read-only restore key, the restore Cluster, the
-//     Redis pod deletion) run here.
-//  4. One evidence file per check: the skill section 5 header, every PASS
+//     Redis pod deletion, E5's NATS leader pod deletion) run here.
+//  4. G14-E5 judges its prerequisites G14-C2, C4 and C5 from their
+//     evidence files (-c2-evidence, -c4-evidence, -c5-evidence) before it
+//     disrupts anything.
+//  5. One evidence file per check: the skill section 5 header, every PASS
 //     clause judged, and the unedited worker logs and SQL output.
 //
 // Exit status: 0 all PASS, 1 any FAIL or error, 2 otherwise BLOCKED.
@@ -50,6 +54,7 @@ type config struct {
 	checks                             []string
 	allow                              map[string]bool
 	keepRestore                        bool
+	prereqEvidence                     map[string]string // "G14-C2" -> evidence file, for E5
 }
 
 type harness struct {
@@ -60,8 +65,9 @@ type harness struct {
 	now   func() time.Time
 	sleep func(ctx context.Context, d time.Duration) error
 	// Filled by C1 for C2's precondition "G14-C1 has passed in the same run".
-	c1Passed    bool
-	keepRestore bool
+	c1Passed       bool
+	keepRestore    bool
+	prereqEvidence map[string]string
 }
 
 func realSleep(ctx context.Context, d time.Duration) error {
@@ -79,6 +85,9 @@ var checkClasses = map[string][]string{
 	"c2": {"test-write", "create"},
 	"c3": {"test-write"},
 	"c4": {"test-write", "disrupt"},
+	// The spec lists create and disrupt; the stream and its messages are
+	// test data, so test-write is required as well.
+	"e5": {"test-write", "create", "disrupt"},
 }
 
 var checkTitles = map[string]string{
@@ -86,6 +95,7 @@ var checkTitles = map[string]string{
 	"c2": "database restore",
 	"c3": "NATS redelivery",
 	"c4": "Redis loss causes no durable loss",
+	"e5": "recovery tests",
 }
 
 func main() { os.Exit(run(os.Args[1:])) }
@@ -106,7 +116,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "gate14-data-harness:", err)
 		return 1
 	}
-	h := &harness{k: k, image: cfg.image, nonce: nonce, now: time.Now, sleep: realSleep, keepRestore: cfg.keepRestore}
+	h := &harness{k: k, image: cfg.image, nonce: nonce, now: time.Now, sleep: realSleep, keepRestore: cfg.keepRestore, prereqEvidence: cfg.prereqEvidence}
 	if needsB2(cfg.checks) {
 		if l, err := newB2Lister(); err == nil {
 			h.b2 = l
@@ -172,7 +182,7 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 		want["c1"] = true
 	}
 	var order []string
-	for _, c := range []string{"c1", "c2", "c3", "c4"} {
+	for _, c := range []string{"c1", "c2", "c3", "c4", "e5"} {
 		if want[c] {
 			order = append(order, c)
 		}
@@ -181,7 +191,7 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 	identity, idErr := h.identity(ctx)
 	var reports []*report
 	for _, c := range order {
-		r := newReport("G14-"+strings.ToUpper(c), checkTitles[c], checkClasses[c], h.now)
+		r := newReport(checkID(c), checkTitles[c], checkClasses[c], h.now)
 		r.Identity = identity
 		reports = append(reports, r)
 		switch {
@@ -213,10 +223,14 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 			h.runC3(ctx, r)
 		case "c4":
 			h.runC4(ctx, r)
+		case "e5":
+			h.runE5(ctx, r)
 		}
 	}
 	return reports
 }
+
+func checkID(c string) string { return "G14-" + strings.ToUpper(c) }
 
 func (h *harness) identity(ctx context.Context) (string, error) {
 	ns, err := h.k.cs.CoreV1().Namespaces().Get(ctx, "kube-system", metav1.GetOptions{})
@@ -227,7 +241,8 @@ func (h *harness) identity(ctx context.Context) (string, error) {
 }
 
 func parseFlags(args []string) (config, error) {
-	cfg := config{allow: map[string]bool{}}
+	cfg := config{allow: map[string]bool{}, prereqEvidence: map[string]string{}}
+	var c2ev, c4ev, c5ev string
 	var checks string
 	var tw, cr, ds bool
 	fs := flag.NewFlagSet("gate14-data-harness", flag.ContinueOnError)
@@ -239,10 +254,13 @@ func parseFlags(args []string) (config, error) {
 	fs.StringVar(&cfg.planCommit, "plan-commit", "", "plan commit, recorded in the evidence")
 	fs.StringVar(&cfg.planSHA256, "plan-sha256", "", "plan sha256, recorded in the evidence")
 	fs.StringVar(&cfg.capturedBy, "captured-by", "agent", "agent or operator-captured")
-	fs.StringVar(&checks, "checks", "", "comma-separated subset of c1,c2,c3,c4 (required)")
+	fs.StringVar(&checks, "checks", "", "comma-separated subset of c1,c2,c3,c4,e5 (required)")
 	fs.BoolVar(&tw, "allow-test-write", false, "the owner authorized THIS run to write test data (markers, pg_switch_wal, stream, keys)")
 	fs.BoolVar(&cr, "allow-create", false, "the owner authorized THIS run to create (and afterwards delete) a restore Cluster, its ObjectStore, Secret, PVCs, PVs and Longhorn volumes")
-	fs.BoolVar(&ds, "allow-disrupt", false, "the owner authorized THIS run to delete the Redis pod")
+	fs.BoolVar(&ds, "allow-disrupt", false, "the owner authorized THIS run to delete the Redis pod (c4) and the NATS stream leader's pod (e5)")
+	fs.StringVar(&c2ev, "c2-evidence", "", "G14-C2 evidence file (required for e5)")
+	fs.StringVar(&c4ev, "c4-evidence", "", "G14-C4 evidence file (required for e5)")
+	fs.StringVar(&c5ev, "c5-evidence", "", "G14-C5 evidence file (required for e5)")
 	fs.BoolVar(&cfg.keepRestore, "keep-restore", false, "leave C2's restore Cluster in place for inspection (then delete it by hand)")
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
@@ -274,6 +292,19 @@ func parseFlags(args []string) (config, error) {
 			seen[c] = true
 		}
 	}
+	if seen["e5"] {
+		var miss []string
+		for name, v := range map[string]string{"-c2-evidence": c2ev, "-c4-evidence": c4ev, "-c5-evidence": c5ev} {
+			if v == "" {
+				miss = append(miss, name)
+			}
+		}
+		if len(miss) > 0 {
+			sort.Strings(miss)
+			return cfg, fmt.Errorf("e5 requires: %s", strings.Join(miss, ", "))
+		}
+		cfg.prereqEvidence = map[string]string{"G14-C2": c2ev, "G14-C4": c4ev, "G14-C5": c5ev}
+	}
 	cfg.allow["test-write"], cfg.allow["create"], cfg.allow["disrupt"] = tw, cr, ds
 	return cfg, nil
 }
@@ -302,6 +333,11 @@ func evidenceFile(cfg config, r *report, nonce string, exit int, now time.Time) 
 	}
 	if cfg.keepRestore {
 		cmd += " -keep-restore"
+	}
+	for _, c := range e5Prereqs {
+		if p := cfg.prereqEvidence[c]; p != "" {
+			cmd += fmt.Sprintf(" -%s-evidence %s", strings.ToLower(strings.TrimPrefix(c, "G14-")), p)
+		}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "gate: 14\n")
