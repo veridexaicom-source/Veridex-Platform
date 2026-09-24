@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -23,15 +24,18 @@ var (
 	gvrLHVolume    = schema.GroupVersionResource{Group: "longhorn.io", Version: "v1beta2", Resource: "volumes"}
 )
 
-// kube is every cluster access the harness has. Pod logs and exec are
-// function fields because client-go's fakes cannot serve either; tests
-// replace them.
+// kube is every cluster access the harness has. Pod logs, log following
+// and exec are function fields because client-go's fakes cannot serve
+// them; tests replace them.
 type kube struct {
 	cs   kubernetes.Interface
 	dyn  dynamic.Interface
 	host string
 	logs func(ctx context.Context, ns, pod string) (string, error)
-	exec func(ctx context.Context, ns, pod, container string, cmd []string) (stdout, stderr string, err error)
+	// follow streams a running pod's log, one line per value, until the
+	// stream ends; the channel is then closed.
+	follow func(ctx context.Context, ns, pod string) (<-chan string, error)
+	exec   func(ctx context.Context, ns, pod, container string, cmd []string) (stdout, stderr string, err error)
 }
 
 func newKube(kubeconfig, kubeContext string) (*kube, error) {
@@ -58,6 +62,27 @@ func newKube(kubeconfig, kubeContext string) (*kube, error) {
 		defer rc.Close()
 		b, err := io.ReadAll(rc)
 		return string(b), err
+	}
+	k.follow = func(ctx context.Context, ns, pod string) (<-chan string, error) {
+		rc, err := cs.CoreV1().Pods(ns).GetLogs(pod, &corev1.PodLogOptions{Follow: true}).Stream(ctx)
+		if err != nil {
+			return nil, err
+		}
+		ch := make(chan string, 256)
+		go func() {
+			defer close(ch)
+			defer rc.Close()
+			sc := bufio.NewScanner(rc)
+			sc.Buffer(make([]byte, 64<<10), 4<<20) // the result line is long
+			for sc.Scan() {
+				select {
+				case ch <- sc.Text():
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+		return ch, nil
 	}
 	k.exec = func(ctx context.Context, ns, pod, container string, cmd []string) (string, string, error) {
 		return podExec(ctx, cfg, cs, ns, pod, container, cmd)

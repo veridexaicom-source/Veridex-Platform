@@ -99,12 +99,17 @@ func (h *harness) readCluster(ctx context.Context, name string) (clusterState, e
 // socket. It is used only for what the gate14 role cannot do:
 // pg_switch_wal() and reading pg_stat_archiver.
 func (h *harness) psql(ctx context.Context, r *report, pod string, sql ...string) ([]string, error) {
-	cmd := []string{"psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-d", "postgres"}
+	return h.psqlDB(ctx, r, pod, "postgres", sql...)
+}
+
+// psqlDB is psql against database db.
+func (h *harness) psqlDB(ctx context.Context, r *report, pod, db string, sql ...string) ([]string, error) {
+	cmd := []string{"psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-d", db}
 	for _, s := range sql {
 		cmd = append(cmd, "-c", s)
 	}
 	out, errOut, err := h.k.exec(ctx, nsDatabase, pod, "postgres", cmd)
-	r.raw(fmt.Sprintf("exec %s/%s postgres: %s", nsDatabase, pod, strings.Join(sql, "; ")), "stdout:\n"+out+"\nstderr:\n"+errOut)
+	r.raw(fmt.Sprintf("exec %s/%s %s: %s", nsDatabase, pod, db, strings.Join(sql, "; ")), "stdout:\n"+out+"\nstderr:\n"+errOut)
 	if err != nil {
 		return nil, fmt.Errorf("exec psql on %s: %w", pod, err)
 	}
@@ -164,8 +169,8 @@ func segmentAtLeast(last, w string) bool {
 
 // waitArchived polls the bucket with the restore key until segment w is
 // there with a non-zero size, or the window from `since` closes.
-func (h *harness) waitArchived(ctx context.Context, r *report, w string, since time.Time) (object, time.Duration, bool) {
-	prefix := walKeyPrefix(w)
+func (h *harness) waitArchived(ctx context.Context, r *report, walBase, w string, since time.Time) (object, time.Duration, bool) {
+	prefix := walKeyPrefixIn(walBase, w)
 	for {
 		objs, err := h.b2.List(ctx, prefix)
 		if err != nil {
@@ -197,14 +202,20 @@ func decode[T any](raw json.RawMessage) (T, error) {
 // mainPreconditions: Cluster main Ready with 3 ready instances and
 // ContinuousArchiving True; the B2 layout is what walKeyPrefix assumes.
 func (h *harness) mainPreconditions(ctx context.Context, r *report) (clusterState, bool) {
-	st, err := h.readCluster(ctx, mainCluster)
+	return h.clusterPreconditions(ctx, r, mainCluster, b2WALPrefix, walKeyRE)
+}
+
+// clusterPreconditions is mainPreconditions for any 3-instance Cluster
+// whose WAL is archived under walBase in the layout keyRE matches.
+func (h *harness) clusterPreconditions(ctx context.Context, r *report, cluster, walBase string, keyRE *regexp.Regexp) (clusterState, bool) {
+	st, err := h.readCluster(ctx, cluster)
 	if err != nil {
-		r.block("read Cluster main: %v", err)
+		r.block("read Cluster %s: %v", cluster, err)
 		return st, false
 	}
-	r.logf("Cluster main: instances=%d ready=%d primary=%s phase=%q conditions=%v", st.Instances, st.Ready, st.Primary, st.Phase, st.Conditions)
+	r.logf("Cluster %s: instances=%d ready=%d primary=%s phase=%q conditions=%v", cluster, st.Instances, st.Ready, st.Primary, st.Phase, st.Conditions)
 	if st.Ready != 3 || st.Conditions["Ready"] != "True" {
-		r.block("precondition: Cluster main is not Ready with 3 ready instances")
+		r.block("precondition: Cluster %s is not Ready with 3 ready instances", cluster)
 		return st, false
 	}
 	if st.Conditions["ContinuousArchiving"] != "True" {
@@ -215,20 +226,20 @@ func (h *harness) mainPreconditions(ctx context.Context, r *report) (clusterStat
 		r.block("precondition: the read-only restore key is not in the harness environment (%s, %s)", envB2KeyID, envB2KeyBody)
 		return st, false
 	}
-	objs, err := h.b2.List(ctx, b2WALPrefix)
+	objs, err := h.b2.List(ctx, walBase)
 	if err != nil {
-		r.block("precondition: list %s with the restore key: %v", b2WALPrefix, err)
+		r.block("precondition: list %s with the restore key: %v", walBase, err)
 		return st, false
 	}
 	matching := 0
 	for _, o := range objs {
-		if walKeyRE.MatchString(o.Key) {
+		if keyRE.MatchString(o.Key) {
 			matching++
 		}
 	}
-	r.logf("B2 (restore key): %d objects under %s, %d in the <16 hex>/<24 hex>[.gz] layout", len(objs), b2WALPrefix, matching)
+	r.logf("B2 (restore key): %d objects under %s, %d in the <16 hex>/<24 hex>[.gz] layout", len(objs), walBase, matching)
 	if matching == 0 {
-		r.block("precondition: no archived segment under %s in the expected layout; the search path is unverified", b2WALPrefix)
+		r.block("precondition: no archived segment under %s in the expected layout; the search path is unverified", walBase)
 		return st, false
 	}
 	return st, true
@@ -238,6 +249,12 @@ func (h *harness) mainPreconditions(ctx context.Context, r *report) (clusterStat
 // marker's segment in B2 with the restore key, then compare
 // pg_stat_archiver. It returns whether every clause held.
 func (h *harness) archiveAndCheck(ctx context.Context, r *report, primary, label, w string) bool {
+	return h.archiveAndCheckIn(ctx, r, b2WALPrefix, primary, label, w)
+}
+
+// archiveAndCheckIn is archiveAndCheck for the cluster whose WAL is
+// archived under walBase.
+func (h *harness) archiveAndCheckIn(ctx context.Context, r *report, walBase, primary, label, w string) bool {
 	if !walNameRE.MatchString(w) {
 		r.fail("%s: WAL file name %q is not a segment name", label, w)
 		return false
@@ -248,7 +265,7 @@ func (h *harness) archiveAndCheck(ctx context.Context, r *report, primary, label
 		return false
 	}
 	r.logf("%s: pg_switch_wal() on %s at %s; W=%s F0=%d", label, primary, at.UTC().Format(time.RFC3339Nano), w, f0)
-	obj, el, found := h.waitArchived(ctx, r, w, at)
+	obj, el, found := h.waitArchived(ctx, r, walBase, w, at)
 	r.assert(label+": segment W listed with the read-only key within 300 s", found, "W=%s key=%s after=%s", w, obj.Key, el.Round(time.Second))
 	if !found {
 		return false
@@ -309,7 +326,7 @@ func (h *harness) runC2(ctx context.Context, r *report) {
 	if !ok {
 		return
 	}
-	backup, ok := h.latestBackup(ctx, r, st.Created)
+	backup, ok := h.latestBackup(ctx, r, mainCluster, st.Created)
 	if !ok {
 		return
 	}
@@ -371,9 +388,9 @@ func (h *harness) runC2(ctx context.Context, r *report) {
 		"T is the first whole second at least 3 s after marker A's created_at, because CloudNativePG's targetTime is given in RFC 3339")
 }
 
-// latestBackup returns the stoppedAt of the latest completed Backup of main
-// taken after the cluster was created.
-func (h *harness) latestBackup(ctx context.Context, r *report, created time.Time) (time.Time, bool) {
+// latestBackup returns the stoppedAt of the latest completed Backup of
+// `cluster` taken after the cluster was created.
+func (h *harness) latestBackup(ctx context.Context, r *report, cluster string, created time.Time) (time.Time, bool) {
 	list, err := h.k.dyn.Resource(gvrBackup).Namespace(nsDatabase).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		r.block("list Backups: %v", err)
@@ -386,7 +403,7 @@ func (h *harness) latestBackup(ctx context.Context, r *report, created time.Time
 		phase, _, _ := unstructured.NestedString(b.Object, "status", "phase")
 		stopped, _, _ := unstructured.NestedString(b.Object, "status", "stoppedAt")
 		started, _, _ := unstructured.NestedString(b.Object, "status", "startedAt")
-		if cl != mainCluster || phase != "completed" {
+		if cl != cluster || phase != "completed" {
 			continue
 		}
 		s, err1 := time.Parse(time.RFC3339, stopped)
@@ -399,7 +416,7 @@ func (h *harness) latestBackup(ctx context.Context, r *report, created time.Time
 		}
 	}
 	if name == "" {
-		r.block("precondition: no completed Backup of main taken after the cluster's creation (%s)", created.Format(time.RFC3339))
+		r.block("precondition: no completed Backup of %s taken after the cluster's creation (%s)", cluster, created.Format(time.RFC3339))
 		return best, false
 	}
 	r.logf("precondition: latest completed base backup %s stoppedAt %s", name, best.Format(time.RFC3339))
@@ -434,13 +451,13 @@ func (h *harness) restoreAndVerify(ctx context.Context, r *report, src clusterSt
 	}
 	r.logf("created Secret %s/%s holding the read-only restore key (values not recorded)", nsDatabase, secret)
 
-	if _, err := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Create(ctx, restoreObjectStore(store, secret, labels), metav1.CreateOptions{}); err != nil {
+	if _, err := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Create(ctx, restoreObjectStore(store, secret, b2DestPath, labels), metav1.CreateOptions{}); err != nil {
 		r.fail("create restore ObjectStore: %v", err)
 		return
 	}
 	r.logf("created ObjectStore %s/%s -> %s (restore key only)", nsDatabase, store, b2DestPath)
 
-	cl := restoreCluster(name, store, src.Image, pt.T, labels)
+	cl := restoreCluster(name, store, src.Image, pt.T, labels, mainRestore)
 	created := h.now()
 	if _, err := h.k.dyn.Resource(gvrCluster).Namespace(nsDatabase).Create(ctx, cl, metav1.CreateOptions{}); err != nil {
 		r.fail("create restore Cluster: %v", err)
@@ -516,14 +533,14 @@ func (h *harness) assertRestoreKeyOnly(ctx context.Context, r *report, name, sto
 		"externalClusters barmanObjectName=%v, plugins (WAL archiver)=%d, ObjectStore %s credentials -> %s/%s", stores, len(plugins), store, idRef, keyRef)
 }
 
-func restoreObjectStore(name, secret string, labels map[string]string) *unstructured.Unstructured {
+func restoreObjectStore(name, secret, destPath string, labels map[string]string) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "barmancloud.cnpg.io/v1",
 		"kind":       "ObjectStore",
 		"metadata":   map[string]any{"name": name, "namespace": nsDatabase, "labels": toAny(labels)},
 		"spec": map[string]any{
 			"configuration": map[string]any{
-				"destinationPath": b2DestPath,
+				"destinationPath": destPath,
 				"endpointURL":     "https://" + b2Endpoint,
 				"s3Credentials": map[string]any{
 					"accessKeyId":     map[string]any{"name": secret, "key": "ACCESS_KEY_ID"},
@@ -542,11 +559,21 @@ func restoreObjectStore(name, secret string, labels map[string]string) *unstruct
 	}}
 }
 
+// restoreSource is what differs between restoring `main` (C2) and
+// `temporal` (TR): the source server, the owner database and its Secret,
+// and the volume sizes, each copied from that Cluster's manifest.
+type restoreSource struct {
+	serverName, database, owner, secret string
+	dataSize, walSize                   string
+}
+
+var mainRestore = restoreSource{serverName: mainCluster, database: "gate14", owner: "gate14", secret: "main-gate14-credentials", dataSize: "20Gi", walSize: "5Gi"}
+
 // restoreCluster is a one-instance Cluster bootstrapped by point-in-time
-// recovery from main's archive. It has no `plugins`, so it archives WAL
-// nowhere, and it gets new PVCs: no existing CNPG PVC is touched by a
-// second mechanism (CLAUDE.md §9). Connection rules match main's.
-func restoreCluster(name, store, image, target string, labels map[string]string) *unstructured.Unstructured {
+// recovery from the source's archive. It has no `plugins`, so it archives
+// WAL nowhere, and it gets new PVCs: no existing CNPG PVC is touched by a
+// second mechanism (CLAUDE.md §9). Connection rules match the source's.
+func restoreCluster(name, store, image, target string, labels map[string]string, src restoreSource) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "postgresql.cnpg.io/v1",
 		"kind":       "Cluster",
@@ -558,9 +585,9 @@ func restoreCluster(name, store, image, target string, labels map[string]string)
 			"bootstrap": map[string]any{
 				"recovery": map[string]any{
 					"source":         "origin",
-					"database":       "gate14",
-					"owner":          "gate14",
-					"secret":         map[string]any{"name": "main-gate14-credentials"},
+					"database":       src.database,
+					"owner":          src.owner,
+					"secret":         map[string]any{"name": src.secret},
 					"recoveryTarget": map[string]any{"targetTime": target},
 				},
 			},
@@ -568,15 +595,15 @@ func restoreCluster(name, store, image, target string, labels map[string]string)
 				"name": "origin",
 				"plugin": map[string]any{
 					"name":       "barman-cloud.cloudnative-pg.io",
-					"parameters": map[string]any{"barmanObjectName": store, "serverName": mainCluster},
+					"parameters": map[string]any{"barmanObjectName": store, "serverName": src.serverName},
 				},
 			}},
 			"postgresql": map[string]any{
 				"parameters": map[string]any{"password_encryption": "scram-sha-256"},
 				"pg_hba":     []any{"hostnossl all all all reject", "hostssl all all all scram-sha-256"},
 			},
-			"storage":    map[string]any{"storageClass": "longhorn-strict-local", "size": "20Gi"},
-			"walStorage": map[string]any{"storageClass": "longhorn-strict-local", "size": "5Gi"},
+			"storage":    map[string]any{"storageClass": "longhorn-strict-local", "size": src.dataSize},
+			"walStorage": map[string]any{"storageClass": "longhorn-strict-local", "size": src.walSize},
 			"resources": map[string]any{
 				"requests": map[string]any{"cpu": "250m", "memory": "512Mi"},
 				"limits":   map[string]any{"cpu": "500m", "memory": "512Mi"},

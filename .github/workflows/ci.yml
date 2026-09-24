@@ -185,6 +185,35 @@ jobs:
           python3 -m unittest tests/test_kustomization_complete.py
           python3 scripts/lint-kustomization-complete.py
 
+  argocd-app-health:
+    name: Argo CD Application health rule
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # The CLI the role pins (version and sha256 from its defaults, not
+      # restated here), so the rule is judged by the Argo CD code that runs it.
+      - name: Download the pinned Argo CD CLI
+        run: |
+          read -r VERSION SHA < <(python3 -c 'import yaml; d = yaml.safe_load(open("ansible/roles/argocd-bootstrap/defaults/main.yml")); print(d["argocd_version"], d["argocd_cli_sha256_amd64"])')
+          curl -fsSL -o argocd "https://github.com/argoproj/argo-cd/releases/download/v${VERSION}/argocd-linux-amd64"
+          echo "${SHA}  argocd" | sha256sum -c -
+          chmod +x argocd
+
+      # Every child-Application state the root's sync waves can meet; only
+      # Synced + Healthy + no running operation releases the next wave.
+      - name: Evaluate the rule with Argo CD's own health code
+        run: python3 scripts/test-argocd-app-health.py --argocd ./argocd
+
   o10-admission:
     name: O10 admission guard (isolated k3s)
     runs-on: ubuntu-latest

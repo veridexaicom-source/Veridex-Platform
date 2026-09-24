@@ -281,13 +281,15 @@ exec redis-server --port 0 --tls-port 6379 --tls-cert-file /tmp/s.crt --tls-key-
 	}
 }
 
-func TestIntegrationNATS(t *testing.T) {
-	p := newPKI(t)
+// startNATSCluster runs three JetStream peers n0-n2 with the cluster's
+// server settings (TLS client port, HTTPS monitoring, no_advertise) and
+// returns their container ids, monitoring host:ports and client URLs.
+func startNATSCluster(t *testing.T, p pki) (ids, peers, urls []string) {
+	t.Helper()
 	netName := "g14-it-" + strings.ToLower(testNonce[len(testNonce)-8:]) + fmt.Sprint(time.Now().UnixNano()%100000)
 	docker(t, "network", "create", netName)
 	t.Cleanup(func() { exec.Command("docker", "network", "rm", netName).Run() })
 
-	var ids []string
 	for i := range 3 {
 		name := fmt.Sprintf("n%d", i)
 		conf := fmt.Sprintf(`port: 4222
@@ -300,7 +302,7 @@ accounts {
   SYS { users: [ { user: sys, password: "sys-test-only" } ] }
 }
 system_account: SYS
-cluster { name: g14it, port: 6222, routes: [ "nats-route://n0:6222", "nats-route://n1:6222", "nats-route://n2:6222" ] }
+cluster { name: g14it, port: 6222, no_advertise: true, routes: [ "nats-route://n0:6222", "nats-route://n1:6222", "nats-route://n2:6222" ] }
 `, name, testPassword)
 		script := `set -e; printf '%s' "$CRT" > /tmp/s.crt; printf '%s' "$KEY" > /tmp/s.key; printf '%s' "$CONF" > /tmp/n.conf; exec nats-server -c /tmp/n.conf`
 		ids = append(ids, startContainer(t, "--network", netName, "--name", name+"-"+netName, "--network-alias", name,
@@ -308,12 +310,18 @@ cluster { name: g14it, port: 6222, routes: [ "nats-route://n0:6222", "nats-route
 			"-e", "CRT="+p.certPEM, "-e", "KEY="+p.keyPEM, "-e", "CONF="+conf,
 			"--entrypoint", "sh", natsImage, "-c", script))
 	}
-	var peers []string
 	for _, id := range ids {
 		peers = append(peers, "localhost:"+hostPort(t, id, "8222/tcp"))
+		urls = append(urls, "tls://localhost:"+hostPort(t, id, "4222/tcp"))
 	}
+	return ids, peers, urls
+}
+
+func TestIntegrationNATS(t *testing.T) {
+	p := newPKI(t)
+	ids, peers, urls := startNATSCluster(t, p)
 	t.Setenv("G14_NATS_PASSWORD", testPassword)
-	url := "tls://localhost:" + hostPort(t, ids[0], "4222/tcp")
+	url := urls[0]
 
 	var r map[string]any
 	retry(t, "jetstream cluster ready", 120*time.Second, func() error {
@@ -351,4 +359,84 @@ cluster { name: g14it, port: 6222, routes: [ "nats-route://n0:6222", "nats-route
 	if _, err := call(t, "nats-fingerprint", "-url", url, "-ca", p.otherCAFile); err == nil {
 		t.Error("wrong CA: connected")
 	}
+}
+
+// leaderHook stands in for the harness: on the leader line it hard-kills
+// that peer (SIGKILL, as grace period 0) and starts it again after 5 s with
+// its store intact, as the StatefulSet recreates the pod on its PVC.
+type leaderHook struct {
+	t     *testing.T
+	ids   []string
+	lines []string
+}
+
+func (h *leaderHook) Write(b []byte) (int, error) {
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		h.lines = append(h.lines, l)
+		name, ok := strings.CutPrefix(l, e5LeaderPrefix)
+		if !ok || h.ids == nil {
+			continue
+		}
+		if len(name) != 2 || name[0] != 'n' || name[1] < '0' || name[1] > '2' {
+			h.t.Errorf("leader line names %q, not a peer", name)
+			continue
+		}
+		id := h.ids[name[1]-'0']
+		docker(h.t, "kill", "-s", "KILL", id)
+		go func() {
+			time.Sleep(5 * time.Second)
+			exec.Command("docker", "start", id).Run()
+		}()
+	}
+	return len(b), nil
+}
+
+func TestIntegrationNATSE5(t *testing.T) {
+	p := newPKI(t)
+	ids, peers, urls := startNATSCluster(t, p)
+	t.Setenv("G14_NATS_PASSWORD", testPassword)
+	all := strings.Join(urls, ",")
+	retry(t, "jetstream cluster ready", 120*time.Second, func() error {
+		_, err := call(t, "nats-fingerprint", "-url", all, "-ca", p.caFile)
+		return err
+	})
+
+	// Negative control first, while all three peers are fresh: nobody
+	// deletes the leader, so leadership and rejoin must FAIL.
+	hook := &leaderHook{t: t}
+	progressOut = hook
+	t.Cleanup(func() { progressOut = os.Stdout })
+	saved := e5Proc.leaderWait
+	e5Proc.leaderWait = 5 * time.Second
+	r, err := call(t, "nats-e5", "-url", all, "-ca", p.caFile, "-nonce", "20260924T120001Z-0a1b2c3d", "-peers", strings.Join(peers, ","))
+	e5Proc.leaderWait = saved
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r["pass"] != false || r["new_leader_ms"].(float64) != -1 || r["rejoin_ms"].(float64) != -1 {
+		t.Fatalf("E5 passed without a leader loss: pass=%v new_leader_ms=%v rejoin_ms=%v", r["pass"], r["new_leader_ms"], r["rejoin_ms"])
+	}
+	if len(hook.lines) != 1 || !strings.HasPrefix(hook.lines[0], e5LeaderPrefix) {
+		t.Fatalf("want exactly one leader line, got %q", hook.lines)
+	}
+
+	// The real test: the hook kills the announced leader.
+	hook = &leaderHook{t: t, ids: ids}
+	progressOut = hook
+	r, err = call(t, "nats-e5", "-url", all, "-ca", p.caFile, "-nonce", testNonce, "-peers", strings.Join(peers, ","))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertTLS(t, r, "TLS 1.3")
+	if r["pass"] != true {
+		b, _ := json.MarshalIndent(map[string]any{"checks": r["checks"], "timeline": r["timeline"], "last_errors": r["last_errors"]}, "", "  ")
+		t.Fatalf("E5 with the leader killed did not pass:\n%s", b)
+	}
+	if r["acked_after_new_leader"].(float64) == 0 || r["stream_deleted"] != true {
+		t.Fatalf("acked_after_new_leader=%v stream_deleted=%v", r["acked_after_new_leader"], r["stream_deleted"])
+	}
+	tl, _ := json.Marshal(r["timeline"])
+	t.Logf("timeline: %s", tl)
+	t.Logf("old=%v new=%v after %vms, rejoin %vms, published=%v acked=%v unacked=%v retried=%v last_seq=%v",
+		r["old_leader"], r["new_leader"], r["new_leader_ms"], r["rejoin_ms"], r["published"], r["acked_distinct"], r["unacked"], r["retried"], r["last_seq"])
 }
