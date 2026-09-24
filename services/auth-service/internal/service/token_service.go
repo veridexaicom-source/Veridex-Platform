@@ -445,7 +445,7 @@ const serviceTokenTTL = 5 * time.Minute
 // subject IDs: the same service name always yields the same sub claim, so
 // audit trails and any future per-service authorization stay stable across
 // restarts. Never mint a random sub for a service.
-var serviceAccountNamespace = uuid.NewSHA1(uuid.NameSpaceDNS, []byte("service-accounts.auth.entrepeai.com"))
+var serviceAccountNamespace = uuid.NewSHA1(uuid.NameSpaceDNS, []byte("service-accounts.auth.veridexeai.com"))
 
 // ServiceAccountID returns the stable UUIDv5 subject for a named service.
 func ServiceAccountID(serviceName string) uuid.UUID {

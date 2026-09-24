@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "https://api.entrepeai.com",
+      "url": "https://api.veridexeai.com",
       "description": "Production"
     }
   ],
@@ -17,7 +17,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Issued by auth-service (auth.entrepeai.com). Validated both at the Traefik edge (ForwardAuth) and independently inside each backend service."
+        "description": "Issued by auth-service (auth.veridexeai.com). Validated both at the Traefik edge (ForwardAuth) and independently inside each backend service."
       }
     },
     "schemas": {

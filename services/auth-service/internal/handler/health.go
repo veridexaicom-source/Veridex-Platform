@@ -27,28 +27,23 @@ func (h *HealthHandler) Liveness(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "alive"})
 }
 
+// Readiness fails only when the database is unreachable. Redis is a soft
+// dependency by design (revocation checks, login throttle and shared rate
+// limits all fail open), so a Redis outage reports "degraded" but keeps the
+// pod in service. Failing readiness on Redis would pull every replica at
+// once and turn a cache blip into a full login outage.
 func (h *HealthHandler) Readiness(w http.ResponseWriter, r *http.Request) {
-	dbErr := h.dbHealth()
-	redisErr := h.redisHealth()
-
-	if dbErr != nil || redisErr != nil {
-		status := http.StatusServiceUnavailable
-		detail := ""
-		if dbErr != nil {
-			detail = "database: " + dbErr.Error()
-		}
-		if redisErr != nil {
-			if detail != "" {
-				detail += "; "
-			}
-			detail += "redis: " + redisErr.Error()
-		}
-		middleware.WriteRFC7807(w, status, "service-unavailable", detail)
+	if dbErr := h.dbHealth(); dbErr != nil {
+		middleware.WriteRFC7807(w, http.StatusServiceUnavailable, "service-unavailable", "database: "+dbErr.Error())
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
+	if redisErr := h.redisHealth(); redisErr != nil {
+		json.NewEncoder(w).Encode(map[string]string{"status": "degraded", "redis": redisErr.Error()})
+		return
+	}
 	json.NewEncoder(w).Encode(map[string]string{"status": "ready"})
 }
 

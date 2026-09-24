@@ -24,7 +24,7 @@ func WriteProblem(w http.ResponseWriter, status int, title, detail string) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	resp := model.ErrorResponse{
-		Type:   "https://auth.entrepeai.com/errors/" + title,
+		Type:   "https://auth.veridexeai.com/errors/" + title,
 		Title:  title,
 		Status: status,
 		Detail: detail,
