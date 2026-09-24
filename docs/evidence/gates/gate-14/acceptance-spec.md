@@ -1,6 +1,8 @@
 # Gate 14 — acceptance specification
 
-**Status:** fixed before deployment, 2026-09-21. This file states, in advance,
+**Status:** fixed before deployment, 2026-09-21. Landed on `main` on 2026-09-24,
+verbatim from branch `feat/gate-14-06-acceptance-spec` at `5086629`, then
+updated as listed in the change log. This file states, in advance,
 what each Gate 14 check does and the exact result that counts as PASS. It
 exists so that success criteria are not chosen after results have been seen.
 
@@ -22,7 +24,11 @@ it is changed as described above.
 - **Plan:** `docs/Engineering Documents/Initial Stages Plan.txt` @ `f3a94c6`,
   Gate 14 (End state, Acceptance evidence, Stop condition), verbatim in
   `build-status.md` §2.
-- **Ordering decisions:** O8, O9 and O10 (`docs/evidence/gate-ledger.md`).
+- **Ordering decisions:** O8, O9, O10, O11 and O12
+  (`docs/evidence/gate-ledger.md`). O12 (2026-09-23) put Temporal's own
+  persistence on a dedicated CloudNativePG Cluster, `temporal`.
+- **Criterion changes after live runs:** each one has its own decision record
+  in this directory, named in the change log.
 - **Skill:** `.claude/skills/veridex-gate/SKILL.md` §5 (evidence fields,
   `live` proof class, target identity) and §6 (authorization).
 
@@ -197,9 +203,10 @@ triggers. Any BLOCKED check means the gate is not PASS.
 ### G14-C5 — "Temporal workflow completes after component restart"
 
 - **Class:** create and disrupt.
-- **BLOCKED** until Temporal is built. It is blocked on the open conflict
-  with CLAUDE.md §7 (build-status §6 item 4). The criteria are fixed now
-  anyway.
+- **Status (2026-09-24):** Temporal Server is built on the dedicated
+  `temporal` CloudNativePG Cluster (ordering decision O12), which resolved the
+  CLAUDE.md §7 conflict. G14-C5 passed live on 2026-09-24
+  (`g14-c5-20260924t001044z-004d7562.txt`). The criteria below are unchanged.
 - **Procedure.**
   1. A test worker runs as a Job in `veridex-messaging` for the duration of
      the check. It starts workflow `g14-c5-<nonce>`: activity 1, a durable
@@ -238,6 +245,12 @@ budgets, backups and recovery tests".
   |---|---|---|
   | 1 | the four Namespaces | — |
   | 2 | `wave6-safeguards` objects (ResourceQuota, LimitRange, StorageClass) | yes |
+
+  **Stage 2, clarified 2026-09-24** (`criterion-change-e1-2026-09-24.md`):
+  stage 2's *namespaced* objects (the ResourceQuotas and LimitRanges) must
+  start after stage 1. The *cluster-scoped* StorageClass has no dependency on
+  stage 1 and is exempt from "after stage 1", but it must exist before stage 3
+  and before any PVC uses it.
   | 3 | Deployment `cnpg-controller-manager` | Healthy |
   | 4 | Cluster `main` | Ready |
   | 5 | Temporal schema Job (when Temporal exists) | — |
@@ -284,9 +297,10 @@ budgets, backups and recovery tests".
   - G14-C1 passed.
 - **Scope, stated rather than invented.** CNPG is the only Gate 14 producer
   with a defined backup path (CLAUDE.md §6: the backup producers are etcd,
-  CNPG, Longhorn and MinIO). Temporal's durable state lives in its
-  PostgreSQL database and so inherits CNPG's backup, if the §7 decision puts
-  it in CNPG.
+  CNPG, Longhorn and MinIO). Temporal's durable state lives in the
+  dedicated CloudNativePG Cluster `temporal` (O12), which has its own Barman
+  Cloud backup to the same bucket. That backup is not part of this criterion,
+  and its restore is not yet tested.
 - **OPEN question for the owner, not a Gate 14 criterion until decided.**
   - Redis is a cache and has no backup by design.
   - NATS JetStream streams have no backup mechanism in the plan or CLAUDE.md.
@@ -344,7 +358,7 @@ as O10 is active.
 | G14-B4 | test-write | NATS: a connection without credentials gets `Authorization Violation`. A plaintext client is refused, because the server requires TLS. A wrong password is refused. `gate14` over verified TLS can publish. Plain HTTP to 8222 is refused, and HTTPS answers. |
 | G14-B5 | test-write | Redis: plaintext is refused or reset. TLS without auth gets `NOAUTH`. `default` gets `WRONGPASS`. A TLS 1.2 handshake is refused. `gate14` over verified TLS 1.3 works. |
 | G14-B6 | read | Every Git-sourced Secret in the four namespaces carries `veridex.io/credential-class=test-only-O10`. Any other Secret there is listed with the controller that created it, such as cert-manager or CNPG. |
-| G14-B7 | read | Test data only: cluster `main` holds no database other than `postgres`, `template0`, `template1` and `gate14` (plus Temporal's, once decided). `gate14` holds no schema other than the harness's own. No JetStream stream exists outside the `G14_` prefix. |
+| G14-B7 | read | Test data only: cluster `main` holds no database other than `postgres`, `template0`, `template1` and `gate14`. Temporal's databases are not in `main`: O12 put them in the separate Cluster `temporal`. `gate14` holds no schema other than the harness's own. No JetStream stream exists outside the `G14_` prefix. |
 | G14-B8 | read | Served-API inventory. Every API group and resource that `kubectl api-resources` reports is compared with `docs/security/network-policy-api-inventory.yaml`. PASS requires all of: every served API matching the inventory's policy-capable pattern is listed there; every `covered` API is listed, whether served or not; no `CiliumNodeConfig` object exists; `kube-system/cilium-config` has `enable-policy` = `default`; every `steering` class API has 0 objects that select pods in, or route traffic to Services in, the four namespaces. |
 | G14-B9 | read | Admission guard is live and unchanged. The three ValidatingAdmissionPolicies and bindings named in `kubernetes/cluster/policies/o10-network-policy-deferral.yaml` exist live, and every field the committed file sets is equal live. Values the API server defaults in and stores (`matchConstraints.resourceRules[].scope`, `matchPolicy`, empty `namespaceSelector`/`objectSelector`) are not drift. Each policy's `status.typeChecking` reports no expression warnings. No Argo CD *suppression* annotation is set on the guard objects: `argocd.argoproj.io/compare-options`, `sync-options`, any `ignore-*`, `refresh`, or any `hook*`; `argocd.argoproj.io/tracking-id` is expected controller metadata and does not fail this check. A server-side dry run (`kubectl create --dry-run=server`) of a NetworkPolicy in each of the four namespaces is denied by `veridex-o10-deny-namespaced-network-policy`. That dry run writes nothing, but it needs create permission; the default identity is read-only, so it runs only when authorized. |
 | G14-B10 | read | Argo CD's global configuration cannot suppress guard drift. The live `argocd/argocd-cm` has no `resource.customizations.ignoreDifferences.*`, `resource.exclusions`, `resource.inclusions` or `resource.compareoptions` entry that covers `admissionregistration.k8s.io` (explicitly, or through `*` or `all`). No Argo CD *suppression* annotation is set on the live guard objects: `argocd.argoproj.io/compare-options`, `sync-options`, any `ignore-*`, `refresh`, or any `hook*`. `argocd.argoproj.io/tracking-id` is expected controller metadata and does not fail this check (corrected 2026-09-22: the earlier wording forbade every `argocd.argoproj.io/*` annotation, which the controller always sets, so it could never pass). The Application that renders the guard reports `Synced`, with automated sync and `selfHeal: true` live. |
@@ -383,7 +397,7 @@ must be recorded before that mechanism is selected (owner, 2026-09-22).
 | G14-M1 | The first deployment of the `main-cnpg` Application | The Argo CD operation duration (`deployStartedAt` to `deployedAt`, retries included) and the time from Cluster creation to `Ready` with 3 instances. |
 | G14-M2 | G14-C2 (restore) | The time from creating `main-restore-<nonce>` to `Ready`, and the operation duration if the restore is driven through Argo CD. |
 | G14-M3 | Any Gate 14 Application with hooks or more than one sync wave | Its longest operation duration. |
-| G14-M4 | Before the mechanism decision | Argo CD's sync-duration metrics over the full VictoriaMetrics retention (30 days). This needs a query route that is actually read-only: plain `services/proxy` on `vmsingle` is not, because its delete API answers GET without `-deleteAuthKey`. |
+| G14-M4 | Before the mechanism decision | Argo CD's sync-duration metrics over the full VictoriaMetrics retention (30 days). This needs a query route that is actually read-only: plain `services/proxy` on `vmsingle` is not, because its delete API answers GET without `-deleteAuthKey`. Status (2026-09-24): that route now exists, `vm-readonly` (PRs #203 and #204, `docs/security/kubectl-access.md`). |
 
 Existing live history (2026-09-22) is recorded in
 `sync-duration-evidence-2026-09-22.md`: 70 syncs, a maximum of 391 s, and
@@ -409,3 +423,6 @@ Existing live history (2026-09-22) is recorded in
 | 2026-09-21 | Added G14-B11 (scheduled drift check) and G14-B12 (enforceable code-owner review) as closure prerequisites; B9/B10 made mandatory before merge and after deployment; stated that no criterion is satisfied by CI. No criterion was removed or relaxed. | The owner closed the hardening loop on 2026-09-21 on the basis that CI is early warning and the admission guard, review and live detection are the controls. | No. No Gate 14 check has run against the cluster. |
 | 2026-09-22 | Added required measurements G14-M1 to M4 (sync and bootstrap durations). These are not criteria; no criterion was removed or relaxed. | The owner requires CNPG bootstrap and recovery durations, and a longer sync record, before choosing the O10 mechanism. | No. No Gate 14 check has run against the cluster. |
 | 2026-09-22 | Corrected G14-B9 and G14-B10: they forbid Argo CD *suppression* annotations rather than every `argocd.argoproj.io/*` annotation, because the controller always writes `tracking-id`, and B9 states that API-server default values are not drift. No criterion was relaxed: every suppression mechanism previously covered is still forbidden, and B9 gains the annotation clause it lacked. | As written neither criterion could pass: `tracking-id` is always present, and the live `spec` always carries server defaults. | Yes. G14-B9 PASSED on 2026-09-22 (`b9-2026-09-22.md`); G14-B10 remains FAIL on P1. |
+| 2026-09-24 | Landed on `main` verbatim from `5086629`, then: G14-C5 status (Temporal built under O12; C5 passed); E4 scope and B7 wording updated for O12 (Temporal on its own Cluster `temporal`); M4 notes the read-only query route now exists; sources add O11 and O12. None of these changes a criterion. | The spec lived only on a branch while documents on `main` cited it, and those passages described decisions that have since been made. | Yes: C1–C5, E1–E4 and S1–S4 had run. |
+| 2026-09-24 | **Criterion change, G14-E1 stage 2:** namespaced safeguards must follow the namespaces; the cluster-scoped StorageClass is exempt from "after stage 1" but must precede stage 3 and any PVC. Decided by the owner ("accept E1 as clarified") and recorded in its own commit, `criterion-change-e1-2026-09-24.md`. | The StorageClass was created 12 s before the namespaces on 2026-09-22. It is not namespaced, and it was first used about 9 h later, after every namespaced safeguard existed. The underlying Argo CD ordering gap is an open finding in `docs/security/open-remediation-register.md`; it is not waived here. | Yes: E1 FAILED under the old wording at 2026-09-24T15:31:36Z (kept) and PASSED under the new one at 15:49:52Z. |
+| 2026-09-24 | **Implementation notes for the C1–C4 harness (`tools/gate14-data-harness`).** No criterion was changed or relaxed. C2 step 3: T is the first whole second at least 3 s after marker A's `created_at` (PostgreSQL time), not a raw `now()`, because CloudNativePG's `targetTime` is RFC 3339; it therefore satisfies "at least 2 s after A's commit" with margin. "Rows committed at or before T" is counted by `created_at <= T`, which is exact here because each marker commits alone and the markers near T are seconds apart. C4 is stricter than written: a replaced (not just restarted) pod in `veridex-database` or `veridex-messaging` also fails, and all 1000 keys must exist before the loss. Every evidence file states its limitations. | Transparency: these choices were made while implementing, after the spec was fixed, and each evidence file discloses them. | Yes: C1–C4 PASSED on 2026-09-24 with these implementations. |
