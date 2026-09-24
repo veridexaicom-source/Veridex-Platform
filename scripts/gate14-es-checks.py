@@ -3,7 +3,8 @@
 G14-S1..S4, read-only, with one evidence file per check.
 
 Criteria: docs/evidence/gates/gate-14/acceptance-spec.md (fixed 2026-09-21,
-branch feat/gate-14-06-acceptance-spec). G14-E5 is not here: it needs a
+branch feat/gate-14-06-acceptance-spec), with the G14-E1 criterion change of
+2026-09-24 (docs/evidence/gates/gate-14/criterion-change-e1-2026-09-24.md). G14-E5 is not here: it needs a
 disruptive NATS leader-kill test that does not exist yet.
 
 Uses only the daily READ-ONLY identity: kubectl reads, plus VictoriaMetrics
@@ -75,6 +76,14 @@ def vm(check: Check, expr: str) -> list:
     return r["data"]["result"]
 
 
+def vm_at(check: Check, expr: str, at: str) -> list:
+    path = VM + urllib.parse.urlencode({"query": expr, "time": at})
+    r = json.loads(run(["kubectl", "get", "--raw", path], check))
+    if r.get("status") != "success":
+        raise RuntimeError(f"VictoriaMetrics query failed: {expr} @ {at}")
+    return r["data"]["result"]
+
+
 def ts(s: str | None) -> dt.datetime | None:
     return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
 
@@ -107,11 +116,21 @@ def e1() -> Check:
     redis = ts(kj(c, "-n", "veridex-derived", "get", "deployment", "redis-cache")["metadata"]["creationTimestamp"])
 
     ns_ready = max(t.values())
-    early = {k: v for k, v in stage2.items() if v < ns_ready}
-    c.clause("stage 2 (wave6-safeguards) started after stage 1 (namespaces)",
+    # Criterion change 2026-09-24 (criterion-change-e1-2026-09-24.md): only
+    # stage 2's namespaced objects must follow stage 1; the cluster-scoped
+    # StorageClass is exempt from that clause but must precede stage 3.
+    namespaced = {k: v for k, v in stage2.items() if not k.startswith("storageclass/")}
+    clusterwide = {k: v for k, v in stage2.items() if k.startswith("storageclass/")}
+    early = {k: v for k, v in namespaced.items() if v < ns_ready}
+    c.clause("stage 2 namespaced safeguards started after stage 1 (namespaces)",
              not early,
-             "namespaces created by %s; stage-2 objects created earlier: %s" % (
+             "namespaces created by %s; namespaced stage-2 objects created earlier: %s" % (
                  ns_ready.isoformat(), {k: v.isoformat() for k, v in early.items()} or "none"))
+    late_sc = {k: v for k, v in clusterwide.items() if v >= op_created}
+    c.clause("stage 2 cluster-scoped StorageClass existed before stage 3 (exempt from 'after stage 1')",
+             not late_sc,
+             "StorageClass created %s; stage 3 created %s" % (
+                 {k: v.isoformat() for k, v in clusterwide.items()}, op_created.isoformat()))
     c.clause("stage 3 (cnpg-controller-manager) started after stage 2",
              op_created >= max(stage2.values()),
              f"operator created {op_created.isoformat()}; last stage-2 object {max(stage2.values()).isoformat()}")
@@ -120,19 +139,25 @@ def e1() -> Check:
              f"operator Available {op_avail and op_avail.isoformat()}; main created {main_created.isoformat()}")
     if schema:
         sc = ts(schema[0]["metadata"]["creationTimestamp"])
-        c.clause("stage 5 (Temporal schema Job) started after stage 4",
-                 sc >= main_created,
-                 f"schema Job created {sc.isoformat()}; main created {main_created.isoformat()}")
-        c.limits.append("stage 4 'Ready before stage 5': main's FIRST Ready time is not recoverable "
-                        "(its Ready condition has transitioned since); stage 5 is compared with main's creation")
+        # main's first Ready time is not kept by the API (its Ready condition
+        # has transitioned since), so readiness before stage 5 is read from
+        # VictoriaMetrics: all 3 instances up and the primary streaming to 2
+        # replicas at the last scrape before the schema Job was created.
+        at = (sc - dt.timedelta(seconds=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        up = vm_at(c, 'cnpg_collector_up{cnpg_cluster="main"}', at)
+        streaming = vm_at(c, 'cnpg_pg_replication_streaming_replicas{cnpg_cluster="main"}', at)
+        n_up = sum(1 for r in up if r["value"][1] == "1")
+        n_stream = max((float(r["value"][1]) for r in streaming), default=0)
+        c.clause("stage 4 (main) Ready before stage 5 (Temporal schema Job) started",
+                 n_up == 3 and n_stream == 2,
+                 f"at {at} (schema Job created {sc.isoformat()}): instances up={n_up}/3, primary streaming replicas={n_stream:.0f}/2")
     else:
         c.limits.append("Temporal schema Job not found; stage 5 not evaluated")
     c.clause("NATS and Redis created after stage 2",
              nats >= max(stage2.values()) and redis >= max(stage2.values()),
              f"nats {nats.isoformat()}, redis {redis.isoformat()}, last stage-2 {max(stage2.values()).isoformat()}")
-    if early:
-        c.limits.append("the StorageClass is cluster-scoped and does not depend on the namespaces; "
-                        "the literal rule is still not met, and relaxing it is an owner decision (separate commit)")
+    c.limits.append("ordering held by Argo CD retry, not by design: root-app sync waves order Application objects only "
+                    "(no Application health check is configured), see open-remediation-register.md")
     return c
 
 
@@ -358,7 +383,7 @@ def header(c: Check, a, ident: str, result: str, code: int, now: dt.datetime, no
         "gate: 14", f"check: {c.cid}", f"captured_utc: {now.strftime('%Y-%m-%dT%H:%M:%SZ')}",
         f"repo_commit: {a.repo_commit}", f"plan_commit: {a.plan_commit}", f"plan_sha256: {a.plan_sha256}",
         f"target_identity: {ident}", "captured_by: agent",
-        f"command: python scripts/gate14-es-checks.py --out {a.out} (read-only identity {READONLY_USER})",
+        f"command: python scripts/gate14-es-checks.py --out {a.out} --checks {a.checks} (read-only identity {READONLY_USER})",
         f"exit_status: {code}", "proof_class: live", f"result: {result}", f"limitations: {lim}", f"run_nonce: {nonce}",
         "", c.title, "", "--- clauses ---",
         *[f"{'PASS' if ok else 'FAIL'}  {n}  ({d})" for n, ok, d in c.clauses],
@@ -369,7 +394,15 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--c1-evidence"); ap.add_argument("--c2-evidence"); ap.add_argument("--c4-evidence")
+    ap.add_argument("--checks", default="E1,E2,E3,E4,S1,S2,S3,S4",
+                    help="comma-separated subset, e.g. E1 (default: all)")
     a = ap.parse_args()
+    # Evidence names the commit it was produced from, so that commit must be
+    # the code that ran: refuse uncommitted changes to this script.
+    if run(["git", "status", "--porcelain", "--", "scripts/gate14-es-checks.py"]).strip():
+        print("refusing to run: scripts/gate14-es-checks.py has uncommitted changes, "
+              "so repo_commit would not name the code that ran", file=sys.stderr)
+        return 1
     a.repo_commit = run(["git", "rev-parse", "HEAD"]).strip()
     a.plan_commit = run(["git", "log", "-1", "--format=%H", "--", PLAN]).strip()
     a.plan_sha256 = hashlib.sha256(subprocess.run(["git", "show", f"{a.plan_commit}:{PLAN}"], capture_output=True, check=True).stdout).hexdigest()
@@ -387,13 +420,24 @@ def main() -> int:
 
     now = dt.datetime.now(dt.timezone.utc)
     nonce = now.strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(4)
+    want = {x.strip().upper() for x in a.checks.split(",") if x.strip()}
+    unknown = want - {"E1", "E2", "E3", "E4", "S1", "S2", "S3", "S4"}
+    if unknown or not want:
+        print(f"--checks: unknown {sorted(unknown)}", file=sys.stderr)
+        return 1
     shared = Check("shared", "")
-    data = placement(shared)
-    checks = [e1(), e2(data, Check("G14-E2", "anti-affinity and placement")), e3(data), e4(a.c1_evidence),
-              s1(Check("G14-S1", "two-instance database accepted as fully HA without risk record")),
-              s2(data, a.c4_evidence, Check("G14-S2", "durable dependency on Redis")),
-              s3(a.c2_evidence, Check("G14-S3", "missing WAL restore")),
-              s4(data, Check("G14-S4", "quorum members co-located"))]
+    data = placement(shared) if want & {"E2", "E3", "S2", "S4"} else {}
+    builders = {
+        "E1": lambda: e1(),
+        "E2": lambda: e2(data, Check("G14-E2", "anti-affinity and placement")),
+        "E3": lambda: e3(data),
+        "E4": lambda: e4(a.c1_evidence),
+        "S1": lambda: s1(Check("G14-S1", "two-instance database accepted as fully HA without risk record")),
+        "S2": lambda: s2(data, a.c4_evidence, Check("G14-S2", "durable dependency on Redis")),
+        "S3": lambda: s3(a.c2_evidence, Check("G14-S3", "missing WAL restore")),
+        "S4": lambda: s4(data, Check("G14-S4", "quorum members co-located")),
+    }
+    checks = [builders[k]() for k in ("E1", "E2", "E3", "E4", "S1", "S2", "S3", "S4") if k in want]
     for c in checks:
         if c.cid in ("G14-E2", "G14-E3", "G14-S2", "G14-S4"):
             c.lines = shared.lines + c.lines
