@@ -28,8 +28,8 @@ progress to make this list true.
 - Pages only link to registered local pages. No external links.
 - A missing backend is never shown as a working action; pending dependencies
   stay unlinked. No account, tenant, document or service data is simulated.
-- Page titles read `<label> · Veridex local website`; the skip link and
-  `main#main` stay.
+- Page titles read `<label> · Veridex <area name>` (e.g. "Documents ·
+  Veridex Workspace"); the skip link and `main#main` stay.
 - `../../src/data/*` belongs to the public site (apps/site/src). Read it, but
   change it only with the user's approval, and then `npm run verify` must pass.
 
