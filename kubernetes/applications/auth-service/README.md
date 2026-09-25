@@ -12,7 +12,7 @@ be synced by accident. Turning them on needs its own gate-ledger decision.
 
 | Path | Contents |
 |---|---|
-| `services/auth-service/` | Go service, ported from k3s-ha `2f269e8a` and hardened (see below) |
+| `services/auth-service/` | Go service, ported from k3s-ha `2f269e8a` and hardened (see below) | <!-- provider-drift-ok: records the source commit this service was ported from -->
 | `kubernetes/applications/auth-service/` | ServiceAccounts, ConfigMap, Service, Deployment (+ migrate init), HPA 2–5, PDB, audit-chain CronJob |
 | `kubernetes/platform/databases/auth/` | CNPG Cluster `auth` (3 instances, `longhorn-strict-local`), Barman Cloud ObjectStore → `s3://veridex-cnpg-backup/auth`, daily ScheduledBackup, metrics Service |
 | `kubernetes/platform/cache/auth-redis/` | auth-redis: TLS 1.3 only under a cert-manager internal CA, ACL users, `noeviction`, no persistence |

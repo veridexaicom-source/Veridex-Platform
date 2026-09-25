@@ -62,7 +62,7 @@ func TestWaveD_MFA_EnrollConfirmRejectAndRecoveryLogin(t *testing.T) {
 	email := fmt.Sprintf("wave-d-mfa-%s@example.test", uuid.New().String()[:8])
 	tenantID, userID, password := createTestTenantAndUser(t, pool, email)
 
-	mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 1, "", 0, "entrepeAI Test")
+	mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 1, "", 0, "Veridex Test")
 
 	// Enroll: get a pending secret; MFA must not be active yet.
 	enrollResp, err := mfaSvc.Enroll(ctx, userID, email)

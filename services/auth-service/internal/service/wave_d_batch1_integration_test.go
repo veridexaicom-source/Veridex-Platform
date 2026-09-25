@@ -215,15 +215,15 @@ func TestWaveD_PasswordReset_FullFlow_RevokesSessionsAndOldPassword(t *testing.T
 		Host:        "localhost",
 		Port:        mustEnv("TEST_MAILPIT_SMTP_PORT", "11025"),
 		UseTLS:      false,
-		FromAddress: "no-reply@entrepeai.com",
-		FromName:    "entrepeAI Test",
+		FromAddress: "no-reply@veridexeai.com",
+		FromName:    "Veridex Test",
 	})
 
 	tokenSvc := service.NewTokenService(tokenStore, userStore, store.NewRoleStore(pool), nil, nil, nil, nil, redisClient,
 		nil, nil, 15*time.Minute, 720*time.Hour, "test-audience", "test-issuer")
 
 	resetSvc := service.NewPasswordResetService(resetStore, userStore, sessionStore, tokenSvc, auditSvc,
-		sender, 30*time.Minute, "https://app.entrepeai.com/signin/reset-password")
+		sender, 30*time.Minute, "https://app.veridexeai.com/signin/reset-password")
 
 	if err := resetSvc.RequestReset(ctx, email, "127.0.0.1"); err != nil {
 		t.Fatalf("RequestReset: %v", err)
@@ -291,12 +291,12 @@ func TestWaveD_PasswordReset_UnknownEmail_NoEmailSentNoError(t *testing.T) {
 
 	sender := mailer.NewSMTPSender(mailer.SMTPConfig{
 		Host: "localhost", Port: mustEnv("TEST_MAILPIT_SMTP_PORT", "11025"), UseTLS: false,
-		FromAddress: "no-reply@entrepeai.com", FromName: "entrepeAI Test",
+		FromAddress: "no-reply@veridexeai.com", FromName: "Veridex Test",
 	})
 	tokenSvc := service.NewTokenService(tokenStore, userStore, store.NewRoleStore(pool), nil, nil, nil, nil, redisClient,
 		nil, nil, 15*time.Minute, 720*time.Hour, "test-audience", "test-issuer")
 	resetSvc := service.NewPasswordResetService(resetStore, userStore, sessionStore, tokenSvc, auditSvc,
-		sender, 30*time.Minute, "https://app.entrepeai.com/signin/reset-password")
+		sender, 30*time.Minute, "https://app.veridexeai.com/signin/reset-password")
 
 	unknownEmail := fmt.Sprintf("nobody-%s@example.test", uuid.New().String()[:8])
 	if err := resetSvc.RequestReset(ctx, unknownEmail, "127.0.0.1"); err != nil {

@@ -25,7 +25,7 @@ func TestWaveD_MFA_HealthCheck(t *testing.T) {
 	auditSvc := service.NewAuditService(auditStore, "test-hmac-key-not-for-prod")
 
 	t.Run("current key only", func(t *testing.T) {
-		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 1, "", 0, "entrepeAI Test")
+		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 1, "", 0, "Veridex Test")
 
 		report := mfaSvc.HealthCheck(ctx)
 		if !report.Healthy {
@@ -50,7 +50,7 @@ func TestWaveD_MFA_HealthCheck(t *testing.T) {
 
 	t.Run("current and previous key both valid", func(t *testing.T) {
 		previousKeyHex := "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f21"
-		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 2, previousKeyHex, 1, "entrepeAI Test")
+		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 2, previousKeyHex, 1, "Veridex Test")
 
 		report := mfaSvc.HealthCheck(ctx)
 		if !report.Healthy {
@@ -65,7 +65,7 @@ func TestWaveD_MFA_HealthCheck(t *testing.T) {
 	})
 
 	t.Run("malformed current key reports unhealthy, not a panic", func(t *testing.T) {
-		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, "not-a-valid-hex-key", 1, "", 0, "entrepeAI Test")
+		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, "not-a-valid-hex-key", 1, "", 0, "Veridex Test")
 
 		report := mfaSvc.HealthCheck(ctx)
 		if report.Healthy {
@@ -81,7 +81,7 @@ func TestWaveD_MFA_HealthCheck(t *testing.T) {
 	// severity as a broken current key — it only affects the subset of
 	// users still on the old key version, not the live login path.
 	t.Run("malformed previous key degrades but does not report unhealthy", func(t *testing.T) {
-		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 2, "not-a-valid-hex-key", 1, "entrepeAI Test")
+		mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc, testMFAEncryptionKeyHex, 2, "not-a-valid-hex-key", 1, "Veridex Test")
 
 		report := mfaSvc.HealthCheck(ctx)
 		if !report.Healthy {

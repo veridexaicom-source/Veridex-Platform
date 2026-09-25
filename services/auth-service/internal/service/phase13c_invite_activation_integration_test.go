@@ -91,14 +91,14 @@ func newTestResetSvc(pool *pgxpool.Pool) (*service.PasswordResetService, *store.
 
 	sender := mailer.NewSMTPSender(mailer.SMTPConfig{
 		Host: "localhost", Port: mustEnv("TEST_MAILPIT_SMTP_PORT", "11025"), UseTLS: false,
-		FromAddress: "no-reply@entrepeai.com", FromName: "entrepeAI Test",
+		FromAddress: "no-reply@veridexeai.com", FromName: "Veridex Test",
 	})
 
 	tokenSvc := service.NewTokenService(tokenStore, userStore, store.NewRoleStore(pool), nil, nil, nil, nil, nil,
 		nil, nil, 15*time.Minute, 720*time.Hour, "test-audience", "test-issuer")
 
 	resetSvc := service.NewPasswordResetService(resetStore, userStore, sessionStore, tokenSvc, auditSvc,
-		sender, 30*time.Minute, "https://app.entrepeai.com/signin/reset-password")
+		sender, 30*time.Minute, "https://app.veridexeai.com/signin/reset-password")
 
 	return resetSvc, userStore, auditSvc, auditStore
 }
@@ -704,9 +704,9 @@ func TestPhase13c_Invite_AuditLogsRecordCreationAndActivation(t *testing.T) {
 	sessionStore := store.NewSessionStore(pool)
 	tokenSvc := service.NewTokenService(store.NewTokenStore(pool), userStore, store.NewRoleStore(pool), nil, nil, nil, nil, nil,
 		nil, nil, 15*time.Minute, 720*time.Hour, "test-audience", "test-issuer")
-	sender := mailer.NewSMTPSender(mailer.SMTPConfig{Host: "localhost", Port: mustEnv("TEST_MAILPIT_SMTP_PORT", "11025"), UseTLS: false, FromAddress: "no-reply@entrepeai.com", FromName: "entrepeAI Test"})
+	sender := mailer.NewSMTPSender(mailer.SMTPConfig{Host: "localhost", Port: mustEnv("TEST_MAILPIT_SMTP_PORT", "11025"), UseTLS: false, FromAddress: "no-reply@veridexeai.com", FromName: "Veridex Test"})
 	resetSvc := service.NewPasswordResetService(store.NewPasswordResetStore(pool), userStore, sessionStore, tokenSvc, auditSvc,
-		sender, 30*time.Minute, "https://app.entrepeai.com/signin/reset-password")
+		sender, 30*time.Minute, "https://app.veridexeai.com/signin/reset-password")
 
 	if err := resetSvc.RequestReset(ctx, email, "127.0.0.1"); err != nil {
 		t.Fatalf("RequestReset: %v", err)
