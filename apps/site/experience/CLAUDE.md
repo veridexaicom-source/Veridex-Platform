@@ -19,6 +19,10 @@ Run every command from `apps/site`:
 - Raw design values: `npm run check:tokens:website`
 
 ## Invariants (enforced by experience/src/website.test.tsx; keep them green)
+This list was written from main on 2026-09-25. The test file is the source
+of truth: if it disagrees with this list (the user may be changing it), stop
+and ask the user which is intended. Never edit the user's tests or work in
+progress to make this list true.
 - Exactly the 60 planned pages from `routeRegistry.ts`, each with its own URL.
   Never add routes for mockups or experiments.
 - Pages only link to registered local pages. No external links.

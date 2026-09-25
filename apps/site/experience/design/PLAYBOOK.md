@@ -24,8 +24,10 @@ experience/CLAUDE.md).
   state.md lets you resume.
 
 ## Phase 0 - Preflight
-1. Confirm you are on a branch other than main (`git branch --show-current`).
-   If on main, stop and ask the user to create or switch to a branch.
+1. Confirm you are on a branch other than main (`git branch --show-current`)
+   and that `git status` is clean. If on main, or if there are uncommitted
+   changes, stop: ask the user to switch branch or to commit their own
+   work first, so playbook commits never include it.
 2. From apps/site: `npm ci` if node_modules is missing, then
    `npm run verify:website`. It must pass before any change. If it fails,
    stop and show the user the failure.
