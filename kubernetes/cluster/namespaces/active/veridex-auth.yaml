@@ -1,0 +1,26 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: veridex-auth
+  annotations:
+    veridex.io/owner: platform-security
+    veridex.io/purpose: Authentication, identity state and audit verification
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    # Ordering decision O15: veridex-auth is NOT an O10 namespace and the O10
+    # admission guard does not select it, so its network policies are
+    # enforced from promotion (kubernetes/cluster/auth-safeguards/), as the
+    # namespace-map promotion invariant requires.
+    veridex.io/network-enforcement: enforced-O15
+  labels:
+    veridex.io/wave: "3"
+    veridex.io/role: auth
+    veridex.io/lifecycle: active
+    veridex.io/recovery-class: restore-isolated
+    veridex.io/data-classification: restricted
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36

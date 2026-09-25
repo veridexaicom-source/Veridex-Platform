@@ -1,4 +1,4 @@
-# Declared only (see README.md). auth-service :8080.
+# ENFORCED (O15). auth-service :8080.
 #
 # Ingress: Traefik (kube-system DaemonSet, hostPort -- its pods have pod IPs),
 # labelled callers in the application namespaces, the in-namespace audit
@@ -6,6 +6,13 @@
 # vmagent scraping /metrics.
 # Egress: auth CNPG, auth-redis, rag-orchestrator, and SMTP submission to the
 # outside world on 587 only.
+# Probes: kubelet probes are admitted from host, remote-node, health AND
+# world. `world` is deliberate and limited to the probe port: on this
+# cluster Cilium intermittently resolves the kubelet's probe source as
+# `world` instead of `host`, which dropped probes and crash-looped Argo CD
+# (root cause and live capture: kubernetes/cluster/policies/
+# argocd-health-probes.yaml). Pod IPs are not routable from outside the
+# cluster, and every such port still requires TLS and/or credentials.
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -37,7 +44,7 @@ spec:
             app.kubernetes.io/name: vmagent
       toPorts:
         - ports: [{port: "8080", protocol: TCP}]
-    - fromEntities: [host, remote-node]
+    - fromEntities: [host, remote-node, health, world]
       toPorts:
         - ports: [{port: "8080", protocol: TCP}]
   egress:

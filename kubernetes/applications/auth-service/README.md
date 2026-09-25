@@ -16,7 +16,7 @@ be synced by accident. Turning them on needs its own gate-ledger decision.
 | `kubernetes/applications/auth-service/` | ServiceAccounts, ConfigMap, Service, Deployment (+ migrate init), HPA 2–5, PDB, audit-chain CronJob |
 | `kubernetes/platform/databases/auth/` | CNPG Cluster `auth` (3 instances, `longhorn-strict-local`), Barman Cloud ObjectStore → `s3://veridex-cnpg-backup/auth`, daily ScheduledBackup, metrics Service |
 | `kubernetes/platform/cache/auth-redis/` | auth-redis: TLS 1.3 only under a cert-manager internal CA, ACL users, `noeviction`, no persistence |
-| `kubernetes/applications/auth-service/network-policies/` | Declared (not enforced) Cilium/K8s policies for the whole namespace |
+| `kubernetes/cluster/auth-safeguards/` | Promotion bundle (O15): quota, limits, tokenless default SA, Gate 34 pair, and the **enforced** network policies (Application `auth-safeguards`, sync wave 1) |
 | `.github/workflows/auth-service.yml` | Test (unit + `-race` integration) on every change; publish by digest on `main` |
 
 Backups: CNPG Barman Cloud to Backblaze B2 only. Not Longhorn backupstore, not
@@ -44,10 +44,9 @@ Velero (gate ledger O5: one restore mechanism per data set).
    (public, from `main` 304d838), pinned on both the `migrate` init container
    and the `auth-service` container. A contract test requires the two to be
    the same digest and never a tag or the placeholder; bump both together.
-2. **Namespace bundle.** `veridex-auth` promoted from planned, with its deny
-   policy, DNS, probe, monitoring, quota (must fit 3 CNPG instances + Redis +
-   up to 5 app pods), ServiceAccount and RBAC controls
-   (`docs/architecture/namespace-map.md` promotion invariant).
+2. **Namespace bundle** -- Stage 1 of O15: `veridex-auth` active with Pod
+   Security `restricted` and the `auth-safeguards` bundle (quota sized for 3
+   CNPG instances + a recovery instance, auth-redis and 6 app pods).
 3. **Auth Redis.** Declared in `kubernetes/platform/cache/auth-redis/`.
    Still needed: the `auth-redis-users` Secret (`users.acl` with the default
    user disabled and one auth-service ACL user), SOPS-encrypted with a ksops
@@ -80,13 +79,16 @@ Velero (gate ledger O5: one restore mechanism per data set).
 | `auth-cnpg-b2-writer` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` | B2 key via `New-AuthCnpgB2Writer.ps1` |
 | `auth-smtp` (optional) | `host`, `username`, `password` | **not created** -- needs a mail provider |
 
-## Network policies (Gate 33)
+## Network policies
 
-Declared in `network-policies/` (see its README): default deny, DNS to
-CoreDNS, auth-service reachable only from Traefik and pods labelled
-`veridex.io/auth-client: "true"` in veridex-apps/-workers/-ai, plus probes and
-vmagent. Enforcing them is what narrows `TRUSTED_PROXY_CIDRS` trust to those
-peers.
+Enforced from promotion (O15), in `kubernetes/cluster/auth-safeguards/`:
+default deny, DNS to CoreDNS only, auth-service reachable only from Traefik
+and pods labelled `veridex.io/auth-client: "true"` in veridex-apps/-workers/-ai
+(plus the audit verifier and vmagent); auth-redis and auth CNPG locked to
+their peers. Probe ports also admit Cilium's `world` identity, because this
+cluster intermittently misclassifies kubelet probes as `world`
+(`kubernetes/cluster/policies/argocd-health-probes.yaml`). Enforcement narrows
+`TRUSTED_PROXY_CIDRS` trust to those peers.
 
 ## Open decisions
 
