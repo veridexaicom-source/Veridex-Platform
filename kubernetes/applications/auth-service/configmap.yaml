@@ -34,8 +34,12 @@ data:
   TOKEN_TTL: "15m"
   REFRESH_TOKEN_TTL: "720h"
 
-  # Per-account password attempt limit, shared across replicas via Redis.
+  # Two-tier login lockout, shared across replicas via Redis: per (email,
+  # client source) and per email across all sources. One source can only
+  # lock itself; locking the real user needs a distributed attack reaching
+  # the account cap.
   LOGIN_MAX_ATTEMPTS: "10"
+  LOGIN_ACCOUNT_MAX_ATTEMPTS: "100"
   LOGIN_ATTEMPT_WINDOW: "15m"
 
   # Per-user second-factor code guesses across all login and gate
@@ -61,6 +65,10 @@ data:
   # Drain window after SIGTERM; preStop (5s) + this must stay under the
   # Deployment's terminationGracePeriodSeconds (30).
   SHUTDOWN_TIMEOUT: "20s"
+
+  # auth-redis (kubernetes/platform/cache/auth-redis) serves TLS under an
+  # internal cert-manager CA; REDIS_URL is rediss://auth-redis.veridex-auth.svc:6379.
+  REDIS_CA_FILE: "/etc/redis-ca/ca.crt"
 
   # X-Forwarded-For is believed only from this network: the k3s pod CIDR
   # (ansible/inventory/production/group_vars/all.yml k3s_cluster_cidr; Cilium

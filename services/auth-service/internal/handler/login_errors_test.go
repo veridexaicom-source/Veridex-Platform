@@ -32,13 +32,13 @@ func TestLogin_LockedAccountReturns429WithRetryAfter(t *testing.T) {
 	}
 	t.Cleanup(redis.Close)
 
-	throttle := cache.NewLoginThrottle(redis, 1, time.Minute)
+	throttle := cache.NewAccountLoginThrottle(redis, 1, time.Minute)
 	email := uuid.NewString() + "@example.com"
 	if ok, _, err := throttle.Attempt(context.Background(), email); err != nil || !ok {
 		t.Fatalf("seed attempt: ok=%v err=%v", ok, err)
 	}
 	svc := service.NewTokenService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		time.Minute, time.Hour, "aud", "iss").WithLoginThrottle(throttle)
+		time.Minute, time.Hour, "aud", "iss").WithLoginThrottle(nil, throttle)
 	h := NewTokenHandler(svc)
 
 	body := `{"email":"` + email + `","password":"whatever"}`
@@ -77,9 +77,9 @@ func TestLogin_ShedWhenVerifyGateFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hold()
-	throttle := cache.NewLoginThrottle(redis, 1, time.Minute)
+	throttle := cache.NewAccountLoginThrottle(redis, 1, time.Minute)
 	svc := service.NewTokenService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		time.Minute, time.Hour, "aud", "iss").WithLoginThrottle(throttle).WithVerifyGate(gate)
+		time.Minute, time.Hour, "aud", "iss").WithLoginThrottle(nil, throttle).WithVerifyGate(gate)
 	h := NewTokenHandler(svc)
 
 	email := uuid.NewString() + "@example.com"

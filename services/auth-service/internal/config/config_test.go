@@ -51,6 +51,7 @@ func TestLoad_RejectsUnsafeValues(t *testing.T) {
 		"zero verify concurrency":      {"LOGIN_VERIFY_CONCURRENCY", "0", "LOGIN_VERIFY_CONCURRENCY"},
 		"non-positive verify wait":     {"LOGIN_VERIFY_WAIT", "0s", "LOGIN_VERIFY_WAIT"},
 		"zero reauth attempts":         {"REAUTH_MAX_ATTEMPTS", "0", "REAUTH_MAX_ATTEMPTS"},
+		"account cap below per-source": {"LOGIN_ACCOUNT_MAX_ATTEMPTS", "5", "LOGIN_ACCOUNT_MAX_ATTEMPTS"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

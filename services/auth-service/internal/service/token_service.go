@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,7 +40,8 @@ type TokenService struct {
 	refreshTokenTTL   time.Duration
 	audience          string
 	issuer            string
-	loginThrottle     *cache.AttemptLimiter
+	loginThrottle     *cache.AttemptLimiter // per (email, source)
+	accountThrottle   *cache.AttemptLimiter // per email, all sources
 	verifyGate        *auth.VerifyGate
 }
 
@@ -192,10 +194,46 @@ func (s *TokenService) WithVerifyGate(g *auth.VerifyGate) *TokenService {
 	return s
 }
 
-// WithLoginThrottle enables the per-account attempt limit on Login.
-func (s *TokenService) WithLoginThrottle(t *cache.AttemptLimiter) *TokenService {
-	s.loginThrottle = t
+// WithLoginThrottle enables the two-tier lockout on Login: perSource
+// limits attempts per (email, client source) and perAccount bounds attempts
+// per email from all sources. A single-tier per-account lock let anyone
+// lock any user out with a handful of guesses; now one source can only lock
+// itself, and locking the real user takes a distributed attack large
+// enough to hit the account cap. Either may be nil.
+func (s *TokenService) WithLoginThrottle(perSource, perAccount *cache.AttemptLimiter) *TokenService {
+	s.loginThrottle, s.accountThrottle = perSource, perAccount
 	return s
+}
+
+// sourceSubject keys the per-source tier.
+func sourceSubject(email, ipAddress string) string {
+	return strings.ToLower(strings.TrimSpace(email)) + "|" + auth.ClientSubject(ipAddress)
+}
+
+// reserveLoginAttempt applies both tiers. A locked source is refused before
+// the account tier is touched, so one source hammering away cannot spend
+// the account-wide budget. Redis errors fail open (login must not depend on
+// the cache); the edge per-IP limit still applies.
+func (s *TokenService) reserveLoginAttempt(ctx context.Context, email, ipAddress string) error {
+	for _, tier := range []struct {
+		l       *cache.AttemptLimiter
+		subject string
+	}{
+		{s.loginThrottle, sourceSubject(email, ipAddress)},
+		{s.accountThrottle, email},
+	} {
+		if tier.l == nil {
+			continue
+		}
+		allowed, retryAfter, err := tier.l.Attempt(ctx, tier.subject)
+		switch {
+		case err != nil:
+			slog.Warn("login throttle unavailable, continuing without it", "error", err)
+		case !allowed:
+			return &LoginThrottledError{RetryAfter: retryAfter}
+		}
+	}
+	return nil
 }
 
 func (s *TokenService) Login(ctx context.Context, email, password, deviceInfo, ipAddress string) (*model.LoginResult, error) {
@@ -208,16 +246,8 @@ func (s *TokenService) Login(ctx context.Context, email, password, deviceInfo, i
 		}
 		defer release()
 	}
-	if s.loginThrottle != nil {
-		allowed, retryAfter, tErr := s.loginThrottle.Attempt(ctx, email)
-		switch {
-		case tErr != nil:
-			// Fail open on a Redis outage: login must not depend on the
-			// cache being up. The per-IP limit at the edge still applies.
-			slog.Warn("login throttle unavailable, continuing without per-account limit", "error", tErr)
-		case !allowed:
-			return nil, &LoginThrottledError{RetryAfter: retryAfter}
-		}
+	if err := s.reserveLoginAttempt(ctx, email, ipAddress); err != nil {
+		return nil, err
 	}
 
 	user, err := s.userStore.GetByEmailGlobal(ctx, email)
@@ -238,8 +268,10 @@ func (s *TokenService) Login(ctx context.Context, email, password, deviceInfo, i
 		return nil, ErrInvalidCredentials
 	}
 
+	// Only the per-source tier resets. Resetting the account tier would let
+	// the real user's own login hand a distributed attacker a fresh budget.
 	if s.loginThrottle != nil {
-		if rErr := s.loginThrottle.Reset(ctx, email); rErr != nil {
+		if rErr := s.loginThrottle.Reset(ctx, sourceSubject(email, ipAddress)); rErr != nil {
 			slog.Warn("login throttle reset failed", "error", rErr)
 		}
 	}

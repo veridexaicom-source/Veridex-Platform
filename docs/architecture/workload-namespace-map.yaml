@@ -283,3 +283,8 @@ spec:
       name: audit-chain-verify
       namespace: veridex-auth
       path: kubernetes/applications/auth-service/audit-chain-verify-cronjob.yaml
+    - workload: auth-redis
+      kind: Deployment
+      name: auth-redis
+      namespace: veridex-auth
+      path: kubernetes/platform/cache/auth-redis/20-deployment.yaml

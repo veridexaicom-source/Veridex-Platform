@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
@@ -74,6 +75,11 @@ func (h *AdminUserHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.TenantID == uuid.Nil || req.Email == "" || req.Password == "" {
 		middleware.WriteRFC7807(w, http.StatusBadRequest, "missing-fields", "tenant_id, email, and password are required")
+		return
+	}
+	// An admin-chosen password gets the same policy as a self-chosen one.
+	if err := auth.ValidatePasswordStrength(req.Password); err != nil {
+		middleware.WriteRFC7807(w, http.StatusBadRequest, "weak-password", err.Error())
 		return
 	}
 

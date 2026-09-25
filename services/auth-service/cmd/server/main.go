@@ -119,7 +119,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	}
 
 	// 2. Redis client (shared across all cache and revocation uses)
-	redisClient, err := cache.NewRedisClient(ctx, cfg.RedisURL)
+	redisClient, err := cache.NewRedisClient(ctx, cfg.RedisURL, cfg.RedisCAFile)
 	if err != nil {
 		return nil, nil, fmt.Errorf("redis client: %w", err)
 	}
@@ -211,7 +211,9 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	verifyGate := auth.NewVerifyGate(cfg.LoginVerifyConcurrency, cfg.LoginVerifyWait)
 	tokenSvc := service.NewTokenService(tokenStore, userStore, roleStore, mfaStore, mfaChallengeStore, webAuthnStore, sessionStore, redisClient, privKey, pubKeySet,
 		cfg.TokenTTL, cfg.RefreshTokenTTL, cfg.Audience, cfg.Issuer).
-		WithLoginThrottle(cache.NewLoginThrottle(redisClient, cfg.LoginMaxAttempts, cfg.LoginAttemptWindow)).
+		WithLoginThrottle(
+			cache.NewLoginThrottle(redisClient, cfg.LoginMaxAttempts, cfg.LoginAttemptWindow),
+			cache.NewAccountLoginThrottle(redisClient, cfg.LoginAccountMaxAttempts, cfg.LoginAttemptWindow)).
 		WithVerifyGate(verifyGate)
 	mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc,
 		cfg.MFAEncryptionKeyHex, cfg.MFAEncryptionKeyVersion,

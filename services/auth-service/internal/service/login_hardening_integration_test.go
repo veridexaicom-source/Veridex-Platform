@@ -5,6 +5,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,9 @@ func newLoginTestService(t *testing.T, maxAttempts int) (*service.TokenService, 
 	svc := service.NewTokenService(
 		store.NewTokenStore(pool), userStore, roleStore, nil, nil, nil, store.NewSessionStore(pool),
 		redis, privKey, pubKeySet, 15*time.Minute, 720*time.Hour, "test-audience", "test-issuer",
-	).WithLoginThrottle(cache.NewLoginThrottle(redis, maxAttempts, time.Minute))
+	).WithLoginThrottle(
+		cache.NewLoginThrottle(redis, maxAttempts, time.Minute),
+		cache.NewAccountLoginThrottle(redis, accountMax(maxAttempts), time.Minute))
 	return svc, email
 }
 
@@ -142,7 +145,7 @@ func TestLogin_RedisDownFailsOpen(t *testing.T) {
 	svc, email := newLoginTestService(t, 3)
 	dead := newTestRedis(t)
 	dead.Close()
-	svc.WithLoginThrottle(cache.NewLoginThrottle(dead, 3, time.Minute))
+	svc.WithLoginThrottle(cache.NewLoginThrottle(dead, 3, time.Minute), cache.NewAccountLoginThrottle(dead, 300, time.Minute))
 
 	if _, err := svc.Login(context.Background(), email, loginTestPassword, "ua", "203.0.113.5"); err != nil {
 		t.Fatalf("login failed while Redis is down: %v", err)
@@ -157,5 +160,68 @@ func TestLogin_NormalizesSubmittedEmail(t *testing.T) {
 	res, err := svc.Login(context.Background(), "  "+strings.ToUpper(email)+"\t", loginTestPassword, "ua", "203.0.113.7")
 	if err != nil || res.TokenPair == nil {
 		t.Fatalf("padded/upper-case email: %v", err)
+	}
+}
+
+// accountMax keeps the account tier out of the way of per-source tests.
+func accountMax(perSource int) int { return perSource * 100 }
+
+func newTwoTierLoginService(t *testing.T, perSource, perAccount int) (*service.TokenService, string) {
+	t.Helper()
+	svc, email := newLoginTestService(t, perSource)
+	redis := newTestRedis(t)
+	return svc.WithLoginThrottle(
+		cache.NewLoginThrottle(redis, perSource, time.Minute),
+		cache.NewAccountLoginThrottle(redis, perAccount, time.Minute)), email
+}
+
+// The abuse the single-tier lock allowed: an attacker at one source burns
+// the attempts and the real user, elsewhere, is locked out. Now only the
+// attacker's source is locked.
+func TestLogin_AttackerSourceCannotLockOutRealUser(t *testing.T) {
+	svc, email := newTwoTierLoginService(t, 3, 100)
+	ctx := context.Background()
+	for i := 0; i < 10; i++ {
+		svc.Login(ctx, email, "wrong", "ua", "198.51.100.66")
+	}
+	var throttled *service.LoginThrottledError
+	if _, err := svc.Login(ctx, email, loginTestPassword, "ua", "198.51.100.66"); !errors.As(err, &throttled) {
+		t.Fatalf("attacker source not locked: %v", err)
+	}
+	if res, err := svc.Login(ctx, email, loginTestPassword, "ua", "203.0.113.20"); err != nil || res.TokenPair == nil {
+		t.Fatalf("real user from another source was locked out: %v", err)
+	}
+}
+
+// IPv6 sources are one /64: rotating addresses inside it is one source.
+func TestLogin_IPv6SourceGroupedBy64(t *testing.T) {
+	svc, email := newTwoTierLoginService(t, 3, 100)
+	ctx := context.Background()
+	for i := 0; i < 3; i++ {
+		svc.Login(ctx, email, "wrong", "ua", fmt.Sprintf("2001:db8:5:6::%x", i+1))
+	}
+	var throttled *service.LoginThrottledError
+	if _, err := svc.Login(ctx, email, "wrong", "ua", "2001:db8:5:6::ffff"); !errors.As(err, &throttled) {
+		t.Fatalf("a new address in the same /64 got a fresh allowance: %v", err)
+	}
+}
+
+// A distributed attack still hits the account cap, and the real user's
+// successful login in the middle does not hand the attacker a new budget.
+func TestLogin_DistributedAttackHitsAccountCap(t *testing.T) {
+	svc, email := newTwoTierLoginService(t, 3, 12)
+	ctx := context.Background()
+	for i := 0; i < 5; i++ { // 5 sources x 2 guesses = 10 account attempts
+		for j := 0; j < 2; j++ {
+			svc.Login(ctx, email, "wrong", "ua", fmt.Sprintf("198.51.100.%d", i+1))
+		}
+	}
+	if _, err := svc.Login(ctx, email, loginTestPassword, "ua", "203.0.113.30"); err != nil { // attempt 11
+		t.Fatalf("real user within the cap: %v", err)
+	}
+	svc.Login(ctx, email, "wrong", "ua", "198.51.100.9") // attempt 12
+	var throttled *service.LoginThrottledError
+	if _, err := svc.Login(ctx, email, "wrong", "ua", "198.51.100.10"); !errors.As(err, &throttled) {
+		t.Fatalf("fresh source after the account cap: %v, want throttled", err)
 	}
 }

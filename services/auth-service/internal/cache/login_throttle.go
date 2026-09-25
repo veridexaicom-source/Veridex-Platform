@@ -47,11 +47,20 @@ type AttemptLimiter struct {
 	window      time.Duration
 }
 
-// NewLoginThrottle limits password attempts per submitted email. It is
-// applied to every email whether or not an account exists, so being
-// throttled reveals nothing about account existence.
+// NewLoginThrottle is the per-source lockout tier: attempts per (email,
+// client source). An attacker at one source locks only that pair, never the
+// real user signing in from elsewhere. Callers pass the combined subject.
 func NewLoginThrottle(client rueidis.Client, maxAttempts int, window time.Duration) *AttemptLimiter {
 	return &AttemptLimiter{client: client, prefix: "login:attempts:", maxAttempts: maxAttempts, window: window}
+}
+
+// NewAccountLoginThrottle is the per-account tier: attempts per email from
+// all sources together. It is the bound on distributed guessing; set well
+// above the per-source limit so one source cannot reach it alone. Both
+// tiers apply to every submitted email, existing or not, so neither reveals
+// whether an account exists.
+func NewAccountLoginThrottle(client rueidis.Client, maxAttempts int, window time.Duration) *AttemptLimiter {
+	return &AttemptLimiter{client: client, prefix: "login:account:", maxAttempts: maxAttempts, window: window}
 }
 
 // NewMFAAttemptLimiter limits second-factor code guesses per user across

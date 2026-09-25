@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pquerna/otp/totp"
@@ -545,5 +546,43 @@ func TestSSO_ErrorsNotLeaked(t *testing.T) {
 		if rec.Code < 400 || strings.Contains(body, "pool") || strings.Contains(body, "closed") || strings.Contains(body, "no rows") {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 		}
+	}
+}
+
+// WebAuthn login begin is public (pre-token). When it fails -- here, a user
+// with no enrolled key -- the caller gets a fixed message, not the
+// service/library error text.
+func TestWebAuthnBegin_ErrorNotLeaked(t *testing.T) {
+	pool := newTestPool(t)
+	redis := newTestRedis(t)
+	ctx := context.Background()
+	userStore := store.NewUserStore(pool)
+	auditSvc := service.NewAuditService(store.NewAuditStore(pool), "test-hmac-key-not-for-prod")
+	cfg, err := webauthn.New(&webauthn.Config{RPID: "example.test", RPDisplayName: "Test", RPOrigins: []string{"https://example.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waSvc := service.NewWebAuthnService(cfg, store.NewWebAuthnStore(pool), userStore,
+		cache.NewWebAuthnSessionStore(redis, 5*time.Minute), auditSvc)
+	_, userID, _ := createTestTenantAndUser(t, pool, fmt.Sprintf("wa-begin-%s@example.test", uuid.NewString()[:8]))
+
+	cs := cache.NewMFAChallengeStore(redis, 5*time.Minute)
+	ch, err := cs.Create(ctx, userID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The real internal error, to prove it does not reach the response.
+	_, internalErr := waSvc.BeginLogin(ctx, userID, ch)
+	if internalErr == nil {
+		t.Fatal("expected BeginLogin to fail for a user with no credentials")
+	}
+
+	h := handler.NewMFAVerifyHandler(nil, waSvc, nil, cs, userStore, auditSvc)
+	rec := post(h.WebAuthnBegin, `{"challenge_id":"`+ch+`"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), internalErr.Error()) || !strings.Contains(rec.Body.String(), "security key sign-in could not be started") {
+		t.Fatalf("response leaks the internal error %q: %s", internalErr, rec.Body)
 	}
 }

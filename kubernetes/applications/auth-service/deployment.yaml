@@ -211,6 +211,9 @@ spec:
             - name: postgres-ca
               mountPath: /etc/postgres-ca
               readOnly: true
+            - name: redis-ca
+              mountPath: /etc/redis-ca
+              readOnly: true
       volumes:
         # CloudNativePG's cluster CA, so DATABASE_URL can use
         # sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt (the
@@ -220,6 +223,15 @@ spec:
         - name: postgres-ca
           secret:
             secretName: auth-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        # auth-redis's internal CA (REDIS_CA_FILE). cert-manager's
+        # auth-redis-tls Secret also holds the server's tls.key; only ca.crt
+        # is projected.
+        - name: redis-ca
+          secret:
+            secretName: auth-redis-tls
             items:
               - key: ca.crt
                 path: ca.crt

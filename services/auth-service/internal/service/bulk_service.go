@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
@@ -59,8 +60,10 @@ func (s *BulkService) ImportUsers(ctx context.Context, data []byte, dryRun bool)
 		if !strings.Contains(row.Email, "@") {
 			errors = append(errors, validationError{Row: rowNum, Field: "email", Error: "invalid email format"})
 		}
-		if row.Password == "" || len(row.Password) < 8 {
-			errors = append(errors, validationError{Row: rowNum, Field: "password", Error: "password must be at least 8 characters"})
+		// Same policy as every other password (length 8-72 bytes, upper,
+		// lower, digit), not just a minimum length.
+		if err := auth.ValidatePasswordStrength(row.Password); err != nil {
+			errors = append(errors, validationError{Row: rowNum, Field: "password", Error: err.Error()})
 		}
 		if row.TenantID == "" {
 			errors = append(errors, validationError{Row: rowNum, Field: "tenant_id", Error: "tenant_id is required"})

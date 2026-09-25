@@ -21,6 +21,9 @@ type Config struct {
 	DatabaseMinConns int    `envconfig:"DATABASE_MIN_CONNS" default:"5"`
 
 	RedisURL string `envconfig:"REDIS_URL" required:"true"`
+	// RedisCAFile is the PEM CA for a rediss:// server signed by an internal
+	// CA (Veridex uses cert-manager CAs). Empty = system roots.
+	RedisCAFile string `envconfig:"REDIS_CA_FILE" default:""`
 
 	JWKSRateLimit   int           `envconfig:"JWKS_RATE_LIMIT" default:"5"`
 	Audience        string        `envconfig:"AUDIENCE" required:"true"`
@@ -49,11 +52,14 @@ type Config struct {
 	// JWTNextPublicKeyPEM pre-publishes the next signing key (rotation step 1).
 	JWTNextPublicKeyPEM string `envconfig:"JWT_NEXT_PUBLIC_KEY_PEM" default:""`
 
-	// Per-account password attempt limit, shared across replicas via Redis.
-	// Counts every attempt for an email (existing or not) and resets on a
-	// correct password.
-	LoginMaxAttempts   int           `envconfig:"LOGIN_MAX_ATTEMPTS" default:"10"`
-	LoginAttemptWindow time.Duration `envconfig:"LOGIN_ATTEMPT_WINDOW" default:"15m"`
+	// Two-tier login lockout, shared across replicas via Redis, applied to
+	// every submitted email (existing or not). LOGIN_MAX_ATTEMPTS: per
+	// (email, client source), reset by a correct password.
+	// LOGIN_ACCOUNT_MAX_ATTEMPTS: per email across all sources, never reset
+	// early; must be at least LOGIN_MAX_ATTEMPTS.
+	LoginMaxAttempts        int           `envconfig:"LOGIN_MAX_ATTEMPTS" default:"10"`
+	LoginAccountMaxAttempts int           `envconfig:"LOGIN_ACCOUNT_MAX_ATTEMPTS" default:"100"`
+	LoginAttemptWindow      time.Duration `envconfig:"LOGIN_ATTEMPT_WINDOW" default:"15m"`
 
 	// Per-user second-factor code guesses (TOTP/recovery), across every login
 	// and gate challenge. Not reset by a correct password, only by a correct
@@ -202,6 +208,9 @@ func Load() (*Config, error) {
 	// Zero or negative values would lock every account on its first attempt.
 	if cfg.LoginMaxAttempts < 1 {
 		return nil, fmt.Errorf("LOGIN_MAX_ATTEMPTS must be at least 1, got %d", cfg.LoginMaxAttempts)
+	}
+	if cfg.LoginAccountMaxAttempts < cfg.LoginMaxAttempts {
+		return nil, fmt.Errorf("LOGIN_ACCOUNT_MAX_ATTEMPTS (%d) must be at least LOGIN_MAX_ATTEMPTS (%d)", cfg.LoginAccountMaxAttempts, cfg.LoginMaxAttempts)
 	}
 	if cfg.LoginAttemptWindow < time.Second {
 		return nil, fmt.Errorf("LOGIN_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.LoginAttemptWindow)

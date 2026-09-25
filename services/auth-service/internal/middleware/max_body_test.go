@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -75,7 +76,7 @@ func TestRateLimitSubject(t *testing.T) {
 		"2001:db8:1:3::1":          "2001:db8:1:3::/64",
 	}
 	for in, want := range cases {
-		if got := rateLimitSubject(in); got != want {
+		if got := auth.ClientSubject(in); got != want {
 			t.Errorf("%s -> %s, want %s", in, got, want)
 		}
 	}
