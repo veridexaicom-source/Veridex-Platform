@@ -44,6 +44,9 @@ KSOPS_APPLICATIONS = frozenset({
     # Gate 14, O12: Temporal Server. Same reviewed shape; one input,
     # temporal-db-credentials.enc.yaml, test-only-O10.
     ("gitops/platform/temporal/application.yaml", "temporal"),
+    # P1 receiver (PR #188): Alertmanager's Grafana IRM webhook URL. One
+    # input, alertmanager-irm-webhook.enc.yaml, produced by irm-bootstrap.yml.
+    ("gitops/infrastructure/monitoring/monitoring-app.yaml", "monitoring"),
 })
 EXPECTED_NODES = {
     "veridex-agent-1", "veridex-agent-2", "veridex-server-1",
