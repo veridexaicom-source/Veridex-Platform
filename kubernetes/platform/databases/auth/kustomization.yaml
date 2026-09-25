@@ -1,0 +1,13 @@
+# auth CNPG Cluster -- DECLARED, NOT DEPLOYED. No Argo CD Application
+# references this path. Enabling it needs: veridex-auth promoted from
+# planned, the auth-cnpg-b2-writer B2 key created and SOPS-encrypted (plus a
+# ksops generator here, as in ../cluster/), the auth-db-owner-credentials
+# Secret, and a veridex-auth ResourceQuota that fits 3 instances.
+# See kubernetes/applications/auth-service/README.md.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 10-cluster.yaml
+  - 11-objectstore.yaml
+  - 12-metrics-service.yaml

@@ -1,0 +1,69 @@
+---
+# Independent hash-chain check of the auth audit log. Hourly, over a 48h
+# window (window > cadence, so every row is re-verified many times and one
+# missed run leaves no gap). A broken chain or gap makes the endpoint return
+# 500, curl -f exits non-zero and the Job fails; alert on failed Jobs.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: audit-chain-verify
+  namespace: veridex-auth
+  labels:
+    app.kubernetes.io/name: audit-chain-verify
+spec:
+  schedule: "20 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: audit-chain-verify
+        spec:
+          serviceAccountName: audit-chain-verify
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: verify
+              # curlimages/curl:8.9.1, pinned by digest.
+              image: curlimages/curl@sha256:8addc281f0ea517409209f76832b6ddc2cabc3264feb1ebbec2a2521ffad24e4
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  echo "verifying audit hash chain (48h window)"
+                  curl -fsS --max-time 120 \
+                    -H "X-Internal-API-Key: ${INTERNAL_SERVICE_API_KEY}" \
+                    "http://auth-service.veridex-auth.svc.cluster.local:8080/internal/v1/audit/verify-chain?hours=48"
+                  echo
+                  echo "chain OK"
+              env:
+                - name: INTERNAL_SERVICE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: auth-internal-service-key
+                      key: internal_service_api_key
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  cpu: 100m
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL

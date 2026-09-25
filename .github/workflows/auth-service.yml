@@ -1,0 +1,137 @@
+name: auth-service
+
+# Tests services/auth-service on every change to it (vet, unit, then the
+# integration suite with -race against real PostgreSQL 16, Redis 7 -- plain
+# and TLS-only -- and Mailpit, all digest-pinned), and, once the change is
+# on main, publishes the image to GHCR BY DIGEST. There is no `latest` tag;
+# kubernetes/applications/auth-service/deployment.yaml pins the digest the
+# run summary prints (it carries an all-zero placeholder until the first
+# publish).
+#
+# Only the runner's own docker CLI touches the registry: no third-party
+# action holds packages:write.
+#
+# Visibility: NOT decided. GHCR may create the package public to match the
+# public repository, as it did for gate14-data-worker. The image holds only
+# the service binary and migrations, no secrets -- but the repository owner
+# must decide public vs private before the first publish (public is
+# irreversible on GHCR). A private package also needs an imagePullSecret.
+#
+# gofmt is not enforced here: 14 files carried over from the source platform
+# are unformatted, and reformatting them is a separate, reviewable change.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/auth-service/**"
+      - ".github/workflows/auth-service.yml"
+  pull_request:
+    paths:
+      - "services/auth-service/**"
+      - ".github/workflows/auth-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-service-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/auth-service
+
+jobs:
+  test:
+    name: Test (unit + integration, -race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea # 16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: authtest
+        ports: ["15432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+      redis:
+        image: redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499 # 7-alpine
+        ports: ["16379:6379"]
+      mailpit:
+        image: axllent/mailpit@sha256:81370195cd4a0eab9604d17c2617a7525b0486f9365555253b6c5376c6350f1a # v1.21
+        ports: ["18025:8025", "11025:1025"]
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:15432/authtest?sslmode=disable
+      TEST_APP_DATABASE_URL: postgres://authapp:test@localhost:15432/authtest?sslmode=disable
+      TEST_REDIS_ADDR: localhost:16379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/auth-service/go.mod
+          cache-dependency-path: services/auth-service/go.sum
+      - name: go.mod is tidy
+        run: go mod tidy -diff
+      - run: go vet ./... && go vet -tags integration ./...
+      - run: go test -count=1 ./...
+      - name: Migrate and create the non-owner RLS test role
+        run: |
+          DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/migrate -up
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "
+            CREATE ROLE authapp LOGIN PASSWORD 'test' NOSUPERUSER NOBYPASSRLS;
+            GRANT USAGE ON SCHEMA public TO authapp;
+            GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO authapp;
+            GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authapp;"
+      - name: TLS-only Redis under a throwaway internal CA
+        run: |
+          d=/tmp/redistls; mkdir -p "$d"; cd "$d"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ca.key -out ca.crt -days 1 -subj "/CN=test redis CA"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout other.key -out other-ca.crt -days 1 -subj "/CN=unrelated CA"
+          openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout tls.key -out tls.csr -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\n" > san.ext
+          openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out tls.crt -days 1 -extfile san.ext
+          chmod 644 tls.key
+          docker run -d -p 16380:6380 -v "$d:/tls:ro" \
+            redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499 \
+            redis-server --port 0 --tls-port 6380 --tls-cert-file /tls/tls.crt --tls-key-file /tls/tls.key \
+            --tls-ca-cert-file /tls/ca.crt --tls-auth-clients no --tls-protocols TLSv1.3
+      # -p 1: integration tests share one database and one audit chain.
+      # The TLS Redis variables are set only here, after the TLS server
+      # exists; earlier steps skip that test.
+      - run: go test -race -tags integration -count=1 -p 1 -timeout 25m ./...
+        env:
+          TEST_REDIS_TLS_ADDR: localhost:16380
+          TEST_REDIS_TLS_CA: /tmp/redistls/ca.crt
+          TEST_REDIS_TLS_OTHER_CA: /tmp/redistls/other-ca.crt
+
+  publish:
+    name: Publish image
+    needs: [test]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/veridex-auth-service
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE:sha-${{ github.sha }}" .
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:sha-${{ github.sha }}"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:sha-${{ github.sha }}")
+          echo "Published \`$ref\` (tag sha-${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io

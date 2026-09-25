@@ -1,0 +1,15 @@
+-- internal/store/permission_store.go has read and written a `granted`
+-- column on `permissions` since that file was first written, but the
+-- initial schema (001_initial_schema) never actually created it. Every
+-- PermissionStore.Create/Get/List/GetUserPermissions/GetRolePermissions
+-- call has been failing with "column granted does not exist" in every
+-- environment since — confirmed against the live production schema, this
+-- is not migration drift, the column has simply never existed.
+--
+-- This went unnoticed because ForwardAuthHandler.Handle swallows the error
+-- from rbacCache.GetPermissions and falls back to an empty permission set
+-- (incrementing the rbac_cache_error metric) rather than failing the
+-- request — so RBAC's fine-grained permission checks have been silently
+-- inert rather than an outage. Discovered via the Wave D groups
+-- integration test, the first test ever to exercise PermissionStore.Create.
+ALTER TABLE permissions ADD COLUMN granted BOOLEAN NOT NULL DEFAULT true;

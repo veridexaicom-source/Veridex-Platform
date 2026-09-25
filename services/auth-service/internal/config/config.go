@@ -1,0 +1,265 @@
+package config
+
+import (
+	"fmt"
+	"net"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/kelseyhightower/envconfig"
+)
+
+type Config struct {
+	Port            string        `envconfig:"PORT" default:"8080"`
+	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"15s"`
+	ReadTimeout     time.Duration `envconfig:"READ_TIMEOUT" default:"10s"`
+	WriteTimeout    time.Duration `envconfig:"WRITE_TIMEOUT" default:"10s"`
+
+	DatabaseURL      string `envconfig:"DATABASE_URL" required:"true"`
+	DatabaseMaxConns int    `envconfig:"DATABASE_MAX_CONNS" default:"25"`
+	DatabaseMinConns int    `envconfig:"DATABASE_MIN_CONNS" default:"5"`
+
+	RedisURL string `envconfig:"REDIS_URL" required:"true"`
+	// RedisCAFile is the PEM CA for a rediss:// server signed by an internal
+	// CA (Veridex uses cert-manager CAs). Empty = system roots.
+	RedisCAFile string `envconfig:"REDIS_CA_FILE" default:""`
+
+	JWKSRateLimit   int           `envconfig:"JWKS_RATE_LIMIT" default:"5"`
+	Audience        string        `envconfig:"AUDIENCE" required:"true"`
+	Issuer          string        `envconfig:"ISSUER" required:"true"`
+	TokenTTL        time.Duration `envconfig:"TOKEN_TTL" default:"15m"`
+	RefreshTokenTTL time.Duration `envconfig:"REFRESH_TOKEN_TTL" default:"720h"`
+
+	RBACCacheTTL time.Duration `envconfig:"RBAC_CACHE_TTL" default:"5m"`
+
+	AuditHMACKey string `envconfig:"AUDIT_HMAC_KEY" required:"true"`
+
+	OTLEndpoint    string `envconfig:"OTEL_ENDPOINT" default:""`
+	MetricsEnabled bool   `envconfig:"METRICS_ENABLED" default:"true"`
+
+	IdempotencyTTL time.Duration `envconfig:"IDEMPOTENCY_TTL" default:"24h"`
+
+	// JWTPrivateKeyPEM is a PEM-encoded RSA private key used to sign access tokens.
+	// Must be provided via the auth-jwt-signing-key SealedSecret. The corresponding
+	// public key is derived at startup and served at /.well-known/jwks.json.
+	JWTPrivateKeyPEM string `envconfig:"JWT_PRIVATE_KEY_PEM" required:"true"`
+	// JWTPreviousPublicKeyPEM is set only during a signing-key rotation: the
+	// retired key's PUBLIC PEM, published alongside the current key so
+	// already-issued tokens keep verifying until they expire. See
+	// auth.BuildPublicKeySet for the procedure.
+	JWTPreviousPublicKeyPEM string `envconfig:"JWT_PREVIOUS_PUBLIC_KEY_PEM" default:""`
+	// JWTNextPublicKeyPEM pre-publishes the next signing key (rotation step 1).
+	JWTNextPublicKeyPEM string `envconfig:"JWT_NEXT_PUBLIC_KEY_PEM" default:""`
+
+	// Two-tier login lockout, shared across replicas via Redis, applied to
+	// every submitted email (existing or not). LOGIN_MAX_ATTEMPTS: per
+	// (email, client source), reset by a correct password.
+	// LOGIN_ACCOUNT_MAX_ATTEMPTS: per email across all sources, never reset
+	// early; must be at least LOGIN_MAX_ATTEMPTS.
+	LoginMaxAttempts        int           `envconfig:"LOGIN_MAX_ATTEMPTS" default:"10"`
+	LoginAccountMaxAttempts int           `envconfig:"LOGIN_ACCOUNT_MAX_ATTEMPTS" default:"100"`
+	LoginAttemptWindow      time.Duration `envconfig:"LOGIN_ATTEMPT_WINDOW" default:"15m"`
+
+	// Per-user second-factor code guesses (TOTP/recovery), across every login
+	// and gate challenge. Not reset by a correct password, only by a correct
+	// code. 10 per 15m puts a 6-digit TOTP well out of reach of guessing.
+	MFAMaxAttempts   int           `envconfig:"MFA_MAX_ATTEMPTS" default:"10"`
+	MFAAttemptWindow time.Duration `envconfig:"MFA_ATTEMPT_WINDOW" default:"15m"`
+
+	// Password-reset emails per address, so one inbox cannot be flooded by
+	// requests spread over many IPs.
+	ResetMaxRequests   int           `envconfig:"RESET_MAX_REQUESTS" default:"3"`
+	ResetRequestWindow time.Duration `envconfig:"RESET_REQUEST_WINDOW" default:"1h"`
+
+	// Concurrent bcrypt verifications per pod, and how long a login waits
+	// for a slot before being shed with 503. Keeps a login flood from
+	// starving ForwardAuth, JWKS and the probes of CPU.
+	LoginVerifyConcurrency int           `envconfig:"LOGIN_VERIFY_CONCURRENCY" default:"2"`
+	LoginVerifyWait        time.Duration `envconfig:"LOGIN_VERIFY_WAIT" default:"2s"`
+
+	// Password re-checks per user on MFA disable / recovery-code regeneration.
+	ReauthMaxAttempts   int           `envconfig:"REAUTH_MAX_ATTEMPTS" default:"5"`
+	ReauthAttemptWindow time.Duration `envconfig:"REAUTH_ATTEMPT_WINDOW" default:"15m"`
+
+	// TrustedProxyCIDRs lists the networks whose X-Forwarded-For is believed
+	// (comma-separated CIDRs, normally the pod network Traefik runs in).
+	// Empty means no forwarding header is trusted and the TCP peer is the
+	// client -- behind a proxy that collapses every caller into the proxy's
+	// IP, so per-IP limits become one shared limit. Parsed into
+	// TrustedProxies by Load.
+	TrustedProxyCIDRs string       `envconfig:"TRUSTED_PROXY_CIDRS" default:""`
+	TrustedProxies    []*net.IPNet `ignored:"true"`
+
+	// SMTP delivers password-reset emails (T-04.1). Left optional (not
+	// required:true) so existing deployments that predate this feature keep
+	// starting; the password-reset endpoint fails at send-time, not at boot,
+	// if left unconfigured. Fill via the auth-smtp SealedSecret in production.
+	SMTPHost              string        `envconfig:"SMTP_HOST" default:""`
+	SMTPPort              string        `envconfig:"SMTP_PORT" default:"587"`
+	SMTPUsername          string        `envconfig:"SMTP_USERNAME" default:""`
+	SMTPPassword          string        `envconfig:"SMTP_PASSWORD" default:""`
+	SMTPUseTLS            bool          `envconfig:"SMTP_USE_TLS" default:"true"`
+	SMTPFromAddress       string        `envconfig:"SMTP_FROM_ADDRESS" required:"true"`
+	SMTPFromName          string        `envconfig:"SMTP_FROM_NAME" required:"true"`
+	PasswordResetTokenTTL time.Duration `envconfig:"PASSWORD_RESET_TOKEN_TTL" default:"30m"`
+	PasswordResetBaseURL  string        `envconfig:"PASSWORD_RESET_BASE_URL" required:"true"`
+
+	// MFAEncryptionKeyHex is a 32-byte AES-256-GCM key (64 hex chars) used to
+	// encrypt TOTP secrets at rest. Unlike password/reset-token hashes, the
+	// TOTP secret must be recoverable to verify codes, so a one-way hash
+	// cannot be used here. required:true is deliberate: booting without it
+	// would mean any enrolled secret becomes unrecoverable garbage. Fill via
+	// the auth-mfa SealedSecret before deploying this build.
+	MFAEncryptionKeyHex     string `envconfig:"MFA_ENCRYPTION_KEY_HEX" required:"true"`
+	MFAEncryptionKeyVersion int    `envconfig:"MFA_ENCRYPTION_KEY_VERSION" default:"1"`
+	// MFAEncryptionKeyHexPrevious/Version are optional: set both together
+	// during a key rotation so existing rows (stamped with the previous
+	// version) keep decrypting while new enrollments use the new current
+	// key. Once every row has naturally re-enrolled onto the new version,
+	// remove these two and the previous key can be safely discarded.
+	MFAEncryptionKeyHexPrevious     string        `envconfig:"MFA_ENCRYPTION_KEY_HEX_PREVIOUS" default:""`
+	MFAEncryptionKeyVersionPrevious int           `envconfig:"MFA_ENCRYPTION_KEY_VERSION_PREVIOUS" default:"0"`
+	MFAIssuer                       string        `envconfig:"MFA_ISSUER" required:"true"`
+	MFALoginChallengeTTL            time.Duration `envconfig:"MFA_LOGIN_CHALLENGE_TTL" default:"5m"`
+
+	// WebAuthn (T-04.3, optional per ratified Decision 5): a phishing-resistant
+	// second factor layered on the same MFA login-challenge as TOTP.
+	// RPID/RPOrigin must match the real deployment origin, so they are
+	// required with no default: a default would silently bind passkeys to
+	// some other domain.
+	WebAuthnRPID          string        `envconfig:"WEBAUTHN_RPID" required:"true"`
+	WebAuthnRPDisplayName string        `envconfig:"WEBAUTHN_RP_DISPLAY_NAME" required:"true"`
+	WebAuthnRPOrigin      string        `envconfig:"WEBAUTHN_RP_ORIGIN" required:"true"`
+	WebAuthnSessionTTL    time.Duration `envconfig:"WEBAUTHN_SESSION_TTL" default:"5m"`
+
+	// InternalServiceAPIKey gates the narrow /internal/v1/* endpoints used by
+	// other in-cluster services (currently: notification-service resolving a
+	// user_id to an email address for its SMTP dispatcher, Wave E T-05.6).
+	// Deliberately a separate, narrower credential from admin JWTs — a
+	// leaked key only exposes email-lookup-by-id, not the full admin API.
+	// required:true: without it, /internal/v1/* would either be unreachable
+	// (safe but silently broken) or the middleware would have to fail open
+	// (unsafe) — failing to boot is the correct choice for an auth control.
+	InternalServiceAPIKey string `envconfig:"INTERNAL_SERVICE_API_KEY" required:"true"`
+
+	// RAGOrchestratorURL/APIKey let the admin LLM-provider-management API
+	// (/v1/admin/llm-providers) reach rag-orchestrator's
+	// /internal/v1/llm-providers/* surface (data-plane namespace), which
+	// holds the LiteLLM master key this service must never see directly.
+	// APIKey is a distinct credential from InternalServiceAPIKey (that one
+	// gates calls INTO this service; this one gates calls OUT to
+	// rag-orchestrator) -- sealed as auth-rag-orchestrator-internal-key
+	// (k3s/manifests/auth/auth-sealed-secrets.yaml).
+	RAGOrchestratorURL    string `envconfig:"RAG_ORCHESTRATOR_URL" required:"true"`
+	RAGOrchestratorAPIKey string `envconfig:"RAG_ORCHESTRATOR_API_KEY" required:"true"`
+
+	// PublicBaseURL is this service's own externally-reachable origin, used
+	// to build OIDC/SAML redirect and ACS callback URLs (D164, Phase 13a) --
+	// it must match the real Traefik-exposed origin, not the in-cluster
+	// ClusterIP DNS name, since the browser (not another pod) follows these.
+	PublicBaseURL string        `envconfig:"PUBLIC_BASE_URL" required:"true"`
+	SSOStateTTL   time.Duration `envconfig:"SSO_STATE_TTL" default:"10m"`
+
+	// TenantSuspensionGracePeriod (D168, Phase 13a): time a suspended tenant
+	// has before an admin may transition it to deprovisioned. Default 30
+	// days matches the platform's other grace-period conventions (e.g.
+	// retention holds).
+	TenantSuspensionGracePeriod time.Duration `envconfig:"TENANT_SUSPENSION_GRACE_PERIOD" default:"720h"`
+
+	// Temporal* (D169, Phase 13a): starts TenantOffboardingWorkflow on
+	// temporal-workers. Optional -- TemporalHost empty means the offboard
+	// endpoint returns 503 rather than failing this service's own boot,
+	// matching data-consistency's erasure-endpoint precedent.
+	TemporalHost      string `envconfig:"TEMPORAL_HOST" default:""`
+	TemporalNamespace string `envconfig:"TEMPORAL_NAMESPACE" default:"dip"`
+	TemporalTaskQueue string `envconfig:"TEMPORAL_TASK_QUEUE" default:"standard_default"`
+
+	// ImpersonationSessionTTL (D170, Phase 13a): hard cap on a break-glass
+	// impersonation session -- enforced at the JWT layer (exp claim), not
+	// just an application-level check.
+	ImpersonationSessionTTL time.Duration `envconfig:"IMPERSONATION_SESSION_TTL" default:"30m"`
+
+	// D171/D178 (Phase 13a): quota window/default limits. Per-tenant
+	// overrides live in tenant_quota_usage.limit_value (seeded from
+	// QuotaDefaultAPICallLimit on first use each window); these config
+	// values are the platform default, not a hard cluster-wide cap.
+	QuotaWindowSize          time.Duration `envconfig:"QUOTA_WINDOW_SIZE" default:"1m"`
+	QuotaDefaultAPICallLimit int64         `envconfig:"QUOTA_DEFAULT_API_CALL_LIMIT" default:"1000"`
+}
+
+func Load() (*Config, error) {
+	var cfg Config
+	err := envconfig.Process("", &cfg)
+	if err != nil {
+		return nil, err
+	}
+	// envconfig's required:"true" only checks that the variable exists, so
+	// AUDIT_HMAC_KEY="" would boot with an empty audit-chain key and
+	// ISSUER="" with an empty issuer. Treat blank as missing.
+	v := reflect.ValueOf(cfg)
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Type().Field(i)
+		if f.Tag.Get("required") == "true" && f.Type.Kind() == reflect.String &&
+			strings.TrimSpace(v.Field(i).String()) == "" {
+			return nil, fmt.Errorf("required key %s is set but blank", f.Tag.Get("envconfig"))
+		}
+	}
+	// Zero or negative values would lock every account on its first attempt.
+	if cfg.LoginMaxAttempts < 1 {
+		return nil, fmt.Errorf("LOGIN_MAX_ATTEMPTS must be at least 1, got %d", cfg.LoginMaxAttempts)
+	}
+	if cfg.LoginAccountMaxAttempts < cfg.LoginMaxAttempts {
+		return nil, fmt.Errorf("LOGIN_ACCOUNT_MAX_ATTEMPTS (%d) must be at least LOGIN_MAX_ATTEMPTS (%d)", cfg.LoginAccountMaxAttempts, cfg.LoginMaxAttempts)
+	}
+	if cfg.LoginAttemptWindow < time.Second {
+		return nil, fmt.Errorf("LOGIN_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.LoginAttemptWindow)
+	}
+	if cfg.MFAMaxAttempts < 1 {
+		return nil, fmt.Errorf("MFA_MAX_ATTEMPTS must be at least 1, got %d", cfg.MFAMaxAttempts)
+	}
+	if cfg.MFAAttemptWindow < time.Second {
+		return nil, fmt.Errorf("MFA_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.MFAAttemptWindow)
+	}
+	if cfg.ResetMaxRequests < 1 {
+		return nil, fmt.Errorf("RESET_MAX_REQUESTS must be at least 1, got %d", cfg.ResetMaxRequests)
+	}
+	if cfg.ResetRequestWindow < time.Second {
+		return nil, fmt.Errorf("RESET_REQUEST_WINDOW must be at least 1s, got %s", cfg.ResetRequestWindow)
+	}
+	if cfg.LoginVerifyConcurrency < 1 {
+		return nil, fmt.Errorf("LOGIN_VERIFY_CONCURRENCY must be at least 1, got %d", cfg.LoginVerifyConcurrency)
+	}
+	if cfg.LoginVerifyWait <= 0 {
+		return nil, fmt.Errorf("LOGIN_VERIFY_WAIT must be positive, got %s", cfg.LoginVerifyWait)
+	}
+	if cfg.ReauthMaxAttempts < 1 {
+		return nil, fmt.Errorf("REAUTH_MAX_ATTEMPTS must be at least 1, got %d", cfg.ReauthMaxAttempts)
+	}
+	if cfg.ReauthAttemptWindow < time.Second {
+		return nil, fmt.Errorf("REAUTH_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.ReauthAttemptWindow)
+	}
+	cfg.TrustedProxies, err = ParseCIDRs(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		return nil, fmt.Errorf("TRUSTED_PROXY_CIDRS: %w", err)
+	}
+	return &cfg, nil
+}
+
+// ParseCIDRs parses a comma-separated CIDR list. Any invalid entry is an
+// error: silently dropping one would quietly change who is trusted.
+func ParseCIDRs(s string) ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		_, n, err := net.ParseCIDR(part)
+		if err != nil {
+			return nil, fmt.Errorf("invalid CIDR %q: %w", part, err)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
