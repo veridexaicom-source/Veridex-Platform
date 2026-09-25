@@ -141,9 +141,6 @@ metadata:
   labels:
     app.kubernetes.io/name: o10-drift-check
 spec:
-  # TEMPORARY (2026-09-25): G14-B11 missed-run test, owner-authorized.
-  # Suspended so O10DriftCheckMissed must fire; reverted by the next PR.
-  suspend: true
   schedule: "*/5 * * * *"
   timeZone: "Etc/UTC"
   concurrencyPolicy: Forbid
