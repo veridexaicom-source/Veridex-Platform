@@ -100,8 +100,8 @@ class NamespaceContractTests(unittest.TestCase):
         self.assertTrue(any("repoURL is not approved" in error for error in self.errors()))
 
     def test_rejects_application_on_old_owner_url(self):
-        # The project still lists the old URL for the live root Application,
-        # but no Application in Git may go back to it.
+        # The pre-2026-09-25 owner URL still redirects to this repo, but no
+        # Application may go back to it.
         self.mutate_one(
             "gitops/applications/site.yaml",
             lambda doc: doc["spec"]["source"].update(
@@ -122,19 +122,18 @@ class NamespaceContractTests(unittest.TestCase):
         self.mutate_one(
             "gitops/projects/veridex.yaml",
             lambda doc: doc["spec"].update(sourceRepos=[
-                "https://github.com/caribrefresh-source/Veridex-Platform.git",
                 "https://github.com/veridexaicom-source/veridex-platform",
             ]),
         )
         self.assertTrue(any("sourceRepos differs" in error for error in self.errors()))
 
-    def test_rejects_project_dropping_live_root_url(self):
-        # The live root Application still uses the old URL; dropping it from
-        # the project would reject root in its own project.
+    def test_rejects_project_readding_old_owner_url(self):
+        # The old owner's URL is only a redirect; whoever next creates a repo
+        # of that name under caribrefresh-source would control it.
         self.mutate_one(
             "gitops/projects/veridex.yaml",
-            lambda doc: doc["spec"].update(
-                sourceRepos=["https://github.com/veridexaicom-source/Veridex-Platform.git"]
+            lambda doc: doc["spec"]["sourceRepos"].insert(
+                0, "https://github.com/caribrefresh-source/Veridex-Platform.git"
             ),
         )
         self.assertTrue(any("sourceRepos differs" in error for error in self.errors()))
