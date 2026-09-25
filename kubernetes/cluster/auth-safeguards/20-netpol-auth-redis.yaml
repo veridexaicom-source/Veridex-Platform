@@ -1,0 +1,28 @@
+# ENFORCED (O15). auth-redis :6379 (TLS + ACL): auth-service and kubelet
+# probes only; no egress beyond DNS (baseline).
+# Probes: kubelet probes are admitted from host, remote-node, health AND
+# world. `world` is deliberate and limited to the probe port: on this
+# cluster Cilium intermittently resolves the kubelet's probe source as
+# `world` instead of `host`, which dropped probes and crash-looped Argo CD
+# (root cause and live capture: kubernetes/cluster/policies/
+# argocd-health-probes.yaml). Pod IPs are not routable from outside the
+# cluster, and every such port still requires TLS and/or credentials.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth-redis
+  namespace: veridex-auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: auth-redis
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "6379", protocol: TCP}]
+    - fromEntities: [host, remote-node, health, world]
+      toPorts:
+        - ports: [{port: "6379", protocol: TCP}]
