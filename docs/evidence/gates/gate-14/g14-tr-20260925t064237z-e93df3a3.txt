@@ -1,0 +1,25 @@
+gate: 14
+check: G14-TR
+captured_utc: 2026-09-25T06:42:39Z
+repo_commit: 834f627a24237036b8e606c0cae3b3ac920d4353
+plan_commit: UNKNOWN
+plan_sha256: UNKNOWN
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -temporal-image ghcr.io/caribrefresh-source/gate14-temporal-worker@sha256:443fbcc462c3f77ab95b9139ef0ab8547c0bc07fc829c4f3d6b0b2732a228ef2 -checks tr -out docs/evidence/gates/gate-14 -repo-commit 834f627a24237036b8e606c0cae3b3ac920d4353 -allow-test-write -allow-create
+exit_status: 2
+proof_class: live
+result: BLOCKED
+limitations: none identified
+run_nonce: 20260925T064237Z-e93df3a3
+authorization_classes: test-write, create
+
+Temporal database restore
+reason: precondition: list temporal/temporal/wals/ with the restore key: Malformed Access Key Id
+
+--- PASS clauses ---
+
+--- harness ---
+06:42:38.498Z authorization classes enabled by the operator for this run: test-write, create
+06:42:38.806Z Cluster temporal: instances=3 ready=3 primary=temporal-1 phase="Cluster in healthy state" conditions=map[ConsistentSystemID:True ContinuousArchiving:True Initialized:True LastBackupSucceeded:True Ready:True]
+06:42:39.065Z BLOCKED: precondition: list temporal/temporal/wals/ with the restore key: Malformed Access Key Id

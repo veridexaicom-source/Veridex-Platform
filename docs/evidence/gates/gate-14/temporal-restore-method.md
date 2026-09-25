@@ -1,7 +1,9 @@
 # G14-TR: Temporal database restore test (method)
 
-**State (2026-09-24): built and tested against fakes and a Temporal dev
-server; not yet run against the cluster.**
+**State (2026-09-25): PASS live** (17/17 clauses, run 06:44:25–06:49:21Z,
+owner-run; evidence `g14-tr-20260925t064425z-94da26de.txt`, break-glass record
+`docs/security/incidents/2026-09-25-breakglass-g14-tr.md`). Verifier Tier 0
+(the same agent wrote the harness and prepared the run).
 
 ## Why
 

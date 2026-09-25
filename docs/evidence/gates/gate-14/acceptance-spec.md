@@ -24,9 +24,10 @@ it is changed as described above.
 - **Plan:** `docs/Engineering Documents/Initial Stages Plan.txt` @ `f3a94c6`,
   Gate 14 (End state, Acceptance evidence, Stop condition), verbatim in
   `build-status.md` §2.
-- **Ordering decisions:** O8, O9, O10, O11 and O12
+- **Ordering decisions:** O8, O9, O10, O11, O12 and O13
   (`docs/evidence/gate-ledger.md`). O12 (2026-09-23) put Temporal's own
-  persistence on a dedicated CloudNativePG Cluster, `temporal`.
+  persistence on a dedicated CloudNativePG Cluster, `temporal`. O13
+  (2026-09-25) made NATS JetStream transport only, with no backup of its own.
 - **Criterion changes after live runs:** each one has its own decision record
   in this directory, named in the change log.
 - **Skill:** `.claude/skills/veridex-gate/SKILL.md` §5 (evidence fields,
@@ -299,12 +300,19 @@ budgets, backups and recovery tests".
   with a defined backup path (CLAUDE.md §6: the backup producers are etcd,
   CNPG, Longhorn and MinIO). Temporal's durable state lives in the
   dedicated CloudNativePG Cluster `temporal` (O12), which has its own Barman
-  Cloud backup to the same bucket. That backup is not part of this criterion,
-  and its restore is not yet tested.
-- **OPEN question for the owner, not a Gate 14 criterion until decided.**
+  Cloud backup to the same bucket. That backup is not part of this criterion.
+  Its restore was tested live by G14-TR on 2026-09-25 and passed
+  (`temporal-restore-method.md`, `g14-tr-20260925t064425z-94da26de.txt`).
+  G14-TR is not a Gate 14 criterion.
+- **Not backed up, by design.**
   - Redis is a cache and has no backup by design.
-  - NATS JetStream streams have no backup mechanism in the plan or CLAUDE.md.
-    Their only protection is R3 replication.
+  - NATS JetStream is transport only and has no backup of its own (ordering
+    decision O13, 2026-09-25). Events an application must not lose are held
+    in a transactional outbox in its CloudNativePG database, which CNPG PITR
+    restores. The outbox keeps sent rows too, and re-publishes everything it
+    holds after a restore. NATS is redeployed empty
+    from Git. Its in-cluster protection is R3 replication, tested by G14-E5.
+    O13 adds no Gate 14 criterion.
 
 ### G14-E5 — recovery tests
 
@@ -427,3 +435,5 @@ Existing live history (2026-09-22) is recorded in
 | 2026-09-24 | **Criterion change, G14-E1 stage 2:** namespaced safeguards must follow the namespaces; the cluster-scoped StorageClass is exempt from "after stage 1" but must precede stage 3 and any PVC. Decided by the owner ("accept E1 as clarified") and recorded in its own commit, `criterion-change-e1-2026-09-24.md`. | The StorageClass was created 12 s before the namespaces on 2026-09-22. It is not namespaced, and it was first used about 9 h later, after every namespaced safeguard existed. The underlying Argo CD ordering gap is an open finding in `docs/security/open-remediation-register.md`; it is not waived here. | Yes: E1 FAILED under the old wording at 2026-09-24T15:31:36Z (kept) and PASSED under the new one at 15:49:52Z. |
 | 2026-09-24 | **Implementation notes for the C1–C4 harness (`tools/gate14-data-harness`).** No criterion was changed or relaxed. C2 step 3: T is the first whole second at least 3 s after marker A's `created_at` (PostgreSQL time), not a raw `now()`, because CloudNativePG's `targetTime` is RFC 3339; it therefore satisfies "at least 2 s after A's commit" with margin. "Rows committed at or before T" is counted by `created_at <= T`, which is exact here because each marker commits alone and the markers near T are seconds apart. C4 is stricter than written: a replaced (not just restarted) pod in `veridex-database` or `veridex-messaging` also fails, and all 1000 keys must exist before the loss. Every evidence file states its limitations. | Transparency: these choices were made while implementing, after the spec was fixed, and each evidence file discloses them. | Yes: C1–C4 PASSED on 2026-09-24 with these implementations. |
 | 2026-09-24 | **Implementation notes for G14-E5 (`tools/gate14-data-harness -checks e5`, worker subcommand `nats-e5`).** No criterion was changed or relaxed. C2, C4 and C5 are judged from their evidence files, which count only as a live Gate 14 PASS for that check against the ledger's cluster. They are judged before anything is created or deleted, and nothing is disrupted unless all three pass. The worker names the stream leader on one log line; the harness deletes that pod (grace 0, UID precondition) only while all three NATS pods are Ready. Leadership and rejoin times are measured from that line, which precedes the deletion, so they are upper bounds. "Keep publishing for 60 s" runs to 60 s after the new leader is first seen, which is at least 60 s after the deletion. Stricter than written: the run also needs `test-write` (the stream and messages are test data); rejoin must also hold in the final stream observation, and the harness separately requires the deleted pod to be back under a new UID and Ready, so a stale `current` cannot pass; "no data loss" needs at least one acknowledged message; and the run is FAIL if no publish was acknowledged after the new leader. | Transparency: these choices were made while implementing, after the spec was fixed, and each evidence file discloses its limitations. | No. G14-E5 has not run against the cluster. |
+| 2026-09-25 | E4 scope note: the `temporal` Cluster's restore is no longer "not yet tested". G14-TR (not a criterion) passed live on 2026-09-25. No criterion was added, changed or relaxed. | The note described a gap that has since been closed. | Yes: G14-TR PASSED on 2026-09-25 (`g14-tr-20260925t064425z-94da26de.txt`). |
+| 2026-09-25 | E4 scope note: the open NATS backup question is closed by ordering decision O13 (NATS is transport only; events are protected by a CNPG outbox and replayed after a restore). Sources list adds O13. No criterion was added, changed or relaxed. | The owner decided the question on 2026-09-25 ("i pick A"). | Yes: C1–C5, E1–E5 and G14-TR have run live. B11 and B12 (P1, P2) are still blocked. No check depended on this note. |
