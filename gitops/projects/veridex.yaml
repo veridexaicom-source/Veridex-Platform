@@ -5,6 +5,14 @@
 # whose repoURL is not listed here, so a compromised or mistaken Application
 # spec cannot pull from an arbitrary Git host.
 #
+# Two URLs, one repository, during the 2026-09-25 owner move from
+# caribrefresh-source to veridexaicom-source. The old URL is GitHub's
+# redirect to the same repo and stays listed until the root Application and
+# the repository credential (both applied by Ansible, not from here) point at
+# the new one; removing it earlier rejects the live root app in its own
+# project. Adding the new URL lands alone because the capability-ordering
+# check forbids widening sourceRepos and using it in one change.
+#
 # Destinations are the exact current and approved future namespace set on the
 # in-cluster API. CI verifies this against namespace-map.yaml. This does not
 # constrain cluster-scoped Namespace objects, so source/path lint remains a
@@ -18,6 +26,7 @@ spec:
   description: The single project every Veridex-Platform Application belongs to.
   sourceRepos:
     - https://github.com/caribrefresh-source/Veridex-Platform.git
+    - https://github.com/veridexaicom-source/Veridex-Platform.git
   destinations:
     - {server: https://kubernetes.default.svc, namespace: argocd}
     - {server: https://kubernetes.default.svc, namespace: cert-manager}
