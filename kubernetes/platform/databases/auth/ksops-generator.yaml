@@ -1,6 +1,7 @@
 ---
 # Decrypts the auth CNPG Cluster's B2 writer key (auth-cnpg-b2-writer,
-# referenced by 11-objectstore.yaml) at manifest-generation time in the
+# referenced by 11-objectstore.yaml) and its initdb owner credentials
+# (auth-db-owner-credentials, 10-cluster.yaml; scripts/new-auth-secrets.py) at manifest-generation time in the
 # argocd-repo-server KSOPS sidecar, as ../cluster/ does for cnpg-b2-writer.
 # Rendered only once an Application sources this directory -- none does yet.
 apiVersion: viaduct.ai/v1
@@ -13,3 +14,4 @@ metadata:
         path: ksops
 files:
   - ./auth-cnpg-b2-writer.enc.yaml
+  - ./auth-db-owner-credentials.enc.yaml
