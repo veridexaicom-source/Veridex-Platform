@@ -1,0 +1,184 @@
+//go:build integration
+
+// D168/EG146 (Phase 13a): proves the grace-period boundary against real
+// Postgres (tenant_state_transitions), with the clock injected via
+// TenantStateService.nowFunc rather than a real 30-day sleep.
+package service_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+)
+
+func TestD168_EG146_GracePeriodBoundary_LivePostgres(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+
+	tenantStore := store.NewTenantStore(pool)
+	slug := "d168-grace-period-" + uuid.NewString()
+	tenant, err := tenantStore.Create(ctx, &model.CreateTenantRequest{Name: "D168 Test", Slug: slug})
+	if err != nil {
+		t.Fatalf("create tenant: %v", err)
+	}
+
+	// transitioned_by has a real FK to users(id) (migration 021, matching
+	// sso_providers.created_by's precedent) -- the actor must be a real
+	// seeded user, not an arbitrary UUID.
+	userStore := store.NewUserStore(pool)
+	actor, err := userStore.Create(ctx, &model.CreateUserRequest{
+		TenantID: tenant.ID, Email: "d168-actor-" + uuid.NewString() + "@example.com",
+		Password: "x", DisplayName: "D168 Test Actor",
+	})
+	if err != nil {
+		t.Fatalf("create actor user: %v", err)
+	}
+
+	stateStore := store.NewTenantStateStore(pool)
+	svc := service.NewTenantStateService(stateStore, 30*24*time.Hour)
+	actorID := actor.ID
+
+	// active -> suspended: real DB write, grace_period_ends_at set to
+	// now()+30d relative to the FIRST injected clock value.
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	setServiceClock(svc, t0)
+	_, err = svc.Transition(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "suspended", Reason: "billing"}, actorID)
+	if err != nil {
+		t.Fatalf("active -> suspended should succeed: %v", err)
+	}
+
+	// Attempt deprovision 1 day before the grace period ends: must be
+	// REJECTED (EG146's negative case).
+	setServiceClock(svc, t0.Add(29*24*time.Hour))
+	_, err = svc.Transition(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "deprovisioned"}, actorID)
+	if err == nil {
+		t.Fatal("EG146 FAILED: premature deprovision (before grace period ends) was NOT rejected")
+	}
+
+	// Verify the premature attempt did not corrupt state: still suspended,
+	// exactly one transition recorded so far.
+	history, err := svc.History(ctx, tenant.ID)
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if len(history) != 1 {
+		t.Fatalf("expected exactly 1 recorded transition after the rejected attempt, got %d", len(history))
+	}
+
+	// Attempt deprovision exactly at/after the grace period end: must
+	// SUCCEED (EG146's positive case).
+	setServiceClock(svc, t0.Add(30*24*time.Hour+time.Second))
+	transition, err := svc.Transition(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "deprovisioned", Reason: "grace period elapsed"}, actorID)
+	if err != nil {
+		t.Fatalf("EG146 FAILED: deprovision after grace period ends should succeed, got: %v", err)
+	}
+	if transition.ToState != "deprovisioned" || transition.FromState != "suspended" {
+		t.Fatalf("unexpected transition: %+v", transition)
+	}
+
+	// tenants.status must be kept in sync (D168's stated design).
+	reloaded, err := tenantStore.Get(ctx, tenant.ID)
+	// Get() filters deleted_at IS NULL only, not status, so a deprovisioned
+	// (not soft-deleted) tenant should still be readable here.
+	if err != nil {
+		t.Fatalf("reload tenant: %v", err)
+	}
+	if reloaded.Status != "deprovisioned" {
+		t.Fatalf("tenants.status = %q, want %q (D168's sync requirement)", reloaded.Status, "deprovisioned")
+	}
+}
+
+// TestD168_ConcurrentTransitions_NoWriteSkew reproduces the exact race an
+// adversarial review found live against the pre-fix code: two concurrent
+// Transition calls from the same "suspended" base state (one re-activating,
+// one deprovisioning) used to both read the same snapshot and both commit,
+// leaving a contradictory pair of rows and a commit-order-dependent final
+// status. TransitionAtomic's per-tenant advisory lock must now serialize
+// them: exactly one succeeds, and the other is rejected because it
+// re-validates against the FIRST one's already-committed result, not a
+// stale snapshot.
+func TestD168_ConcurrentTransitions_NoWriteSkew(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+
+	tenantStore := store.NewTenantStore(pool)
+	tenant, err := tenantStore.Create(ctx, &model.CreateTenantRequest{Name: "D168 Race Test", Slug: "d168-race-" + uuid.NewString()})
+	if err != nil {
+		t.Fatalf("create tenant: %v", err)
+	}
+	userStore := store.NewUserStore(pool)
+	actor, err := userStore.Create(ctx, &model.CreateUserRequest{
+		TenantID: tenant.ID, Email: "d168-race-actor-" + uuid.NewString() + "@example.com",
+		Password: "x", DisplayName: "Race Test Actor",
+	})
+	if err != nil {
+		t.Fatalf("create actor: %v", err)
+	}
+
+	stateStore := store.NewTenantStateStore(pool)
+	svc := service.NewTenantStateService(stateStore, 30*24*time.Hour)
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	pastGracePeriod := t0.Add(31 * 24 * time.Hour)
+	setServiceClock(svc, t0)
+
+	// Seed: active -> suspended, with the clock already past the grace
+	// period so BOTH concurrent attempts below are individually legal.
+	if _, err := svc.Transition(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "suspended", Reason: "seed"}, actor.ID); err != nil {
+		t.Fatalf("seed suspend: %v", err)
+	}
+	setServiceClock(svc, pastGracePeriod)
+
+	type result struct {
+		toState string
+		err     error
+	}
+	results := make(chan result, 2)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_, err := svc.Transition(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "active", Reason: "race-A-reactivate"}, actor.ID)
+		results <- result{"active", err}
+	}()
+	go func() {
+		defer wg.Done()
+		_, err := svc.Transition(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "deprovisioned", Reason: "race-B-deprovision"}, actor.ID)
+		results <- result{"deprovisioned", err}
+	}()
+	wg.Wait()
+	close(results)
+
+	successes := 0
+	for r := range results {
+		if r.err == nil {
+			successes++
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("EG146/write-skew FAILED: expected exactly 1 of the 2 concurrent transitions to succeed, got %d", successes)
+	}
+
+	history, err := svc.History(ctx, tenant.ID)
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if len(history) != 2 { // seed suspend + exactly one winner
+		t.Fatalf("expected exactly 2 transitions recorded (seed + one winner), got %d -- write-skew produced a contradictory extra row", len(history))
+	}
+}
+
+// setServiceClock reaches into TenantStateService's unexported nowFunc field
+// via a same-package (service_test uses the exported constructor's return
+// value, but nowFunc itself is unexported) -- so this helper lives in the
+// service package proper via a small exported test hook instead. See
+// tenant_state_service.go's SetClockForTesting.
+func setServiceClock(svc *service.TenantStateService, at time.Time) {
+	svc.SetClockForTesting(func() time.Time { return at })
+}

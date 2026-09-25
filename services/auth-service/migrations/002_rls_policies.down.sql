@@ -1,0 +1,35 @@
+DROP POLICY IF EXISTS admin_bypass ON api_keys;
+DROP POLICY IF EXISTS admin_bypass ON refresh_tokens;
+DROP POLICY IF EXISTS admin_bypass ON user_sessions;
+DROP POLICY IF EXISTS admin_bypass ON user_permissions;
+DROP POLICY IF EXISTS admin_bypass ON user_roles;
+DROP POLICY IF EXISTS admin_bypass ON role_permissions;
+DROP POLICY IF EXISTS admin_bypass ON permissions;
+DROP POLICY IF EXISTS admin_bypass ON roles;
+DROP POLICY IF EXISTS admin_bypass ON users;
+DROP POLICY IF EXISTS admin_bypass ON departments;
+DROP POLICY IF EXISTS admin_bypass ON tenants;
+
+DROP POLICY IF EXISTS tenant_isolation ON api_keys;
+DROP POLICY IF EXISTS tenant_isolation ON refresh_tokens;
+DROP POLICY IF EXISTS tenant_isolation ON user_sessions;
+DROP POLICY IF EXISTS tenant_isolation ON user_permissions;
+DROP POLICY IF EXISTS tenant_isolation ON user_roles;
+DROP POLICY IF EXISTS tenant_isolation ON role_permissions;
+DROP POLICY IF EXISTS tenant_isolation ON permissions;
+DROP POLICY IF EXISTS tenant_isolation ON roles;
+DROP POLICY IF EXISTS tenant_isolation ON users;
+DROP POLICY IF EXISTS tenant_isolation ON departments;
+DROP POLICY IF EXISTS tenant_isolation ON tenants;
+
+ALTER TABLE api_keys DISABLE ROW LEVEL SECURITY;
+ALTER TABLE refresh_tokens DISABLE ROW LEVEL SECURITY;
+ALTER TABLE user_sessions DISABLE ROW LEVEL SECURITY;
+ALTER TABLE user_permissions DISABLE ROW LEVEL SECURITY;
+ALTER TABLE user_roles DISABLE ROW LEVEL SECURITY;
+ALTER TABLE role_permissions DISABLE ROW LEVEL SECURITY;
+ALTER TABLE permissions DISABLE ROW LEVEL SECURITY;
+ALTER TABLE roles DISABLE ROW LEVEL SECURITY;
+ALTER TABLE users DISABLE ROW LEVEL SECURITY;
+ALTER TABLE departments DISABLE ROW LEVEL SECURITY;
+ALTER TABLE tenants DISABLE ROW LEVEL SECURITY;

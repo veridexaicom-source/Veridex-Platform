@@ -24,9 +24,10 @@ it is changed as described above.
 - **Plan:** `docs/Engineering Documents/Initial Stages Plan.txt` @ `f3a94c6`,
   Gate 14 (End state, Acceptance evidence, Stop condition), verbatim in
   `build-status.md` §2.
-- **Ordering decisions:** O8, O9, O10, O11 and O12
+- **Ordering decisions:** O8, O9, O10, O11, O12 and O13
   (`docs/evidence/gate-ledger.md`). O12 (2026-09-23) put Temporal's own
-  persistence on a dedicated CloudNativePG Cluster, `temporal`.
+  persistence on a dedicated CloudNativePG Cluster, `temporal`. O13
+  (2026-09-25) made NATS JetStream transport only, with no backup of its own.
 - **Criterion changes after live runs:** each one has its own decision record
   in this directory, named in the change log.
 - **Skill:** `.claude/skills/veridex-gate/SKILL.md` §5 (evidence fields,
@@ -299,12 +300,19 @@ budgets, backups and recovery tests".
   with a defined backup path (CLAUDE.md §6: the backup producers are etcd,
   CNPG, Longhorn and MinIO). Temporal's durable state lives in the
   dedicated CloudNativePG Cluster `temporal` (O12), which has its own Barman
-  Cloud backup to the same bucket. That backup is not part of this criterion,
-  and its restore is not yet tested.
-- **OPEN question for the owner, not a Gate 14 criterion until decided.**
+  Cloud backup to the same bucket. That backup is not part of this criterion.
+  Its restore was tested live by G14-TR on 2026-09-25 and passed
+  (`temporal-restore-method.md`, `g14-tr-20260925t064425z-94da26de.txt`).
+  G14-TR is not a Gate 14 criterion.
+- **Not backed up, by design.**
   - Redis is a cache and has no backup by design.
-  - NATS JetStream streams have no backup mechanism in the plan or CLAUDE.md.
-    Their only protection is R3 replication.
+  - NATS JetStream is transport only and has no backup of its own (ordering
+    decision O13, 2026-09-25). Events an application must not lose are held
+    in a transactional outbox in its CloudNativePG database, which CNPG PITR
+    restores. The outbox keeps sent rows too, and re-publishes everything it
+    holds after a restore. NATS is redeployed empty
+    from Git. Its in-cluster protection is R3 replication, tested by G14-E5.
+    O13 adds no Gate 14 criterion.
 
 ### G14-E5 — recovery tests
 
@@ -363,7 +371,7 @@ as O10 is active.
 | G14-B9 | read | Admission guard is live and unchanged. The three ValidatingAdmissionPolicies and bindings named in `kubernetes/cluster/policies/o10-network-policy-deferral.yaml` exist live, and every field the committed file sets is equal live. Values the API server defaults in and stores (`matchConstraints.resourceRules[].scope`, `matchPolicy`, empty `namespaceSelector`/`objectSelector`) are not drift. Each policy's `status.typeChecking` reports no expression warnings. No Argo CD *suppression* annotation is set on the guard objects: `argocd.argoproj.io/compare-options`, `sync-options`, any `ignore-*`, `refresh`, or any `hook*`; `argocd.argoproj.io/tracking-id` is expected controller metadata and does not fail this check. A server-side dry run (`kubectl create --dry-run=server`) of a NetworkPolicy in each of the four namespaces is denied by `veridex-o10-deny-namespaced-network-policy`. That dry run writes nothing, but it needs create permission; the default identity is read-only, so it runs only when authorized. |
 | G14-B10 | read | Argo CD's global configuration cannot suppress guard drift. The live `argocd/argocd-cm` has no `resource.customizations.ignoreDifferences.*`, `resource.exclusions`, `resource.inclusions` or `resource.compareoptions` entry that covers `admissionregistration.k8s.io` (explicitly, or through `*` or `all`). No Argo CD *suppression* annotation is set on the live guard objects: `argocd.argoproj.io/compare-options`, `sync-options`, any `ignore-*`, `refresh`, or any `hook*`. `argocd.argoproj.io/tracking-id` is expected controller metadata and does not fail this check (corrected 2026-09-22: the earlier wording forbade every `argocd.argoproj.io/*` annotation, which the controller always sets, so it could never pass). The Application that renders the guard reports `Synced`, with automated sync and `selfHeal: true` live. |
 | G14-B11 | read | **Closure prerequisite P1: scheduled drift check.** A scheduled, read-only job runs G14-B9 and G14-B10 while O10 is active. The evidence names all of these: where it runs, and why that place is independent of what it checks; the identity it uses, with a recorded **denied** write attempt proving it is read-only; the alert destination, with a recorded test alert received; the missed-run detection (a dead-man alert when no successful run reports within the interval), with a recorded test that it fires; and the interval. PASS requires all five recorded. |
-| G14-B12 | read | **Closure prerequisite P2: enforceable review.** `main` requires code-owner review. CODEOWNERS names owners for `kubernetes/cluster/policies/`, `gitops/`, `scripts/lint-wave6-network-deferral.py`, `scripts/lint-network-policy-api-inventory.py`, their tests, `docs/security/network-policy-api-inventory.yaml` and `ansible/roles/argocd-bootstrap/`. The evidence is the branch-protection settings, plus a test pull request on a protected path that cannot merge without owner approval. The emergency bypass is the recorded emergency-access process. |
+| G14-B12 | read | **Closure prerequisite P2: enforceable review.** `main` requires code-owner review. CODEOWNERS names owners for `kubernetes/cluster/policies/`, `gitops/`, `scripts/lint-wave6-network-deferral.py`, `scripts/lint-network-policy-api-inventory.py`, their tests, `docs/security/network-policy-api-inventory.yaml` and `ansible/roles/argocd-bootstrap/`. The evidence is the branch-protection settings, plus a test pull request on a protected path that cannot merge without owner approval. The emergency bypass is the recorded emergency-access process. **Deferred** under ordering decision O14 (2026-09-25) while the repository has one human builder, until 2027-03-31 at the latest; DEFERRED is not PASS (`criterion-change-b12-2026-09-25.md`). |
 
 **When B9 and B10 run.** Both are mandatory twice:
 
@@ -374,7 +382,9 @@ as O10 is active.
 
 A FAIL before merge blocks the merge. A FAIL after deployment is an
 incident: O10's guarantee is not being provided. B11 and B12 are
-prerequisites for Gate 14 closure. They are not recommendations.
+prerequisites for Gate 14 closure. They are not recommendations. The one
+exception is B12 while O14 is active: Gate 14 may then close with B12
+recorded as DEFERRED.
 
 The CI checks (`lint-wave6-network-deferral.py`,
 `lint-network-policy-api-inventory.py`) are best-effort early warnings. No
@@ -427,3 +437,6 @@ Existing live history (2026-09-22) is recorded in
 | 2026-09-24 | **Criterion change, G14-E1 stage 2:** namespaced safeguards must follow the namespaces; the cluster-scoped StorageClass is exempt from "after stage 1" but must precede stage 3 and any PVC. Decided by the owner ("accept E1 as clarified") and recorded in its own commit, `criterion-change-e1-2026-09-24.md`. | The StorageClass was created 12 s before the namespaces on 2026-09-22. It is not namespaced, and it was first used about 9 h later, after every namespaced safeguard existed. The underlying Argo CD ordering gap is an open finding in `docs/security/open-remediation-register.md`; it is not waived here. | Yes: E1 FAILED under the old wording at 2026-09-24T15:31:36Z (kept) and PASSED under the new one at 15:49:52Z. |
 | 2026-09-24 | **Implementation notes for the C1–C4 harness (`tools/gate14-data-harness`).** No criterion was changed or relaxed. C2 step 3: T is the first whole second at least 3 s after marker A's `created_at` (PostgreSQL time), not a raw `now()`, because CloudNativePG's `targetTime` is RFC 3339; it therefore satisfies "at least 2 s after A's commit" with margin. "Rows committed at or before T" is counted by `created_at <= T`, which is exact here because each marker commits alone and the markers near T are seconds apart. C4 is stricter than written: a replaced (not just restarted) pod in `veridex-database` or `veridex-messaging` also fails, and all 1000 keys must exist before the loss. Every evidence file states its limitations. | Transparency: these choices were made while implementing, after the spec was fixed, and each evidence file discloses them. | Yes: C1–C4 PASSED on 2026-09-24 with these implementations. |
 | 2026-09-24 | **Implementation notes for G14-E5 (`tools/gate14-data-harness -checks e5`, worker subcommand `nats-e5`).** No criterion was changed or relaxed. C2, C4 and C5 are judged from their evidence files, which count only as a live Gate 14 PASS for that check against the ledger's cluster. They are judged before anything is created or deleted, and nothing is disrupted unless all three pass. The worker names the stream leader on one log line; the harness deletes that pod (grace 0, UID precondition) only while all three NATS pods are Ready. Leadership and rejoin times are measured from that line, which precedes the deletion, so they are upper bounds. "Keep publishing for 60 s" runs to 60 s after the new leader is first seen, which is at least 60 s after the deletion. Stricter than written: the run also needs `test-write` (the stream and messages are test data); rejoin must also hold in the final stream observation, and the harness separately requires the deleted pod to be back under a new UID and Ready, so a stale `current` cannot pass; "no data loss" needs at least one acknowledged message; and the run is FAIL if no publish was acknowledged after the new leader. | Transparency: these choices were made while implementing, after the spec was fixed, and each evidence file discloses its limitations. | No. G14-E5 has not run against the cluster. |
+| 2026-09-25 | E4 scope note: the `temporal` Cluster's restore is no longer "not yet tested". G14-TR (not a criterion) passed live on 2026-09-25. No criterion was added, changed or relaxed. | The note described a gap that has since been closed. | Yes: G14-TR PASSED on 2026-09-25 (`g14-tr-20260925t064425z-94da26de.txt`). |
+| 2026-09-25 | E4 scope note: the open NATS backup question is closed by ordering decision O13 (NATS is transport only; events are protected by a CNPG outbox and replayed after a restore). Sources list adds O13. No criterion was added, changed or relaxed. | The owner decided the question on 2026-09-25 ("i pick A"). | Yes: C1–C5, E1–E5 and G14-TR have run live. B11 and B12 (P1, P2) are still blocked. No check depended on this note. |
+| 2026-09-25 | **Criterion change, G14-B12:** may be recorded as DEFERRED, not PASS, at Gate 14 closure while ordering decision O14 is active (one human builder; ends when a second trusted human accepts write access, or 2027-03-31). What B12 requires is unchanged. B11 is not deferred. Decided by the owner ("option B") and recorded in its own commit, `criterion-change-b12-2026-09-25.md`. | B12 cannot pass with one human: GitHub does not let an author approve their own pull request, and `enforce_admins` is on. | No. G14-B12 has never run; it was recorded BLOCKED on 2026-09-22. |

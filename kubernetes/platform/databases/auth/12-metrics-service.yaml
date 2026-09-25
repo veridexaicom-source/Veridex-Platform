@@ -1,0 +1,19 @@
+---
+# Same shape as main-metrics: a headless Service over the instance pods'
+# built-in exporter, for scrape discovery.
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-metrics
+  namespace: veridex-auth
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    cnpg.io/cluster: auth
+    cnpg.io/podRole: instance
+  ports:
+    - name: metrics
+      port: 9187
+      targetPort: metrics
+      protocol: TCP

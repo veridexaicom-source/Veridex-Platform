@@ -1,0 +1,21 @@
+# Declared only (see README.md). auth-redis :6379 (TLS): auth-service and
+# kubelet probes only; no egress beyond DNS (baseline).
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth-redis
+  namespace: veridex-auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: auth-redis
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "6379", protocol: TCP}]
+    - fromEntities: [host, remote-node]
+      toPorts:
+        - ports: [{port: "6379", protocol: TCP}]

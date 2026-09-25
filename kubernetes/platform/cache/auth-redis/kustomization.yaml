@@ -1,0 +1,21 @@
+# auth-redis -- DECLARED, NOT DEPLOYED. No Argo CD Application references
+# this path. It is auth-service's own Redis in veridex-auth
+# (docs/architecture/namespace-map.md: "auth CNPG/Redis"), separate from the
+# shared cache Redis in veridex-derived.
+#
+# Holds only short-lived security state: token/user revocation markers
+# (<= TOKEN_TTL), login/MFA/reset attempt counters, MFA challenges, SSO
+# state, rate-limit buckets. Redis is never a system of record here; losing
+# it on restart is bounded (revocations outlive nothing longer than a token,
+# counters and challenges restart).
+#
+# Before enabling: the auth-redis-users Secret (users.acl, SOPS-encrypted,
+# plus a ksops generator as in ../redis/), and REDIS_URL in
+# auth-redis-credentials. See kubernetes/applications/auth-service/README.md.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-tls.yaml
+  - 10-config.yaml
+  - 20-deployment.yaml

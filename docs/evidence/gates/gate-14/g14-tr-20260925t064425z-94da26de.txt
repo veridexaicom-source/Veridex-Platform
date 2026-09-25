@@ -1,0 +1,206 @@
+gate: 14
+check: G14-TR
+captured_utc: 2026-09-25T06:49:20Z
+repo_commit: 834f627a24237036b8e606c0cae3b3ac920d4353
+plan_commit: UNKNOWN
+plan_sha256: UNKNOWN
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -temporal-image ghcr.io/caribrefresh-source/gate14-temporal-worker@sha256:443fbcc462c3f77ab95b9139ef0ab8547c0bc07fc829c4f3d6b0b2732a228ef2 -checks tr -out docs/evidence/gates/gate-14 -repo-commit 834f627a24237036b8e606c0cae3b3ac920d4353 -allow-test-write -allow-create
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Temporal's persistence is restored and read with SQL; no Temporal Server was pointed at the restored Cluster, so this does not prove the server resumes on it. The markers are read over the restored pod's local socket as postgres, not over TLS as the temporal user; the markers were written over verified TLS through the frontend. It restores `temporal` alone: O12 requires `main` and `temporal` to be restored to the same target time in a disaster, which needs the DR runbook (not written) and is not tested here. Does not prove a restore to a rebuilt cluster (Gate 16/29). T is the first whole second at least 3 s after a primary now() read after marker A was acknowledged; marker B was started only once the primary's now() was past T
+run_nonce: 20260925T064425Z-94da26de
+authorization_classes: test-write, create
+
+Temporal database restore
+
+--- PASS clauses ---
+PASS  source: marker A persisted in current_executions and executions  (current_executions=1 executions=1)
+PASS  TR marker A archived: segment W listed with the read-only key within 300 s  (W=0000000100000001000000BE key=temporal/temporal/wals/0000000100000001/0000000100000001000000BE.gz after=11s)
+PASS  TR marker A archived: segment size > 0  (size=254410)
+PASS  TR marker A archived: pg_stat_archiver.last_archived_wal >= W  (last_archived_wal=0000000100000001000000BE W=0000000100000001000000BE)
+PASS  TR marker A archived: pg_stat_archiver.failed_count = F0  (failed_count=0 F0=0)
+PASS  source: marker B persisted in current_executions and executions  (current_executions=1 executions=1)
+PASS  TR marker B archived: segment W listed with the read-only key within 300 s  (W=0000000100000001000000BF key=temporal/temporal/wals/0000000100000001/0000000100000001000000BF.gz after=11s)
+PASS  TR marker B archived: segment size > 0  (size=28429)
+PASS  TR marker B archived: pg_stat_archiver.last_archived_wal >= W  (last_archived_wal=0000000100000001000000BF W=0000000100000001000000BF)
+PASS  TR marker B archived: pg_stat_archiver.failed_count = F0  (failed_count=0 F0=0)
+PASS  restore Cluster Ready within 30 min  (took 3m50s, phase "Cluster in healthy state")
+PASS  restored instance promoted (not in recovery)  (pg_is_in_recovery=[f])
+PASS  marker A present in the restore  (g14-tr-20260925T064425Z-94da26de-A: current_executions=1 executions=1)
+PASS  marker B absent from the restore  (g14-tr-20260925T064425Z-94da26de-B: current_executions=0 executions=0)
+PASS  restored temporal at the source's schema version  (restored="1.19" source="1.19")
+PASS  restored temporal_visibility at the source's schema version  (restored="1.14" source="1.14")
+PASS  restore Cluster used only the restore key  (externalClusters barmanObjectName=[temporal-restore-20260925t064425z-94da26de-source], plugins (WAL archiver)=0, ObjectStore temporal-restore-20260925t064425z-94da26de-source credentials -> temporal-restore-20260925t064425z-94da26de-b2/temporal-restore-20260925t064425z-94da26de-b2)
+
+--- harness ---
+06:44:25.778Z authorization classes enabled by the operator for this run: test-write, create
+06:44:26.103Z Cluster temporal: instances=3 ready=3 primary=temporal-1 phase="Cluster in healthy state" conditions=map[ConsistentSystemID:True ContinuousArchiving:True Initialized:True LastBackupSucceeded:True Ready:True]
+06:44:26.739Z B2 (restore key): 448 objects under temporal/temporal/wals/, 445 in the <16 hex>/<24 hex>[.gz] layout
+06:44:27.041Z precondition: latest completed base backup temporal-nightly-20260925030000 stoppedAt 2026-09-25T03:00:15Z
+06:44:28.730Z precondition: Temporal schema versions on temporal-1: map[temporal:1.19 temporal_visibility:1.14]
+06:44:28.730Z step marker:a: create Job veridex-messaging/g14-tr-marker-a-20260925t064425z-94da26de
+06:44:36.843Z step marker:a: Job g14-tr-marker-a-20260925t064425z-94da26de deleted
+06:44:36.843Z marker A: workflow g14-tr-20260925T064425Z-94da26de-A run 01a0d74e-f823-7924-9c3e-371adc3e6883 started over TLS TLS 1.3
+06:44:37.795Z assert PASS: source: marker A persisted in current_executions and executions (current_executions=1 executions=1)
+06:44:38.625Z step 3: after marker A the primary is in segment 0000000100000001000000BE at 2026-09-25T06:44:38.741023Z
+06:44:39.451Z TR marker A archived: pg_switch_wal() on temporal-1 at 2026-09-25T06:44:38.6251732Z; W=0000000100000001000000BE F0=0
+06:44:49.895Z B2 (restore key): temporal/temporal/wals/0000000100000001/0000000100000001000000BE.gz size 254410, 11.27s after the switch
+06:44:49.895Z assert PASS: TR marker A archived: segment W listed with the read-only key within 300 s (W=0000000100000001000000BE key=temporal/temporal/wals/0000000100000001/0000000100000001000000BE.gz after=11s)
+06:44:49.895Z assert PASS: TR marker A archived: segment size > 0 (size=254410)
+06:44:50.548Z assert PASS: TR marker A archived: pg_stat_archiver.last_archived_wal >= W (last_archived_wal=0000000100000001000000BE W=0000000100000001000000BE)
+06:44:50.548Z assert PASS: TR marker A archived: pg_stat_archiver.failed_count = F0 (failed_count=0 F0=0)
+06:44:51.371Z step 4: T=2026-09-25T06:44:42Z; the primary's clock is past T
+06:44:51.371Z step marker:b: create Job veridex-messaging/g14-tr-marker-b-20260925t064425z-94da26de
+06:44:57.394Z step marker:b: Job g14-tr-marker-b-20260925t064425z-94da26de deleted
+06:44:57.394Z marker B: workflow g14-tr-20260925T064425Z-94da26de-B run 01a0d74f-4921-728e-ab02-5d9851fa961e started over TLS TLS 1.3
+06:44:58.344Z assert PASS: source: marker B persisted in current_executions and executions (current_executions=1 executions=1)
+06:45:00.010Z TR marker B archived: pg_switch_wal() on temporal-1 at 2026-09-25T06:44:59.1653262Z; W=0000000100000001000000BF F0=0
+06:45:10.447Z B2 (restore key): temporal/temporal/wals/0000000100000001/0000000100000001000000BF.gz size 28429, 11.282s after the switch
+06:45:10.447Z assert PASS: TR marker B archived: segment W listed with the read-only key within 300 s (W=0000000100000001000000BF key=temporal/temporal/wals/0000000100000001/0000000100000001000000BF.gz after=11s)
+06:45:10.447Z assert PASS: TR marker B archived: segment size > 0 (size=28429)
+06:45:11.102Z assert PASS: TR marker B archived: pg_stat_archiver.last_archived_wal >= W (last_archived_wal=0000000100000001000000BF W=0000000100000001000000BF)
+06:45:11.102Z assert PASS: TR marker B archived: pg_stat_archiver.failed_count = F0 (failed_count=0 F0=0)
+06:45:11.463Z created Secret veridex-database/temporal-restore-20260925t064425z-94da26de-b2 holding the read-only restore key (values not recorded)
+06:45:11.616Z created ObjectStore veridex-database/temporal-restore-20260925t064425z-94da26de-source -> s3://veridex-cnpg-backup/temporal (restore key only)
+06:45:11.946Z created Cluster veridex-database/temporal-restore-20260925t064425z-94da26de: bootstrap.recovery from temporal-restore-20260925t064425z-94da26de-source, serverName temporal, targetTime 2026-09-25T06:44:42Z
+06:45:12.274Z restore Cluster: ready=0 phase=""
+06:45:27.545Z restore Cluster: ready=0 phase="Setting up primary"
+06:45:42.858Z restore Cluster: ready=0 phase="Setting up primary"
+06:45:58.159Z restore Cluster: ready=0 phase="Setting up primary"
+06:46:13.432Z restore Cluster: ready=0 phase="Setting up primary"
+06:46:28.724Z restore Cluster: ready=0 phase="Setting up primary"
+06:46:44.024Z restore Cluster: ready=0 phase="Setting up primary"
+06:46:59.326Z restore Cluster: ready=0 phase="Setting up primary"
+06:47:14.667Z restore Cluster: ready=0 phase="Setting up primary"
+06:47:29.967Z restore Cluster: ready=0 phase="Setting up primary"
+06:47:45.265Z restore Cluster: ready=0 phase="Setting up primary"
+06:48:00.534Z restore Cluster: ready=0 phase="Setting up primary"
+06:48:15.834Z restore Cluster: ready=0 phase="Setting up primary"
+06:48:30.991Z restore Cluster: ready=0 phase="Waiting for the instances to become active"
+06:48:46.320Z restore Cluster: ready=0 phase="Primary instance is being restarted without a switchover"
+06:49:01.622Z measurement: Cluster temporal-restore-20260925t064425z-94da26de creation to Ready: 3m50s
+06:49:01.622Z assert PASS: restore Cluster Ready within 30 min (took 3m50s, phase "Cluster in healthy state")
+06:49:02.467Z assert PASS: restored instance promoted (not in recovery) (pg_is_in_recovery=[f])
+06:49:04.135Z assert PASS: marker A present in the restore (g14-tr-20260925T064425Z-94da26de-A: current_executions=1 executions=1)
+06:49:04.135Z assert PASS: marker B absent from the restore (g14-tr-20260925T064425Z-94da26de-B: current_executions=0 executions=0)
+06:49:05.792Z assert PASS: restored temporal at the source's schema version (restored="1.19" source="1.19")
+06:49:05.792Z assert PASS: restored temporal_visibility at the source's schema version (restored="1.14" source="1.14")
+06:49:06.421Z assert PASS: restore Cluster used only the restore key (externalClusters barmanObjectName=[temporal-restore-20260925t064425z-94da26de-source], plugins (WAL archiver)=0, ObjectStore temporal-restore-20260925t064425z-94da26de-source credentials -> temporal-restore-20260925t064425z-94da26de-b2/temporal-restore-20260925t064425z-94da26de-b2)
+06:49:06.722Z cleanup: restore PVCs [{temporal-restore-20260925t064425z-94da26de-1 pvc-edafc43e-2b24-4fd9-96d0-d0f8f296c94d} {temporal-restore-20260925t064425z-94da26de-1-wal pvc-6a14e8f7-7e50-4bb2-a36b-d8771641d6a5}]
+06:49:07.016Z cleanup: Cluster temporal-restore-20260925t064425z-94da26de deleted
+06:49:17.778Z cleanup: restore PVCs gone
+06:49:18.403Z cleanup: PV pvc-edafc43e-2b24-4fd9-96d0-d0f8f296c94d (claim veridex-database/temporal-restore-20260925t064425z-94da26de-1) deleted
+06:49:18.999Z cleanup: Longhorn volume longhorn-system/pvc-edafc43e-2b24-4fd9-96d0-d0f8f296c94d deleted
+06:49:19.636Z cleanup: PV pvc-6a14e8f7-7e50-4bb2-a36b-d8771641d6a5 (claim veridex-database/temporal-restore-20260925t064425z-94da26de-1-wal) deleted
+06:49:20.234Z cleanup: Longhorn volume longhorn-system/pvc-6a14e8f7-7e50-4bb2-a36b-d8771641d6a5 deleted
+06:49:20.549Z cleanup: ObjectStore temporal-restore-20260925t064425z-94da26de-source deleted
+06:49:20.876Z cleanup: Secret temporal-restore-20260925t064425z-94da26de-b2 deleted
+
+--- exec veridex-database/temporal-1 temporal: SELECT curr_version FROM schema_version WHERE version_partition = 0 AND db_name = 'temporal' ---
+stdout:
+1.19
+
+stderr:
+
+--- exec veridex-database/temporal-1 temporal_visibility: SELECT curr_version FROM schema_version WHERE version_partition = 0 AND db_name = 'temporal_visibility' ---
+stdout:
+1.14
+
+stderr:
+
+--- worker marker:a, pod veridex-messaging/g14-tr-marker-a-20260925t064425z-94da26de-tmnz8 on veridex-agent-1 (unedited log) ---
+{"time":"2026-09-25T06:44:31.92440611Z","level":"INFO","msg":"MARKER_STARTED","workflow_id":"g14-tr-20260925T064425Z-94da26de-A","run_id":"01a0d74e-f823-7924-9c3e-371adc3e6883"}
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true},"workflow_id":"g14-tr-20260925T064425Z-94da26de-A","run_id":"01a0d74e-f823-7924-9c3e-371adc3e6883","namespace":"gate14"}
+
+--- exec veridex-database/temporal-1 temporal: SELECT (SELECT count(*) FROM current_executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-A') || '|' || (SELECT count(*) FROM executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-A') ---
+stdout:
+1|1
+
+stderr:
+
+--- exec veridex-database/temporal-1 postgres: SELECT pg_walfile_name(pg_current_wal_lsn()) || '|' || to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') ---
+stdout:
+0000000100000001000000BE|2026-09-25T06:44:38.741023Z
+
+stderr:
+
+--- exec veridex-database/temporal-1 postgres: SELECT pg_switch_wal(); SELECT failed_count FROM pg_stat_archiver ---
+stdout:
+1/BE0EA3E0
+0
+
+stderr:
+
+--- exec veridex-database/temporal-1 postgres: SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver ---
+stdout:
+0000000100000001000000BE|0
+
+stderr:
+
+--- exec veridex-database/temporal-1 postgres: SELECT now() > '2026-09-25T06:44:42Z'::timestamptz ---
+stdout:
+t
+
+stderr:
+
+--- worker marker:b, pod veridex-messaging/g14-tr-marker-b-20260925t064425z-94da26de-d2lxw on veridex-agent-1 (unedited log) ---
+{"time":"2026-09-25T06:44:52.65539804Z","level":"INFO","msg":"MARKER_STARTED","workflow_id":"g14-tr-20260925T064425Z-94da26de-B","run_id":"01a0d74f-4921-728e-ab02-5d9851fa961e"}
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true},"workflow_id":"g14-tr-20260925T064425Z-94da26de-B","run_id":"01a0d74f-4921-728e-ab02-5d9851fa961e","namespace":"gate14"}
+
+--- exec veridex-database/temporal-1 temporal: SELECT (SELECT count(*) FROM current_executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-B') || '|' || (SELECT count(*) FROM executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-B') ---
+stdout:
+1|1
+
+stderr:
+
+--- exec veridex-database/temporal-1 postgres: SELECT pg_walfile_name(pg_current_wal_lsn()) || '|' || to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') ---
+stdout:
+0000000100000001000000BF|2026-09-25T06:44:59.294217Z
+
+stderr:
+
+--- exec veridex-database/temporal-1 postgres: SELECT pg_switch_wal(); SELECT failed_count FROM pg_stat_archiver ---
+stdout:
+1/BF00AAC8
+0
+
+stderr:
+
+--- exec veridex-database/temporal-1 postgres: SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver ---
+stdout:
+0000000100000001000000BF|0
+
+stderr:
+
+--- exec veridex-database/temporal-restore-20260925t064425z-94da26de-1 postgres: SELECT pg_is_in_recovery() ---
+stdout:
+f
+
+stderr:
+
+--- exec veridex-database/temporal-restore-20260925t064425z-94da26de-1 temporal: SELECT (SELECT count(*) FROM current_executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-A') || '|' || (SELECT count(*) FROM executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-A') ---
+stdout:
+1|1
+
+stderr:
+
+--- exec veridex-database/temporal-restore-20260925t064425z-94da26de-1 temporal: SELECT (SELECT count(*) FROM current_executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-B') || '|' || (SELECT count(*) FROM executions WHERE workflow_id = 'g14-tr-20260925T064425Z-94da26de-B') ---
+stdout:
+0|0
+
+stderr:
+
+--- exec veridex-database/temporal-restore-20260925t064425z-94da26de-1 temporal: SELECT curr_version FROM schema_version WHERE version_partition = 0 AND db_name = 'temporal' ---
+stdout:
+1.19
+
+stderr:
+
+--- exec veridex-database/temporal-restore-20260925t064425z-94da26de-1 temporal_visibility: SELECT curr_version FROM schema_version WHERE version_partition = 0 AND db_name = 'temporal_visibility' ---
+stdout:
+1.14
+
+stderr:

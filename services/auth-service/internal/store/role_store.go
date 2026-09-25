@@ -1,0 +1,350 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
+)
+
+type RoleStore struct {
+	pool *pgxpool.Pool
+}
+
+func NewRoleStore(pool *pgxpool.Pool) *RoleStore {
+	return &RoleStore{pool: pool}
+}
+
+// systemTenantID is the one tenant migrations/004_seed_data.up.sql actually
+// seeds "superadmin"/"tenant-admin" under (both is_system=true there). Roles
+// carry a (tenant_id, name) UNIQUE constraint, not a globally unique name,
+// so nothing at the schema layer stopped a second, tenant-scoped role from
+// reusing either name in a DIFFERENT tenant before reservedRoleNames below.
+var systemTenantID = uuid.MustParse("00000000-0000-0000-0000-000000000000")
+
+// reservedRoleNames are the domain-defining role names every downstream
+// consumer trusts as a bare string match with no tenant-awareness of its
+// own -- token_service.go's scope-granting switch (GenerateTokenPair) and
+// hitl-service's store.ClassifyAuthorityDomain (T-14c's break-glass
+// authority-domain check, corrected 2026-08-12) both do exactly that.
+// Reserved here, at creation, is where this belongs: every consumer that
+// trusts these names is right to trust them PROVIDED no second role can
+// ever exist with the same name outside the system tenant -- this is that
+// guarantee's one enforcement point, not a policy each consumer should
+// have to re-implement.
+//
+// FOUND BY: T-14c's independent security review (2026-08-12) -- a tenant
+// admin (POST /admin/users -- no, /admin/roles, TenantAdminGuard-scoped to
+// their own tenant_id) could create a role named "superadmin" in their OWN
+// tenant, which the per-tenant-unique constraint does not reject (a
+// different tenant_id is not a conflict). That role could not be
+// self-assigned (role-to-user assignment is a SEPARATE, AdminGuard-gated
+// platform action), but any downstream consumer trusting the bare name
+// string would misclassify a holder of it as platform-domain authority.
+var reservedRoleNames = map[string]bool{
+	"superadmin":   true,
+	"tenant-admin": true,
+}
+
+// ErrReservedRoleName is returned when a caller outside the system tenant
+// attempts to create a role using one of reservedRoleNames.
+var ErrReservedRoleName = errors.New("role name is reserved for system-tenant roles")
+
+func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateRoleRequest) (*model.Role, error) {
+	if reservedRoleNames[req.Name] && tenantID != systemTenantID {
+		return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, req.Name)
+	}
+
+	id := uuid.New()
+
+	role := &model.Role{
+		ID:          id,
+		TenantID:    tenantID,
+		Name:        req.Name,
+		Description: req.Description,
+		IsSystem:    false,
+		Version:     1,
+	}
+
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO roles (id, tenant_id, name, description, is_system, version, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())`,
+		role.ID, role.TenantID, role.Name, role.Description, role.IsSystem, role.Version,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create role: %w", err)
+	}
+
+	return role, nil
+}
+
+func (s *RoleStore) Get(ctx context.Context, id uuid.UUID) (*model.Role, error) {
+	var r model.Role
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, tenant_id, name, description, is_system, version, created_at, updated_at
+		 FROM roles WHERE id = $1`, id,
+	).Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.IsSystem, &r.Version, &r.CreatedAt, &r.UpdatedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("role not found")
+		}
+		return nil, fmt.Errorf("failed to get role: %w", err)
+	}
+	return &r, nil
+}
+
+func (s *RoleStore) GetByName(ctx context.Context, tenantID uuid.UUID, name string) (*model.Role, error) {
+	var r model.Role
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, tenant_id, name, description, is_system, version, created_at, updated_at
+		 FROM roles WHERE tenant_id = $1 AND name = $2`, tenantID, name,
+	).Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.IsSystem, &r.Version, &r.CreatedAt, &r.UpdatedAt)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("role not found")
+		}
+		return nil, fmt.Errorf("failed to get role by name: %w", err)
+	}
+	return &r, nil
+}
+
+func (s *RoleStore) List(ctx context.Context, tenantID uuid.UUID) ([]model.Role, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, tenant_id, name, description, is_system, version, created_at, updated_at
+		 FROM roles WHERE tenant_id = $1 ORDER BY name`, tenantID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list roles: %w", err)
+	}
+	defer rows.Close()
+
+	var roles []model.Role
+	for rows.Next() {
+		var r model.Role
+		err := rows.Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.IsSystem, &r.Version, &r.CreatedAt, &r.UpdatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan role: %w", err)
+		}
+		roles = append(roles, r)
+	}
+
+	return roles, nil
+}
+
+func (s *RoleStore) Update(ctx context.Context, id uuid.UUID, req *model.UpdateRoleRequest) (*model.Role, error) {
+	role, err := s.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.Name != nil {
+		role.Name = *req.Name
+	}
+	if req.Description != nil {
+		role.Description = *req.Description
+	}
+
+	_, err = s.pool.Exec(ctx,
+		`UPDATE roles SET name = $2, description = $3, updated_at = NOW() WHERE id = $1`,
+		id, role.Name, role.Description,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update role: %w", err)
+	}
+
+	return s.Get(ctx, id)
+}
+
+func (s *RoleStore) Delete(ctx context.Context, id uuid.UUID) error {
+	role, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if role.IsSystem && role.Version > 1 {
+		return fmt.Errorf("cannot delete system role with version %d", role.Version)
+	}
+
+	_, err = s.pool.Exec(ctx,
+		`DELETE FROM roles WHERE id = $1`, id,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to delete role: %w", err)
+	}
+
+	return nil
+}
+
+func (s *RoleStore) AddPermission(ctx context.Context, roleID, permissionID uuid.UUID) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO role_permissions (role_id, permission_id)
+		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+		roleID, permissionID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to add permission to role: %w", err)
+	}
+
+	_, err = s.pool.Exec(ctx,
+		`UPDATE roles SET version = version + 1, updated_at = NOW() WHERE id = $1`, roleID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to increment role version: %w", err)
+	}
+
+	return nil
+}
+
+func (s *RoleStore) RemovePermission(ctx context.Context, roleID, permissionID uuid.UUID) error {
+	_, err := s.pool.Exec(ctx,
+		`DELETE FROM role_permissions WHERE role_id = $1 AND permission_id = $2`,
+		roleID, permissionID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to remove permission from role: %w", err)
+	}
+
+	_, err = s.pool.Exec(ctx,
+		`UPDATE roles SET version = version + 1, updated_at = NOW() WHERE id = $1`, roleID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to increment role version: %w", err)
+	}
+
+	return nil
+}
+
+func (s *RoleStore) AssignToUser(ctx context.Context, userID, roleID uuid.UUID) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO user_roles (user_id, role_id)
+		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+		userID, roleID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to assign role to user: %w", err)
+	}
+	return nil
+}
+
+func (s *RoleStore) RemoveFromUser(ctx context.Context, userID, roleID uuid.UUID) error {
+	_, err := s.pool.Exec(ctx,
+		`DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2`,
+		userID, roleID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to remove role from user: %w", err)
+	}
+	return nil
+}
+
+func (s *RoleStore) GetByUser(ctx context.Context, userID uuid.UUID) ([]model.Role, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT r.id, r.tenant_id, r.name, r.description, r.is_system, r.version, r.created_at, r.updated_at
+		 FROM roles r
+		 INNER JOIN user_roles ur ON ur.role_id = r.id
+		 WHERE ur.user_id = $1
+		 ORDER BY r.name`, userID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user roles: %w", err)
+	}
+	defer rows.Close()
+
+	var roles []model.Role
+	for rows.Next() {
+		var r model.Role
+		err := rows.Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.IsSystem, &r.Version, &r.CreatedAt, &r.UpdatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan role: %w", err)
+		}
+		roles = append(roles, r)
+	}
+
+	return roles, nil
+}
+
+// GetUserIDsByRoleName returns the active users, WITHIN tenantID, holding
+// roleName -- e.g. every tenant-admin, for Gate 1's manual-escalation
+// notification (services/hitl-service). Scoped by the USER's tenant_id, not
+// the role's: reservedRoleNames ("tenant-admin", "superadmin") can only be
+// created under systemTenantID (RoleStore.Create's own guard), so exactly
+// one "tenant-admin" role row exists platform-wide, held by users across
+// every tenant -- filtering on the role's own tenant_id would match no one
+// outside the system tenant. "Tenant-admin of tenant X" is therefore
+// membership in that one role PLUS u.tenant_id = X, not a per-tenant role
+// row.
+// Deleted or non-active users are excluded, matching GetActivatableByEmailGlobal's
+// existing filter in user_store.go.
+func (s *RoleStore) GetUserIDsByRoleName(ctx context.Context, tenantID uuid.UUID, roleName string) ([]uuid.UUID, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT u.id
+		 FROM users u
+		 INNER JOIN user_roles ur ON ur.user_id = u.id
+		 INNER JOIN roles r ON r.id = ur.role_id
+		 WHERE u.tenant_id = $1 AND r.name = $2
+		   AND u.deleted_at IS NULL AND u.status = 'active'
+		 ORDER BY u.id`, tenantID, roleName,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user ids by role name: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to scan user id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (s *RoleStore) GetRolePermissions(ctx context.Context, roleID uuid.UUID) ([]model.Permission, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT p.id, p.tenant_id, p.resource_type, p.action, p.name, p.description, p.granted, p.created_at
+		 FROM permissions p
+		 INNER JOIN role_permissions rp ON rp.permission_id = p.id
+		 WHERE rp.role_id = $1
+		 ORDER BY p.resource_type, p.action`, roleID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get role permissions: %w", err)
+	}
+	defer rows.Close()
+
+	var permissions []model.Permission
+	for rows.Next() {
+		var p model.Permission
+		err := rows.Scan(&p.ID, &p.TenantID, &p.ResourceType, &p.Action, &p.Name, &p.Description, &p.Granted, &p.CreatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan permission: %w", err)
+		}
+		permissions = append(permissions, p)
+	}
+
+	return permissions, nil
+}
+
+func (s *RoleStore) GetGroupIDsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := s.pool.Query(ctx, `SELECT group_id FROM group_members WHERE user_id=$1 ORDER BY group_id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get user group ids: %w", err)
+	}
+	defer rows.Close()
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

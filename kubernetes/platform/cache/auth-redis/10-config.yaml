@@ -1,0 +1,29 @@
+# TLS-only, ACL-only (default user disabled in users.acl), per O10's Redis
+# bounds. maxmemory-policy is noeviction, NOT allkeys-lru like the shared
+# cache: under memory pressure LRU would silently evict lockout counters,
+# revocation markers and MFA challenges -- security state -- whereas
+# noeviction refuses writes loudly (auth-service's throttles then fail open
+# with a warning; the edge rate limit still applies).
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-redis-config
+  namespace: veridex-auth
+data:
+  redis.conf: |
+    bind * -::*
+    protected-mode yes
+    port 0
+    tls-port 6379
+    tls-cert-file /etc/redis/tls/tls.crt
+    tls-key-file /etc/redis/tls/tls.key
+    tls-ca-cert-file /etc/redis/tls/ca.crt
+    tls-auth-clients no
+    tls-protocols "TLSv1.3"
+    aclfile /etc/redis/acl/users.acl
+    maxmemory 128mb
+    maxmemory-policy noeviction
+    save ""
+    appendonly no
+    dir /data

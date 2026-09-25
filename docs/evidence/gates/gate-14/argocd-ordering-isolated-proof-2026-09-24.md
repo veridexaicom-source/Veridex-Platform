@@ -39,7 +39,7 @@ Closes the "Isolated" row of the validation table in
 | control (no rule) | Gap reproduced: `wave6-safeguards` created 19:56:48, wave 0 Available 19:58:10 | PASS: the harness can see the gap |
 | rule | `wave6-safeguards` created only after wave 0 Available (20:01:01 vs 20:01:00) | PASS |
 | rule | `workload` created only after wave 1 finished (20:01:03 vs 20:01:02) | PASS |
-| rule | Root reported `waiting for healthy state of argoproj.io/Application/cluster-namespaces` | PASS |
+| rule | Root reported `waiting for healthy state of argoproj.io/Application/cluster-namespaces` | PASS, but **not discriminating**: the control run shows the same message (Tier 2 review 2026-09-25, finding 1) |
 | rule | `wave6-safeguards` first sync Succeeded, retryCount 0, one history entry | PASS |
 | rule | Root sync Succeeded, retryCount 0, never Failed | PASS |
 | held | Wave 0 Degraded: root still Running after 180 s, never Failed | PASS |
