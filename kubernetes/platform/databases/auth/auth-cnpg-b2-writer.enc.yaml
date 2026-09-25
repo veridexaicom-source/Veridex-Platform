@@ -1,0 +1,39 @@
+# Backblaze B2 application key for the auth CNPG Cluster's Barman Cloud
+# ObjectStore (11-objectstore.yaml). Key veridex-cnpg-backup-auth-writer: bucket-restricted to
+# veridex-cnpg-backup AND name-prefix-restricted to auth/; capabilities
+# listBuckets,listFiles,readFiles,writeFiles -- no deleteFiles, no writeFileRetentions, no
+# bypassGovernance. Written by scripts/New-AuthCnpgB2Writer.ps1, which
+# proved the limits at creation.
+apiVersion: v1
+kind: Secret
+metadata:
+    name: auth-cnpg-b2-writer
+    namespace: veridex-auth
+type: Opaque
+stringData:
+    ACCESS_KEY_ID: ENC[AES256_GCM,data:LeslmembAuf8+mTtbKCnqaP/X4F40JvPXw==,iv:w1VdbviME0K5d5GbjkA9ySaqZ300MHgEW3CPqiYjxLE=,tag:8tWZ/n/OxxHu5t8Oun3HCA==,type:str]
+    ACCESS_SECRET_KEY: ENC[AES256_GCM,data:U3ESIpNEspSNjKz6PsIyG3cqw0iUyC6aR4Ee2JOR/A==,iv:LR/QpnjbLgE4EoJPgS7aRfIHceLEaLNj3lyHJHQc12Y=,tag:yLMdtDeSL662vU4BCTlT4A==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBxS1BsU1lvcmhYcUlTTWU4
+            OW52R0hQblBWL0UyYVpFRVhlL2s4ZlI2NWhRCnNYOHhQejU5OXFtVkNVeHdDUnV5
+            ZTdBV09HbjNueTBhWHFFbXpQeFVHUE0KLS0tIFVQRmZyd3FqMzc5V1A5Z3pMbHZk
+            UXp0L0FydW9aNjZTM2tkdTVXQnVqancKYaO+YLdxbZ2ZWHJpInnI3NJYzlUEN/1Q
+            9QMYCZAdba2TjADOhiPxYIJtCrih1xOFch5BT0oBwa3nN403D72Ssg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBqVlU2Wll5Z2gyUVloZ1BK
+            eUpOSlA3VWtDN3ZKTW0yRG5OcnJ6Rm8rWXg0CmUrT0FPWURYVENEWUdyU29KNzlj
+            Vy9mTUd4cnhWQ09jajlLbXpPZE1aREUKLS0tIE5pNGVmdkdXdi9URHVGL2tsUG9U
+            NXh0NE1xN3dyTjloQUExemFMdXhIczgKuKmuCx9iIB0ZeleK+zZGtTT3i/A8oxVm
+            cdrqn+NNy8NILDwiHn7JzVQ3zAR5o50Xp4LsUVLO1hVPg3VjfPC22w==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-09-25T13:06:22Z"
+    mac: ENC[AES256_GCM,data:pVzJ7y773ceMe50PSexybkLJsiUSwAa1oZgtIoho9MHqKM8PZyz9ViuNbouahV6nBDLX9N1F7cjRhy6mumY9LlXUS77lwg/cFOcL7iM/BdfbI2Y8NQEMDabDqB4/sp7GBiOYOb9aY0J1MPUZF36dG6odUJsdN91NMVKwm7UBDnY=,iv:G61JfotNmqAja13yJRRM6gQowXka7LnWXPiVIX7HGs8=,tag:PmEjVjSpfLW8BVobeq7h7w==,type:str]
+    version: 3.13.3
