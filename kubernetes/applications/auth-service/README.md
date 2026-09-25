@@ -40,11 +40,10 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** `.github/workflows/auth-service.yml` publishes
-   `ghcr.io/caribrefresh-source/veridex-auth-service` by digest on the first
-   `main` build after merge; pin that digest in `deployment.yaml` (both
-   containers carry an all-zero placeholder until then). **Decide package
-   visibility first** (public is irreversible on GHCR).
+1. **Image.** Published: `ghcr.io/caribrefresh-source/veridex-auth-service@sha256:e3757a2cd4c40c36c3abc5199a803dcb73021a68ba4f834d1fd5cd33e1508186`
+   (public, from `main` 304d838), pinned on both the `migrate` init container
+   and the `auth-service` container. A contract test requires the two to be
+   the same digest and never a tag or the placeholder; bump both together.
 2. **Namespace bundle.** `veridex-auth` promoted from planned, with its deny
    policy, DNS, probe, monitoring, quota (must fit 3 CNPG instances + Redis +
    up to 5 app pods), ServiceAccount and RBAC controls

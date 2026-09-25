@@ -102,3 +102,52 @@ func readYAML(t *testing.T, path string, v any) {
 		t.Fatalf("%s: %v", path, err)
 	}
 }
+
+// The migrate init container and the server ship in one image, so both
+// must run the same build: a digest bump that updated only one would run
+// new migrations against old code (or the reverse). Both must also be
+// pinned by digest, never by tag, and never the all-zero placeholder.
+func TestDeploymentImagesPinnedAndIdentical(t *testing.T) {
+	var dep struct {
+		Spec struct {
+			Template struct {
+				Spec struct {
+					InitContainers []struct {
+						Name  string `yaml:"name"`
+						Image string `yaml:"image"`
+					} `yaml:"initContainers"`
+					Containers []struct {
+						Name  string `yaml:"name"`
+						Image string `yaml:"image"`
+					} `yaml:"containers"`
+				} `yaml:"spec"`
+			} `yaml:"template"`
+		} `yaml:"spec"`
+	}
+	readYAML(t, filepath.Join("..", "..", "..", "..", "kubernetes", "applications", "auth-service", "deployment.yaml"), &dep)
+
+	images := map[string]string{}
+	for _, c := range dep.Spec.Template.Spec.InitContainers {
+		images["init/"+c.Name] = c.Image
+	}
+	for _, c := range dep.Spec.Template.Spec.Containers {
+		images[c.Name] = c.Image
+	}
+	migrate, server := images["init/migrate"], images["auth-service"]
+	if migrate == "" || server == "" {
+		t.Fatalf("expected init container migrate and container auth-service, got %v", images)
+	}
+	if migrate != server {
+		t.Errorf("migrate runs %s but auth-service runs %s -- both must be the same build", migrate, server)
+	}
+	for name, img := range images {
+		i := strings.LastIndex(img, "@sha256:")
+		if i < 0 || len(img)-(i+len("@sha256:")) != 64 {
+			t.Errorf("%s image %q is not pinned by a sha256 digest", name, img)
+			continue
+		}
+		if strings.Trim(img[i+len("@sha256:"):], "0") == "" {
+			t.Errorf("%s image still carries the all-zero placeholder digest", name)
+		}
+	}
+}
