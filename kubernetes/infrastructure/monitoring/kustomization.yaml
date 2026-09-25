@@ -23,6 +23,7 @@ resources:
   - loki-pvc.yaml
   - minio-ca-configmap.yaml
   - node-exporter-daemonset.yaml
+  - o10-drift-check.yaml
   - rbac.yaml
   - vm-readonly.yaml
   - vmagent-deployment.yaml

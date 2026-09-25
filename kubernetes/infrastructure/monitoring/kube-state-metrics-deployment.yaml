@@ -26,7 +26,9 @@ spec:
         - name: kube-state-metrics
           image: "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0@sha256:01171220c7c059afc85034ffe687bfe7249e41c0cc46fbe9a5128503ceee3016"
           args:
-            - --resources=nodes,pods,namespaces,daemonsets,deployments,statefulsets,persistentvolumeclaims
+            # cronjobs: the O10 drift check's missed-run alert
+            # (kube_cronjob_status_last_successful_time).
+            - --resources=nodes,pods,namespaces,daemonsets,deployments,statefulsets,persistentvolumeclaims,cronjobs
             - --port=8080
             - --telemetry-port=8081
             # Export exactly one custom node label: the MinIO storage-domain

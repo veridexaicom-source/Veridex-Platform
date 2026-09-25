@@ -85,6 +85,13 @@ data:
       - source_matchers: ['severity="P1"', 'alertname!=""']
         target_matchers: ['severity=~"P2|P3"', 'alertname!=""']
         equal: ["alertname", "class"]
+      # P1 / G14-B11: a real guard drift also stops the drift check passing,
+      # so the missed-run alerts would follow it. The drift page is the one
+      # that matters; it suppresses them while it fires. It does not
+      # suppress them otherwise: a check that stops running still pages.
+      - source_matchers: ['alertname="O10GuardDrift"']
+        target_matchers: ['alertname=~"O10DriftCheckMissed|O10DriftCheckMetricsMissing"']
+        equal: ["class"]
 
     # Every tier delivers to the alert sink, which writes one JSON line per
     # alert to stdout -> Fluent Bit -> Loki. That makes alerts durable,

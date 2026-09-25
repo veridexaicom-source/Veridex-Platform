@@ -1,12 +1,11 @@
 # P1: scheduled drift check for the O10 guard (G14-B11)
 
-**State: check BUILT and tested, NOT DEPLOYED** (2026-09-25). The receiver
-passed its live test on 2026-09-25
-(`docs/evidence/gates/gate-14/p1-receiver-test-2026-09-25.md`). The check
-itself is `tools/o10-drift-check/`. Deploying it (the CronJob, its read-only
-identity, the missed-run alert) is a second change, because the CronJob pins
-the image by a digest that exists only after this one merges. G14-B11 stays
-open until that change is live and the five items below are recorded.
+**State: check BUILT (PR #222, merged f4441c1); deployment in review**
+(2026-09-25). The receiver passed its live test on 2026-09-25
+(`docs/evidence/gates/gate-14/p1-receiver-test-2026-09-25.md`). The
+deployment is `kubernetes/infrastructure/monitoring/o10-drift-check.yaml`,
+described under *Deployment* below. G14-B11 stays open until it is live and
+the five items are recorded with live evidence.
 
 P1 is a Gate 14 closure prerequisite and the alert branch of decision O11:
 within 600 seconds of unauthorized guard drift, either the guard is restored
@@ -90,9 +89,9 @@ weaker.
 suite, 160 in all, run inside the image in CI. A read-only dry run against
 the live cluster on 2026-09-25 as the operator identity returned PASS.
 
-## Deployment change (next, needs owner authorization)
+## Deployment (owner authorized 2026-09-25, "deploy the drift check")
 
-It touches RBAC, so CLAUDE.md section 12 applies. Planned contents:
+It touches RBAC, so CLAUDE.md section 12 applies. Contents:
 
 - **Where:** CronJob `monitoring/o10-drift-check`, every 5 minutes,
   `concurrencyPolicy: Forbid`, no retries. Worst case from drift to page is
@@ -109,13 +108,28 @@ It touches RBAC, so CLAUDE.md section 12 applies. Planned contents:
     data-classification label, so a namespaced Role is allowed there.
   - Role in `monitoring`: get its own CronJob (elapsed-time field).
   - Evidence must record one denied write.
-- **Missed-run alert:** kube-state-metrics gains `cronjobs` (STABLE metric
+- **Image:** `ghcr.io/caribrefresh-source/o10-drift-check@sha256:1338...51a5`
+  (merge f4441c1), a public package; anonymous pull VERIFIED 2026-09-25.
+- **Missed-run alerts:** kube-state-metrics gains `cronjobs` (STABLE metric
   `kube_cronjob_status_last_successful_time`, DOCUMENTED for v2.20.0, to be
-  VERIFIED live). `O10DriftCheckMissed` (P0) fires when no passing run for
-  12 minutes, or the metric is absent for 15 minutes. `O10GuardDrift`
-  inhibits it, so a drift pages once.
+  VERIFIED live). `O10DriftCheckMissed` (P0) fires when the last passing run
+  is over 12 minutes old. `O10DriftCheckMetricsMissing` (P0) fires when no
+  passing run is recorded for 15 minutes. `O10GuardDrift` inhibits both,
+  so a drift pages once.
 - **Registration:** `workload-namespace-map.yaml` entry and the monitoring
   kustomization list.
+
+**Live evidence still owed for G14-B11** (after the change syncs):
+
+1. First scheduled run PASS, from the Job log.
+2. A denied write by `system:serviceaccount:monitoring:o10-drift-check`
+   (`kubectl auth can-i --as` plus one real attempt, both refused).
+3. A test `O10GuardDrift` received on the owner's phone within 600 s. The
+   guard is never changed for this: the test is an alert posted with the
+   check's own labels.
+4. The missed-run alert shown to fire: suspend the CronJob through Git, or
+   show the rule firing with a shortened threshold, and record which.
+5. The interval (5 minutes) and the Job history as the record of it.
 
 ## When O10GuardDrift fires
 
