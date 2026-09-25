@@ -1,0 +1,14 @@
+---
+# Decrypts the Grafana IRM Alertmanager-integration webhook URL at
+# manifest-generation time in the ksops sidecar of argocd-repo-server. The
+# encrypted file is produced by .github/workflows/irm-bootstrap.yml.
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: monitoring-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./alertmanager-irm-webhook.enc.yaml

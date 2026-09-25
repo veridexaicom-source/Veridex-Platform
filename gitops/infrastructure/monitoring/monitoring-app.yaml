@@ -25,6 +25,12 @@ spec:
     # converging. Found live on the traefik Application, which had exactly
     # this stanza and blocked root from applying this file at all.
     path: kubernetes/infrastructure/monitoring
+    # ksops, because the Grafana IRM webhook URL is SOPS-encrypted. Under a
+    # plugin source only what kubernetes/infrastructure/monitoring/
+    # kustomization.yaml lists is rendered; scripts/lint-kustomization-
+    # complete.py keeps that list equal to the directory.
+    plugin:
+      name: ksops
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

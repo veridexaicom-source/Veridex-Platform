@@ -1,12 +1,10 @@
 # Alertmanager v0.34.0, digest-pinned for linux/amd64 (verified against
 # Docker Hub 2026-09-15).
 #
-# Known limitation (disclosed, not fixed here): no external notification
-# channel (Telegram/Grafana IRM) is authorized or configured yet. Every
-# receiver writes to the in-cluster alert sink, so "received" is proven by
-# the alert reaching Loki, not by a page reaching a human. Wiring a real
-# receiver needs its own credential and its own authorization -- out of
-# scope for this gate.
+# External delivery: P0 (`page`) also goes to Grafana IRM through the
+# SOPS-encrypted webhook URL in Secret alertmanager-irm-webhook. Every other
+# tier writes only to the in-cluster alert sink, so for those "received" is
+# proven by the alert reaching Loki, not by a page reaching a human.
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -21,14 +19,11 @@ data:
     #   P2 capacity/backup/reliability risk needing same-day action
     #   P3 change, unusual event, optimisation opportunity
     #
-    # The receivers are internal-only today: no external notification
-    # channel (Telegram/Grafana IRM) is approved or configured, and wiring
-    # one needs its own credential and authorization. They are kept SEPARATE
-    # rather than collapsed into one receiver so the routing tree is real
-    # and testable now -- adding a channel later is one block per tier, not
-    # a redesign. Until then every tier writes to the alert sink below, and a
-    # firing alert is visible in Alertmanager's own API and UI, which is what
-    # Gate 11 proves.
+    # Receivers are kept SEPARATE per tier rather than collapsed into one so
+    # the routing tree is real and testable -- adding a channel is one block
+    # per tier, not a redesign. Every tier writes to the alert sink below;
+    # only `page` (P0) also reaches Grafana IRM. A firing alert is visible in
+    # Alertmanager's own API and UI, which is what Gate 11 proves.
     route:
       receiver: default
       group_by: ["alertname", "alertgroup", "namespace"]
@@ -95,9 +90,9 @@ data:
     # alert to stdout -> Fluent Bit -> Loki. That makes alerts durable,
     # searchable and retained for 14 days instead of living only in
     # Alertmanager's in-memory state, which is what "actionable alert path"
-    # actually requires. When an external channel (Slack/email/PagerDuty) is
-    # authorized, add it alongside these -- the sink remains the audit trail.
-    # send_resolved so the log shows the full lifecycle, not just onset.
+    # actually requires. External channels are added alongside these, never
+    # instead -- the sink remains the audit trail. send_resolved so the log
+    # shows the full lifecycle, not just onset.
     receivers:
       - name: heartbeat-audit
         webhook_configs:
@@ -110,6 +105,13 @@ data:
       - name: page
         webhook_configs:
           - url: http://alert-sink.monitoring.svc:9095/
+            send_resolved: true
+          # Grafana IRM integration veridex-alertmanager (created by
+          # scripts/irm-bootstrap.py): escalation chain veridex-platform.
+          # P0 only -- the matrix pages P1 only for explicitly paged rules,
+          # and no rule is marked that way yet. The URL is a credential, read
+          # from the SOPS-decrypted Secret, never inline.
+          - url_file: /etc/alertmanager-irm/url
             send_resolved: true
       - name: ops-urgent
         webhook_configs:
@@ -230,6 +232,9 @@ spec:
               readOnly: true
             - name: data
               mountPath: /alertmanager
+            - name: irm-webhook
+              mountPath: /etc/alertmanager-irm
+              readOnly: true
       volumes:
         - name: config
           configMap:
@@ -238,6 +243,12 @@ spec:
         # record -- ephemeral is acceptable, no hostPath needed.
         - name: data
           emptyDir: {}
+        # Not optional: without the URL the page receiver cannot deliver, and
+        # a pod stuck on a missing Secret is louder than one that silently
+        # fails every P0.
+        - name: irm-webhook
+          secret:
+            secretName: alertmanager-irm-webhook
 ---
 apiVersion: v1
 kind: Service
