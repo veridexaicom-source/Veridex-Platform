@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Generate every SOPS-encrypted Secret auth-service needs in veridex-auth.
+
+    python3 scripts/new-auth-secrets.py            # generate (refuses to overwrite)
+    python3 scripts/new-auth-secrets.py --verify   # decrypt with the cluster key and
+                                                   # check consistency; prints no value
+
+Every value is random, generated in memory, and piped to sops through
+.sops.yaml (both age recipients); plaintext never touches disk and is never
+printed. All-or-nothing: every Secret is generated, encrypted and validated
+before any file is written, and nothing is written if any output exists --
+re-running cannot silently rotate a live credential. To rotate, delete the
+files deliberately and re-run (then roll the consumers).
+
+Values shared between Secrets are generated once so they agree:
+  - the Postgres owner password: auth-db-owner-credentials (CNPG initdb) and
+    the DATABASE_URL in auth-db-credentials;
+  - the Redis ACL password: stored only as a SHA-256 hash in users.acl
+    (auth-redis-users) and in plaintext only inside REDIS_URL
+    (auth-redis-credentials).
+
+Not generated: auth-smtp (needs a mail provider account) and the B2 writer
+key (scripts/New-AuthCnpgB2Writer.ps1).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NS = "veridex-auth"
+APP = "kubernetes/applications/auth-service"
+DB = "kubernetes/platform/databases/auth"
+REDIS = "kubernetes/platform/cache/auth-redis"
+REDIS_USER = "auth-service"
+DB_USER = "authuser"
+
+# path -> Secret name. The single source of truth for this script, the
+# ksops generators and the secret register.
+OUTPUTS = {
+    f"{DB}/auth-db-owner-credentials.enc.yaml": "auth-db-owner-credentials",
+    f"{REDIS}/auth-redis-users.enc.yaml": "auth-redis-users",
+    f"{APP}/auth-db-credentials.enc.yaml": "auth-db-credentials",
+    f"{APP}/auth-redis-credentials.enc.yaml": "auth-redis-credentials",
+    f"{APP}/auth-audit-key.enc.yaml": "auth-audit-key",
+    f"{APP}/auth-jwt-signing-key.enc.yaml": "auth-jwt-signing-key",
+    f"{APP}/auth-mfa-key.enc.yaml": "auth-mfa-key",
+    f"{APP}/auth-internal-service-key.enc.yaml": "auth-internal-service-key",
+    f"{APP}/auth-rag-orchestrator-internal-key.enc.yaml": "auth-rag-orchestrator-internal-key",
+}
+
+
+def token() -> str:
+    # 256 bits as hex: embeds in URLs and ACL lines with no quoting or
+    # percent-encoding.
+    return secrets.token_hex(32)
+
+
+def rsa_private_key_pem() -> str:
+    out = subprocess.run(
+        ["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    if "BEGIN PRIVATE KEY" not in out:
+        raise SystemExit("openssl did not return a PEM private key")
+    return out
+
+
+def secret(name: str, data: dict[str, str], type_: str = "Opaque") -> dict:
+    # One line on purpose: this script builds Secrets, it is not one, and
+    # lint-secret-register.py treats a line holding only `kind: Secret` as a
+    # Secret manifest.
+    return {"apiVersion": "v1", "kind": "Secret", "type": type_,
+            "metadata": {"name": name, "namespace": NS}, "stringData": data}
+
+
+def build() -> dict[str, dict]:
+    db_password = token()
+    redis_password = token()
+    redis_hash = hashlib.sha256(redis_password.encode()).hexdigest()
+    return {
+        f"{DB}/auth-db-owner-credentials.enc.yaml": secret(
+            "auth-db-owner-credentials",
+            {"username": DB_USER, "password": db_password},
+            "kubernetes.io/basic-auth",
+        ),
+        f"{REDIS}/auth-redis-users.enc.yaml": secret(
+            "auth-redis-users",
+            {"users.acl": "user default off\n"
+                          f"user {REDIS_USER} on #{redis_hash} ~* &* +@all -@dangerous\n"},
+        ),
+        f"{APP}/auth-db-credentials.enc.yaml": secret(
+            "auth-db-credentials",
+            {"database_url": f"postgres://{DB_USER}:{db_password}@auth-rw.{NS}.svc:5432/authdb"
+                             "?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt"},
+        ),
+        f"{APP}/auth-redis-credentials.enc.yaml": secret(
+            "auth-redis-credentials",
+            {"redis_url": f"rediss://{REDIS_USER}:{redis_password}@auth-redis.{NS}.svc:6379"},
+        ),
+        f"{APP}/auth-audit-key.enc.yaml": secret("auth-audit-key", {"hmac_key": token()}),
+        f"{APP}/auth-jwt-signing-key.enc.yaml": secret(
+            "auth-jwt-signing-key", {"private_key_pem": rsa_private_key_pem()}),
+        f"{APP}/auth-mfa-key.enc.yaml": secret(
+            "auth-mfa-key", {"encryption_key_hex": secrets.token_hex(32)}),
+        f"{APP}/auth-internal-service-key.enc.yaml": secret(
+            "auth-internal-service-key", {"internal_service_api_key": token()}),
+        f"{APP}/auth-rag-orchestrator-internal-key.enc.yaml": secret(
+            "auth-rag-orchestrator-internal-key", {"internal_service_api_key": token()}),
+    }
+
+
+def plaintext_values(obj: dict) -> list[str]:
+    vals = []
+    for v in obj["stringData"].values():
+        vals.append(v)
+        vals.extend(line for line in v.splitlines() if len(line) >= 16)
+    return vals
+
+
+def encrypt(path: str, obj: dict) -> str:
+    r = subprocess.run(
+        ["sops", "encrypt", "--filename-override", path, "--input-type", "json", "--output-type", "yaml"],
+        input=json.dumps(obj), capture_output=True, text=True, cwd=ROOT,
+    )
+    if r.returncode != 0 or not r.stdout.strip():
+        raise SystemExit(f"sops failed for {path}; nothing written")
+    text = r.stdout
+    if "ENC[" not in text or text.count("BEGIN AGE ENCRYPTED FILE") < 2:
+        raise SystemExit(f"{path}: not encrypted to both age recipients; nothing written")
+    for v in plaintext_values(obj):
+        if v in text:
+            raise SystemExit(f"{path}: plaintext survived encryption; nothing written")
+    return text
+
+
+def header(name: str) -> str:
+    return (f"# {name} ({NS}). Generated by scripts/new-auth-secrets.py: random,\n"
+            "# encrypted from memory to both age recipients. Rotate by deleting the\n"
+            "# generated files deliberately and re-running (see the script docstring).\n")
+
+
+def generate() -> None:
+    for tool in ("sops", "openssl"):
+        if not shutil.which(tool):
+            raise SystemExit(f"required command {tool!r} is not on PATH")
+    existing = [p for p in OUTPUTS if (ROOT / p).exists()]
+    if existing:
+        raise SystemExit("refusing to overwrite existing secrets (rotation must be deliberate): "
+                         + ", ".join(existing))
+    objs = build()
+    encrypted = {p: encrypt(p, o) for p, o in objs.items()}  # all validated before any write
+    objs.clear()
+    for p, text in encrypted.items():
+        (ROOT / p).write_text(header(OUTPUTS[p]) + text, encoding="utf-8", newline="\n")
+        print(f"wrote {p}")
+
+
+def decrypt(path: str) -> dict:
+    r = subprocess.run(["sops", "decrypt", "--output-type", "json", path],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode != 0:
+        raise SystemExit(f"cannot decrypt {path} (is SOPS_AGE_KEY_FILE the cluster key?)")
+    return json.loads(r.stdout)
+
+
+def verify() -> int:
+    """Decrypts every output and checks the invariants. Prints only verdicts."""
+    d = {OUTPUTS[p]: decrypt(p) for p in OUTPUTS}
+    sd = {n: o["stringData"] for n, o in d.items()}
+    checks: list[tuple[str, bool]] = []
+    for n, o in d.items():
+        checks.append((f"{n}: name/namespace", o["metadata"] == {"name": n, "namespace": NS}))
+    owner = sd["auth-db-owner-credentials"]
+    checks.append(("db owner secret is basic-auth for authuser",
+                   d["auth-db-owner-credentials"]["type"] == "kubernetes.io/basic-auth"
+                   and owner["username"] == DB_USER))
+    url = sd["auth-db-credentials"]["database_url"]
+    checks.append(("DATABASE_URL uses the owner password, verify-full and the mounted CA",
+                   url.startswith(f"postgres://{DB_USER}:{owner['password']}@auth-rw.{NS}.svc:5432/authdb?")
+                   and "sslmode=verify-full" in url and "sslrootcert=/etc/postgres-ca/ca.crt" in url))
+    acl = sd["auth-redis-users"]["users.acl"]
+    rurl = sd["auth-redis-credentials"]["redis_url"]
+    prefix = f"rediss://{REDIS_USER}:"
+    rpass = rurl[len(prefix):rurl.index("@")] if rurl.startswith(prefix) else ""
+    checks.append(("users.acl: default user off", acl.splitlines()[0] == "user default off"))
+    checks.append(("users.acl: hash matches REDIS_URL password, no plaintext password",
+                   f"#{hashlib.sha256(rpass.encode()).hexdigest()}" in acl and rpass and rpass not in acl))
+    checks.append(("REDIS_URL is TLS to auth-redis", rurl.endswith(f"@auth-redis.{NS}.svc:6379")))
+    pem = sd["auth-jwt-signing-key"]["private_key_pem"]
+    rsa = subprocess.run(["openssl", "rsa", "-check", "-noout"], input=pem,
+                         capture_output=True, text=True)
+    checks.append(("JWT signing key is a valid RSA private key", rsa.returncode == 0))
+    bits = subprocess.run(["openssl", "rsa", "-text", "-noout"], input=pem,
+                          capture_output=True, text=True).stdout
+    checks.append(("JWT signing key is at least 3072 bits", "3072 bit" in bits or "4096 bit" in bits))
+    mfa = sd["auth-mfa-key"]["encryption_key_hex"]
+    checks.append(("MFA key is 32 bytes of hex", len(mfa) == 64 and all(c in "0123456789abcdef" for c in mfa)))
+    others = [sd["auth-audit-key"]["hmac_key"], sd["auth-internal-service-key"]["internal_service_api_key"],
+              sd["auth-rag-orchestrator-internal-key"]["internal_service_api_key"], owner["password"], rpass]
+    checks.append(("every generated token is >= 256 bits", all(len(v) >= 64 for v in others)))
+    checks.append(("every generated value is distinct", len(set(others + [mfa])) == len(others) + 1))
+    ok = True
+    for name, passed in checks:
+        print(f"{'PASS' if passed else 'FAIL'}  {name}")
+        ok &= bool(passed)
+    return 0 if ok else 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--verify", action="store_true")
+    args = ap.parse_args()
+    os.chdir(ROOT)
+    if args.verify:
+        return verify()
+    generate()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
