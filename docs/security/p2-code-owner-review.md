@@ -1,8 +1,15 @@
 # P2: required code-owner review on protected paths
 
-**State: BLOCKED — missing independent reviewer** (owner decision, 2026-09-22).
+**State: DEFERRED — single builder** (ordering decision O14, 2026-09-25).
+Previously BLOCKED, missing independent reviewer (owner decision, 2026-09-22).
 
-P2 is a Gate 14 closure prerequisite. It gives production GitOps and policy
+The owner builds alone for now. Under O14, Gate 14 may close with G14-B12
+recorded as DEFERRED, not passed, until a second trusted human accepts write
+access or 2027-03-31, whichever comes first. When that person joins, enable P2
+exactly as described below and run B12. Nothing in this document is relaxed:
+the conditions for the second account and the rejected substitutes still apply.
+
+P2 is a Gate 14 closure prerequisite, deferred under O14. It gives production GitOps and policy
 changes a real separation of duties: the person who writes a change cannot be
 the only person who approves it.
 
