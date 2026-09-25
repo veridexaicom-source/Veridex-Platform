@@ -72,10 +72,11 @@ affect the result, and page 2 is not counted.
 ## Found during the test, outside P1
 
 - IRM shows about 35 firing alert groups with names that exist only in the
-  old K3s-HA (Hetzner) repository (for example `VaultBackupCronJobFailed`,
-  `QdrantBackupCronJobFailed`, `OutboxDLQDepthHigh`). Something from that
-  cluster still pages into the same IRM account. Not investigated; K3s-HA is
-  read-only reference.
+  owner's previous reference cluster, a separate repository (for example
+  `VaultBackupCronJobFailed`, `QdrantBackupCronJobFailed`,
+  `OutboxDLQDepthHigh`); none exists in this repository. Something from that
+  cluster still pages into the same IRM account. Not investigated; that
+  repository is read-only reference and out of scope here.
 - `CNPGWALArchivingStale` (P1) has fired for cluster `main` since
   2026-09-23 12:45Z, while CNPG reports `ContinuousArchiving=True`. Cause
   unknown.
