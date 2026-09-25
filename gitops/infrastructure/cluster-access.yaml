@@ -11,7 +11,7 @@ metadata:
 spec:
   project: veridex
   source:
-    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
     targetRevision: main
     path: kubernetes/cluster/access
   destination:
