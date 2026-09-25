@@ -1,9 +1,9 @@
 # Argo CD app-of-apps ordering
 
-**State (2026-09-24): built in the repository, not applied to the cluster.**
-It closes the open remediation finding "App-of-apps sync waves do not order
-Application contents" (`docs/security/open-remediation-register.md`) only
-after the isolated-rebuild proof below passes.
+**State (2026-09-24): built in the repository and proven on an isolated
+clean rebuild; not applied to the cluster.** It closes the open remediation
+finding "App-of-apps sync waves do not order Application contents"
+(`docs/security/open-remediation-register.md`) only after the live apply.
 
 ## The problem
 
@@ -58,8 +58,9 @@ reconciliation setting (test `test_health_customization_is_not_a_drift_setting`)
 ## Trade-offs
 
 - **A stuck child holds the root.** While a child in wave N is not
-  Synced + Healthy, the root's sync stays open. `ASSUMED` (to confirm in
-  the isolated test): until it closes, the root starts no new sync, so it
+  Synced + Healthy, the root's sync stays open. `VERIFIED` in isolation
+  (`docs/evidence/gates/gate-14/argocd-ordering-isolated-proof-2026-09-24.md`,
+  scenario held): until it closes, the root starts no new sync, so it
   applies no new Application and no edit to an existing one. Children keep
   reconciling their own contents as before.
   - The cause is already alerted: `ArgoAppDegraded` (P1, 5 min) or
@@ -92,5 +93,5 @@ removes it. The rollback render was checked with Ansible 2.20.1.
 | --- | --- | --- |
 | Static | The rule, run by Argo CD 3.5.3's own health code (`argocd admin settings resource-overrides health`) on 16 child states, plus a self-test that fails if the rule is not applied. CI job `argocd-app-health`, CLI pinned by the role's sha256. | Passing |
 | Static | The role's render task, run by Ansible 2.20.1 for both states: the key is byte-identical to the file apart from the lookup's stripped trailing newline, the rollback render has no key, and a rerun reports no change. Playbook syntax check passes. | Passing (local) |
-| Isolated | A clean rebuild on a throwaway cluster: Argo CD 3.5.3 with this rule and a copy of the root's waves. `wave6-safeguards` must be created only after `namespaces` is Synced + Healthy, with no retry needed. | **Owed.** Needs its own authorization |
+| Isolated | A clean rebuild on a throwaway cluster: Argo CD 3.5.3 with this rule and a copy of the root's waves. `wave6-safeguards` must be created only after `namespaces` is Synced + Healthy, with no retry needed. Harness `scripts/test-argocd-app-ordering-isolated.py` (control without the rule, rule, held). | **Passing** 2026-09-24, Tier 0 (`docs/evidence/gates/gate-14/argocd-ordering-isolated-proof-2026-09-24.md`) |
 | Live | Apply with the `argocd-bootstrap` play, then read `argocd-cm` back and compare it with Git. | **Owed.** High-risk change (CLAUDE.md §12); needs explicit authorization |
