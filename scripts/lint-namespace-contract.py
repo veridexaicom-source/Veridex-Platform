@@ -14,6 +14,14 @@ ACTIVE = "kubernetes/cluster/namespaces/active/"
 WORKLOAD_PATH = Path("docs/architecture/workload-namespace-map.yaml")
 PLANNED = "kubernetes/cluster/namespaces/planned/"
 REPO_URL = "https://github.com/caribrefresh-source/Veridex-Platform.git"
+# Owner move 2026-09-25: the veridex AppProject lists the old URL (GitHub's
+# redirect) and the new one until the Ansible-applied root Application and
+# repository credential move; it then returns to [REPO_URL]. Exact list, so
+# any other repository still fails.
+PROJECT_SOURCE_REPOS = [
+    "https://github.com/caribrefresh-source/Veridex-Platform.git",
+    "https://github.com/veridexaicom-source/Veridex-Platform.git",
+]
 SERVER = "https://kubernetes.default.svc"
 WORKLOAD_KINDS = {"CronJob", "DaemonSet", "Deployment", "Job", "StatefulSet"}
 REQUIRED_MAP_FIELDS = {"name", "lifecycle", "wave", "role", "owner", "recoveryClass"}
@@ -243,7 +251,7 @@ def validate(root: Path):
         errors.append("veridex AppProject is missing")
     else:
         spec = project[1].get("spec") or {}
-        if spec.get("sourceRepos") != [REPO_URL]:
+        if spec.get("sourceRepos") != PROJECT_SOURCE_REPOS:
             errors.append("veridex AppProject sourceRepos differs from approved repository")
         destinations = spec.get("destinations") or []
         pairs = [(item.get("server"), item.get("namespace")) for item in destinations]

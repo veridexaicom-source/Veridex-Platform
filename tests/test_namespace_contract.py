@@ -99,6 +99,53 @@ class NamespaceContractTests(unittest.TestCase):
         )
         self.assertTrue(any("repoURL is not approved" in error for error in self.errors()))
 
+    def test_rejects_application_on_new_owner_url_before_switch(self):
+        # The project may list the new URL, but no Application uses it until
+        # the capability-ordering sequence moves REPO_URL.
+        self.mutate_one(
+            "gitops/applications/site.yaml",
+            lambda doc: doc["spec"]["source"].update(
+                repoURL="https://github.com/veridexaicom-source/Veridex-Platform.git"
+            ),
+        )
+        self.assertTrue(any("repoURL is not approved" in error for error in self.errors()))
+
+    def test_rejects_project_source_repo_added(self):
+        self.mutate_one(
+            "gitops/projects/veridex.yaml",
+            lambda doc: doc["spec"]["sourceRepos"].append("https://evil.example/repo.git"),
+        )
+        self.assertTrue(any("sourceRepos differs" in error for error in self.errors()))
+
+    def test_rejects_project_source_repo_lookalike(self):
+        # Case or .git differences are distinct strings to Argo CD's match.
+        self.mutate_one(
+            "gitops/projects/veridex.yaml",
+            lambda doc: doc["spec"].update(sourceRepos=[
+                "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                "https://github.com/veridexaicom-source/veridex-platform",
+            ]),
+        )
+        self.assertTrue(any("sourceRepos differs" in error for error in self.errors()))
+
+    def test_rejects_project_dropping_live_root_url(self):
+        # The live root Application still uses the old URL; dropping it from
+        # the project would reject root in its own project.
+        self.mutate_one(
+            "gitops/projects/veridex.yaml",
+            lambda doc: doc["spec"].update(
+                sourceRepos=["https://github.com/veridexaicom-source/Veridex-Platform.git"]
+            ),
+        )
+        self.assertTrue(any("sourceRepos differs" in error for error in self.errors()))
+
+    def test_rejects_project_source_wildcard(self):
+        self.mutate_one(
+            "gitops/projects/veridex.yaml",
+            lambda doc: doc["spec"].update(sourceRepos=["*"]),
+        )
+        self.assertTrue(any("sourceRepos differs" in error for error in self.errors()))
+
     def test_rejects_map_manifest_owner_drift(self):
         self.mutate_one(
             "kubernetes/cluster/namespaces/planned/veridex-edge.yaml",
