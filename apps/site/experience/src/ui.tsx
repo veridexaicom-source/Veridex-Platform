@@ -91,6 +91,8 @@ export function Shell({ page, pathname, children, actions }: { page: Page; pathn
           <div>
             <h1>{page.route.label}</h1>
             <code className="page-route">{page.surface.host}{page.route.path}</code>
+            {/* The header account is sample data on every page, so every page carries the label. */}
+            {' '}<Badge tone="warn">Sample data</Badge>
           </div>
           {actions && <div className="page-actions">{actions}</div>}
         </div>

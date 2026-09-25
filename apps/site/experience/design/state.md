@@ -1,14 +1,21 @@
 # Playbook state
 Phase: 0 - Preflight (existing site)
-Step: 0.6 (waiting on user)
+Step: 0.7 (waiting on user)
 Decisions:
 - 2026-09-25: page titles are `<label> · Veridex <area name>`, as in the
   tests and ui.tsx; experience/CLAUDE.md updated to match.
-Next action: ask the user step 0.6 (keep the current look or redesign).
-Open conflict, needs a user decision before any page work: the site
-shows simulated data from src/mock.ts, but experience/CLAUDE.md forbids
-simulated account, tenant, document or service data (design/audit.md
-item 1).
+- 2026-09-25: sample data (src/mock.ts) stays, clearly labelled. Every
+  page shows a visible "Sample data" badge in the page head (the header
+  account is sample data on every page). The "77,369 documents governed"
+  and "99.97% uptime" claims are removed from the home page. The rule in
+  experience/CLAUDE.md now allows labelled sample data only, and
+  website.test.tsx fails if mock.ts data appears without the label.
+- 2026-09-25 (step 0.6): keep the current look. Phase 3.1 extracts tokens
+  from styles.css; Phase 2 is skipped.
+Next action: ask the user whether experience/CLAUDE.md's "60 planned
+pages" (also PLAYBOOK.md) should say 70: website.test.tsx expects 70 and
+siteGraph.ts has 70 routes. Then step 0.7 (logo, brand colours or fonts,
+written copy, photos, Figma or Canva file).
 
 ## Progress so far (this session)
 - Confirmed branch `site/experience-playbook` (not main), working tree
@@ -30,6 +37,12 @@ item 1).
 - Step 0.5 audit done: 8 areas x 3 widths screenshotted
   (design/screenshots/audit-*), findings in design/audit.md,
   check:tokens:website exits 1 with 51 flagged lines (step 0.5 pass).
+- Sample-data change: test attacked by removing, hiding (aria-hidden),
+  moving the label out of main and renaming it; each failed the test.
+  With the header user removed too, the test still caught /features, and
+  form-field values alone caught /login. Nav names that also appear in
+  mock.ts (e.g. "Tenant admin") are excluded. Playwright: label visible on
+  all 70 pages at 375/768/1440; verify passes; raw values unchanged (51).
 
 ## Existing site
 This site existed before the playbook. Its current look lives in

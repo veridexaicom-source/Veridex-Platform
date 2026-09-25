@@ -4,9 +4,16 @@ import { MemoryRouter } from 'react-router-dom';
 import App from './App';
 import { findPage, localHref, pages } from './routeRegistry';
 import { siteNodes } from '../../src/data/siteGraph';
+import * as mock from './mock';
 
 afterEach(cleanup);
 function renderPath(path: string) { return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>); }
+// Every string in src/mock.ts long enough to be recognisable as sample data (skips 'PDF', 'Active' and the like).
+function sampleStrings(value: unknown, found = new Set<string>()): Set<string> {
+  if (typeof value === 'string') { if (value.length >= 10) found.add(value); }
+  else if (value && typeof value === 'object') Object.values(value).forEach(item => sampleStrings(item, found));
+  return found;
+}
 describe('local website prototype routes', () => {
   it('gives every planned page a distinct local URL', () => {
     expect(pages).toHaveLength(70);
@@ -53,6 +60,27 @@ describe('local website prototype routes', () => {
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
     expect(view.container.querySelector('main#main')).toBeInTheDocument();
     view.unmount();
+  });
+  it('shows a visible "Sample data" label on every page that shows data from mock.ts', () => {
+    // Area and page names such as 'Tenant admin' are site navigation, not sample data.
+    const navigation = sampleStrings(siteNodes);
+    const samples = [...sampleStrings(mock)].filter(sample => !navigation.has(sample));
+    const flagged: string[] = [];
+    for (const page of pages) {
+      const view = renderPath(page.href);
+      const inputs = [...view.container.querySelectorAll('input, textarea')].map(field => (field as HTMLInputElement).value);
+      const text = [view.container.textContent ?? '', ...inputs].join('\n');
+      const shown = samples.find(sample => text.includes(sample));
+      if (shown) {
+        flagged.push(page.href);
+        const labels = within(view.container.querySelector('main#main') as HTMLElement).queryAllByText('Sample data')
+          .filter(label => !label.closest('[hidden], [aria-hidden="true"]'));
+        expect(labels.length, `${page.href} shows sample data ("${shown}") without a visible "Sample data" label`).toBeGreaterThan(0);
+      }
+      view.unmount();
+    }
+    // Guard against a detector that silently finds nothing.
+    expect(flagged).toContain('/app/documents');
   });
   it('rejects unknown, empty, and lookalike paths', () => {
     for (const path of ['/review/gates/', '/share//document', '/app/documents/one/extra', '/platform-admin/unknown']) {

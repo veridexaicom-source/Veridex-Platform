@@ -27,7 +27,9 @@ progress to make this list true.
   Never add routes for mockups or experiments.
 - Pages only link to registered local pages. No external links.
 - A missing backend is never shown as a working action; pending dependencies
-  stay unlinked. No account, tenant, document or service data is simulated.
+  stay unlinked. Sample account, tenant, document or service data is
+  allowed only when clearly labelled: every screen that shows it carries a
+  visible "Sample data" label (tested for data from src/mock.ts).
 - Page titles read `<label> · Veridex <area name>` (e.g. "Documents ·
   Veridex Workspace"); the skip link and `main#main` stay.
 - `../../src/data/*` belongs to the public site (apps/site/src). Read it, but

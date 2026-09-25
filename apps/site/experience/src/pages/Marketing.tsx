@@ -11,10 +11,8 @@ export function MarketingHome() {
       <p className="mkt-actions"><Link className="btn primary" to="/pricing">See pricing</Link><Link className="btn" to="/features">Explore features</Link></p>
     </section>
     <StatRow>
-      <Stat label="Documents governed" value="77,369" hint="across demo tenants" />
       <Stat label="Fields verified" value="4.1 M" hint="with source citations" />
       <Stat label="Decisions traced" value="312 K" hint="full lineage retained" />
-      <Stat label="Uptime" value="99.97%" hint="last 90 days" />
     </StatRow>
     <div className="grid-3">
       <Panel kicker="01" title="Verify"><p>Every extraction is checked against its source by a person or a policy before it is trusted.</p></Panel>
