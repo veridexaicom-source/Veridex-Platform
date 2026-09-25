@@ -1,11 +1,10 @@
 # P1: scheduled drift check for the O10 guard (G14-B11)
 
-**State: check BUILT (PR #222, merged f4441c1); deployment in review**
-(2026-09-25). The receiver passed its live test on 2026-09-25
-(`docs/evidence/gates/gate-14/p1-receiver-test-2026-09-25.md`). The
-deployment is `kubernetes/infrastructure/monitoring/o10-drift-check.yaml`,
-described under *Deployment* below. G14-B11 stays open until it is live and
-the five items are recorded with live evidence.
+**State: G14-B11 PASS** (2026-09-25,
+`docs/evidence/gates/gate-14/b11-2026-09-25.md`). The check runs every 5
+minutes in `monitoring`; a test drift page reached the owner's phone 6 s after
+sending, and the missed-run alert was shown to fire. This is one Gate 14
+check, not Gate 14 closure.
 
 P1 is a Gate 14 closure prerequisite and the alert branch of decision O11:
 within 600 seconds of unauthorized guard drift, either the guard is restored
