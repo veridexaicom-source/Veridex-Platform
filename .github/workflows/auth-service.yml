@@ -5,17 +5,18 @@ name: auth-service
 # and TLS-only -- and Mailpit, all digest-pinned), and, once the change is
 # on main, publishes the image to GHCR BY DIGEST. There is no `latest` tag;
 # kubernetes/applications/auth-service/deployment.yaml pins the digest the
-# run summary prints (it carries an all-zero placeholder until the first
-# publish).
+# run summary prints, on BOTH the migrate init container and the
+# auth-service container (a contract test enforces they match).
 #
 # Only the runner's own docker CLI touches the registry: no third-party
 # action holds packages:write.
 #
-# Visibility: NOT decided. GHCR may create the package public to match the
-# public repository, as it did for gate14-data-worker. The image holds only
-# the service binary and migrations, no secrets -- but the repository owner
-# must decide public vs private before the first publish (public is
-# irreversible on GHCR). A private package also needs an imagePullSecret.
+# Visibility: PUBLIC. The owner accepted a public package before the first
+# publish (PR #217, 2026-09-25); VERIFIED by an anonymous
+# `docker buildx imagetools inspect`. The image holds only the service
+# binary and migrations, no secrets. The cluster pulls it anonymously, with
+# no imagePullSecret. Public is irreversible on GHCR; going private needs a
+# new decision and a new package.
 #
 # gofmt is not enforced here: 14 files carried over from the source platform
 # are unformatted, and reformatting them is a separate, reviewable change.

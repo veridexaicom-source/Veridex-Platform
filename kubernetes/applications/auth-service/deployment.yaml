@@ -50,10 +50,11 @@ spec:
         # Concurrent runs from several replicas are safe: golang-migrate's
         # postgres driver serializes them with pg_advisory_lock.
         - name: migrate
-          # PLACEHOLDER digest -- no Veridex auth-service image has been
-          # built yet (README.md "Prerequisites"). Must match the main
-          # container's digest.
-          image: ghcr.io/caribrefresh-source/veridex-auth-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          # Published by .github/workflows/auth-service.yml from main 304d838
+          # (tag sha-304d83884da1a1c0cd8e1d630caaf5d1343afb23). Must equal the
+          # auth-service container's digest -- migrations and the server ship
+          # in the same image; a contract test enforces it.
+          image: ghcr.io/caribrefresh-source/veridex-auth-service@sha256:e3757a2cd4c40c36c3abc5199a803dcb73021a68ba4f834d1fd5cd33e1508186
           imagePullPolicy: IfNotPresent
           command: ["/app/migrate", "-up"]
           workingDir: /app
@@ -82,7 +83,7 @@ spec:
               readOnly: true
       containers:
         - name: auth-service
-          image: ghcr.io/caribrefresh-source/veridex-auth-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: ghcr.io/caribrefresh-source/veridex-auth-service@sha256:e3757a2cd4c40c36c3abc5199a803dcb73021a68ba4f834d1fd5cd33e1508186
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
