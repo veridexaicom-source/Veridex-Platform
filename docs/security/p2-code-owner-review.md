@@ -70,10 +70,12 @@ rule as unsatisfiable, which is why this file is not committed yet.
 1. Commit `.github/CODEOWNERS` with the real handle, through an ordinary pull
    request.
 2. Update the `main` protection, preserving everything already set. The current
-   state (`VERIFIED` 2026-09-22) is: strict status checks on the six contexts
-   below, `enforce_admins: true`, conversation resolution required, no force
-   pushes, no deletions, and `dismiss_stale_reviews: true` with zero required
-   approvals.
+   state (`VERIFIED` 2026-09-25 from the GitHub API) is: strict status checks
+   on the ten checks below, each pinned to GitHub Actions (app id 15368),
+   `enforce_admins: true`, conversation resolution required, no force pushes,
+   no deletions, and `dismiss_stale_reviews: true` with zero required
+   approvals. `PUT` replaces the whole protection, so the payload must list
+   every required check; one left out stops being required.
 
    ```
    gh api -X PUT repos/caribrefresh-source/Veridex-Platform/branches/main/protection \
@@ -86,13 +88,17 @@ rule as unsatisfiable, which is why this file is not committed yet.
    {
      "required_status_checks": {
        "strict": true,
-       "contexts": [
-         "Ansible syntax check",
-         "Inventory schema (five netcup nodes)",
-         "Namespace declarations",
-         "Provider drift (no Hetzner assumptions)",
-         "Secret register (names only)",
-         "YAML lint"
+       "checks": [
+         { "context": "Ansible syntax check", "app_id": 15368 },
+         { "context": "Inventory schema (five netcup nodes)", "app_id": 15368 },
+         { "context": "Namespace declarations", "app_id": 15368 },
+         { "context": "Provider drift (no Hetzner assumptions)", "app_id": 15368 },
+         { "context": "Secret register (names only)", "app_id": 15368 },
+         { "context": "YAML lint", "app_id": 15368 },
+         { "context": "Argo CD Application health rule", "app_id": 15368 },
+         { "context": "O10 admission guard (isolated k3s)", "app_id": 15368 },
+         { "context": "RBAC admission guard (isolated k3s)", "app_id": 15368 },
+         { "context": "MinIO topology (Gate 23)", "app_id": 15368 }
        ]
      },
      "enforce_admins": true,
@@ -123,12 +129,23 @@ rule as unsatisfiable, which is why this file is not committed yet.
 Re-apply the protection payload with `require_code_owner_reviews: false` and
 `required_approving_review_count: 0`, and remove `.github/CODEOWNERS`.
 
-## Related gap, not part of P2
+## Required status checks (was: related gap, not part of P2)
 
-The required status checks are only the six listed above. Three CI jobs are
-**not** required, so a pull request could in principle merge while they are
-red: "O10 admission guard (isolated k3s)", "RBAC admission guard (isolated
-k3s)" and "MinIO topology (Gate 23)". The first two are the behavioural proof
-of the admission guards. ("Namespace declarations" is required, and it carries
-the O10/O11 checks and the B10 self-test.) Adding the missing contexts is a
-separate, small change and needs its own authorization.
+Until 2026-09-25 only six CI jobs were required, so a pull request could merge
+while "O10 admission guard (isolated k3s)", "RBAC admission guard (isolated
+k3s)", "MinIO topology (Gate 23)" or "Argo CD Application health rule" was red.
+The first two are the behavioural proof of the admission guards; the last is
+the Argo CD ordering rule (Gate 14 Tier 2 review, residual 3).
+
+**Closed 2026-09-25.** On the owner's authorization ("apply all four"), all
+four were added as required checks, pinned to GitHub Actions, with strict
+checks kept on. Read back from the API afterwards: exactly the ten checks
+listed in step 2 above. Each job runs on every pull request and push to `main`
+with no path filter or `if:` condition, so none can sit unreported and block a
+merge. **Rollback:** `PATCH
+repos/caribrefresh-source/Veridex-Platform/branches/main/protection/required_status_checks`
+with `strict: true` and only the original six checks. **Residual risk:** a
+required job that flakes blocks merging until it is re-run; "RBAC admission
+guard (isolated k3s)" failed once on `main` on 2026-09-25 (run 36107925389)
+and passed on the next run, cause not investigated. Renaming any of these jobs
+blocks every pull request until the required check is renamed to match.
