@@ -13,7 +13,7 @@ MAP_PATH = Path("docs/architecture/namespace-map.yaml")
 ACTIVE = "kubernetes/cluster/namespaces/active/"
 WORKLOAD_PATH = Path("docs/architecture/workload-namespace-map.yaml")
 PLANNED = "kubernetes/cluster/namespaces/planned/"
-REPO_URL = "https://github.com/caribrefresh-source/Veridex-Platform.git"
+REPO_URL = "https://github.com/veridexaicom-source/Veridex-Platform.git"
 # Owner move 2026-09-25: the veridex AppProject lists the old URL (GitHub's
 # redirect) and the new one until the Ansible-applied root Application and
 # repository credential move; it then returns to [REPO_URL]. Exact list, so

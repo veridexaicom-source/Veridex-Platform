@@ -99,13 +99,13 @@ class NamespaceContractTests(unittest.TestCase):
         )
         self.assertTrue(any("repoURL is not approved" in error for error in self.errors()))
 
-    def test_rejects_application_on_new_owner_url_before_switch(self):
-        # The project may list the new URL, but no Application uses it until
-        # the capability-ordering sequence moves REPO_URL.
+    def test_rejects_application_on_old_owner_url(self):
+        # The project still lists the old URL for the live root Application,
+        # but no Application in Git may go back to it.
         self.mutate_one(
             "gitops/applications/site.yaml",
             lambda doc: doc["spec"]["source"].update(
-                repoURL="https://github.com/veridexaicom-source/Veridex-Platform.git"
+                repoURL="https://github.com/caribrefresh-source/Veridex-Platform.git"
             ),
         )
         self.assertTrue(any("repoURL is not approved" in error for error in self.errors()))

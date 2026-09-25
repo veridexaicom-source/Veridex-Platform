@@ -9,7 +9,7 @@ metadata:
 spec:
   project: veridex
   source:
-    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
     targetRevision: main
     # Planned Namespace manifests remain inert until their P0-P5 promotion
     # changes lifecycle and moves them into active/.

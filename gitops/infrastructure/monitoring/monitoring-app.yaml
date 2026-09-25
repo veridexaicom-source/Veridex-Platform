@@ -15,7 +15,7 @@ metadata:
 spec:
   project: veridex
   source:
-    repoURL: https://github.com/caribrefresh-source/Veridex-Platform.git
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
     targetRevision: main
     # No `directory: {recurse: false}` stanza: recurse defaults to false, and
     # because false is the zero value the API server drops the whole
