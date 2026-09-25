@@ -1,0 +1,98 @@
+name: O10 drift check image (P1, G14-B11)
+
+# Tests tools/o10-drift-check and, once the change is on main, publishes its
+# image to GHCR. The CronJob that runs it (monitoring/o10-drift-check) pins
+# the image BY DIGEST, printed in the run summary; there is no `latest` tag.
+# The image carries scripts/check-o10-argocd-config.py, so a change to the
+# checker or to the guard it checks republishes it, and the CronJob's digest
+# must then be re-pinned in a reviewed change.
+#
+# Only the runner's own docker CLI touches the registry: no third-party action
+# holds packages:write.
+#
+# Visibility: the cluster pulls anonymously (no imagePullSecret), as it does
+# the gate14 workers. After the first publish, confirm the package is public
+# with an anonymous pull BEFORE pinning it; if it is private, that needs an
+# owner decision (public is irreversible on GHCR).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/o10-drift-check/**"
+      - "scripts/check-o10-argocd-config.py"
+      - "tests/test_o10_drift_check.py"
+      - "kubernetes/cluster/policies/o10-network-policy-deferral.yaml"
+      - ".github/workflows/o10-drift-check.yml"
+  pull_request:
+    paths:
+      - "tools/o10-drift-check/**"
+      - "scripts/check-o10-argocd-config.py"
+      - "tests/test_o10_drift_check.py"
+      - "kubernetes/cluster/policies/o10-network-policy-deferral.yaml"
+      - ".github/workflows/o10-drift-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: o10-drift-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test the drift check (unit + attack cases, in the image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -f tools/o10-drift-check/Dockerfile -t o10-drift-check:test .
+      # The tests run INSIDE the image, against the repository: same Python,
+      # same PyYAML, same checker path the CronJob uses.
+      - name: Test in the image
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint python3 o10-drift-check:test \
+            -m unittest tests/test_o10_drift_check.py tests/test_check_o10_argocd_config.py \
+            tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py
+      # With no API server reachable the check must FAIL (and would page),
+      # never pass.
+      - name: Unreachable API fails closed
+        run: |
+          set +e
+          docker run --rm -e O10_API_SERVER=http://127.0.0.1:1 o10-drift-check:test --dry-run > out.txt
+          code=$?
+          set -e
+          cat out.txt
+          test "$code" = 1
+          grep -q '"result": "FAIL"' out.txt
+
+  publish:
+    name: Publish image
+    needs: [test]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/o10-drift-check
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          docker build -f tools/o10-drift-check/Dockerfile \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE:sha-${{ github.sha }}" .
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:sha-${{ github.sha }}"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:sha-${{ github.sha }}")
+          echo "Published \`$ref\` (tag sha-${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io

@@ -851,6 +851,37 @@ data:
           # evaluate it from the same file, so it vanishes exactly when it is
           # needed. That failure is caught only by the external Watchdog
           # heartbeat going silent.
+      # P1 / G14-B11: the O10 guard drift check must itself be seen to run.
+      # O10GuardDrift (the drift page) is posted by the check straight to
+      # Alertmanager; these two page when the check stops passing or stops
+      # being observable. Both are P0: while they fire, guard drift is not
+      # detected. O10GuardDrift inhibits them (alertmanager-deployment.yaml),
+      # so a real drift -- which also stops passing runs -- pages once.
+      - name: o10-drift-check
+        interval: 30s
+        rules:
+          # Two missed 5-minute runs plus margin.
+          - alert: O10DriftCheckMissed
+            expr: >-
+              time() - kube_cronjob_status_last_successful_time{namespace="monitoring", cronjob="o10-drift-check"}
+              > 720
+            labels:
+              severity: P0
+              class: security
+            annotations:
+              summary: "The O10 guard drift check has not passed for over 12 minutes -- guard drift is undetected"
+              runbook_reference: "docs/security/p1-scheduled-drift-check.md#when-o10guarddrift-fires"
+          # Never passed, or kube-state-metrics stopped exporting CronJobs:
+          # without this, O10DriftCheckMissed would go quiet instead of firing.
+          - alert: O10DriftCheckMetricsMissing
+            expr: absent(kube_cronjob_status_last_successful_time{namespace="monitoring", cronjob="o10-drift-check"})
+            for: 15m
+            labels:
+              severity: P0
+              class: security
+            annotations:
+              summary: "No passing O10 drift-check run is recorded -- the check never passed, or its metric is gone"
+              runbook_reference: "docs/security/p1-scheduled-drift-check.md#when-o10guarddrift-fires"
 ---
 apiVersion: apps/v1
 kind: Deployment
