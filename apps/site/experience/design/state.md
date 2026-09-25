@@ -1,6 +1,6 @@
 # Playbook state
-Phase: 0 - Preflight (existing site)
-Step: 0.7 (waiting on user)
+Phase: 1 - Discover
+Step: 1.1 brief interview (question 1: audience)
 Decisions:
 - 2026-09-25: page titles are `<label> · Veridex <area name>`, as in the
   tests and ui.tsx; experience/CLAUDE.md updated to match.
@@ -12,10 +12,17 @@ Decisions:
   website.test.tsx fails if mock.ts data appears without the label.
 - 2026-09-25 (step 0.6): keep the current look. Phase 3.1 extracts tokens
   from styles.css; Phase 2 is skipped.
-Next action: ask the user whether experience/CLAUDE.md's "60 planned
-pages" (also PLAYBOOK.md) should say 70: website.test.tsx expects 70 and
-siteGraph.ts has 70 routes. Then step 0.7 (logo, brand colours or fonts,
-written copy, photos, Figma or Canva file).
+- 2026-09-25: the "4.1 M fields verified" and "312 K decisions traced"
+  home stats are removed too; the home page has no stats row now.
+- 2026-09-25: experience/CLAUDE.md says 70 planned pages, matching
+  website.test.tsx. PLAYBOOK.md still says 60 (lines 56, 77, 118); not
+  changed, the user asked for CLAUDE.md only.
+- Step 0.7 (logo, brand colours or fonts, copy, photos, Figma or Canva):
+  not asked; the user said to continue to Phase 1. Cover it in the 1.1
+  interview under constraints.
+Next action: Phase 1.1 brief interview, one question at a time. Q1 asked:
+who visits the site and what they believe. Write answers to
+design/brief.md as they come in.
 
 ## Progress so far (this session)
 - Confirmed branch `site/experience-playbook` (not main), working tree

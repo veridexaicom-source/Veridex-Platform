@@ -10,10 +10,6 @@ export function MarketingHome() {
       <p className="mkt-lede">Veridex turns sensitive documents into governed, searchable knowledge. Every extraction is verified, every decision is traced, and everything runs on infrastructure you control.</p>
       <p className="mkt-actions"><Link className="btn primary" to="/pricing">See pricing</Link><Link className="btn" to="/features">Explore features</Link></p>
     </section>
-    <StatRow>
-      <Stat label="Fields verified" value="4.1 M" hint="with source citations" />
-      <Stat label="Decisions traced" value="312 K" hint="full lineage retained" />
-    </StatRow>
     <div className="grid-3">
       <Panel kicker="01" title="Verify"><p>Every extraction is checked against its source by a person or a policy before it is trusted.</p></Panel>
       <Panel kicker="02" title="Trace"><p>Every decision carries its full chain: what was read, what was asserted, who approved it, and when.</p></Panel>
