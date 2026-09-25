@@ -1,0 +1,43 @@
+---
+# Build plan unit 51, ordering decision O15 (docs/evidence/gate-ledger.md).
+# auth-service's own Redis: one replica, no persistence, noeviction, TLS
+# only, ACL users only. Hand-authored manifests in
+# kubernetes/platform/cache/auth-redis/.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. auth-safeguards (wave 1) is Healthy: veridex-auth's quota, limits and
+#      enforced network policies (auth-redis) exist before the pod.
+#   2. cert-manager is reconciled; the pod cannot start without the
+#      auth-redis-tls Secret its namespaced Issuer chain produces.
+#
+# Merging this file IS the deployment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: auth-redis
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/cache/auth-redis
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-auth
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

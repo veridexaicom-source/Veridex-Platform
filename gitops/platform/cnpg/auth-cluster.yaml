@@ -1,0 +1,55 @@
+---
+# Build plan unit 51, ordering decision O15 (docs/evidence/gate-ledger.md).
+# auth-service's dedicated CloudNativePG Cluster, its Barman Cloud
+# ObjectStore, nightly base backup and metrics Service. Manifests in
+# kubernetes/platform/databases/auth/.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. cnpg-operator (wave 2) is Healthy, with the barman-cloud plugin.
+#   2. auth-safeguards (wave 1) is Healthy: veridex-auth's quota, limits and
+#      ENFORCED network policies exist before the first pod. This is the
+#      first CNPG Cluster under enforced policies (veridex-database's are
+#      declared only, O10); auth-cnpg-instances is the policy that admits it.
+#   3. The auth-cnpg-b2-writer key exists (PR #224) and its encrypted Secret
+#      is listed in ksops-generator.yaml.
+#
+# O15 condition 4: no real data until the first base backup and WAL
+# archiving to veridex-cnpg-backup/auth/ are verified. auth-service's
+# Application is a separate, later change for that reason.
+#
+# Merging this file IS the deployment of a three-instance database. Treat it
+# as the mutation it is.
+#
+# No resources-finalizer: deleting this Application must never cascade into
+# the Cluster, whose PVCs are the database. The Cluster itself also carries
+# Prune=false,Delete=false.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: auth-cnpg
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/platform/databases/auth
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-auth
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
