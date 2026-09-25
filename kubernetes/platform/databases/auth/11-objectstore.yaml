@@ -1,0 +1,65 @@
+# Where the Barman Cloud plugin sends the `auth` Cluster's base backups and
+# WAL: the same veridex-cnpg-backup bucket as `main` and `temporal` (the
+# plan's one bucket for "PostgreSQL base backups and WAL"), under its own
+# `auth/` prefix, so the data sets never mix and restore independently.
+# The bucket's 30-day governance Object Lock default applies
+# (docs/evidence/gates/gate-14/b2-cnpg-retention-2026-09-22.md).
+#
+# No retentionPolicy, deliberately, as for `main` and `temporal`: pruning is
+# B2 lifecycle's job and the writer key cannot delete.
+#
+# Credentials: auth-cnpg-b2-writer, a NEW bucket-scoped writer key
+# (listBuckets/listFiles/readFiles/writeFiles, no deleteFiles). It cannot
+# reuse veridex-database's cnpg-b2-writer -- Secrets do not cross
+# namespaces -- and Gate 21 wants one key per producer. The key is NOT
+# created by this change; it needs a separately authorized B2 action and a
+# SOPS-encrypted Secret (README.md in kubernetes/applications/auth-service).
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: veridex-cnpg-backup-auth
+  namespace: veridex-auth
+spec:
+  configuration:
+    destinationPath: s3://veridex-cnpg-backup/auth
+    endpointURL: https://s3.us-east-005.backblazeb2.com
+    s3Credentials:
+      accessKeyId:
+        name: auth-cnpg-b2-writer
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: auth-cnpg-b2-writer
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+---
+# Daily base backup; WAL archiving is continuous, so the recovery point is
+# the last archived WAL segment, not this schedule. CloudNativePG schedules
+# take six fields, seconds first (a five-field string is misread -- the
+# source platform's "0 31 * * *" ran hourly, not nightly). 04:30 staggers
+# after main (02:30) and temporal (03:00).
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: auth-nightly
+  namespace: veridex-auth
+spec:
+  schedule: "0 30 4 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: auth
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  immediate: true

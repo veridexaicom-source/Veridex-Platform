@@ -1,0 +1,67 @@
+# Internal CA for auth-redis, mirroring ../redis/00-tls.yaml. Clients verify
+# the server against this CA (auth-service mounts only ca.crt from
+# auth-redis-tls and sets REDIS_CA_FILE); they authenticate with an ACL user
+# and password, not a client certificate.
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: auth-redis-selfsigned
+  namespace: veridex-auth
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: auth-redis-ca
+  namespace: veridex-auth
+spec:
+  isCA: true
+  commonName: veridex-auth auth-redis internal CA
+  secretName: auth-redis-ca
+  duration: 87600h    # 10 years; a rebuild reissues the whole chain
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: auth-redis-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: auth-redis-ca
+  namespace: veridex-auth
+spec:
+  ca:
+    secretName: auth-redis-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: auth-redis-tls
+  namespace: veridex-auth
+spec:
+  secretName: auth-redis-tls
+  duration: 2160h
+  renewBefore: 720h
+  usages:
+    - server auth
+    - digital signature
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - auth-redis
+    - auth-redis.veridex-auth
+    - auth-redis.veridex-auth.svc
+    - auth-redis.veridex-auth.svc.cluster.local
+  issuerRef:
+    name: auth-redis-ca
+    kind: Issuer
+    group: cert-manager.io
