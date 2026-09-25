@@ -206,6 +206,19 @@ class B10Tests(unittest.TestCase):
         f = MODULE.check_guard_objects(self.guard_list({"argocd.argoproj.io/ignore-resource-updates": "true"}))[0]
         self.assertTrue(any("argocd.argoproj.io/ignore-resource-updates" in x for x in f), f)
 
+    def test_tracking_id_on_guard_passes(self):
+        # Argo CD always writes it; live on every guard object (2026-09-25).
+        f = MODULE.check_guard_objects(self.guard_list({
+            "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/x:/y",
+            "kubectl.kubernetes.io/last-applied-configuration": "{}"}))[0]
+        self.assertEqual([], f)
+
+    def test_unmodelled_argocd_annotation_on_guard_fails(self):
+        for a in ("argocd.argoproj.io/sync-wave", "argocd.argoproj.io/compare-options",
+                  "argocd.argoproj.io/hook", "argocd.argoproj.io/refresh"):
+            f = MODULE.check_guard_objects(self.guard_list({"argocd.argoproj.io/tracking-id": "x", a: "1"}))[0]
+            self.assertTrue(any(a in x for x in f), (a, f))
+
     def test_missing_guard_objects_fail(self):
         f = MODULE.check_guard_objects({"kind": "List", "items": []})[0]
         self.assertTrue(any("no veridex-o10-* guard objects" in x for x in f), f)

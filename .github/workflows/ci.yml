@@ -114,7 +114,7 @@ jobs:
       # The executable form of live check G14-B10. CI runs only its self-test
       # against a captured argocd-cm; the live evaluation needs the cluster.
       - name: Self-test the G14-B10 Argo CD configuration check
-        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py
+        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py tests/test_o10_drift_check.py
 
       # Owner decision O11: a change may not both widen an AppProject and use
       # the new capability through another Application; stage it instead.
