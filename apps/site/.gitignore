@@ -5,3 +5,11 @@ coverage/
 vite.config.js
 vite.config.d.ts
 experience/dist/
+# Website Build Playbook (experience): local evidence and tool output, not committed
+experience/design/screenshots/
+experience/design/references/*.png
+experience/design/references/*.jpg
+experience/design/lighthouse-*.json
+.playwright-mcp/
+test-results/
+playwright-report/
