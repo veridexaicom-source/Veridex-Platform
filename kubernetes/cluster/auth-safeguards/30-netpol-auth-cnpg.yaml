@@ -10,6 +10,11 @@
 # (root cause and live capture: kubernetes/cluster/policies/
 # argocd-health-probes.yaml). Pod IPs are not routable from outside the
 # cluster, and every such port still requires TLS and/or credentials.
+# DNS: `**.svc.cluster.local`, not `*.svc.cluster.local`. In Cilium 1.20
+# (pkg/fqdn/matchpattern) a single `*` stops at a `.`, so `*.svc...` would
+# refuse `auth-rw.veridex-auth.svc.cluster.local` (replica join and
+# replication) and the search-path expansions of the B2 name; `**.` matches
+# one or more whole labels.
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -66,7 +71,7 @@ spec:
           rules:
             dns:
               - matchName: s3.us-east-005.backblazeb2.com
-              - matchPattern: "*.svc.cluster.local"
+              - matchPattern: "**.svc.cluster.local"
     - toFQDNs:
         - matchName: s3.us-east-005.backblazeb2.com
       toPorts:
