@@ -1,5 +1,5 @@
-# Declared only (see README.md). Default deny for the namespace, DNS only to
-# CoreDNS -- the same baseline as the O10 namespaces.
+# ENFORCED (O15). Default deny for the namespace, DNS only to CoreDNS -- the
+# same baseline the O10 namespaces declare.
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

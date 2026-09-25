@@ -74,7 +74,7 @@ spec:
       owner: platform-applications
       recoveryClass: redeploy
     - name: veridex-auth
-      lifecycle: planned
+      lifecycle: active
       wave: 3
       role: auth
       owner: platform-security

@@ -1,8 +1,15 @@
-# Declared only (see README.md). The auth CNPG Cluster's instances, mirroring
+# ENFORCED (O15). The auth CNPG Cluster's instances, mirroring
 # veridex-database's main-cnpg policy: 5432 clients (auth-service,
 # including its migrate init container) and streaming replication, 8000 the
 # instance manager (operator + probes), 9187 metrics; egress to peers, the
 # API server, and B2 by FQDN for Barman Cloud (FQDN needs the L7 DNS rule).
+# Probes: kubelet probes are admitted from host, remote-node, health AND
+# world. `world` is deliberate and limited to the probe port: on this
+# cluster Cilium intermittently resolves the kubelet's probe source as
+# `world` instead of `host`, which dropped probes and crash-looped Argo CD
+# (root cause and live capture: kubernetes/cluster/policies/
+# argocd-health-probes.yaml). Pod IPs are not routable from outside the
+# cluster, and every such port still requires TLS and/or credentials.
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -20,7 +27,7 @@ spec:
             app.kubernetes.io/name: cloudnative-pg
       toPorts:
         - ports: [{port: "8000", protocol: TCP}]
-    - fromEntities: [host, remote-node]
+    - fromEntities: [host, remote-node, health, world]
       toPorts:
         - ports: [{port: "8000", protocol: TCP}]
     - fromEndpoints:
