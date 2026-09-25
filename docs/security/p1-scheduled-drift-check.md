@@ -1,6 +1,14 @@
 # P1: scheduled drift check for the O10 guard (G14-B11)
 
-**State: BLOCKED — no human notification receiver exists** (2026-09-22).
+**State: receiver PASS, drift check NOT BUILT** (2026-09-25). Previously
+BLOCKED, no human notification receiver (2026-09-22).
+
+The receiver now exists: P0 alerts reach the owner's phone through Grafana
+IRM, tested live on 2026-09-25
+(`docs/evidence/gates/gate-14/p1-receiver-test-2026-09-25.md`). The next
+section describes the state before that. What remains is the decided design
+below: the CronJob, its read-only identity, the missed-run alert and the
+interval. G14-B11 stays open until they are built and tested.
 
 P1 is a Gate 14 closure prerequisite and the alert branch of decision O11:
 within 600 seconds of unauthorized guard drift, either the guard is restored
