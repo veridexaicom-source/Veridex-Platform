@@ -338,6 +338,36 @@ class B10ATests(unittest.TestCase):
                 self.assertHas(fails, f"B10-B input {key} missing")
 
 
+    # ------------------------------------------------ live form (P1, G14-B11)
+
+    def run_live(self, cp=None, app=None):
+        return MODULE.check_b10a(copy.deepcopy(CM), cp, app or copy.deepcopy(APP), copy.deepcopy(PROJ),
+                                 None, None, str(self.root), live=True)
+
+    def test_live_form_passes_observed_state_without_repository_evidence(self):
+        lines, fails = self.run_live()
+        self.assertEqual([], fails)
+        self.assertHas(lines, "P1 evidence is repository evidence; not evaluated in the live form")
+
+    def test_live_form_still_fails_when_self_heal_is_off(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["syncPolicy"]["automated"]["selfHeal"] = False
+        _, fails = self.run_live(app=app)
+        self.assertHas(fails, "self-heal is not enabled")
+
+    def test_live_form_still_fails_on_application_ignore_differences(self):
+        app = copy.deepcopy(APP)
+        app["spec"]["ignoreDifferences"] = [{"group": "admissionregistration.k8s.io", "kind": "*"}]
+        _, fails = self.run_live(app=app)
+        self.assertHas(fails, "Application spec.ignoreDifferences is set")
+
+    def test_live_form_fails_closed_on_nonzero_sync_timeout(self):
+        # B10-B's evidence is repository evidence; the live form cannot see it,
+        # so a nonzero timeout is refused rather than assumed evidenced.
+        _, fails = self.run_live(cp=params(**{"controller.sync.timeout.seconds": "300"}))
+        self.assertHas(fails, "controller.sync.timeout.seconds is 300, not 0")
+
+
 class GoDurationTests(unittest.TestCase):
     def test_accepts_go_durations(self):
         # Review X8: Go also accepts a leading-dot fraction and both mu signs.

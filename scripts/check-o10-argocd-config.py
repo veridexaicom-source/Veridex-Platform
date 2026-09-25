@@ -47,6 +47,7 @@ import yaml
 GROUP = "admissionregistration.k8s.io"
 KINDS = ("ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding")
 GUARD_PREFIX = "veridex-o10-"
+TRACKING_ID = "argocd.argoproj.io/tracking-id"
 
 # ignoreResourceUpdates may cover the guard kinds only for these fields.
 ALLOWED_POINTERS = ("/status", "/metadata/resourceVersion", "/metadata/generation", "/metadata/managedFields")
@@ -600,9 +601,16 @@ def check_b10b(ev, root):
     return out
 
 
-def check_b10a(argocd_cm, cmd_params_cm, guard_app, project, p1_evidence=None, b10b_evidence=None, root="."):
+def check_b10a(argocd_cm, cmd_params_cm, guard_app, project, p1_evidence=None, b10b_evidence=None, root=".",
+               live=False):
     """Return (verdict_lines, fails). Scenario model for the guard-owning
-    Application only; never applied to other Applications."""
+    Application only; never applied to other Applications.
+
+    live=True is the scheduled drift check's form (P1, G14-B11): it evaluates
+    only the live configuration. The repository-evidence inputs (P1 delivery
+    evidence, B10-B records) are not available in the cluster and are skipped
+    -- so a live-only PASS is never a G14-B10 PASS. A nonzero sync timeout,
+    which B10-B would need evidence for, fails closed in this form."""
     lines, fails, blocking = [], [], []
     spec = (guard_app or {}).get("spec") or {}
     name = ((guard_app or {}).get("metadata") or {}).get("name", "?")
@@ -678,11 +686,17 @@ def check_b10a(argocd_cm, cmd_params_cm, guard_app, project, p1_evidence=None, b
         need_alert.append("S (stalled operation): no sync timeout")
     else:
         lines.append(f"scenario S  stalled operation           : terminated after {sync_to}s, then scenario D")
-        b10b = check_b10b(b10b_evidence, root)
+        if live:
+            fails.append(f"B10-B: controller.sync.timeout.seconds is {sync_to}, not 0; its B10-B evidence is "
+                         "repository evidence the live check cannot evaluate")
+        b10b = [] if live else check_b10b(b10b_evidence, root)
         if b10b:
             fails.append("B10-B: a nonzero global sync timeout is set without the evidence B10-B requires: " + "; ".join(b10b))
 
     lines.append("alert branch required for: " + "; ".join(need_alert))
+    if live:
+        lines.append("alert branch: P1 evidence is repository evidence; not evaluated in the live form")
+        return lines, fails
     p1 = check_p1_evidence(p1_evidence, root)
     if p1:
         fails += p1
@@ -702,12 +716,20 @@ def check_guard_objects(listing: dict):
             continue
         seen += 1
         for a in sorted(((obj.get("metadata") or {}).get("annotations")) or {}):
-            if a.startswith("argocd.argoproj.io/"):
-                fails.append(f"{obj.get('kind')} {name}: annotation {a} (e.g. ignore-resource-updates) is not allowed on the guard")
+            # tracking-id is controller metadata Argo CD always writes
+            # (acceptance-spec G14-B9/B10, corrected 2026-09-22). Every other
+            # argocd.argoproj.io/* annotation fails: the spec names the
+            # suppression ones (compare-options, sync-options, ignore-*,
+            # refresh, hook*), and one this check does not model is refused
+            # rather than trusted -- stricter than the spec, never weaker.
+            if a.startswith("argocd.argoproj.io/") and a != TRACKING_ID:
+                fails.append(f"{obj.get('kind')} {name}: annotation {a} is not allowed on the guard "
+                             f"(only {TRACKING_ID} is expected)")
     if seen == 0:
         fails.append("no veridex-o10-* guard objects in the input; nothing to check (is the guard deployed?)")
     else:
-        notes.append(f"{seen} guard objects checked for argocd.argoproj.io/* annotations")
+        notes.append(f"{seen} guard objects checked for argocd.argoproj.io/* annotations "
+                     f"({TRACKING_ID} is expected controller metadata)")
     return fails, notes
 
 
