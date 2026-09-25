@@ -10,10 +10,10 @@ describe('directed web graph', () => {
   });
 
   it('maps every proposed route to a connected preview page', () => {
-    expect(plannedWebNodes).toHaveLength(60);
-    expect(plannedWebEdges).toHaveLength(926);
+    expect(plannedWebNodes).toHaveLength(70);
+    expect(plannedWebEdges).toHaveLength(1146);
     const ids = new Set(plannedWebNodes.map((node) => node.id));
-    expect(ids.size).toBe(60);
+    expect(ids.size).toBe(70);
     expect(plannedWebEdges.every((edge) => ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to)).toBe(true);
     expect(plannedWebNodes.every((node) => plannedWebEdges.some((edge) => edge.from === node.id))).toBe(true);
     for (const surface of siteNodes) {

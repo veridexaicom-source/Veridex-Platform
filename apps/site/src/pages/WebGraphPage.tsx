@@ -45,7 +45,7 @@ export function WebGraphPage() {
     <SiteHeader />
     <main>
       <header className="graph-hero">
-        <div><p className="eyebrow">Proposed information architecture · v8.0</p><h1>One platform.<br /> Seven secure surfaces.</h1></div>
+        <div><p className="eyebrow">Proposed information architecture · v9.0</p><h1>One platform.<br /> Eight secure surfaces.</h1></div>
         <div className="graph-hero-aside"><p className="lead">This is a proposed route map, not a list of live features. The public Home and Plans pages are available now; other routes require implementation and verification.</p><div className="graph-featured-preview"><span className="section-kicker">Featured page preview</span><strong>Document detail</strong><code>/app/documents/:documentId</code><Link className="button" to={previewPath('app', '/app/documents/:documentId')!}>Open Document detail preview →</Link></div></div>
       </header>
 

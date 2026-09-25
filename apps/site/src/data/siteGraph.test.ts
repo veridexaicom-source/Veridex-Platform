@@ -4,8 +4,8 @@ import { siteContracts, siteEdges, siteNodes, validateSiteGraph, type SiteEdge, 
 describe('site graph contract', () => {
   it('has a valid, deterministic topology', () => {
     expect(validateSiteGraph(siteNodes, siteEdges)).toEqual([]);
-    expect(siteNodes).toHaveLength(7);
-    expect(siteEdges).toHaveLength(8);
+    expect(siteNodes).toHaveLength(8);
+    expect(siteEdges).toHaveLength(9);
   });
 
   it('rejects duplicate nodes, broken edges, self references, and invalid routes', () => {

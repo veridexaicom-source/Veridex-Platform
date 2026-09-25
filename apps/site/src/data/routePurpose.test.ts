@@ -7,8 +7,8 @@ describe('planned page content', () => {
   it('provides distinct purpose text for every route', () => {
     expect(validateRoutePurposes()).toEqual([]);
     const purposes = siteNodes.flatMap((surface) => surface.routes.map((route) => routePurpose(surface.id, route.path)));
-    expect(purposes).toHaveLength(60);
-    expect(new Set(purposes).size).toBe(60);
+    expect(purposes).toHaveLength(70);
+    expect(new Set(purposes).size).toBe(70);
   });
 
   it('keeps unverified backend destinations pending and without URLs', () => {

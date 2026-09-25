@@ -282,6 +282,7 @@ Acceptance evidence
 Smoke test auth, file manager, ingestion, frontend and workers; trace through NATS/Temporal/storage; audit events captured.
 
 Stop condition
+
 Readiness‑only evidence, bypassed ingress/auth, missing audit record, or unbounded resource regression.
 
 Gap closure sequencing: Gate 35 (tenant‑to‑namespace model) must be decided no later than here — this gate's auth smoke test and audit events are the first place tenant identity is actually exercised, and its acceptance evidence cannot mean anything if the isolation mechanism is still undeclared.

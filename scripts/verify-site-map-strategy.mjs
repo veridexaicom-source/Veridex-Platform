@@ -67,9 +67,9 @@ const visit = (id) => {
 };
 for (const id of waveIds) visit(id);
 
-const requiredSections = ['Objective and non-negotiable outcome', 'Engineer and LLM execution protocol', 'Reverified baseline', 'Surface delivery matrix', 'Eight connection contracts', 'Frontend build contract', 'Backend and contract build strategy', 'Kubernetes and GitOps resource contract', 'Binding crosswalk to the sequential service ledger', 'Required adversarial tests', 'Immutable, idempotent and repeatable delivery', 'Definition of done'];
+const requiredSections = ['Objective and non-negotiable outcome', 'Engineer and LLM execution protocol', 'Reverified baseline', 'Surface delivery matrix', 'Nine connection contracts', 'Frontend build contract', 'Backend and contract build strategy', 'Kubernetes and GitOps resource contract', 'Binding crosswalk to the sequential service ledger', 'Required adversarial tests', 'Immutable, idempotent and repeatable delivery', 'Definition of done'];
 for (const heading of requiredSections) if (!strategy.includes(heading)) fail(`strategy section missing: ${heading}`);
-if (!strategy.includes('7 security-separated surfaces, 8 directed connections, and 60 routes')) fail('strategy does not state the canonical totals');
+if (!strategy.includes('8 security-separated surfaces, 9 directed connections, and 70 routes')) fail('strategy does not state the canonical totals');
 if (!nginx.includes('location = /site-map')) fail('production Nginx does not explicitly serve /site-map');
 
 if (failures.length) {

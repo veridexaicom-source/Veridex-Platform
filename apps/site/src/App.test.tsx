@@ -25,12 +25,12 @@ describe('static frontend routes', () => {
 
   it('renders the interactive site graph at /site-map', () => {
     renderPath('/site-map');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('One platform. Seven secure surfaces.');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('One platform. Eight secure surfaces.');
     expect(screen.getByRole('heading', { name: 'Platform topology' })).toBeVisible();
     expect(screen.getByRole('link', { name: /Open Document detail preview/ })).toHaveAttribute('href', '/site-map/preview/app/1');
     expect(screen.getByRole('button', { name: /Workspace/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('graph-canvas').querySelectorAll('[data-edge]')).toHaveLength(8);
-    expect(screen.getByRole('table', { name: 'Visible graph connections' }).querySelectorAll('[role="row"]')).toHaveLength(9);
+    expect(screen.getByTestId('graph-canvas').querySelectorAll('[data-edge]')).toHaveLength(9);
+    expect(screen.getByRole('table', { name: 'Visible graph connections' }).querySelectorAll('[role="row"]')).toHaveLength(10);
     expect(screen.getByText('Document Experience')).toBeVisible();
     expect(screen.getByText('Session expired · Access denied · Document not found · Upload interrupted · Processing failed')).toBeVisible();
   });
@@ -64,11 +64,11 @@ describe('static frontend routes', () => {
     const user = userEvent.setup();
     renderPath('/web-graph');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Veridex Web Graph');
-    expect(screen.getByText(/60 pages ·/)).toBeVisible();
+    expect(screen.getByText(/70 pages ·/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Live links' }));
     expect(screen.getByText('4 pages · 12 directed links')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Planned routes' }));
-    expect(screen.getByTestId('web-link-canvas').querySelectorAll('[data-web-node]')).toHaveLength(60);
+    expect(screen.getByTestId('web-link-canvas').querySelectorAll('[data-web-node]')).toHaveLength(70);
     expect(screen.getByRole('link', { name: 'Open Document detail preview' })).toHaveAttribute('href', '/site-map/preview/app/1');
     expect(screen.getByRole('button', { name: /Document detail, app.veridexeai.com/ })).toBeVisible();
     expect(screen.getByText(/real app, review, and admin routes remain disabled/)).toBeVisible();

@@ -1,39 +1,98 @@
-import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { siteNodes } from '../../src/data/siteGraph';
-import { routePurpose } from '../../src/data/routePurpose';
-import { backendDestinations } from '../../src/data/backendDestinations';
-import { findPage, localHref, pageLinks, pages, parentsOf, resolvedHref, type Page } from './routeRegistry';
+import { matchPath, Link, useLocation } from 'react-router-dom';
+import { findPage } from './routeRegistry';
+import { Shell } from './ui';
+import { MarketingAbout, MarketingContact, MarketingDocs, MarketingFeatures, MarketingHome, MarketingLegal, MarketingPricing, MarketingSecurity, MarketingStatus } from './pages/Marketing';
+import { ForgotPasswordPage, InvitePage, LoginPage, LogoutPage, ResetPasswordPage, SelectTenantPage } from './pages/Identity';
+import { BillingPage, ChatPage, DocumentDetailPage, DocumentsPage, FavoritesPage, ProfilePage, RecentPage, SearchPage, SharedPage, TrashPage, UploadPage, WorkflowsPage } from './pages/Workspace';
+import { GateDecisionPage, GateRouterPage, ReviewQueuePage, ReviewWorkspacePage } from './pages/Review';
+import { TenantAuditPage, TenantAuthPage, TenantDashboardPage, TenantDataGovernancePage, TenantFilePoliciesPage, TenantGroupsPage, TenantIntegrationsPage, TenantInvitationsPage, TenantPermissionsPage, TenantRolesPage, TenantStoragePage, TenantUsersPage } from './pages/TenantAdmin';
+import { AdminAiHubPage, AdminAuditPage, AdminDashboardPage, AdminDataHubPage, AdminDsarPage, AdminHealthPage, AdminIdentityHubPage, AdminJobsPage, AdminOperationsHubPage, AdminPoliciesPage, AdminRolesPage, AdminSecurityHubPage, AdminStoragePage, AdminTenantsPage } from './pages/PlatformAdmin';
+import { ShareDocumentPage, ShareLandingPage, ShareSignPage } from './pages/Share';
+import { GovCompliancePage, GovControlTestingPage, GovDashboardPage, GovDecisionsPage, GovEvidencePage, GovExceptionsPage, GovKpisPage, GovMetadataPage, GovPoliciesPage, GovRulesPage } from './pages/Governance';
 
-function actionCopy(page: Page): string {
-  const label = page.route.label.toLowerCase();
-  if (page.surface.id === 'share') return 'A valid, scoped token is required before any shared material can be shown. The sample URL is for navigation only.';
-  if (page.surface.id === 'auth') return 'Identity and session actions will appear here once the approved authentication service is connected.';
-  if (label.includes('document') || label.includes('search') || label.includes('upload')) return 'Authorized document content and actions will appear after the tenant-scoped service is connected.';
-  if (page.surface.access === 'Privileged') return 'This area requires verified role access and an audited service response before controls are enabled.';
-  return 'Live information will appear when its source and access checks are connected.';
+type Renderer = (params: Record<string, string | undefined>) => React.ReactNode;
+
+const renderers: Readonly<Record<string, Renderer>> = {
+  'home:/': () => <MarketingHome />,
+  'home:/features': () => <MarketingFeatures />,
+  'home:/pricing': () => <MarketingPricing />,
+  'home:/security': () => <MarketingSecurity />,
+  'home:/about': () => <MarketingAbout />,
+  'home:/contact': () => <MarketingContact />,
+  'home:/docs': () => <MarketingDocs />,
+  'home:/legal': () => <MarketingLegal />,
+  'home:/status': () => <MarketingStatus />,
+  'auth:/login': () => <LoginPage />,
+  'auth:/logout': () => <LogoutPage />,
+  'auth:/forgot-password': () => <ForgotPasswordPage />,
+  'auth:/reset-password': () => <ResetPasswordPage />,
+  'auth:/invite': () => <InvitePage />,
+  'auth:/select-tenant': () => <SelectTenantPage />,
+  'app:/app/documents': () => <DocumentsPage />,
+  'app:/app/documents/:documentId': (params) => <DocumentDetailPage id={params.documentId ?? ''} />,
+  'app:/app/upload': () => <UploadPage />,
+  'app:/app/recent': () => <RecentPage />,
+  'app:/app/favorites': () => <FavoritesPage />,
+  'app:/app/shared': () => <SharedPage />,
+  'app:/app/trash': () => <TrashPage />,
+  'app:/app/search': () => <SearchPage />,
+  'app:/app/chat': () => <ChatPage />,
+  'app:/app/workflows': () => <WorkflowsPage />,
+  'app:/app/profile': () => <ProfilePage />,
+  'app:/app/billing': () => <BillingPage />,
+  'review:/review': () => <ReviewQueuePage />,
+  'review:/review/gates/:gateId': (params) => <GateRouterPage gateId={params.gateId ?? ''} />,
+  'review:/review/gates/:gateId/decision': (params) => <GateDecisionPage gateId={params.gateId ?? ''} />,
+  'review:/review/:reviewId': (params) => <ReviewWorkspacePage reviewId={params.reviewId ?? ''} />,
+  'tenant:/app/admin': () => <TenantDashboardPage />,
+  'tenant:/app/admin/users': () => <TenantUsersPage />,
+  'tenant:/app/admin/invitations': () => <TenantInvitationsPage />,
+  'tenant:/app/admin/groups': () => <TenantGroupsPage />,
+  'tenant:/app/admin/roles': () => <TenantRolesPage />,
+  'tenant:/app/admin/permissions': () => <TenantPermissionsPage />,
+  'tenant:/app/admin/audit': () => <TenantAuditPage />,
+  'tenant:/app/admin/authentication': () => <TenantAuthPage />,
+  'tenant:/app/admin/data-governance': () => <TenantDataGovernancePage />,
+  'tenant:/app/admin/file-policies': () => <TenantFilePoliciesPage />,
+  'tenant:/app/admin/storage': () => <TenantStoragePage />,
+  'tenant:/app/admin/integrations': () => <TenantIntegrationsPage />,
+  'admin:/': () => <AdminDashboardPage />,
+  'admin:/#identity': () => <AdminIdentityHubPage />,
+  'admin:/#operations': () => <AdminOperationsHubPage />,
+  'admin:/#data': () => <AdminDataHubPage />,
+  'admin:/#ai': () => <AdminAiHubPage />,
+  'admin:/#security': () => <AdminSecurityHubPage />,
+  'admin:/tenants': () => <AdminTenantsPage />,
+  'admin:/roles': () => <AdminRolesPage />,
+  'admin:/dsar': () => <AdminDsarPage />,
+  'admin:/jobs': () => <AdminJobsPage />,
+  'admin:/storage': () => <AdminStoragePage />,
+  'admin:/policies': () => <AdminPoliciesPage />,
+  'admin:/health': () => <AdminHealthPage />,
+  'admin:/audit': () => <AdminAuditPage />,
+  'share:/share/:token': () => <ShareLandingPage />,
+  'share:/share/:token/document': () => <ShareDocumentPage />,
+  'share:/share/:token/sign': () => <ShareSignPage />,
+  'governance:/governance': () => <GovDashboardPage />,
+  'governance:/governance/policies': () => <GovPoliciesPage />,
+  'governance:/governance/rules': () => <GovRulesPage />,
+  'governance:/governance/decisions': () => <GovDecisionsPage />,
+  'governance:/governance/compliance': () => <GovCompliancePage />,
+  'governance:/governance/exceptions': () => <GovExceptionsPage />,
+  'governance:/governance/evidence': () => <GovEvidencePage />,
+  'governance:/governance/metadata': () => <GovMetadataPage />,
+  'governance:/governance/kpis': () => <GovKpisPage />,
+  'governance:/governance/control-testing': () => <GovControlTestingPage />,
+};
+
+export default function App() {
+  const { pathname } = useLocation();
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const page = findPage(path);
+  if (!page) {
+    return <div className="not-found"><span className="eyebrow">404</span><h1>Page not found</h1><p>This URL is outside the planned website.</p><Link className="btn primary" to="/">Return home</Link></div>;
+  }
+  const params = matchPath({ path: page.pattern, end: true }, path)?.params ?? {};
+  const render = renderers[`${page.surface.id}:${page.route.path}`];
+  return <Shell page={page} pathname={path}>{render ? render(params) : null}</Shell>;
 }
-function LocalPage({ page, pathname }: { page: Page; pathname: string }) {
-  const parents = parentsOf(pathname, page);
-  const links = pageLinks(page);
-  const dependencies = backendDestinations(page.surface.id);
-  const isPublic = page.surface.id === 'home';
-  useEffect(() => { document.title = `${page.route.label} · Veridex local website`; }, [page.route.label]);
-  return <>
-    <a className="skip-link" href="#main">Skip to content</a><header className="topbar"><Link className="brand" to="/">◈ <span>Veridex</span></Link><nav aria-label="Site areas">{siteNodes.map(surface => <Link key={surface.id} aria-current={page.surface.id === surface.id ? 'page' : undefined} className={page.surface.id === surface.id ? 'current' : ''} to={localHref(surface.id, surface.routes[0].path)}>{surface.name}</Link>)}</nav><span className="local-badge">LOCAL WEBSITE</span></header>
-    <div className="layout"><aside className="sidebar"><div className="sidebar-heading"><span className="eyebrow">{page.surface.access} area</span><h2>{page.surface.name}</h2><p>{page.surface.description}</p></div><nav aria-label={`${page.surface.name} pages`}>{pages.filter(item => item.surface.id === page.surface.id).map(item => <Link key={item.pattern} aria-current={item.pattern === page.pattern ? 'page' : undefined} to={resolvedHref(item, pathname)}>{item.route.label}<span aria-hidden="true">↗</span></Link>)}</nav></aside>
-      <main id="main"><nav className="breadcrumbs" aria-label="Breadcrumb">{parents.map(parent => <span className="crumb" key={parent.href}><Link to={parent.href}>{parent.page.route.label}</Link><span aria-hidden="true">/</span></span>)}<span aria-current="page">{page.route.label}</span></nav>
-        <div className="hero"><div><span className="eyebrow">{page.surface.name} / {page.surface.access}</span><h1>{page.route.label}</h1><p className="lead">{routePurpose(page.surface.id, page.route.path)}</p></div><span className={isPublic ? 'state public' : 'state planned'}>Local prototype</span></div>
-        <section className="feature-grid" aria-label="Page content"><div className="panel primary"><span className="eyebrow">Overview</span><h2>{page.route.label} workspace</h2><p>{actionCopy(page)}</p><div className="empty"><span className="empty-icon" aria-hidden="true">◌</span><strong>{isPublic ? 'Content in progress' : 'Service connection pending'}</strong><span>{isPublic ? 'This page is part of the local website.' : 'No account, tenant, document, or service data is simulated on this page.'}</span></div></div><div className="panel"><span className="eyebrow">Availability</span><h2>Connections</h2><p>These services must be verified before live actions can be enabled.</p><div className="dependency-list">{dependencies.length ? dependencies.map(item => item.status === 'active' && item.href ? <a className="dependency active" href={item.href} key={item.name}>{item.name}<span>Active ↗</span></a> : <span className="dependency pending" key={item.name}>{item.name}<span>Pending</span></span>) : <span className="dependency pending">Published content<span>In progress</span></span>}</div></div></section>
-        <section className="related"><div className="section-title"><span className="eyebrow">Keep exploring</span><h2>Connected pages</h2></div><div className="link-grid">{links.map(item => <Link to={resolvedHref(item, pathname)} key={item.pattern} className="route-card"><span className="card-area">{item.surface.name}</span><strong>{item.route.label}</strong><span className="card-arrow">Explore →</span></Link>)}</div></section>
-      </main></div><footer><span>Veridex local website · {pages.length} planned pages</span><Link to="/">Home</Link></footer>
-  </>;
-}
-export default function App() { const { pathname } = useLocation(); const page = findPage(pathname); return page ? <LocalPage page={page} pathname={pathname} /> : <div className="not-found"><h1>Page not found</h1><p>This URL is outside the planned website.</p><Link to="/">Return home</Link></div>; }
-
-
-
-
-
-
-

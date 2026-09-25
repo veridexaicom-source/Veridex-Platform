@@ -1,0 +1,1803 @@
+# Document Intelligence Platform — Enterprise Governance, Policy & Business Rules Architecture Specification
+
+**Document ID**: DOC-INTEL-GPBRMS-SPEC
+**Status**: Active Build Reference — Single Source of Truth
+**Revision**: 1.0
+**Supersedes**: Prior GPBRMS gap analyses (2026-07-22)
+**Companion**: `Sequential Build Plan.md` (Revision 4.1) — this document extends it with the governance control plane
+**Implementation-state annotation (audit reconciliation, 2026-09-03)**: GP-0 through GP-4 were **executed and are live** (per-phase exit gates under `docs/build/phases/phase-gp-0..4-exit-gate.md`; BUILD-STATUS rows GP-0..GP-4; GP-4 Rule Service PASS 100/100 on 2026-08-29). The document revision remains 1.0/1.1; the §5–§9/§17–§19 drift against what shipped is now annotated inline (schema model, API roots, capacity). GP-5..GP-20 remain planned phases of this specification.
+
+---
+
+## Document Control
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1.0 | 2026-07-22 | Initial specification. Rationalized 117-process GPBRMS model integrated into 8 platform services across 20 implementation phases. Uses G-/P-/R-/D-/A-/AD- prefix numbering to avoid collision with existing DIP processes 1–195. |
+| 1.1 | 2026-07-22 | Corrected against a live read of `Sequential Build Plan.md` and the current repo state: 7 of 8 "extends existing DIP Process N" citations in §3.2/§14.2 pointed at the wrong process (e.g. "Process 127 (Audit Log Shipping)" is actually Process 91 — Process 127 is OCR Quality Scoring; "Process 61 (AI Explainability)" is actually Process 12); 3 citations named processes that do not exist anywhere in the Build Plan under those names (Business Rule Evaluation, Data Retention Enforcement, Compliance Policy Evaluation) and have been retracted. Migration numbering moved from V030 (already used by `030_create_comments`) to V044+ (current head is `043_phase4_classification_metadata_anomaly`). Added GP-6's undisclosed dependency on Phase 7 (not yet started). Added namespace placement (§3.3, previously unaddressed). Flagged the capacity-fit claim in §19.2 as asserted, not measured against Phase 0's live baseline. |
+
+---
+
+## 1. Executive Summary
+
+This specification defines the **Governance, Policy & Business Rule Management System (GPBRMS)** — the control plane that governs *how* the Document Intelligence Platform (DIP) processes documents, not the processing itself.
+
+The DIP (195 processes, Phases 0–12) is the **execution plane**: ingestion, OCR, AI extraction, RAG, HITL gates, export. The GPBRMS is the **control plane**: who owns a policy, how rules are validated, where the audit trail lives, how compliance is measured.
+
+**Why this matters now.** The DIP is reaching enterprise scale. Without governance:
+- Business rules are hardcoded in Temporal workers (unrecoverable technical debt)
+- Policy changes require engineering deployments (slow, risky)
+- Audit trails exist but cannot be mapped to regulatory controls
+- No one knows who owns what, or when a policy was last reviewed
+
+**What this document delivers.** Eight platform services, 20 implementation phases, ~101 net-new processes (prefix-numbered to preserve existing DIP numbering), integrated into the existing Sequential Build Plan via targeted sub-phases (GP-0 through GP-20). Every phase has measurable exit gates, rollback procedures, and resource envelopes that fit within the existing 5× CPX32 capacity envelope.
+
+**What this document does NOT do.** It does not replicate IBM ODM or SAP GRC. It builds the minimum governance surface that makes the DIP enterprise-ready: policy authoring, rule management, decision tracing, compliance evidence, and an admin portal. Advanced features (what-if simulation, regulatory mapping, exception workflows) are phased in only when the platform scale justifies them.
+
+---
+
+## 2. Architecture Principles
+
+These principles are invariant and override any other consideration:
+
+**P1 — Control plane is separate from execution plane.** Governance services never process documents. They manage the metadata, policies, and rules that the DIP's execution plane consumes. This separation prevents governance concerns from blocking document throughput.
+
+**P2 — Governance is additive, not blocking.** No governance process may prevent a document from being ingested, processed, or exported unless an explicit policy rule demands it. The DIP's Phase 3 HITL gates remain the compliance-first pipeline; GPBRMS layers governance *on top*, not *in front of*.
+
+**P3 — Measured, not asserted.** Every governance capability is gated by measurable exit criteria (audit entries produced, policies versioned, rules evaluated). No phase declares success on the basis of "the service is running."
+
+**P4 — Prefix numbering preserves stability.** All GPBRMS processes use G-/P-/R-/D-/A-/AD- prefixes. The existing DIP processes 1–195 are never renumbered. This prevents the registry-count discrepancy (R-1 in the Sequential Build Plan) from compounding.
+
+**P5 — Eight services, not fifteen.** Governance concerns are consolidated into eight deployable services (see §3). Additional capabilities are modules within these services, not new deployments. This respects the Capacity Governance Rules of the Sequential Build Plan.
+
+**P6 — Governance hooks are non-negotiable from Day 1.** Even before GPBRMS services are built, the DIP must: (a) emit structured events for every state change, (b) externalize business rules to configuration, (c) log immutably to the Phase 1 WORM primitive. These hooks are prerequisites for every GPBRMS phase.
+
+**P7 — Rollback is always possible.** Every GPBRMS phase has a rollback procedure that removes the new service without affecting the DIP's execution plane. Governance data is additive; removing governance services leaves DIP data intact.
+
+**P8 — Tenant isolation is inherited.** Every GPBRMS service enforces Process 89 (Tenant Data Isolation) via PostgreSQL RLS and application-layer `WHERE tenant_id = $tenant_id`. No governance artifact is ever cross-tenant visible.
+
+---
+
+## 3. Governance Reference Architecture
+
+### 3.1 Eight Platform Services
+
+| Service | Responsibility | Extends / Replaces |
+| --- | --- | --- |
+| **Governance Service** | Artifact registry, ownership, lifecycle, audit, relationship mapping | New; consumes Process 89 (RLS), Process 127 (Audit Log Shipping) |
+| **Policy Service** | Policy authoring, versioning, approval workflows, publication, retirement | New; extends Process 103 (Compliance Evaluation) scope |
+| **Rule Service** | Rule registration, translation, deployment, versioning, dependency analysis | New; extends Process 92 (Business Rule Evaluation) into full engine |
+| **Decision Service** | Rule evaluation, fact gathering, decision tracing, caching, explanation | New; extends Process 61 (AI Explainability) to rule decisions |
+| **Metadata Service** | Business glossary, taxonomy, metadata registry, classification | New; extends Process 101 (Metadata Schema Management) |
+| **Compliance Service** | Controls, evidence, exceptions, regulatory mapping, control testing | New; extends Process 104 (Compliance Reporting) |
+| **Governance Portal** | Unified admin UI for all governance functions | New; extends admin-rbac bundle (Phase 12) |
+| **Governance Worker** | Background jobs, Temporal workflows, scheduled validation, replay | New; uses existing Temporal infrastructure (Phase 2) |
+
+### 3.2 Integration with Existing DIP Processes
+
+**Verified 2026-07-22 against a full read of `Sequential Build Plan.md`.** The original 1.0 draft of this table cited seven DIP process numbers that turned out to be wrong or nonexistent under the stated name — a factual error that directly undermined this document's own P4 principle. Each row below states the verification outcome plainly rather than replacing one guess with another:
+
+| Existing DIP Process | Verification | GPBRMS Extension |
+| --- | --- | --- |
+| — (no match) | "Business Rule Evaluation" does not exist under that name anywhere in the Build Plan. Process 92 is Resource Quota Monitoring (Phase 8a/9), unrelated. | Rule Service's engine is **net-new capability**, not an extension of an existing process. |
+| — (no match) | "Data Retention Enforcement" does not exist under that name. Process 100 is Real-Time Cost Calculation (Phase 8b billing), unrelated. | Compliance Service's evidence retention is **net-new**. |
+| — (no match) | "Compliance Policy Evaluation" does not exist under that name. Process 103 is Credit/Balance Management (Phase 8b billing), unrelated. | Policy Service's policy-level evaluation is **net-new**. |
+| **Process 64** (Compliance Reporting, Phase 8/8a) | Corrected — original cited Process 104, which is Usage Alerting (billing), unrelated. | Extended by Compliance Service for regulatory templates |
+| **Process 91** (Audit Log Shipping, Phase 1/Phase 7 split) | Corrected — original cited Process 127, which is OCR Quality Scoring / Layout Analysis (Phase 3c), unrelated. | Extended by Governance Service for governance artifact mutations |
+| **Process 12** (AI Explainability, Phase 6/7/9) | Corrected — original cited Process 61, which is Incident Response / RTO-RPO Testing (Phase 8/8a), unrelated. | Extended by Decision Service for rule-based explanations |
+| — (no match in this repo's Build Plan) | "Electronic Signature Workflow" is not Process 85 in the Build Plan (Process 85 there is Health & Readiness Probes / API Versioning). A Processes 83–85 "E-Signature" range does appear in a *different* source, `sitemap-v8.txt` — but the Sequential Build Plan (~line 1987) explicitly defers that Tranche 5 scope: "no backend owner exists, and this phase does not manufacture one." | Compliance Service's digital-signature layer is **net-new**; do not present it as abstracting a deferred, unowned capability. |
+
+Only Process 89 (Tenant Data Isolation, §2 P8) checks out as originally cited — retained as-is, not repeated in this table.
+
+### 3.3 Namespace Placement
+
+All eight GPBRMS services deploy into the existing `docintel` namespace. Per this repository's Namespace Governance rules (avoid namespace sprawl; consolidate where operationally beneficial; no new namespace without documented owner/purpose/lifecycle), a dedicated `governance` namespace was considered and rejected — there is no cross-tenant or blast-radius isolation requirement that `docintel`'s existing RLS + Cilium NetworkPolicy model doesn't already cover for these services. Each service is a single ArgoCD-owned Application within `docintel`, consistent with the App-of-Apps single-ownership model (§2 architectural constraint).
+
+### 3.4 Process Numbering Strategy
+
+All GPBRMS processes use prefix numbering:
+
+- **G1–G18**: Governance Management (18 processes)
+- **P1–P23**: Policy Management (23 processes)
+- **R1–R31**: Business Rule Management (31 processes, R8 = net-new rule evaluation engine — see corrected §3.2, no existing DIP process to extend)
+- **D1–D17**: Decision Management (17 processes)
+- **A1–A18**: Audit & Compliance (18 processes)
+- **AD1–AD10**: Administration (10 processes)
+
+**Total**: 117 rationalized processes (after deduplication of 14 internal overlaps identified in the prior analysis).
+
+---
+
+## 4. Canonical Business Vocabulary
+
+All GPBRMS services share a canonical vocabulary. These terms have precise, unambiguous definitions across the platform:
+
+| Term | Definition | Owner |
+| --- | --- | --- |
+| **Governance Artifact** | Any versioned, owned, auditable object: policy, rule, decision model, control, exception. Registered in Governance Service. | Governance Service |
+| **Policy** | A human-readable statement of intent, constraint, or requirement. May be executable (converted to rules) or declarative. | Policy Service |
+| **Rule** | A machine-executable statement derived from a policy. Expressed in a target format (Rego, DMN, JSON Logic, custom DSL). | Rule Service |
+| **Decision** | The output of evaluating rules against facts. Includes trace, explanation, and metadata. | Decision Service |
+| **Control** | A testable assertion that a policy or regulation is being followed. Mapped to regulatory frameworks. | Compliance Service |
+| **Evidence** | Audit artifacts proving a control is effective. Classified, approved, retained per regulatory schedule. | Compliance Service |
+| **Exception** | A time-bounded deviation from a policy or rule, with risk assessment and approval. | Compliance Service |
+| **Owner** | The person or role accountable for a governance artifact. Tracked in Governance Service. | Governance Service |
+| **Stakeholder** | Anyone with a legitimate interest in a governance artifact (reviewer, approver, auditor). | Governance Service |
+| **Lifecycle State** | The current status of a governance artifact: `draft`, `in_review`, `approved`, `published`, `retired`, `archived`. | Governance Service |
+
+---
+
+## 5. Governance Platform
+
+### 5.1 Governance Service
+
+**Purpose**: Central registry for all governance artifacts. Owns ownership, lifecycle, audit, and relationship mapping.
+
+**Responsibilities**:
+- Register, version, and retire governance artifacts (policies, rules, decisions, controls)
+- Assign and track owners and stakeholders
+- Enforce lifecycle state transitions (draft → review → approve → publish → retire)
+- Maintain relationship graph (policy → rule → decision → control → system)
+- Emit audit events to Phase 1 WORM primitive for every mutation
+- Provide search over governance metadata
+
+**Data Model** (PostgreSQL, `governance` schema):
+
+```sql
+CREATE TYPE artifact_type AS ENUM ('POLICY', 'RULE', 'DECISION_MODEL', 'CONTROL', 'EXCEPTION');
+CREATE TYPE lifecycle_state AS ENUM ('draft', 'in_review', 'approved', 'published', 'retired', 'archived');
+
+CREATE TABLE governance.artifacts (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id         UUID NOT NULL,
+    artifact_type     artifact_type NOT NULL,
+    name              TEXT NOT NULL,
+    description       TEXT,
+    current_version   INT NOT NULL DEFAULT 1,
+    lifecycle_state   lifecycle_state NOT NULL DEFAULT 'draft',
+    owner_user_id     UUID NOT NULL REFERENCES users(id),
+    owner_role_id     UUID REFERENCES roles(id),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    retired_at        TIMESTAMPTZ,
+    CONSTRAINT uq_artifact_tenant_name UNIQUE (tenant_id, name, artifact_type)
+);
+
+CREATE TABLE governance.artifact_versions (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    artifact_id       UUID NOT NULL REFERENCES governance.artifacts(id) ON DELETE CASCADE,
+    tenant_id         UUID NOT NULL,
+    version_number    INT NOT NULL,
+    content           JSONB NOT NULL,
+    change_summary    TEXT,
+    created_by        UUID NOT NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_artifact_version UNIQUE (artifact_id, version_number)
+);
+
+CREATE TABLE governance.ownerships (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    artifact_id       UUID NOT NULL REFERENCES governance.artifacts(id) ON DELETE CASCADE,
+    tenant_id         UUID NOT NULL,
+    owner_user_id     UUID NOT NULL,
+    ownership_type    TEXT NOT NULL CHECK (ownership_type IN ('business', 'technical', 'compliance', 'security')),
+    assigned_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    assigned_by       UUID NOT NULL
+);
+
+CREATE TABLE governance.relationships (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id         UUID NOT NULL,
+    source_artifact_id UUID NOT NULL REFERENCES governance.artifacts(id) ON DELETE CASCADE,
+    target_artifact_id UUID NOT NULL REFERENCES governance.artifacts(id) ON DELETE CASCADE,
+    relationship_type TEXT NOT NULL CHECK (relationship_type IN ('DERIVES', 'IMPLEMENTS', 'VALIDATES', 'DEPENDS_ON', 'SUPERSEDES')),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_relationship UNIQUE (source_artifact_id, target_artifact_id, relationship_type)
+);
+
+-- RLS (inherits Process 89 tenant isolation)
+ALTER TABLE governance.artifacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE governance.artifacts FORCE ROW LEVEL SECURITY;
+CREATE POLICY artifacts_tenant_isolation ON governance.artifacts
+    USING (tenant_id = current_setting('app.current_tenant_id')::UUID);
+-- (same for artifact_versions, ownerships, relationships)
+```
+
+**API Surface**:
+- `POST /v1/governance/artifacts` — register artifact
+- `GET /v1/governance/artifacts/{id}` — get artifact with current version
+- `PUT /v1/governance/artifacts/{id}` — update artifact metadata
+- `POST /v1/governance/artifacts/{id}/versions` — create new version
+- `GET /v1/governance/artifacts/{id}/versions` — list versions
+- `POST /v1/governance/artifacts/{id}/lifecycle` — transition state
+- `POST /v1/governance/artifacts/{id}/ownerships` — assign owner
+- `GET /v1/governance/relationships?source={id}` — get relationships
+- `POST /v1/governance/relationships` — create relationship
+- `GET /v1/governance/search?q={query}&type={type}` — search artifacts
+
+---
+
+## 6. Policy Platform
+
+### 6.1 Policy Service
+
+**Purpose**: Author, version, approve, publish, and retire business policies.
+
+**Responsibilities**:
+- Policy authoring (structured document with sections: purpose, scope, requirements, exceptions)
+- Policy versioning with diff/compare
+- Multi-stage approval workflow (author → reviewer → compliance → approver)
+- Publication (activate policy, notify stakeholders)
+- Retirement (deactivate, archive, notify)
+- Policy-to-rule traceability (link policy to derived rules)
+- Policy search by metadata, content, owner
+
+**Data Model** (PostgreSQL, `policy` schema):
+
+```sql
+CREATE TYPE policy_type AS ENUM ('BUSINESS', 'OPERATIONAL', 'AI', 'SECURITY', 'RETENTION', 'COMPLIANCE');
+CREATE TYPE policy_status AS ENUM ('draft', 'in_review', 'approved', 'published', 'retired');
+
+CREATE TABLE policy.policies (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    policy_type         policy_type NOT NULL,
+    name                TEXT NOT NULL,
+    purpose             TEXT NOT NULL,
+    scope               TEXT NOT NULL,
+    requirements        JSONB NOT NULL,  -- structured requirements
+    exceptions          JSONB,
+    effective_from      TIMESTAMPTZ,
+    effective_until     TIMESTAMPTZ,
+    current_version     INT NOT NULL DEFAULT 1,
+    status              policy_status NOT NULL DEFAULT 'draft',
+    owner_user_id       UUID NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE policy.policy_versions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    policy_id           UUID NOT NULL REFERENCES policy.policies(id) ON DELETE CASCADE,
+    tenant_id           UUID NOT NULL,
+    version_number      INT NOT NULL,
+    content             JSONB NOT NULL,
+    diff_from_previous  JSONB,
+    change_summary      TEXT,
+    created_by          UUID NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE policy.approval_workflows (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    policy_id           UUID NOT NULL REFERENCES policy.policies(id) ON DELETE CASCADE,
+    tenant_id           UUID NOT NULL,
+    workflow_version_id UUID NOT NULL REFERENCES policy.policy_versions(id),
+    stage               TEXT NOT NULL CHECK (stage IN ('author', 'reviewer', 'compliance', 'approver', 'completed', 'rejected')),
+    assigned_to         UUID NOT NULL,
+    due_at              TIMESTAMPTZ NOT NULL,
+    decided_at          TIMESTAMPTZ,
+    decision            TEXT CHECK (decision IN ('approved', 'rejected', 'requested_changes')),
+    comments            TEXT
+);
+```
+
+**Temporal Workflow** (Policy Approval):
+- Workflow ID: `UUID5(DIP_POLICY_NS, policy_id::text + ":" + version_number::text)`
+- Activities: `notifyReviewer`, `awaitDecision`, `escalateOnSLA`, `notifyApprover`, `publishPolicy`
+- SLA timers: reviewer 48h, compliance 24h, approver 24h (50% → Slack, 90% → PagerDuty)
+
+---
+
+## 7. Business Rules Platform
+
+### 7.1 Rule Service
+
+**Purpose**: Register, translate, test, deploy, and version business rules. Extends Process 92 into a full rule engine.
+
+**Responsibilities**:
+- Rule registration with metadata (source policy, priority, trigger conditions)
+- Rule translation to target formats (Rego, DMN, JSON Logic)
+- Rule testing (unit tests, scenario tests)
+- Rule deployment to execution environments
+- Rule versioning and rollback
+- Rule dependency analysis (what policies/systems does this rule affect?)
+- Rule conflict detection and priority resolution
+
+**Data Model** (PostgreSQL, `rule` schema):
+
+```sql
+CREATE TYPE rule_format AS ENUM ('REGO', 'DMN', 'JSON_LOGIC', 'CUSTOM_DSL');
+CREATE TYPE rule_status AS ENUM ('draft', 'tested', 'deployed', 'retired');
+
+CREATE TABLE rule.rules (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    source_policy_id    UUID REFERENCES policy.policies(id),
+    name                TEXT NOT NULL,
+    description         TEXT,
+    rule_format         rule_format NOT NULL,
+    rule_body           JSONB NOT NULL,  -- the actual rule in target format
+    priority            INT NOT NULL DEFAULT 100,
+    trigger_conditions  JSONB,
+    actions             JSONB,
+    current_version     INT NOT NULL DEFAULT 1,
+    status              rule_status NOT NULL DEFAULT 'draft',
+    owner_user_id       UUID NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE rule.rule_versions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    rule_id             UUID NOT NULL REFERENCES rule.rules(id) ON DELETE CASCADE,
+    tenant_id           UUID NOT NULL,
+    version_number      INT NOT NULL,
+    rule_body           JSONB NOT NULL,
+    change_summary      TEXT,
+    created_by          UUID NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE rule.rule_deployments (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    rule_id             UUID NOT NULL REFERENCES rule.rules(id),
+    tenant_id           UUID NOT NULL,
+    version_number      INT NOT NULL,
+    deployed_to         TEXT NOT NULL,  -- e.g., 'production', 'staging'
+    deployed_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deployed_by         UUID NOT NULL,
+    rolled_back_at      TIMESTAMPTZ
+);
+
+CREATE TABLE rule.rule_dependencies (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    source_rule_id      UUID NOT NULL REFERENCES rule.rules(id) ON DELETE CASCADE,
+    target_artifact_id  UUID NOT NULL,  -- policy, system, or other rule
+    target_type         TEXT NOT NULL,
+    dependency_type     TEXT NOT NULL
+);
+```
+
+**Rule Engine** (in-process, extends Process 92):
+- Evaluates rules against fact sets
+- Supports rule chaining (forward and backward)
+- Priority-based conflict resolution
+- Returns structured decision with trace
+
+---
+
+## 8. Decision Platform
+
+### 8.1 Decision Service
+
+**Purpose**: Execute rules against facts, trace decisions, cache results, generate explanations.
+
+**Responsibilities**:
+- Decision request handling (receive facts, validate)
+- Fact gathering (collect from pipeline or external sources)
+- Rule evaluation (invoke Rule Service)
+- Decision recording (persist for audit/replay)
+- Decision caching (Redis, fact-set keyed)
+- Decision tracing (which rules fired, why)
+- Decision explanation (human-readable, audit-ready)
+
+**Data Model** (PostgreSQL, `decision` schema):
+
+```sql
+CREATE TABLE decision.decisions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    decision_model_id   UUID,
+    facts               JSONB NOT NULL,
+    outcome             JSONB NOT NULL,
+    rules_fired         JSONB NOT NULL,  -- array of {rule_id, version, result}
+    explanation         TEXT,
+    latency_ms          INT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_decisions_tenant ON decision.decisions (tenant_id, created_at DESC);
+CREATE INDEX idx_decisions_model ON decision.decisions (decision_model_id, created_at DESC);
+```
+
+**Cache Strategy** (Redis):
+- Key: `decision:{tenant_id}:{facts_hash}`
+- TTL: configurable per decision model (default 1h)
+- Invalidation: on rule version change, invalidate all cached decisions for that rule
+
+---
+
+## 9. Metadata Platform
+
+### 9.1 Metadata Service
+
+**Purpose**: Business glossary, taxonomy, metadata registry. Extends Process 101.
+
+**Responsibilities**:
+- Business glossary (terms, definitions, synonyms)
+- Taxonomy management (hierarchical classification)
+- Metadata schema registry
+- Tag/classification management
+- Metadata search
+
+**Data Model** (PostgreSQL, `metadata` schema):
+
+```sql
+CREATE TABLE metadata.glossary_terms (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    term                TEXT NOT NULL,
+    definition          TEXT NOT NULL,
+    synonyms            TEXT[],
+    owner_user_id       UUID NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE metadata.taxonomy_nodes (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    parent_id           UUID REFERENCES metadata.taxonomy_nodes(id),
+    name                TEXT NOT NULL,
+    description         TEXT,
+    path                LTREE,  -- hierarchical path
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+---
+
+## 10. Compliance Platform
+
+### 10.1 Compliance Service
+
+**Purpose**: Controls, evidence, exceptions, regulatory mapping, control testing. Extends Process 104.
+
+**Responsibilities**:
+- Control definition (testable assertion)
+- Regulatory mapping (control → framework: SOC2, GDPR, HIPAA, ISO 27001)
+- Evidence collection (automated from audit logs)
+- Evidence classification and approval
+- Exception management (request, assess, approve, monitor)
+- Control testing (automated effectiveness tests)
+- Compliance reporting (regulatory templates)
+- Digital signature abstraction (internal crypto or Process 85 external)
+
+**Data Model** (PostgreSQL, `compliance` schema):
+
+```sql
+CREATE TABLE compliance.controls (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    name                TEXT NOT NULL,
+    description         TEXT NOT NULL,
+    control_type        TEXT NOT NULL CHECK (control_type IN ('PREVENTIVE', 'DETECTIVE', 'CORRECTIVE')),
+    regulatory_frameworks TEXT[],  -- e.g., ['SOC2', 'GDPR']
+    test_procedure      JSONB,
+    owner_user_id       UUID NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE compliance.evidence (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    control_id          UUID NOT NULL REFERENCES compliance.controls(id),
+    evidence_type       TEXT NOT NULL,
+    content             JSONB NOT NULL,
+    collected_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    classification      TEXT,
+    approved_by         UUID,
+    approved_at         TIMESTAMPTZ,
+    retention_until     TIMESTAMPTZ
+);
+
+CREATE TABLE compliance.exceptions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id           UUID NOT NULL,
+    policy_id           UUID REFERENCES policy.policies(id),
+    rule_id             UUID REFERENCES rule.rules(id),
+    reason              TEXT NOT NULL,
+    risk_assessment     JSONB NOT NULL,
+    requested_by        UUID NOT NULL,
+    approved_by         UUID,
+    effective_from      TIMESTAMPTZ,
+    effective_until     TIMESTAMPTZ,
+    status              TEXT NOT NULL CHECK (status IN ('requested', 'assessed', 'approved', 'rejected', 'expired'))
+);
+```
+
+---
+
+## 11. Governance Portal
+
+### 11.1 Governance Portal (Frontend)
+
+**Purpose**: Unified admin UI for all governance functions. Extends admin-rbac bundle (Phase 12).
+
+**Responsibilities**:
+- Governance dashboard (KPIs, ownership, SLAs)
+- Policy studio (authoring, versioning, approval)
+- Rule studio (visual rule builder, testing)
+- Decision explorer (trace viewer, analytics)
+- Compliance console (controls, evidence, exceptions)
+- Metadata browser (glossary, taxonomy)
+
+**Implementation**:
+- New bundle: `apps/frontend/src/bundles/governance/`
+- Routes: `/governance/*`
+- Auth: inherits Phase 12 T-Admin chain
+- Lazy-loaded per section
+
+---
+
+## 12. Governance Worker
+
+### 12.1 Governance Worker (Background Jobs)
+
+**Purpose**: Background jobs, Temporal workflows, scheduled validation, replay.
+
+**Responsibilities**:
+- Policy approval workflows (Temporal)
+- Exception approval workflows (Temporal)
+- Scheduled control testing (CronJob)
+- Evidence collection (scheduled)
+- Decision replay (what-if simulation)
+- Rule regression testing
+- Governance KPI computation
+
+**Temporal Workflows**:
+- `PolicyApprovalWorkflow` (extends Phase 3b HITL pattern)
+- `ExceptionApprovalWorkflow`
+- `ControlTestWorkflow`
+- `RuleRegressionWorkflow`
+
+---
+
+## 13. Sequential Implementation Plan
+
+### Phase GP-0 — Governance Foundation
+
+**Objective**: Establish governance metadata schema, audit substrate, and relationship mapping foundation before any governance service is built.
+
+**Scope**:
+- Governance schema (artifacts, versions, ownerships, relationships)
+- Audit event collector (extends Phase 1 WORM primitive)
+- Governance metadata API
+- Cross-tenant isolation verification
+
+**Components Activated**:
+```
+governance-service (new)
+PostgreSQL (governance schema)
+Temporal (audit event writer)
+MinIO (WORM bucket, extends Phase 1)
+```
+
+**Processes Activated**: G1 (Governance Model Definition), G7 (Governance Artifact Registration), G8 (Governance Metadata Management), G9 (Governance Relationship Mapping), A1 (Audit Event Collection), A2 (Immutable Audit Storage)
+
+**Deliverables**:
+```
+GP-01  governance schema migrated (V044 — corrected 2026-07-22; V030 is already used by `030_create_comments`, current migration head is `043_phase4_classification_metadata_anomaly`)
+GP-02  governance-service deployed
+GP-03  audit event collector wired to Phase 1 WORM
+GP-04  governance metadata API (CRUD)
+GP-05  cross-tenant isolation test
+```
+
+**Exit Gates**:
+```
+EG-GP01  governance artifacts can be created, versioned, queried via API
+EG-GP02  every governance artifact mutation produces immutable audit event in WORM
+EG-GP03  cross-tenant isolation verified (tenant A cannot see tenant B's artifacts)
+EG-GP04  relationship graph can be queried
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| governance-service | 100m | 200m | 128Mi | 256Mi | 1→2 |
+
+**Rollback**: Remove governance-service from ArgoCD; schema remains but is inert.
+
+**Dependencies**: Phase 1 (Security Perimeter) passed; Phase 0 (WORM primitive) verified.
+
+---
+
+### Phase GP-1 — Governance Service
+
+**Objective**: Operationalize governance artifact lifecycle: register, version, own, transition, audit.
+
+**Scope**:
+- Artifact lifecycle state machine
+- Ownership assignment and tracking
+- Version management with diff
+- Relationship graph maintenance
+- Audit trail for every mutation
+
+**Components Activated**:
+```
+governance-service (extends GP-0)
+Temporal (lifecycle workflows)
+```
+
+**Processes Activated**: G2 (Ownership Assignment), G3 (Authority Management), G4 (Governance Enforcement), G5 (Governance Escalation), G10 (Governance Repository Search), G11 (Governance Retention Management), G12 (Governance Request Intake), G13 (Review Workflow), G14 (Approval Workflow), G15 (Change Management), G17 (Governance Monitoring), G18 (Ownership & SLA Monitoring)
+
+**Deliverables**:
+```
+GP-11  lifecycle state machine enforced
+GP-12  ownership assignment API
+GP-13  version diff/compare
+GP-14  relationship graph API
+GP-15  governance search
+GP-16  governance dashboard (basic)
+```
+
+**Exit Gates**:
+```
+EG-GP11  artifact lifecycle transitions enforced (invalid transitions rejected)
+EG-GP12  ownership can be assigned, transferred, audited
+EG-GP13  version diff shows changes between any two versions
+EG-GP14  relationship graph queryable (policy → rule → decision)
+EG-GP15  governance search returns results by metadata, content, owner
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| governance-service | 200m | 400m | 256Mi | 512Mi | 2 |
+
+**Rollback**: Revert to GP-0 state; artifacts remain but lifecycle enforcement disabled.
+
+---
+
+### Phase GP-2 — Metadata Service
+
+**Objective**: Business glossary, taxonomy, metadata registry.
+
+**Scope**:
+- Glossary terms (CRUD, search)
+- Taxonomy (hierarchical, ltree-indexed)
+- Metadata schema registry
+- Tag/classification management
+
+**Components Activated**:
+```
+metadata-service (new)
+PostgreSQL (metadata schema)
+```
+
+**Processes Activated**: G16 (Exception Approval — metadata classification)
+
+**Deliverables**:
+```
+GP-21  glossary API
+GP-22  taxonomy API
+GP-23  metadata schema registry
+GP-24  tag management
+```
+
+**Exit Gates**:
+```
+EG-GP21  glossary terms searchable, synonym-aware
+EG-GP22  taxonomy hierarchy navigable
+EG-GP23  metadata schemas versioned
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| metadata-service | 100m | 200m | 128Mi | 256Mi | 1→2 |
+
+**Rollback**: Remove metadata-service; glossary/taxonomy data preserved.
+
+---
+
+### Phase GP-3 — Enterprise Policy Management
+
+**Objective**: Centralized repository for all policies with authoring, versioning, approval, publication.
+
+**Scope**:
+- Policy Repository
+- Policy Versioning
+- Approval Workflow (Temporal)
+- Policy Publication
+- Policy Retirement
+- Policy Search
+- Policy Audit Trail
+- Policy Ownership
+
+**Components Activated**:
+```
+policy-service (new)
+PostgreSQL (policy schema)
+Temporal (approval workflows)
+MinIO (policy document storage)
+admin-rbac (extends Phase 12)
+audit-service
+```
+
+**Processes Activated**: P1–P23 (all Policy Management processes)
+
+**Deliverables**:
+```
+GP-31  Policy Repository
+GP-32  Policy REST API
+GP-33  Policy Versioning
+GP-34  Approval Workflow (Temporal)
+GP-35  Publication Engine
+GP-36  Audit Logging
+GP-37  Policy Search
+GP-38  Policy Dashboard
+```
+
+**Exit Gates**:
+```
+EG-GP31  Create Policy
+EG-GP32  Update Policy
+EG-GP33  Publish Policy
+EG-GP34  Retire Policy
+EG-GP35  Rollback Policy
+EG-GP36  Search Policy
+EG-GP37  View History
+EG-GP38  All audited
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| policy-service | 200m | 400m | 256Mi | 512Mi | 1→2 |
+
+**Rollback**: Disable publication. Restore previous policy version. Resume previous active policy.
+
+**Dependencies**: Governance Service (GP-1), Authentication (Phase 1), Audit Service (Phase 1), PostgreSQL.
+
+**Validation**: Run automated integration tests. Verify audit entries. Verify policy rollback. Verify tenant isolation.
+
+---
+
+### Phase GP-4 — Rule Service Foundation
+
+**Implementation Status (2026-08-29)**: **PASS — 100/100.** All EG-GP41–EG-GP45 passed; rule-service is merged, live, Argo CD managed, tenant-isolated, policy-linked, and protected by enforced scoped networking. Authoritative evidence: `docs/build/phases/phase-gp-4-exit-gate.md`.
+
+**Objective**: Rule registration, translation, testing, deployment.
+
+**Scope**:
+- Rule registration with metadata
+- Rule translation (Rego, JSON Logic)
+- Rule testing (unit tests)
+- Rule deployment
+- Rule versioning
+
+**Components Activated**:
+```
+rule-service (new)
+PostgreSQL (rule schema)
+```
+
+**Processes Activated**: R1–R7 (Rule Registration, Categorization, Metadata, Search, Ownership, Translation, Deployment), R13 (Syntax Validation), R14 (Logical Validation)
+
+**Deliverables**:
+```
+GP-41  Rule Registry
+GP-42  Rule Translation Engine
+GP-43  Rule Test Harness
+GP-44  Rule Deployment Service
+GP-45  Rule Versioning
+```
+
+**Exit Gates**:
+```
+EG-GP41  rules can be registered with metadata
+EG-GP42  rules translate to target formats correctly
+EG-GP43  rule tests pass/fail deterministically
+EG-GP44  rules deploy to execution environment
+EG-GP45  rule versions can be rolled back
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| rule-service | 200m | 400m | 256Mi | 512Mi | 1→2 |
+
+**Rollback**: Remove rule-service; existing rules preserved in DB.
+
+---
+
+### Phase GP-5 — Decision Service
+
+**Objective**: Execute rules against facts, trace decisions, cache results, generate explanations.
+
+**Scope**:
+- Decision request handling
+- Fact gathering
+- Rule evaluation (extends Process 92)
+- Decision recording
+- Decision caching (Redis)
+- Decision tracing
+- Decision explanation
+
+**Components Activated**:
+```
+decision-service (new)
+PostgreSQL (decision schema)
+Redis (decision cache)
+```
+
+**Processes Activated**: D1–D17 (all Decision Management processes)
+
+**Deliverables**:
+```
+GP-51  Decision Engine
+GP-52  Decision Tracer
+GP-53  Decision Cache
+GP-54  Decision Explainer
+GP-55  Decision Recorder
+```
+
+**Exit Gates**:
+```
+EG-GP51  decisions execute rules against facts correctly
+EG-GP52  every decision has complete trace
+EG-GP53  cache reduces latency ≥30% for repeated fact sets
+EG-GP54  explanations generated for 100% of sampled decisions
+EG-GP55  decisions persisted for audit/replay
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| decision-service | 300m | 600m | 384Mi | 768Mi | 1→2 |
+
+**Rollback**: Disable decision tracing and caching; decisions still made but not traced.
+
+---
+
+### Phase GP-6 — Compliance Service Foundation
+
+**Objective**: Controls, evidence collection, regulatory mapping.
+
+**Scope**:
+- Control definition
+- Regulatory mapping (SOC2, GDPR, HIPAA, ISO 27001)
+- Evidence collection (automated from audit logs)
+- Evidence classification
+
+**Components Activated**:
+```
+compliance-service (new)
+PostgreSQL (compliance schema)
+```
+
+**Processes Activated**: A3 (Audit Search), A4 (Evidence Retrieval), A5 (Regulatory Mapping), A6 (Control Testing), A7 (Compliance Evaluation), A8 (Gap Detection), A10 (Evidence Classification), A18 (Compliance Reporting)
+
+**Deliverables**:
+```
+GP-61  Control Registry
+GP-62  Regulatory Mapping
+GP-63  Evidence Collector
+GP-64  Evidence Classifier
+GP-65  Compliance Reporter
+```
+
+**Exit Gates**:
+```
+EG-GP61  controls defined and mapped to frameworks
+EG-GP62  regulatory mapping covers SOC2, GDPR, HIPAA
+EG-GP63  evidence collected automatically from audit logs
+EG-GP64  evidence classified by control, regulation, criticality
+EG-GP65  compliance reports generated for mapped frameworks
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| compliance-service | 200m | 400m | 256Mi | 512Mi | 1→2 |
+
+**Rollback**: Remove compliance-service; controls/evidence preserved.
+
+**Dependencies**: Governance Service (GP-1), PostgreSQL. **EG-63 (evidence collected automatically from audit logs) is blocked on Phase 7** — per the Sequential Build Plan, full audit-log shipping (Process 91) does not complete until Phase 7 (HITL Gates 5–7 & Export), and as of 2026-07-22 Phase 7 has no brief or exit-gate record — it has not been started. GP-6 may deploy `compliance-service` and define controls, but the evidence-collection deliverable (GP-63) cannot pass its exit gate until Phase 7 passes its own.
+
+---
+
+### Phase GP-7 — Governance Portal
+
+**Objective**: Unified admin UI for all governance functions.
+
+**Scope**:
+- Governance dashboard
+- Policy studio
+- Rule studio (basic)
+- Decision explorer
+- Compliance console
+- Metadata browser
+
+**Components Activated**:
+```
+governance-portal (new frontend bundle)
+apps/frontend/src/bundles/governance/
+```
+
+**Processes Activated**: AD1–AD10 (all Administration processes)
+
+**Deliverables**:
+```
+GP-71  Governance Dashboard
+GP-72  Policy Studio
+GP-73  Rule Studio (basic)
+GP-74  Decision Explorer
+GP-75  Compliance Console
+GP-76  Metadata Browser
+```
+
+**Exit Gates**:
+```
+EG-GP71  dashboard shows real-time KPIs
+EG-GP72  policies can be authored, versioned, approved via UI
+EG-GP73  rules can be created and tested via UI
+EG-GP74  decision traces viewable
+EG-GP75  controls, evidence, exceptions manageable
+EG-GP76  glossary and taxonomy browsable
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| governance-portal | 100m | 200m | 128Mi | 256Mi | 1→2 |
+
+**Rollback**: Remove governance-portal bundle; API remains accessible.
+
+---
+
+### Phase GP-8 — Governance Worker
+
+**Objective**: Background jobs, Temporal workflows, scheduled validation.
+
+**Scope**:
+- Policy approval workflows (Temporal)
+- Exception approval workflows
+- Scheduled control testing
+- Evidence collection (scheduled)
+- Governance KPI computation
+
+**Components Activated**:
+```
+governance-worker (new Temporal worker)
+Temporal (workflows)
+```
+
+**Processes Activated**: G6 (Governance KPI Tracking), G16 (Exception Approval)
+
+**Deliverables**:
+```
+GP-81  PolicyApprovalWorkflow
+GP-82  ExceptionApprovalWorkflow
+GP-83  ControlTestWorkflow (scheduled)
+GP-84  EvidenceCollectionWorkflow (scheduled)
+GP-85  KPI Computation Workflow
+```
+
+**Exit Gates**:
+```
+EG-GP81  policy approval workflow completes end-to-end
+EG-GP82  exception approval workflow completes end-to-end
+EG-GP83  control tests run weekly and report results
+EG-GP84  evidence collected on schedule
+EG-GP85  KPIs computed and displayed
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| governance-worker | 200m | 400m | 256Mi | 512Mi | 1→2 |
+
+**Rollback**: Remove governance-worker; workflows stop but data preserved.
+
+---
+
+### Phase GP-9 — Advanced Rule Engine
+
+**Objective**: Rule chaining, dependency analysis, conflict detection, priority resolution.
+
+**Scope**:
+- Rule chaining (forward/backward)
+- Dependency discovery
+- Impact analysis
+- Conflict detection
+- Priority resolution
+- Contradiction analysis
+
+**Components Activated**:
+```
+rule-service (extends GP-4)
+```
+
+**Processes Activated**: R8 (Rule Evaluation — full engine), R9 (Fact Processing), R10 (Decision Execution), R11 (Rule Chaining), R12 (Action Triggering), R21 (Dependency Discovery), R22 (Impact Analysis), R23 (Relationship Mapping), R24 (Change Risk Assessment), R25 (Conflict Detection), R26 (Priority Resolution), R27 (Contradiction Analysis)
+
+**Deliverables**:
+```
+GP-91  Rule Chaining Engine
+GP-92  Dependency Analyzer
+GP-93  Impact Analyzer
+GP-94  Conflict Detector
+GP-95  Priority Resolver
+```
+
+**Exit Gates**:
+```
+EG-GP91  rule chaining evaluates correctly
+EG-GP92  dependencies discovered and visualized
+EG-GP93  impact analysis predicts downstream effects
+EG-GP94  conflicts detected and reported
+EG-GP95  priority resolution deterministic
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| rule-service | 400m | 800m | 512Mi | 1Gi | 2→3 |
+
+**Rollback**: Revert to GP-4 rule engine; chaining disabled.
+
+---
+
+### Phase GP-10 — Decision Analytics
+
+**Objective**: Decision volume, latency, accuracy, trend analysis.
+
+**Scope**:
+- Decision volume metrics
+- Latency analysis
+- Accuracy measurement (against ground truth)
+- Rule performance analysis
+- Trend analysis
+
+**Components Activated**:
+```
+decision-service (extends GP-5)
+Prometheus (metrics)
+Grafana (dashboards)
+```
+
+**Processes Activated**: D13 (Decision Monitoring), D14 (Accuracy Measurement), D15 (Rule Performance Analysis), D16 (Trend Analysis), D17 (Decision Performance Optimization)
+
+**Deliverables**:
+```
+GP-101  Decision Analytics Pipeline
+GP-102  Accuracy Measurement
+GP-103  Rule Performance Dashboard
+GP-104  Trend Analysis
+```
+
+**Exit Gates**:
+```
+EG-GP101  decision metrics captured
+EG-GP102  accuracy measured against ground truth
+EG-GP103  rule hit rate, false positive rate visible
+EG-GP104  trends analyzed over time
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| decision-service | 400m | 800m | 512Mi | 1Gi | 2→3 |
+
+**Rollback**: Disable analytics; decisions still made.
+
+---
+
+### Phase GP-11 — Exception Management
+
+**Objective**: Request, assess, approve, monitor exceptions to policies/rules.
+
+**Scope**:
+- Exception request submission
+- Risk assessment
+- Approval workflow (Temporal)
+- Expiry monitoring
+- Exception audit trail
+
+**Components Activated**:
+```
+compliance-service (extends GP-6)
+Temporal (exception workflows)
+```
+
+**Processes Activated**: A13 (Exception Request), A14 (Exception Risk Assessment), A15 (Exception Approval), A16 (Exception Expiry Monitoring)
+
+**Deliverables**:
+```
+GP-111  Exception Request API
+GP-112  Risk Assessment Engine
+GP-113  ExceptionApprovalWorkflow
+GP-114  Expiry Monitor
+```
+
+**Exit Gates**:
+```
+EG-GP111  exceptions can be requested
+EG-GP112  risk assessed automatically
+EG-GP113  approval workflow completes
+EG-GP114  expired exceptions detected and enforced
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| compliance-service | 300m | 600m | 384Mi | 768Mi | 2 |
+
+**Rollback**: Disable exception workflows; existing exceptions preserved.
+
+---
+
+### Phase GP-12 — Evidence Management
+
+**Objective**: Evidence approval, retention, audit-ready packaging.
+
+**Scope**:
+- Evidence approval workflow
+- Evidence retention (regulatory schedules)
+- Evidence packaging for audits
+- Evidence search
+
+**Components Activated**:
+```
+compliance-service (extends GP-6)
+```
+
+**Processes Activated**: A9 (Evidence Collection — extends), A11 (Evidence Approval), A12 (Evidence Retention)
+
+**Deliverables**:
+```
+GP-121  Evidence Approval Workflow
+GP-122  Retention Scheduler
+GP-123  Audit Package Generator
+GP-124  Evidence Search
+```
+
+**Exit Gates**:
+```
+EG-GP121  evidence can be approved
+EG-GP122  retention schedules enforced
+EG-GP123  audit packages generated
+EG-GP124  evidence searchable
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| compliance-service | 300m | 600m | 384Mi | 768Mi | 2 |
+
+**Rollback**: Disable evidence workflows; evidence preserved.
+
+---
+
+### Phase GP-13 — Digital Signature Abstraction
+
+**Objective**: Internal digital signature layer (abstracts Process 85 external integration).
+
+**Scope**:
+- Document signing (internal crypto or Process 85)
+- Approval signing
+- Signature verification
+- Non-repudiation
+
+**Components Activated**:
+```
+compliance-service (extends GP-6)
+Vault (key management)
+```
+
+**Processes Activated**: A17 (Digital Signature Service)
+
+**Deliverables**:
+```
+GP-131  Signature Service (internal)
+GP-132  Process 85 Integration (external)
+GP-133  Signature Verifier
+GP-134  Non-repudiation Log
+```
+
+**Exit Gates**:
+```
+EG-GP131  documents can be signed internally
+EG-GP132  Process 85 integration works
+EG-GP133  signatures verifiable
+EG-GP134  non-repudiation logged
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| compliance-service | 300m | 600m | 384Mi | 768Mi | 2 |
+
+**Rollback**: Disable signature service; existing signatures preserved.
+
+---
+
+### Phase GP-14 — Advanced Simulation
+
+**Objective**: What-if analysis, historical replay, impact prediction.
+
+**Scope**:
+- Scenario creation
+- What-if analysis
+- Historical replay
+- Impact prediction
+
+**Components Activated**:
+```
+rule-service (extends GP-9)
+governance-worker (extends GP-8)
+```
+
+**Processes Activated**: R17 (Scenario Creation), R18 (What-if Analysis), R19 (Historical Replay), R20 (Impact Prediction)
+
+**Deliverables**:
+```
+GP-141  Scenario Builder
+GP-142  What-if Engine
+GP-143  Replay Engine
+GP-144  Impact Predictor
+```
+
+**Exit Gates**:
+```
+EG-GP141  scenarios can be created
+EG-GP142  what-if analysis runs
+EG-GP143  historical replay works
+EG-GP144  impact predicted accurately
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| rule-service | 500m | 1000m | 768Mi | 1.5Gi | 2→3 |
+| governance-worker | 300m | 600m | 512Mi | 1Gi | 2 |
+
+**Rollback**: Disable simulation; rules still execute normally.
+
+---
+
+### Phase GP-15 — Rule Studio (Advanced)
+
+**Objective**: Visual rule builder, testing console, simulation UI.
+
+**Scope**:
+- Visual rule builder
+- Testing console
+- Simulation UI
+- Regression testing UI
+
+**Components Activated**:
+```
+governance-portal (extends GP-7)
+```
+
+**Processes Activated**: AD5 (Rule Creation & Testing), AD6 (Rule Simulation & Deployment), AD7 (Test Scenario Creation), AD8 (Regression Testing UI), AD9 (Production Replay & Impact Analysis)
+
+**Deliverables**:
+```
+GP-151  Visual Rule Builder
+GP-152  Testing Console
+GP-153  Simulation UI
+GP-154  Regression Testing UI
+```
+
+**Exit Gates**:
+```
+EG-GP151  rules can be built visually
+EG-GP152  rules can be tested
+EG-GP153  simulations can be run
+EG-GP154  regression tests can be executed
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| governance-portal | 200m | 400m | 256Mi | 512Mi | 2 |
+
+**Rollback**: Remove advanced rule studio UI; basic rule studio remains.
+
+---
+
+### Phase GP-16 — Policy Studio (Advanced)
+
+**Objective**: Advanced policy authoring, validation, simulation.
+
+**Scope**:
+- Advanced policy authoring
+- Policy validation
+- Policy simulation
+- Policy comparison
+
+**Components Activated**:
+```
+governance-portal (extends GP-7)
+policy-service (extends GP-3)
+```
+
+**Processes Activated**: AD3 (Policy Authoring & Editing), AD4 (Policy Review & Publishing), P10 (Policy Completeness Validation), P11 (Policy Regulatory Validation), P12 (Policy Consistency Validation), P13 (Policy Executability Validation), P20 (Policy Change Tracking), P21 (Policy Version Comparison), P22 (Policy Rollback), P23 (Policy Historical Audit)
+
+**Deliverables**:
+```
+GP-161  Advanced Policy Authoring
+GP-162  Policy Validation
+GP-163  Policy Simulation
+GP-164  Policy Comparison
+```
+
+**Exit Gates**:
+```
+EG-GP161  policies can be authored with validation
+EG-GP162  policies validated for completeness, regulatory, consistency
+EG-GP163  policies can be simulated
+EG-GP164  policy versions can be compared
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| governance-portal | 200m | 400m | 256Mi | 512Mi | 2 |
+| policy-service | 300m | 600m | 384Mi | 768Mi | 2 |
+
+**Rollback**: Remove advanced policy studio UI; basic policy studio remains.
+
+---
+
+### Phase GP-17 — Governance KPIs
+
+**Objective**: Governance KPI tracking, ownership monitoring, SLA monitoring.
+
+**Scope**:
+- Governance KPI tracking
+- Ownership & SLA monitoring
+- Unmanaged asset detection
+- Approval timeline tracking
+
+**Components Activated**:
+```
+governance-service (extends GP-1)
+Prometheus (metrics)
+Grafana (dashboards)
+```
+
+**Processes Activated**: G6 (Governance KPI Tracking), G17 (Governance Monitoring), G18 (Ownership & SLA Monitoring)
+
+**Deliverables**:
+```
+GP-171  KPI Tracking
+GP-172  Ownership Monitor
+GP-173  SLA Monitor
+GP-174  Unmanaged Asset Detector
+```
+
+**Exit Gates**:
+```
+EG-GP171  KPIs tracked and displayed
+EG-GP172  ownership monitored
+EG-GP173  SLAs monitored
+EG-GP174  unmanaged assets detected
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| governance-service | 300m | 600m | 384Mi | 768Mi | 2 |
+
+**Rollback**: Disable KPI tracking; governance data preserved.
+
+---
+
+### Phase GP-18 — Control Testing
+
+**Objective**: Automated control effectiveness testing.
+
+**Scope**:
+- Control test framework
+- Automated test execution
+- Test result reporting
+- Test scheduling
+
+**Components Activated**:
+```
+compliance-service (extends GP-6)
+governance-worker (extends GP-8)
+```
+
+**Processes Activated**: A6 (Control Testing)
+
+**Deliverables**:
+```
+GP-181  Control Test Framework
+GP-182  Test Executor
+GP-183  Test Reporter
+GP-184  Test Scheduler
+```
+
+**Exit Gates**:
+```
+EG-GP181  control tests defined
+EG-GP182  tests execute automatically
+EG-GP183  results reported
+EG-GP184  tests scheduled
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| compliance-service | 300m | 600m | 384Mi | 768Mi | 2 |
+| governance-worker | 300m | 600m | 512Mi | 1Gi | 2 |
+
+**Rollback**: Disable control testing; controls preserved.
+
+---
+
+### Phase GP-19 — Regulatory Mapping (Advanced)
+
+**Objective**: Advanced regulatory mapping, gap detection, compliance scoring.
+
+**Scope**:
+- Advanced regulatory mapping
+- Gap detection
+- Compliance scoring (weighted control assessments)
+- Regulatory change tracking
+
+**Components Activated**:
+```
+compliance-service (extends GP-6)
+```
+
+**Processes Activated**: A5 (Regulatory Mapping — extends), A7 (Compliance Evaluation — extends), A8 (Gap Detection)
+
+**Deliverables**:
+```
+GP-191  Advanced Regulatory Mapper
+GP-192  Gap Detector
+GP-193  Compliance Scorer
+GP-194  Regulatory Change Tracker
+```
+
+**Exit Gates**:
+```
+EG-GP191  regulatory mapping advanced
+EG-GP192  gaps detected
+EG-GP193  compliance scored
+EG-GP194  regulatory changes tracked
+```
+
+**Resources**:
+| Service | CPU Req | CPU Lim | Mem Req | Mem Lim | Replicas |
+| --- | --- | --- | --- | --- | --- |
+| compliance-service | 400m | 800m | 512Mi | 1Gi | 2→3 |
+
+**Rollback**: Disable advanced mapping; basic mapping preserved.
+
+---
+
+### Phase GP-20 — Production Stabilization
+
+**Objective**: Achieve sustained production stability for GPBRMS with all SLOs met.
+
+**Scope**:
+- 30-day sustained operation window
+- All GPBRMS SLOs met
+- Zero Sev-1/Sev-2 incidents in GPBRMS
+- Full GPBRMS readiness review
+- Capacity validation
+
+**Components Activated**:
+```
+All GPBRMS services at production capacity
+```
+
+**Processes Activated**: All GPBRMS processes at full production capacity.
+
+**Exit Gates**:
+```
+EG-GP201  30 consecutive days of sustained GPBRMS operation
+EG-GP202  All GPBRMS SLOs met for entire 30-day period
+EG-GP203  Zero Sev-1 or Sev-2 incidents in GPBRMS
+EG-GP204  GPBRMS capacity validated at expected production loads
+EG-GP205  Full GPBRMS readiness review signed off
+```
+
+**Rollback**: N/A — Phase GP-20 is the terminal phase for GPBRMS build sequence; issues during stabilization trigger investigation and remediation within the phase.
+
+---
+
+## 14. Process Registry
+
+### 14.1 GPBRMS Process Summary
+
+| Subsystem | Processes | Fully Covered | Partially Covered | Fully Missing |
+| --- | --- | --- | --- | --- |
+| Governance Management (G) | 18 | 0 | 0 | 18 |
+| Policy Management (P) | 23 | 0 | 2 (tangential) | 21 |
+| Business Rule Management (R) | 31 | 0 | 1 (tangential — Process 92 citation retracted 2026-07-22, see §3.2) | 30 |
+| Decision Management (D) | 17 | 0 | 1 (Process 12 — corrected 2026-07-22 from Process 61, see §3.2) | 16 |
+| Audit & Compliance (A) | 18 | 0 | 10 | 8 |
+| Administration (AD) | 10 | 0 | 1 (tangential) | 9 |
+| **Total** | **117** | **0** | **15** | **102** |
+
+**Net new processes needed**: ~102 (revised 2026-07-22 — one fewer "partial coverage" claim survives §3.2's verification pass; after deduplication of GPBRMS overlaps and accounting for partial coverage extensions vs net-new).
+
+### 14.2 Integration with Existing DIP Processes
+
+**Corrected 2026-07-22 to match §3.2** — this table originally repeated the same seven wrong/nonexistent process citations. See §3.2 for the verification detail; only the confirmed matches are listed here.
+
+| Existing DIP Process | GPBRMS Extension |
+| --- | --- |
+| — (net-new, no existing DIP process) | R8 (Rule Evaluation — full engine) |
+| — (net-new, no existing DIP process) | A12 (Evidence Retention) |
+| — (net-new, no existing DIP process) | A7 (Compliance Evaluation) |
+| **Process 64** (Compliance Reporting) | Extended by A18 (Compliance Reporting) |
+| **Process 91** (Audit Log Shipping) | Extended by A1 (Audit Event Collection), A2 (Immutable Audit Storage) |
+| **Process 12** (AI Explainability) | Extended by D9 (Decision Trace) |
+| — (net-new; do not present as abstracting the deferred, unowned Processes 83–85 E-Signature scope from `sitemap-v8.txt`) | A17 (Digital Signature Service) |
+| Process 89 (Tenant Data Isolation) | Inherited by all six services (§2 P8) |
+
+---
+
+## 15. Deliverables
+
+### 15.1 Cumulative Deliverable Count
+
+| Phase | Deliverables | Cumulative |
+| --- | --- | --- |
+| GP-0 | 5 | 5 |
+| GP-1 | 6 | 11 |
+| GP-2 | 4 | 15 |
+| GP-3 | 8 | 23 |
+| GP-4 | 5 | 28 |
+| GP-5 | 5 | 33 |
+| GP-6 | 5 | 38 |
+| GP-7 | 6 | 44 |
+| GP-8 | 5 | 49 |
+| GP-9 | 5 | 54 |
+| GP-10 | 4 | 58 |
+| GP-11 | 4 | 62 |
+| GP-12 | 4 | 66 |
+| GP-13 | 4 | 70 |
+| GP-14 | 4 | 74 |
+| GP-15 | 4 | 78 |
+| GP-16 | 4 | 82 |
+| GP-17 | 4 | 86 |
+| GP-18 | 4 | 90 |
+| GP-19 | 4 | 94 |
+| GP-20 | 0 (stabilization) | 94 |
+
+**Total**: 94 deliverables across 20 phases.
+
+---
+
+## 16. Exit Gates
+
+### 16.1 Cumulative Exit Gate Count
+
+| Phase | Exit Gates | Cumulative |
+| --- | --- | --- |
+| GP-0 | 4 | 4 |
+| GP-1 | 5 | 9 |
+| GP-2 | 3 | 12 |
+| GP-3 | 8 | 20 |
+| GP-4 | 5 | 25 |
+| GP-5 | 5 | 30 |
+| GP-6 | 5 | 35 |
+| GP-7 | 6 | 41 |
+| GP-8 | 5 | 46 |
+| GP-9 | 5 | 51 |
+| GP-10 | 4 | 55 |
+| GP-11 | 4 | 59 |
+| GP-12 | 4 | 63 |
+| GP-13 | 4 | 67 |
+| GP-14 | 4 | 71 |
+| GP-15 | 4 | 75 |
+| GP-16 | 4 | 79 |
+| GP-17 | 4 | 83 |
+| GP-18 | 4 | 87 |
+| GP-19 | 4 | 91 |
+| GP-20 | 5 | 96 |
+
+**Total**: 96 exit gates across 20 phases.
+
+---
+
+## 17. APIs
+
+### 17.1 API Surface Summary
+
+| Service | Endpoints | Auth | Rate Limit |
+| --- | --- | --- | --- |
+| Governance Service | 10 | Phase 1 ForwardAuth | 1000 req/min |
+| Policy Service | 12 | Phase 1 ForwardAuth | 500 req/min |
+| Rule Service | 15 | Phase 1 ForwardAuth | 500 req/min |
+| Decision Service | 8 | Phase 1 ForwardAuth | 2000 req/min |
+| Metadata Service | 10 | Phase 1 ForwardAuth | 1000 req/min |
+| Compliance Service | 18 | Phase 1 ForwardAuth | 500 req/min |
+
+**All APIs**:
+- Rooted under `/v1/governance/`, `/v1/policy/`, `/v1/rule/`, `/v1/decision/`, `/v1/metadata/`, `/v1/compliance/`
+- OpenAPI 3.1 specs exposed (Phase 11 pattern)
+- Tenant-scoped (Process 89)
+- Audited (Process 127)
+
+**Implemented state (audit reconciliation 2026-09-03) — read the table above as the plan, not the deployment:** the live surface is **governance-service** (artifacts/versions/transitions/ownerships/relationships/graph/search/dashboard at `/v1/governance/*`, plus `/v1/metadata/*` glossary/taxonomy/schemas/tags routes) and **rule-service** (`/v1/rules*`, GP-4). There is **no separate policy-service, decision-service, or compliance-service**; no `/v1/policy/*`/`/v1/rule/` (singular) roots as listed — the shipped route roots are `/v1/policies` and `/v1/rules` (plural). The four live GP workloads are owned by a single ArgoCD Application, not one-per-service; the governance UI lives under the frontend `admin-rbac` bundle rather than a `bundles/governance`.
+
+### 17.2 OpenAPI Specs
+
+Each service exposes `/openapi.json` following Phase 11 pattern:
+- `GET /v1/governance/openapi.json`
+- `GET /v1/policy/openapi.json`
+- `GET /v1/rule/openapi.json`
+- `GET /v1/decision/openapi.json`
+- `GET /v1/metadata/openapi.json`
+- `GET /v1/compliance/openapi.json`
+
+---
+
+**Implemented state (audit reconciliation 2026-09-03):** the OpenAPI spec promises in §17.2 above (`GET /v1/governance/openapi.json` etc.) are **not fulfilled** — neither governance-service nor rule-service exposes an `openapi.json` handler at baseline. Reconcile §17.2 with Phase 11 before relying on it.
+
+## 18. Database Model
+
+### 18.1 Schema Summary
+
+| Schema | Tables | Est. Size (Year 1) |
+| --- | --- | --- |
+| governance | artifacts, artifact_versions, ownerships, relationships | 100 MB |
+| policy | policies, policy_versions, approval_workflows | 50 MB |
+| rule | rules, rule_versions, rule_deployments, rule_dependencies | 50 MB |
+| decision | decisions | 500 MB |
+| metadata | glossary_terms, taxonomy_nodes | 10 MB |
+| compliance | controls, evidence, exceptions | 200 MB |
+
+**Total**: ~910 MB Year 1 (well within PostgreSQL capacity).
+
+**Implemented state (audit reconciliation 2026-09-03) — schema summary is not what shipped:** only two GPBRMS PostgreSQL schemas exist — **`governance`** (migration V044: artifacts/artifact_versions/ownerships/relationships + audit_events/audit_exports) and **`metadata`** (V060: glossary_terms/taxonomy_nodes/schema_registry/schema_versions/tags). There is **no `policy`, `rule`, `decision`, or `compliance` schema**. Policies are `governance.artifacts` rows (type POLICY) plus `governance.policy_publications` (V071); business-rule/compliance/retention tables live inside `governance` via `067_governance_extensions`; rule-profile tables live inside `governance` via `126_gp4_rule_foundation`; the `decision.decisions` and `compliance.controls` DDL in this document's earlier sections was never created. The §5–§9 DDL blocks therefore describe the original design, not the executed model.
+
+### 18.2 Migration Strategy
+
+All GPBRMS migrations follow Phase 2 Process 93 (Zero-Downtime Schema Migrations):
+- Expand-contract pattern
+- No lock > 1 second
+- `CREATE INDEX CONCURRENTLY`
+- Applied via ArgoCD
+
+**Migration numbering**: V044+ (corrected 2026-07-22 — the live migration head in `services/dip-migration-runner/migrations/` is `043_phase4_classification_metadata_anomaly`; V030 is already taken by `030_create_comments`, and V022 belongs to Phase 2's `tenant_upload_policies.duplicate_policy` extension, not Phase 2.5)
+
+---
+
+## 19. Capacity Planning
+
+### 19.1 Aggregate Resource Requirements
+
+| Phase | Additional CPU | Additional Memory | Total Services |
+| --- | --- | --- | --- |
+| GP-0 | 100m | 128Mi | 1 |
+| GP-1 | 100m | 128Mi | 0 (extends) |
+| GP-2 | 100m | 128Mi | 1 |
+| GP-3 | 200m | 256Mi | 1 |
+| GP-4 | 200m | 256Mi | 1 |
+| GP-5 | 100m | 128Mi | 1 |
+| GP-6 | 200m | 256Mi | 1 |
+| GP-7 | 100m | 128Mi | 1 (frontend) |
+| GP-8 | 200m | 256Mi | 1 |
+| GP-9 | 200m | 256Mi | 0 (extends) |
+| GP-10 | 100m | 128Mi | 0 (extends) |
+| GP-11 | 100m | 128Mi | 0 (extends) |
+| GP-12 | 0 | 0 | 0 (extends) |
+| GP-13 | 0 | 0 | 0 (extends) |
+| GP-14 | 300m | 256Mi | 0 (extends) |
+| GP-15 | 100m | 128Mi | 0 (extends) |
+| GP-16 | 100m | 128Mi | 0 (extends) |
+| GP-17 | 100m | 128Mi | 0 (extends) |
+| GP-18 | 100m | 256Mi | 0 (extends) |
+| GP-19 | 100m | 256Mi | 0 (extends) |
+| **Total** | **2400m** | **2816Mi** | **8 new services** |
+
+### 19.2 Capacity Governance
+
+Per the Sequential Build Plan's Capacity Governance Rules:
+- Requests set conservatively (guaranteed floor); limits permit burst
+- HPA `maxReplicas` bounded by measured live headroom
+- VPA runs in recommendation-only mode
+- When sustained cluster CPU or memory utilization crosses threshold, a node is added via Terraform → Ansible before the next scale-dependent phase proceeds
+
+**Current cluster**: 6× CPX32 (24 vCPU / 48 GB RAM) — *(corrected 2026-09-03: the cluster grew from 5 to 6 CPX32 nodes on 2026-07-28 after this section's capacity assertion failed its own capacity gate; the earlier 5×/12% figures are historical)*
+**GPBRMS adds**: 2.4 vCPU / 2.8 GB RAM requests (~10% of the 6-node cluster capacity) — **at request values only; limits burst higher and are not summed here**
+
+**Verdict, corrected 2026-07-22: this is asserted, not measured, and should not be read as a Phase 0-style gate-pass.** Per this document's own P3 ("Measured, not asserted") and the Sequential Build Plan's Capacity Governance Rule 2 (HPA `maxReplicas` bounded by *measured* live headroom, never a notional ceiling), the "fits" conclusion has not been checked against Phase 0's live capacity baseline (D10) or the current in-flight utilization from Phases 4–12g, which are already running on this same cluster. Before GP-3 (the first GPBRMS phase carrying real ongoing load — Temporal workflows, MinIO policy documents, admin-rbac traffic), pull the live per-node utilization from the Phase 0 capacity dashboard (D7/D10) and confirm headroom exists for GPBRMS's request floor on top of it. Do not wait until GP-14 to make first contact with real numbers.
+
+---
+
+## 20. Future Roadmap
+
+### 20.1 Post-GP-20 Capabilities
+
+After Phase GP-20 stabilizes, consider:
+
+| Capability | Trigger | Phase |
+| --- | --- | --- |
+| Multi-region governance | Expansion to new regions | GP-21 |
+| Federated governance | Multi-entity organization | GP-22 |
+| AI-assisted policy authoring | LLM integration | GP-23 |
+| Blockchain-anchored audit | Legal requirement | GP-24 |
+| Advanced regulatory AI | Regulatory complexity | GP-25 |
+
+### 20.2 Deferred Until Phase 10 Stable
+
+Per the Sequential Build Plan's Deferred Features pattern, the following are deferred until DIP Phase 10 is stable:
+- Blockchain Anchoring (GP-24)
+- Federated Learning (GP-22)
+- Advanced AI Agent Workflows (GP-23)
+
+---
+
+## Appendix A — Reconciliation Notes
+
+### A-1 — Process Registry Integration
+
+This document uses prefix numbering (G-/P-/R-/D-/A-/AD-) to avoid collision with existing DIP processes 1–195. This preserves the Sequential Build Plan's R-1 reconciliation (124-vs-189 registry discrepancy) at the numbering-scheme level.
+
+**Correction, 2026-07-22**: the 1.0 draft's claim that this document "does not compound" R-1 was not true in practice — §3.2/§14.2 originally cited seven specific existing-DIP-process numbers, and verification against a live read of `Sequential Build Plan.md` found six wrong (pointing at unrelated billing/OCR/incident-response processes) and three referencing names that don't exist in the Build Plan at all. A wrong citation is a third source of truth, which is exactly what R-1 warns against. Both tables have been corrected in place (§3.2, §14.2) rather than left as a known issue, following the same disclose-and-fix convention the Build Plan itself uses for its own R-series notes.
+
+### A-2 — Hard Sequencing Compliance
+
+All GPBRMS phases respect the Sequential Build Plan's three hard sequencing rules:
+1. **Auth before exposure**: GP-0 comes after Phase 1 (Security Perimeter)
+2. **Stores before consumers**: Governance schema (GP-0) built before policy/rule services consume it
+3. **Pipeline before gates**: Basic governance (GP-0) built before HITL gates need to reference it
+
+### A-3 — Integration with Existing Phases
+
+GPBRMS phases integrate with existing DIP phases:
+- GP-0 extends Phase 1 (WORM primitive) — Phase 1 is PASS as of 2026-07-22, so GP-0 is sequenceable now
+- GP-3 extends Phase 3b (Temporal workflows)
+- GP-6 depends on Phase 7 (Process 91 full audit-log shipping) for automated evidence collection from audit logs (EG-63) — **added 2026-07-22; Phase 7 (HITL Gates 5–7 & Export) has no brief or exit-gate record and has not been started**, so GP-6 can deploy `compliance-service` and define controls but cannot close EG-63 until Phase 7 passes
+- GP-7 extends Phase 12 (admin-rbac bundle) — Phase 12 is PARTIAL across its a–g sub-phases (12e/12f PASS) as of 2026-07-22, not fully PASS
+- GP-8 extends Phase 2 (Temporal infrastructure)
+
+---
+
+## Appendix B — Testing Strategy
+
+### B-1 — Test Levels
+
+| Level | Scope | Tool |
+| --- | --- | --- |
+| Unit | Service logic | Go test / Python pytest |
+| Integration | Service + DB + Temporal | Testcontainers |
+| E2E | Full governance workflow | Playwright + Temporal test harness |
+| Chaos | Node failure, network partition | Litmus / custom |
+
+### B-2 — Exit Gate Verification
+
+Every exit gate has a corresponding automated test:
+- Tests run in CI on every PR
+- Tests run in staging before gate evaluation
+- Tests run in production during Phase GP-20 stabilization
+
+---
+
+## Appendix C — Rollback Procedures
+
+### C-1 — Rollback Principles
+
+1. **Governance data is additive**: Removing governance services never deletes DIP data
+2. **Schema migrations are reversible**: All GPBRMS migrations have down migrations
+3. **Temporal workflows can be paused**: Active workflows can be paused and resumed after rollback
+4. **Audit trail is immutable**: Audit events in WORM bucket are never deleted
+
+### C-2 — Per-Phase Rollback
+
+Each phase's rollback procedure is documented in §13. Common patterns:
+- Remove service from ArgoCD
+- Revert schema migration (down migration)
+- Pause Temporal workflows
+- Restore previous configuration
+
+---
+
+**End of Specification**
+
+This document is the authoritative Single Source of Truth for the GPBRMS build sequence. It extends the Sequential Build Plan (Revision 4.1) with the governance control plane. Where this document and the Sequential Build Plan disagree, the Sequential Build Plan governs for DIP concerns; this document governs for GPBRMS concerns. Update this document in place using the same additive, dated, divergence-flagged discipline the Sequential Build Plan established.

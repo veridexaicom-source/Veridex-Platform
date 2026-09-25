@@ -10,8 +10,8 @@ describe('route preview registry', () => {
       expect(resolvePreview(surface.id, String(index))?.route.path).toBe(route.path);
       return url;
     }));
-    expect(urls).toHaveLength(60);
-    expect(new Set(urls).size).toBe(60);
+    expect(urls).toHaveLength(70);
+    expect(new Set(urls).size).toBe(70);
   });
 
   it('derives breadcrumbs from parent routes and rejects unknown pages', () => {

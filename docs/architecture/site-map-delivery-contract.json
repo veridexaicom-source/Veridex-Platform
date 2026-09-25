@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "contract_id": "veridex-site-map-v8-delivery",
+  "contract_id": "veridex-site-map-v9-delivery",
   "source_of_truth": "apps/site/src/data/siteGraph.ts",
-  "required_totals": { "surfaces": 7, "connections": 8, "routes": 60 },
+  "required_totals": { "surfaces": 8, "connections": 9, "routes": 70 },
   "surfaces": [
     { "id": "home", "route_count": 9, "namespace": "site", "frontend_workload": "public-site", "backend_workloads": [], "unresolved": [] },
     { "id": "auth", "route_count": 6, "namespace": "veridex-edge", "frontend_workload": "frontend", "backend_workloads": ["auth-service"], "unresolved": [] },
@@ -10,9 +10,10 @@
     { "id": "review", "route_count": 4, "namespace": "veridex-edge", "frontend_workload": "frontend", "backend_workloads": ["hitl-service", "temporal-workers"], "unresolved": ["Reviewer IP allowlist CIDRs are not supplied"] },
     { "id": "tenant", "route_count": 12, "namespace": "veridex-edge", "frontend_workload": "frontend", "backend_workloads": ["auth-service", "governance-service", "metadata-service", "policy-service", "rule-service"], "unresolved": ["Backend permission contract must replace role guessing"] },
     { "id": "admin", "route_count": 14, "namespace": "veridex-edge", "frontend_workload": "frontend", "backend_workloads": ["auth-service", "governance-service", "processing-authorization-api"], "unresolved": ["Administrator IP allowlist CIDRs are not supplied", "Operational hub API ownership is not assigned"] },
-    { "id": "share", "route_count": 3, "namespace": "veridex-edge", "frontend_workload": "frontend", "backend_workloads": ["file-manager"], "unresolved": ["Share-token API has no workload-map entry", "E-signature backend owner and service do not exist"] }
+    { "id": "share", "route_count": 3, "namespace": "veridex-edge", "frontend_workload": "frontend", "backend_workloads": ["file-manager"], "unresolved": ["Share-token API has no workload-map entry", "E-signature backend owner and service do not exist"] },
+    { "id": "governance", "route_count": 10, "namespace": "veridex-edge", "frontend_workload": "frontend", "backend_workloads": ["governance-service", "metadata-service", "policy-service", "rule-service"], "unresolved": ["Decision service and compliance service have no workload-map entries yet"] }
   ],
-  "connections": ["discover-signin", "enter-workspace", "submit-review", "review-decision", "manage-tenant", "return-workspace", "admin-entry", "publish-share"],
+  "connections": ["discover-signin", "enter-workspace", "submit-review", "review-decision", "manage-tenant", "return-workspace", "admin-entry", "publish-share", "open-governance"],
   "delivery_waves": [
     { "id": "W0", "requires": [], "exit": "All blocking decisions have named owners, dates, and ADRs" },
     { "id": "W1", "requires": ["W0"], "exit": "Route, OpenAPI, event, authorization, error, and design-system contracts validate" },
@@ -21,6 +22,6 @@
     { "id": "W4", "requires": ["W3"], "exit": "Workspace document loop passes tenant-isolated end-to-end tests" },
     { "id": "W5", "requires": ["W4"], "exit": "Review and governance loops pass permission, event, and audit tests" },
     { "id": "W6", "requires": ["W5"], "exit": "Search, AI, sharing, billing, and deferred routes ship only where backend contracts exist" },
-    { "id": "W7", "requires": ["W6"], "exit": "All 60 routes and 8 transitions pass production-like acceptance and recovery gates" }
+    { "id": "W7", "requires": ["W6"], "exit": "All 70 routes and 9 transitions pass production-like acceptance and recovery gates" }
   ]
 }

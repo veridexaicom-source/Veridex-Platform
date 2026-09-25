@@ -8,7 +8,7 @@
 
 ## 1. Objective and non-negotiable outcome
 
-Deliver the proposed platform as exactly **7 security-separated surfaces, 8 directed connections, and 60 routes** without mistaking a specification, source directory, manifest, Argo application, or healthy pod for a verified user capability.
+Deliver the proposed platform as exactly **8 security-separated surfaces, 9 directed connections, and 70 routes** without mistaking a specification, source directory, manifest, Argo application, or healthy pod for a verified user capability.
 
 Completion requires frontend behavior, typed backend contracts, deny-first authorization, Kubernetes resources, observability, recovery, and retained positive and negative evidence. The same Git revision must reconcile twice without material drift or duplicate effects.
 
@@ -42,7 +42,7 @@ After editing, report files changed, contracts changed, commands and results, ma
 
 As of 2026-09-20:
 
-- The route graph validates at 7 surfaces, 8 connections, and 60 routes.
+- The route graph validates at 8 surfaces, 9 connections, and 70 routes.
 - Only `apps/site` contains a substantive frontend. The other six surface bundles are specified but not implemented in this repository.
 - `services/` and `packages/` contain no substantive application implementation. Backend workloads in the architecture map are planned, not coded or running.
 - The public site alone has Kubernetes Deployment, Service, IngressRoute, Certificate, and Argo Application resources.
@@ -64,10 +64,11 @@ As of 2026-09-20:
 | Tenant admin (`tenant`) | 12 | path-isolated bundle in `veridex-edge` | auth, governance, metadata, policy, rule APIs | explicit tenant-admin permissions | deny-wins RBAC and last-admin protections |
 | Platform admin (`admin`) | 14 | new isolated bundle in `veridex-edge` | auth, governance, authorization and operations APIs | superadmin plus IP allowlist | CIDR decision, hub owners, destructive-action controls |
 | Secure sharing (`share`) | 3 | new isolated bundle in `veridex-edge` | file delivery; unresolved token and signature services | anonymous chain plus scoped, expiring token | token lifecycle complete; signature route remains disabled until owned |
+| Governance (`governance`) | 10 | governance bundle within `frontend` in `veridex-edge` | governance, metadata, policy and rule APIs; Temporal approval workflows | explicit tenant-admin permissions | policy/rule studio round-trip; decision trace visibility; approval workflow evidence |
 
-The 60 exact routes are not duplicated here. They are immutable data in `siteGraph.ts`, displayed by `/site-map`, and checked against each surface's `route_count` in the machine contract.
+The 70 exact routes are not duplicated here. They are immutable data in `siteGraph.ts`, displayed by `/site-map`, and checked against each surface's `route_count` in the machine contract.
 
-## 5. Eight connection contracts
+## 5. Nine connection contracts
 
 | ID | Transition | Required contract |
 | --- | --- | --- |
@@ -79,6 +80,7 @@ The 60 exact routes are not duplicated here. They are immutable data in `siteGra
 | `return-workspace` | Tenant admin → Workspace | tenant context retained and revalidated |
 | `admin-entry` | Identity → Platform admin | superadmin permission and approved network source |
 | `publish-share` | Workspace → Secure sharing | least-privilege token, expiry, revocation, recipient audit policy |
+| `open-governance` | Tenant admin → Governance | tenant-admin permission; policy/rule read context revalidated server-side |
 
 Every connection needs a positive test, an unauthenticated test, an unauthorized test, an expired/revoked-state test where applicable, trace continuity, and a deterministic return or recovery path.
 
@@ -87,7 +89,7 @@ Every connection needs a positive test, an unauthenticated test, an unauthorized
 ### 6.1 Structure
 
 - One Vite entry and output allowlist per security boundary. A bundle must not expose another boundary's route modules or secrets.
-- Deploy seven isolated runtime outputs: the existing Marketing Deployment/Service in `site`, plus Identity, Workspace, Human Review, Tenant Admin, Platform Admin, and Secure Sharing Deployments/Services in `veridex-edge`. They may share one reviewed source repository and the architecture-level `frontend` workload identity, but each container filesystem and Nginx route allowlist contains only its own bundle. Tenant Admin remains a separate runtime even though it shares the Workspace hostname under `/app/admin/`.
+- Deploy eight isolated runtime outputs: the existing Marketing Deployment/Service in `site`, plus Identity, Workspace, Human Review, Tenant Admin, Platform Admin, Secure Sharing, and Governance Deployments/Services in `veridex-edge`. They may share one reviewed source repository and the architecture-level `frontend` workload identity, but each container filesystem and Nginx route allowlist contains only its own bundle. Tenant Admin remains a separate runtime even though it shares the Workspace hostname under `/app/admin/`.
 - Domain modules own route components, API adapters, query keys, validation, state, tests, and error states. Cross-domain imports pass through reviewed shared contracts.
 - Route definitions are generated from or validated against one typed route manifest. The build fails on missing, duplicate, shadowed, or unexpected routes.
 - Each route implements loading, empty, partial, success, validation-error, access-denied, not-found, dependency-unavailable, and retry behavior as applicable.
@@ -155,11 +157,11 @@ The machine contract defines the dependency DAG. A wave advances only on digest-
 - **W0 — Decisions:** non-public surface hostnames, admin/reviewer CIDRs, backend owners, e-signature disposition, billing ownership, event-gateway ownership. Exit: approved ADRs with accountable people and dates.
 - **W1 — Contracts:** route manifest, design tokens, permissions, OpenAPI, events, errors, observability attributes. Exit: generated clients and contract/negative tests pass.
 - **W2 — Platform capability:** promote namespaces with deny-first policy, quotas, RBAC, secrets, telemetry and recovery. Exit: second Argo sync has no material diff.
-- **W3 — Identity and shells:** auth service, ForwardAuth, seven independently bounded shell outputs. Exit: spoofing, expiry, revocation, deep-link and bundle-leakage tests pass.
+- **W3 — Identity and shells:** auth service, ForwardAuth, eight independently bounded shell outputs. Exit: spoofing, expiry, revocation, deep-link and bundle-leakage tests pass.
 - **W4 — Workspace loop:** upload, ingest, preview, document list/detail, notifications. Exit: tenant-isolated upload-to-document workflow survives retry and restart.
 - **W5 — Review and governance:** HITL, tenant admin and platform governance. Exit: all permission, conflict, timeout, audit and return-path tests pass.
 - **W6 — Search, AI, sharing and commercial scope:** activate only contract-backed routes; keep unresolved routes visibly disabled. Exit: authorization-aware retrieval/citations and token/billing failure tests pass.
-- **W7 — Closure:** all 60 routes, 8 transitions, dependencies, failure modes, restore and rollback. Exit: production-like end-to-end evidence and stakeholder sign-off.
+- **W7 — Closure:** all 70 routes, 9 transitions, dependencies, failure modes, restore and rollback. Exit: production-like end-to-end evidence and stakeholder sign-off.
 
 ### 9.1 Binding crosswalk to the sequential service ledger
 
@@ -201,4 +203,4 @@ If a W-wave and numbered unit disagree, stop and resolve the dependency in both 
 
 ## 12. Definition of done
 
-The site map is satisfied only when all 60 routes and 8 connections have passing route records; all seven surfaces meet their security and UX gates; every activated UI operation maps to a versioned API/event/permission contract; all workloads are coded, declared, reconciled, running and functionally verified; negative isolation tests pass; observability and recovery evidence exists; unresolved routes remain disabled rather than mocked; and the identical revision safely rebuilds and reconciles twice.
+The site map is satisfied only when all 70 routes and 9 connections have passing route records; all eight surfaces meet their security and UX gates; every activated UI operation maps to a versioned API/event/permission contract; all workloads are coded, declared, reconciled, running and functionally verified; negative isolation tests pass; observability and recovery evidence exists; unresolved routes remain disabled rather than mocked; and the identical revision safely rebuilds and reconciles twice.

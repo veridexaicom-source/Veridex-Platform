@@ -71,6 +71,18 @@ const purposes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     '/health': 'Inspect verified platform health signals.',
     '/audit': 'Inspect platform audit records under approved access controls.',
   },
+  governance: {
+    '/governance': 'Summarize governance KPIs, ownership, and SLA posture for authorized administrators.',
+    '/governance/policies': 'Author, version, and approve enterprise policies through the policy studio.',
+    '/governance/rules': 'Create and test business rules against governed data via the rule studio.',
+    '/governance/decisions': 'Inspect decision traces and analytics in the decision explorer.',
+    '/governance/compliance': 'Manage controls and their operational state in the compliance console.',
+    '/governance/exceptions': 'Track policy exceptions and their governed approval workflow.',
+    '/governance/evidence': 'Collect and review evidence backing controls and decisions.',
+    '/governance/metadata': 'Browse the canonical business glossary and taxonomy.',
+    '/governance/kpis': 'Review computed governance KPIs and their lineage.',
+    '/governance/control-testing': 'Run and review scheduled control tests and their outcomes.',
+  },
   share: {
     '/share/:token': 'Validate a scoped sharing token before showing any document information.',
     '/share/:token/document': 'Display a document only after the sharing token and policy are verified.',
