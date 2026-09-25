@@ -52,9 +52,11 @@ Velero (gate ledger O5: one restore mechanism per data set).
    Still needed: the `auth-redis-users` Secret (`users.acl` with the default
    user disabled and one auth-service ACL user), SOPS-encrypted with a ksops
    generator as in `../../platform/cache/redis/`.
-4. **B2 writer key** `auth-cnpg-b2-writer` (bucket-scoped, no delete), created
-   by an authorized B2 action and SOPS-encrypted, plus a ksops generator in
-   `kubernetes/platform/databases/auth/` (as in `../cluster/`).
+4. **B2 writer key** -- done 2026-09-25. `veridex-cnpg-backup-auth-writer`
+   (bucket `veridex-cnpg-backup`, prefix `auth/`, no delete) created and
+   proven by `scripts/New-AuthCnpgB2Writer.ps1`; SOPS-encrypted at
+   `kubernetes/platform/databases/auth/auth-cnpg-b2-writer.enc.yaml`, wired by
+   its `ksops-generator.yaml`.
 5. **Secrets** below, SOPS-encrypted and registered in the secret register.
 6. **ForwardAuth / routes** (unit 52) only after the service is verified.
 
@@ -72,7 +74,7 @@ Velero (gate ledger O5: one restore mechanism per data set).
 | `auth-internal-service-key` | `internal_service_api_key` | gates `/internal/v1/*` |
 | `auth-rag-orchestrator-internal-key` | `internal_service_api_key` | outbound to rag-orchestrator |
 | `auth-smtp` (optional) | `host`, `username`, `password` | password-reset email |
-| `auth-cnpg-b2-writer` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` | see prerequisite 4 |
+| `auth-cnpg-b2-writer` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` | **created** -- prerequisite 4 |
 
 ## Network policies (Gate 33)
 

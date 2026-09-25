@@ -8,12 +8,11 @@
 # No retentionPolicy, deliberately, as for `main` and `temporal`: pruning is
 # B2 lifecycle's job and the writer key cannot delete.
 #
-# Credentials: auth-cnpg-b2-writer, a NEW bucket-scoped writer key
-# (listBuckets/listFiles/readFiles/writeFiles, no deleteFiles). It cannot
-# reuse veridex-database's cnpg-b2-writer -- Secrets do not cross
-# namespaces -- and Gate 21 wants one key per producer. The key is NOT
-# created by this change; it needs a separately authorized B2 action and a
-# SOPS-encrypted Secret (README.md in kubernetes/applications/auth-service).
+# Credentials: auth-cnpg-b2-writer (auth-cnpg-b2-writer.enc.yaml, via
+# ksops-generator.yaml): its own key -- Secrets do not cross namespaces and
+# Gate 21 wants one key per producer -- restricted to this bucket AND the
+# auth/ prefix, listBuckets/listFiles/readFiles/writeFiles, no deleteFiles.
+# Created and proven 2026-09-25 by scripts/New-AuthCnpgB2Writer.ps1.
 ---
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
