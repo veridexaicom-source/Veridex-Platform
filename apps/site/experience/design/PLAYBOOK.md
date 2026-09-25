@@ -35,9 +35,14 @@ experience/CLAUDE.md).
    4174) and keep it running.
 4. Take a Playwright screenshot of the home page at 375 px to prove the
    visual loop works. If Playwright tools are missing, give the user these
-   two commands to run once, then restart Claude Code in apps/site/experience:
-   `claude mcp add playwright -- npx @playwright/mcp@0.0.82 --browser chromium`
+   two commands to run once, in apps/site/experience (`claude mcp add`
+   applies per folder), then have them exit Claude Code and start it again
+   there, since new tools only load at startup. Windows PowerShell drops a
+   bare `--`, so it is quoted; in Git Bash or Linux write `--` unquoted and
+   leave out `cmd /c`:
+   `claude mcp add playwright '--' cmd /c npx -y @playwright/mcp@0.0.82 --browser chromium`
    `npx --yes -p @playwright/mcp@0.0.82 playwright install chromium`
+   Check with `claude mcp list`: playwright must show Connected.
 5. Existing-site audit: screenshot the home page and one page from each
    site area at 375, 768 and 1440 px. Run `npm run check:tokens:website`.
    Write the findings to design/audit.md (what works, what doesn't, raw
