@@ -1,9 +1,10 @@
 # Argo CD app-of-apps ordering
 
-**State (2026-09-24): built in the repository and proven on an isolated
-clean rebuild; not applied to the cluster.** It closes the open remediation
-finding "App-of-apps sync waves do not order Application contents"
-(`docs/security/open-remediation-register.md`) only after the live apply.
+**State (2026-09-25): live.** Proven on an isolated clean rebuild
+(2026-09-24) and applied to the cluster (2026-09-25,
+`docs/evidence/gates/gate-14/argocd-ordering-live-apply-2026-09-25.md`). It
+addresses the remediation finding "App-of-apps sync waves do not order
+Application contents" (`docs/security/open-remediation-register.md`).
 
 ## The problem
 
@@ -94,4 +95,4 @@ removes it. The rollback render was checked with Ansible 2.20.1.
 | Static | The rule, run by Argo CD 3.5.3's own health code (`argocd admin settings resource-overrides health`) on 16 child states, plus a self-test that fails if the rule is not applied. CI job `argocd-app-health`, CLI pinned by the role's sha256. | Passing |
 | Static | The role's render task, run by Ansible 2.20.1 for both states: the key is byte-identical to the file apart from the lookup's stripped trailing newline, the rollback render has no key, and a rerun reports no change. Playbook syntax check passes. | Passing (local) |
 | Isolated | A clean rebuild on a throwaway cluster: Argo CD 3.5.3 with this rule and a copy of the root's waves. `wave6-safeguards` must be created only after `namespaces` is Synced + Healthy, with no retry needed. Harness `scripts/test-argocd-app-ordering-isolated.py` (control without the rule, rule, held). | **Passing** 2026-09-24, Tier 0 (`docs/evidence/gates/gate-14/argocd-ordering-isolated-proof-2026-09-24.md`) |
-| Live | Apply with the `argocd-bootstrap` play, then read `argocd-cm` back and compare it with Git. | **Owed.** High-risk change (CLAUDE.md §12); needs explicit authorization |
+| Live | Apply with the `argocd-bootstrap` play, then read `argocd-cm` back and compare it with Git. | **Passing** 2026-09-25, Tier 0 (`docs/evidence/gates/gate-14/argocd-ordering-live-apply-2026-09-25.md`) |
