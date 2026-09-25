@@ -1,0 +1,102 @@
+---
+# Ordering decision O15 / namespace-map promotion invariant: the controls that
+# must be live in veridex-auth before any workload starts -- quota, limits,
+# a tokenless default ServiceAccount, the Gate 34 Role/RoleBinding pair and
+# (10-*.yaml, 20-*.yaml) the enforced network policies -- as one bundle,
+# delivered by gitops/infrastructure/auth-safeguards.yaml at sync wave 1.
+#
+# Quota sized 2026-09-25 from the committed manifests, not measurements:
+#   auth CNPG, 3 instances: postgres 250m-1 CPU / 512Mi + Barman sidecar
+#     50m-500m / 64Mi-256Mi  -> requests 900m / 1728Mi, limits 4500m / 2304Mi,
+#     6 PVCs (5Gi data + 2Gi WAL each) = 21Gi
+#   one recovery-bootstrap instance at a time (restore drill): +300m / 576Mi,
+#     limits +1500m / 768Mi, +2 PVCs, +7Gi
+#   auth-redis: 50m-250m / 192Mi
+#   auth-service, up to 6 pods (HPA max 5 + rolling surge 1): 100m-500m /
+#     128Mi-512Mi each -> requests 600m / 768Mi, limits 3000m / 3072Mi
+#   audit-chain-verify Job: 10m-100m / 16Mi-64Mi
+#   Totals: requests 1860m / 3280Mi, limits 9350m / 6400Mi, 8 PVCs, 28Gi.
+# Re-size from VictoriaMetrics once the workload has run.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: auth-baseline
+  namespace: veridex-auth
+spec:
+  hard:
+    requests.cpu: "2500m"
+    requests.memory: "4Gi"
+    limits.cpu: "10"
+    limits.memory: "7Gi"
+    count/pods: "16"
+    persistentvolumeclaims: "8"
+    requests.storage: "40Gi"
+    longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims: "8"
+    longhorn-strict-local.storageclass.storage.k8s.io/requests.storage: "40Gi"
+    services.nodeports: "0"
+    services.loadbalancers: "0"
+    longhorn.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    minio-local.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: auth-baseline
+  namespace: veridex-auth
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        cpu: 200m
+        memory: 256Mi
+      max:
+        cpu: "2"
+        memory: 4Gi
+---
+# The namespace default ServiceAccount is never used by a workload here and
+# carries no token. Every workload names its own ServiceAccount.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: veridex-auth
+automountServiceAccountToken: false
+---
+# Gate 34 pair: a Role with no rules, bound to this namespace's workload
+# ServiceAccounts. Nothing here needs Kubernetes API access (auth-service,
+# the audit verifier and auth-redis mount no token); CNPG's own `auth`
+# ServiceAccount gets what it needs from the operator.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: workload-baseline
+  namespace: veridex-auth
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workload-baseline
+  namespace: veridex-auth
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: workload-baseline
+subjects:
+  - kind: ServiceAccount
+    name: auth-service
+    namespace: veridex-auth
+  - kind: ServiceAccount
+    name: audit-chain-verify
+    namespace: veridex-auth
+  - kind: ServiceAccount
+    name: auth-redis
+    namespace: veridex-auth
+  - kind: ServiceAccount
+    name: auth
+    namespace: veridex-auth
