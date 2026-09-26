@@ -1,5 +1,6 @@
 // Command gate14-data-worker is the in-cluster client side of Gate 14
-// acceptance checks G14-C1 to G14-C4 and the NATS recovery test of G14-E5
+// acceptance checks G14-C1 to G14-C4, the NATS recovery test of G14-E5
+// and the O10 bound checks G14-B3, B4, B5 and B7
 // (docs/evidence/gates/gate-14/acceptance-spec.md). The operator-side
 // harness, tools/gate14-data-harness, creates one short-lived Job per step,
 // in the namespace of the service the step talks to, and reads the single
@@ -27,6 +28,14 @@
 //	nats-fingerprint   messages/first/last of every G14_* stream
 //	redis-write        write N keys and confirm all N exist
 //	redis-exists       count how many of the N keys exist
+//	pg-b3              G14-B3 probes: plaintext, verified TLS, wrong password
+//	nats-b4            G14-B4 probes: no credentials, plaintext, wrong
+//	                   password, publish, monitoring HTTP vs HTTPS
+//	redis-b5           G14-B5 probes: plaintext, no auth, default user,
+//	                   TLS 1.2, gate14 over TLS 1.3
+//	nats-streams       every stream name in gate14's account (G14-B7)
+//
+// The B subcommands only observe; the harness judges every clause.
 package main
 
 import (
@@ -65,6 +74,10 @@ var subcommands = map[string]subcommand{
 	"nats-fingerprint":  runNATSFingerprint,
 	"redis-write":       runRedisWrite,
 	"redis-exists":      runRedisExists,
+	"pg-b3":             runPGB3,
+	"nats-b4":           runNATSB4,
+	"redis-b5":          runRedisB5,
+	"nats-streams":      runNATSStreams,
 }
 
 func main() {

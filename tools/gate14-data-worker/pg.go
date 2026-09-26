@@ -57,7 +57,14 @@ func pgConnect(ctx context.Context, p pgFlags) (*pgx.Conn, *tlsInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	tc, err := clientTLS(p.ca, p.host, tls.VersionTLS13)
+	return pgConnectWith(ctx, p, user, pw, tls.VersionTLS13)
+}
+
+// pgConnectWith is pgConnect with explicit credentials and minimum TLS
+// version (G14-B3 probes a wrong password and records the negotiated
+// version). Verification is the same and cannot be turned off.
+func pgConnectWith(ctx context.Context, p pgFlags, user, pw string, minVersion uint16) (*pgx.Conn, *tlsInfo, error) {
+	tc, err := clientTLS(p.ca, p.host, minVersion)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -85,7 +92,7 @@ func pgConnect(ctx context.Context, p pgFlags) (*pgx.Conn, *tlsInfo, error) {
 
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return nil, nil, fmt.Errorf("connect %s as the gate14 user: %w", p.host, err)
+		return nil, nil, fmt.Errorf("connect %s as %s: %w", p.host, user, err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
