@@ -145,9 +145,26 @@ container.
 1. **Role and grants:** `auth_app` managed role, its Secret, and the grants
    migration. The service still connects as the owner, so there is no
    behaviour change.
-2. **Code:** `DBTX` and `InTenant`, the definer functions, the switch of the
-   runtime credential to `auth_app`, and a new image digest. `admin_bypass`
-   stays for now, so deploying this cannot deny rows.
+2. **Code**, split into three steps (reordered 2026-09-26; see below):
+   - **2a, policy hardening (migration 032):** every `tenant_isolation`
+     policy uses the `missing_ok` form, and `admin_bypass` treats an empty
+     setting as unset. No behaviour change as the owner.
+   - **2b, credential switch:** the runtime `DATABASE_URL` becomes
+     `auth_app`, with a new image digest. With the setting never set,
+     `admin_bypass` admits every row, so behaviour matches the owner, minus
+     DDL and schema rights.
+   - **2c, scoping:** `DBTX` and `InTenant`, the definer functions, and the
+     store refactor, done incrementally. `admin_bypass` stays, so no step
+     can deny rows.
+
+   Why 2a comes first: 14 `tenant_isolation` policies (002, 006-009) called
+   `current_setting('app.current_tenant_id')` without `missing_ok`. For a
+   role RLS applies to, an unset setting then raises an error, and
+   permissive policies have no guaranteed evaluation order. And
+   `admin_bypass` tested `IS NULL`, which turns false for good on a pooled
+   connection once a transaction has set the value, because it then reads
+   `''`. Neither mattered while the service ran as the owner; both would
+   have broken the credential switch or scoping.
 3. **Enforcement:** the migration that drops `admin_bypass` and FORCEs and
    classifies the tables, plus the adversarial tests. After this, a missed
    `InTenant` call returns empty results rather than another tenant's data.
