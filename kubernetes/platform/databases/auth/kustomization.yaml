@@ -11,5 +11,6 @@ resources:
   - 10-cluster.yaml
   - 11-objectstore.yaml
   - 12-metrics-service.yaml
+  - 13-baseline-backup.yaml
 generators:
   - ksops-generator.yaml
