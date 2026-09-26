@@ -1,0 +1,100 @@
+gate: 14
+check: G14-B6
+captured_utc: 2026-09-26T11:33:48Z
+repo_commit: 3c606fad786e7952abb1d7f7427a2b1d8c158898
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -checks b6 -out docs/evidence/gates/gate-14 -repo-commit 3c606fad786e7952abb1d7f7427a2b1d8c158898
+exit_status: 1
+proof_class: live
+result: FAIL
+limitations: metadata only (PartialObjectMetadata): Secret values and types are not read; Git-sourced means the Argo CD tracking-id annotation is set
+run_nonce: 20260926T113346Z-8e892a94
+authorization_classes: 
+
+Git-sourced Secrets carry the test-only-O10 credential class
+reason: Git-sourced Secret veridex-database/cnpg-b2-writer carries veridex.io/credential-class=test-only-O10
+
+--- PASS clauses ---
+PASS  non-Git Secret cnpg-system/barman-cloud-client-tls is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  non-Git Secret cnpg-system/barman-cloud-server-tls is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  non-Git Secret cnpg-system/cnpg-ca-secret is listed with the controller that created it  (created by: owner Deployment/cnpg-controller-manager, manager manager)
+PASS  non-Git Secret cnpg-system/cnpg-webhook-cert is listed with the controller that created it  (created by: owner Deployment/cnpg-controller-manager, manager manager)
+FAIL  Git-sourced Secret veridex-database/cnpg-b2-writer carries veridex.io/credential-class=test-only-O10  (label="" tracking-id="main-cnpg:/Secret:veridex-database/cnpg-b2-writer")
+PASS  Git-sourced Secret veridex-database/ghcr-pull carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="main-cnpg:/Secret:veridex-database/ghcr-pull")
+PASS  non-Git Secret veridex-database/main-ca is listed with the controller that created it  (created by: owner Cluster/main, manager manager)
+PASS  Git-sourced Secret veridex-database/main-gate14-credentials carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="main-cnpg:/Secret:veridex-database/main-gate14-credentials")
+PASS  non-Git Secret veridex-database/main-replication is listed with the controller that created it  (created by: owner Cluster/main, manager manager)
+PASS  non-Git Secret veridex-database/main-server is listed with the controller that created it  (created by: owner Cluster/main, manager manager)
+PASS  non-Git Secret veridex-database/temporal-ca is listed with the controller that created it  (created by: owner Cluster/temporal, manager manager)
+PASS  Git-sourced Secret veridex-database/temporal-credentials carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="temporal-cnpg:/Secret:veridex-database/temporal-credentials")
+PASS  non-Git Secret veridex-database/temporal-replication is listed with the controller that created it  (created by: owner Cluster/temporal, manager manager)
+PASS  non-Git Secret veridex-database/temporal-server is listed with the controller that created it  (created by: owner Cluster/temporal, manager manager)
+PASS  Git-sourced Secret veridex-derived/ghcr-pull carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="redis-cache:/Secret:veridex-derived/ghcr-pull")
+PASS  non-Git Secret veridex-derived/redis-cache-ca is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  non-Git Secret veridex-derived/redis-cache-tls is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  Git-sourced Secret veridex-derived/redis-cache-users carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="redis-cache:/Secret:veridex-derived/redis-cache-users")
+PASS  Git-sourced Secret veridex-messaging/ghcr-pull carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="nats:/Secret:veridex-messaging/ghcr-pull")
+PASS  non-Git Secret veridex-messaging/nats-ca is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  non-Git Secret veridex-messaging/nats-tls is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  Git-sourced Secret veridex-messaging/nats-users carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="nats:/Secret:veridex-messaging/nats-users")
+PASS  non-Git Secret veridex-messaging/temporal-ca is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  Git-sourced Secret veridex-messaging/temporal-db-credentials carries veridex.io/credential-class=test-only-O10  (label="test-only-O10" tracking-id="temporal:/Secret:veridex-messaging/temporal-db-credentials")
+PASS  non-Git Secret veridex-messaging/temporal-frontend-tls is listed with the controller that created it  (created by: manager cert-manager-certificates-issuing)
+PASS  Secret metadata in the four namespaces was read  (25 Secrets, 9 Git-sourced)
+
+--- harness ---
+11:33:47.576Z authorization classes enabled by the operator for this run: 
+11:33:47.898Z secret cnpg-system/barman-cloud-client-tls tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:47.898Z secret cnpg-system/barman-cloud-server-tls tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:47.899Z secret cnpg-system/cnpg-ca-secret tracking-id=false veridex.io/credential-class="" created by: owner Deployment/cnpg-controller-manager, manager manager
+11:33:47.899Z secret cnpg-system/cnpg-webhook-cert tracking-id=false veridex.io/credential-class="" created by: owner Deployment/cnpg-controller-manager, manager manager
+11:33:48.204Z secret veridex-database/cnpg-b2-writer tracking-id=true veridex.io/credential-class="" created by: manager argocd-controller
+11:33:48.204Z secret veridex-database/ghcr-pull tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.204Z secret veridex-database/main-ca tracking-id=false veridex.io/credential-class="" created by: owner Cluster/main, manager manager
+11:33:48.204Z secret veridex-database/main-gate14-credentials tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.204Z secret veridex-database/main-replication tracking-id=false veridex.io/credential-class="" created by: owner Cluster/main, manager manager
+11:33:48.204Z secret veridex-database/main-server tracking-id=false veridex.io/credential-class="" created by: owner Cluster/main, manager manager
+11:33:48.204Z secret veridex-database/temporal-ca tracking-id=false veridex.io/credential-class="" created by: owner Cluster/temporal, manager manager
+11:33:48.204Z secret veridex-database/temporal-credentials tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.204Z secret veridex-database/temporal-replication tracking-id=false veridex.io/credential-class="" created by: owner Cluster/temporal, manager manager
+11:33:48.204Z secret veridex-database/temporal-server tracking-id=false veridex.io/credential-class="" created by: owner Cluster/temporal, manager manager
+11:33:48.502Z secret veridex-messaging/ghcr-pull tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.502Z secret veridex-messaging/nats-ca tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:48.502Z secret veridex-messaging/nats-tls tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:48.502Z secret veridex-messaging/nats-users tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.502Z secret veridex-messaging/temporal-ca tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:48.502Z secret veridex-messaging/temporal-db-credentials tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.502Z secret veridex-messaging/temporal-frontend-tls tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:48.820Z secret veridex-derived/ghcr-pull tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.820Z secret veridex-derived/redis-cache-ca tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:48.820Z secret veridex-derived/redis-cache-tls tracking-id=false veridex.io/credential-class="" created by: manager cert-manager-certificates-issuing
+11:33:48.820Z secret veridex-derived/redis-cache-users tracking-id=true veridex.io/credential-class="test-only-O10" created by: manager argocd-controller
+11:33:48.820Z assert PASS: non-Git Secret cnpg-system/barman-cloud-client-tls is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: non-Git Secret cnpg-system/barman-cloud-server-tls is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: non-Git Secret cnpg-system/cnpg-ca-secret is listed with the controller that created it (created by: owner Deployment/cnpg-controller-manager, manager manager)
+11:33:48.820Z assert PASS: non-Git Secret cnpg-system/cnpg-webhook-cert is listed with the controller that created it (created by: owner Deployment/cnpg-controller-manager, manager manager)
+11:33:48.820Z assert FAIL: Git-sourced Secret veridex-database/cnpg-b2-writer carries veridex.io/credential-class=test-only-O10 (label="" tracking-id="main-cnpg:/Secret:veridex-database/cnpg-b2-writer")
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-database/ghcr-pull carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="main-cnpg:/Secret:veridex-database/ghcr-pull")
+11:33:48.820Z assert PASS: non-Git Secret veridex-database/main-ca is listed with the controller that created it (created by: owner Cluster/main, manager manager)
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-database/main-gate14-credentials carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="main-cnpg:/Secret:veridex-database/main-gate14-credentials")
+11:33:48.820Z assert PASS: non-Git Secret veridex-database/main-replication is listed with the controller that created it (created by: owner Cluster/main, manager manager)
+11:33:48.820Z assert PASS: non-Git Secret veridex-database/main-server is listed with the controller that created it (created by: owner Cluster/main, manager manager)
+11:33:48.820Z assert PASS: non-Git Secret veridex-database/temporal-ca is listed with the controller that created it (created by: owner Cluster/temporal, manager manager)
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-database/temporal-credentials carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="temporal-cnpg:/Secret:veridex-database/temporal-credentials")
+11:33:48.820Z assert PASS: non-Git Secret veridex-database/temporal-replication is listed with the controller that created it (created by: owner Cluster/temporal, manager manager)
+11:33:48.820Z assert PASS: non-Git Secret veridex-database/temporal-server is listed with the controller that created it (created by: owner Cluster/temporal, manager manager)
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-derived/ghcr-pull carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="redis-cache:/Secret:veridex-derived/ghcr-pull")
+11:33:48.820Z assert PASS: non-Git Secret veridex-derived/redis-cache-ca is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: non-Git Secret veridex-derived/redis-cache-tls is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-derived/redis-cache-users carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="redis-cache:/Secret:veridex-derived/redis-cache-users")
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-messaging/ghcr-pull carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="nats:/Secret:veridex-messaging/ghcr-pull")
+11:33:48.820Z assert PASS: non-Git Secret veridex-messaging/nats-ca is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: non-Git Secret veridex-messaging/nats-tls is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-messaging/nats-users carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="nats:/Secret:veridex-messaging/nats-users")
+11:33:48.820Z assert PASS: non-Git Secret veridex-messaging/temporal-ca is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: Git-sourced Secret veridex-messaging/temporal-db-credentials carries veridex.io/credential-class=test-only-O10 (label="test-only-O10" tracking-id="temporal:/Secret:veridex-messaging/temporal-db-credentials")
+11:33:48.820Z assert PASS: non-Git Secret veridex-messaging/temporal-frontend-tls is listed with the controller that created it (created by: manager cert-manager-certificates-issuing)
+11:33:48.820Z assert PASS: Secret metadata in the four namespaces was read (25 Secrets, 9 Git-sourced)
