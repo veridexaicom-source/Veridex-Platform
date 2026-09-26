@@ -1,38 +1,35 @@
-# Gate 14. Backblaze B2 application key for the Barman Cloud plugin's
-# ObjectStore (11-objectstore.yaml). Bucket-restricted to veridex-cnpg-backup;
-# capabilities listBuckets,listFiles,readFiles,writeFiles -- no deleteFiles, no
-# writeFileRetentions, no bypassGovernance, so this identity can neither prune
-# nor weaken retention. Pruning is delegated to B2 lifecycle rules (plan Gate 20).
 apiVersion: v1
 kind: Secret
 metadata:
     name: cnpg-b2-writer
     namespace: veridex-database
+    labels:
+        veridex.io/credential-class: test-only-O10
 type: Opaque
 stringData:
-    ACCESS_KEY_ID: ENC[AES256_GCM,data:U+Qan9eWu+H5VyqDfiEAdrg0jIMmGq3zQg==,iv:iu6glra0Zw1QP6kSzW7eYq2AOamIF0EexBRUlph03cY=,tag:aCC42PG3UpfWwzE8t0jrmQ==,type:str]
-    ACCESS_SECRET_KEY: ENC[AES256_GCM,data:YfiQXiATGUdA4iLbfpUf7GaUDzHqzCh1B7w1UH0zWQ==,iv:/V+ndyvXsPXXKv0uoOj7ZJYMV2OBPA8VnSq3GElLMzY=,tag:weiCund2leRmGp8QVb1yIw==,type:str]
+    ACCESS_KEY_ID: ENC[AES256_GCM,data:7REPj9oUgGKzNOfh+nSGotDm3nXbTxkQUg==,iv:lfn2SN3Gp1aSG4JNvaveWOmLObcJkwqkUbn08xdwxoY=,tag:tMIDTvMiYHZn6dBbVo5teQ==,type:str]
+    ACCESS_SECRET_KEY: ENC[AES256_GCM,data:IYEqgH+FkRbx2JIhssjeJi0nT74Zz9488wj/jhoupA==,iv:pb/fP14fWFunb/QKKn+YTdcgCcFuhmd5K2HXXdlP3o8=,tag:51fg7c3LbSa8rtomCObYjw==,type:str]
 sops:
     age:
         - enc: |
             -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBkZ0llSE80SEpRTDlueDRH
-            eHRRZERPcFZ5YkZYOW9QM2JwdEtLZmwwR0NZCjJEUzNXVnFsNEEvYWVTei9ncC9J
-            Q0xZUExpTUVIVCsydldRNU5nTVVxWjQKLS0tIElmc2FoL284T0NSTElEYVVmMmY1
-            dU9rQ0YwbFVxQjA5MUJ3TVhEanVpbFUKztfp3UcBDOuGJttZJRmEwPMQL/ZTPf/6
-            v+fd8pTXl8gilGja2G1v5b48HUtiVtdyjuLijzAuZtO3Y3sHQ0Vlxw==
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBjMjVPb2FPcEprRUJXeUNK
+            WGNZQXdKYWRodUNNQkg0NHg2L21jSkFzZ1M0CnlWdERRU3hRZWpKbzhPbWpFbWhI
+            NlRvT09vVHVKcCtCQVJsMUEyS0NiQlkKLS0tIEhpQWFIK0dtWmRHSXhNaFF4cE54
+            WnUrU2xsLzNIc1RrTWRpL3dMbFFST1kKJgwp1xztH3pTuKmJBpz3Yn9VCiHCrSlO
+            qx689rnM1nnzJBGedb7rYNY0StbEiQAE7zqQLjgJNZ/1dgEwtD3KaQ==
             -----END AGE ENCRYPTED FILE-----
           recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
         - enc: |
             -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBVTm44alRjOWsxb0NneWtC
-            QU5yL1NVWFhpdEsyTlZ4ejV6Q21Ud2JmTlVNClVocUljZVJqeng3enVUTUpjOW1n
-            Q3dVVWJaQ3RnREhSbXBVUm8xNEFmdGcKLS0tIFBDY3dJaU5KckpjUkZ6SkVLL1la
-            L25zVStaeC9NQzNMZUNtSnNMRGJOeVkKZlhCz6FEcu6KZORb6JA5pV/lhl5eZAFx
-            42EsmsuYDIAmWrFQuuxmjL1784CHmso2uqNk7SWU1v5bbRsp62NaRw==
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBjdTBjZnBBMkR3QXBCTVZ4
+            L2U2VW9xUFF0N3VtYjJaci80andLVjVqYUNRCkROdjlQRjgwcXRxcGNCRDBGWUVF
+            Zkx4a3ZGb0lEZWpXaW9Vbm1JWk1tMHMKLS0tIG83VUg1d2ZjMTB2OHhDL2sxa09q
+            SWx1RkFuaWpVTUk3VWhCMVdvQm04TkEKlVTXs1jBh1eVflGew6H/qqBvYUMHwvCH
+            pi76yA4FUKMyi496roCZYQbC3gG6jzjwFDoyqq9+3GQKBE+odUbHCA==
             -----END AGE ENCRYPTED FILE-----
           recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-09-22T22:39:40Z"
-    mac: ENC[AES256_GCM,data:Ws2BNk6kmntnm05zV/sfDl3YcQfKgfCbX8PkCJUotmb5/MDNSQpuFuhBFFzRTw8jvSYePdKxaarjjop9ZDTA7s5FRw2xpMRZUcEgvynJkl1orzkxnWlnZSMwMACEZBIhLTf9LqbedCn+/3otoK35kC1WIHswHlh7rll5sdoPMe8=,iv:2A4Hi/wSfDakH2LY/ylE/sIQXkydRmua5bVHEmzJocI=,tag:eF+P86Vf9QEYiExcW93l0A==,type:str]
+    lastmodified: "2026-09-26T13:13:25Z"
+    mac: ENC[AES256_GCM,data:AhXMVAs4mqWQGCVe0FTbWqsDtgmM4tzBCOJC3VC+88U0kOdglX9PGo+P+NL9DpCShMjblgt2UceB0s1PGkhrjf8sDeP2Vgw3FVAkX+/Ukz7ig+GaDxPsYVpeezDH1de01rrTC3mfPla72mVdCmwwwGF/7EzJp6R1oiNRfcz+qjU=,iv:Tqgy8SbqHBwlbJTHmyElY3QoQNZaj0TZC9/FaMv8SyI=,tag:nrJlRs1n0Z/dwMy3LyVALw==,type:str]
     version: 3.13.3
