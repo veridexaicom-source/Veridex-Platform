@@ -1,7 +1,7 @@
 ---
-# DEFERRED -- not rendered (not in ../kustomization.yaml). Re-list it there
-# once the cluster serves v1beta1.metrics.k8s.io; until then Argo CD scores
-# the HPA Degraded (ScalingActive/FailedGetResourceMetric).
+# Owns the Deployment's replica count (2-5). Needs v1beta1.metrics.k8s.io,
+# served by metrics-server since 2026-09-26 (#254). Application auth-service
+# ignores Deployment /spec/replicas so self-heal does not undo scaling.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

@@ -33,12 +33,22 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: veridex-auth
+  # The HPA owns the Deployment's replica count. Without this, self-heal
+  # would reset every scale event back to deployment.yaml's replicas: 2.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: auth-service
+      jsonPointers:
+        - /spec/replicas
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
     syncOptions:
       - CreateNamespace=false
+      # Applies ignoreDifferences at sync time too, not only in the diff.
+      - RespectIgnoreDifferences=true
     retry:
       limit: 5
       backoff:

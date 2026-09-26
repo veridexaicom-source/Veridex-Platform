@@ -7,15 +7,15 @@ Namespace `veridex-auth` (active; owner `platform-security`).
 (`gitops/applications/auth-service.yaml`, sync wave 4, ordering decision O15).
 Its data tier is Applications `auth-cnpg` and `auth-redis` (wave 3), behind
 `auth-safeguards` (wave 1). Not production until unit 51's exit-gate evidence
-exists under `docs/evidence/` (O15 condition 3). The HPA is in `deferred/`
-until the cluster has a metrics API (see `kustomization.yaml`).
+exists under `docs/evidence/` (O15 condition 3). The HPA (2–5) owns the
+replica count; metrics come from metrics-server.
 
 ## What is here
 
 | Path | Contents |
 |---|---|
 | `services/auth-service/` | Go service, ported from k3s-ha `2f269e8a` and hardened (see below) | <!-- provider-drift-ok: records the source commit this service was ported from -->
-| `kubernetes/applications/auth-service/` | ServiceAccounts, ConfigMap, Service, Deployment (+ migrate init), PDB, audit-chain CronJob; HPA 2–5 in `deferred/` |
+| `kubernetes/applications/auth-service/` | ServiceAccounts, ConfigMap, Service, Deployment (+ migrate init), PDB, audit-chain CronJob, HPA 2–5 |
 | `kubernetes/platform/databases/auth/` | CNPG Cluster `auth` (3 instances, `longhorn-strict-local`), Barman Cloud ObjectStore → `s3://veridex-cnpg-backup/auth`, daily ScheduledBackup, metrics Service |
 | `kubernetes/platform/cache/auth-redis/` | auth-redis: TLS 1.3 only under a cert-manager internal CA, ACL users, `noeviction`, no persistence |
 | `kubernetes/cluster/auth-safeguards/` | Promotion bundle (O15): quota, limits, tokenless default SA, Gate 34 pair, and the **enforced** network policies (Application `auth-safeguards`, sync wave 1) |
