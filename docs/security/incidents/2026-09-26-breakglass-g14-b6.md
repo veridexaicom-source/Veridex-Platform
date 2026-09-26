@@ -19,6 +19,7 @@ Recorded per `docs/security/kubectl-access.md` ("record each use per
 | 3 | 2026-09-26 11:33:48–11:34:21 | agent | B3, B4, B5, B7 (`-allow-test-write`) | all PASS | One worker Job per check in `veridex-database`, `veridex-messaging` and `veridex-derived` (image `ghcr.io/veridexaicom-source/gate14-data-worker@sha256:56a649ae…`, pulled through the `ghcr-pull` Secret), each deleted after its log was kept. B4 published one core NATS message on `g14.b4.<nonce>` (not stored). B3 and B5 made failed login attempts by design. B7 ran `psql` as `postgres` on the `main` primary and read database and schema names only. Checked afterwards: no worker Job or pod remains; NATS and Redis pods had 0 restarts |
 | 4 | 2026-09-26 13:54:25 | agent | B6 | BLOCKED | Nothing: the operator SSH tunnel (127.0.0.1:16443) was down, so the target identity could not be read. Restarted with `scripts/start-netcup-kube-tunnel.ps1`, which verified the cluster UID |
 | 5 | 2026-09-26 14:04:13–14:04:15 | agent | B6 | **PASS** | Nothing: metadata only. After PR #246 (`d97a11d`, owner decision option A) `cnpg-b2-writer` carries `test-only-O10`; all 9 Git-sourced Secrets in the four namespaces pass (25 Secrets read) |
+| 6 | 2026-09-26 20:26:54 | agent | B6 (harness with the Tier 2 fix: an empty listing now FAILs) | **PASS** | Nothing: metadata only. Also read the log of drift-check Job `o10-drift-check-29840905` (the B11 addendum) |
 
 ## Outcome
 
