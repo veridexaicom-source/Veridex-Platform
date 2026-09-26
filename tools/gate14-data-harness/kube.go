@@ -12,6 +12,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/remotecommand"
@@ -28,8 +29,11 @@ var (
 // and exec are function fields because client-go's fakes cannot serve
 // them; tests replace them.
 type kube struct {
-	cs   kubernetes.Interface
-	dyn  dynamic.Interface
+	cs  kubernetes.Interface
+	dyn dynamic.Interface
+	// meta lists object metadata only; G14-B6 reads Secrets through it so
+	// that no Secret value ever reaches the harness.
+	meta metadata.Interface
 	host string
 	logs func(ctx context.Context, ns, pod string) (string, error)
 	// follow streams a running pod's log, one line per value, until the
@@ -53,7 +57,11 @@ func newKube(kubeconfig, kubeContext string) (*kube, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &kube{cs: cs, dyn: dyn, host: cfg.Host}
+	meta, err := metadata.NewForConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	k := &kube{cs: cs, dyn: dyn, meta: meta, host: cfg.Host}
 	k.logs = func(ctx context.Context, ns, pod string) (string, error) {
 		rc, err := cs.CoreV1().Pods(ns).GetLogs(pod, &corev1.PodLogOptions{}).Stream(ctx)
 		if err != nil {

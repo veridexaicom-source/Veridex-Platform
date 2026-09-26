@@ -1,0 +1,27 @@
+# P1 alert-delivery evidence manifest: the --p1-evidence input of
+# scripts/check-o10-argocd-config.py for acceptance check G14-B10.
+# Every value is taken from the live G14-B11 record (b11-2026-09-25.md);
+# nothing here is new evidence. Update only by appending a newer record.
+source_record: docs/evidence/gates/gate-14/b11-2026-09-25.md
+alert_delivery_test:
+  record: docs/evidence/gates/gate-14/b11-2026-09-25.md
+  # Sent 13:20:07Z; Grafana IRM mobile push delivered 13:20:13Z (item 3).
+  delivered_within_seconds: 6
+  # The alert's label is severity=P0, the highest class; mapped to the
+  # checker's "critical".
+  severity: critical
+  destination: "Alertmanager route severity=P0 -> receiver page -> Grafana IRM -> owner's phone (veridexaicom)"
+  # Owner-attested receipt ("my phone buzzed") and the IRM timeline (item 3).
+  destination_monitored: true
+alert_fields_verified:
+  - guard_object
+  - detected_difference
+  - cluster_identity
+  - detection_timestamp
+  - elapsed_time
+  - argocd_ownership_sync_state
+  - runbook_reference
+missed_run_test:
+  record: docs/evidence/gates/gate-14/b11-2026-09-25.md
+  # O10DriftCheckMissed active in Alertmanager 13:37:30Z, IRM #264 13:38Z (item 4).
+  passed: true

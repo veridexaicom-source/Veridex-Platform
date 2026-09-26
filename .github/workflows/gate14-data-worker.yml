@@ -1,6 +1,7 @@
 name: G14-C1..C4 data-service test worker
 
-# Tests tools/gate14-data-worker (G14-C1..C4 and G14-E5's NATS test: unit,
+# Tests tools/gate14-data-worker (G14-C1..C4, G14-E5's NATS test and the O10
+# bound-check probes for G14-B3, B4, B5 and B7: unit,
 # then integration against the real PostgreSQL 18.6, NATS 2.14.7 three-peer
 # JetStream and Redis 8.8.3 servers in Docker, all TLS) and the operator-side
 # harness tools/gate14-data-harness on every change to either, and, once the

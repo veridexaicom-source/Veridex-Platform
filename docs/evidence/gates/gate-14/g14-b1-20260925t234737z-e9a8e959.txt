@@ -1,0 +1,60 @@
+gate: 14
+check: G14-B1
+captured_utc: 2026-09-25T23:47:37Z
+repo_commit: 5e33629eba56e61d2dc3ed52f5fc16645be6e2d6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; identity system:serviceaccount:veridex-access:veridex-operator
+captured_by: agent
+command: python scripts/gate14-b-checks.py --out docs/evidence/gates/gate-14 --checks B1,B2,B8,B10 --p1-evidence docs/evidence/gates/gate-14/p1-evidence-manifest.yaml (read-only identity system:serviceaccount:veridex-access:veridex-operator)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: longhorn-system's seven chart NetworkPolicies are the recorded exception and are outside this check
+run_nonce: 20260925T234737Z-e9a8e959
+
+no namespaced network policy in the four namespaces
+
+--- clauses ---
+PASS  cnpg-system: no NetworkPolicy or CiliumNetworkPolicy  (empty)
+PASS  veridex-database: no NetworkPolicy or CiliumNetworkPolicy  (empty)
+PASS  veridex-messaging: no NetworkPolicy or CiliumNetworkPolicy  (empty)
+PASS  veridex-derived: no NetworkPolicy or CiliumNetworkPolicy  (empty)
+
+--- unedited output ---
+$ kubectl -n cnpg-system get networkpolicies.networking.k8s.io,ciliumnetworkpolicies.cilium.io -o json
+{
+    "apiVersion": "v1",
+    "items": [],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
+$ kubectl -n veridex-database get networkpolicies.networking.k8s.io,ciliumnetworkpolicies.cilium.io -o json
+{
+    "apiVersion": "v1",
+    "items": [],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
+$ kubectl -n veridex-messaging get networkpolicies.networking.k8s.io,ciliumnetworkpolicies.cilium.io -o json
+{
+    "apiVersion": "v1",
+    "items": [],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
+$ kubectl -n veridex-derived get networkpolicies.networking.k8s.io,ciliumnetworkpolicies.cilium.io -o json
+{
+    "apiVersion": "v1",
+    "items": [],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
