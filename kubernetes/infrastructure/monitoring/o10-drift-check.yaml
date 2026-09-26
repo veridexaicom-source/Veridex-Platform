@@ -175,9 +175,12 @@ spec:
           containers:
             - name: check
               # Built by .github/workflows/o10-drift-check.yml from merge
-              # f4441c1 (tag sha-f4441c10c2d87cf2ac329a11ab3702715895caf2);
-              # public package, anonymous pull VERIFIED 2026-09-25.
-              image: "ghcr.io/caribrefresh-source/o10-drift-check@sha256:133822a5e379e5cc5b361c9a099afb0cc25bbf67854c2b03cffcc6a2434451a5"
+              # 808083e (tag sha-808083e8ae261f0e687a9d75a5db017c2baf8d9e),
+              # which compares the guard field by field with the committed
+              # file baked into the image (Tier 2 review fix, PR #256).
+              # Private package, pulled with the ghcr-pull Secret on this
+              # ServiceAccount.
+              image: "ghcr.io/veridexaicom-source/o10-drift-check@sha256:2897a676abce4d59ec9eaa80dec043c018e37de6ad06c8770e0c3b3bf6c08935"
               imagePullPolicy: IfNotPresent
               env:
                 - name: PYTHONDONTWRITEBYTECODE
