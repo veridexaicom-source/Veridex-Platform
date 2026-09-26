@@ -3,7 +3,7 @@
 # referenced by 11-objectstore.yaml) and its initdb owner credentials
 # (auth-db-owner-credentials, 10-cluster.yaml; scripts/new-auth-secrets.py) at manifest-generation time in the
 # argocd-repo-server KSOPS sidecar, as ../cluster/ does for cnpg-b2-writer.
-# Rendered only once an Application sources this directory -- none does yet.
+# Rendered by Application auth-cnpg (gitops/platform/cnpg/auth-cluster.yaml).
 apiVersion: viaduct.ai/v1
 kind: ksops
 metadata:

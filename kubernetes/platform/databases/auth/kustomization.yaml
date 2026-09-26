@@ -1,8 +1,7 @@
-# auth CNPG Cluster -- DECLARED, NOT DEPLOYED. No Argo CD Application
-# references this path. The B2 writer key (auth-cnpg-b2-writer.enc.yaml) is
-# decrypted via ksops-generator.yaml, with the initdb owner credentials
-# (auth-db-owner-credentials.enc.yaml). Still needed before enabling: a
-# veridex-auth ResourceQuota that fits 3 instances.
+# auth CNPG Cluster -- deployed by Application auth-cnpg
+# (gitops/platform/cnpg/auth-cluster.yaml, sync wave 3; O15). The B2 writer
+# key (auth-cnpg-b2-writer.enc.yaml) is decrypted via ksops-generator.yaml,
+# with the initdb owner credentials (auth-db-owner-credentials.enc.yaml).
 # See kubernetes/applications/auth-service/README.md.
 ---
 apiVersion: kustomize.config.k8s.io/v1beta1

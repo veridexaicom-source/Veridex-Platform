@@ -1,5 +1,5 @@
-# auth-redis -- DECLARED, NOT DEPLOYED. No Argo CD Application references
-# this path. It is auth-service's own Redis in veridex-auth
+# auth-redis -- deployed by Application auth-redis
+# (gitops/platform/redis/auth-redis.yaml, sync wave 3; O15). It is auth-service's own Redis in veridex-auth
 # (docs/architecture/namespace-map.md: "auth CNPG/Redis"), separate from the
 # shared cache Redis in veridex-derived.
 #
