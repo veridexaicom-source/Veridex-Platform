@@ -1,0 +1,33 @@
+gate: 14
+check: G14-B3
+captured_utc: 2026-09-26T11:34:21Z
+repo_commit: 3c606fad786e7952abb1d7f7427a2b1d8c158898
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/veridexaicom-source/gate14-data-worker@sha256:56a649aea2b9d10fc365e2c79e505f9eff61338b7b8342b6ab48ee7f4bf5ee46 -checks b3,b4,b5,b7 -out docs/evidence/gates/gate-14 -repo-commit 3c606fad786e7952abb1d7f7427a2b1d8c158898 -allow-test-write
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: the plaintext attempt sends a random dummy password, never the real one; its rejection is judged on the pg_hba message
+run_nonce: 20260926T113348Z-69e6c1f1
+authorization_classes: test-write
+
+PostgreSQL: plaintext, wrong password refused; verified TLS 1.3 works
+
+--- PASS clauses ---
+PASS  sslmode=disable is rejected with a pg_hba.conf … no encryption error  (connected=false error="failed to connect to `user=gate14 database=gate14`: 10.45.172.178:5432 (main-rw.veridex-database.svc): server error: FATAL: pg_hba.conf rejects connection for host \"10.44.4.217\", user \"gate14\", database \"gate14\", no encryption (SQLSTATE 28000)")
+PASS  verify-full with the cluster CA succeeds and reports TLSv1.3  (connected=true client=&{Version:TLS 1.3 Verified:true} pg_stat_ssl ssl=true version="TLSv1.3" error="")
+PASS  a wrong password is rejected (SQLSTATE 28P01)  (connected=false sqlstate="28P01" error="connect main-rw.veridex-database.svc as gate14: failed to connect to `user=gate14 database=gate14`: 10.45.172.178:5432 (main-rw.veridex-database.svc): failed SASL auth: FATAL: password authentication failed for user \"gate14\" (SQLSTATE 28P01)")
+
+--- harness ---
+11:33:49.754Z authorization classes enabled by the operator for this run: test-write
+11:33:49.754Z step pg-b3: create Job veridex-database/g14-b3-pg-b3-20260926t113348z-69e6c1f1
+11:33:57.852Z step pg-b3: Job g14-b3-pg-b3-20260926t113348z-69e6c1f1 deleted
+11:33:57.852Z assert PASS: sslmode=disable is rejected with a pg_hba.conf … no encryption error (connected=false error="failed to connect to `user=gate14 database=gate14`: 10.45.172.178:5432 (main-rw.veridex-database.svc): server error: FATAL: pg_hba.conf rejects connection for host \"10.44.4.217\", user \"gate14\", database \"gate14\", no encryption (SQLSTATE 28000)")
+11:33:57.852Z assert PASS: verify-full with the cluster CA succeeds and reports TLSv1.3 (connected=true client=&{Version:TLS 1.3 Verified:true} pg_stat_ssl ssl=true version="TLSv1.3" error="")
+11:33:57.852Z assert PASS: a wrong password is rejected (SQLSTATE 28P01) (connected=false sqlstate="28P01" error="connect main-rw.veridex-database.svc as gate14: failed to connect to `user=gate14 database=gate14`: 10.45.172.178:5432 (main-rw.veridex-database.svc): failed SASL auth: FATAL: password authentication failed for user \"gate14\" (SQLSTATE 28P01)")
+
+--- worker pg-b3, pod veridex-database/g14-b3-pg-b3-20260926t113348z-69e6c1f1-sx7kt on veridex-agent-1 (unedited log) ---
+G14RESULT {"plaintext":{"connected":false,"error":"failed to connect to `user=gate14 database=gate14`: 10.45.172.178:5432 (main-rw.veridex-database.svc): server error: FATAL: pg_hba.conf rejects connection for host \"10.44.4.217\", user \"gate14\", database \"gate14\", no encryption (SQLSTATE 28000)","sqlstate":"28000"},"plaintext_note":"sslmode=disable with a random dummy password; the real password is never sent in plaintext","tls":{"version":"TLS 1.3","verified":true,"server_name":"main-rw.veridex-database.svc","peer_cn":"main-rw"},"tls_attempt":{"connected":true},"server_ssl":true,"server_ssl_version":"TLSv1.3","wrong_password":{"connected":false,"error":"connect main-rw.veridex-database.svc as gate14: failed to connect to `user=gate14 database=gate14`: 10.45.172.178:5432 (main-rw.veridex-database.svc): failed SASL auth: FATAL: password authentication failed for user \"gate14\" (SQLSTATE 28P01)","sqlstate":"28P01"}}
