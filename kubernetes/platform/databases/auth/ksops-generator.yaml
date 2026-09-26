@@ -15,3 +15,4 @@ metadata:
 files:
   - ./auth-cnpg-b2-writer.enc.yaml
   - ./auth-db-owner-credentials.enc.yaml
+  - ./auth-db-app-credentials.enc.yaml

@@ -19,3 +19,6 @@ files:
   - ./auth-mfa-key.enc.yaml
   - ./auth-internal-service-key.enc.yaml
   - ./auth-rag-orchestrator-internal-key.enc.yaml
+  # auth_app runtime DATABASE_URL: rendered now, consumed by the Deployment
+  # from phase 2 of docs/architecture/auth-service-rls-design.md.
+  - ./auth-db-app-url.enc.yaml
