@@ -41,6 +41,26 @@ spec:
         # here -- README.md "Secret interface".
         name: auth-db-owner-credentials
 
+  # Non-owner runtime role (docs/architecture/auth-service-rls-design.md,
+  # phase 1). No table rights until the grants migration; auth-service keeps
+  # connecting as authuser until phase 2. Every attribute is explicit.
+  managed:
+    roles:
+      - name: auth_app
+        ensure: present
+        login: true
+        superuser: false
+        bypassrls: false
+        inherit: false
+        createdb: false
+        createrole: false
+        replication: false
+        passwordSecret:
+          # kubernetes.io/basic-auth Secret (username: auth_app), from
+          # scripts/new-auth-secrets.py --app-role.
+          name: auth-db-app-credentials
+        comment: auth-service runtime role; RLS applies (NOBYPASSRLS, not owner)
+
   postgresql:
     parameters:
       password_encryption: scram-sha-256
