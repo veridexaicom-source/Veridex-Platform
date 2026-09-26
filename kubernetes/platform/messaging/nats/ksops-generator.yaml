@@ -11,3 +11,4 @@ metadata:
         path: ksops
 files:
   - ./nats-users.enc.yaml
+  - ./ghcr-pull.enc.yaml
