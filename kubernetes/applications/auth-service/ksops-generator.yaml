@@ -22,3 +22,5 @@ files:
   # auth_app runtime DATABASE_URL: rendered now, consumed by the Deployment
   # from phase 2 of docs/architecture/auth-service-rls-design.md.
   - ./auth-db-app-url.enc.yaml
+  # Pull credential for the private image (scripts/new-ghcr-pull-secret.py).
+  - ./ghcr-pull.enc.yaml
