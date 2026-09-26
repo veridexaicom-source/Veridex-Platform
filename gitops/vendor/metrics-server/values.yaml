@@ -1,0 +1,68 @@
+# Values for metrics-server chart 3.14.0 (app v0.9.0), rendered by render.py
+# into kubernetes/infrastructure/metrics-server/metrics-server.yaml.
+#
+# Every value that decides whether a resource is created is set explicitly
+# (CLAUDE.md "Helm Values Policy"), even where it matches the chart default.
+
+# Resource-gating values.
+serviceAccount:
+  create: true
+rbac:
+  create: true
+  pspEnabled: false
+apiService:
+  create: true
+  # Same as k3s's own bundled metrics-server APIService: metrics-server
+  # serves a self-signed certificate it generates at start (tls.type below),
+  # so there is no CA bundle to pin.
+  insecureSkipTLSVerify: true
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+addonResizer:
+  enabled: false
+metrics:
+  enabled: false
+# VictoriaMetrics only: no ServiceMonitor CRDs on this cluster.
+serviceMonitor:
+  enabled: false
+tls:
+  type: metrics-server
+
+# hostNetwork, on 4443 (the kubelet owns 10250 in the host namespace).
+# Pods reach host ports only through an explicit nftables allowlist
+# (ansible/roles/firewall, firewall_trusted_pod_ports); a pod-network
+# metrics-server would need 10250 added there, opening every node's kubelet
+# port to every pod. On the host network its kubelet scrapes and the API
+# server's calls to it both travel node-to-node over the trusted vLAN
+# (10.2.0.0/16), which both the nftables INPUT chain and the Cilium host
+# policy (veridex-host-baseline) already accept, and it keeps working when
+# the CNI is the thing that is broken. Port 4443 verified free on all five
+# nodes, 2026-09-26. Public 4443 stays closed: neither nftables nor the host
+# policy admits `world` on it.
+hostNetwork:
+  enabled: true
+containerPort: 4443
+
+replicas: 2
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    # A surge pod could land on a node whose 4443 is held by the old pod.
+    maxSurge: 0
+    maxUnavailable: 1
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: metrics-server
+
+# Node InternalIP is the private vLAN address (10.2.x.x). Never ExternalIP:
+# that is the public address, which the kubelet port must not be reached on.
+defaultArgs:
+  - --cert-dir=/tmp
+  - --kubelet-preferred-address-types=InternalIP
+  - --kubelet-use-node-status-port
+  - --metric-resolution=15s

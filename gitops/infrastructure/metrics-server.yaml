@@ -1,0 +1,35 @@
+---
+# metrics-server v0.9.0 (chart 3.14.0), serving v1beta1.metrics.k8s.io for
+# HorizontalPodAutoscalers and `kubectl top`. k3s's bundled copy is disabled
+# in ansible/roles/k3s-server/templates/config.yaml.j2 ("deployed
+# separately"); this is that separate deployment. Generated manifest: see
+# gitops/vendor/metrics-server/.
+#
+# PREREQUISITE (O11 ordering preflight): the veridex AppProject permits
+# apiregistration.k8s.io/APIService, verified live before this merges.
+#
+# Merging this file IS the deployment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metrics-server
+  namespace: argocd
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/infrastructure/metrics-server
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

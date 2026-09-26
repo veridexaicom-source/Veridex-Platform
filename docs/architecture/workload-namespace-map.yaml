@@ -7,6 +7,7 @@ spec:
     - {name: argocd, namespace: argocd}
     - {name: cert-manager, namespace: cert-manager}
     - {name: traefik, namespace: kube-system}
+    - {name: metrics-server, namespace: kube-system}
     - {name: monitoring-stack, namespace: monitoring}
     - {name: public-site, namespace: site}
     - {name: read-only-cluster-access, namespace: veridex-access}
@@ -122,6 +123,11 @@ spec:
       name: traefik-ingress-ds
       namespace: kube-system
       path: kubernetes/infrastructure/ingress/daemonset.yaml
+    - workload: metrics-server
+      kind: Deployment
+      name: metrics-server
+      namespace: kube-system
+      path: kubernetes/infrastructure/metrics-server/metrics-server.yaml
     - workload: longhorn
       kind: DaemonSet
       name: longhorn-manager
