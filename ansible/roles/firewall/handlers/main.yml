@@ -1,5 +1,12 @@
 ---
 # firewall role handlers
+#
+# Order matters: Ansible runs handlers in the order listed here, so systemd
+# picks up the ExecStop drop-in before nftables is reloaded.
+
+- name: reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
 
 - name: reload nftables
   ansible.builtin.systemd:

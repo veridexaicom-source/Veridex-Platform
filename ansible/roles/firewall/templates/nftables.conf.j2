@@ -2,7 +2,15 @@
 # MANAGED BY ANSIBLE -- roles/firewall/templates/nftables.conf.j2
 # Manual edits are overwritten on the next run. Change the inventory instead.
 
-flush ruleset
+# Replace ONLY this role's table. Never `flush ruleset`: that also deletes
+# the ip/ip6 tables Cilium and the kubelet own through iptables-nft. On
+# 2026-09-26 a reload with `flush ruleset` wiped Cilium's rules on every node
+# and cut Longhorn's host-to-pod iSCSI sessions long enough to abort ext4
+# journals on five volumes. Declare-then-delete makes the delete safe when
+# the table does not exist yet; the whole file is one atomic transaction, so
+# the host is never without this table mid-reload.
+table inet filter
+delete table inet filter
 
 table inet filter {
   chain input {

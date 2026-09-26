@@ -46,6 +46,39 @@
       wrong mark silently breaks every L7 policy (DNS proxy, toFQDNs).
     quiet: true
 
+- name: Create the nftables unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Stop the nftables unit from flushing tables this role does not own
+  # Ubuntu's unit ships `ExecStop=/usr/sbin/nft flush ruleset`, so any stop or
+  # restart (including one from a package upgrade) deletes Cilium's
+  # iptables-nft tables too -- the same fault the template's old `flush
+  # ruleset` caused on 2026-09-26. The empty ExecStop= clears the vendor
+  # command; `-` tolerates the table already being gone.
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/10-scoped-stop.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # MANAGED BY ANSIBLE -- roles/firewall/tasks/main.yml
+      [Service]
+      ExecStop=
+      ExecStop=-/usr/sbin/nft delete table inet filter
+  notify: reload systemd
+
+- name: Record the tables other components own before the ruleset is replaced
+  ansible.builtin.command:
+    cmd: nft list tables
+  register: _nft_tables_before
+  changed_when: false
+  check_mode: false
+
 - name: Write the nftables ruleset
   ansible.builtin.template:
     src: nftables.conf.j2
@@ -73,6 +106,29 @@
     cmd: nft list ruleset
   register: _nft
   changed_when: false
+
+- name: Read back the tables after the reload
+  ansible.builtin.command:
+    cmd: nft list tables
+  register: _nft_tables_after
+  changed_when: false
+  check_mode: false
+
+- name: Assert the reload removed no table this role does not own
+  ansible.builtin.assert:
+    that:
+      - _foreign_missing | length == 0
+    fail_msg: >-
+      The reload deleted {{ _foreign_missing | join(', ') }}. This role owns
+      only `table inet filter`; every other table (Cilium's and the kubelet's
+      iptables-nft tables) must survive, or Cilium's rules and Longhorn's
+      host-to-pod iSCSI traffic break until Cilium re-reconciles.
+    quiet: true
+  vars:
+    _foreign_missing: >-
+      {{ _nft_tables_before.stdout_lines
+         | reject('equalto', 'table inet filter')
+         | difference(_nft_tables_after.stdout_lines) }}
 
 - name: Assert every trusted network and the SSH rule are present in the live ruleset
   ansible.builtin.assert:
