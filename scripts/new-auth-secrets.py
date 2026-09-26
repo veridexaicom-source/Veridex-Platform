@@ -4,6 +4,8 @@
     python3 scripts/new-auth-secrets.py            # generate (refuses to overwrite)
     python3 scripts/new-auth-secrets.py --verify   # decrypt with the cluster key and
                                                    # check consistency; prints no value
+    python3 scripts/new-auth-secrets.py --app-role # only the auth_app runtime-role
+                                                   # Secrets (refuses to overwrite)
 
 Every value is random, generated in memory, and piped to sops through
 .sops.yaml (both age recipients); plaintext never touches disk and is never
@@ -41,6 +43,8 @@ DB = "kubernetes/platform/databases/auth"
 REDIS = "kubernetes/platform/cache/auth-redis"
 REDIS_USER = "auth-service"
 DB_USER = "authuser"
+APP_DB_USER = "auth_app"
+DB_CA = "?sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt"
 
 # path -> Secret name. The single source of truth for this script, the
 # ksops generators and the secret register.
@@ -54,6 +58,15 @@ OUTPUTS = {
     f"{APP}/auth-mfa-key.enc.yaml": "auth-mfa-key",
     f"{APP}/auth-internal-service-key.enc.yaml": "auth-internal-service-key",
     f"{APP}/auth-rag-orchestrator-internal-key.enc.yaml": "auth-rag-orchestrator-internal-key",
+}
+
+# The non-owner runtime role (docs/architecture/auth-service-rls-design.md,
+# phase 1). Generated on its own with --app-role, because OUTPUTS already
+# exist; both Secrets share one password: the CNPG managed-role Secret and
+# the runtime DATABASE_URL that phase 2 switches auth-service to.
+APP_ROLE_OUTPUTS = {
+    f"{DB}/auth-db-app-credentials.enc.yaml": "auth-db-app-credentials",
+    f"{APP}/auth-db-app-url.enc.yaml": "auth-db-app-url",
 }
 
 
@@ -117,6 +130,21 @@ def build() -> dict[str, dict]:
     }
 
 
+def build_app_role() -> dict[str, dict]:
+    password = token()
+    return {
+        f"{DB}/auth-db-app-credentials.enc.yaml": secret(
+            "auth-db-app-credentials",
+            {"username": APP_DB_USER, "password": password},
+            "kubernetes.io/basic-auth",
+        ),
+        f"{APP}/auth-db-app-url.enc.yaml": secret(
+            "auth-db-app-url",
+            {"database_url": f"postgres://{APP_DB_USER}:{password}@auth-rw.{NS}.svc:5432/authdb{DB_CA}"},
+        ),
+    }
+
+
 def plaintext_values(obj: dict) -> list[str]:
     vals = []
     for v in obj["stringData"].values():
@@ -147,19 +175,19 @@ def header(name: str) -> str:
             "# generated files deliberately and re-running (see the script docstring).\n")
 
 
-def generate() -> None:
+def generate(outputs: dict[str, str], builder) -> None:
     for tool in ("sops", "openssl"):
         if not shutil.which(tool):
             raise SystemExit(f"required command {tool!r} is not on PATH")
-    existing = [p for p in OUTPUTS if (ROOT / p).exists()]
+    existing = [p for p in outputs if (ROOT / p).exists()]
     if existing:
         raise SystemExit("refusing to overwrite existing secrets (rotation must be deliberate): "
                          + ", ".join(existing))
-    objs = build()
+    objs = builder()
     encrypted = {p: encrypt(p, o) for p, o in objs.items()}  # all validated before any write
     objs.clear()
     for p, text in encrypted.items():
-        (ROOT / p).write_text(header(OUTPUTS[p]) + text, encoding="utf-8", newline="\n")
+        (ROOT / p).write_text(header(outputs[p]) + text, encoding="utf-8", newline="\n")
         print(f"wrote {p}")
 
 
@@ -207,6 +235,19 @@ def verify() -> int:
               sd["auth-rag-orchestrator-internal-key"]["internal_service_api_key"], owner["password"], rpass]
     checks.append(("every generated token is >= 256 bits", all(len(v) >= 64 for v in others)))
     checks.append(("every generated value is distinct", len(set(others + [mfa])) == len(others) + 1))
+    if all((ROOT / p).exists() for p in APP_ROLE_OUTPUTS):
+        a = {APP_ROLE_OUTPUTS[p]: decrypt(p) for p in APP_ROLE_OUTPUTS}
+        for n, o in a.items():
+            checks.append((f"{n}: name/namespace", o["metadata"] == {"name": n, "namespace": NS}))
+        app = a["auth-db-app-credentials"]
+        apw = app["stringData"]["password"]
+        checks.append(("app role secret is basic-auth for auth_app",
+                       app["type"] == "kubernetes.io/basic-auth" and app["stringData"]["username"] == APP_DB_USER))
+        checks.append(("app DATABASE_URL uses the auth_app password, verify-full and the mounted CA",
+                       a["auth-db-app-url"]["stringData"]["database_url"]
+                       == f"postgres://{APP_DB_USER}:{apw}@auth-rw.{NS}.svc:5432/authdb{DB_CA}"))
+        checks.append(("auth_app password is >= 256 bits and differs from every other value",
+                       len(apw) >= 64 and apw not in others + [mfa]))
     ok = True
     for name, passed in checks:
         print(f"{'PASS' if passed else 'FAIL'}  {name}")
@@ -217,11 +258,16 @@ def verify() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--verify", action="store_true")
+    ap.add_argument("--app-role", action="store_true",
+                    help="generate only the auth_app runtime-role Secrets (APP_ROLE_OUTPUTS)")
     args = ap.parse_args()
     os.chdir(ROOT)
     if args.verify:
         return verify()
-    generate()
+    if args.app_role:
+        generate(APP_ROLE_OUTPUTS, build_app_role)
+    else:
+        generate(OUTPUTS, build)
     return 0
 
 
