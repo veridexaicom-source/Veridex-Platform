@@ -1,4 +1,4 @@
-# Break-glass kubeconfig use, 2026-09-26: G14-B6 Secret metadata check
+# Break-glass kubeconfig use, 2026-09-26: G14-B3 to B7 checks
 
 Recorded per `docs/security/kubectl-access.md` ("record each use per
 `.claude/CLAUDE.md` §4: who, why, what changed").
@@ -15,6 +15,8 @@ Recorded per `docs/security/kubectl-access.md` ("record each use per
 | Run | Window (UTC) | By | Checks | Result | What changed |
 |---|---|---|---|---|---|
 | 1 | 2026-09-26 00:22:42–00:22:45 | agent | B6 | FAIL | Nothing. The harness (`tools/gate14-data-harness` at `b06ceba`) listed Secret **metadata only** through the metadata API, so no Secret value was transferred. It kept only the `argocd.argoproj.io/tracking-id` annotation and discarded the rest, including `kubectl.kubernetes.io/last-applied-configuration`, which holds a copy of the data of a client-side-applied Secret. The evidence file was checked for that annotation and for key-shaped content: none |
+| 2 | 2026-09-26 11:33:46–11:33:48 | agent | B6 | FAIL | Nothing: metadata only, as run 1. The three new `ghcr-pull` Secrets (PR #241) PASS; `cnpg-b2-writer` still FAILs |
+| 3 | 2026-09-26 11:33:48–11:34:21 | agent | B3, B4, B5, B7 (`-allow-test-write`) | all PASS | One worker Job per check in `veridex-database`, `veridex-messaging` and `veridex-derived` (image `ghcr.io/veridexaicom-source/gate14-data-worker@sha256:56a649ae…`, pulled through the `ghcr-pull` Secret), each deleted after its log was kept. B4 published one core NATS message on `g14.b4.<nonce>` (not stored). B3 and B5 made failed login attempts by design. B7 ran `psql` as `postgres` on the `main` primary and read database and schema names only. Checked afterwards: no worker Job or pod remains; NATS and Redis pods had 0 restarts |
 
 ## Outcome
 
@@ -23,4 +25,5 @@ Recorded per `docs/security/kubectl-access.md` ("record each use per
 | Evidence | `docs/evidence/gates/gate-14/g14-b6-20260926t002243z-d98815c1.txt` |
 | Finding | `veridex-database/cnpg-b2-writer` is Git-sourced (tracking-id `main-cnpg:/Secret:veridex-database/cnpg-b2-writer`) and does not carry `veridex.io/credential-class=test-only-O10`. It is the production B2 writer key for `veridex-cnpg-backup` (secret register), not a generated test credential, so labelling it would be false. This is a conflict between G14-B6 and the design, reported for an owner decision; nothing was changed to make the check pass |
 | Emergency mutation? | No. Read-only use of an admin identity; nothing was written |
-| Pending | B3, B4, B5 and B7 need the worker image that CI publishes from `main` once `b06ceba` is merged. Their runs will be appended here |
+| Evidence (runs 2–3) | `g14-b6-20260926t113346z-8e892a94.txt`, `g14-b{3,4,5,7}-20260926t113348z-69e6c1f1.txt`. Harness at `3c606fa`; the evidence files hold no key-shaped content and not the pull token (checked) |
+| Not caused by these runs | The Temporal replica failure found afterwards began at 08:22Z, from the host firewall rollout: `2026-09-26-temporal-replica-rebuild.md` |
