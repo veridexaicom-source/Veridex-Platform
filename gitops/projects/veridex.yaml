@@ -138,6 +138,22 @@ spec:
     # stay namespace-scoped and are already covered below.
     - group: cert-manager.io
       kind: ClusterIssuer
+    # APIService (metrics-server, kubernetes/infrastructure/metrics-server/).
+    # k3s ships metrics-server but this cluster disables it (`disable:
+    # [metrics-server]  # deployed separately`, ansible/roles/k3s-server) and
+    # nothing deployed it; without v1beta1.metrics.k8s.io no
+    # HorizontalPodAutoscaler can act (auth-service's HPA is parked in
+    # deferred/ for that reason) and `kubectl top` fails.
+    #
+    # What the grant allows: registering an aggregated API, i.e. telling the
+    # API server to proxy one group/version to a Service. That is a real
+    # power -- a wrong APIService can shadow or break discovery for its
+    # group, and an unavailable one slows discovery and can stall namespace
+    # deletion. There is no namespace-scoped equivalent. The only APIService
+    # rendered under this project is metrics-server's v1beta1.metrics.k8s.io;
+    # re-verify on every metrics-server bump that it still registers only that.
+    - group: apiregistration.k8s.io
+      kind: APIService
     # Gate 12: the Longhorn chart renders one cluster-scoped PriorityClass
     # (longhorn-critical) that its manager, driver and UI reference. Nothing
     # else in scheduling.k8s.io is admitted. Longhorn's own StorageClass and
