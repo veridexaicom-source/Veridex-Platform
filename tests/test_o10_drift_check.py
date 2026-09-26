@@ -247,6 +247,97 @@ class Evaluate(unittest.TestCase):
         self.assertFailsWith(live_state(), "check could not complete", error="argocd-cm")
 
 
+
+LIVE_GUARD = json.loads((ROOT / "tests/fixtures/o10-guard-live-2026-09-26.json").read_text(encoding="utf-8"))["items"]
+
+
+class GuardContentMatchesGit(unittest.TestCase):
+    """Tier 2 review 2026-09-26, finding 1: the live form must compare every
+    field the committed file sets, not trust Argo CD's Synced status. In each
+    attack Argo CD still reports every guard object Synced."""
+
+    def run_check(self, objs):
+        return DC.evaluate(FakeApi(objs), CHECKER, NOW)[0]
+
+    def with_live_objects(self):
+        objs = live_state()
+        for o in LIVE_GUARD:
+            guard(objs, o["kind"], o["metadata"]["name"]).clear()
+            guard(objs, o["kind"], o["metadata"]["name"]).update(copy.deepcopy(o))
+        return objs
+
+    def assertDrift(self, mutate, kind=DC.VAP, name=DC.NAMESPACED_GUARD, needle="differs from Git"):
+        objs = self.with_live_objects()
+        mutate(guard(objs, kind, name)["spec"])
+        fails = self.run_check(objs)
+        self.assertTrue(any(needle in f and name in f for f in fails), fails)
+
+    def test_real_live_objects_with_server_defaults_pass(self):
+        self.assertEqual([], self.run_check(self.with_live_objects()))
+
+    def test_deny_expression_neutered(self):
+        self.assertDrift(lambda s: s["validations"][0].update(expression="true"))
+
+    def test_cilium_resources_dropped(self):
+        def m(s):
+            for r in s["matchConstraints"]["resourceRules"]:
+                r["resources"] = [x for x in r["resources"] if "cilium" not in x]
+        self.assertDrift(m)
+
+    def test_update_operation_dropped(self):
+        def m(s):
+            for r in s["matchConstraints"]["resourceRules"]:
+                r["operations"] = ["CREATE"]
+        self.assertDrift(m)
+
+    def test_resource_rule_removed(self):
+        self.assertDrift(lambda s: s["matchConstraints"]["resourceRules"].pop())
+
+    def test_validation_message_changed(self):
+        self.assertDrift(lambda s: s["validations"][0].update(message="allowed"))
+
+    def test_match_conditions_added(self):
+        self.assertDrift(lambda s: s.update(matchConditions=[{"name": "never", "expression": "false"}]))
+
+    def test_server_default_field_with_other_value(self):
+        self.assertDrift(lambda s: s["matchConstraints"].update(matchPolicy="Exact"))
+
+    def test_scope_narrowed(self):
+        self.assertDrift(lambda s: s["matchConstraints"]["resourceRules"][0].update(scope="Cluster"))
+
+    def test_object_selector_added(self):
+        self.assertDrift(lambda s: s["matchConstraints"].update(objectSelector={"matchLabels": {"x": "y"}}))
+
+    def test_binding_namespace_selector_narrowed_by_match_labels(self):
+        self.assertDrift(lambda s: s["matchResources"]["namespaceSelector"].update(matchLabels={"nope": "1"}),
+                         kind=DC.VAPB)
+
+    def test_binding_namespace_removed_from_values(self):
+        self.assertDrift(lambda s: s["matchResources"]["namespaceSelector"]["matchExpressions"][0]["values"].pop(),
+                         kind=DC.VAPB)
+
+    def test_binding_extra_validation_action(self):
+        self.assertDrift(lambda s: s.update(validationActions=["Deny", "Audit"]), kind=DC.VAPB)
+
+    def test_every_guard_object_is_compared(self):
+        for o in LIVE_GUARD:
+            objs = self.with_live_objects()
+            guard(objs, o["kind"], o["metadata"]["name"])["spec"]["x-injected"] = True
+            fails = self.run_check(objs)
+            self.assertTrue(any(o["metadata"]["name"] in f and "differs from Git" in f for f in fails),
+                            (o["kind"], o["metadata"]["name"], fails))
+
+    def test_missing_committed_file_fails_closed(self):
+        with mock.patch.dict("os.environ", {"O10_GUARD_FILE": str(ROOT / "no-such-file.yaml")}):
+            fails = DC.evaluate(FakeApi(live_state()), CHECKER, NOW)[0]
+        self.assertTrue(any("could not complete" in f for f in fails), fails)
+
+    def test_committed_file_missing_an_object_fails_closed(self):
+        committed = DC.load_committed_guard()
+        committed.pop(next(iter(committed)))
+        fails = DC.evaluate(FakeApi(live_state()), CHECKER, NOW, committed)[0]
+        self.assertTrue(any("not the six guard objects" in f for f in fails), fails)
+
 class Alerting(unittest.TestCase):
     def test_firing_alert_carries_every_p1_field(self):
         a = DC.build_alert(["B9: x"], {"ValidatingAdmissionPolicy/y"}, "uid", "at most 300s", "sync", NOW, True)

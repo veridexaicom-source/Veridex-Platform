@@ -587,6 +587,45 @@ def check_p1_evidence(ev, root):
     for label, rec in (("alert delivery", d.get("record")), ("missed-run", m.get("record"))):
         if not _record_ok(root, rec):
             fails.append(f"P1: {label} test record {rec!r} not found in the repository")
+    # The manifest only restates its records (Tier 2 review 2026-09-26,
+    # finding 2), so each claim must also appear in the record it cites: a
+    # hand-edited or copied manifest must not satisfy P1 on its own.
+    if not fails:
+        fails += _p1_claims_in_records(root, d, m, fields)
+    return fails
+
+
+def _record_header(text):
+    """key: value lines of the record's leading fenced YAML header, if any."""
+    m = re.search(r"```yaml\n(.*?)\n```", text, re.S)
+    body = m.group(1) if m else text.split("\n\n", 1)[0]
+    out = {}
+    for line in body.splitlines():
+        k, sep, v = line.partition(":")
+        if sep and k and not k.startswith(" "):
+            out[k.strip()] = v.strip()
+    return out
+
+
+def _p1_claims_in_records(root, d, m, fields):
+    fails = []
+    base = Path(root).resolve()
+    texts = {}
+    for label, rec in (("alert delivery", d.get("record")), ("missed-run", m.get("record"))):
+        text = (base / rec).read_text(encoding="utf-8", errors="replace")
+        h = _record_header(text)
+        if not h.get("check", "").startswith("G14-B11") or h.get("result") != "PASS":
+            fails.append(f"P1: {label} record {rec} is not a G14-B11 PASS record (check={h.get('check')!r}, "
+                         f"result={h.get('result')!r})")
+        texts[label] = text
+    within = d.get("delivered_within_seconds")
+    if not re.search(rf"(?<![0-9.]){re.escape(str(within))}\s?s\b", texts["alert delivery"]):
+        fails.append(f"P1: delivered_within_seconds={within} is not stated in record {d.get('record')}")
+    for f in sorted(fields):
+        if f not in texts["alert delivery"]:
+            fails.append(f"P1: alert field {f} is claimed verified but not named in record {d.get('record')}")
+    if "O10DriftCheckMissed" not in texts["missed-run"]:
+        fails.append(f"P1: missed-run record {m.get('record')} does not show O10DriftCheckMissed firing")
     return fails
 
 

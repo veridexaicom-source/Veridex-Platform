@@ -36,6 +36,14 @@ def params(**data):
             "metadata": {"name": "argocd-cmd-params-cm", "namespace": "argocd"}, "data": data}
 
 
+GOOD_P1_RECORD = (
+    "```yaml\ncheck: G14-B11 (P1, scheduled drift check)\nresult: PASS\n```\n\n"
+    "Test page delivered after 240 s. Fields: "
+    + ", ".join(sorted(MODULE.P1_REQUIRED_ALERT_FIELDS))
+    + ". O10DriftCheckMissed fired when the CronJob was suspended.\n"
+)
+
+
 class B10ATests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -43,7 +51,7 @@ class B10ATests(unittest.TestCase):
         for rel in ("p1/delivery.md", "p1/missed-run.md", "b10b/cert.md", "b10b/cnpg.md",
                     "b10b/hooks.md", "b10b/retry.md"):
             (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / rel).write_text("record", encoding="utf-8")
+            (self.root / rel).write_text(GOOD_P1_RECORD if rel.startswith("p1/") else "record", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -290,6 +298,41 @@ class B10ATests(unittest.TestCase):
                 _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"],
                                                                       "delivered_within_seconds": bad}))
                 self.assertHas(fails, "alert delivery not shown within 600s")
+
+    # Tier 2 review 2026-09-26, finding 2: the manifest's claims must be in its records.
+    def write(self, rel, text):
+        (self.root / rel).write_text(text, encoding="utf-8")
+
+    def test_p1_record_not_a_pass_fails(self):
+        self.write("p1/delivery.md", GOOD_P1_RECORD.replace("result: PASS", "result: FAIL"))
+        _, fails = self.run_a(p1=self.p1())
+        self.assertHas(fails, "not a G14-B11 PASS record")
+
+    def test_p1_record_of_another_check_fails(self):
+        self.write("p1/delivery.md", GOOD_P1_RECORD.replace("check: G14-B11", "check: G14-B9"))
+        _, fails = self.run_a(p1=self.p1())
+        self.assertHas(fails, "not a G14-B11 PASS record")
+
+    def test_p1_delivery_time_not_in_record_fails(self):
+        _, fails = self.run_a(p1=self.p1(alert_delivery_test={**self.p1()["alert_delivery_test"],
+                                                              "delivered_within_seconds": 24}))
+        self.assertHas(fails, "is not stated in record")
+
+    def test_p1_delivery_time_prefix_does_not_count(self):
+        self.write("p1/delivery.md", GOOD_P1_RECORD.replace("240 s", "1240 s"))
+        _, fails = self.run_a(p1=self.p1())
+        self.assertHas(fails, "is not stated in record")
+
+    def test_p1_field_not_named_in_record_fails(self):
+        f = sorted(MODULE.P1_REQUIRED_ALERT_FIELDS)[0]
+        self.write("p1/delivery.md", GOOD_P1_RECORD.replace(f, "x"))
+        _, fails = self.run_a(p1=self.p1())
+        self.assertHas(fails, f"alert field {f}")
+
+    def test_p1_missed_run_record_without_alert_fails(self):
+        self.write("p1/missed-run.md", GOOD_P1_RECORD.replace("O10DriftCheckMissed", "something"))
+        _, fails = self.run_a(p1=self.p1())
+        self.assertHas(fails, "does not show O10DriftCheckMissed")
 
     def test_p1_record_outside_the_repository_fails(self):
         # Review X2: absolute paths and '..' escaped the repository root.

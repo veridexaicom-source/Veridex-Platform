@@ -164,9 +164,9 @@ func TestB6Judge(t *testing.T) {
 			t.Errorf("%s: %s", name, r.Result())
 		}
 	}
-	// An empty listing still records that the read happened, and passes.
-	if r := judged(func(r *report) { judgeB6(r, nil) }); r.Result() != "PASS" {
-		t.Errorf("empty: %s", r.Result())
+	// An empty listing is not evidence that every Secret conforms.
+	if r := judged(func(r *report) { judgeB6(r, nil) }); r.Result() != "FAIL" {
+		t.Errorf("empty: %s, want FAIL", r.Result())
 	}
 }
 

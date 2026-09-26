@@ -191,7 +191,11 @@ func judgeB6(r *report, secrets []secretMeta) {
 		c := creator(s)
 		r.assert("non-Git Secret "+id+" is listed with the controller that created it", c != "", "created by: %s", orUnknown(c))
 	}
-	r.assert("Secret metadata in the four namespaces was read", true, "%d Secrets, %d Git-sourced", len(secrets), git)
+	// At least one Secret: CNPG and cert-manager always create some in these
+	// namespaces, so an empty listing means the read covered nothing, not that
+	// every Secret conforms (Tier 2 review 2026-09-26, finding 3).
+	r.assert("Secret metadata in the four namespaces was read and is not empty", len(secrets) > 0,
+		"%d Secrets, %d Git-sourced", len(secrets), git)
 }
 
 func judgeB7(r *report, dbs, schemas, tables []string, streams streamsResult) {
