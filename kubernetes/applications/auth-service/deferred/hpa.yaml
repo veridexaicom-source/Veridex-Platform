@@ -1,4 +1,7 @@
 ---
+# DEFERRED -- not rendered (not in ../kustomization.yaml). Re-list it there
+# once the cluster serves v1beta1.metrics.k8s.io; until then Argo CD scores
+# the HPA Degraded (ScalingActive/FailedGetResourceMetric).
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

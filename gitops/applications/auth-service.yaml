@@ -1,0 +1,47 @@
+---
+# Build plan unit 51, ordering decision O15 (docs/evidence/gate-ledger.md).
+# auth-service itself: Deployment (+ migrate init container), Service, PDB,
+# ConfigMap, ServiceAccounts, the audit-chain CronJob and its Secrets.
+# Hand-authored manifests in kubernetes/applications/auth-service/. No
+# Ingress and no ForwardAuth binding (O15 condition 3; unit 52).
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. auth-safeguards (wave 1) is Healthy: the enforced auth-service and
+#      audit-chain-verify network policies exist before the pods.
+#   2. auth-cnpg and auth-redis (wave 3) are Healthy.
+#   3. O15 condition 4: the auth CNPG base backup and WAL archiving to
+#      veridex-cnpg-backup/auth/ are VERIFIED (ContinuousArchiving=True and
+#      a completed Backup) before this merges. The migrate init container
+#      writes the schema on first start; that is the first real data.
+#
+# Merging this file IS the deployment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: auth-service
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/applications/auth-service
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-auth
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m
