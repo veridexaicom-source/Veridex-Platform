@@ -42,10 +42,12 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Published: `ghcr.io/caribrefresh-source/veridex-auth-service@sha256:e3757a2cd4c40c36c3abc5199a803dcb73021a68ba4f834d1fd5cd33e1508186`
-   (public, from `main` 304d838), pinned on both the `migrate` init container
-   and the `auth-service` container. A contract test requires the two to be
-   the same digest and never a tag or the placeholder; bump both together.
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:ffc55412fd5e5924c13e89c759306bc9bbc5f72b671360f67b7eea91275874f6`
+   (from `main` 6a846e1, migration 031), pinned on both the `migrate` init
+   container and the `auth-service` container and pulled with the `ghcr-pull`
+   Secret on the `auth-service` ServiceAccount. A contract test requires the
+   two to be the same digest and never a tag or the placeholder; bump both
+   together.
 2. **Namespace bundle** -- Stage 1 of O15: `veridex-auth` active with Pod
    Security `restricted` and the `auth-safeguards` bundle (quota sized for 3
    CNPG instances + a recovery instance, auth-redis and 6 app pods).

@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: ghcr-pull
+    namespace: veridex-auth
+type: kubernetes.io/dockerconfigjson
+stringData:
+    .dockerconfigjson: ENC[AES256_GCM,data:SbFlcT0dGit17rVZktN+QpKMS0xdgtZRILrh9cpq7A4gRd0CBKJHBFXxrYPL33DsSPxt9xVSkFvuMOD//2noMeZdhYIRL1dfk9Baqa1CkD+MbJ7wC5gGpFez3ycLbvkACFSm5X4cQAVtrt9yf0wQDxlqPLiM0tEtZCH+/OeeWA7BElZ3aD5AZAWjAF3o90rr4LUCv4o2WQUVXucP5QjeUSTI+eeG9EXiX2y91dR/89FT+CaoBqFJqCrju7vV+u/Vt5fiwgfIPmE=,iv:Ar8facp6O94GnsQ53nARiJcIJXwPDqyn0pBCHsSPfR4=,tag:qxU/ULu9Zb4GZpoNJAVP/w==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA5Zk5TUVQ0NmdDaFk2ODZC
+            dndzbCtEaCsyNys1ck15Mk5Ec2VhZjRiM1RvCkt4WlhGYWp5SjcyTDJlOU5PZlkw
+            MWdyRVpVVEs2RS84Q0pwcHJKZ0VtVk0KLS0tIGVMNDVSR1pOWFh4bGc5NmowTW1P
+            NmloV2d0blYvcERpMkdpbWdyWHZXK1kKKjQQCEeQAsAnA+WRKRoTBca8kd0R4Pud
+            oBVkf4YoQd4VeU4jKbpnbXyMpppVvGa2ckfKRZ0bCY7v8HJgyRaOSQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBHTitNYnlGVDdqcmY0dVZ1
+            bTFKR1g3elpCbDlubEtUTE9zWXlla2NIL1hNCkI1S0dRODF4UFZWZ1JLaGNlcklD
+            YXdyaStlMXJNamk5MlpFMjRCenVvUG8KLS0tIHdNcVI3dDZwVmJuWWZJN2FURW43
+            RHcrY2tuOVZ6UlFBNVRIVE9Jd3BKZE0K2NvnMPoTHna+k1xHBTkfi7BbpHNVuM+Z
+            +Yl8O5mVtNk+I52r0A5r7soLV3D//hQ7Dv9HJebu9krIFadWThOtRg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-09-26T20:18:46Z"
+    mac: ENC[AES256_GCM,data:W//yLZFQwszRmExLtE2FJMkvTYpnyl8DA9/j4oF5eyZxb+wP2ePyIVCJZCi0oF6F3To9FBNUplZ77RV+I9zbKiOQPjk4V9NXhFDmDTCP0vojyWw2NgZQzS2SkchKNdoF0hHECek3znRN3QNzQajdmFjPjCYzfAd98+wtD/zVVl8=,iv:RZ4Vr7dmTLvaz9KR7Leu4HKLPTfMofPUSuk3204JBYE=,tag:xSMUGjYMV8OPg7AkLu2pVQ==,type:str]
+    version: 3.13.3
