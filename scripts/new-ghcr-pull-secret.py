@@ -4,8 +4,11 @@
 Owner decision 2026-09-26: our GHCR packages stay private, and only the
 pods that run our images carry a pull credential (never the nodes: an
 expired node-level ghcr.io credential also blocks public ghcr.io images,
-VERIFIED on k3s v1.36.4+k3s1). The Secret is attached to the
-`gate14-data-verify` ServiceAccount in each TARGETS namespace.
+VERIFIED on k3s v1.36.4+k3s1). The Secret is attached to the ServiceAccount
+of each pod that runs one of our images: `gate14-data-verify` in the three
+Gate 14 namespaces, `o10-drift-check` in monitoring.
+
+    python3 scripts/new-ghcr-pull-secret.py --token-file ... --only monitoring   # one namespace
 
     python3 scripts/new-ghcr-pull-secret.py --token-file ~/.config/veridex/ghcr-pull-token
     python3 scripts/new-ghcr-pull-secret.py --token-file ... --rotate   # replace existing files
@@ -40,7 +43,12 @@ TARGETS = (
     ("kubernetes/platform/databases/cluster/ghcr-pull.enc.yaml", "veridex-database"),
     ("kubernetes/platform/messaging/nats/ghcr-pull.enc.yaml", "veridex-messaging"),
     ("kubernetes/platform/cache/redis/ghcr-pull.enc.yaml", "veridex-derived"),
+    # The O10 drift check (P1), whose image is also a private package.
+    ("kubernetes/infrastructure/monitoring/ghcr-pull.enc.yaml", "monitoring"),
 )
+# G14-B6 covers these namespaces; only there does the Secret carry the O10
+# test-only credential class.
+O10_NAMESPACES = {"cnpg-system", "veridex-database", "veridex-messaging", "veridex-derived"}
 
 
 def recipients() -> set[str]:
@@ -59,9 +67,8 @@ def manifest(namespace: str, user: str, token: str) -> str:
             "name": SECRET_NAME,
             "namespace": namespace,
             # O10 / G14-B6: Git-sourced Secrets in the four covered
-            # namespaces carry this class. This token exists only so the
-            # Gate 14 test worker Jobs can pull their private image.
-            "labels": {"veridex.io/credential-class": "test-only-O10"},
+            # namespaces carry this class.
+            **({"labels": {"veridex.io/credential-class": "test-only-O10"}} if namespace in O10_NAMESPACES else {}),
         },
         "type": "kubernetes.io/dockerconfigjson",
         "stringData": {".dockerconfigjson": cfg},
@@ -74,7 +81,13 @@ def main() -> int:
     ap.add_argument("--username", default="veridexaicom-source")
     ap.add_argument("--sops", default="sops", help="sops binary (3.13.x)")
     ap.add_argument("--rotate", action="store_true", help="replace existing encrypted files")
+    ap.add_argument("--only", action="append", metavar="NAMESPACE",
+                    help="write only this namespace's file (repeatable); default: all")
     a = ap.parse_args()
+    targets = [t for t in TARGETS if not a.only or t[1] in a.only]
+    if a.only and len(targets) != len(set(a.only)):
+        print(f"--only: unknown namespace(s) {sorted(set(a.only) - {ns for _, ns in TARGETS})}", file=sys.stderr)
+        return 1
 
     if not USER_RE.fullmatch(a.username):
         print("--username is not a GitHub username", file=sys.stderr)
@@ -87,12 +100,12 @@ def main() -> int:
     if len(want) != 2:
         print(f".sops.yaml names {len(want)} age recipients, expected 2", file=sys.stderr)
         return 1
-    existing = [p for p, _ in TARGETS if (ROOT / p).exists()]
+    existing = [p for p, _ in targets if (ROOT / p).exists()]
     if existing and not a.rotate:
         print(f"refusing to overwrite without --rotate: {existing}", file=sys.stderr)
         return 1
 
-    for rel, ns in TARGETS:
+    for rel, ns in targets:
         r = subprocess.run(
             [a.sops, "encrypt", "--filename-override", rel, "--input-type", "json", "--output-type", "yaml"],
             input=manifest(ns, a.username, token), capture_output=True, text=True, cwd=ROOT,

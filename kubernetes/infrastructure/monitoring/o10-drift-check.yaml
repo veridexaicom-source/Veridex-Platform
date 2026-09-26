@@ -21,6 +21,10 @@ metadata:
   name: o10-drift-check
   namespace: monitoring
 automountServiceAccountToken: false
+# The drift-check image is a private GHCR package since the repository moved
+# (owner decision 2026-09-26: pod-scoped pull credentials, never node-level).
+imagePullSecrets:
+  - name: ghcr-pull
 ---
 # Cluster-scoped (CLAUDE.md section 13 justification):
 #  - the six guard objects and namespace kube-system are cluster-scoped

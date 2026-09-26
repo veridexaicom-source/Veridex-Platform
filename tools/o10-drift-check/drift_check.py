@@ -97,6 +97,90 @@ def load_checker():
     return module
 
 
+# Fields the API server adds to the guard objects and stores (acceptance
+# spec G14-B9: "Values the API server defaults in and stores ... are not
+# drift"). Each may appear live without being in the committed file, but only
+# with exactly this value. Anything else live that the file does not set is
+# drift. "*" stands for any list index. VERIFIED against the live objects
+# 2026-09-26.
+SERVER_DEFAULTS = {
+    VAP: {
+        ("matchConstraints", "matchPolicy"): "Equivalent",
+        ("matchConstraints", "namespaceSelector"): {},
+        ("matchConstraints", "objectSelector"): {},
+        ("matchConstraints", "resourceRules", "*", "scope"): "*",
+    },
+    VAPB: {
+        ("matchResources", "matchPolicy"): "Equivalent",
+        ("matchResources", "namespaceSelector"): {},
+        ("matchResources", "objectSelector"): {},
+        ("matchResources", "resourceRules", "*", "scope"): "*",
+    },
+}
+
+
+def load_committed_guard():
+    """{(kind, name): object} from kubernetes/cluster/policies/
+    o10-network-policy-deferral.yaml, at the same relative path in the
+    repository and in the image (/app/kubernetes/...). The image is rebuilt
+    whenever that file changes (.github/workflows/o10-drift-check.yml)."""
+    import yaml  # the image's only dependency, installed for the checker
+
+    path = Path(os.environ.get("O10_GUARD_FILE") or
+                Path(__file__).resolve().parents[2] / "kubernetes" / "cluster" / "policies"
+                / "o10-network-policy-deferral.yaml")
+    docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d]
+    return {(d["kind"], d["metadata"]["name"]): d for d in docs
+            if d.get("kind") in (VAP, VAPB) and d["metadata"]["name"] in GUARD_NAMES}
+
+
+def _pattern(path):
+    return tuple("*" if isinstance(p, int) else p for p in path)
+
+
+def _fmt(path):
+    out = ""
+    for p in path:
+        out += f"[{p}]" if isinstance(p, int) else f".{p}"
+    return out or "."
+
+
+def spec_drift(kind, want, got, path=()):
+    """Every field `want` (the committed spec) sets must be equal in `got`
+    (the live spec), and `got` may hold nothing more than SERVER_DEFAULTS.
+    Lists must have the same length and are compared item by item."""
+    if isinstance(want, dict):
+        if not isinstance(got, dict):
+            return [f"{_fmt(path)} is {type(got).__name__}, not an object"]
+        out = []
+        for k, v in want.items():
+            if k not in got:
+                out.append(f"{_fmt(path + (k,))} is missing")
+            else:
+                out += spec_drift(kind, v, got[k], path + (k,))
+        for k, v in got.items():
+            if k in want:
+                continue
+            allowed = SERVER_DEFAULTS.get(kind, {})
+            key = _pattern(path + (k,))
+            if key not in allowed:
+                out.append(f"{_fmt(path + (k,))} is set live but not in Git")
+            elif v != allowed[key]:
+                out.append(f"{_fmt(path + (k,))} is {json.dumps(v)[:80]}, not the server default "
+                           f"{json.dumps(allowed[key])}")
+        return out
+    if isinstance(want, list):
+        if not isinstance(got, list):
+            return [f"{_fmt(path)} is {type(got).__name__}, not a list"]
+        if len(got) != len(want):
+            return [f"{_fmt(path)} has {len(got)} items live, {len(want)} in Git"]
+        out = []
+        for i, (w, g) in enumerate(zip(want, got)):
+            out += spec_drift(kind, w, g, path + (i,))
+        return out
+    return [] if want == got else [f"{_fmt(path)} is {json.dumps(got)[:80]} live, {json.dumps(want)[:80]} in Git"]
+
+
 class Api:
     """Read-only GETs as the pod's ServiceAccount. O10_API_SERVER without a
     token (e.g. `kubectl proxy`) is for an operator dry run only."""
@@ -154,8 +238,11 @@ def parse_time(raw):
         return None
 
 
-def check_b9_live(snap, checker, now):
-    """(fails, drifted guard objects). Fails are human-readable lines."""
+def check_b9_live(snap, checker, now, committed):
+    """(fails, drifted guard objects). Fails are human-readable lines.
+    `committed` is load_committed_guard(): each live object's spec is compared
+    field by field with it (spec_drift), so content drift is detected here,
+    not only through Argo CD's own Synced status."""
     fails, drifted = [], set()
 
     def bad(kind, name, msg):
@@ -169,6 +256,17 @@ def check_b9_live(snap, checker, now):
             continue
         present.append(obj)
         spec = obj.get("spec") or {}
+        want = committed.get((kind, name))
+        if want is None:
+            bad(kind, name, "is not in the committed guard file")
+        else:
+            diff = spec_drift(kind, want.get("spec") or {}, spec)
+            for k, v in ((want.get("metadata") or {}).get("labels") or {}).items():
+                if ((obj.get("metadata") or {}).get("labels") or {}).get(k) != v:
+                    diff.append(f"metadata.labels.{k} differs from Git")
+            if diff:
+                more = f" (+{len(diff) - 5} more)" if len(diff) > 5 else ""
+                bad(kind, name, "differs from Git: " + "; ".join(diff[:5]) + more)
         if kind == VAP:
             if spec.get("failurePolicy") != "Fail":
                 bad(kind, name, f"failurePolicy is {spec.get('failurePolicy')!r}, not 'Fail'")
@@ -301,14 +399,18 @@ def post_alert(alert):
             raise RuntimeError(f"Alertmanager returned HTTP {resp.status}")
 
 
-def evaluate(api, checker, now):
+def evaluate(api, checker, now, committed=None):
     """(fails, drifted, snap). A read failure is itself a FAIL: an unknown
     guard state must page, not pass."""
     try:
+        if committed is None:
+            committed = load_committed_guard()
+        if set(committed) != {(k, n) for n in GUARD_NAMES for k in (VAP, VAPB)}:
+            raise ValueError(f"committed guard file holds {sorted(committed)}, not the six guard objects")
         snap = collect(api)
     except Exception as exc:  # noqa: BLE001
         return [f"check could not complete: {exc}"], set(), None
-    b9, drifted = check_b9_live(snap, checker, now)
+    b9, drifted = check_b9_live(snap, checker, now, committed)
     try:
         b10 = check_b10_live(snap, checker)
     except Exception as exc:  # noqa: BLE001

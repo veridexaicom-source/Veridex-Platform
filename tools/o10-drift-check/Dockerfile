@@ -10,6 +10,9 @@ RUN pip install --no-cache-dir --disable-pip-version-check --only-binary=:all: -
     && rm /tmp/requirements.txt
 COPY scripts/check-o10-argocd-config.py /app/scripts/check-o10-argocd-config.py
 COPY tools/o10-drift-check/drift_check.py /app/tools/o10-drift-check/drift_check.py
+# The committed guard, which each run compares the live objects with field by
+# field. A change to it rebuilds this image (the workflow's path filter).
+COPY kubernetes/cluster/policies/o10-network-policy-deferral.yaml /app/kubernetes/cluster/policies/o10-network-policy-deferral.yaml
 # nobody; the CronJob asserts the same numerically.
 USER 65534:65534
 ENTRYPOINT ["python3", "/app/tools/o10-drift-check/drift_check.py"]
