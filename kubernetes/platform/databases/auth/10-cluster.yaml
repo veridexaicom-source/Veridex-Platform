@@ -1,6 +1,6 @@
-# auth -- the auth-service's own CloudNativePG Cluster. DECLARED, NOT
-# DEPLOYED: no Argo CD Application references this directory (see
-# kustomization.yaml). Namespace veridex-auth, per
+# auth -- the auth-service's own CloudNativePG Cluster, deployed by
+# Application auth-cnpg (gitops/platform/cnpg/auth-cluster.yaml, sync wave 3;
+# O15). Namespace veridex-auth, per
 # docs/architecture/namespace-map.md ("Auth service, auth CNPG/Redis ...";
 # recovery class "Isolated restore contract").
 #
