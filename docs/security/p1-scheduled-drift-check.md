@@ -107,8 +107,13 @@ It touches RBAC, so CLAUDE.md section 12 applies. Contents:
     data-classification label, so a namespaced Role is allowed there.
   - Role in `monitoring`: get its own CronJob (elapsed-time field).
   - Evidence must record one denied write.
-- **Image:** `ghcr.io/caribrefresh-source/o10-drift-check@sha256:1338...51a5`
-  (merge f4441c1), a public package; anonymous pull VERIFIED 2026-09-25.
+- **Image:** `ghcr.io/veridexaicom-source/o10-drift-check@sha256:2897...8935`
+  (merge 808083e, 2026-09-26), a private package pulled with the `ghcr-pull`
+  Secret on ServiceAccount `o10-drift-check`. It carries the committed guard
+  file and compares every live guard object with it field by field (Tier 2
+  review fix, PR #256). The previous image,
+  `ghcr.io/caribrefresh-source/o10-drift-check@sha256:1338...51a5` (merge
+  f4441c1), trusted Argo CD's Synced status for content drift.
 - **Missed-run alerts:** kube-state-metrics gains `cronjobs` (STABLE metric
   `kube_cronjob_status_last_successful_time`, DOCUMENTED for v2.20.0, to be
   VERIFIED live). `O10DriftCheckMissed` (P0) fires when the last passing run
