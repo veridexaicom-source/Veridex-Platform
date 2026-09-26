@@ -1,0 +1,20 @@
+---
+# One-off base backup proving O15 condition 4 (docs/evidence/gate-ledger.md)
+# before auth-service (#243) writes its schema: the nightly auth-nightly runs
+# failed until #237 restored the L7 DNS rule (ContinuousArchiving=True since
+# 2026-09-26 12:52Z), so no base backup existed yet. Created by Argo CD
+# because the operator identity may not create Backups directly. Same method
+# and plugin as auth-nightly (11-objectstore.yaml). A Backup runs once; keep
+# this object as the record. Removing it deletes only the Kubernetes object,
+# not the backup data in B2.
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: auth-baseline-20260926
+  namespace: veridex-auth
+spec:
+  cluster:
+    name: auth
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
