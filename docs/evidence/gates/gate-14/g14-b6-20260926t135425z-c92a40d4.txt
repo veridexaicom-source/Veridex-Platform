@@ -1,0 +1,23 @@
+gate: 14
+check: G14-B6
+captured_utc: 2026-09-26T13:54:25Z
+repo_commit: 96720b2b3c5a126d3af26f00ce96a43e1e582dd8
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: UNKNOWN
+captured_by: agent
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -checks b6 -out docs/evidence/gates/gate-14 -repo-commit 96720b2b3c5a126d3af26f00ce96a43e1e582dd8
+exit_status: 2
+proof_class: live
+result: BLOCKED
+limitations: none identified
+run_nonce: 20260926T135425Z-c92a40d4
+authorization_classes: 
+
+Git-sourced Secrets carry the test-only-O10 credential class
+reason: cannot read target identity: Get "https://127.0.0.1:16443/api/v1/namespaces/kube-system": dial tcp 127.0.0.1:16443: connectex: No connection could be made because the target machine actively refused it.
+
+--- PASS clauses ---
+
+--- harness ---
+13:54:25.657Z BLOCKED: cannot read target identity: Get "https://127.0.0.1:16443/api/v1/namespaces/kube-system": dial tcp 127.0.0.1:16443: connectex: No connection could be made because the target machine actively refused it.
