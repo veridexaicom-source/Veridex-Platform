@@ -1,0 +1,43 @@
+gate: 14
+check: G14-C5
+captured_utc: 2026-09-26T14:24:01Z
+repo_commit: a4b3e66503df0d3310e6a6f69f6dbc60ee3411c3
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: gate14-c5-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-temporal-worker@sha256:443fbcc462c3f77ab95b9139ef0ab8547c0bc07fc829c4f3d6b0b2732a228ef2 -job-template tools/gate14-temporal-worker/job.yaml -out docs/evidence/gates/gate-14 -repo-commit a4b3e66503df0d3310e6a6f69f6dbc60ee3411c3 -allow-disruption
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: deletion and timer times come from different cluster nodes' clocks; their agreement is assumed, not measured
+run_nonce: 20260926T142155Z-0b3598d1
+
+Temporal workflow completes after component restart
+
+--- harness ---
+2026-09-26T14:21:56Z target identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+2026-09-26T14:21:56Z created Job veridex-messaging/g14-c5-20260926t142155z-0b3598d1 (workflow g14-c5-20260926T142155Z-0b3598d1, image ghcr.io/caribrefresh-source/gate14-temporal-worker@sha256:443fbcc462c3f77ab95b9139ef0ab8547c0bc07fc829c4f3d6b0b2732a228ef2)
+2026-09-26T14:21:57Z worker pod g14-c5-20260926t142155z-0b3598d1-8h9cs
+2026-09-26T14:22:00Z timer pending; fires at 2026-09-26T14:23:58Z (1m58s from now)
+2026-09-26T14:22:01Z deleted history pods [temporal-history-5f555669cd-lbkr9] (issued 2026-09-26T14:22:01Z, API server clock)
+2026-09-26T14:22:06Z history Ready again at 2026-09-26T14:22:06Z
+2026-09-26T14:22:07Z deleted matching pods [temporal-matching-796d95cc9f-hzgt6] (issued 2026-09-26T14:22:07Z, API server clock)
+2026-09-26T14:22:12Z matching Ready again at 2026-09-26T14:22:12Z
+2026-09-26T14:22:14Z deleted frontend pods [temporal-frontend-59fc65d89d-vf69r] (issued 2026-09-26T14:22:14Z, API server clock)
+2026-09-26T14:22:17Z frontend Ready again at 2026-09-26T14:22:17Z
+2026-09-26T14:24:01Z worker verdict PASS, tls verified:/etc/temporal/tls/ca/ca.crt, failures []
+2026-09-26T14:24:01Z history deletion issued 2026-09-26T14:22:01Z: timer pending = true (started 2026-09-26T14:21:58.534569325Z, fired 2026-09-26T14:23:58.540035391Z)
+2026-09-26T14:24:01Z matching deletion issued 2026-09-26T14:22:07Z: timer pending = true (started 2026-09-26T14:21:58.534569325Z, fired 2026-09-26T14:23:58.540035391Z)
+2026-09-26T14:24:01Z frontend deletion issued 2026-09-26T14:22:14Z: timer pending = true (started 2026-09-26T14:21:58.534569325Z, fired 2026-09-26T14:23:58.540035391Z)
+
+--- worker pod log (unedited) ---
+{"time":"2026-09-26T14:21:58.343875869Z","level":"INFO","msg":"Started Worker","Namespace":"gate14","TaskQueue":"g14-c5-20260926T142155Z-0b3598d1","WorkerID":"1@g14-c5-20260926t142155z-0b3598d1-8h9cs@"}
+{"time":"2026-09-26T14:21:58.388359376Z","level":"INFO","msg":"WORKFLOW_STARTED","workflow_id":"g14-c5-20260926T142155Z-0b3598d1","run_id":"01a0de18-20d2-7a18-9be2-396edc470320"}
+{"time":"2026-09-26T14:21:58.559688123Z","level":"INFO","msg":"TIMER_STARTED","at":"2026-09-26T14:21:58.534569325Z","fires_at":"2026-09-26T14:23:58.534569325Z"}
+{"time":"2026-09-26T14:22:15.558598275Z","level":"WARN","msg":"Failed to poll for task.","Namespace":"gate14","TaskQueue":"g14-c5-20260926T142155Z-0b3598d1","WorkerID":"1@g14-c5-20260926t142155z-0b3598d1-8h9cs@","WorkerType":"WorkflowWorker","Error":"closing transport due to: connection error: desc = \"error reading from server: EOF\", received prior goaway: code: NO_ERROR, debug data: \"graceful_stop\""}
+{"time":"2026-09-26T14:22:15.558598185Z","level":"WARN","msg":"Failed to poll for task.","Namespace":"gate14","TaskQueue":"g14-c5-20260926T142155Z-0b3598d1","WorkerID":"1@g14-c5-20260926t142155z-0b3598d1-8h9cs@","WorkerType":"ActivityWorker","Error":"closing transport due to: connection error: desc = \"error reading from server: EOF\", received prior goaway: code: NO_ERROR, debug data: \"graceful_stop\""}
+{"time":"2026-09-26T14:22:15.727492357Z","level":"WARN","msg":"Failed to poll for task.","Namespace":"gate14","TaskQueue":"g14-c5-20260926T142155Z-0b3598d1","WorkerID":"1@g14-c5-20260926t142155z-0b3598d1-8h9cs@","WorkerType":"WorkflowWorker","Error":"connection error: desc = \"transport: Error while dialing: dial tcp 10.45.148.124:7233: connect: connection refused\""}
+{"time":"2026-09-26T14:22:15.745940924Z","level":"WARN","msg":"Failed to poll for task.","Namespace":"gate14","TaskQueue":"g14-c5-20260926T142155Z-0b3598d1","WorkerID":"1@g14-c5-20260926t142155z-0b3598d1-8h9cs@","WorkerType":"ActivityWorker","Error":"connection error: desc = \"transport: Error while dialing: dial tcp 10.45.148.124:7233: connect: connection refused\""}
+{"time":"2026-09-26T14:23:58.827103605Z","level":"INFO","msg":"Stopped Worker","Namespace":"gate14","TaskQueue":"g14-c5-20260926T142155Z-0b3598d1","WorkerID":"1@g14-c5-20260926t142155z-0b3598d1-8h9cs@"}
+{"check":"G14-C5","verdict":"PASS","failures":[],"nonce":"20260926T142155Z-0b3598d1","namespace":"gate14","address":"temporal-frontend.veridex-messaging.svc:7233","workflow_id":"g14-c5-20260926T142155Z-0b3598d1","run_id":"01a0de18-20d2-7a18-9be2-396edc470320","task_queue":"g14-c5-20260926T142155Z-0b3598d1","tls":"verified:/etc/temporal/tls/ca/ca.crt","sdk_version":"1.49.0","result":"step1:20260926T142155Z-0b3598d1|step2:20260926T142155Z-0b3598d1|step3:20260926T142155Z-0b3598d1","expected":"step1:20260926T142155Z-0b3598d1|step2:20260926T142155Z-0b3598d1|step3:20260926T142155Z-0b3598d1","history":{"started":"2026-09-26T14:21:58.354663004Z","timer_started":"2026-09-26T14:21:58.534569325Z","timer_fired":"2026-09-26T14:23:58.540035391Z","closed":"2026-09-26T14:23:58.789489672Z","events":28,"counts":{"ACTIVITY_TASK_COMPLETED":3,"ACTIVITY_TASK_SCHEDULED":3,"ACTIVITY_TASK_STARTED":3,"TIMER_FIRED":1,"TIMER_STARTED":1,"WORKFLOW_EXECUTION_COMPLETED":1,"WORKFLOW_EXECUTION_STARTED":1,"WORKFLOW_TASK_COMPLETED":5,"WORKFLOW_TASK_SCHEDULED":5,"WORKFLOW_TASK_STARTED":5},"completed_activity_types":["Step1","Step2","Step3"]},"unconfirmed":["target identity (kube-system UID)","history, matching and frontend pods deleted in that order while the timer was pending, each Ready before the next"]}
