@@ -111,6 +111,24 @@ firewall_trusted_pod_ports:
   - 9963
   - 4244
 
+# Cilium L7 proxy redirects (DNS proxy for toFQDNs/rules.dns, Envoy for HTTP
+# rules). A redirected pod packet is delivered to the proxy's LOCAL socket in
+# the host namespace, so it crosses this INPUT chain with the pod's source
+# address and a proxy port no list here can name: the DNS proxy port is
+# random per agent start (36957 on veridex-agent-1, 2026-09-25). The
+# default-drop policy ate every such packet, silently and outside Cilium:
+# Hubble showed `policy-verdict ALLOWED` then `to-proxy FORWARDED` and nothing
+# more; the fqdn proxy received 0 (veridex-auth, PR #234 -- the first L7 rule
+# ever enforced here). Accept by Cilium's to-proxy mark instead of a port:
+# only packets Cilium's datapath has already policy-allowed AND redirected
+# carry it. The value is a Cilium internal (bpf/lib/common.h:
+# MARK_MAGIC_TO_PROXY 0x0200 under MARK_MAGIC_HOST_MASK 0x0F00), verified at
+# the version below; the role refuses to run against any other cilium_version
+# until it is re-verified and this version is bumped.
+firewall_cilium_to_proxy_mark: "0x00000200"
+firewall_cilium_to_proxy_mask: "0x00000f00"
+firewall_cilium_proxy_mark_verified_for: "1.20.1"
+
 # Published on the PUBLIC interface.
 #   32537 -- Traefik's websecure NodePort (TLS passthrough to Argo CD's own
 #     TLS), kubernetes/infrastructure/ingress/service.yaml.

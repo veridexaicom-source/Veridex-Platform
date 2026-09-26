@@ -11,3 +11,4 @@ metadata:
         path: ksops
 files:
   - ./redis-cache-users.enc.yaml
+  - ./ghcr-pull.enc.yaml

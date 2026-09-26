@@ -13,3 +13,4 @@ metadata:
 files:
   - ./main-gate14-credentials.enc.yaml
   - ./cnpg-b2-writer.enc.yaml
+  - ./ghcr-pull.enc.yaml
