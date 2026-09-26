@@ -39,6 +39,11 @@ table inet filter {
     ip saddr {{ net }} tcp dport { {{ firewall_trusted_pod_ports | join(', ') }} } accept
 {% endfor %}
 
+    # Cilium L7 proxy redirects (DNS proxy, Envoy): already policy-allowed by
+    # Cilium and marked for its local proxy socket. Justification and the
+    # version the mark was verified against: the role's defaults.
+    meta mark & {{ firewall_cilium_to_proxy_mask }} == {{ firewall_cilium_to_proxy_mark }} accept
+
     # SSH on the public interface. Always allowed: locking this out costs a
     # VNC-console recovery on every node.
 {% if firewall_ssh_ratelimit %}
