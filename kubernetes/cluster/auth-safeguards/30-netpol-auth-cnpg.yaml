@@ -10,18 +10,15 @@
 # (root cause and live capture: kubernetes/cluster/policies/
 # argocd-health-probes.yaml). Pod IPs are not routable from outside the
 # cluster, and every such port still requires TLS and/or credentials.
-# DNS is plain L4 (no `rules.dns`), deliberately, until Cilium's DNS proxy
-# works on this cluster. Live 2026-09-25 (#234): every query was
-# `policy-verdict ALLOWED` then `to-proxy FORWARDED` and never answered --
-# the fqdn proxy received 0, nothing was dropped or logged -- so the replica
-# join could not resolve auth-rw and the cluster stuck at 1/3. This was the
-# first L7 proxy redirect ever enforced here; the redirect path is broken
-# cluster-wide and is a separate Cilium root-cause item.
-# toFQDNs below is therefore INERT: without the DNS rule the proxy learns no
-# B2 addresses, so WAL archiving and backups fail until the proxy is fixed
-# and the DNS rule is restored (owner decision 2026-09-25: no wider egress
-# meanwhile). Restore it with `**.svc.cluster.local`, not `*.svc...`: in
-# Cilium 1.20 (pkg/fqdn/matchpattern) a single `*` stops at a `.`.
+# DNS goes through Cilium's DNS proxy (`rules.dns`), which is what lets
+# toFQDNs learn the B2 addresses. It REQUIRES the host firewall to accept
+# Cilium's to-proxy mark (ansible/roles/firewall, fix/host-firewall-cilium-
+# proxy): without that accept the host INPUT chain silently dropped every
+# redirected query (2026-09-25, #234/#236) and this rule was temporarily
+# removed. Pattern `**.svc.cluster.local`, not `*.svc...`: in Cilium 1.20
+# (pkg/fqdn/matchpattern) a single `*` stops at a `.`, so `*.svc...` would
+# refuse `auth-rw.veridex-auth.svc.cluster.local` and the search-path
+# expansions of the B2 name; `**.` matches one or more whole labels.
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -75,6 +72,10 @@ spec:
         - ports:
             - {port: "53", protocol: UDP}
             - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: s3.us-east-005.backblazeb2.com
+              - matchPattern: "**.svc.cluster.local"
     - toFQDNs:
         - matchName: s3.us-east-005.backblazeb2.com
       toPorts:
