@@ -1,0 +1,69 @@
+```yaml
+unit: 51
+check: post-deploy verification of PR #234 (auth CNPG + auth-redis, ordering decision O15)
+captured_utc: 2026-09-25T22:01Z (detection); 2026-09-25T23:52Z (root cause); 2026-09-26T00:10Z (DNS workaround verified)
+repo_commit: fb14abf11b6248949cb980834591fe47e84d64f9 (deployed); 8e3fddff7dd2effa9261070a6bcf1190aab7c301 (#236 workaround)
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465 (context veridex-netcup)
+captured_by: agent, default read-only identity system:serviceaccount:veridex-access:veridex-operator; break-glass exec as recorded below
+proof_class: live
+result: INCIDENT, ROOT CAUSE FOUND, FIX PENDING ROLLOUT
+```
+
+# Post-deploy incident, 2026-09-25: Cilium DNS proxy redirects silently dropped
+
+## Summary
+
+- **What failed:** after PR #234, Cluster `auth` stayed at 1/3. The replica join could not resolve `auth-rw`, and WAL archiving and the first base backup to `veridex-cnpg-backup/auth/` failed.
+- **Cause:** the Ansible host firewall (`ansible/roles/firewall`, nftables `inet filter input`, `policy drop`) drops Cilium's L7 proxy redirects. A redirected packet is delivered to the DNS proxy's local socket in the host namespace, so it crosses the host INPUT hook with a pod source address and a random proxy port. Pod CIDR traffic is admitted there only for named TCP ports. The drop happens outside Cilium, so Hubble and the agent record nothing.
+- **Why it was not seen before:** `auth-cnpg-instances` is the first policy on this cluster with an L7 rule (`rules.dns`, needed for `toFQDNs`). Every earlier policy is L3/L4.
+- **Impact:** limited to `veridex-auth`. No tenant or production data exists (O15 condition 3), and auth-service is not deployed.
+
+## Timeline (UTC)
+
+| Time | Event | Evidence |
+|---|---|---|
+| 2026-09-25 21:39:52 | PR #234 merged, `fb14abf` | GitHub |
+| 21:44 | `auth-1` initdb; `auth-redis` Healthy | pod status |
+| 21:45 | `auth-2-join` starts, then loops on `lookup auth-rw on 10.45.0.10:53: i/o timeout` | join logs |
+| 21:48:44 | First scheduled backup fails; `ContinuousArchiving=False` | Cluster conditions |
+| 22:01 | Detected by the read-only post-deploy watch | this record |
+| 23:17 | Hubble (owner-run, break-glass): every query `policy-verdict:L3-L4 EGRESS ALLOWED` then `to-proxy FORWARDED`, then nothing | owner terminal |
+| 23:52 | Host-side plumbing inspected (break-glass, read-only; below) | this record |
+| 2026-09-26 00:05:04 | PR #236 merged: L7 DNS rule removed from `auth-cnpg-instances` | GitHub |
+| 00:10 | `auth-2-join` completes within minutes of the rule's removal, after ~4.5 h stuck | pod status |
+| 00:10:36 onward | `auth-2` waits on `Restoring WAL file 000000010000000000000005` from B2; `toFQDNs` is inert without the DNS rule | plugin-barman-cloud logs |
+
+## Root cause
+
+| Step | Observation | Label |
+|---|---|---|
+| Policy | Hubble `policy-verdict ALLOWED`; the pod and CoreDNS identity labels match the rule | `VERIFIED` |
+| Redirect | Hubble `to-proxy FORWARDED` | `VERIFIED` |
+| Proxy | Listening on `127.0.0.1:36957` UDP (`cilium-agent`); `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` is 0 on all nodes | `VERIFIED` |
+| TPROXY | `CILIUM_PRE_mangle ... TPROXY --on-port 36957 --on-ip 127.0.0.1 --tproxy-mark 0x200` (udp+tcp); iptables 1.8.8 (nf_tables) | `VERIFIED` |
+| Local routing | `fwmark 0x200/0xf00 lookup 2004`; table 2004 is `local default dev lo` | `VERIFIED` |
+| Cilium xtables INPUT | policy ACCEPT | `VERIFIED` |
+| Host `inet filter input` | policy drop, pod CIDR TCP-port-only | `VERIFIED` in `ansible/roles/firewall/templates/nftables.conf.j2`; live contents not listed (no `nft` binary in the agent container) |
+| Removing the L7 rule unblocks DNS | join completed after #236 | `VERIFIED` |
+
+Same class as the Gate 6 (API server) and Hubble 4244 findings recorded in `ansible/roles/firewall/defaults/main.yml`.
+
+A second defect was fixed before deploy in #234: `matchPattern: "*.svc.cluster.local"` cannot match `auth-rw.veridex-auth.svc.cluster.local`. In Cilium 1.20.1 `pkg/fqdn/matchpattern`, a single `*` stops at a `.`. The pattern is now `**.svc.cluster.local`. The declared-only Gate 14 policies `kubernetes/cluster/network-policy/declared/veridex-database/10-main-cnpg.yaml` and `20-temporal-cnpg.yaml` still carry the old pattern. They are reported here and not changed (O15 condition 5).
+
+## Fix
+
+1. **Host firewall** (branch `fix/host-firewall-cilium-proxy`, `393e567`). Accept Cilium's to-proxy mark: `meta mark & 0x00000f00 == 0x00000200 accept`. The value is `MARK_MAGIC_TO_PROXY` under `MARK_MAGIC_HOST_MASK` in `bpf/lib/common.h` at v1.20.1. The role refuses to run unless `cilium_version` equals the version the mark was verified for, and it asserts that the rule is present in the live ruleset. `nft -c` passed on the rendered ruleset (nftables 1.1.6). The agent's attempt to open this PR was refused by its permission policy as security-weakening, so it needs the owner. Rollout: `prepare-hosts.yml`.
+2. **Restore the L7 DNS rule** (draft PR #237), only after the firewall rollout.
+
+## Break-glass use (per `docs/security/kubectl-access.md`)
+
+| When (UTC) | Who | Why | Command | Changed |
+|---|---|---|---|---|
+| 2026-09-25 ~23:17, ~23:34 | owner, in their terminal | Diagnose the DNS timeouts | `hubble observe` (read) in `cilium-5gtr7` | nothing |
+| 2026-09-25 23:52 | agent, at the owner's request in chat | Confirm the root cause | `ss`, `iptables-save`, `ip rule`/`ip route` (read) in `cilium-5gtr7` | nothing |
+
+## Open until closed
+
+- The firewall PR is merged and rolled out; #237 is merged.
+- `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` > 0.
+- Cluster `auth` is 3/3; `ContinuousArchiving=True`; the first WAL and a base backup are completed under `auth/`.
