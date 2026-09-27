@@ -51,7 +51,7 @@ TARGETS = (
         ["amtool", "check-config", "/cfg/alertmanager.yml"],
     ),
     # The heartbeat must terminate at its own receiver; if it ever fell
-    # through to a severity route it would page every five minutes.
+    # through to a severity route it would page every two minutes.
     (
         "alertmanager-deployment.yaml",
         "alertmanager",

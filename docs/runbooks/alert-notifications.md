@@ -39,7 +39,10 @@ Alertmanager's `emptyDir` silences across pod restarts.
 escalation chain `veridex-platform` (one important `notify_persons` step) and
 Alertmanager integration `veridex-alertmanager` routed to it. It creates what
 is missing, changes nothing that already matches, and exits 2 on drift rather
-than overwriting a change made in IRM. It never prints the webhook URL.
+than overwriting a change made in IRM. It never prints the webhook URL or the
+heartbeat URL. It reads the integration's heartbeat link (IRM creates the
+heartbeat with the integration) and exits 1 without writing a Secret if the
+link is missing or is not `<integration link>heartbeat/`.
 
 1. Prerequisites: the `GRAFANA_IRM_TOKEN` Actions secret (service account
    `veridex-irm`, IRM roles only, with an expiry) and the responder's IRM
@@ -50,12 +53,37 @@ than overwriting a change made in IRM. It never prints the webhook URL.
 3. Re-run with `apply` checked. Download the `alertmanager-irm-webhook`
    artifact: it is already SOPS-encrypted and expires after one day. Commit it
    at `kubernetes/infrastructure/monitoring/alertmanager-irm-webhook.enc.yaml`
-   in a reviewed PR. The `page` (P0) receiver reads it via `url_file`; the
+   in a reviewed PR. The Secret carries two keys: `url`, read by the `page`
+   (P0) receiver, and `heartbeat-url`, read by `heartbeat-audit`. CI check C7
+   (`scripts/lint-monitoring-durability.py`) fails any change whose
+   Alertmanager config reads a key the committed Secret lacks, so the
+   heartbeat receiver and the regenerated Secret must land in the same PR. The
+   `page` (P0) receiver reads `url` via `url_file`; the
    monitoring Application renders through ksops, so the directory's
    `kustomization.yaml` must list every manifest (CI enforces this).
 4. Re-running with `apply` is safe: same Secret value, new ciphertext (sops
    re-encrypts each run). On `DRIFT`, reconcile the named object in IRM or change the script;
    do not delete and recreate the integration, which issues a new URL.
+
+## Dead-man's switch (D25)
+
+The Watchdog alert is sent to the IRM heartbeat of `veridex-alertmanager`
+every 2 minutes (route `group_interval: 1m`, `repeat_interval: 1m`; Alertmanager
+only resends on the tick after the repeat interval has passed, so equal values
+send every second tick). If pings stop for the heartbeat timeout, IRM raises an
+alert on that integration and the `veridex-platform` chain pages.
+
+1. In IRM, open `veridex-alertmanager` → Heartbeat and confirm the timeout is
+   10 minutes. The public API cannot set it, so this is a UI setting; record
+   who set it and when.
+2. After the monitoring Application syncs, confirm the heartbeat shows as
+   alive. IRM enforces a heartbeat only after its first ping.
+3. EG17 drill, in a maintenance window: stop the pings (scale Alertmanager to
+   zero, and separately vmalert, and separately vmsingle) and record the time
+   until the external page. The target is 10 minutes. Expect up to the timeout
+   plus IRM's check interval (2 minutes in the OnCall source), plus, when
+   vmalert or vmsingle stops, the time Alertmanager keeps the last Watchdog
+   before it expires.
 
 ## Quarterly game day
 

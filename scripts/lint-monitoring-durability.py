@@ -44,6 +44,12 @@ The checks:
       kubernetes/cluster/policies/host-exposure.yaml, which denies hostPort
       outside kube-system -- so a manifest with one is admitted only for as
       long as nobody recreates the pod.
+  C7  every `*_file:` path in a ConfigMap that points into a mounted Secret
+      names a key that the committed Secret manifest carries. A missing key
+      is not a load error -- Alertmanager reads url_file when it SENDS -- so
+      the config validates, the pod starts, and every notification to that
+      receiver fails. SOPS leaves key names readable (.sops.yaml encrypts
+      values only), so this is checkable without decrypting anything.
 
 Fails closed: an unreadable or unparsable manifest is an error, not a skip.
 """
@@ -51,6 +57,7 @@ Fails closed: an unreadable or unparsable manifest is an error, not a skip.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -316,6 +323,46 @@ def check_hostports(root: Path) -> list[str]:
     return errors
 
 
+# C7. `url_file: /path`, `bot_token_file: /path`, ... inside config text.
+FILE_REFERENCE = re.compile(r"\b\w+_file:\s*[\"']?(/[^\s\"']+)")
+
+
+def check_secret_file_references(root: Path) -> list[str]:
+    secrets, mounts, configs = {}, {}, []
+    for path, doc in manifests(root):
+        kind, name = doc.get("kind"), doc.get("metadata", {}).get("name", "?")
+        if kind == "Secret":
+            secrets[name] = set(doc.get("stringData") or {}) | set(doc.get("data") or {})
+        elif kind == "ConfigMap":
+            for key, text in (doc.get("data") or {}).items():
+                configs.append((path, name, key, str(text)))
+        spec = pod_spec(doc)
+        if spec is None:
+            continue
+        by_volume = {v["name"]: v["secret"]["secretName"]
+                     for v in spec.get("volumes") or [] if (v.get("secret") or {}).get("secretName")}
+        for container in (spec.get("containers") or []) + (spec.get("initContainers") or []):
+            for mount in container.get("volumeMounts") or []:
+                if mount.get("name") in by_volume:
+                    mounts[mount["mountPath"].rstrip("/")] = by_volume[mount["name"]]
+    errors = []
+    for path, cm, key, text in configs:
+        for ref in FILE_REFERENCE.findall(text):
+            directory, _, filename = ref.rpartition("/")
+            secret = mounts.get(directory)
+            if secret is None:
+                continue
+            if secret not in secrets:
+                errors.append(f"{rel(root, path)}: ConfigMap {cm} key {key} reads {ref} from Secret "
+                              f"{secret}, which has no manifest in {MONITORING_DIR}.")
+            elif filename not in secrets[secret]:
+                errors.append(f"{rel(root, path)}: ConfigMap {cm} key {key} reads {ref}, but Secret "
+                              f"{secret} has no key {filename!r} (has: {', '.join(sorted(secrets[secret]))}). "
+                              "The config would load and every send through it would fail. Commit the "
+                              "re-encrypted Secret carrying that key in the same change.")
+    return errors
+
+
 CHECKS = (
     ("C1 hostPath allowlist", check_hostpaths),
     ("C2 PVC prune/delete protection", check_pvc_protection),
@@ -323,6 +370,7 @@ CHECKS = (
     ("C4 log pipeline monitored", check_log_pipeline_monitored),
     ("C5 alert metadata", check_alert_metadata),
     ("C6 no hostPort", check_hostports),
+    ("C7 Secret file references resolve", check_secret_file_references),
 )
 
 

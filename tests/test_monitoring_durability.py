@@ -251,6 +251,42 @@ class TestHostPort(Case):
         self.assertEqual(MODULE.check_hostports(self.tmp), [])
 
 
+class TestSecretFileReferences(Case):
+    SECRET_FILE = "alertmanager-irm-webhook.enc.yaml"
+    SECRET = "alertmanager-irm-webhook"
+
+    def set_secret_keys(self, *keys):
+        # Values stand in for SOPS ciphertext; C7 reads key names only.
+        def mutate(doc):
+            doc["stringData"] = {k: "ENC[AES256_GCM,data:x,type:str]" for k in keys}
+        self.edit(self.SECRET_FILE, "Secret", self.SECRET, mutate)
+
+    def test_every_referenced_key_present_passes(self):
+        self.set_secret_keys("url", "heartbeat-url")
+        self.assertEqual(MODULE.check_secret_file_references(self.tmp), [])
+
+    def test_heartbeat_url_without_its_secret_key_is_rejected(self):
+        self.set_secret_keys("url")
+        self.assertRejected("has no key 'heartbeat-url'")
+
+    def test_dropping_the_page_webhook_key_is_rejected(self):
+        self.set_secret_keys("heartbeat-url")
+        self.assertRejected("has no key 'url'")
+
+    def test_a_secret_with_no_manifest_is_rejected(self):
+        self.path(self.SECRET_FILE).unlink()
+        self.assertRejected("which has no manifest")
+
+    def test_a_quoted_reference_is_still_checked(self):
+        self.set_secret_keys("url", "heartbeat-url")
+
+        def mutate(doc):
+            doc["data"]["alertmanager.yml"] = doc["data"]["alertmanager.yml"].replace(
+                "url_file: /etc/alertmanager-irm/url", 'url_file: "/etc/alertmanager-irm/typo"')
+        self.edit("alertmanager-deployment.yaml", "ConfigMap", "alertmanager-config", mutate)
+        self.assertRejected("has no key 'typo'")
+
+
 class TestFailsClosed(Case):
     def test_unparsable_yaml_is_an_error_not_a_skip(self):
         self.path("loki-pvc.yaml").write_text("{ this: is: not: yaml", encoding="utf-8")
