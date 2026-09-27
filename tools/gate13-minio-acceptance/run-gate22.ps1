@@ -49,6 +49,7 @@ try {
 if ($planSha -eq 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855') { throw 'the plan hashed as empty' }
 
 $uid = kubectl --kubeconfig $Breakglass get namespace kube-system -o jsonpath='{.metadata.uid}'
+if ($LASTEXITCODE) { throw 'could not read the kube-system UID: is the API tunnel up?' }
 if ($uid -ne $ExpectedUID) { throw "wrong cluster: kube-system UID $uid, expected $ExpectedUID" }
 
 $ca = Join-Path ([IO.Path]::GetTempPath()) "minio-ca-$PID.crt"

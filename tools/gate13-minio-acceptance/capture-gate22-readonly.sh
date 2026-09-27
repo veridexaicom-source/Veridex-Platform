@@ -37,8 +37,9 @@ emit() {
   # Each grep in a verdict reads the saved output file. Feeding the body on
   # stdin let the first grep of an "a && b" verdict consume it, so b saw
   # nothing and a met condition was recorded as FAIL.
-  local tmp; tmp=$(mktemp); printf '%s
-' "$body" > "$tmp"
+  # CRs are stripped so "$" anchors do not depend on this grep build
+  # happening to ignore CRLF from Windows-native tools.
+  local tmp; tmp=$(mktemp); printf '%s\n' "$body" | tr -d '\r' > "$tmp"
   # none: "pattern absent". Passes only on grep's no-match exit (1); a grep
   # error (2, e.g. a malformed pattern) fails, where "! grep" would pass.
   if [ $st -eq 0 ] && B="$tmp" bash -c "grep() { command grep \"\$@\" \"\$B\"; }; none() { command grep \"\$@\" \"\$B\"; [ \$? -eq 1 ]; }; $verdict"; then res=PASS; else res=FAIL; fi
@@ -90,7 +91,7 @@ emit G22-C5 "$KID" "Proves configuration is live on every pod; that it is applie
 emit G22-C8 "$RID" "Pattern search for any literal <name>:<base64> KMS key assignment and for the old key's name; the exact disclosed value was not searched for, because reading it was blocked in this session." \
  "No plaintext KMS key in the current tree" \
  'grep -q "^literal key assignments in tree: 0$"' \
- "echo \"literal key assignments in tree: \$(git grep -nE '$RE' | wc -l)\"; echo \"files naming minio-default-key:\"; git grep -l 'minio-default-key'"
+ "echo \"literal key assignments in tree: \$(git grep -nE '$RE' | wc -l)\"; echo \"files naming minio-default-key:\"; git grep -l 'minio-default-key' || [ \$? -eq 1 ]"
 
 emit G22-C9 "$RID" "Same pattern-search limit as G22-C8. The decision covers this repository only; purging k3s-ha history is that repository owner's decision." \
  "Decide whether and how to purge Git history: decided no purge, because no key was ever committed here" \
