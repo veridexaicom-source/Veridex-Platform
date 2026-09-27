@@ -74,6 +74,28 @@ spec:
         namespace: somewhere-else
 """
 
+# Builds the guarded path from pieces, so the raw text never spells it out.
+SPLIT_APPSET = """apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: split
+spec:
+  generators:
+    - list:
+        elements:
+          - a: kubernetes/platform
+            b: object-storage
+            ns: veridex-object
+  template:
+    metadata:
+      name: split
+    spec:
+      source:
+        path: '{{a}}/{{b}}'
+      destination:
+        namespace: '{{ns}}'
+"""
+
 # (name, file, old, new, expected fragment in the error). old=None writes
 # `new` as a new file at `file`; new=None deletes `file`.
 WEAKENINGS = [
@@ -105,6 +127,7 @@ WEAKENINGS = [
     ("second app into veridex-object", "gitops/platform/sneaky.yaml", None, SNEAKY_APP, "gitops/"),
     ("templated ApplicationSet", "gitops/platform/gen.yaml", None, TEMPLATED_APPSET, "gitops/"),
     ("per-generator template", "gitops/platform/gen.yaml", None, PATCHED_APPSET, "gitops/"),
+    ("split-path ApplicationSet", "gitops/platform/split.yaml", None, SPLIT_APPSET, "gitops/"),
     ("minio app removed", APP, None, None, "gitops/"),
 ]
 
@@ -127,6 +150,21 @@ class GuardRejectsWeakening(unittest.TestCase):
         rc, out = self.guard()
         self.assertEqual(rc, 0, out)
         self.assertIn("MinIO topology OK", out)
+
+    def test_reviewed_applicationset_is_accepted(self):
+        # The exception path: a reviewed ApplicationSet listed by file passes.
+        def mutate(tmp):
+            with open(os.path.join(tmp, "gitops", "platform", "gen.yaml"), "w", encoding="utf-8") as f:
+                f.write(TEMPLATED_APPSET)
+            guard = os.path.join(tmp, "scripts", "verify-minio-topology.py")
+            with open(guard, encoding="utf-8") as f:
+                text = f.read()
+            old = "REVIEWED_APPLICATIONSETS: set[str] = set()"
+            self.assertEqual(text.count(old), 1)
+            with open(guard, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text.replace(old, 'REVIEWED_APPLICATIONSETS: set[str] = {"gitops/platform/gen.yaml"}'))
+        rc, out = self.guard(mutate)
+        self.assertEqual(rc, 0, out)
 
     def test_each_weakening_fails(self):
         for name, rel, old, new, where in WEAKENINGS:

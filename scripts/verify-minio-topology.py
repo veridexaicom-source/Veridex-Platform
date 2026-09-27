@@ -230,6 +230,14 @@ GITOPS = REPO / "gitops"
 OBJECT_STORAGE_PATH = "kubernetes/platform/object-storage"
 MINIO_NAMESPACE = "veridex-object"
 
+# ApplicationSets whose rendered targets were reviewed by hand and confirmed
+# never to reach the MinIO path or namespace. Their generators fill the
+# target at reconcile time, so this script cannot check them itself, and a
+# name or path match on the raw text is not enough: a generator can build
+# "kubernetes/platform/object-storage" from pieces that never spell it out.
+# Adding a file here is the reviewed exception, visible in the diff. Empty.
+REVIEWED_APPLICATIONSETS: set[str] = set()
+
 
 def check_application() -> None:
     """Every check above reads kubernetes/platform/object-storage. That only
@@ -249,6 +257,8 @@ def check_application() -> None:
                 continue
             name = (doc.get("metadata") or {}).get("name")
             spec = doc.get("spec") or {}
+            if doc.get("kind") == "ApplicationSet" and rel in REVIEWED_APPLICATIONSETS:
+                continue
             if doc.get("kind") == "ApplicationSet":
                 # templatePatch, or a template inside any generator (matrix
                 # and merge nest them), can replace the top-level template
@@ -260,7 +270,7 @@ def check_application() -> None:
                         return any(has_template(v) for v in node)
                     return False
                 if spec.get("templatePatch") or has_template(spec.get("generators")):
-                    others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically)")
+                    others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically; if its targets never reach MinIO, add it to REVIEWED_APPLICATIONSETS after review)")
                     continue
                 spec = ((spec.get("template") or {}).get("spec")) or {}
                 # A generator fills template placeholders at reconcile time,
@@ -271,7 +281,7 @@ def check_application() -> None:
                              + [s.get("path") for s in srcs] + [s.get("repoURL") for s in srcs]
                              if "{{" in str(v)]
                 if templated:
-                    others.append(f"{rel} (ApplicationSet {name}: templated path, repoURL or namespace {templated} cannot be checked statically)")
+                    others.append(f"{rel} (ApplicationSet {name}: templated path, repoURL or namespace {templated} cannot be checked statically; if its targets never reach MinIO, add it to REVIEWED_APPLICATIONSETS after review)")
                     continue
             if doc.get("kind") == "Application" and name == "minio":
                 minio.append((rel, spec))
