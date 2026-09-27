@@ -40,15 +40,21 @@ identity admin-equivalent in practice.
 `kubectl top` does not work here (metrics-server is disabled). Metrics are
 read through `vm-readonly`, a vmauth proxy in `monitoring` that forwards only
 the query paths (`/api/v1/query`, `query_range`, `series`, `labels`,
-`label/<name>/values`, `status/buildinfo`) to vmsingle. The daily identity may
-send HTTP GET to that one Service (Role `veridex-operator-vm-query`), and
-nothing else: no POST, no proxy to vmsingle itself or to any other Service or
-pod. Writes, deletes, snapshots and force-merge are therefore out of reach.
+`label/<name>/values`, `status/buildinfo`) to vmsingle, and vmalert's
+`/api/v1/rules` and `/api/v1/alerts` (rule health and firing/pending alerts)
+to vmalert. The daily identity may send HTTP GET to that one Service (Role
+`veridex-operator-vm-query`), and nothing else: no POST, no proxy to vmsingle
+or vmalert themselves or to any other Service or pod. Writes, deletes,
+snapshots, force-merge and vmalert's `/-/reload` are therefore out of reach.
 `scripts/test-vm-readonly-route.py` proves this in an isolated k3s on every
 CI run.
 
 ```powershell
 kubectl get --raw "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=up"
+```
+
+```powershell
+kubectl get --raw "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/alerts"
 ```
 
 URL-encode the query (for example with `[uri]::EscapeDataString(...)`).

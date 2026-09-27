@@ -19,6 +19,11 @@ and fine" must not look the same.
 Alertmanager is checked the same way with the pinned image's amtool, plus a
 route test proving the Watchdog heartbeat cannot fall through to paging.
 
+Alert rules are also unit-tested: every tests/vmalert/*.test.yml runs with
+vmalert-tool from the same VictoriaMetrics release as the pinned vmalert, over
+the extracted rules. Parsing proves an expression is valid; the tests prove it
+fires, and stays quiet, when it should.
+
   --self-test  after a clean pass, corrupt copies of the Alertmanager config
                and the rules and require exactly those checks to reject them,
                proving the check can actually fail.
@@ -111,6 +116,40 @@ def run_dry_run(image: str, workdir: Path, args: list[str]) -> tuple[int, str]:
 
 CORRUPTED_KEYS = {"alertmanager.yml", "rules.yml"}
 
+# vmalert-tool from the same release as vmalert-deployment.yaml's pinned
+# vmalert, so rule tests evaluate with the deployed engine. Bump both
+# together; rule_test_errors refuses a version mismatch.
+VMALERT_TOOL_IMAGE = (
+    "victoriametrics/vmalert-tool:v1.152.0@sha256:"
+    "10d65d4abc8e13460f8143b1c22f3d3bf654858b91b705a5d8779cfd1ae51f93"
+)
+RULE_TESTS_DIR = "tests/vmalert"
+
+
+def image_tag(image: str) -> str:
+    return image.split("@", 1)[0].rsplit(":", 1)[-1]
+
+
+def rule_test_errors(root: Path, workdir: Path) -> list[tuple[str, str]]:
+    """Run every rule unit test against workdir/rules.yml (already written)."""
+    vmalert = pinned_image(root / MONITORING_DIR / "vmalert-deployment.yaml", "vmalert")
+    if image_tag(vmalert) != image_tag(VMALERT_TOOL_IMAGE):
+        return [("rule-tests", f"vmalert-tool {image_tag(VMALERT_TOOL_IMAGE)} does not match "
+                               f"the pinned vmalert {image_tag(vmalert)}; bump VMALERT_TOOL_IMAGE")]
+    tests = sorted((root / RULE_TESTS_DIR).glob("*.test.yml"))
+    if not tests:
+        return [("rule-tests", f"no rule tests found under {RULE_TESTS_DIR}")]
+    errors = []
+    for test in tests:
+        fixture = workdir / test.name
+        fixture.write_text(test.read_text(encoding="utf-8"), encoding="utf-8")
+        fixture.chmod(0o644)
+        code, output = run_dry_run(VMALERT_TOOL_IMAGE, workdir, ["unittest", f"--files=/cfg/{test.name}"])
+        if code != 0:
+            tail = "\n".join(output.strip().splitlines()[-12:])
+            errors.append(("rule-tests", f"{RULE_TESTS_DIR}/{test.name} failed:\n{tail}"))
+    return errors
+
 
 def validate(root: Path, corrupt: bool = False) -> list[tuple[str, str]]:
     """(ConfigMap key, message) for every target whose binary rejected it."""
@@ -143,6 +182,10 @@ def validate(root: Path, corrupt: bool = False) -> list[tuple[str, str]]:
             if code != 0:
                 tail = "\n".join(output.strip().splitlines()[-3:])
                 errors.append((key, f"{manifest} ({key}) was rejected by {container}:\n{tail}"))
+        # Rule behaviour tests need the real, valid rules (already written to
+        # workdir/rules.yml above); a corrupted run has none.
+        if not corrupt and not errors:
+            errors.extend(rule_test_errors(root, workdir))
     return errors
 
 
@@ -182,7 +225,8 @@ def main() -> int:
             f"{sorted(expected)}, got {sorted(rejected)} -- this check proves nothing."
         )
         return 1
-    print(f"monitoring configs: {len(TARGETS)} checks passed on the pinned binaries.")
+    tests = len(list((root / RULE_TESTS_DIR).glob("*.test.yml")))
+    print(f"monitoring configs: {len(TARGETS)} checks and {tests} rule test file(s) passed on the pinned binaries.")
     return 0
 
 
