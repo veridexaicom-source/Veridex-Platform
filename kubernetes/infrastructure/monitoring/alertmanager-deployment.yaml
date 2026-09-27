@@ -224,6 +224,11 @@ spec:
             - --config.file=/etc/alertmanager/alertmanager.yml
             - --storage.path=/alertmanager
             - --web.listen-address=:9093
+            # Adds receiver_name to the alertmanager_notifications_* metrics
+            # (v0.34.0 notify/metrics.go), so scripts/check-alert-delivery.py
+            # can prove heartbeat-audit sends at the D25 rate. Without it the
+            # counters are summed across every webhook receiver.
+            - --enable-feature=receiver-name-in-metrics
           ports:
             - name: http
               containerPort: 9093
