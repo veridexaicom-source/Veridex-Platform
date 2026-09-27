@@ -39,6 +39,20 @@ try {
     $planSha = (Get-FileHash -Algorithm SHA256 $tmpPlan).Hash.ToLower()
 } finally { Remove-Item $tmpPlan -Force }
 
+# Resolve SOPS and its key before touching the cluster, so a missing tool
+# fails here rather than after the port-forward is open. sops.exe is often
+# on Git Bash's PATH but not PowerShell's.
+$Sops = (Get-Command sops -ErrorAction SilentlyContinue)?.Source
+if (-not $Sops -and (Test-Path (Join-Path $HOME 'bin/sops.exe'))) { $Sops = Join-Path $HOME 'bin/sops.exe' }
+if (-not $Sops) { throw 'sops not found on PATH or in ~/bin' }
+$defaultKey = Join-Path $env:APPDATA 'sops/age/keys.txt'
+if (-not $env:SOPS_AGE_KEY_FILE -and -not (Test-Path $defaultKey)) {
+    throw "no age key: set `$env:SOPS_AGE_KEY_FILE to the operator cluster key file (or place it at $defaultKey)"
+}
+if ($env:SOPS_AGE_KEY_FILE -and -not (Test-Path $env:SOPS_AGE_KEY_FILE)) {
+    throw "SOPS_AGE_KEY_FILE points to a file that does not exist"
+}
+
 $uid = kubectl --kubeconfig $Breakglass get namespace kube-system -o jsonpath='{.metadata.uid}'
 if ($uid -ne $ExpectedUID) { throw "wrong cluster: kube-system UID $uid, expected $ExpectedUID" }
 
@@ -56,8 +70,8 @@ try {
         Start-Sleep -Milliseconds 500
     }
 
-    $env:MINIO_ROOT_USER     = sops -d --extract '["stringData"]["rootUser"]' $CredFile
-    $env:MINIO_ROOT_PASSWORD = sops -d --extract '["stringData"]["rootPassword"]' $CredFile
+    $env:MINIO_ROOT_USER     = & $Sops -d --extract '["stringData"]["rootUser"]' $CredFile
+    $env:MINIO_ROOT_PASSWORD = & $Sops -d --extract '["stringData"]["rootPassword"]' $CredFile
     if (-not $env:MINIO_ROOT_USER -or -not $env:MINIO_ROOT_PASSWORD) { throw 'could not decrypt the MinIO root credentials' }
 
     New-Item -ItemType Directory -Force $OutDir | Out-Null
