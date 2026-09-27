@@ -1,0 +1,39 @@
+gate: 14
+check: G14-B4
+captured_utc: 2026-09-27T01:25:26Z
+repo_commit: 83a0824b3fad6eaa042e05597c700d797bd689ca
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/veridexaicom-source/gate14-data-worker@sha256:29fde94e78a2579d1f8b3b3bbd9034860854dee28a44c9c66a9b04c7ae67af92 -checks b4,b7 -out docs/evidence/gates/gate-14 -repo-commit 83a0824b3fad6eaa042e05597c700d797bd689ca -allow-test-write
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: the plaintext probe sends CONNECT with no credentials; the published message is a core NATS message on g14.b4.<nonce>, not stored
+run_nonce: 20260927T012507Z-42d8f9c0
+authorization_classes: test-write
+
+NATS: no credentials, plaintext, wrong password refused; TLS publish and HTTPS monitoring work
+
+--- PASS clauses ---
+PASS  a connection without credentials gets Authorization Violation  (connected=false error="nats: Authorization Violation")
+PASS  a plaintext client is refused because the server requires TLS  (INFO tls_required=true; after plaintext CONNECT+PING: response="" error="EOF")
+PASS  a wrong password is refused  (connected=false error="nats: Authorization Violation")
+PASS  gate14 over verified TLS can publish  (tls=&{Version:TLS 1.3 Verified:true} received own message=true error="")
+PASS  plain HTTP to 8222 is refused on every peer  ([{URL:http://nats-0.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:400 Error:} {URL:http://nats-1.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:400 Error:} {URL:http://nats-2.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:400 Error:}])
+PASS  HTTPS on 8222 answers on every peer  ([{URL:https://nats-0.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:200 Error:} {URL:https://nats-1.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:200 Error:} {URL:https://nats-2.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:200 Error:}])
+
+--- harness ---
+01:25:08.412Z authorization classes enabled by the operator for this run: test-write
+01:25:08.412Z step nats-b4: create Job veridex-messaging/g14-b4-nats-b4-20260927t012507z-42d8f9c0
+01:25:16.962Z step nats-b4: Job g14-b4-nats-b4-20260927t012507z-42d8f9c0 deleted
+01:25:16.962Z assert PASS: a connection without credentials gets Authorization Violation (connected=false error="nats: Authorization Violation")
+01:25:16.962Z assert PASS: a plaintext client is refused because the server requires TLS (INFO tls_required=true; after plaintext CONNECT+PING: response="" error="EOF")
+01:25:16.962Z assert PASS: a wrong password is refused (connected=false error="nats: Authorization Violation")
+01:25:16.962Z assert PASS: gate14 over verified TLS can publish (tls=&{Version:TLS 1.3 Verified:true} received own message=true error="")
+01:25:16.962Z assert PASS: plain HTTP to 8222 is refused on every peer ([{URL:http://nats-0.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:400 Error:} {URL:http://nats-1.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:400 Error:} {URL:http://nats-2.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:400 Error:}])
+01:25:16.962Z assert PASS: HTTPS on 8222 answers on every peer ([{URL:https://nats-0.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:200 Error:} {URL:https://nats-1.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:200 Error:} {URL:https://nats-2.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz Status:200 Error:}])
+
+--- worker nats-b4, pod veridex-messaging/g14-b4-nats-b4-20260927t012507z-42d8f9c0-xbs7j on veridex-agent-1 (unedited log) ---
+G14RESULT {"no_credentials":{"connected":false,"error":"nats: Authorization Violation"},"wrong_password":{"connected":false,"error":"nats: Authorization Violation"},"plaintext_info":"INFO {\"server_id\":\"NBQ66KYR6MD2LVTX67S6RJ5KSULWXOONHG34SVOFJ6FSRV7XTOMMU5LY\",\"server_name\":\"nats-1\",\"version\":\"2.14.7\",\"proto\":1,\"git_commit\":\"8d8b69a\",\"go\":\"go1.26.8\",\"host\":\"0.0.0.0\",\"port\":4222,\"headers\":true,\"auth_required\":true,\"tls_required\":true,\"max_payload\":1048576,\"jetstream\":true,\"client_id\":55,\"client_ip\":\"10.44.4.59\",\"cluster\":\"nats\",\"api_lvl\":4,\"xkey\":\"XAPMRNDKFZU44GUYC6HCSPFMWVHKRYJJPAEO3TGFHIBUT5TZ77TFKRHV\"}","tls_required":true,"plaintext":{"sent":"CONNECT {\"verbose\":false,\"pedantic\":false,\"tls_required\":false}\r\nPING","response":"","error":"EOF"},"tls":{"version":"TLS 1.3","verified":true,"server_name":"nats.veridex-messaging.svc"},"subject":"g14.b4.20260927T012507Z-42d8f9c0","published":true,"received":true,"monitor_http":[{"url":"http://nats-0.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz","status":400,"body":"Client sent an HTTP request to an HTTPS server."},{"url":"http://nats-1.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz","status":400,"body":"Client sent an HTTP request to an HTTPS server."},{"url":"http://nats-2.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz","status":400,"body":"Client sent an HTTP request to an HTTPS server."}],"monitor_https":[{"url":"https://nats-0.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz","status":200,"body":"{\"status\":\"ok\"}"},{"url":"https://nats-1.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz","status":200,"body":"{\"status\":\"ok\"}"},{"url":"https://nats-2.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz","status":200,"body":"{\"status\":\"ok\"}"}],"plaintext_notes":"the plaintext probe sends CONNECT with no credentials, then PING"}
