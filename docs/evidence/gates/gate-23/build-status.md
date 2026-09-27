@@ -122,6 +122,15 @@ must not be `preferred`, and must require `veridex.io/storage-domain=minio`.
 
 ## 5. C6 — why the PDB *is* the maintenance guard
 
+> **Correction, 2026-09-27 (closure).** The argument below is wrong. A
+> returned MinIO pod is Ready while its drive still heals (the readiness
+> probe is `/minio/health/cluster`, and a healing drive counts toward
+> quorum), so `minAvailable: 3` allows a second drain mid-heal. The
+> MinIO-aware half is now `ansible/playbooks/maintain-node.yml`, which calls
+> `/minio/health/cluster?maintenance=true`. The closure record (written at
+> closure) has the C6 evidence.
+> The text below is kept as written.
+
 The requirement reads "PodDisruptionBudget **and** a MinIO-aware maintenance
 guard", which invites building a second thing. It does not need one, and the
 reason is `minAvailable`.
@@ -185,3 +194,34 @@ is exposed, and the S3 and console APIs still require credentials.
 - `MinIOPodCountLow` and `MinIODomainCountLow` depend on kube-state-metrics.
   If it stops, both go blind; `CapacityMetricsMissing` in the
   `capacity-alerts` group is the existing backstop for that.
+
+## 8. Closure build, 2026-09-27
+
+Built on `feat/gate-23-close`:
+
+- **C6 guard:** `ansible/playbooks/maintain-node.yml` (role `node-maintenance`).
+  It refuses to drain a MinIO node unless `/minio/health/cluster?maintenance=true`
+  answers 200, and waits for healing after return. `tests/test_node_maintenance.py`
+  has 18 cases.
+- **C7 guard hardened:** `scripts/verify-minio-topology.py` now also pins the
+  root and `minio` Argo CD Applications, `kustomization.yaml` and its generator
+  as exact documents, and each manifest file's set of objects.
+  `tests/test_verify_minio_topology.py` applies 43 weakenings.
+- **C8 fixed:** `MinIODomainCountLow` fires when its series vanish.
+
+Tier 2 hardening ran 13 rounds (Haiku 4.5, Sonnet 5). That is over the
+11-round cap, with the owner's authorisation at round 11 and at round 12.
+
+**Boundary of the C7 guard, accepted by the owner 2026-09-27.** The guard stops
+accidental or unnoticed topology weakening through every route found in review.
+It cannot stop a committer who changes a manifest and the guard in the same PR,
+because its pins live in the guard. That threat needs review by a second person
+(P2), which is deferred under ledger decision O14.
+
+**Tracked risk, out of Gate 23's scope.** The guard checks each MinIO object's
+kind and name, not its content. The `minio-bucket-policy` CronJob in
+`06-bucket-policy.yaml` mounts the MinIO root credentials. A PR could change
+its image or command to send them elsewhere, and the guard would pass (review
+round 13, reproduced). This is a supply-chain and secrets risk, not a
+scheduling one. It is tracked to O14/P2 code-owner review and to the secrets
+gates.

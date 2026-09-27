@@ -1,0 +1,63 @@
+---
+# node-maintenance role tasks
+#
+# Gate 23 C6: "PodDisruptionBudget and a MinIO-aware maintenance guard". The
+# PDB (minAvailable 3) is not MinIO-aware on its own. A MinIO pod is Ready as
+# soon as the cluster has write quorum -- its readiness probe is
+# /minio/health/cluster, and a healing drive counts toward quorum -- so after
+# one drained node returns, the PDB would allow a second drain while the
+# first node's drive is still healing, leaving objects written in the
+# meantime with no spare shard.
+#
+# MinIO's own answer is /minio/health/cluster?maintenance=true. It excludes
+# the target node's drives and returns 200 only if the rest still hold write
+# quorum AND none of them is healing; otherwise 412 (MinIO
+# RELEASE.2025-09-07T16-13-09Z, cmd/healthcheck-handler.go and
+# erasureServerPools.Health). This role puts that check in front of every
+# drain of a MinIO domain, and makes "return" wait until healing is done.
+#
+# The call goes through the API server's pod proxy, from the first server
+# with k3s kubectl, like every other cluster action in these roles. Any
+# non-200 answer, including an unreachable pod, fails closed.
+#
+# Owning layer: Ansible (node lifecycle, CLAUDE.md Sec.5). Run with
+# playbooks/maintain-node.yml; docs/data-plane/minio-operations.md has the
+# procedure.
+
+- name: Assert a known node and a valid action
+  ansible.builtin.assert:
+    that:
+      - maintain_node in (groups['k3s_servers'] + groups['k3s_agents'])
+      - maintain_action in ['check', 'drain', 'return']
+    fail_msg: >-
+      Set -e maintain_node=<one of {{ (groups['k3s_servers'] + groups['k3s_agents']) | sort }}>
+      and -e maintain_action=check|drain|return. Got node '{{ maintain_node }}',
+      action '{{ maintain_action }}'.
+    quiet: true
+
+- name: Note whether the node is a MinIO domain
+  ansible.builtin.set_fact:
+    _nm_minio: "{{ maintain_node in minio_storage_nodes }}"
+    _nm_proxy: >-
+      /api/v1/namespaces/{{ node_maintenance_minio_namespace }}/pods/https:{POD}:{{
+      node_maintenance_minio_port }}/proxy/minio/health/cluster?maintenance=true
+
+- name: Read whether the node is already cordoned
+  ansible.builtin.command:
+    cmd: k3s kubectl get node {{ maintain_node }} -o jsonpath={.spec.unschedulable}
+  register: _nm_unschedulable
+  changed_when: false
+
+- name: Find the MinIO pod running on the node
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl -n {{ node_maintenance_minio_namespace }} get pods
+      -l {{ node_maintenance_minio_selector }}
+      --field-selector spec.nodeName={{ maintain_node }},status.phase=Running
+      -o jsonpath={.items[*].metadata.name}
+  register: _nm_pod
+  changed_when: false
+  when: _nm_minio
+
+- name: Check, drain or return the node
+  ansible.builtin.include_tasks: "{{ maintain_action }}.yml"
