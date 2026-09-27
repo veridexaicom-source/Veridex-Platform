@@ -14,15 +14,16 @@ import (
 )
 
 type PasswordResetService struct {
-	resetStore   *store.PasswordResetStore
-	userStore    *store.UserStore
-	sessionStore *store.SessionStore
-	tokenSvc     *TokenService
-	auditSvc     *AuditService
-	sender       mailer.Sender
-	tokenTTL     time.Duration
-	baseURL      string
-	verifyGate   *auth.VerifyGate
+	resetStore     *store.PasswordResetStore
+	userStore      *store.UserStore
+	sessionStore   *store.SessionStore
+	tokenSvc       *TokenService
+	auditSvc       *AuditService
+	sender         mailer.Sender
+	tokenTTL       time.Duration
+	baseURL        string
+	verifyGate     *auth.VerifyGate
+	tenantResolver *store.TenantResolver
 }
 
 func NewPasswordResetService(
@@ -53,6 +54,14 @@ var ErrWeakPassword = errors.New("password does not meet requirements")
 // ErrResetBusy means the pod is at its bcrypt limit; try again shortly.
 var ErrResetBusy = errors.New("password reset temporarily unavailable")
 
+// WithTenantResolver scopes RequestReset and CompleteReset to the tenant of
+// the email or reset token (RLS design phase 2c-3b). Without it they run
+// unscoped, as before.
+func (s *PasswordResetService) WithTenantResolver(r *store.TenantResolver) *PasswordResetService {
+	s.tenantResolver = r
+	return s
+}
+
 // WithVerifyGate makes the new-password hash share login's bcrypt budget.
 func (s *PasswordResetService) WithVerifyGate(g *auth.VerifyGate) *PasswordResetService {
 	s.verifyGate = g
@@ -68,6 +77,15 @@ func (s *PasswordResetService) WithVerifyGate(g *auth.VerifyGate) *PasswordReset
 // not, which is why this uses GetActivatableByEmailGlobal rather than
 // GetByEmailGlobal.
 func (s *PasswordResetService) RequestReset(ctx context.Context, email, ipAddress string) error {
+	// Scope to the email's tenant; an unknown email (or a resolver failure)
+	// leaves ctx unscoped and falls through to the same silent no-op.
+	if s.tenantResolver != nil {
+		if tenantID, err := s.tenantResolver.ActivationTenant(ctx, email); err == nil {
+			ctx = store.WithTenant(ctx, tenantID)
+		} else if !errors.Is(err, store.ErrTenantNotResolved) {
+			slog.Error("resolve tenant for password reset request", "error", err)
+		}
+	}
 	user, err := s.userStore.GetActivatableByEmailGlobal(ctx, email)
 	if err != nil {
 		slog.Info("password reset requested for unknown or non-activatable email", "ip", ipAddress)
@@ -113,6 +131,17 @@ func (s *PasswordResetService) CompleteReset(ctx context.Context, token, newPass
 	}
 
 	tokenHash := auth.HashResetToken(token)
+	// Scope to the reset token's tenant; an unknown token leaves ctx unscoped,
+	// and IsUsable below refuses it exactly as before.
+	if s.tenantResolver != nil {
+		tenantID, err := s.tenantResolver.ResetTokenTenant(ctx, tokenHash)
+		switch {
+		case err == nil:
+			ctx = store.WithTenant(ctx, tenantID)
+		case !errors.Is(err, store.ErrTenantNotResolved):
+			return fmt.Errorf("resolve reset token tenant: %w", err)
+		}
+	}
 	// Refuse a bogus token before bcrypt: hashing first let any caller burn
 	// ~250ms of CPU per request with a made-up token.
 	usable, err := s.resetStore.IsUsable(ctx, tokenHash)

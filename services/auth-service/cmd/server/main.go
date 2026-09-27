@@ -147,6 +147,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	tenantStateStore := store.NewTenantStateStore(pool)
 	impersonationStore := store.NewImpersonationStore(pool)
 	quotaStore := store.NewQuotaStore(pool)
+	tenantResolver := store.NewTenantResolver(pool)
 
 	// 4. RBAC cache — Redis-backed, subscribes to rbac:invalidate pub/sub channel
 	rbacCache := cache.NewRBACCache(redisClient, cfg.RBACCacheTTL, permStore)
@@ -214,7 +215,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		WithLoginThrottle(
 			cache.NewLoginThrottle(redisClient, cfg.LoginMaxAttempts, cfg.LoginAttemptWindow),
 			cache.NewAccountLoginThrottle(redisClient, cfg.LoginAccountMaxAttempts, cfg.LoginAttemptWindow)).
-		WithVerifyGate(verifyGate)
+		WithVerifyGate(verifyGate).
+		WithTenantResolver(tenantResolver)
 	mfaSvc := service.NewMFAService(mfaStore, userStore, auditSvc,
 		cfg.MFAEncryptionKeyHex, cfg.MFAEncryptionKeyVersion,
 		cfg.MFAEncryptionKeyHexPrevious, cfg.MFAEncryptionKeyVersionPrevious,
@@ -245,7 +247,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	})
 	passwordResetSvc := service.NewPasswordResetService(resetStore, userStore, sessionStore, tokenSvc, auditSvc,
 		smtpSender, cfg.PasswordResetTokenTTL, cfg.PasswordResetBaseURL).
-		WithVerifyGate(verifyGate)
+		WithVerifyGate(verifyGate).
+		WithTenantResolver(tenantResolver)
 
 	// 9. Revocation checker — Redis jti blocklist, fail-open on Redis errors
 	revocationChecker := handler.NewRedisRevocationChecker(redisClient)
