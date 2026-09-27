@@ -131,6 +131,11 @@ WEAKENINGS = [
     ("templated ApplicationSet", "gitops/platform/gen.yaml", None, TEMPLATED_APPSET, "gitops/"),
     ("per-generator template", "gitops/platform/gen.yaml", None, PATCHED_APPSET, "gitops/"),
     ("split-path ApplicationSet", "gitops/platform/split.yaml", None, SPLIT_APPSET, "gitops/"),
+    ("Application inside kind: List", "gitops/platform/list.yaml", None,
+     "apiVersion: v1\nkind: List\nitems:\n  - " + SNEAKY_APP.replace("\n", "\n    ").rstrip() + "\n", "gitops/"),
+    ("Application inside nested lists", "gitops/platform/list.yaml", None,
+     "apiVersion: v1\nkind: List\nitems:\n  - apiVersion: v1\n    kind: ApplicationList\n    items:\n      - "
+     + SNEAKY_APP.replace("\n", "\n        ").rstrip() + "\n", "gitops/"),
     ("minio app removed", APP, None, None, "gitops/"),
 ]
 
@@ -241,6 +246,14 @@ class GuardRejectsWeakening(unittest.TestCase):
                 self.assertEqual(rc, 1, out)
                 self.assertIn(f"ERROR: {where}", out)
                 self.assertNotIn("Traceback", out)
+
+    def test_missing_secret_file_is_named(self):
+        # The error prefix must name the file actually missing, not the last
+        # manifest read before it (review iteration 8).
+        secret = "kubernetes/platform/object-storage/minio-root-credentials.enc.yaml"
+        rc, out = self.guard(lambda tmp: os.remove(os.path.join(tmp, secret)))
+        self.assertEqual(rc, 1, out)
+        self.assertIn(f"ERROR: {secret}", out)
 
     def test_stray_non_map_document_in_gitops_is_ignored(self):
         # gitops/ holds values and policy files that are not Kubernetes

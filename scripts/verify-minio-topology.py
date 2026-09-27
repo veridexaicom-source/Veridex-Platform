@@ -279,6 +279,30 @@ def review_hint(doc: dict) -> str:
     return f"if its targets never reach MinIO, add digest {digest} to REVIEWED_APPLICATIONSETS after review"
 
 
+def expand_lists(docs: list) -> list:
+    """Unwrap `kind: List` (and any `*List` kind) into its items, nested lists
+    included, so an Application inside a List is examined like one on its
+    own. Kubernetes tooling applies a List's items as separate objects; a
+    guard that skipped the wrapper would miss them. A List that contains
+    itself (a YAML anchor) is unwrapped once."""
+    out, entered = [], set()
+
+    def walk(doc):
+        if (isinstance(doc, dict) and str(doc.get("kind", "")).endswith("List")
+                and isinstance(doc.get("items"), list)):
+            if id(doc) in entered:
+                return
+            entered.add(id(doc))
+            for item in doc["items"]:
+                walk(item)
+        else:
+            out.append(doc)
+
+    for d in docs:
+        walk(d)
+    return out
+
+
 def check_application() -> None:
     """Every check above reads kubernetes/platform/object-storage. That only
     guards the cluster if Argo CD deploys exactly that directory, unaltered.
@@ -292,7 +316,7 @@ def check_application() -> None:
     minio, others = [], []
     for path in sorted(GITOPS.rglob("*.yaml")):
         rel = path.relative_to(REPO).as_posix()
-        for doc in load_all(path):
+        for doc in expand_lists(load_all(path)):
             # gitops/ also holds values files and policy data that are not
             # Kubernetes objects; a document that is not a map is not an
             # Application either.
@@ -424,7 +448,9 @@ def secrets_checksum() -> str:
     """
     h = hashlib.sha256()
     for name in SECRET_FILES:
-        h.update((OBJECT_STORAGE / name).read_bytes().replace(b"\r\n", b"\n"))
+        path = OBJECT_STORAGE / name
+        last_loaded[0] = path.relative_to(REPO).as_posix()
+        h.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return "sha256:" + h.hexdigest()
 
 
