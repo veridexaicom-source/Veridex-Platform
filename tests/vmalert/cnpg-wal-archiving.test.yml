@@ -1,0 +1,68 @@
+# vmalert-tool unittest for the cnpg-backup group (vmalert-deployment.yaml).
+# Run by scripts/validate-monitoring-configs.py with the vmalert-tool build
+# matching the pinned vmalert; /cfg/rules.yml is the extracted ConfigMap.
+#
+# Four primaries, one per case. All have gone > 30 minutes since the last
+# archival; only the one with WAL waiting (.ready > 0) is stale.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      # idle: nothing written, nothing waiting -> must NOT fire
+      - series: 'cnpg_pg_replication_in_recovery{job="cnpg",namespace="ns",cnpg_cluster="idle",instance="idle:9187"}'
+        values: '0x60'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{job="cnpg",namespace="ns",cnpg_cluster="idle",instance="idle:9187"}'
+        values: '5000+60x60'
+      - series: 'cnpg_collector_pg_wal_archive_status{job="cnpg",namespace="ns",cnpg_cluster="idle",instance="idle:9187",value="ready"}'
+        values: '0x60'
+      # stuck: segments piling up, nothing archived -> MUST fire
+      - series: 'cnpg_pg_replication_in_recovery{job="cnpg",namespace="ns",cnpg_cluster="stuck",instance="stuck:9187"}'
+        values: '0x60'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{job="cnpg",namespace="ns",cnpg_cluster="stuck",instance="stuck:9187"}'
+        values: '5000+60x60'
+      - series: 'cnpg_collector_pg_wal_archive_status{job="cnpg",namespace="ns",cnpg_cluster="stuck",instance="stuck:9187",value="ready"}'
+        values: '3+1x60'
+      # healthy: archived 2 minutes ago, a segment briefly waiting -> must NOT fire
+      - series: 'cnpg_pg_replication_in_recovery{job="cnpg",namespace="ns",cnpg_cluster="healthy",instance="healthy:9187"}'
+        values: '0x60'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{job="cnpg",namespace="ns",cnpg_cluster="healthy",instance="healthy:9187"}'
+        values: '120x60'
+      - series: 'cnpg_collector_pg_wal_archive_status{job="cnpg",namespace="ns",cnpg_cluster="healthy",instance="healthy:9187",value="ready"}'
+        values: '1x60'
+      # blind: primary without archive_status -> guard MUST fire
+      - series: 'cnpg_pg_replication_in_recovery{job="cnpg",namespace="ns",cnpg_cluster="blind",instance="blind:9187"}'
+        values: '0x60'
+      - series: 'cnpg_pg_stat_archiver_seconds_since_last_archival{job="cnpg",namespace="ns",cnpg_cluster="blind",instance="blind:9187"}'
+        values: '5000+60x60'
+    alert_rule_test:
+      - eval_time: 40m
+        groupname: cnpg-backup
+        alertname: CNPGWALArchivingStale
+        exp_alerts:
+          - exp_labels:
+              alertname: CNPGWALArchivingStale
+              severity: P1
+              class: backup
+              job: cnpg
+              namespace: ns
+              cnpg_cluster: stuck
+              instance: stuck:9187
+              value: ready
+            exp_annotations:
+              summary: "CloudNativePG ns/stuck: WAL is waiting to be archived and none has been archived from the primary (stuck:9187) in over 30 minutes -- the 1-hour RPO target is at risk"
+      - eval_time: 40m
+        groupname: cnpg-backup
+        alertname: CNPGArchiveStatusMissing
+        exp_alerts:
+          - exp_labels:
+              alertname: CNPGArchiveStatusMissing
+              severity: P2
+              class: backup
+              job: cnpg
+              namespace: ns
+              cnpg_cluster: blind
+              instance: blind:9187
+            exp_annotations:
+              summary: "CloudNativePG ns/blind: the primary (blind:9187) reports no pg_wal archive_status -- CNPGWALArchivingStale cannot see waiting WAL"
