@@ -1,0 +1,22 @@
+gate: 22
+check: G22-C2
+captured_utc: 2026-09-27T12:05:50Z
+repo_commit: cb7003d7f43cbd179192f583d9e892bf96fc507c
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G22-C2 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:\Users\Daniel\AppData\Local\Temp\minio-ca-30840.crt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19010): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod; Covers every bucket and every object version the root identity can list at the moment of the run; objects written after it are not covered. It relies on MinIO's own encryption headers, which name a key but do not fingerprint its material.
+duration: 36.708s
+
+Every stored object version is plaintext or sealed under the replacement key; none depends on the disclosed key
+
+buckets on the server (1): gate13-acceptance
+  gate13-acceptance: 181 plaintext, 2 under veridex-object-key-1, 0 other
+object versions inventoried: 183
+of which listed with version id "null": 183
+no object version depends on any key other than veridex-object-key-1: none depends on the disclosed key

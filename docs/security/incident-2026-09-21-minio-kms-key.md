@@ -116,13 +116,14 @@ in dependency order:
 
 ## 6. What this gate does not prove
 
-- Step 7 is **not yet verified.** The key is committed but not deployed; no
-  object has been written under it and no SSE status has been read back. Gate
-  22 is not complete until that is observed live.
+- Step 7 was verified live on 2026-09-21 (§4). This bullet said "not yet
+  verified" until 2026-09-27; it predated the deployment.
 - The claim "no object on this platform was ever encrypted under the old key"
-  rests on the KMS never having been configured (§3). That is strong evidence
-  and it is four independent checks, but it is an absence, not a positive
-  enumeration of every object's encryption status.
+  first rested on the KMS never having been configured (§3), an absence. On
+  2026-09-27 it was checked positively: G22-C2 read the encryption headers of
+  every object version on the server (183; 0 under any key but the
+  replacement), and G22-C6 read back all 181 that predate the key change.
+  Evidence: `docs/evidence/gates/gate-22/runtime/`.
 - Nothing here establishes the state of the k3s-ha cluster. Its exposure is <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->
   recorded, not remediated.
 - `MINIO_KMS_AUTO_ENCRYPTION=on` is a real behaviour change: every new object

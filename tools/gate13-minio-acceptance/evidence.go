@@ -50,7 +50,7 @@ type check struct {
 // one reports BLOCKED rather than inventing an isolated proof.
 func writeEvidence(path string, cfg config, c check, res result) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "gate: 13\n")
+	fmt.Fprintf(&b, "gate: %s\n", gateOf(res.ID))
 	fmt.Fprintf(&b, "check: %s\n", res.ID)
 	fmt.Fprintf(&b, "captured_utc: %s\n", time.Now().UTC().Format(time.RFC3339))
 	fmt.Fprintf(&b, "repo_commit: %s\n", orUnknown(cfg.repoCommit))
@@ -59,7 +59,7 @@ func writeEvidence(path string, cfg config, c check, res result) error {
 	fmt.Fprintf(&b, "target_identity: %s\n", orUnknown(res.Command))
 	fmt.Fprintf(&b, "captured_by: %s\n", cfg.capturedBy)
 	fmt.Fprintf(&b, "command: %s\n", commandLine(cfg, res.ID))
-	fmt.Fprintf(&b, "exit_status: %d\n", res.ExitStatus)
+	fmt.Fprintf(&b, "exit_status: %d\n", exitStatus(res))
 	fmt.Fprintf(&b, "proof_class: live\n")
 	fmt.Fprintf(&b, "result: %s\n", res.Result)
 	fmt.Fprintf(&b, "limitations: %s\n", limitations(cfg, res))
@@ -109,6 +109,33 @@ func limitations(cfg config, res result) string {
 		return "none identified"
 	}
 	return strings.Join(notes, "; ")
+}
+
+// gateOf takes the gate number from a check id ("G22-C7" -> "22"). The
+// harness carries Gate 22's checks as well as Gate 13's, and a hardcoded
+// gate number filed Gate 22's evidence as Gate 13's.
+func gateOf(id string) string {
+	num, _, ok := strings.Cut(strings.TrimPrefix(strings.ToUpper(id), "G"), "-")
+	if !ok || num == "" || strings.Trim(num, "0123456789") != "" {
+		return "UNKNOWN"
+	}
+	if t := strings.TrimLeft(num, "0"); t != "" {
+		return t
+	}
+	return "0"
+}
+
+// exitStatus is what this check contributes to the process exit: the
+// harness exits non-zero when any selected check is not PASS. Nothing set
+// result.ExitStatus, so a FAIL was recorded as exit_status 0.
+func exitStatus(res result) int {
+	if res.ExitStatus != 0 {
+		return res.ExitStatus
+	}
+	if res.Result != "PASS" {
+		return 1
+	}
+	return 0
 }
 
 func orUnknown(s string) string {
