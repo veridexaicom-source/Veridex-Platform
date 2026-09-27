@@ -54,8 +54,19 @@ func (s *SCIMTokenStore) ResolveTenant(ctx context.Context, rawToken string) (uu
 	hash := sha256.Sum256([]byte(rawToken))
 	tokenHash := hex.EncodeToString(hash[:])
 
+	// Resolve the token's tenant through migration 033's SECURITY DEFINER
+	// function, then apply the validity check (not revoked) inside that
+	// tenant's own RLS scope (RLS design phase 2c-3b).
+	owner, err := NewTenantResolver(s.pool).resolve(ctx, "auth_resolve_scim_token_tenant", tokenHash)
+	if errors.Is(err, ErrTenantNotResolved) {
+		return uuid.UUID{}, fmt.Errorf("invalid scim token")
+	}
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	scoped := WithTenant(ctx, owner)
 	var tenantID uuid.UUID
-	err := db(ctx, s.pool).QueryRow(ctx,
+	err = db(scoped, s.pool).QueryRow(scoped,
 		`SELECT tenant_id FROM scim_tokens WHERE token_hash = $1 AND revoked_at IS NULL`,
 		tokenHash,
 	).Scan(&tenantID)

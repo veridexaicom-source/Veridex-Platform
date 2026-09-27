@@ -93,7 +93,7 @@ func TestTenantHookScopesEveryCheckout(t *testing.T) {
 		{"tenant B", inB, false, true, tenantB.String()},
 		{"tenant A after B", inA, true, false, tenantA.String()},
 		{"tenant A again (cached)", inA, true, false, tenantA.String()},
-		{"uuid.Nil is no tenant", WithTenant(ctx, uuid.Nil), true, true, ""},
+		{"uuid.Nil is the System tenant", WithTenant(ctx, uuid.Nil), false, false, uuid.Nil.String()},
 	}
 	for _, s := range steps {
 		if got := setting(s.ctx); got != s.wantSetting {

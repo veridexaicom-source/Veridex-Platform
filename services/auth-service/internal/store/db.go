@@ -33,16 +33,18 @@ const tenantCacheKey = "store.app.current_tenant_id"
 
 // WithTenant marks ctx so that every statement a store runs for it, on
 // whichever pooled connection, sees app.current_tenant_id = tenantID
-// (docs/architecture/auth-service-rls-design.md, phase 2c-3). uuid.Nil marks
-// no tenant.
+// (docs/architecture/auth-service-rls-design.md, phase 2c-3). uuid.Nil is a
+// real tenant here -- migration 004 seeds the System tenant with that id --
+// so "no tenant" means a context never marked by WithTenant, not uuid.Nil.
 func WithTenant(ctx context.Context, tenantID uuid.UUID) context.Context {
 	return context.WithValue(ctx, tenantKey{}, tenantID)
 }
 
-// tenantSetting is the app.current_tenant_id value ctx calls for: its tenant,
-// or "" (unset, per migration 032's policies) when it carries none.
+// tenantSetting is the app.current_tenant_id value ctx calls for: its tenant
+// (the System tenant, uuid.Nil, included), or "" (unset, per migration 032's
+// policies) when it carries none.
 func tenantSetting(ctx context.Context) string {
-	if id, ok := ctx.Value(tenantKey{}).(uuid.UUID); ok && id != uuid.Nil {
+	if id, ok := ctx.Value(tenantKey{}).(uuid.UUID); ok {
 		return id.String()
 	}
 	return ""
@@ -83,11 +85,9 @@ func db(ctx context.Context, pool *pgxpool.Pool) DBTX {
 // outlives the transaction on a pooled connection. Store methods called with
 // the context fn receives run inside that transaction; it commits when fn
 // returns nil and rolls back otherwise. It is not re-entrant: a nested scope
-// would be ambiguous about which tenant applies.
+// would be ambiguous about which tenant applies. uuid.Nil is the System
+// tenant (migration 004), not "no tenant".
 func InTenant(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(ctx context.Context) error) error {
-	if tenantID == uuid.Nil {
-		return errors.New("store: InTenant requires a tenant")
-	}
 	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return errors.New("store: InTenant is not re-entrant")
 	}

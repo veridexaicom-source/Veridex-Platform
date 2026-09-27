@@ -87,6 +87,15 @@ that the model reserves for a later ADR.
     rewriting into closures, at three extra statements per call.
 
   `InTenant` stays for flows that need several statements to be atomic.
+- **The System tenant has id `uuid.Nil`** (`00000000-0000-0000-0000-000000000000`,
+  seeded by migration 004 with the `superadmin` role). It is a real tenant:
+  `WithTenant(ctx, uuid.Nil)` scopes to it, and `InTenant` accepts it. "No
+  tenant" means a context `WithTenant` never marked.
+- **Pre-tenant paths (2c-3b):** login, refresh, revoke, password-reset
+  request and completion, and SCIM auth resolve the tenant first, through
+  section 4's resolvers, then run scoped. An unknown secret leaves the context
+  unscoped, and the original lookup still runs and fails as before, so login
+  keeps the same queries and the same bcrypt on both paths.
 
 ### 3. FORCE everywhere, no blanket bypass (requirement 3)
 

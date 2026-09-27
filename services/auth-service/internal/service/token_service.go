@@ -43,6 +43,7 @@ type TokenService struct {
 	loginThrottle     *cache.AttemptLimiter // per (email, source)
 	accountThrottle   *cache.AttemptLimiter // per email, all sources
 	verifyGate        *auth.VerifyGate
+	tenantResolver    *store.TenantResolver
 }
 
 func NewTokenService(
@@ -83,6 +84,10 @@ func (s *TokenService) Refresh(ctx context.Context, refreshToken, deviceInfo, ip
 	hash := sha256.Sum256([]byte(refreshToken))
 	tokenHash := hex.EncodeToString(hash[:])
 
+	ctx, err := s.refreshTokenScope(ctx, tokenHash)
+	if err != nil {
+		return nil, fmt.Errorf("resolve refresh token tenant: %w", err)
+	}
 	stored, err := s.tokenStore.GetRefreshToken(ctx, tokenHash)
 	if err != nil {
 		return nil, fmt.Errorf("invalid refresh token: %w", err)
@@ -127,6 +132,10 @@ func (s *TokenService) Revoke(ctx context.Context, refreshToken string) error {
 	hash := sha256.Sum256([]byte(refreshToken))
 	tokenHash := hex.EncodeToString(hash[:])
 
+	ctx, err := s.refreshTokenScope(ctx, tokenHash)
+	if err != nil {
+		return fmt.Errorf("resolve refresh token tenant: %w", err)
+	}
 	stored, err := s.tokenStore.GetRefreshToken(ctx, tokenHash)
 	if err != nil {
 		return fmt.Errorf("refresh token not found: %w", err)
@@ -194,6 +203,33 @@ func (s *TokenService) WithVerifyGate(g *auth.VerifyGate) *TokenService {
 	return s
 }
 
+// WithTenantResolver scopes the pre-tenant paths -- Login, Refresh, Revoke --
+// to the tenant their email or refresh token belongs to, resolved through
+// the SECURITY DEFINER resolvers (RLS design phase 2c-3b). Without it they run
+// unscoped, as before.
+func (s *TokenService) WithTenantResolver(r *store.TenantResolver) *TokenService {
+	s.tenantResolver = r
+	return s
+}
+
+// refreshTokenScope marks ctx with the tenant a refresh token belongs to. An
+// unknown token leaves ctx unscoped, so the store lookup that follows reports
+// it exactly as before.
+func (s *TokenService) refreshTokenScope(ctx context.Context, tokenHash string) (context.Context, error) {
+	if s.tenantResolver == nil {
+		return ctx, nil
+	}
+	tenantID, err := s.tenantResolver.RefreshTokenTenant(ctx, tokenHash)
+	switch {
+	case err == nil:
+		return store.WithTenant(ctx, tenantID), nil
+	case errors.Is(err, store.ErrTenantNotResolved):
+		return ctx, nil
+	default:
+		return nil, err
+	}
+}
+
 // WithLoginThrottle enables the two-tier lockout on Login: perSource
 // limits attempts per (email, client source) and perAccount bounds attempts
 // per email from all sources. A single-tier per-account lock let anyone
@@ -250,6 +286,18 @@ func (s *TokenService) Login(ctx context.Context, email, password, deviceInfo, i
 		return nil, err
 	}
 
+	// Scope to the email's tenant (RLS design phase 2c-3b). An unknown email
+	// leaves ctx unscoped and the lookup below still runs, so the known and
+	// unknown paths make the same queries and the same bcrypt call.
+	if s.tenantResolver != nil {
+		tenantID, rErr := s.tenantResolver.LoginTenant(ctx, email)
+		switch {
+		case rErr == nil:
+			ctx = store.WithTenant(ctx, tenantID)
+		case !errors.Is(rErr, store.ErrTenantNotResolved):
+			return nil, fmt.Errorf("look up user: %w", rErr)
+		}
+	}
 	user, err := s.userStore.GetByEmailGlobal(ctx, email)
 	if err != nil && !errors.Is(err, store.ErrUserNotFound) {
 		// A database failure is not "wrong password": report it as an
