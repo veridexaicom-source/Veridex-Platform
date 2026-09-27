@@ -71,6 +71,12 @@ func classify(typ, keyID string) objectClass {
 	}
 }
 
+// unreadablePrefix marks a version whose headers could not be read at all.
+// It fails closed like any other unproven key, but the evidence says "could
+// not verify" rather than implying the object was seen under a wrong key: a
+// delete between listing and stat, or a transient error, lands here too.
+const unreadablePrefix = "UNREADABLE: "
+
 // storedVersion is one object version as listed and stat'ed.
 type storedVersion struct {
 	bucket, key, versionID string
@@ -83,15 +89,6 @@ func (v storedVersion) String() string {
 	id := v.bucket + "/" + v.key
 	if v.versionID != "" {
 		id += " (version " + v.versionID + ")"
-	}
-	return id
-}
-
-// versionOpt returns the version id to pass back to the server. Unversioned
-// buckets list a literal "null"; it is omitted rather than sent back.
-func versionOpt(id string) string {
-	if id == "null" {
-		return ""
 	}
 	return id
 }
@@ -117,17 +114,22 @@ func inventory(ctx context.Context, r *runner) ([]storedVersion, []string, error
 			if obj.IsDeleteMarker {
 				continue
 			}
-			info, err := r.s3.StatObject(ctx, b.Name, obj.Key, minio.StatObjectOptions{VersionID: versionOpt(obj.VersionID)})
+			// The listed version id is sent back unchanged, including a
+			// literal "null". Omitting it would stat the key's CURRENT
+			// version instead, so a "null" version under another key,
+			// with a newer version on top, would be judged by the newer
+			// version's headers.
+			info, err := r.s3.StatObject(ctx, b.Name, obj.Key, minio.StatObjectOptions{VersionID: obj.VersionID})
 			if err != nil {
 				// An SSE-C object cannot be stat'ed without its customer
 				// key. That is a key this check cannot rule out, so it
 				// becomes classOther rather than being skipped.
-				out = append(out, storedVersion{bucket: b.Name, key: obj.Key, versionID: versionOpt(obj.VersionID),
-					size: obj.Size, typ: "UNREADABLE: " + err.Error()})
+				out = append(out, storedVersion{bucket: b.Name, key: obj.Key, versionID: obj.VersionID,
+					size: obj.Size, typ: unreadablePrefix + err.Error()})
 				continue
 			}
 			typ, id := sseOf(info)
-			out = append(out, storedVersion{bucket: b.Name, key: obj.Key, versionID: versionOpt(obj.VersionID),
+			out = append(out, storedVersion{bucket: b.Name, key: obj.Key, versionID: obj.VersionID,
 				size: info.Size, etag: info.ETag, typ: typ, keyID: id})
 		}
 	}
@@ -163,6 +165,10 @@ func checkKeyInventory(ctx context.Context, r *runner) result {
 
 	if len(other) > 0 {
 		for _, v := range other {
+			if strings.HasPrefix(v.typ, unreadablePrefix) {
+				res.logf("  COULD NOT VERIFY: %s — %s", v, strings.TrimPrefix(v.typ, unreadablePrefix))
+				continue
+			}
 			res.logf("  NOT PROVABLY FREE OF THE DISCLOSED KEY: %s — encryption %q, key id %q", v, v.typ, v.keyID)
 		}
 		return res.fail("%d object version(s) are encrypted under a key other than %s, or under a key the server does not name", len(other), expectedKMSKeyName)
@@ -226,6 +232,10 @@ func checkOldObjectsReadable(ctx context.Context, r *runner) result {
 			return res.fail("read %d bytes of %s, server reports %d", n, v, v.size)
 		}
 		bytesRead += n
+		// For an unencrypted single-part upload the ETag is the content
+		// MD5, unless MinIO compression is on (no MINIO_COMPRESS* env is
+		// set; admin-config compression is not checked). A mismatch from
+		// that cause fails closed, never passes.
 		if singlePartETag(v.etag) {
 			if got := hex.EncodeToString(h.Sum(nil)); !strings.EqualFold(got, v.etag) {
 				return res.fail("%s content md5 %s does not match its ETag %s", v, got, v.etag)
