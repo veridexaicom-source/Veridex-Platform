@@ -70,6 +70,9 @@ type MiddlewareGroup struct {
 	AdminGuard       func(http.Handler) http.Handler
 	TenantGuard      func(http.Handler) http.Handler
 	TenantAdminGuard func(http.Handler) http.Handler
+	// TenantScope RLS-scopes a request's store calls to its authenticated
+	// tenant (RLS design phase 2c-3c). Runs after TenantGuard / SCIMAuth.
+	TenantScope func(http.Handler) http.Handler
 }
 
 func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
@@ -162,6 +165,7 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 	// tenant, a distinct credential class from end-user JWTs.
 	r.Route("/scim/v2", func(r chi.Router) {
 		r.Use(deps.SCIMAuth)
+		r.Use(deps.Middleware.TenantScope)
 		r.Post("/Users", deps.SCIM.CreateUser)
 		r.Get("/Users/{id}", deps.SCIM.GetUser)
 		r.Patch("/Users/{id}", deps.SCIM.PatchUser)
@@ -228,6 +232,7 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 			// cross-tenant data access at the auth service boundary.
 			r.Group(func(r chi.Router) {
 				r.Use(deps.Middleware.TenantGuard)
+				r.Use(deps.Middleware.TenantScope)
 				// D171 (Phase 13a): general API-call quota metering for the
 				// tenant self-service surface -- no capability gate here.
 				r.Use(deps.QuotaCheck)
@@ -281,6 +286,7 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 			r.Group(func(r chi.Router) {
 				r.Use(deps.Middleware.TenantGuard)
 				r.Use(deps.Middleware.TenantAdminGuard)
+				r.Use(deps.Middleware.TenantScope)
 
 				r.Get("/tenant/users", deps.TenantAdmin.ListUsers)
 				r.Post("/tenant/users", deps.TenantAdmin.InviteUser)
