@@ -45,6 +45,20 @@ func checks() []check {
 			fn:    checkServerSideEncryption,
 		},
 		{
+			// Gate 22 steps 2 and 6. Read-only, over every bucket. Sorted
+			// by id they run after every G13-* check and before G22-C7, so
+			// in a full run they inventory the Gate 13 corpus too; they
+			// only read it.
+			id:    "G22-C2",
+			title: "Every stored object version is plaintext or sealed under the replacement key; none depends on the disclosed key",
+			fn:    checkKeyInventory,
+		},
+		{
+			id:    "G22-C6",
+			title: "Objects that predate the key change still read back in full",
+			fn:    checkOldObjectsReadable,
+		},
+		{
 			id:    "G13-C6",
 			title: "Checksum and object count match across the failure and the recovery",
 			fn:    checkChecksumAndCount,
