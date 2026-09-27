@@ -1,0 +1,82 @@
+gate: 24
+check: G24-C9
+captured_utc: 2026-09-27T21:06:53Z
+repo_commit: e48a46a570c91ec50177be273ad1064f833b3cc4
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate24-capacity-checks.py C9
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: No alert has ever gone firing in production. The boundary test evaluates the deployed expression, unchanged, over the live series with the metric's value pinned to either side of the threshold; it proves the rule's operator, threshold and joins, not that the real metric moves in a real fault. No drive was taken offline for this capture; Gate 13 (G13-C4/C5) exercised a real instance loss and heal.
+
+Monitoring for offline drives, healing backlog and write quorum
+
+vmalert last reload successful: [1.0]; rules loaded=11 in ConfigMap=11
+assert vmalert reload successful and loaded MinIO rules == ConfigMap rules: ok
+minio scrape targets: 4, up: 4
+assert 4 MinIO targets scraped, all up: ok
+live minio scrape job: {"dns_sd_configs": [{"names": ["minio-headless.veridex-object.svc.cluster.local"], "port": 9000, "type": "A"}], "job_name": "minio", "metrics_path": "/minio/v2/metrics/cluster", "scheme": "https", "tls_config": {"ca_file": "/etc/vmagent/minio-ca/ca.crt", "server_name": "minio-headless.veridex-object.svc.cluster.local"}}
+assert scrape is HTTPS with CA verification, no insecure_skip_verify: ok
+rule MinIODrivesOffline: expr='minio_cluster_drive_offline_total > 0' for=2m severity=P2
+assert MinIODrivesOffline live rule exact: ok
+assert MinIODrivesOffline live == repository: ok
+assert MinIODrivesOffline policy table states (P2): ok
+rule MinIODrivesOffline: loaded_in_vmalert=1 errors_1h=0.0
+assert MinIODrivesOffline loaded by vmalert once, 0 errors in 1h: ok
+rule MinIODrivesOffline: ALERTS series now=0
+assert MinIODrivesOffline boundary target occurs once in the live rule: ok
+boundary MinIODrivesOffline: healthy=0  fires[(minio_cluster_drive_offline_total * 0 + 1)]=4  quiet[(minio_cluster_drive_offline_total * 0 + 0)]=0 series
+assert MinIODrivesOffline quiet on healthy set: ok
+assert MinIODrivesOffline fires on the firing side: ok
+assert MinIODrivesOffline quiet on the adjacent quiet side: ok
+rule MinIOWriteQuorumLost: expr='minio_cluster_drive_online_total < 3' for=1m severity=P0
+assert MinIOWriteQuorumLost live rule exact: ok
+assert MinIOWriteQuorumLost live == repository: ok
+assert MinIOWriteQuorumLost policy table states (P0): ok
+rule MinIOWriteQuorumLost: loaded_in_vmalert=1 errors_1h=0.0
+assert MinIOWriteQuorumLost loaded by vmalert once, 0 errors in 1h: ok
+rule MinIOWriteQuorumLost: ALERTS series now=0
+assert MinIOWriteQuorumLost boundary target occurs once in the live rule: ok
+boundary MinIOWriteQuorumLost: healthy=0  fires[(minio_cluster_drive_online_total * 0 + 2)]=4  quiet[(minio_cluster_drive_online_total * 0 + 3)]=0 series
+assert MinIOWriteQuorumLost quiet on healthy set: ok
+assert MinIOWriteQuorumLost fires on the firing side: ok
+assert MinIOWriteQuorumLost quiet on the adjacent quiet side: ok
+rule MinIOHealingBacklog: expr='max(minio_cluster_health_erasure_set_healing_drives) > 0' for=30m severity=P2
+assert MinIOHealingBacklog live rule exact: ok
+assert MinIOHealingBacklog live == repository: ok
+assert MinIOHealingBacklog policy table states (P2): ok
+rule MinIOHealingBacklog: loaded_in_vmalert=1 errors_1h=0.0
+assert MinIOHealingBacklog loaded by vmalert once, 0 errors in 1h: ok
+rule MinIOHealingBacklog: ALERTS series now=0
+assert MinIOHealingBacklog boundary target occurs once in the live rule: ok
+boundary MinIOHealingBacklog: healthy=0  fires[(minio_cluster_health_erasure_set_healing_drives * 0 + 1)]=1  quiet[(minio_cluster_health_erasure_set_healing_drives * 0 + 0)]=0 series
+assert MinIOHealingBacklog quiet on healthy set: ok
+assert MinIOHealingBacklog fires on the firing side: ok
+assert MinIOHealingBacklog quiet on the adjacent quiet side: ok
+rule MinIODomainFilesystemLow: expr='(\n  node_filesystem_avail_bytes{mountpoint="/"}\n  / node_filesystem_size_bytes{mountpoint="/"}\n) < 0.15\nand on(node)\nkube_node_labels{label_veridex_io_storage_domain="minio"}' for=10m severity=P1
+assert MinIODomainFilesystemLow live rule exact: ok
+assert MinIODomainFilesystemLow live == repository: ok
+assert MinIODomainFilesystemLow policy table states (P1): ok
+rule MinIODomainFilesystemLow: loaded_in_vmalert=1 errors_1h=0.0
+assert MinIODomainFilesystemLow loaded by vmalert once, 0 errors in 1h: ok
+rule MinIODomainFilesystemLow: ALERTS series now=0
+assert MinIODomainFilesystemLow boundary target occurs once in the live rule: ok
+boundary MinIODomainFilesystemLow: healthy=0  fires[(node_filesystem_size_bytes{mountpoint="/"} * (0.15 - 1e-9))]=4  quiet[(node_filesystem_size_bytes{mountpoint="/"} * 0.15)]=0 series
+assert MinIODomainFilesystemLow quiet on healthy set: ok
+assert MinIODomainFilesystemLow fires on the firing side: ok
+assert MinIODomainFilesystemLow quiet on the adjacent quiet side: ok
+assert filesystem alert covers exactly the 4 MinIO domains (not veridex-server-3): ok
+rule MinIOMetricsMissing: expr='absent(minio_cluster_drive_online_total)' for=15m severity=P2
+assert MinIOMetricsMissing live rule exact: ok
+assert MinIOMetricsMissing live == repository: ok
+assert MinIOMetricsMissing policy table states (P2): ok
+rule MinIOMetricsMissing: loaded_in_vmalert=1 errors_1h=0.0
+assert MinIOMetricsMissing loaded by vmalert once, 0 errors in 1h: ok
+rule MinIOMetricsMissing: ALERTS series now=0
+absent-test MinIOMetricsMissing: healthy=0 series, with series gone=1
+assert MinIOMetricsMissing quiet while metrics flow: ok
+assert MinIOMetricsMissing fires when the series are gone: ok
+checks failed: 0
