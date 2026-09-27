@@ -1,0 +1,33 @@
+gate: 24
+check: G24-C5
+captured_utc: 2026-09-27T21:05:55Z
+repo_commit: e48a46a570c91ec50177be273ad1064f833b3cc4
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate24-capacity-checks.py C5
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: No alert has ever gone firing in production. The boundary test evaluates the deployed expression, unchanged, over the live series with the metric's value pinned to either side of the threshold; it proves the rule's operator, threshold and joins, not that the real metric moves in a real fault. The inode ceiling uses the policy's ASSUMED ~3 inodes/object, not measured at scale.
+
+Maximum supported object count
+
+assert policy states 2,000,000 objects: ok
+live objects: 184.0; smallest free inodes: 16481280 (veridex-server-1)
+ceiling at the policy's ASSUMED ~3 inodes/object: 5493760
+assert 2,000,000 is below the inode ceiling on the smallest domain: ok
+rule MinIOObjectCountHigh: expr='minio_cluster_usage_object_total >= 2000000' for=30m severity=P2
+assert MinIOObjectCountHigh live rule exact: ok
+assert MinIOObjectCountHigh live == repository: ok
+assert MinIOObjectCountHigh policy table states (P2): ok
+rule MinIOObjectCountHigh: loaded_in_vmalert=1 errors_1h=0.0
+assert MinIOObjectCountHigh loaded by vmalert once, 0 errors in 1h: ok
+rule MinIOObjectCountHigh: ALERTS series now=0
+assert MinIOObjectCountHigh boundary target occurs once in the live rule: ok
+boundary MinIOObjectCountHigh: healthy=0  fires[(minio_cluster_usage_object_total * 0 + 2000000)]=4  quiet[(minio_cluster_usage_object_total * 0 + 1999999)]=0 series
+assert MinIOObjectCountHigh quiet on healthy set: ok
+assert MinIOObjectCountHigh fires on the firing side: ok
+assert MinIOObjectCountHigh quiet on the adjacent quiet side: ok
+checks failed: 0
