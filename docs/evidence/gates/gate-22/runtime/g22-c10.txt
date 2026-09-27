@@ -1,0 +1,21 @@
+gate: 22
+check: G22-C10
+captured_utc: 2026-09-27T14:09:33Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; repository https://github.com/veridexaicom-source/Veridex-Platform.git @ 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+captured_by: agent
+command: echo "literal root credential assignments, all refs: $(git log --all --format=%h -G'MINIO_ROOT_(USER|PASSWORD)"?[[:space:]]*[:=][[:space:]]*"[^"<$]{8,}"' | wc -l)"; grep -nE 'rootUser|rootPassword' kubernetes/platform/object-storage/minio-root-credentials.enc.yaml | sed -E 's/(ENC\[AES256_GCM,data:)[^,]*/\1<ciphertext>/'; kubectl -n veridex-object get sts minio -o jsonpath='{range .spec.template.spec.containers[0].env[?(@.valueFrom.secretKeyRef.name=="minio-root-credentials")]}{.name} from Secret minio-root-credentials{"\n"}{end}'
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Shows the MinIO root credentials are held only as a SOPS-encrypted Secret and never as a literal in Git; it cannot show they were never disclosed elsewhere.
+
+Adjacent credentials: MinIO's root credentials are separate, SOPS-held and never committed in plaintext
+
+literal root credential assignments, all refs: 0
+29:    rootUser: ENC[AES256_GCM,data:<ciphertext>,iv:+4BPEESh8M3G0D0A+3bWHqxk7PhEuOfxIGiSQJvZMRg=,tag:yZHqR3XEkLs6JByKuWec/g==,type:str]
+30:    rootPassword: ENC[AES256_GCM,data:<ciphertext>,iv:HxJk34Cz+yZNnye26wqXRfHPPjgZZYTHiv9NmhUxmqA=,tag:8TI9QBAUf+qw8AHTaJhfoQ==,type:str]
+MINIO_ROOT_USER from Secret minio-root-credentials
+MINIO_ROOT_PASSWORD from Secret minio-root-credentials

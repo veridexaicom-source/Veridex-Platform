@@ -1,0 +1,25 @@
+gate: 22
+check: G22-C11
+captured_utc: 2026-09-27T14:09:33Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: repository https://github.com/veridexaicom-source/Veridex-Platform.git @ 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+captured_by: agent
+command: git ls-files docs/security/incident-2026-09-21-minio-kms-key.md; git log --format='%h %ad' --date=short -- docs/security/incident-2026-09-21-minio-kms-key.md; sed -n '1,4p' docs/security/incident-2026-09-21-minio-kms-key.md
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Shows the record exists and is committed; does not assess the exposure it hands off to the repository where the key was disclosed.
+
+A security incident is recorded
+
+docs/security/incident-2026-09-21-minio-kms-key.md
+7a13715 2026-09-27
+b9d0127 2026-09-21
+069dc5c 2026-09-21
+6615cb3 2026-09-21
+# Security incident — disclosed MINIO_KMS_SECRET_KEY
+
+**Status:** **CLOSED** for Veridex-Platform. **Open for the k3s-ha reference <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->
+cluster**, which this repository cannot change.

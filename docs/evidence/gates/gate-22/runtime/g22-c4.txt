@@ -1,0 +1,40 @@
+gate: 22
+check: G22-C4
+captured_utc: 2026-09-27T14:09:27Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; repository https://github.com/veridexaicom-source/Veridex-Platform.git @ 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+captured_by: agent
+command: kubectl -n argocd get application minio -o jsonpath='{.status.sync.status} {.status.health.status} {.status.sync.revision}{"\n"}{range .status.resources[*]}{.kind}/{.name} {.status}{"\n"}{end}' | grep -E 'Synced|Secret/minio-kms-key|StatefulSet/minio'; grep -nE 'kmsSecretKey|recipient|encrypted_regex|version:' kubernetes/platform/object-storage/minio-kms-key.enc.yaml | sed -E 's/(ENC\[AES256_GCM,data:)[^,]*/\1<ciphertext>/'
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Shows the key is SOPS-encrypted in Git and delivered by Argo CD; does not decrypt it, so the ciphertext is not proven to decrypt to the deployed value (G22-C7 shows the deployed key is the one named veridex-object-key-1).
+
+The replacement key is held by the approved encrypted-secret mechanism (SOPS + age, O5) and reconciled by Argo CD
+
+Synced Healthy 6c108e6fef1b8f7d4d63be9c9b046c72826ec051
+ConfigMap/minio-bucket-policy Synced
+PersistentVolume/minio-drive-0 Synced
+PersistentVolume/minio-drive-1 Synced
+PersistentVolume/minio-drive-2 Synced
+PersistentVolume/minio-drive-3 Synced
+Secret/minio-kms-key Synced
+Secret/minio-root-credentials Synced
+Service/minio Synced
+Service/minio-headless Synced
+StatefulSet/minio Synced
+CronJob/minio-bucket-policy Synced
+Certificate/minio-ca Synced
+Certificate/minio-tls Synced
+Issuer/minio-ca Synced
+Issuer/minio-selfsigned Synced
+PodDisruptionBudget/minio Synced
+StorageClass/minio-local Synced
+17:# encrypted to BOTH .sops.yaml recipients — the cluster key, and the offline
+39:    kmsSecretKey: ENC[AES256_GCM,data:<ciphertext>,iv:izZrjkOLh0v/a27elrvQjf6fJvJXeivaRHr3Ww/327Y=,tag:UvXNG/HVc/rvYi+ffsBQRA==,type:str]
+50:          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+59:          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+60:    encrypted_regex: ^(data|stringData)$
+63:    version: 3.13.3

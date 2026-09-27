@@ -1,0 +1,20 @@
+gate: 22
+check: G22-C6
+captured_utc: 2026-09-27T12:07:37Z
+repo_commit: cb7003d7f43cbd179192f583d9e892bf96fc507c
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G22-C6 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:\Users\Daniel\AppData\Local\Temp\minio-ca-30840.crt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19010): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod; No object on this platform was ever sealed under the disclosed key (G22-C2), so the plan's case of an old-key object is empty and is not exercised. What is shown is that the 181 object versions that predate activation all read back in full after it. Multipart objects (1) are checked for length only: their ETag is not a content hash.
+duration: 1m47.355s
+
+Objects that predate the key change still read back in full
+
+object versions under the old key: 0 (see G22-C2)
+pre-activation plaintext object versions read in full: 181 (99090432 bytes)
+  content matched ETag md5: 180; multipart, length checked only: 1
