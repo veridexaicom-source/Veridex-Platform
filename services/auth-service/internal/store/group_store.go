@@ -32,7 +32,7 @@ func (s *GroupStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.
 		UpdatedAt:   now,
 	}
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO groups (id, tenant_id, name, description, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6)`,
 		g.ID, g.TenantID, g.Name, g.Description, g.CreatedAt, g.UpdatedAt,
@@ -45,7 +45,7 @@ func (s *GroupStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.
 
 func (s *GroupStore) Get(ctx context.Context, id uuid.UUID) (*model.Group, error) {
 	var g model.Group
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, name, description, created_at, updated_at FROM groups WHERE id = $1`, id,
 	).Scan(&g.ID, &g.TenantID, &g.Name, &g.Description, &g.CreatedAt, &g.UpdatedAt)
 	if err != nil {
@@ -58,7 +58,7 @@ func (s *GroupStore) Get(ctx context.Context, id uuid.UUID) (*model.Group, error
 }
 
 func (s *GroupStore) List(ctx context.Context, tenantID uuid.UUID) ([]model.Group, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, tenant_id, name, description, created_at, updated_at
 		 FROM groups WHERE tenant_id = $1 ORDER BY name`, tenantID,
 	)
@@ -97,14 +97,14 @@ func (s *GroupStore) Update(ctx context.Context, id uuid.UUID, req *model.Update
 	query += fmt.Sprintf(" WHERE id = $%d", argIdx)
 	args = append(args, id)
 
-	if _, err := s.pool.Exec(ctx, query, args...); err != nil {
+	if _, err := db(ctx, s.pool).Exec(ctx, query, args...); err != nil {
 		return nil, fmt.Errorf("failed to update group: %w", err)
 	}
 	return s.Get(ctx, id)
 }
 
 func (s *GroupStore) Delete(ctx context.Context, id uuid.UUID) error {
-	if _, err := s.pool.Exec(ctx, `DELETE FROM groups WHERE id = $1`, id); err != nil {
+	if _, err := db(ctx, s.pool).Exec(ctx, `DELETE FROM groups WHERE id = $1`, id); err != nil {
 		return fmt.Errorf("failed to delete group: %w", err)
 	}
 	return nil
@@ -119,7 +119,7 @@ func (s *GroupStore) Delete(ctx context.Context, id uuid.UUID) error {
 // group_id foreign key violation case (both are "the group_id was invalid"
 // and were already indistinguishable before this change).
 func (s *GroupStore) AddMember(ctx context.Context, groupID, userID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO group_members (group_id, user_id, tenant_id, added_at)
 		 SELECT $1, $2, g.tenant_id, now() FROM groups g WHERE g.id = $1
 		 ON CONFLICT DO NOTHING`,
@@ -132,7 +132,7 @@ func (s *GroupStore) AddMember(ctx context.Context, groupID, userID uuid.UUID) e
 }
 
 func (s *GroupStore) RemoveMember(ctx context.Context, groupID, userID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, groupID, userID,
 	)
 	if err != nil {
@@ -142,7 +142,7 @@ func (s *GroupStore) RemoveMember(ctx context.Context, groupID, userID uuid.UUID
 }
 
 func (s *GroupStore) ListMembers(ctx context.Context, groupID uuid.UUID) ([]model.User, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT u.id, u.tenant_id, u.email, u.password_hash, u.display_name, u.status,
 		        u.department_id, u.pii_clearance, u.preferences, u.anonymized_at,
 		        u.created_at, u.updated_at, u.deleted_at
@@ -170,7 +170,7 @@ func (s *GroupStore) ListMembers(ctx context.Context, groupID uuid.UUID) ([]mode
 }
 
 func (s *GroupStore) AddRole(ctx context.Context, groupID, roleID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO group_roles (group_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 		groupID, roleID,
 	)
@@ -181,7 +181,7 @@ func (s *GroupStore) AddRole(ctx context.Context, groupID, roleID uuid.UUID) err
 }
 
 func (s *GroupStore) RemoveRole(ctx context.Context, groupID, roleID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM group_roles WHERE group_id = $1 AND role_id = $2`, groupID, roleID,
 	)
 	if err != nil {
@@ -191,7 +191,7 @@ func (s *GroupStore) RemoveRole(ctx context.Context, groupID, roleID uuid.UUID) 
 }
 
 func (s *GroupStore) ListRoles(ctx context.Context, groupID uuid.UUID) ([]model.Role, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT r.id, r.tenant_id, r.name, r.description, r.is_system, r.version, r.created_at, r.updated_at
 		 FROM roles r
 		 INNER JOIN group_roles gr ON gr.role_id = r.id
@@ -216,7 +216,7 @@ func (s *GroupStore) ListRoles(ctx context.Context, groupID uuid.UUID) ([]model.
 
 // ListByUser returns the groups a user belongs to.
 func (s *GroupStore) ListByUser(ctx context.Context, userID uuid.UUID) ([]model.Group, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT g.id, g.tenant_id, g.name, g.description, g.created_at, g.updated_at
 		 FROM groups g
 		 INNER JOIN group_members gm ON gm.group_id = g.id

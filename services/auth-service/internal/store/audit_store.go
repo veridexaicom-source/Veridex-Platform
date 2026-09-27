@@ -49,7 +49,7 @@ func NewAuditStore(pool *pgxpool.Pool) *AuditStore {
 // after 10s with a clear Postgres error, rather than hanging forever. Normal
 // flushes hold the lock for milliseconds.
 func (s *AuditStore) WithChainLock(ctx context.Context, fn func(tail string, insert func(model.AuditEntry) error) (string, error)) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := db(ctx, s.pool).Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin audit chain transaction: %w", err)
 	}
@@ -146,7 +146,7 @@ func (s *AuditStore) Query(ctx context.Context, q model.AuditQuery) ([]model.Aud
 		args = append(args, q.Cursor)
 	}
 
-	rows, err := s.pool.Query(ctx, query, args...)
+	rows, err := db(ctx, s.pool).Query(ctx, query, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to query audit log: %w", err)
 	}
@@ -202,7 +202,7 @@ func (s *AuditStore) HashExists(ctx context.Context, hash string) (bool, error) 
 		return false, fmt.Errorf("audit store has no database pool")
 	}
 	var exists bool
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT EXISTS(SELECT 1 FROM audit_logs WHERE current_hash = $1)`, hash,
 	).Scan(&exists)
 	if err != nil {
@@ -212,7 +212,7 @@ func (s *AuditStore) HashExists(ctx context.Context, hash string) (bool, error) 
 }
 
 func (s *AuditStore) GetRange(ctx context.Context, from, to time.Time) ([]model.AuditEntry, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, tenant_id, user_id, action, resource_type, resource_id,
 		        metadata, prev_hash, current_hash, hmac_signature, created_at
 		 FROM audit_logs WHERE created_at >= $1 AND created_at <= $2

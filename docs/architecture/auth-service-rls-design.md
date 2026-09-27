@@ -153,9 +153,16 @@ container.
      `auth_app`, with a new image digest. With the setting never set,
      `admin_bypass` admits every row, so behaviour matches the owner, minus
      DDL and schema rights.
-   - **2c, scoping:** `DBTX` and `InTenant`, the definer functions, and the
-     store refactor, done incrementally. `admin_bypass` stays, so no step
-     can deny rows.
+   - **2c, scoping**, done incrementally. `admin_bypass` stays, so no step
+     can deny rows:
+     - **2c-1:** `DBTX`, `db(ctx, pool)` and `InTenant`; every store call
+       routed through `db`; `SetTenantContext` removed. No caller opens
+       `InTenant` yet, so nothing changes.
+     - **2c-2:** the `SECURITY DEFINER` functions for the pre-tenant lookups.
+     - **2c-3:** tenant-authenticated calls run inside `InTenant` (one short
+       transaction per store method, not per HTTP request, so no commit
+       semantics change), with platform-admin cross-tenant paths handled
+       explicitly and unscoped store calls logged.
 
    Why 2a comes first: 14 `tenant_isolation` policies (002, 006-009) called
    `current_setting('app.current_tenant_id')` without `missing_ok`. For a

@@ -53,7 +53,7 @@ func latestTx(ctx context.Context, tx queryRower, tenantID uuid.UUID) (*model.Te
 }
 
 func (s *TenantStateStore) History(ctx context.Context, tenantID uuid.UUID) ([]model.TenantStateTransition, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, tenant_id, from_state, to_state, grace_period_ends_at, transitioned_by, reason, created_at
 		 FROM tenant_state_transitions WHERE tenant_id = $1 ORDER BY created_at DESC`,
 		tenantID,
@@ -94,7 +94,7 @@ func insertTx(ctx context.Context, tx queryRower, t *model.TenantStateTransition
 // access some other way; TransitionAtomic (below) is the safe default for
 // concurrent callers.
 func (s *TenantStateStore) Insert(ctx context.Context, t *model.TenantStateTransition) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := db(ctx, s.pool).Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transition tx: %w", err)
 	}
@@ -118,7 +118,7 @@ func (s *TenantStateStore) Insert(ctx context.Context, t *model.TenantStateTrans
 // decide returns the transition row to insert, or (nil, err) to abort
 // without writing (e.g. the computed transition is invalid).
 func (s *TenantStateStore) TransitionAtomic(ctx context.Context, tenantID uuid.UUID, decide func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error)) (*model.TenantStateTransition, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := db(ctx, s.pool).Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin transition tx: %w", err)
 	}

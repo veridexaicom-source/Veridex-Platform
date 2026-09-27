@@ -71,7 +71,7 @@ func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.C
 		Version:     1,
 	}
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO roles (id, tenant_id, name, description, is_system, version, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())`,
 		role.ID, role.TenantID, role.Name, role.Description, role.IsSystem, role.Version,
@@ -85,7 +85,7 @@ func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.C
 
 func (s *RoleStore) Get(ctx context.Context, id uuid.UUID) (*model.Role, error) {
 	var r model.Role
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, name, description, is_system, version, created_at, updated_at
 		 FROM roles WHERE id = $1`, id,
 	).Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.IsSystem, &r.Version, &r.CreatedAt, &r.UpdatedAt)
@@ -100,7 +100,7 @@ func (s *RoleStore) Get(ctx context.Context, id uuid.UUID) (*model.Role, error) 
 
 func (s *RoleStore) GetByName(ctx context.Context, tenantID uuid.UUID, name string) (*model.Role, error) {
 	var r model.Role
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, name, description, is_system, version, created_at, updated_at
 		 FROM roles WHERE tenant_id = $1 AND name = $2`, tenantID, name,
 	).Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.IsSystem, &r.Version, &r.CreatedAt, &r.UpdatedAt)
@@ -114,7 +114,7 @@ func (s *RoleStore) GetByName(ctx context.Context, tenantID uuid.UUID, name stri
 }
 
 func (s *RoleStore) List(ctx context.Context, tenantID uuid.UUID) ([]model.Role, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, tenant_id, name, description, is_system, version, created_at, updated_at
 		 FROM roles WHERE tenant_id = $1 ORDER BY name`, tenantID,
 	)
@@ -149,7 +149,7 @@ func (s *RoleStore) Update(ctx context.Context, id uuid.UUID, req *model.UpdateR
 		role.Description = *req.Description
 	}
 
-	_, err = s.pool.Exec(ctx,
+	_, err = db(ctx, s.pool).Exec(ctx,
 		`UPDATE roles SET name = $2, description = $3, updated_at = NOW() WHERE id = $1`,
 		id, role.Name, role.Description,
 	)
@@ -170,7 +170,7 @@ func (s *RoleStore) Delete(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("cannot delete system role with version %d", role.Version)
 	}
 
-	_, err = s.pool.Exec(ctx,
+	_, err = db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM roles WHERE id = $1`, id,
 	)
 	if err != nil {
@@ -181,7 +181,7 @@ func (s *RoleStore) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *RoleStore) AddPermission(ctx context.Context, roleID, permissionID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO role_permissions (role_id, permission_id)
 		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 		roleID, permissionID,
@@ -190,7 +190,7 @@ func (s *RoleStore) AddPermission(ctx context.Context, roleID, permissionID uuid
 		return fmt.Errorf("failed to add permission to role: %w", err)
 	}
 
-	_, err = s.pool.Exec(ctx,
+	_, err = db(ctx, s.pool).Exec(ctx,
 		`UPDATE roles SET version = version + 1, updated_at = NOW() WHERE id = $1`, roleID,
 	)
 	if err != nil {
@@ -201,7 +201,7 @@ func (s *RoleStore) AddPermission(ctx context.Context, roleID, permissionID uuid
 }
 
 func (s *RoleStore) RemovePermission(ctx context.Context, roleID, permissionID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM role_permissions WHERE role_id = $1 AND permission_id = $2`,
 		roleID, permissionID,
 	)
@@ -209,7 +209,7 @@ func (s *RoleStore) RemovePermission(ctx context.Context, roleID, permissionID u
 		return fmt.Errorf("failed to remove permission from role: %w", err)
 	}
 
-	_, err = s.pool.Exec(ctx,
+	_, err = db(ctx, s.pool).Exec(ctx,
 		`UPDATE roles SET version = version + 1, updated_at = NOW() WHERE id = $1`, roleID,
 	)
 	if err != nil {
@@ -220,7 +220,7 @@ func (s *RoleStore) RemovePermission(ctx context.Context, roleID, permissionID u
 }
 
 func (s *RoleStore) AssignToUser(ctx context.Context, userID, roleID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO user_roles (user_id, role_id)
 		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 		userID, roleID,
@@ -232,7 +232,7 @@ func (s *RoleStore) AssignToUser(ctx context.Context, userID, roleID uuid.UUID) 
 }
 
 func (s *RoleStore) RemoveFromUser(ctx context.Context, userID, roleID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2`,
 		userID, roleID,
 	)
@@ -243,7 +243,7 @@ func (s *RoleStore) RemoveFromUser(ctx context.Context, userID, roleID uuid.UUID
 }
 
 func (s *RoleStore) GetByUser(ctx context.Context, userID uuid.UUID) ([]model.Role, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT r.id, r.tenant_id, r.name, r.description, r.is_system, r.version, r.created_at, r.updated_at
 		 FROM roles r
 		 INNER JOIN user_roles ur ON ur.role_id = r.id
@@ -281,7 +281,7 @@ func (s *RoleStore) GetByUser(ctx context.Context, userID uuid.UUID) ([]model.Ro
 // Deleted or non-active users are excluded, matching GetActivatableByEmailGlobal's
 // existing filter in user_store.go.
 func (s *RoleStore) GetUserIDsByRoleName(ctx context.Context, tenantID uuid.UUID, roleName string) ([]uuid.UUID, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT u.id
 		 FROM users u
 		 INNER JOIN user_roles ur ON ur.user_id = u.id
@@ -307,7 +307,7 @@ func (s *RoleStore) GetUserIDsByRoleName(ctx context.Context, tenantID uuid.UUID
 }
 
 func (s *RoleStore) GetRolePermissions(ctx context.Context, roleID uuid.UUID) ([]model.Permission, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT p.id, p.tenant_id, p.resource_type, p.action, p.name, p.description, p.granted, p.created_at
 		 FROM permissions p
 		 INNER JOIN role_permissions rp ON rp.permission_id = p.id
@@ -333,7 +333,7 @@ func (s *RoleStore) GetRolePermissions(ctx context.Context, roleID uuid.UUID) ([
 }
 
 func (s *RoleStore) GetGroupIDsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := s.pool.Query(ctx, `SELECT group_id FROM group_members WHERE user_id=$1 ORDER BY group_id`, userID)
+	rows, err := db(ctx, s.pool).Query(ctx, `SELECT group_id FROM group_members WHERE user_id=$1 ORDER BY group_id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get user group ids: %w", err)
 	}

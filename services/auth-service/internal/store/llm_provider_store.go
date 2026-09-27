@@ -19,7 +19,7 @@ func NewLLMProviderStore(pool *pgxpool.Pool) *LLMProviderStore {
 }
 
 func (s *LLMProviderStore) Create(ctx context.Context, m *model.LLMProviderModel) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO llm_provider_models (id, provider_type, model_id, display_name, litellm_model_id, added_by, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		m.ID, m.ProviderType, m.ModelID, m.DisplayName, m.LiteLLMModelID, m.AddedBy, m.CreatedAt,
@@ -31,7 +31,7 @@ func (s *LLMProviderStore) Create(ctx context.Context, m *model.LLMProviderModel
 }
 
 func (s *LLMProviderStore) List(ctx context.Context) ([]model.LLMProviderModel, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, provider_type, model_id, display_name, litellm_model_id, added_by, created_at
 		 FROM llm_provider_models ORDER BY created_at DESC`,
 	)
@@ -58,7 +58,7 @@ func (s *LLMProviderStore) List(ctx context.Context) ([]model.LLMProviderModel, 
 // rag-orchestrator which LiteLLM-side model to remove.
 func (s *LLMProviderStore) GetLiteLLMModelID(ctx context.Context, id uuid.UUID) (string, error) {
 	var litellmModelID string
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT litellm_model_id FROM llm_provider_models WHERE id = $1`, id,
 	).Scan(&litellmModelID)
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *LLMProviderStore) GetLiteLLMModelID(ctx context.Context, id uuid.UUID) 
 }
 
 func (s *LLMProviderStore) Delete(ctx context.Context, id uuid.UUID) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM llm_provider_models WHERE id = $1`, id)
+	_, err := db(ctx, s.pool).Exec(ctx, `DELETE FROM llm_provider_models WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete llm provider model: %w", err)
 	}

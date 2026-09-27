@@ -45,7 +45,7 @@ func (s *APIKeyStore) Create(ctx context.Context, userID uuid.UUID, req *model.C
 		CreatedAt: time.Now(),
 	}
 
-	_, err = s.pool.Exec(ctx,
+	_, err = db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO api_keys (id, user_id, name, key_prefix, key_hash, scopes, expires_at, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		key.ID, key.UserID, key.Name, key.KeyPrefix, key.KeyHash, key.Scopes, key.ExpiresAt, key.CreatedAt,
@@ -59,7 +59,7 @@ func (s *APIKeyStore) Create(ctx context.Context, userID uuid.UUID, req *model.C
 
 func (s *APIKeyStore) Get(ctx context.Context, id uuid.UUID) (*model.APIKey, error) {
 	var k model.APIKey
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, user_id, name, key_prefix, key_hash, scopes, expires_at, last_used_at, created_at
 		 FROM api_keys WHERE id = $1`, id,
 	).Scan(&k.ID, &k.UserID, &k.Name, &k.KeyPrefix, &k.KeyHash, &k.Scopes, &k.ExpiresAt, &k.LastUsedAt, &k.CreatedAt)
@@ -74,7 +74,7 @@ func (s *APIKeyStore) Get(ctx context.Context, id uuid.UUID) (*model.APIKey, err
 
 func (s *APIKeyStore) GetByHash(ctx context.Context, keyHash string) (*model.APIKey, error) {
 	var k model.APIKey
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, user_id, name, key_prefix, key_hash, scopes, expires_at, last_used_at, created_at
 		 FROM api_keys WHERE key_hash = $1`, keyHash,
 	).Scan(&k.ID, &k.UserID, &k.Name, &k.KeyPrefix, &k.KeyHash, &k.Scopes, &k.ExpiresAt, &k.LastUsedAt, &k.CreatedAt)
@@ -88,7 +88,7 @@ func (s *APIKeyStore) GetByHash(ctx context.Context, keyHash string) (*model.API
 }
 
 func (s *APIKeyStore) List(ctx context.Context, userID uuid.UUID) ([]model.APIKey, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, user_id, name, key_prefix, key_hash, scopes, expires_at, last_used_at, created_at
 		 FROM api_keys WHERE user_id = $1 ORDER BY created_at DESC`, userID,
 	)
@@ -114,7 +114,7 @@ func (s *APIKeyStore) List(ctx context.Context, userID uuid.UUID) ([]model.APIKe
 }
 
 func (s *APIKeyStore) Delete(ctx context.Context, id uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM api_keys WHERE id = $1`, id,
 	)
 	if err != nil {
@@ -127,7 +127,7 @@ func (s *APIKeyStore) Delete(ctx context.Context, id uuid.UUID) error {
 // handler's ownership check, enforced again here so a missing/incorrect
 // handler-level check can never delete another user's key.
 func (s *APIKeyStore) DeleteOwned(ctx context.Context, id, userID uuid.UUID) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
+	tag, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM api_keys WHERE id = $1 AND user_id = $2`, id, userID,
 	)
 	if err != nil {
@@ -138,7 +138,7 @@ func (s *APIKeyStore) DeleteOwned(ctx context.Context, id, userID uuid.UUID) (bo
 
 func (s *APIKeyStore) UpdateLastUsed(ctx context.Context, id uuid.UUID) error {
 	now := time.Now()
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE api_keys SET last_used_at = $1 WHERE id = $2`,
 		now, id,
 	)

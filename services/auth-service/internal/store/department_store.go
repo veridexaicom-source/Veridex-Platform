@@ -34,7 +34,7 @@ func (s *DepartmentStore) Create(ctx context.Context, tenantID uuid.UUID, req *m
 		UpdatedAt: now,
 	}
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO departments (id, tenant_id, name, parent_id, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6)`,
 		dept.ID, dept.TenantID, dept.Name, dept.ParentID, dept.CreatedAt, dept.UpdatedAt,
@@ -48,7 +48,7 @@ func (s *DepartmentStore) Create(ctx context.Context, tenantID uuid.UUID, req *m
 
 func (s *DepartmentStore) Get(ctx context.Context, id uuid.UUID) (*model.Department, error) {
 	var d model.Department
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, name, parent_id, created_at, updated_at
 		 FROM departments WHERE id = $1`, id,
 	).Scan(&d.ID, &d.TenantID, &d.Name, &d.ParentID, &d.CreatedAt, &d.UpdatedAt)
@@ -62,7 +62,7 @@ func (s *DepartmentStore) Get(ctx context.Context, id uuid.UUID) (*model.Departm
 }
 
 func (s *DepartmentStore) GetByTenant(ctx context.Context, tenantID uuid.UUID) ([]model.Department, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, tenant_id, name, parent_id, created_at, updated_at
 		 FROM departments WHERE tenant_id = $1 ORDER BY name`, tenantID,
 	)
@@ -107,7 +107,7 @@ func (s *DepartmentStore) Update(ctx context.Context, id uuid.UUID, req *model.U
 	query += fmt.Sprintf(" WHERE id = $%d", argIdx)
 	args = append(args, id)
 
-	_, err := s.pool.Exec(ctx, query, args...)
+	_, err := db(ctx, s.pool).Exec(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update department: %w", err)
 	}
@@ -116,14 +116,14 @@ func (s *DepartmentStore) Update(ctx context.Context, id uuid.UUID, req *model.U
 }
 
 func (s *DepartmentStore) Delete(ctx context.Context, id uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE users SET department_id = NULL WHERE department_id = $1`, id,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to reassign users before department deletion: %w", err)
 	}
 
-	_, err = s.pool.Exec(ctx,
+	_, err = db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM departments WHERE id = $1`, id,
 	)
 	if err != nil {
