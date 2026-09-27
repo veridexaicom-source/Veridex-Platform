@@ -58,10 +58,15 @@ jobs:
       #
       # PyYAML lets the lint scan YAML values after unescaping, so an escape
       # sequence cannot hide a provider value.
-      - name: Install pinned lint dependencies
+      - name: Install Python validation dependencies
+        env:
+          RUN_YAML: ${{ steps.filter.outputs.all == 'true' || steps.filter.outputs.yaml == 'true' }}
+          RUN_ANSIBLE: ${{ steps.filter.outputs.all == 'true' || steps.filter.outputs.ansible == 'true' }}
         run: |
-          pip install --disable-pip-version-check \
-            -r scripts/requirements-lint.txt
+          args=(-r scripts/requirements-lint.txt)
+          [[ "$RUN_YAML" == true ]] && args+=(yamllint)
+          [[ "$RUN_ANSIBLE" == true ]] && args+=(-r ansible/requirements-python.txt)
+          pip install --disable-pip-version-check "${args[@]}"
 
       - name: Lint for Hetzner provider drift
         run: python3 scripts/lint-provider-drift.py
@@ -82,15 +87,9 @@ jobs:
           python3 -m unittest tests/test_kustomization_complete.py
           python3 scripts/lint-kustomization-complete.py
 
-      - name: Install and run YAML lint
+      - name: Run YAML lint
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.yaml == 'true'
-        run: |
-          pip install --disable-pip-version-check yamllint
-          yamllint -d relaxed ansible/ kubernetes/ gitops/
-
-      - name: Install Ansible
-        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.ansible == 'true'
-        run: pip install --disable-pip-version-check -r ansible/requirements-python.txt
+        run: yamllint -d relaxed ansible/ kubernetes/ gitops/
 
       - name: Validate Ansible and ksops
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.ansible == 'true'
@@ -160,28 +159,50 @@ jobs:
       - name: Validate namespace declarations
         run: python3 scripts/lint-namespaces.py
 
-      - name: Validate namespace lifecycle and Argo project contract
+      - name: Validate namespace, O10 deferral, and API inventory
         run: |
-          # Mutation tests below are the adversarial self-test.
-          python3 scripts/lint-namespace-contract.py
-          python3 -m unittest tests/test_namespace_contract.py
+          # These independent mutation suites are IO-heavy. Run them together
+          # on the two-core hosted runner while retaining every fail-closed
+          # assertion and print each suite's complete log before exiting.
+          log_dir="$RUNNER_TEMP/namespace-validation"
+          mkdir -p "$log_dir"
+          (
+            set -e
+            python3 scripts/lint-namespace-contract.py
+            python3 -m unittest tests/test_namespace_contract.py
+          ) >"$log_dir/namespace-contract.log" 2>&1 &
+          namespace_pid=$!
+          (
+            set -e
+            python3 scripts/lint-wave6-network-deferral.py
+            python3 -m unittest tests/test_wave6_network_deferral.py
+          ) >"$log_dir/wave6-deferral.log" 2>&1 &
+          wave6_pid=$!
+          (
+            set -e
+            python3 scripts/lint-network-policy-api-inventory.py
+            python3 -m unittest tests/test_network_policy_api_inventory.py
+          ) >"$log_dir/api-inventory.log" 2>&1 &
+          inventory_pid=$!
 
-      # Ordering decision O10: the four Gate 14 Wave 6 namespaces must have a
-      # complete DECLARED policy set that no Application renders (ENFORCED
-      # false), within O10's expiry. Mutation tests are the adversarial
-      # self-test. o10-expiry.yml runs the same check daily, so the expiry
-      # fails on its own date rather than on the next push.
-      - name: Validate O10 network-policy deferral
-        run: |
-          python3 scripts/lint-wave6-network-deferral.py
-          python3 -m unittest tests/test_wave6_network_deferral.py
-
-      # Every network-policy-capable API is classified, and every `covered`
-      # one is denied by the O10 admission guard.
-      - name: Validate network-policy API inventory
-        run: |
-          python3 scripts/lint-network-policy-api-inventory.py
-          python3 -m unittest tests/test_network_policy_api_inventory.py
+          status=0
+          for entry in \
+            "namespace-contract:$namespace_pid" \
+            "wave6-deferral:$wave6_pid" \
+            "api-inventory:$inventory_pid"; do
+            name=${entry%%:*}
+            pid=${entry##*:}
+            if ! wait "$pid"; then
+              echo "::error::$name validation failed"
+              status=1
+            fi
+          done
+          for log in "$log_dir"/*.log; do
+            echo "::group::$(basename "$log" .log)"
+            cat "$log"
+            echo "::endgroup::"
+          done
+          exit "$status"
 
       # The executable form of live check G14-B10, and the judges of the
       # G14-B1/B2/B8/B10 runner. CI runs only their self-tests; the live
