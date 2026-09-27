@@ -1,12 +1,14 @@
 //go:build integration
 
 // RLS design phase 2c-2 (docs/architecture/auth-service-rls-design.md):
-// migration 033's resolver functions, called as the CI non-owner role
-// (TEST_APP_DATABASE_URL) through store.TenantResolver.
+// migration 033's resolver functions, called through store.TenantResolver
+// as auth_app itself -- every connection runs SET ROLE auth_app -- so the
+// test exercises exactly the grants migrations 031 and 033 give the runtime
+// role, however often other tests roll migrations back and forth.
 //
 // Run with:
 //
-//	TEST_DATABASE_URL=... TEST_APP_DATABASE_URL=... go test -tags=integration ./internal/store/... -run TestTenantResolver -v
+//	TEST_DATABASE_URL=... go test -tags=integration ./internal/store/... -run TestTenantResolver -v
 package store
 
 import (
@@ -14,11 +16,48 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// authAppPool connects with the test owner URL and assumes the runtime role
+// auth_app on every connection (auth_app is NOLOGIN in CI, as the migrations
+// only need it to exist).
+func authAppPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dbURL := os.Getenv("TEST_DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://postgres:postgres@localhost:15432/authtest?sslmode=disable"
+	}
+	cfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatalf("parse TEST_DATABASE_URL: %v", err)
+	}
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET ROLE auth_app")
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Skipf("integration test requires postgres: %v", err)
+	}
+	var role string
+	if err := pool.QueryRow(context.Background(), "SELECT current_user").Scan(&role); err != nil || role != "auth_app" {
+		pool.Close()
+		// Explicitly configured (CI): a missing auth_app is a failure, not a skip.
+		if os.Getenv("TEST_DATABASE_URL") != "" {
+			t.Fatalf("cannot act as auth_app (current_user %q): %v", role, err)
+		}
+		t.Skipf("integration test requires postgres and role auth_app: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
 
 func TestTenantResolverMapsSecretsToTenants(t *testing.T) {
 	ctx := context.Background()
@@ -47,7 +86,7 @@ func TestTenantResolverMapsSecretsToTenants(t *testing.T) {
 		}
 	}
 
-	r := NewTenantResolver(nonOwnerPool(t))
+	r := NewTenantResolver(authAppPool(t))
 	cases := []struct {
 		name    string
 		resolve func(context.Context) (uuid.UUID, error)

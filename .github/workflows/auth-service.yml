@@ -89,8 +89,7 @@ jobs:
             CREATE ROLE authapp LOGIN PASSWORD 'test' NOSUPERUSER NOBYPASSRLS;
             GRANT USAGE ON SCHEMA public TO authapp;
             GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO authapp;
-            GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authapp;
-            GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authapp;"
+            GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authapp;"
       - name: TLS-only Redis under a throwaway internal CA
         run: |
           d=/tmp/redistls; mkdir -p "$d"; cd "$d"
