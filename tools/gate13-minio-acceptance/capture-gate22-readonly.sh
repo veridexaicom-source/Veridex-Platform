@@ -33,13 +33,14 @@ emit() {
   # errexit + pipefail: a failing command anywhere in the captured line, not
   # only the last, sets st. Without them "kubectl ... | python" recorded exit
   # 0 when kubectl was Forbidden.
-  body=$(bash -eo pipefail -c "$*" 2>&1); st=$?
+  # CRs from Windows-native tools are stripped once, here, so the verdict and
+  # the saved evidence file read identical text and "$" anchors do not depend
+  # on the grep build. pipefail (set above) keeps the command's status.
+  body=$(bash -eo pipefail -c "$*" 2>&1 | tr -d '\r'); st=$?
   # Each grep in a verdict reads the saved output file. Feeding the body on
   # stdin let the first grep of an "a && b" verdict consume it, so b saw
   # nothing and a met condition was recorded as FAIL.
-  # CRs are stripped so "$" anchors do not depend on this grep build
-  # happening to ignore CRLF from Windows-native tools.
-  local tmp; tmp=$(mktemp); printf '%s\n' "$body" | tr -d '\r' > "$tmp"
+  local tmp; tmp=$(mktemp); printf '%s\n' "$body" > "$tmp"
   # none: "pattern absent". Passes only on grep's no-match exit (1); a grep
   # error (2, e.g. a malformed pattern) fails, where "! grep" would pass.
   if [ $st -eq 0 ] && B="$tmp" bash -c "grep() { command grep \"\$@\" \"\$B\"; }; none() { command grep \"\$@\" \"\$B\"; [ \$? -eq 1 ]; }; $verdict"; then res=PASS; else res=FAIL; fi
