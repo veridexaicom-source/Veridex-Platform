@@ -405,47 +405,92 @@ def check_application() -> None:
         fail(rel, "syncPolicy.automated.selfHeal must be true: it is what reverts a hand edit of the live StatefulSet")
 
 
-# The root Application's whole spec, pinned. Every field in it decides what
-# Argo CD reconciles -- repository, branch, tree, which directories are
-# excluded, whether it recurses, whether it self-heals and prunes -- so
-# pinning some fields leaves the rest as a way round this guard (review
-# iterations 9 and 10: excluding platform/minio/** or recurse: false stops
-# Argo managing MinIO, and with it selfHeal). An exact match closes every
-# such variant at once. Changing the root means changing this constant.
-EXPECTED_ROOT_SPEC = {
-    "project": "veridex",
-    "source": {
-        "repoURL": EXPECTED_REPO_URL,
-        "targetRevision": EXPECTED_REVISION,
-        "path": EXPECTED_ROOT_PATH,
-        "directory": {
-            "recurse": True,
-            "exclude": "{bootstrap/**,policies/**,templates/**,vendor/**,secrets/**}",
+# The two files that decide what Argo CD deploys for MinIO, each pinned as
+# ONE exact document. Pinning field by field left a gap every time a field
+# or file trick was not on the list (review iterations 9-11: root
+# repoURL/revision/path, then directory exclude/recurse, then a second
+# document in the root file -- Ansible applies that file whole with kubectl
+# apply -f -- and ignoreDifferences on the minio Application, which blinds
+# selfHeal to chosen fields). An exact match rejects every unlisted field,
+# value and extra document at once. Changing either file means changing
+# this constant: a visible change to the guard, reviewed as one.
+ROOT_APP_FILE = "gitops/bootstrap/root-application.yaml"
+MINIO_APP_FILE = "gitops/platform/minio/application.yaml"
+EXPECTED_DOCUMENTS = {
+    ROOT_APP_FILE: {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "Application",
+        "metadata": {
+            "name": "root",
+            "namespace": "argocd",
+            "finalizers": ["resources-finalizer.argocd.argoproj.io"],
+        },
+        "spec": {
+            "project": "veridex",
+            "source": {
+                "repoURL": EXPECTED_REPO_URL,
+                "targetRevision": EXPECTED_REVISION,
+                "path": EXPECTED_ROOT_PATH,
+                "directory": {
+                    "recurse": True,
+                    "exclude": "{bootstrap/**,policies/**,templates/**,vendor/**,secrets/**}",
+                },
+            },
+            "destination": {"server": "https://kubernetes.default.svc", "namespace": "argocd"},
+            "syncPolicy": {"automated": {"prune": True, "selfHeal": True}},
         },
     },
-    "destination": {"server": "https://kubernetes.default.svc", "namespace": "argocd"},
-    "syncPolicy": {"automated": {"prune": True, "selfHeal": True}},
+    MINIO_APP_FILE: {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "Application",
+        "metadata": {
+            "name": "minio",
+            "namespace": "argocd",
+            "annotations": {"argocd.argoproj.io/sync-wave": "2"},
+        },
+        "spec": {
+            "project": "veridex",
+            "source": {
+                "repoURL": EXPECTED_REPO_URL,
+                "targetRevision": EXPECTED_REVISION,
+                "path": OBJECT_STORAGE_PATH,
+                "plugin": {"name": "ksops"},
+            },
+            "destination": {"server": "https://kubernetes.default.svc", "namespace": MINIO_NAMESPACE},
+            "syncPolicy": {
+                "automated": {"prune": True, "selfHeal": True},
+                "syncOptions": ["CreateNamespace=false"],
+                "retry": {"limit": 5, "backoff": {"duration": "15s", "factor": 2, "maxDuration": "3m"}},
+            },
+        },
+    },
 }
 
 
-def check_root_application() -> None:
-    """The root Application decides which tree, from which repository and
-    branch, Argo CD reconciles, and whether drift is reverted. A root that
-    differs in any field could deploy manifests this script never reads, or
-    stop managing MinIO altogether, so its spec must equal
-    EXPECTED_ROOT_SPEC exactly."""
-    rel = "gitops/bootstrap/root-application.yaml"
-    roots = [d for d in expand_lists(load_all(GITOPS / "bootstrap" / "root-application.yaml"))
-             if isinstance(d, dict) and d.get("kind") == "Application"]
-    if len(roots) != 1:
-        fail(rel, f"expected exactly one Application, found {len(roots)}")
-        return
-    spec = roots[0].get("spec")
-    if spec != EXPECTED_ROOT_SPEC:
-        diff = sorted(k for k in set(spec or {}) | set(EXPECTED_ROOT_SPEC)
-                      if (spec or {}).get(k) != EXPECTED_ROOT_SPEC.get(k))
-        fail(rel, f"spec differs from EXPECTED_ROOT_SPEC in {', '.join(diff)}; "
-                  "the root decides what Argo CD reconciles, so a change here is a change to this guard")
+def differing_paths(got, want, prefix=""):
+    """Dotted paths where got and want differ, for a readable failure."""
+    if isinstance(got, dict) and isinstance(want, dict):
+        out = []
+        for k in sorted(set(got) | set(want), key=str):
+            out += differing_paths(got.get(k, "<absent>"), want.get(k, "<absent>"), f"{prefix}{k}.")
+        return out
+    return [] if got == want else [prefix.rstrip(".") or "<document>"]
+
+
+def check_pinned_documents() -> None:
+    for rel, want in EXPECTED_DOCUMENTS.items():
+        # Raw documents, not expand_lists: a List wrapper is itself a second
+        # shape kubectl would apply, so it must fail here too.
+        docs = load_all(REPO / rel)
+        if not docs:
+            continue  # load_all already reported the file missing
+        if len(docs) != 1:
+            fail(rel, f"holds {len(docs)} documents, must hold exactly one: every document in it is applied")
+            continue
+        if docs[0] != want:
+            paths = differing_paths(docs[0], want)
+            fail(rel, f"differs from the pinned document at {', '.join(paths[:8])}; "
+                      "this file decides what Argo CD deploys for MinIO, so a change here is a change to this guard")
 
 
 def check_kustomization_coverage() -> None:
@@ -554,7 +599,7 @@ def run_check(check) -> None:
 
 def main() -> int:
     for check in (check_statefulset, check_persistent_volumes, check_disruption_budget,
-                  check_inventory, check_root_application, check_application, check_kustomization_coverage,
+                  check_inventory, check_pinned_documents, check_application, check_kustomization_coverage,
                   check_env_and_checksum):
         run_check(check)
 
@@ -573,7 +618,7 @@ def main() -> int:
         f"required {DOMAIN_LABEL}={DOMAIN_VALUE} node affinity, {EXPECTED_DOMAINS} unique "
         f"node/path local PVs (Retain, non-CSI, outside {LONGHORN_PATH}), control-plane "
         f"toleration present, PDB minAvailable={EXPECTED_REPLICAS - 1}, inventory agrees, "
-        "only the minio Application deploys it (this repo, main, plain ksops, selfHeal), "
+        "root and minio Applications match their pinned documents, no other Application reaches MinIO, "
         "kustomization covers every manifest, env holds only non-tunable MINIO_* variables, secrets checksum current."
     )
     return 0

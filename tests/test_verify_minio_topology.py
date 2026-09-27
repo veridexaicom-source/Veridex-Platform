@@ -146,6 +146,18 @@ WEAKENINGS = [
     ("root selfHeal off", ROOT, "selfHeal: true", "selfHeal: false", ROOT),
     ("root other project", ROOT, "project: veridex", "project: default", ROOT),
     ("root include narrowed", ROOT, "      recurse: true\n", "      recurse: true\n      include: 'bootstrap/*'\n", ROOT),
+    # Review iteration 11: a second document of another kind in the root
+    # file (Ansible applies the whole file), and ignoreDifferences blinding
+    # selfHeal on the minio Application.
+    ("rogue PDB appended to root file", ROOT, "      selfHeal: true\n",
+     "      selfHeal: true\n---\napiVersion: policy/v1\nkind: PodDisruptionBudget\nmetadata:\n  name: minio\n"
+     "  namespace: veridex-object\nspec:\n  minAvailable: 1\n  selector: {matchLabels: {app.kubernetes.io/name: minio}}\n", ROOT),
+    ("ignoreDifferences on minio app", APP, "  syncPolicy:\n",
+     "  ignoreDifferences:\n    - group: policy\n      kind: PodDisruptionBudget\n      name: minio\n"
+     "      jsonPointers: [/spec/minAvailable]\n  syncPolicy:\n", APP),
+    ("minio app other project", APP, "  project: veridex", "  project: default", APP),
+    ("minio app prune off", APP, "prune: true", "prune: false", APP),
+    ("root annotation added", ROOT, "  name: root\n", "  name: root\n  annotations:\n    argocd.argoproj.io/compare-options: IgnoreExtraneous\n", ROOT),
     ("minio app removed", APP, None, None, "gitops/"),
 ]
 
