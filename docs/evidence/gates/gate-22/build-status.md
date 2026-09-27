@@ -46,7 +46,7 @@ is marked PASS; MinIO is not approved for production.
 | G22-C2 | Identify encrypted data dependent on it | **Done — none here** (four checks, §4) |
 | G22-C3 | Protect the old key for read recovery | **N/A here** — no dependent data |
 | G22-C4 | Introduce the approved encrypted-secret mechanism | **Done before this gate** — SOPS + age (O5) |
-| G22-C5 | Generate and activate a replacement key | **Built, not deployed** |
+| G22-C5 | Generate and activate a replacement key | **Done** — deployed; live on all four pods |
 | G22-C6 | Verify old objects remain readable | **N/A here** — no objects under the old key |
 | G22-C7 | Verify new objects use the replacement key | **PASS, live** — key id `arn:aws:kms:veridex-object-key-1` |
 | G22-C8 | Remove plaintext from the current tree | **Done — nothing to remove** |

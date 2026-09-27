@@ -116,9 +116,8 @@ in dependency order:
 
 ## 6. What this gate does not prove
 
-- Step 7 is **not yet verified.** The key is committed but not deployed; no
-  object has been written under it and no SSE status has been read back. Gate
-  22 is not complete until that is observed live.
+- Step 7 was verified live on 2026-09-21 (§4). This bullet said "not yet
+  verified" until 2026-09-27; it predated the deployment.
 - The claim "no object on this platform was ever encrypted under the old key"
   rests on the KMS never having been configured (§3). That is strong evidence
   and it is four independent checks, but it is an absence, not a positive
