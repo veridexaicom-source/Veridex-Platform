@@ -134,10 +134,10 @@ subjects:
 ---
 # The one proxy grant: HTTP GET (RBAC verb `get` on services/proxy) to the
 # vm-readonly Service, and to nothing else. vm-readonly is a vmauth that
-# forwards only VictoriaMetrics query paths
+# forwards only VictoriaMetrics query paths and vmalert's rules/alerts state
 # (kubernetes/infrastructure/monitoring/vm-readonly.yaml), so this identity
-# can read metrics -- memory working sets, OOM history, quota sizing -- but
-# cannot write, delete, snapshot or force-merge. `kubectl top` does not work
+# can read metrics -- memory working sets, OOM history, quota sizing -- and
+# alert state, but cannot write, delete, snapshot, force-merge or reload. `kubectl top` does not work
 # here (metrics-server is disabled), so this is how measurements are read.
 #
 # Why cluster-scoped (CLAUDE.md section 13 justification): a namespaced
