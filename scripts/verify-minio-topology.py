@@ -250,6 +250,18 @@ def check_application() -> None:
             name = (doc.get("metadata") or {}).get("name")
             spec = doc.get("spec") or {}
             if doc.get("kind") == "ApplicationSet":
+                # templatePatch, or a template inside any generator (matrix
+                # and merge nest them), can replace the top-level template
+                # per element, so the template below would not be what runs.
+                def has_template(node):
+                    if isinstance(node, dict):
+                        return "template" in node or any(has_template(v) for v in node.values())
+                    if isinstance(node, list):
+                        return any(has_template(v) for v in node)
+                    return False
+                if spec.get("templatePatch") or has_template(spec.get("generators")):
+                    others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically)")
+                    continue
                 spec = ((spec.get("template") or {}).get("spec")) or {}
                 # A generator fills template placeholders at reconcile time,
                 # so a templated path or namespace cannot be judged here: it

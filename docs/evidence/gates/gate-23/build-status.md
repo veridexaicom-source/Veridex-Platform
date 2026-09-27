@@ -127,7 +127,8 @@ must not be `preferred`, and must require `veridex.io/storage-domain=minio`.
 > probe is `/minio/health/cluster`, and a healing drive counts toward
 > quorum), so `minAvailable: 3` allows a second drain mid-heal. The
 > MinIO-aware half is now `ansible/playbooks/maintain-node.yml`, which calls
-> `/minio/health/cluster?maintenance=true`. See `closure.md` for C6.
+> `/minio/health/cluster?maintenance=true`. The closure record (written at
+> closure) has the C6 evidence.
 > The text below is kept as written.
 
 The requirement reads "PodDisruptionBudget **and** a MinIO-aware maintenance

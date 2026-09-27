@@ -29,7 +29,7 @@ while IFS= read -r path; do
   [[ "$path" == kubernetes/cluster/policies/rbac-guard.yaml || "$path" == kubernetes/cluster/namespaces/active/* || "$path" == kubernetes/cluster/wave6-safeguards/* || "$path" == scripts/test-rbac-guard-admission.py ]] && hit[rbac]=1
   [[ "$path" == ansible/* || "$path" == kubernetes/* || "$path" == gitops/* ]] && hit[yaml]=1
   [[ "$path" == ansible/* || "$path" == scripts/lint-ksops-overlay.py || "$path" == tests/test_node_maintenance.py ]] && hit[ansible]=1
-  [[ "$path" == kubernetes/platform/object-storage/* || "$path" == gitops/* || "$path" == ansible/inventory/production/group_vars/all.yml || "$path" == scripts/verify-minio-topology.py ]] && hit[minio]=1
+  [[ "$path" == kubernetes/platform/object-storage/* || "$path" == gitops/* || "$path" == ansible/inventory/production/group_vars/all.yml || "$path" == scripts/verify-minio-topology.py || "$path" == tests/test_verify_minio_topology.py ]] && hit[minio]=1
 done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
 
 if [[ ${hit[all]:-0} == 1 ]]; then

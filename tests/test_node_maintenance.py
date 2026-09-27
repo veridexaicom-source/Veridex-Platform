@@ -45,6 +45,8 @@ case "$args" in
   "get --raw "*)
     pod=$(echo "$args" | sed -E 's#.*/pods/https:([^:]+):.*#\1#')
     echo "$args" | grep -q 'maintenance=true' || { echo "check without maintenance=true" >&2; exit 3; }
+    # A Terminating pod still lists as phase Running, but the proxy cannot reach it.
+    [ -f "$S/terminating-$(node_of "$pod")" ] && { echo 'Error from server: error trying to reach service' >&2; exit 1; }
     if [ -f "$S/heal-remaining" ]; then
       r=$(cat "$S/heal-remaining")
       if [ "$r" -gt 0 ] && [ "$pod" != minio-0 ]; then
@@ -180,6 +182,15 @@ class NodeMaintenance(unittest.TestCase):
         self.assertNotEqual(rc, 0)
         self.assertIn("MinIO refuses maintenance on agent-2", out)
         self.assertEqual(len(self.drains()), 1, "a second MinIO domain was drained")
+
+    def test_drain_refuses_when_pod_is_terminating(self):
+        # Terminating pods still report phase Running and cannot be excluded
+        # by field selector; the guard must fail closed on the dead proxy.
+        self.touch("terminating-agent-1")
+        rc, out = self.run_play("agent-1", "drain")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("MinIO refuses maintenance on agent-1", out)
+        self.assertEqual(self.drains(), [])
 
     def test_drain_refuses_ambiguous_pod_set(self):
         self.touch("extra-pod-agent-1")

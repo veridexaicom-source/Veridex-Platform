@@ -266,3 +266,6 @@ another MinIO node; re-run `return` until it passes.
 
 The check and the drain are two steps. If something changes between them,
 the budget still holds the offline case.
+
+Run the playbook whole. `--start-at-task` or `--step` can skip the input
+check and the MinIO check that the drain depends on.
