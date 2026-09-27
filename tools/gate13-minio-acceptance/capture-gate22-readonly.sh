@@ -14,6 +14,17 @@ API=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
 KID="kube-system namespace UID $UID_; API $API"
 RID="repository $(git remote get-url origin) @ $REPO"
 [ "$UID_" = d7d8a462-c503-49ed-a1e0-899f372f9465 ] || { echo "wrong cluster"; exit 1; }
+# Every header value is checked before any evidence is written. A failed git
+# call leaves an empty commit, and hashing a failed `git show` gives the
+# empty-input sha256 e3b0c442..., which looks valid and would be stamped on
+# every file.
+[[ $REPO =~ ^[0-9a-f]{40}$ ]] || { echo "no repo commit"; exit 1; }
+[[ $PC =~ ^[0-9a-f]{40}$ ]] || { echo "plan has no commit"; exit 1; }
+[[ $PS =~ ^[0-9a-f]{64}$ && $PS != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]] || { echo "plan hash invalid"; exit 1; }
+[ -z "$(git status --porcelain -- "$PLAN")" ] || { echo "plan is modified"; exit 1; }
+[ -n "$API" ] || { echo "no API server URL"; exit 1; }
+# G22-C3 reads G22-C2's evidence, which run-gate22.ps1 writes.
+grep -q '^result: PASS$' "$OUT/g22-c2.txt" 2>/dev/null || { echo "run run-gate22.ps1 first: $OUT/g22-c2.txt missing or not PASS"; exit 1; }
 
 # emit <check> <identity> <limitations> <title> <verdict-cmd> <command...>
 emit() {

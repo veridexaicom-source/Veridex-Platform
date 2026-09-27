@@ -26,10 +26,18 @@ $LocalPort   = 19010
 $PlanPath    = 'docs/Engineering Documents/Initial Stages Plan.txt'
 $OutDir      = 'docs/evidence/gates/gate-22/runtime'
 
-if (git status --porcelain) { throw 'working tree is not clean: evidence must name a commit that holds exactly what ran' }
+# Native commands do not stop on failure under ErrorActionPreference, so each
+# git result is checked: an empty commit would otherwise reach the evidence.
+$dirty = git status --porcelain
+if ($LASTEXITCODE) { throw 'git status failed' }
+if ($dirty) { throw 'working tree is not clean: evidence must name a commit that holds exactly what ran' }
 $repoCommit = git rev-parse HEAD
+if ($LASTEXITCODE -or $repoCommit -notmatch '^[0-9a-f]{40}$') { throw 'could not read the HEAD commit' }
 $planCommit = git log -1 --format=%H -- $PlanPath
-if (git status --porcelain -- $PlanPath) { throw 'plan is modified' }
+if ($LASTEXITCODE -or $planCommit -notmatch '^[0-9a-f]{40}$') { throw 'the plan has no commit' }
+$planDirty = git status --porcelain -- $PlanPath
+if ($LASTEXITCODE) { throw 'git status failed' }
+if ($planDirty) { throw 'plan is modified' }
 # Hash the blob as stored in Git (skill section 1). PowerShell pipelines
 # re-encode text, so the bytes go through cmd's redirection to a file.
 $tmpPlan = New-TemporaryFile
@@ -38,6 +46,7 @@ try {
     if ($LASTEXITCODE) { throw 'could not read the committed plan' }
     $planSha = (Get-FileHash -Algorithm SHA256 $tmpPlan).Hash.ToLower()
 } finally { Remove-Item $tmpPlan -Force }
+if ($planSha -eq 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855') { throw 'the plan hashed as empty' }
 
 $uid = kubectl --kubeconfig $Breakglass get namespace kube-system -o jsonpath='{.metadata.uid}'
 if ($uid -ne $ExpectedUID) { throw "wrong cluster: kube-system UID $uid, expected $ExpectedUID" }
