@@ -74,7 +74,7 @@ for i in d[\"items\"]:
   w(s if k==\"Pod\" else s[\"jobTemplate\"][\"spec\"][\"template\"][\"spec\"] if k==\"CronJob\" else s[\"template\"][\"spec\"],r)
 print(\"scanned\",len(d[\"items\"]),\"workload objects\")'"
 
-emit G22-C3 "$KID" "Protection of the old key is not exercised: G22-C2 found no object depending on it, so there is nothing for it to recover. For the k3s-ha reference cluster the step is open and out of this repository's reach." \
+emit G22-C3 "$KID" "Protection of the old key is not exercised: G22-C2 found no object depending on it, so there is nothing for it to recover. For the reference cluster where the key was disclosed, the step is open and out of this repository's reach." \
  "Protect the old key for read recovery: not applicable here, because no object depends on it" \
  'grep -q "^result: PASS$" && grep -q "^object versions inventoried: [0-9]" && none -qE ", [1-9][0-9]* other$"' \
  "grep -E 'object versions inventoried|plaintext,|result:|captured_utc' $OUT/g22-c2.txt"
@@ -94,7 +94,7 @@ emit G22-C8 "$RID" "Pattern search for any literal <name>:<base64> KMS key assig
  'grep -q "^literal key assignments in tree: 0$"' \
  "echo \"literal key assignments in tree: \$(git grep -nE '$RE' | wc -l)\"; echo \"files naming minio-default-key:\"; git grep -l 'minio-default-key' || [ \$? -eq 1 ]"
 
-emit G22-C9 "$RID" "Same pattern-search limit as G22-C8. The decision covers this repository only; purging k3s-ha history is that repository owner's decision." \
+emit G22-C9 "$RID" "Same pattern-search limit as G22-C8. The decision covers this repository only; purging the history of the repository where the key was disclosed is that repository owner's decision." \
  "Decide whether and how to purge Git history: decided no purge, because no key was ever committed here" \
  'grep -q "^commits touching a literal key assignment, all refs: 0$" && grep -q "Decided: no purge"' \
  "echo \"refs: \$(git for-each-ref | wc -l), commits: \$(git rev-list --all | wc -l)\"; echo \"commits touching a literal key assignment, all refs: \$(git log --all --format=%h -G'$RE' | wc -l)\"; grep -n '^| 9 |' docs/security/incident-2026-09-21-minio-kms-key.md"
@@ -104,7 +104,7 @@ emit G22-C10 "$KID; $RID" "Shows the MinIO root credentials are held only as a S
  'grep -q "^literal root credential assignments, all refs: 0$" && grep -q "rootPassword: ENC\["' \
  "echo \"literal root credential assignments, all refs: \$(git log --all --format=%h -G'$RE_ROOT' | wc -l)\"; grep -nE 'rootUser|rootPassword' kubernetes/platform/object-storage/minio-root-credentials.enc.yaml | sed -E 's/(ENC\\[AES256_GCM,data:)[^,]*/\\1<ciphertext>/'; kubectl -n veridex-object get sts minio -o jsonpath='{range .spec.template.spec.containers[0].env[?(@.valueFrom.secretKeyRef.name==\"minio-root-credentials\")]}{.name} from Secret minio-root-credentials{\"\\n\"}{end}'"
 
-emit G22-C11 "$RID" "Shows the record exists and is committed; does not assess the k3s-ha exposure it hands off." \
+emit G22-C11 "$RID" "Shows the record exists and is committed; does not assess the exposure it hands off to the repository where the key was disclosed." \
  "A security incident is recorded" \
  'grep -q "^docs/security/incident-2026-09-21-minio-kms-key.md$"' \
- "git ls-files docs/security/incident-2026-09-21-minio-kms-key.md; git log --format='%h %ad %s' --date=short -- docs/security/incident-2026-09-21-minio-kms-key.md; sed -n '1,4p' docs/security/incident-2026-09-21-minio-kms-key.md"
+ "git ls-files docs/security/incident-2026-09-21-minio-kms-key.md; git log --format='%h %ad' --date=short -- docs/security/incident-2026-09-21-minio-kms-key.md; sed -n '1,4p' docs/security/incident-2026-09-21-minio-kms-key.md"
