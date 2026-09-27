@@ -1,0 +1,17 @@
+gate: 23
+check: G23-C1
+captured_utc: 2026-09-27T20:17:19Z
+repo_commit: e018f608a007709a2ceefa693299a1389d1ca20a
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: kubectl -n veridex-object get sts minio -o jsonpath='replicas={.spec.replicas} policy={.spec.podManagementPolicy} ready={.status.readyReplicas} updated={.status.updatedReplicas}{"\n"}'
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Reads the live object; that CI keeps it at four is C7.
+
+StatefulSet replicas exactly four
+
+replicas=4 policy=Parallel ready=4 updated=4
