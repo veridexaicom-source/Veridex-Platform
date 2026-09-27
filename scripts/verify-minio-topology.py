@@ -54,16 +54,23 @@ def fail(where: str, message: str) -> None:
     errors.append(f"{where}: {message}")
 
 
+# The file a check read most recently, so a manifest in a shape the check
+# cannot read is reported against that file (see run_check in main).
+last_loaded = [""]
+
+
 def load_all(path: pathlib.Path) -> list[dict]:
+    rel = path.relative_to(REPO).as_posix()
+    last_loaded[0] = rel
     if not path.exists():
-        fail(path.relative_to(REPO).as_posix(), "file is missing")
+        fail(rel, "file is missing")
         return []
     with path.open(encoding="utf-8") as fh:
         return [d for d in yaml.safe_load_all(fh) if d]
 
 
 def find(docs: list[dict], kind: str) -> list[dict]:
-    return [d for d in docs if d.get("kind") == kind]
+    return [d for d in docs if isinstance(d, dict) and d.get("kind") == kind]
 
 
 def check_statefulset() -> None:
@@ -207,6 +214,7 @@ def check_inventory() -> None:
     if not INVENTORY.exists():
         fail(rel, "file is missing")
         return
+    last_loaded[0] = INVENTORY.relative_to(REPO).as_posix()
     data = yaml.safe_load(INVENTORY.read_text(encoding="utf-8")) or {}
 
     nodes = data.get("minio_storage_nodes")
@@ -285,7 +293,10 @@ def check_application() -> None:
     for path in sorted(GITOPS.rglob("*.yaml")):
         rel = path.relative_to(REPO).as_posix()
         for doc in load_all(path):
-            if doc.get("kind") not in ("Application", "ApplicationSet"):
+            # gitops/ also holds values files and policy data that are not
+            # Kubernetes objects; a document that is not a map is not an
+            # Application either.
+            if not isinstance(doc, dict) or doc.get("kind") not in ("Application", "ApplicationSet"):
                 continue
             name = (doc.get("metadata") or {}).get("name")
             spec = doc.get("spec") or {}
@@ -446,14 +457,29 @@ def check_env_and_checksum() -> None:
                   "update it with the rotation, or pods will silently split on their next restart")
 
 
+def run_check(check) -> None:
+    """Run one check; a manifest in a shape it cannot read becomes a named
+    failure against the file it was reading, never a bare traceback.
+
+    The checks index parsed YAML directly (spec["template"], lists of maps).
+    A missing key, a scalar where a list belongs, or a self-referencing
+    anchor would otherwise stop the run with an exception naming no file.
+    This fails closed exactly as before, and says where.
+    """
+    last_loaded[0] = ""
+    try:
+        check()
+    except Exception as exc:  # noqa: BLE001 -- any shape error is a finding
+        fail(last_loaded[0] or check.__name__,
+             f"{check.__name__} cannot read this file's structure ({type(exc).__name__}: {exc}); "
+             "it is not the shape the MinIO topology requires")
+
+
 def main() -> int:
-    check_statefulset()
-    check_persistent_volumes()
-    check_disruption_budget()
-    check_inventory()
-    check_application()
-    check_kustomization_coverage()
-    check_env_and_checksum()
+    for check in (check_statefulset, check_persistent_volumes, check_disruption_budget,
+                  check_inventory, check_application, check_kustomization_coverage,
+                  check_env_and_checksum):
+        run_check(check)
 
     if errors:
         print("MinIO topology check FAILED -- Gate 23 forbids weakening these guarantees:\n")

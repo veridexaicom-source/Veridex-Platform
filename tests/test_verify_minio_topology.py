@@ -212,6 +212,45 @@ class GuardRejectsWeakening(unittest.TestCase):
         self.assertIn("gitops/platform/loop.yaml", out)
         self.assertNotIn("Traceback", out)
 
+    def test_malformed_manifests_fail_with_named_file(self):
+        # Wrong shapes must be named ERROR lines, never a traceback. Each
+        # case was a reproduced crash in review iteration 7.
+        cases = [
+            ("scalar where a list belongs", STS,
+             "        podAntiAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution:\n            - labelSelector:",
+             "        podAntiAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution: oops\n          unused:\n            - labelSelector:",
+             STS),
+            ("PDB without spec", PDB, "spec:\n  minAvailable: 3", "notspec:\n  minAvailable: 3", PDB),
+            ("inventory is a list", "ansible/inventory/production/group_vars/all.yml", None, "- just\n- a list\n",
+             "ansible/inventory/production/group_vars/all.yml"),
+        ]
+        for name, rel, old, new, where in cases:
+            with self.subTest(name):
+                def mutate(tmp, rel=rel, old=old, new=new):
+                    path = os.path.join(tmp, rel)
+                    if old is None:
+                        text = new
+                    else:
+                        with open(path, encoding="utf-8") as f:
+                            text = f.read()
+                        self.assertEqual(text.count(old), 1, name)
+                        text = text.replace(old, new)
+                    with open(path, "w", encoding="utf-8", newline="\n") as f:
+                        f.write(text)
+                rc, out = self.guard(mutate)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"ERROR: {where}", out)
+                self.assertNotIn("Traceback", out)
+
+    def test_stray_non_map_document_in_gitops_is_ignored(self):
+        # gitops/ holds values and policy files that are not Kubernetes
+        # objects; a bare scalar document must not break the MinIO gate.
+        def mutate(tmp):
+            with open(os.path.join(tmp, "gitops", "platform", "stray.yaml"), "w", encoding="utf-8") as f:
+                f.write("just-a-stray-string-document\n")
+        rc, out = self.guard(mutate)
+        self.assertEqual(rc, 0, out)
+
     def test_nan_applicationset_cannot_be_reviewed(self):
         with_nan = TEMPLATED_APPSET + "  extra: .nan\n"
 
