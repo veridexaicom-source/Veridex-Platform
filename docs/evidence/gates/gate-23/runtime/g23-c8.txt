@@ -1,0 +1,25 @@
+gate: 23
+check: G23-C8
+captured_utc: 2026-09-27T20:18:48Z
+repo_commit: e018f608a007709a2ceefa693299a1389d1ca20a
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: Q=/tmp/g23-vmq.sh; E='count(count by (node) (kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"})) < 4 or absent(kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"})'; echo "rules in live ConfigMap: $(kubectl -n monitoring get configmap vmalert-rules -o jsonpath='{.data.rules\.yml}' | grep -cE 'alert: MinIO(Pod|Domain)CountLow')"; echo "absent branch in live ConfigMap: $(kubectl -n monitoring get configmap vmalert-rules -o jsonpath='{.data.rules\.yml}' | grep -c 'or absent(kube_pod_info{namespace="veridex-object"')"; echo "pods ready: $(bash $Q 'count(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"} == 1)')"; echo "distinct nodes: $(bash $Q 'count(count by (node) (kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"}))')"; echo "domain alert on healthy set: $(bash $Q "$E")"; echo "domain alert with series gone: $(bash $Q "${E//veridex-object/no-such-namespace}")"; echo "rule errors last 1h: $(bash $Q 'increase(vmalert_alerting_rules_errors_total{alertname=~"MinIO(Pod|Domain)CountLow"}[1h])' | sort | tr '\n' ' ' | sed 's/ $//')"; echo "seconds since vmalert rule reload: $(bash $Q 'time() - vmalert_config_last_reload_success_timestamp_seconds')"; echo "firing now: $(bash $Q 'ALERTS{alertname=~"MinIO(Pod|Domain)CountLow"}')"
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Not exercised by removing a pod or a node; the absent() branch is proven by evaluating the live expression against series that do not exist.
+
+Alert if fewer than four pods or four distinct nodes exist
+
+rules in live ConfigMap: 2
+absent branch in live ConfigMap: 1
+pods ready: =4
+distinct nodes: =4
+domain alert on healthy set: EMPTY
+domain alert with series gone: =1
+rule errors last 1h: MinIODomainCountLow=0 MinIODomainCountLow=0 MinIOPodCountLow=0
+seconds since vmalert rule reload: =540.558000087738
+firing now: EMPTY
