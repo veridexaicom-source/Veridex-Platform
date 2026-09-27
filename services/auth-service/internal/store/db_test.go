@@ -28,17 +28,6 @@ func TestDBReturnsBoundTransaction(t *testing.T) {
 	}
 }
 
-func TestInTenantRejectsNilTenant(t *testing.T) {
-	called := false
-	err := InTenant(context.Background(), &pgxpool.Pool{}, uuid.Nil, func(context.Context) error {
-		called = true
-		return nil
-	})
-	if err == nil || called {
-		t.Fatalf("InTenant(uuid.Nil) = %v, fn called = %v; want an error and fn not called", err, called)
-	}
-}
-
 func TestInTenantRejectsReentry(t *testing.T) {
 	ctx := context.WithValue(context.Background(), txKey{}, pgx.Tx(fakeTx{}))
 	called := false
@@ -60,7 +49,7 @@ func TestTenantSetting(t *testing.T) {
 	}{
 		{"no tenant", context.Background(), ""},
 		{"tenant", WithTenant(context.Background(), id), id.String()},
-		{"uuid.Nil", WithTenant(context.Background(), uuid.Nil), ""},
+		{"uuid.Nil is the System tenant", WithTenant(context.Background(), uuid.Nil), "00000000-0000-0000-0000-000000000000"},
 		{"innermost wins", WithTenant(WithTenant(context.Background(), uuid.New()), id), id.String()},
 	} {
 		if got := tenantSetting(tc.ctx); got != tc.want {

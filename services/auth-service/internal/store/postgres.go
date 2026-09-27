@@ -19,9 +19,7 @@ func NewPostgresPool(ctx context.Context, databaseURL string, maxConns, minConns
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 1 * time.Minute
-	// Tenant scoping (RLS design phase 2c-3): every checkout applies the
-	// acquiring context's tenant, or clears it. See applyTenant.
-	cfg.BeforeAcquire = applyTenant
+	ConfigureTenantScoping(cfg)
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -37,4 +35,12 @@ func HealthCheck(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("database health check failed: %w", err)
 	}
 	return nil
+}
+
+// ConfigureTenantScoping installs the tenant-scoping checkout hook (RLS design
+// phase 2c-3): every checkout applies the acquiring context's tenant
+// (WithTenant), or clears it. See applyTenant. Exported so tests build pools
+// exactly the way NewPostgresPool does.
+func ConfigureTenantScoping(cfg *pgxpool.Config) {
+	cfg.BeforeAcquire = applyTenant
 }
