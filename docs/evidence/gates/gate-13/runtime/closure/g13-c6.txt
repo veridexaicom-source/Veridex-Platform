@@ -1,0 +1,19 @@
+gate: 13
+check: G13-C6
+captured_utc: 2026-09-27T21:52:17Z
+repo_commit: ca44b6532b9cec96a6cfe75a37641c13ba32042f
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G13-C6 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:\Users\Daniel\AppData\Local\Temp\minio-ca-36168.crt -allow-disruption
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19013): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod; 4 write(s) errored client-side during the failure injection and were found committed server-side. That is correct object-store behaviour for a request whose acknowledgement was lost, not data loss: every recorded object was re-read byte-identical.
+duration: 2m15.467s
+
+Checksum and object count match across the failure and the recovery
+
+all 368 recorded objects read back byte-identical (sha256)
+server-side listing reports 372 objects against 368 written and 4 in-doubt: 4 write(s) errored client-side during the kill but committed server-side, which is permitted

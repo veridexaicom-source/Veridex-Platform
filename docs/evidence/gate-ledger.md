@@ -12,6 +12,12 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 Last gate deliverable **D144**, last gate exit-gate check **EG158** (Gate 24,
 closed 2026-09-27). The next closed gate starts at **D145** and **EG159**.
 
+**Gate 24 reopened 2026-09-27 (Reopen log).** A real one-instance loss
+during Gate 13's closure run paged a false P0 `MinIOWriteQuorumLost`. The
+rule is now set-wide (fix on `fix/gate-24-quorum-rule`); Gate 24 must close
+again with a new row and new D/EG ranges before Gate 13 can close. The
+paragraph below is Gate 24's original closure note and is kept as history.
+
 **Gate 24 closed; under O1, Gate 13 closes next.** The capacity alerts are
 boundary-tested on the deployed rules but have never fired for real, and
 write-stop is procedural until Gate 18's bucket quotas exist. The healing-time
@@ -156,6 +162,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 
 | Date (UTC) | Gate | Trigger | Evidence | Cascaded to |
 |---|---|---|---|---|
+| 2026-09-27 | 24 | **Regression** (skill §4), found by Gate 13's closure run: G24-C9's invariant "one drive lost keeps write quorum and must not fire" does not hold in a real one-instance loss. G13-C4 hard-stopped minio-3 at 21:48:56Z; the restarted pod exported `minio_cluster_drive_online_total`=2 for ~105 s while the other three servers saw 4 and every write succeeded. The per-series rule `minio_cluster_drive_online_total < 3` fired `MinIOWriteQuorumLost` (P0) at 21:51:00Z and Alertmanager delivered it (4 webhook notifications). Reopened by the repository owner ("reopen Gate 24 and fix"). | `docs/evidence/gates/gate-13/runtime/closure/g13-finding-false-quorum-page.md`; `g13-c4.txt`, `g13-c5.txt`, `g13-c6.txt` in the same directory | **No closed gate.** Gates 25–31 are not closed. Gate 13 (built, not closed) depends on Gate 24 explicitly and stays unclosable until Gate 24 closes again (O1). Gate 32 is closed and numerically later but is not cascaded: the plan places it at Gate 10 ("Gate 32 (namespace enumeration) runs here"), it closed on 2026-09-19 before Gate 24 did, and its closure cites no Gate 24 evidence. |
 
 ## Ordering decisions
 
