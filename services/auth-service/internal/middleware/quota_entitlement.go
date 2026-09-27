@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // QuotaAndEntitlement is D171/D178 (Phase 13a): both checks run in the same

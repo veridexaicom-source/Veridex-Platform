@@ -1,4 +1,4 @@
-module github.com/caribrefresh-source/veridex-platform/services/auth-service
+module github.com/veridexaicom-source/veridex-platform/services/auth-service
 
 go 1.26.0
 

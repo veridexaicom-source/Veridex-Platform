@@ -7,10 +7,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
 )
 
 // InternalGateHandler serves hitl-service's gate-signing verification

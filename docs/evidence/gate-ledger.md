@@ -9,16 +9,22 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 
 ## Position
 
-Last gate deliverable **D138**, last gate exit-gate check **EG149** (Gate 23,
-closed 2026-09-27). The next closed gate starts at **D139** and **EG150**.
+Last gate deliverable **D144**, last gate exit-gate check **EG158** (Gate 24,
+closed 2026-09-27). The next closed gate starts at **D145** and **EG159**.
+
+**Gate 24 closed; under O1, Gate 13 closes next.** The capacity alerts are
+boundary-tested on the deployed rules but have never fired for real, and
+write-stop is procedural until Gate 18's bucket quotas exist. The healing-time
+objective is a target, not a measurement. See
+`docs/evidence/gates/gate-24/closure.md` Sec.8.
 
 **Gate 23 closed with its C7 guard bounded, by owner decision.** The guard
 stops accidental or unnoticed MinIO topology weakening. It cannot stop a
 committer who edits a manifest and the guard together (P2, deferred under
 O14). The content of the minio-bucket-policy CronJob, which mounts the MinIO
 root credentials, is unchecked and tracked as a supply-chain/secrets risk.
-See `docs/evidence/gates/gate-23/closure.md` Sec.8. Under O1, Gate 24 closes
-next, then Gate 13.
+See `docs/evidence/gates/gate-23/closure.md` Sec.8. Under O1, Gate 24 closed
+next (see above), then Gate 13.
 
 **Gate 22 closed ahead of Gates 13-21, under O1.** O1 fixes the closure order
 22 → 23 → 24 → 13 and makes Gates 22-24 depend on Gates 0-12 plus Gate 13's
@@ -144,6 +150,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | 12 | Longhorn | D111–D121 | EG119–EG130 | 2026-09-20 | `f3a94c6` | `3cdebc4d79408532e8659aff50f4cbc7195e19d2` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443; same cluster, confirmed by the UID check in `scripts/start-netcup-kube-tunnel.ps1`); hosts veridex-server-1/2/3, veridex-agent-1/2 (SSH host-key fingerprints in `ansible/files/known_hosts`) | `docs/evidence/gates/gate-12/closure.md` (**EG121 DEFERRED to Gate 13** under ordering decision O7 — see below) |
 | 22 | KMS key incident and rotation | D122–D130 | EG131–EG141 | 2026-09-27 | `f3a94c6` | `cb7003d` (S3 checks EG132/EG136/EG137); `062e205` (the other eight) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443); repository github.com/veridexaicom-source/Veridex-Platform | `docs/evidence/gates/gate-22/closure.md` |
 | 23 | MinIO scheduling rules | D131–D138 | EG142–EG149 | 2026-09-27 | `f3a94c6` | `10a863f` (main, PR #282) + `e018f60` (capture script) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-23/closure.md` (**C7 guard boundary and CronJob-content risk accepted by the owner** — see Position note) |
+| 24 | MinIO capacity policy | D139–D144 | EG150–EG158 | 2026-09-27 | `f3a94c6` | `6ac4433` (main, PR #285, Argo CD Synced) + `e48a46a` (policy doc reconcile and capture scripts) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure.md` |
 
 ## Reopen log
 

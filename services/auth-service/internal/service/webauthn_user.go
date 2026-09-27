@@ -3,7 +3,7 @@ package service
 import (
 	gowebauthn "github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 )
 
 // webauthnUser adapts our User + WebAuthn credential records to the

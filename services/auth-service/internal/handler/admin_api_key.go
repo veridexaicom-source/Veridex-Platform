@@ -7,9 +7,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 type AdminAPIKeyHandler struct {

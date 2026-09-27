@@ -13,9 +13,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/rueidis"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
 )
 
 // A locked account answers 429 with Retry-After and a fixed body. The

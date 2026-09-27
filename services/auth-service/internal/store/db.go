@@ -140,7 +140,11 @@ func recordUnscoped() {
 }
 
 // unscopedCallSite walks the stack to the store method that acquired the
-// connection and the first frame outside this package that called it.
+// connection and the first frame outside this package that called it. Only a
+// method -- store.(*Type).Name, every store method has a pointer receiver --
+// names the checkout: a package-level function such as HealthCheck, InTenant
+// or a helper like latestTx is passed over, so a helper is attributed to the
+// method that called it and a function no method called stays "other".
 func unscopedCallSite() (method, caller string) {
 	pcs := make([]uintptr, 48)
 	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
@@ -150,7 +154,7 @@ func unscopedCallSite() (method, caller string) {
 		name := f.Function
 		inStore := strings.Contains(name, "/internal/store.")
 		switch {
-		case inStore && method == "other" && !strings.Contains(f.File, "/internal/store/db.go"):
+		case inStore && method == "other" && strings.Contains(name, "/internal/store.(*"):
 			method = name[strings.LastIndex(name, "/")+1:]
 		case !inStore && method != "other" && strings.Contains(name, "/internal/"):
 			return method, name[strings.LastIndex(name, "/")+1:]

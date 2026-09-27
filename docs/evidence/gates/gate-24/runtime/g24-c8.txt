@@ -1,0 +1,28 @@
+gate: 24
+check: G24-C8
+captured_utc: 2026-09-27T21:06:10Z
+repo_commit: e48a46a570c91ec50177be273ad1064f833b3cc4
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate24-capacity-checks.py C8
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Reads live sizes and PV capacities; the smallest-drive sizing rule is MinIO behaviour cited in the policy, not tested by building an unequal set.
+
+What happens when differently sized disks are used
+
+assert policy states the set is sized by its smallest drive: ok
+assert policy forbids unequal PV capacities: ok
+filesystem size veridex-agent-1: 502.8 GiB
+filesystem size veridex-agent-2: 502.8 GiB
+filesystem size veridex-server-1: 250.9 GiB
+filesystem size veridex-server-2: 250.9 GiB
+assert domains are unequal (the case the policy covers is real): ok
+minio PV capacities: [('minio-drive-0', '150Gi'), ('minio-drive-1', '150Gi'), ('minio-drive-2', '150Gi'), ('minio-drive-3', '150Gi')]
+assert four MinIO PVs, all equal at 150Gi: ok
+MinIO-reported usable: 964.6 GiB (filesystem-based, not the policy cap)
+assert MinIO usable > policy 300 GiB, so percentage thresholds would be wrong: ok
+checks failed: 0
