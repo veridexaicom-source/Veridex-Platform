@@ -1,0 +1,19 @@
+gate: 22
+check: G22-C9
+captured_utc: 2026-09-27T14:09:31Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: repository https://github.com/veridexaicom-source/Veridex-Platform.git @ 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+captured_by: agent
+command: echo "refs: $(git for-each-ref | wc -l), commits: $(git rev-list --all | wc -l)"; echo "commits touching a literal key assignment, all refs: $(git log --all --format=%h -G'MINIO_KMS_SECRET_KEY"?[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9_.-]+:[A-Za-z0-9+/]{40,}' | wc -l)"; grep -n '^| 9 |' docs/security/incident-2026-09-21-minio-kms-key.md
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Same pattern-search limit as G22-C8. The decision covers this repository only; purging the history of the repository where the key was disclosed is that repository owner's decision.
+
+Decide whether and how to purge Git history: decided no purge, because no key was ever committed here
+
+refs: 340, commits: 925
+commits touching a literal key assignment, all refs: 0
+92:| 9 | Decide whether and how to purge Git history | **Decided: no purge here, none required.** §3 confirms it was never committed. For k3s-ha see §5. | <!-- provider-drift-ok: names the read-only reference repository where this disclosure lives -->

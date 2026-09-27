@@ -43,11 +43,11 @@ is marked PASS; MinIO is not approved for production.
 | Check | Step | Status |
 |---|---|---|
 | G22-C1 | Treat the disclosed key as compromised | **Done** — treated as public; never copied here |
-| G22-C2 | Identify encrypted data dependent on it | **Done — none here** (four checks, §4) |
+| G22-C2 | Identify encrypted data dependent on it | **Done — none here** (four checks, §4); **PASS, live** 2026-09-27: all 183 object versions inventoried, 0 under another key (closure.md EG132) |
 | G22-C3 | Protect the old key for read recovery | **N/A here** — no dependent data |
 | G22-C4 | Introduce the approved encrypted-secret mechanism | **Done before this gate** — SOPS + age (O5) |
 | G22-C5 | Generate and activate a replacement key | **Done** — deployed; live on all four pods |
-| G22-C6 | Verify old objects remain readable | **N/A here** — no objects under the old key |
+| G22-C6 | Verify old objects remain readable | **N/A here** — no objects under the old key; **PASS, live** 2026-09-27: all 181 pre-activation versions read back (closure.md EG136) |
 | G22-C7 | Verify new objects use the replacement key | **PASS, live** — key id `arn:aws:kms:veridex-object-key-1` |
 | G22-C8 | Remove plaintext from the current tree | **Done — nothing to remove** |
 | G22-C9 | Decide whether and how to purge Git history | **Decided: no purge, none required here** |
