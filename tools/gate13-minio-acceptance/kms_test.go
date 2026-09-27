@@ -182,7 +182,7 @@ func TestInventoryStatsTheListedNullVersion(t *testing.T) {
 	if res.Result != "FAIL" {
 		t.Fatalf("inventory = %s, want FAIL: the null version is under the disclosed key\n%s", res.Result, out)
 	}
-	if !strings.Contains(out, "version null") {
+	if !strings.Contains(out, "version null") || !strings.Contains(out, `version id "null": 1`) {
 		t.Errorf("failure does not name the null version:\n%s", out)
 	}
 }

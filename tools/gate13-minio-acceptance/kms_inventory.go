@@ -162,6 +162,15 @@ func checkKeyInventory(ctx context.Context, r *runner) result {
 		res.logf("  %s: %d plaintext, %d under %s, %d other", b, n[classPlaintext], n[classReplacement], expectedKMSKeyName, n[classOther])
 	}
 	res.logf("object versions inventoried: %d", len(all))
+	// Says whether the live run exercised the "null" version path at all,
+	// or only the unit test did.
+	nulls := 0
+	for _, v := range all {
+		if v.versionID == "null" {
+			nulls++
+		}
+	}
+	res.logf("of which listed with version id \"null\": %d", nulls)
 
 	if len(other) > 0 {
 		for _, v := range other {

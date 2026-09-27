@@ -36,9 +36,10 @@ func checks() []check {
 			// Gate 22's step 7, not one of Gate 13's six. It lives in this
 			// harness because this is the MinIO acceptance harness and the
 			// check needs the same S3 client, CA and evidence plumbing.
-			// "-check all" runs this registry in the order written here;
-			// only an explicit -check list is sorted by id. Either way it
-			// runs before G13-C6, and adds its object to that corpus.
+			// "-check all" runs this registry in the order written here,
+			// so it runs before G13-C6 and adds its object to that corpus.
+			// An explicit -check list is sorted by id, which puts G13-C6
+			// first; each check is self-contained, so nothing depends on it.
 			id:    "G22-C7",
 			title: "A write the client did not ask to encrypt comes back encrypted, and reads back intact",
 			fn:    checkServerSideEncryption,
