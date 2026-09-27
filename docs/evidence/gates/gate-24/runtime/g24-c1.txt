@@ -1,7 +1,7 @@
 gate: 24
 check: G24-C1
-captured_utc: 2026-09-27T21:05:21Z
-repo_commit: e48a46a570c91ec50177be273ad1064f833b3cc4
+captured_utc: 2026-09-27T23:11:11Z
+repo_commit: a323f60491b7928eaeb0a67befe756ce3a11bd42
 plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
 plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
@@ -15,7 +15,7 @@ limitations: No alert has ever gone firing in production. The boundary test eval
 Warning threshold
 
 policy states: 180 GiB (60%) / 193273528320 bytes, level P2
-live object bytes: 100663296.0 (0.094 GiB), headroom 179.9 GiB
+live object bytes: 249036800.0 (0.232 GiB), headroom 179.8 GiB
 assert policy threshold row (level, GiB, bytes) as one row: ok
 assert threshold ordering warning < critical < write-stop <= 80% of 300 GiB (arithmetic): ok
 rule MinIOCapacityWarning: expr='minio_cluster_usage_total_bytes >= 193273528320' for=15m severity=P2
