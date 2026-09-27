@@ -9,6 +9,10 @@
 # exactly this. Cases 3-5 are real quorum loss, each through a different
 # signal, so no single branch of the expression can be dropped unnoticed.
 # Case 6 is a monitoring outage, which must not page as a MinIO outage.
+# Case 8 is I1 from the Tier 2 review of this fix, 2026-09-27: a full outage
+# (every MinIO pod-ready series gone) with kube-state-metrics verifiably up
+# must still page P0 -- sum() over an empty selector is empty, not 0, so
+# without this branch only MinIOPodCountLow (P2, 5m) would have fired.
 rule_files:
   - /cfg/rules.yml
 evaluation_interval: 30s
@@ -142,9 +146,11 @@ tests:
             exp_annotations:
               summary: "MinIO is below write quorum (0): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
 
-  # 6. kube-state-metrics down: no pod-ready series at all, all four servers
-  #    see four drives -> must NOT fire. A monitoring outage is not a MinIO
-  #    quorum loss; an absent()-based readiness branch would have paged P0.
+  # 6. kube-state-metrics down: no pod-ready series and no evidence
+  #    kube-state-metrics is up either, all four servers see four drives ->
+  #    must NOT fire. Branch 3 is gated on up{job="kube-state-metrics"}==1
+  #    existing; here it does not, so this stays ambiguous and quiet, unlike
+  #    case 8 below where that series is present.
   - interval: 30s
     input_series:
       - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
@@ -198,3 +204,29 @@ tests:
               class: storage
             exp_annotations:
               summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+
+  # 8. Full outage: StatefulSet deleted/pruned, no MinIO pod-ready series and
+  #    no drive metrics at all -- but kube-state-metrics itself is up (an
+  #    unrelated pod's Ready series proves the scrape target answers) ->
+  #    MUST fire through branch 3. This is the case the original fix (I1)
+  #    missed: branches 1 and 2 both evaluate over an empty selector, which
+  #    is empty, not 0, so neither fires on its own.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="monitoring",pod="grafana-0",condition="true"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+              namespace: veridex-object
+              condition: "true"
+            exp_annotations:
+              summary: "MinIO is below write quorum (1): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
