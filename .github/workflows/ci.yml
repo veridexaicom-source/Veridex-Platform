@@ -151,6 +151,72 @@ jobs:
           npm ci
           npm run verify
 
+  # Branch protection still requires these historical check names. Each
+  # low-cost shim preserves that contract and fails unless the consolidated
+  # validation job passed; delete them after the required contexts are updated.
+  provider-drift-required:
+    name: Provider drift (no Hetzner assumptions)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  argocd-app-health-required:
+    name: Argo CD Application health rule
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  yaml-lint-required:
+    name: YAML lint
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  ansible-syntax-required:
+    name: Ansible syntax check
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  inventory-schema-required:
+    name: Inventory schema (five netcup nodes)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  minio-topology-required:
+    name: MinIO topology (Gate 23)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  secret-register-required:
+    name: Secret register (names only)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
   namespace-rules:
     name: Namespace declarations
     needs: changes
