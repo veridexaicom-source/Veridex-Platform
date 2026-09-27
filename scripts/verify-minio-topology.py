@@ -236,6 +236,16 @@ def check_inventory() -> None:
 
 
 GITOPS = REPO / "gitops"
+
+# Ground truth for what Argo CD reconciles, pinned here rather than read from
+# gitops/bootstrap/root-application.yaml: that file is in the same PR as any
+# change it would vouch for, and Ansible (roles/argocd-bootstrap) applies it
+# from main without checking it. Changing these is a change to this guard,
+# visible as such in review. Keep EXPECTED_REPO_URL equal to
+# argocd_repo_url in roles/argocd-bootstrap/defaults/main.yml.
+EXPECTED_REPO_URL = "https://github.com/veridexaicom-source/Veridex-Platform.git"
+EXPECTED_REVISION = "main"
+EXPECTED_ROOT_PATH = "gitops"
 OBJECT_STORAGE_PATH = "kubernetes/platform/object-storage"
 MINIO_NAMESPACE = "veridex-object"
 
@@ -379,11 +389,9 @@ def check_application() -> None:
     if source.get("path") != OBJECT_STORAGE_PATH:
         fail(rel, f"source.path is {source.get('path')!r}, must be {OBJECT_STORAGE_PATH}")
     # A fork holding weakened manifests would pass every other check, so the
-    # repository must be the one the root Application reconciles.
-    root = load_all(GITOPS / "bootstrap" / "root-application.yaml")
-    root_url = (((root[0].get("spec") or {}).get("source") or {}).get("repoURL")) if root else None
-    if not root_url or source.get("repoURL") != root_url:
-        fail(rel, f"source.repoURL is {source.get('repoURL')!r}, must be the root Application's {root_url!r}")
+    # repository is pinned (EXPECTED_REPO_URL), not read from the root.
+    if source.get("repoURL") != EXPECTED_REPO_URL:
+        fail(rel, f"source.repoURL is {source.get('repoURL')!r}, must be {EXPECTED_REPO_URL}")
     if source.get("targetRevision") != "main":
         fail(rel, f"source.targetRevision is {source.get('targetRevision')!r}, must be main")
     if source.get("plugin") != {"name": "ksops"}:
@@ -395,6 +403,27 @@ def check_application() -> None:
         fail(rel, f"destination.namespace must be {MINIO_NAMESPACE}")
     if (((spec.get("syncPolicy") or {}).get("automated")) or {}).get("selfHeal") is not True:
         fail(rel, "syncPolicy.automated.selfHeal must be true: it is what reverts a hand edit of the live StatefulSet")
+
+
+def check_root_application() -> None:
+    """The root Application decides which tree, from which repository and
+    branch, Argo CD reconciles. A root pointed at a fork, another branch or
+    another directory would deploy manifests this script never reads, so it
+    is pinned to the constants above rather than trusted."""
+    rel = "gitops/bootstrap/root-application.yaml"
+    roots = [d for d in expand_lists(load_all(GITOPS / "bootstrap" / "root-application.yaml"))
+             if isinstance(d, dict) and d.get("kind") == "Application"]
+    if len(roots) != 1:
+        fail(rel, f"expected exactly one Application, found {len(roots)}")
+        return
+    spec = roots[0].get("spec") or {}
+    source = spec.get("source") or {}
+    if spec.get("sources"):
+        fail(rel, "spec.sources is set: the root must reconcile one tree")
+    for key, want in (("repoURL", EXPECTED_REPO_URL), ("targetRevision", EXPECTED_REVISION),
+                      ("path", EXPECTED_ROOT_PATH)):
+        if source.get(key) != want:
+            fail(rel, f"source.{key} is {source.get(key)!r}, must be {want!r}")
 
 
 def check_kustomization_coverage() -> None:
@@ -503,7 +532,7 @@ def run_check(check) -> None:
 
 def main() -> int:
     for check in (check_statefulset, check_persistent_volumes, check_disruption_budget,
-                  check_inventory, check_application, check_kustomization_coverage,
+                  check_inventory, check_root_application, check_application, check_kustomization_coverage,
                   check_env_and_checksum):
         run_check(check)
 

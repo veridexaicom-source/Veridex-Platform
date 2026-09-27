@@ -25,6 +25,7 @@ PV = "kubernetes/platform/object-storage/01-persistentvolumes.yaml"
 PDB = "kubernetes/platform/object-storage/05-poddisruptionbudget.yaml"
 KUST = "kubernetes/platform/object-storage/kustomization.yaml"
 APP = "gitops/platform/minio/application.yaml"
+ROOT = "gitops/bootstrap/root-application.yaml"
 
 SNEAKY_APP = """apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -136,6 +137,10 @@ WEAKENINGS = [
     ("Application inside nested lists", "gitops/platform/list.yaml", None,
      "apiVersion: v1\nkind: List\nitems:\n  - apiVersion: v1\n    kind: ApplicationList\n    items:\n      - "
      + SNEAKY_APP.replace("\n", "\n        ").rstrip() + "\n", "gitops/"),
+    ("root repoURL to a fork", ROOT, "    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git",
+     "    repoURL: https://github.com/attacker/evil-fork.git", ROOT),
+    ("root other branch", ROOT, "    targetRevision: main", "    targetRevision: attacker-branch", ROOT),
+    ("root other tree", ROOT, "    path: gitops\n", "    path: gitops-shadow\n", ROOT),
     ("minio app removed", APP, None, None, "gitops/"),
 ]
 
@@ -280,6 +285,24 @@ class GuardRejectsWeakening(unittest.TestCase):
         rc, out = self.guard(lambda tmp: self.review(tmp, TEMPLATED_APPSET, edited))
         self.assertEqual(rc, 1, out)
         self.assertIn("ERROR: gitops/", out)
+
+    def test_root_and_minio_moved_to_the_same_fork_fails(self):
+        # The earlier guard only checked that the two agreed with each other.
+        fork = "https://github.com/attacker/evil-fork.git"
+        real = "https://github.com/veridexaicom-source/Veridex-Platform.git"
+
+        def mutate(tmp):
+            for rel in (ROOT, APP):
+                path = os.path.join(tmp, rel)
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                self.assertEqual(text.count(real), 1, rel)
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text.replace(real, fork))
+        rc, out = self.guard(mutate)
+        self.assertEqual(rc, 1, out)
+        self.assertIn(f"ERROR: {ROOT}", out)
+        self.assertIn(f"ERROR: {APP}", out)
 
     def test_each_weakening_fails(self):
         for name, rel, old, new, where in WEAKENINGS:
