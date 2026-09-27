@@ -1,0 +1,20 @@
+gate: 13
+check: G13-C12
+captured_utc: 2026-09-27T21:52:40Z
+repo_commit: ca44b6532b9cec96a6cfe75a37641c13ba32042f
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: Loki query_range via break-glass port-forward svc/loki, window 2026-09-27T21:48:24Z to capture time; queries: {job="minio-audit"} | {job="minio-audit"} |= "PutObject" | {job="minio-audit"} |~ "Signature=[0-9a-f]{64}" | {job="minio-audit"} |= "Signature=REDACTED"
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Counts only; event bodies are not recorded because they carry the root access key id. Proves events for this run reached Loki with signatures redacted; not that no event is ever dropped (MinIO queues in memory while Fluent Bit is unreachable, no queue_dir). Loki returns at most 5000 lines per query, so a count at 5000 is a lower bound.
+
+Audit logging: events reach Loki during the acceptance run
+
+audit events in window:                778
+  PutObject events:                    378
+  raw 64-hex signature present:        0
+  Signature=REDACTED present:          766

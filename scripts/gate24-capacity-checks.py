@@ -35,6 +35,12 @@ MAX_OBJECTS = 2_000_000
 MIN_FREE_ONE_LOSS = 25 * GIB
 PV_CAP = "150Gi"
 
+# The deployed quorum rule, whole (vmalert-deployment.yaml).
+QUORUM_EXPR = (
+    "max(minio_cluster_drive_online_total) < 3\n"
+    'or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3'
+)
+
 FAILED = []
 
 
@@ -292,9 +298,28 @@ def c9():
     live = rule("MinIODrivesOffline", "minio_cluster_drive_offline_total > 0", "2m", "P2")
     boundary("MinIODrivesOffline", live, m, pinned(m, 1), pinned(m, 0))
     # Two drives lost must fire; one lost keeps write quorum and must not.
+    # Set-wide, not per server: the per-series rule paged P0 on 2026-09-27
+    # when one restarted pod exported a two-drive view while the set held
+    # quorum (Gate 13 G13-FINDING-1). Each branch is boundary-tested alone.
+    live = rule("MinIOWriteQuorumLost", QUORUM_EXPR, "1m", "P0")
     m = "minio_cluster_drive_online_total"
-    live = rule("MinIOWriteQuorumLost", "minio_cluster_drive_online_total < 3", "1m", "P0")
     boundary("MinIOWriteQuorumLost", live, m, pinned(m, 2), pinned(m, 3))
+    # The 2026-09-27 case on live series: ONE real server's series pinned to
+    # 2, the others left as they are. Must stay quiet.
+    inst = sorted(x.get("instance", "") for x, _ in q(m))
+    one_wrong = f'({m}{{instance!="{inst[0]}"}} or ({m}{{instance="{inst[0]}"}} * 0 + 2))' if inst else m
+    n = q(live["expr"].strip().replace(m, one_wrong)) if live and inst else [None]
+    print(f"one-server-wrong {inst[:1]}: {len(n)} series")
+    check("MinIOWriteQuorumLost quiet when one server alone reports 2 drives", bool(inst) and len(n) == 0)
+    # Readiness branch alone, drive metric untouched: fewer than three Ready
+    # (a sum of 0/1 series) fires, three does not.
+    r = 'sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"}))'
+    boundary("MinIOWriteQuorumLost (readiness)", live, r, f"({r} * 0 + 2)", f"({r} * 0 + 3)")
+    # kube-state-metrics gone (no pod series at all) must not page P0 for
+    # MinIO: the readiness branch then sums to nothing, not to 0.
+    gone = q(live["expr"].strip().replace('namespace="veridex-object"', 'namespace="no-such-namespace"')) if live else [None]
+    print(f"pod-series-gone MinIOWriteQuorumLost: {len(gone)} series")
+    check("MinIOWriteQuorumLost quiet when the pod-ready series are absent", bool(live) and len(gone) == 0)
     live = rule("MinIOHealingBacklog", "max(minio_cluster_health_erasure_set_healing_drives) > 0", "30m", "P2")
     m = "minio_cluster_health_erasure_set_healing_drives"
     boundary("MinIOHealingBacklog", live, m, pinned(m, 1), pinned(m, 0))

@@ -1,0 +1,19 @@
+gate: 13
+check: G13-C3
+captured_utc: 2026-09-27T21:48:50Z
+repo_commit: ca44b6532b9cec96a6cfe75a37641c13ba32042f
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G13-C3 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:\Users\Daniel\AppData\Local\Temp\minio-ca-36168.crt -allow-disruption
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19013): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod
+duration: 14.501s
+
+Multipart upload is composed of several parts and reads back byte-identical
+
+uploaded gate13/20260927T214828Z-eb665646/g13-c3/multipart: 50331648 bytes in 3 parts, etag 29410f39082bc6f0b6eb4e65ba33e1c9-3
+read back 50331648 bytes, sha256 matches across 3 parts

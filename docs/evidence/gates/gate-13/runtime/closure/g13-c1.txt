@@ -1,0 +1,31 @@
+gate: 13
+check: G13-C1
+captured_utc: 2026-09-27T21:48:32Z
+repo_commit: ca44b6532b9cec96a6cfe75a37641c13ba32042f
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: MINIO_ROOT_USER=<redacted> MINIO_ROOT_PASSWORD=<redacted> gate13-minio-acceptance -check G13-C1 -endpoint minio.veridex-object.svc.cluster.local:9000 -namespace veridex-object -bucket gate13-acceptance -ca-cert C:\Users\Daniel\AppData\Local\Temp\minio-ca-36168.crt -allow-disruption
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: run from outside the cluster through a forwarded port (127.0.0.1:19013): TLS was still verified against minio.veridex-object.svc.cluster.local:9000, but cluster DNS, NetworkPolicy on the path to MinIO, and Service load-balancing were not exercised, and a port-forward pins one backing pod; Proves the declared topology and that MinIO's drives are not Longhorn-backed. It does not prove the underlying block device is separate from the root filesystem: on this hardware every node has one disk, so the domains are dedicated paths, not dedicated devices.
+duration: 3.719s
+
+Topology assertion: one server set, four pods, four distinct nodes, four unique non-Longhorn local paths
+
+StatefulSet veridex-object/minio: replicas=4, podManagementPolicy=Parallel
+pod anti-affinity: required, topologyKey=kubernetes.io/hostname
+node affinity: required, veridex.io/storage-domain=minio
+four pods on four distinct nodes, all Ready:
+  veridex-agent-1    minio-0
+  veridex-agent-2    minio-1
+  veridex-server-1   minio-2
+  veridex-server-2   minio-3
+exactly four labelled domains: veridex-agent-1, veridex-agent-2, veridex-server-1, veridex-server-2
+  veridex-agent-1    minio-drive-0    /var/lib/minio/data (150Gi)
+  veridex-agent-2    minio-drive-1    /var/lib/minio/data (150Gi)
+  veridex-server-1   minio-drive-2    /var/lib/minio/data (150Gi)
+  veridex-server-2   minio-drive-3    /var/lib/minio/data (150Gi)
+four unique local paths, none CSI-provisioned, none under /var/lib/longhorn/

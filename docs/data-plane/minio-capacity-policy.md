@@ -251,7 +251,7 @@ Required signals, with the alert that carries each. Rules live in
 | Signal | Alert | Condition |
 |---|---|---|
 | Offline drives | `MinIODrivesOffline` (P2) | any drive offline for 2m |
-| Write quorum | `MinIOWriteQuorumLost` (P0) | fewer than 3 drives online for 1m |
+| Write quorum | `MinIOWriteQuorumLost` (P0) | for 1m: no server sees 3 drives online, or fewer than 3 pods pass cluster-health readiness |
 | Healing backlog | `MinIOHealingBacklog` (P2) | a drive still healing after 30m |
 | Capacity — warning | `MinIOCapacityWarning` (P2) | object bytes ≥ 180 GiB for 15m |
 | Capacity — critical | `MinIOCapacityCritical` (P2) | object bytes ≥ 225 GiB for 15m |
