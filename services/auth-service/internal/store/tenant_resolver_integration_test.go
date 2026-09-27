@@ -75,6 +75,7 @@ func TestTenantResolverMapsSecretsToTenants(t *testing.T) {
 	resetHash := "resolver-reset-" + uuid.NewString()
 	scimRaw := "resolver-scim-" + uuid.NewString()
 	scimSum := sha256.Sum256([]byte(scimRaw))
+	ssoProvider := uuid.New()
 	for _, q := range []struct {
 		sql  string
 		args []any
@@ -82,6 +83,7 @@ func TestTenantResolverMapsSecretsToTenants(t *testing.T) {
 		{`INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, []any{activeA, refreshHash}},
 		{`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, []any{invitedB, resetHash}},
 		{`INSERT INTO scim_tokens (tenant_id, token_hash, created_by) VALUES ($1, $2, $3)`, []any{tenantB, hex.EncodeToString(scimSum[:]), invitedB}},
+		{`INSERT INTO sso_providers (id, tenant_id, provider_type, display_name, config, created_by) VALUES ($1, $2, 'oidc', $3, '{}', $4)`, []any{ssoProvider, tenantA, "resolver-" + ssoProvider.String(), activeA}},
 	} {
 		if _, err := owner.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -113,6 +115,10 @@ func TestTenantResolverMapsSecretsToTenants(t *testing.T) {
 		{"reset token, unknown", func(c context.Context) (uuid.UUID, error) { return r.ResetTokenTenant(c, "unknown-"+uuid.NewString()) }, uuid.Nil},
 		{"scim token", func(c context.Context) (uuid.UUID, error) { return r.SCIMTokenTenant(c, scimRaw) }, tenantB},
 		{"scim token, unknown", func(c context.Context) (uuid.UUID, error) { return r.SCIMTokenTenant(c, "unknown-"+uuid.NewString()) }, uuid.Nil},
+		{"sso provider", func(c context.Context) (uuid.UUID, error) { return r.SSOProviderTenant(c, ssoProvider) }, tenantA},
+		{"sso provider, unknown", func(c context.Context) (uuid.UUID, error) { return r.SSOProviderTenant(c, uuid.New()) }, uuid.Nil},
+		{"user", func(c context.Context) (uuid.UUID, error) { return r.UserTenant(c, invitedB) }, tenantB},
+		{"user, unknown", func(c context.Context) (uuid.UUID, error) { return r.UserTenant(c, uuid.New()) }, uuid.Nil},
 	}
 	for _, tc := range cases {
 		got, err := tc.resolve(ctx)
@@ -176,7 +182,7 @@ func TestTenantResolverFunctionsAreHardened(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatalf("rows: %v", err)
 	}
-	if seen != 5 {
-		t.Fatalf("found %d auth_resolve_* functions, want 5", seen)
+	if seen != 7 {
+		t.Fatalf("found %d auth_resolve_* functions, want 7 (033's five, 035's two)", seen)
 	}
 }

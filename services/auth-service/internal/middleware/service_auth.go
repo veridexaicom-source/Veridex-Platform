@@ -3,6 +3,8 @@ package middleware
 import (
 	"crypto/subtle"
 	"net/http"
+
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // ServiceAPIKey gates the narrow /internal/v1/* surface used by other
@@ -20,7 +22,10 @@ func ServiceAPIKey(expectedKey string) func(http.Handler) http.Handler {
 				WriteRFC7807(w, http.StatusUnauthorized, "service-auth-required", "a valid internal service API key is required")
 				return
 			}
-			next.ServeHTTP(w, r)
+			// The internal surface serves platform callers (tenant listing,
+			// offboarding, chain verification, principal validation), so it
+			// runs platform-scoped (RLS design, phase 3a).
+			next.ServeHTTP(w, r.WithContext(store.WithPlatformScope(r.Context())))
 		})
 	}
 }

@@ -3,6 +3,8 @@ package middleware
 import (
 	"net/http"
 	"strings"
+
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
 
 func AdminGuard(next http.Handler) http.Handler {
@@ -27,6 +29,9 @@ func AdminGuard(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r)
+		// /v1/admin/* is cross-tenant by design, and only superadmin carries
+		// an admin: scope (TokenService issues admin:* to it alone), so this
+		// is where the platform scope is granted (RLS design, phase 3a).
+		next.ServeHTTP(w, r.WithContext(store.WithPlatformScope(r.Context())))
 	})
 }

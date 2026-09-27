@@ -300,7 +300,7 @@ data:
             target_label: cnpg_cluster
             replacement: '$1'
       # auth-service (unit 51): request, RBAC, MFA and store metrics,
-      # including auth_store_unscoped_calls_total, the RLS phase-3 inventory
+      # including auth_db_unscoped_checkouts_total, the RLS phase-3b inventory
       # (docs/architecture/auth-service-rls-design.md). Per pod through the
       # headless Service, like cnpg: the ClusterIP Service would hit one
       # arbitrary replica per scrape and mix two pods' counters. Port 8080 is
