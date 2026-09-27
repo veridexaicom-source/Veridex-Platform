@@ -4,7 +4,9 @@
 #
 # Manual only. apply=false (the default) is a read-only dry run. apply=true
 # creates what is missing, then SOPS-encrypts the integration's webhook URL
-# into a Secret manifest and uploads ONLY the encrypted file as an artifact.
+# (key url) and heartbeat URL (key heartbeat-url) into a Secret manifest and
+# uploads ONLY the encrypted file as an artifact. The plaintext guard below
+# matches both: each contains /integrations/v1/.
 # Encrypting needs just the public age recipients in .sops.yaml -- no cluster
 # access and no private key here. The artifact is committed by a reviewed PR;
 # Argo CD's ksops sidecar decrypts it in-cluster.

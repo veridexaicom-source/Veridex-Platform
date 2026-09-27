@@ -31,14 +31,25 @@ data:
       group_interval: 5m
       repeat_interval: 4h
       routes:
-        # This receiver is intentionally internal until a sealed external
-        # heartbeat URL has been provisioned. continue=false prevents the
-        # five-minute heartbeat from reaching paging routes.
+        # D25 dead-man's switch. heartbeat-audit pings the Grafana IRM
+        # heartbeat of integration veridex-alertmanager; if the pings stop
+        # for the heartbeat timeout (IRM default 600s, set in the IRM UI),
+        # IRM itself raises the page -- outside the chain that died.
+        # continue=false keeps the heartbeat off every paging route.
+        #
+        # Resend timing, VERIFIED in the Alertmanager v0.34.0 source
+        # (notify/dedup_stage.go, nflog/nflog.go): the repeat check runs on
+        # each group_interval tick, and compares against the time the last
+        # send was LOGGED, which is a little after its tick. So a repeat
+        # equal to group_interval is only met on the second tick: the old
+        # 5m/5m sent every 10 minutes -- exactly the heartbeat timeout, which
+        # would false-page. 1m/1m sends every 2 minutes, five pings per
+        # 10-minute timeout. Keep repeat_interval <= group_interval.
         - matchers: ['alertname="Watchdog"']
           receiver: heartbeat-audit
           group_wait: 0s
-          group_interval: 5m
-          repeat_interval: 5m
+          group_interval: 1m
+          repeat_interval: 1m
           continue: false
         # Page-worthy: instant group_wait so nothing sits batching. The 4h
         # repeat matches docs/operations/alert-notification-matrix.md; the
@@ -105,6 +116,16 @@ data:
         webhook_configs:
           - url: http://alert-sink.monitoring.svc:9095/
             send_resolved: true
+          # IRM heartbeat URL (scripts/irm-bootstrap.py writes it as key
+          # heartbeat-url of Secret alertmanager-irm-webhook). A credential:
+          # read from the SOPS-decrypted Secret, never inline. CI (lint
+          # check C7) refuses this line until the committed Secret carries
+          # the key -- merged alone, every ping would fail to send.
+          # send_resolved=false: IRM counts ANY request as a ping, so the
+          # resolved notice sent when the Watchdog stops would be one last
+          # "alive" signal and delay the page.
+          - url_file: /etc/alertmanager-irm/heartbeat-url
+            send_resolved: false
       - name: default
         webhook_configs:
           - url: http://alert-sink.monitoring.svc:9095/
