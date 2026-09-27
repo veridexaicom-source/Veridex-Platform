@@ -195,6 +195,33 @@ class GuardRejectsWeakening(unittest.TestCase):
         self.assertIn("cannot be reviewed", out)
         self.assertNotIn("add digest", out)
 
+    def test_self_referencing_applicationset_fails_with_a_message(self):
+        # A YAML anchor can make a node contain itself. The guard must name
+        # the file, not die with a RecursionError traceback.
+        cyclic = (
+            "apiVersion: argoproj.io/v1alpha1\nkind: ApplicationSet\nmetadata:\n  name: loop\n"
+            "spec:\n  generators: &g\n    - *g\n  template:\n    metadata: {name: loop}\n"
+            "    spec:\n      source: {path: somewhere}\n      destination: {namespace: somewhere-else}\n"
+        )
+
+        def mutate(tmp):
+            with open(os.path.join(tmp, "gitops", "platform", "loop.yaml"), "w", encoding="utf-8") as f:
+                f.write(cyclic)
+        rc, out = self.guard(mutate)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("gitops/platform/loop.yaml", out)
+        self.assertNotIn("Traceback", out)
+
+    def test_nan_applicationset_cannot_be_reviewed(self):
+        with_nan = TEMPLATED_APPSET + "  extra: .nan\n"
+
+        def mutate(tmp):
+            with open(os.path.join(tmp, "gitops", "platform", "gen.yaml"), "w", encoding="utf-8") as f:
+                f.write(with_nan)
+        rc, out = self.guard(mutate)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("cannot be reviewed", out)
+
     def test_edited_reviewed_document_fails(self):
         edited = TEMPLATED_APPSET.replace("somewhere-else", "veridex-object")
         self.assertNotEqual(edited, TEMPLATED_APPSET)

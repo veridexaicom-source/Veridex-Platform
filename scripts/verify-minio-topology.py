@@ -248,7 +248,8 @@ REVIEWED_APPLICATIONSETS: set[str] = set()
 def application_set_digest(doc: dict) -> str | None:
     """sha256 of one document, independent of key order and formatting.
 
-    None if the document holds anything but plain JSON data. A YAML !!set
+    None if the document holds anything but plain JSON data (NaN and
+    Infinity included, which JSON does not allow). A YAML !!set
     would stringify in hash-seed order, so its digest would change from run
     to run; a timestamp or other tagged value has no single canonical form
     either. An ApplicationSet has no reason to carry them, so such a
@@ -257,7 +258,7 @@ def application_set_digest(doc: dict) -> str | None:
     def reject(value):
         raise TypeError(type(value).__name__)
     try:
-        canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), default=reject)
+        canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), default=reject, allow_nan=False)
     except (TypeError, ValueError):
         return None
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -294,11 +295,20 @@ def check_application() -> None:
                 # templatePatch, or a template inside any generator (matrix
                 # and merge nest them), can replace the top-level template
                 # per element, so the template below would not be what runs.
-                def has_template(node):
+                # YAML anchors can make a node contain itself, so the walk
+                # tracks what it has entered. A cycle cannot be judged and is
+                # treated as a template: refuse with a message, never a
+                # RecursionError that names no file.
+                def has_template(node, entered=None):
+                    entered = set() if entered is None else entered
+                    if isinstance(node, (dict, list)):
+                        if id(node) in entered:
+                            return True
+                        entered = entered | {id(node)}
                     if isinstance(node, dict):
-                        return "template" in node or any(has_template(v) for v in node.values())
+                        return "template" in node or any(has_template(v, entered) for v in node.values())
                     if isinstance(node, list):
-                        return any(has_template(v) for v in node)
+                        return any(has_template(v, entered) for v in node)
                     return False
                 if spec.get("templatePatch") or has_template(spec.get("generators")):
                     others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically; {review_hint(doc)})")
