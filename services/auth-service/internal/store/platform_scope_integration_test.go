@@ -1,7 +1,7 @@
 //go:build integration
 
 // RLS design phase 3a (docs/architecture/auth-service-rls-design.md):
-// migration 034's platform_scope policies and the pool hook's
+// migration 035's platform_scope policies and the pool hook's
 // app.platform_scope. admin_bypass still admits every row to an unscoped
 // context, so the enforcement preview below drops it inside a transaction it
 // always rolls back, as phase 3b will for good, and checks what auth_app then
@@ -215,7 +215,7 @@ func TestPlatformScopeEnforcementPreview(t *testing.T) {
 	}
 }
 
-// TestPlatformScopePolicyOnEveryPolicyTable checks migration 034 covered
+// TestPlatformScopePolicyOnEveryPolicyTable checks migration 035 covered
 // every table that has admin_bypass, with the exact expression on both
 // USING and WITH CHECK.
 func TestPlatformScopePolicyOnEveryPolicyTable(t *testing.T) {

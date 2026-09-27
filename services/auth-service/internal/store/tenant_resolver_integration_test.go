@@ -183,6 +183,6 @@ func TestTenantResolverFunctionsAreHardened(t *testing.T) {
 		t.Fatalf("rows: %v", err)
 	}
 	if seen != 7 {
-		t.Fatalf("found %d auth_resolve_* functions, want 7 (033's five, 034's two)", seen)
+		t.Fatalf("found %d auth_resolve_* functions, want 7 (033's five, 035's two)", seen)
 	}
 }

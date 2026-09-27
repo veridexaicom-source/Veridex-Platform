@@ -171,8 +171,8 @@ Resolvers, after an audit of every store call keyed by a secret
 | `auth_resolve_reset_token_tenant(hash)` | reset confirmation (`IsUsable`, `CompleteActivation`) | the token's user's tenant |
 | `auth_resolve_refresh_token_tenant(hash)` | token refresh (`GetRefreshToken`, `DeleteByRefreshHash`) | the token's user's tenant |
 | `auth_resolve_scim_token_tenant(hash)` | SCIM auth (`ResolveTenant`) | the token's tenant |
-| `auth_resolve_sso_provider_tenant(id)` | SSO login and callback (`GetByIDAnyTenant`) | the provider's tenant (migration 034) |
-| `auth_resolve_user_tenant(id)` | MFA login verification (TOTP, recovery code, WebAuthn) | the challenged user's tenant (migration 034) |
+| `auth_resolve_sso_provider_tenant(id)` | SSO login and callback (`GetByIDAnyTenant`) | the provider's tenant (migration 035) |
+| `auth_resolve_user_tenant(id)` | MFA login verification (TOTP, recovery code, WebAuthn) | the challenged user's tenant (migration 035) |
 
 Superseded: the earlier candidates that returned rows (the user id,
 password hash and status for login). `APIKeyStore.GetByHash` and
@@ -260,7 +260,7 @@ container.
    `''`. Neither mattered while the service ran as the owner; both would
    have broken the credential switch or scoping.
 3. **Enforcement**, in two steps:
-   - **3a, scope every remaining path (migration 034):**
+   - **3a, scope every remaining path (migration 035):**
      - the JWT middleware scopes to the verified `tenant_id` claim, as do
        ForwardAuth's permission lookup and the SCIM middleware;
      - platform scope (section 3) for superadmin, internal, audit-flush and

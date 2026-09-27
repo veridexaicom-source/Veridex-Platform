@@ -40,7 +40,7 @@ type platformKey struct{}
 // app.platform_scope.
 const tenantCacheKey = "store.app.scope"
 
-// platformScopeAll is the app.platform_scope value migration 034's
+// platformScopeAll is the app.platform_scope value migration 035's
 // platform_scope policies admit every row for.
 const platformScopeAll = "all"
 
@@ -54,7 +54,7 @@ func WithTenant(ctx context.Context, tenantID uuid.UUID) context.Context {
 }
 
 // WithPlatformScope marks ctx as a platform operation: every statement a
-// store runs for it sees app.platform_scope = 'all', which migration 034's
+// store runs for it sees app.platform_scope = 'all', which migration 035's
 // platform_scope policies admit to every tenant's rows
 // (docs/architecture/auth-service-rls-design.md, phase 3a). Only the
 // superadmin (AdminGuard), internal-service (ServiceAPIKey) and named

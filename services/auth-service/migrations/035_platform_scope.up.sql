@@ -1,4 +1,4 @@
--- 034: RLS design phase 3a (docs/architecture/auth-service-rls-design.md).
+-- 035: RLS design phase 3a (docs/architecture/auth-service-rls-design.md).
 -- Prepares enforcement without changing behaviour: admin_bypass still admits
 -- every row to an unscoped context until phase 3b drops it.
 --

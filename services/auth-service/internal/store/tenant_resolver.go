@@ -72,13 +72,13 @@ func (r *TenantResolver) SCIMTokenTenant(ctx context.Context, rawToken string) (
 }
 
 // SSOProviderTenant maps an SSO provider id -- the tenant selector on the
-// public login/callback routes -- to its tenant (migration 034).
+// public login/callback routes -- to its tenant (migration 035).
 func (r *TenantResolver) SSOProviderTenant(ctx context.Context, providerID uuid.UUID) (uuid.UUID, error) {
 	return r.resolve(ctx, "auth_resolve_sso_provider_tenant", providerID.String())
 }
 
 // UserTenant maps a user id to its tenant, for MFA login verification, where
-// the Redis challenge yields a user id and nothing else (migration 034).
+// the Redis challenge yields a user id and nothing else (migration 035).
 func (r *TenantResolver) UserTenant(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
 	return r.resolve(ctx, "auth_resolve_user_tenant", userID.String())
 }
