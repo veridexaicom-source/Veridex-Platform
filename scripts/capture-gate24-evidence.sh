@@ -50,7 +50,7 @@ emit() {
   echo "$check $res (exit $st)"
 }
 
-NOFIRE="No alert has ever gone firing in production; 'fires when crossed' evaluates the live expression with only its comparison flipped, over the same live series."
+NOFIRE="No alert has ever gone firing in production. The boundary test evaluates the deployed expression, unchanged, over the live series with the metric's value pinned to either side of the threshold; it proves the rule's operator, threshold and joins, not that the real metric moves in a real fault."
 
 emit G24-C1 "Warning threshold" "$NOFIRE"
 emit G24-C2 "Critical threshold" "$NOFIRE"
