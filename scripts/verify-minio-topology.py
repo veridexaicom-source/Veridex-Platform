@@ -245,10 +245,29 @@ MINIO_NAMESPACE = "veridex-object"
 REVIEWED_APPLICATIONSETS: set[str] = set()
 
 
-def application_set_digest(doc: dict) -> str:
-    """sha256 of one document, independent of key order and formatting."""
-    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), default=str)
+def application_set_digest(doc: dict) -> str | None:
+    """sha256 of one document, independent of key order and formatting.
+
+    None if the document holds anything but plain JSON data. A YAML !!set
+    would stringify in hash-seed order, so its digest would change from run
+    to run; a timestamp or other tagged value has no single canonical form
+    either. An ApplicationSet has no reason to carry them, so such a
+    document is never reviewable rather than silently coerced.
+    """
+    def reject(value):
+        raise TypeError(type(value).__name__)
+    try:
+        canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), default=reject)
+    except (TypeError, ValueError):
+        return None
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def review_hint(doc: dict) -> str:
+    digest = application_set_digest(doc)
+    if digest is None:
+        return "it holds YAML values that are not plain JSON data (a set or timestamp), so it cannot be reviewed; remove them"
+    return f"if its targets never reach MinIO, add digest {digest} to REVIEWED_APPLICATIONSETS after review"
 
 
 def check_application() -> None:
@@ -269,7 +288,7 @@ def check_application() -> None:
                 continue
             name = (doc.get("metadata") or {}).get("name")
             spec = doc.get("spec") or {}
-            if doc.get("kind") == "ApplicationSet" and application_set_digest(doc) in REVIEWED_APPLICATIONSETS:
+            if doc.get("kind") == "ApplicationSet" and application_set_digest(doc) in REVIEWED_APPLICATIONSETS - {None}:
                 continue
             if doc.get("kind") == "ApplicationSet":
                 # templatePatch, or a template inside any generator (matrix
@@ -282,7 +301,7 @@ def check_application() -> None:
                         return any(has_template(v) for v in node)
                     return False
                 if spec.get("templatePatch") or has_template(spec.get("generators")):
-                    others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically; if its targets never reach MinIO, add digest {application_set_digest(doc)} to REVIEWED_APPLICATIONSETS after review)")
+                    others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically; {review_hint(doc)})")
                     continue
                 spec = ((spec.get("template") or {}).get("spec")) or {}
                 # A generator fills template placeholders at reconcile time,
@@ -293,7 +312,7 @@ def check_application() -> None:
                              + [s.get("path") for s in srcs] + [s.get("repoURL") for s in srcs]
                              if "{{" in str(v)]
                 if templated:
-                    others.append(f"{rel} (ApplicationSet {name}: templated path, repoURL or namespace {templated} cannot be checked statically; if its targets never reach MinIO, add digest {application_set_digest(doc)} to REVIEWED_APPLICATIONSETS after review)")
+                    others.append(f"{rel} (ApplicationSet {name}: templated path, repoURL or namespace {templated} cannot be checked statically; {review_hint(doc)})")
                     continue
             if doc.get("kind") == "Application" and name == "minio":
                 minio.append((rel, spec))

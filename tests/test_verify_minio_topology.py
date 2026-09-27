@@ -182,6 +182,19 @@ class GuardRejectsWeakening(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("ERROR: gitops/", out)
 
+    def test_non_json_applicationset_cannot_be_reviewed(self):
+        # A !!set stringifies in hash-seed order, so no stable digest exists;
+        # the guard must refuse it and say why, not print a digest.
+        with_set = TEMPLATED_APPSET + "  extra: !!set {a: null, b: null}\n"
+
+        def mutate(tmp):
+            with open(os.path.join(tmp, "gitops", "platform", "gen.yaml"), "w", encoding="utf-8") as f:
+                f.write(with_set)
+        rc, out = self.guard(mutate)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("cannot be reviewed", out)
+        self.assertNotIn("add digest", out)
+
     def test_edited_reviewed_document_fails(self):
         edited = TEMPLATED_APPSET.replace("somewhere-else", "veridex-object")
         self.assertNotEqual(edited, TEMPLATED_APPSET)
