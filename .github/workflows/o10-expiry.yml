@@ -18,7 +18,7 @@ permissions:
 jobs:
   o10:
     name: O10 still within its bounds
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
