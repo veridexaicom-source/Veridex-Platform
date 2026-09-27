@@ -22,7 +22,7 @@ func NewSSOStore(pool *pgxpool.Pool) *SSOStore {
 
 func (s *SSOStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateSSOProviderRequest, createdBy uuid.UUID) (*model.SSOProvider, error) {
 	var p model.SSOProvider
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`INSERT INTO sso_providers (tenant_id, provider_type, display_name, config, enabled, created_by)
 		 VALUES ($1, $2, $3, $4, $5, $6)
 		 RETURNING id, tenant_id, provider_type, display_name, config, enabled, created_by, created_at, updated_at`,
@@ -36,7 +36,7 @@ func (s *SSOStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.Cr
 
 func (s *SSOStore) Get(ctx context.Context, tenantID, id uuid.UUID) (*model.SSOProvider, error) {
 	var p model.SSOProvider
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, provider_type, display_name, config, enabled, created_by, created_at, updated_at
 		 FROM sso_providers WHERE id = $1 AND tenant_id = $2`,
 		id, tenantID,
@@ -56,7 +56,7 @@ func (s *SSOStore) Get(ctx context.Context, tenantID, id uuid.UUID) (*model.SSOP
 // the tenant selector. Never used by tenant-scoped admin routes.
 func (s *SSOStore) GetByIDAnyTenant(ctx context.Context, id uuid.UUID) (*model.SSOProvider, error) {
 	var p model.SSOProvider
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, provider_type, display_name, config, enabled, created_by, created_at, updated_at
 		 FROM sso_providers WHERE id = $1`,
 		id,
@@ -71,7 +71,7 @@ func (s *SSOStore) GetByIDAnyTenant(ctx context.Context, id uuid.UUID) (*model.S
 }
 
 func (s *SSOStore) List(ctx context.Context, tenantID uuid.UUID) ([]model.SSOProvider, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, tenant_id, provider_type, display_name, config, enabled, created_by, created_at, updated_at
 		 FROM sso_providers WHERE tenant_id = $1 ORDER BY created_at DESC`,
 		tenantID,
@@ -116,7 +116,7 @@ func (s *SSOStore) Update(ctx context.Context, tenantID, id uuid.UUID, req *mode
 	query += fmt.Sprintf(" WHERE id = $%d AND tenant_id = $%d", argIdx, argIdx+1)
 	args = append(args, id, tenantID)
 
-	tag, err := s.pool.Exec(ctx, query, args...)
+	tag, err := db(ctx, s.pool).Exec(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("update sso provider: %w", err)
 	}
@@ -128,7 +128,7 @@ func (s *SSOStore) Update(ctx context.Context, tenantID, id uuid.UUID, req *mode
 }
 
 func (s *SSOStore) Delete(ctx context.Context, tenantID, id uuid.UUID) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM sso_providers WHERE id = $1 AND tenant_id = $2`, id, tenantID)
+	tag, err := db(ctx, s.pool).Exec(ctx, `DELETE FROM sso_providers WHERE id = $1 AND tenant_id = $2`, id, tenantID)
 	if err != nil {
 		return fmt.Errorf("delete sso provider: %w", err)
 	}

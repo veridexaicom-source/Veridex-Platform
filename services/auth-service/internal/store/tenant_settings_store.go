@@ -26,7 +26,7 @@ func NewTenantSettingsStore(pool *pgxpool.Pool) *TenantSettingsStore {
 // written yet — a tenant that never touched settings still gets a coherent
 // GET response rather than a 404.
 func (s *TenantSettingsStore) Get(ctx context.Context, tenantID uuid.UUID) (*model.TenantAdminSettings, error) {
-	row := s.pool.QueryRow(ctx, `
+	row := db(ctx, s.pool).QueryRow(ctx, `
 		SELECT tenant_id, sso_enabled, sso_config, data_retention_days,
 		       feature_flags, updated_by, updated_at
 		FROM tenant_admin_settings
@@ -63,7 +63,7 @@ func (s *TenantSettingsStore) Upsert(ctx context.Context, settings *model.Tenant
 		featureFlags = json.RawMessage(`{}`)
 	}
 
-	row := s.pool.QueryRow(ctx, `
+	row := db(ctx, s.pool).QueryRow(ctx, `
 		INSERT INTO tenant_admin_settings
 			(tenant_id, sso_enabled, sso_config, data_retention_days, feature_flags, updated_by, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)

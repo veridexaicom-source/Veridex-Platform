@@ -48,7 +48,7 @@ func (s *UserStore) Create(ctx context.Context, req *model.CreateUserRequest) (*
 		UpdatedAt:    now,
 	}
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO users (id, tenant_id, email, password_hash, display_name, status, department_id, preferences, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		user.ID, user.TenantID, user.Email, req.Password, user.DisplayName, user.Status,
@@ -63,7 +63,7 @@ func (s *UserStore) Create(ctx context.Context, req *model.CreateUserRequest) (*
 
 func (s *UserStore) Get(ctx context.Context, id uuid.UUID) (*model.User, error) {
 	var user model.User
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, email, password_hash, display_name, status, department_id,
 		        pii_clearance, preferences, anonymized_at, created_at, updated_at, deleted_at
 		 FROM users WHERE id = $1 AND deleted_at IS NULL`, id,
@@ -83,7 +83,7 @@ func (s *UserStore) Get(ctx context.Context, id uuid.UUID) (*model.User, error) 
 
 func (s *UserStore) GetByEmail(ctx context.Context, tenantID uuid.UUID, email string) (*model.User, error) {
 	var user model.User
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, email, password_hash, display_name, status, department_id,
 		        pii_clearance, preferences, anonymized_at, created_at, updated_at, deleted_at
 		 FROM users WHERE tenant_id = $1 AND LOWER(email) = LOWER($2) AND deleted_at IS NULL`, tenantID, email,
@@ -118,7 +118,7 @@ func (s *UserStore) GetByEmailGlobal(ctx context.Context, email string) (*model.
 	// account and matches the per-email limiter keys.
 	email = strings.TrimSpace(email)
 	var user model.User
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, email, password_hash, display_name, status, department_id,
 		        pii_clearance, preferences, anonymized_at, created_at, updated_at, deleted_at
 		 FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL AND status = 'active'
@@ -147,7 +147,7 @@ func (s *UserStore) GetActivatableByEmailGlobal(ctx context.Context, email strin
 	// account and matches the per-email limiter keys.
 	email = strings.TrimSpace(email)
 	var user model.User
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, email, password_hash, display_name, status, department_id,
 		        pii_clearance, preferences, anonymized_at, created_at, updated_at, deleted_at
 		 FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL AND status IN ('active', 'invited')
@@ -209,7 +209,7 @@ func (s *UserStore) List(ctx context.Context, filter model.UserFilter) ([]model.
 		args = append(args, filter.Cursor)
 	}
 
-	rows, err := s.pool.Query(ctx, query, args...)
+	rows, err := db(ctx, s.pool).Query(ctx, query, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to list users: %w", err)
 	}
@@ -277,7 +277,7 @@ func (s *UserStore) Update(ctx context.Context, id uuid.UUID, req *model.UpdateU
 	query += fmt.Sprintf(" WHERE id = $%d AND deleted_at IS NULL", argIdx)
 	args = append(args, id)
 
-	_, err := s.pool.Exec(ctx, query, args...)
+	_, err := db(ctx, s.pool).Exec(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update user: %w", err)
 	}
@@ -311,14 +311,14 @@ func (s *UserStore) UpdateProfile(ctx context.Context, id uuid.UUID, req *model.
 	query += fmt.Sprintf(" WHERE id = $%d AND deleted_at IS NULL", argIdx)
 	args = append(args, id)
 
-	if _, err := s.pool.Exec(ctx, query, args...); err != nil {
+	if _, err := db(ctx, s.pool).Exec(ctx, query, args...); err != nil {
 		return nil, fmt.Errorf("failed to update profile: %w", err)
 	}
 	return s.Get(ctx, id)
 }
 
 func (s *UserStore) UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL`,
 		passwordHash, id,
 	)
@@ -330,7 +330,7 @@ func (s *UserStore) UpdatePassword(ctx context.Context, id uuid.UUID, passwordHa
 
 func (s *UserStore) SoftDelete(ctx context.Context, id uuid.UUID) error {
 	now := time.Now()
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE users SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`,
 		now, id,
 	)
@@ -342,7 +342,7 @@ func (s *UserStore) SoftDelete(ctx context.Context, id uuid.UUID) error {
 
 func (s *UserStore) Anonymize(ctx context.Context, id uuid.UUID, data map[string]interface{}) error {
 	now := time.Now()
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE users SET email = $1, display_name = $2, password_hash = $3,
 		         anonymized_at = $4, updated_at = $4
 		 WHERE id = $5 AND deleted_at IS NULL`,
@@ -398,7 +398,7 @@ func (s *UserStore) ResolveDirectory(ctx context.Context, tenantID uuid.UUID, id
 	if len(ids) == 0 {
 		return []DirectoryEntry{}, nil
 	}
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, display_name, email, status, (deleted_at IS NOT NULL) AS deleted
 		 FROM users
 		 WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
@@ -512,7 +512,7 @@ func (s *UserStore) ValidatePrincipalResults(ctx context.Context, tenantID uuid.
 
 	userStates := map[uuid.UUID]PrincipalValidationResult{}
 	if len(userIDs) > 0 {
-		rows, err := s.pool.Query(ctx,
+		rows, err := db(ctx, s.pool).Query(ctx,
 			`SELECT id, status, (deleted_at IS NOT NULL) FROM users WHERE tenant_id=$1 AND id = ANY($2::uuid[])`,
 			tenantID, userIDs)
 		if err != nil {
@@ -543,7 +543,7 @@ func (s *UserStore) ValidatePrincipalResults(ctx context.Context, tenantID uuid.
 
 	validRoles := map[string]bool{}
 	if len(roleNames) > 0 {
-		rows, err := s.pool.Query(ctx,
+		rows, err := db(ctx, s.pool).Query(ctx,
 			`SELECT lower(name) FROM roles WHERE tenant_id=$1 AND lower(name) = ANY($2::text[])`,
 			tenantID, roleNames)
 		if err != nil {
@@ -592,7 +592,7 @@ func (s *UserStore) existingIDs(ctx context.Context, query string, tenantID uuid
 	if len(ids) == 0 {
 		return found, nil
 	}
-	rows, err := s.pool.Query(ctx, query, tenantID, ids)
+	rows, err := db(ctx, s.pool).Query(ctx, query, tenantID, ids)
 	if err != nil {
 		return nil, err
 	}

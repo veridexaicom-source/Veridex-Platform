@@ -24,7 +24,7 @@ func NewTokenStore(pool *pgxpool.Pool) *TokenStore {
 func (s *TokenStore) CreateRefreshToken(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time) error {
 	id := uuid.New()
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
 		 VALUES ($1, $2, $3, $4, NOW())`,
 		id, userID, tokenHash, expiresAt,
@@ -38,7 +38,7 @@ func (s *TokenStore) CreateRefreshToken(ctx context.Context, userID uuid.UUID, t
 
 func (s *TokenStore) GetRefreshToken(ctx context.Context, tokenHash string) (*model.RefreshToken, error) {
 	var t model.RefreshToken
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, user_id, token_hash, expires_at, revoked_at, usage_count, created_at
 		 FROM refresh_tokens WHERE token_hash = $1`, tokenHash,
 	).Scan(&t.ID, &t.UserID, &t.TokenHash, &t.ExpiresAt, &t.RevokedAt, &t.UsageCount, &t.CreatedAt)
@@ -53,7 +53,7 @@ func (s *TokenStore) GetRefreshToken(ctx context.Context, tokenHash string) (*mo
 
 func (s *TokenStore) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error {
 	now := time.Now()
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = $1 WHERE id = $2 AND revoked_at IS NULL`,
 		now, id,
 	)
@@ -68,7 +68,7 @@ func (s *TokenStore) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
 // user_sessions revoke into the refresh_tokens row it's tied to.
 func (s *TokenStore) RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) error {
 	now := time.Now()
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = $1 WHERE token_hash = $2 AND revoked_at IS NULL`,
 		now, tokenHash,
 	)
@@ -80,7 +80,7 @@ func (s *TokenStore) RevokeRefreshTokenByHash(ctx context.Context, tokenHash str
 
 func (s *TokenStore) RevokeAllUserTokens(ctx context.Context, userID uuid.UUID) (int, error) {
 	now := time.Now()
-	tag, err := s.pool.Exec(ctx,
+	tag, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = $1 WHERE user_id = $2 AND revoked_at IS NULL AND expires_at > NOW()`,
 		now, userID,
 	)
@@ -91,7 +91,7 @@ func (s *TokenStore) RevokeAllUserTokens(ctx context.Context, userID uuid.UUID) 
 }
 
 func (s *TokenStore) RevokeAllUserSessions(ctx context.Context, userID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM user_sessions WHERE user_id = $1 AND expires_at > NOW()`,
 		userID,
 	)

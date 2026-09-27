@@ -28,7 +28,7 @@ func (s *ImpersonationStore) Create(ctx context.Context, sess *model.TenantImper
 	if sess.TokenJTI != uuid.Nil {
 		jti = &sess.TokenJTI
 	}
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO tenant_impersonation_sessions (id, tenant_id, actor_user_id, target_user_id, reason, started_at, expires_at, audit_ref, token_jti)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		sess.ID, sess.TenantID, sess.ActorUserID, sess.TargetUserID, sess.Reason, sess.StartedAt, sess.ExpiresAt, sess.AuditRef, jti,
@@ -45,7 +45,7 @@ func (s *ImpersonationStore) Get(ctx context.Context, id uuid.UUID) (*model.Tena
 	// pointer -- scanning SQL NULL straight into uuid.UUID errors out, which
 	// would break Get (and therefore EndSession) for every legacy session.
 	var jti *uuid.UUID
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, actor_user_id, target_user_id, reason, started_at, expires_at, ended_at, audit_ref, token_jti
 		 FROM tenant_impersonation_sessions WHERE id = $1`,
 		id,
@@ -63,7 +63,7 @@ func (s *ImpersonationStore) Get(ctx context.Context, id uuid.UUID) (*model.Tena
 }
 
 func (s *ImpersonationStore) End(ctx context.Context, id uuid.UUID) error {
-	tag, err := s.pool.Exec(ctx,
+	tag, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE tenant_impersonation_sessions SET ended_at = now() WHERE id = $1 AND ended_at IS NULL`,
 		id,
 	)

@@ -28,14 +28,6 @@ func NewPostgresPool(ctx context.Context, databaseURL string, maxConns, minConns
 	return pool, nil
 }
 
-func SetTenantContext(ctx context.Context, pool *pgxpool.Pool, tenantID string) error {
-	_, err := pool.Exec(ctx, "SELECT set_config('app.current_tenant_id', $1, false)", tenantID)
-	if err != nil {
-		return fmt.Errorf("failed to set tenant context: %w", err)
-	}
-	return nil
-}
-
 func HealthCheck(ctx context.Context, pool *pgxpool.Pool) error {
 	err := pool.Ping(ctx)
 	if err != nil {

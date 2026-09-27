@@ -46,7 +46,7 @@ func (s *TenantStore) Create(ctx context.Context, req *model.CreateTenantRequest
 		UpdatedAt: now,
 	}
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO tenants (id, name, slug, status, type, settings, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		tenant.ID, tenant.Name, tenant.Slug, tenant.Status, tenant.Type, tenant.Settings,
@@ -61,7 +61,7 @@ func (s *TenantStore) Create(ctx context.Context, req *model.CreateTenantRequest
 
 func (s *TenantStore) Get(ctx context.Context, id uuid.UUID) (*model.Tenant, error) {
 	var t model.Tenant
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, name, slug, status, type, settings, created_at, updated_at, deleted_at
 		 FROM tenants WHERE id = $1 AND deleted_at IS NULL`, id,
 	).Scan(&t.ID, &t.Name, &t.Slug, &t.Status, &t.Type, &t.Settings, &t.CreatedAt, &t.UpdatedAt, &t.DeletedAt)
@@ -76,7 +76,7 @@ func (s *TenantStore) Get(ctx context.Context, id uuid.UUID) (*model.Tenant, err
 
 func (s *TenantStore) GetBySlug(ctx context.Context, slug string) (*model.Tenant, error) {
 	var t model.Tenant
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, name, slug, status, type, settings, created_at, updated_at, deleted_at
 		 FROM tenants WHERE slug = $1 AND deleted_at IS NULL`, slug,
 	).Scan(&t.ID, &t.Name, &t.Slug, &t.Status, &t.Type, &t.Settings, &t.CreatedAt, &t.UpdatedAt, &t.DeletedAt)
@@ -101,7 +101,7 @@ func (s *TenantStore) List(ctx context.Context, status string) ([]model.Tenant, 
 
 	query += " ORDER BY created_at DESC"
 
-	rows, err := s.pool.Query(ctx, query, args...)
+	rows, err := db(ctx, s.pool).Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list tenants: %w", err)
 	}
@@ -144,7 +144,7 @@ func (s *TenantStore) Update(ctx context.Context, id uuid.UUID, req *model.Updat
 	query += fmt.Sprintf(" WHERE id = $%d AND deleted_at IS NULL", argIdx)
 	args = append(args, id)
 
-	_, err := s.pool.Exec(ctx, query, args...)
+	_, err := db(ctx, s.pool).Exec(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update tenant: %w", err)
 	}
@@ -154,7 +154,7 @@ func (s *TenantStore) Update(ctx context.Context, id uuid.UUID, req *model.Updat
 
 func (s *TenantStore) SoftDelete(ctx context.Context, id uuid.UUID) error {
 	now := time.Now()
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE tenants SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`,
 		now, id,
 	)

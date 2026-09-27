@@ -36,7 +36,7 @@ func (s *SCIMTokenStore) Create(ctx context.Context, tenantID, createdBy uuid.UU
 	tokenHash := hex.EncodeToString(hash[:])
 
 	id := uuid.New()
-	_, err = s.pool.Exec(ctx,
+	_, err = db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO scim_tokens (id, tenant_id, token_hash, created_by) VALUES ($1, $2, $3, $4)`,
 		id, tenantID, tokenHash, createdBy,
 	)
@@ -55,7 +55,7 @@ func (s *SCIMTokenStore) ResolveTenant(ctx context.Context, rawToken string) (uu
 	tokenHash := hex.EncodeToString(hash[:])
 
 	var tenantID uuid.UUID
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT tenant_id FROM scim_tokens WHERE token_hash = $1 AND revoked_at IS NULL`,
 		tokenHash,
 	).Scan(&tenantID)
@@ -69,7 +69,7 @@ func (s *SCIMTokenStore) ResolveTenant(ctx context.Context, rawToken string) (uu
 }
 
 func (s *SCIMTokenStore) Revoke(ctx context.Context, tenantID, id uuid.UUID) error {
-	tag, err := s.pool.Exec(ctx,
+	tag, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE scim_tokens SET revoked_at = now() WHERE id = $1 AND tenant_id = $2 AND revoked_at IS NULL`,
 		id, tenantID,
 	)

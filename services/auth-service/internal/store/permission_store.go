@@ -33,7 +33,7 @@ func (s *PermissionStore) Create(ctx context.Context, tenantID uuid.UUID, req *m
 		Granted:      true,
 	}
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO permissions (id, tenant_id, resource_type, action, name, description, granted, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
 		p.ID, p.TenantID, p.ResourceType, p.Action, p.Name, p.Description, p.Granted,
@@ -47,7 +47,7 @@ func (s *PermissionStore) Create(ctx context.Context, tenantID uuid.UUID, req *m
 
 func (s *PermissionStore) Get(ctx context.Context, id uuid.UUID) (*model.Permission, error) {
 	var p model.Permission
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, tenant_id, resource_type, action, name, description, granted, created_at
 		 FROM permissions WHERE id = $1`, id,
 	).Scan(&p.ID, &p.TenantID, &p.ResourceType, &p.Action, &p.Name, &p.Description, &p.Granted, &p.CreatedAt)
@@ -61,7 +61,7 @@ func (s *PermissionStore) Get(ctx context.Context, id uuid.UUID) (*model.Permiss
 }
 
 func (s *PermissionStore) List(ctx context.Context, tenantID uuid.UUID) ([]model.Permission, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, tenant_id, resource_type, action, name, description, granted, created_at
 		 FROM permissions WHERE tenant_id = $1 ORDER BY resource_type, action`, tenantID,
 	)
@@ -84,7 +84,7 @@ func (s *PermissionStore) List(ctx context.Context, tenantID uuid.UUID) ([]model
 }
 
 func (s *PermissionStore) Delete(ctx context.Context, id uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM permissions WHERE id = $1`, id,
 	)
 	if err != nil {
@@ -94,7 +94,7 @@ func (s *PermissionStore) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *PermissionStore) GrantUserPermission(ctx context.Context, userID, permissionID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO user_permissions (user_id, permission_id)
 		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 		userID, permissionID,
@@ -106,7 +106,7 @@ func (s *PermissionStore) GrantUserPermission(ctx context.Context, userID, permi
 }
 
 func (s *PermissionStore) RevokeUserPermission(ctx context.Context, userID, permissionID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM user_permissions WHERE user_id = $1 AND permission_id = $2`,
 		userID, permissionID,
 	)
@@ -117,7 +117,7 @@ func (s *PermissionStore) RevokeUserPermission(ctx context.Context, userID, perm
 }
 
 func (s *PermissionStore) GetUserPermissions(ctx context.Context, userID uuid.UUID) ([]model.Permission, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT p.id, p.tenant_id, p.resource_type, p.action, p.name, p.description, p.granted, p.created_at
 		 FROM permissions p
 		 INNER JOIN user_permissions up ON up.permission_id = p.id
@@ -159,7 +159,7 @@ func (s *PermissionStore) GetUserPermissions(ctx context.Context, userID uuid.UU
 }
 
 func (s *PermissionStore) GetRolePermissions(ctx context.Context, roleID uuid.UUID) ([]model.Permission, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT p.id, p.tenant_id, p.resource_type, p.action, p.name, p.description, p.granted, p.created_at
 		 FROM permissions p
 		 INNER JOIN role_permissions rp ON rp.permission_id = p.id

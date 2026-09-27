@@ -25,7 +25,7 @@ func (s *WebAuthnStore) Create(ctx context.Context, rec *model.WebAuthnCredentia
 	rec.ID = uuid.New()
 	rec.CreatedAt = time.Now()
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO webauthn_credentials (id, user_id, credential_id, name, credential, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6)`,
 		rec.ID, rec.UserID, rec.CredentialID, rec.Name, rec.Credential, rec.CreatedAt,
@@ -37,7 +37,7 @@ func (s *WebAuthnStore) Create(ctx context.Context, rec *model.WebAuthnCredentia
 }
 
 func (s *WebAuthnStore) ListByUser(ctx context.Context, userID uuid.UUID) ([]model.WebAuthnCredentialRecord, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, user_id, credential_id, name, credential, created_at, last_used_at
 		 FROM webauthn_credentials WHERE user_id = $1 ORDER BY created_at`, userID,
 	)
@@ -59,7 +59,7 @@ func (s *WebAuthnStore) ListByUser(ctx context.Context, userID uuid.UUID) ([]mod
 
 func (s *WebAuthnStore) Get(ctx context.Context, id uuid.UUID) (*model.WebAuthnCredentialRecord, error) {
 	var r model.WebAuthnCredentialRecord
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, user_id, credential_id, name, credential, created_at, last_used_at
 		 FROM webauthn_credentials WHERE id = $1`, id,
 	).Scan(&r.ID, &r.UserID, &r.CredentialID, &r.Name, &r.Credential, &r.CreatedAt, &r.LastUsedAt)
@@ -76,7 +76,7 @@ func (s *WebAuthnStore) Get(ctx context.Context, id uuid.UUID) (*model.WebAuthnC
 // ownership check, enforced again here so a missing/incorrect handler-level
 // check can never delete another user's credential.
 func (s *WebAuthnStore) DeleteOwned(ctx context.Context, id, userID uuid.UUID) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
+	tag, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM webauthn_credentials WHERE id = $1 AND user_id = $2`, id, userID,
 	)
 	if err != nil {
@@ -89,7 +89,7 @@ func (s *WebAuthnStore) DeleteOwned(ctx context.Context, id, userID uuid.UUID) (
 // last-used timestamp after a successful authentication ceremony.
 func (s *WebAuthnStore) Touch(ctx context.Context, id uuid.UUID, cred model.WebAuthnCredentialRecord) error {
 	now := time.Now()
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`UPDATE webauthn_credentials SET credential = $1, last_used_at = $2 WHERE id = $3`,
 		cred.Credential, now, id,
 	)

@@ -42,7 +42,7 @@ func (s *SessionStore) Create(ctx context.Context, userID uuid.UUID, refreshHash
 		ipParam = ipAddress
 	}
 
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO user_sessions (id, user_id, refresh_hash, device_info, ip_address, expires_at, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		session.ID, session.UserID, session.RefreshHash, session.DeviceInfo, ipParam,
@@ -62,7 +62,7 @@ func (s *SessionStore) Get(ctx context.Context, id uuid.UUID) (*model.UserSessio
 	// decode path from inet (OID 869) into a Go string/*string, and strips
 	// the /32 netmask inet::text would otherwise include -- a session's IP
 	// should render as a plain address, not CIDR notation.
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`SELECT id, user_id, device_info, host(ip_address), expires_at, created_at
 		 FROM user_sessions WHERE id = $1`, id,
 	).Scan(&sess.ID, &sess.UserID, &sess.DeviceInfo, &ip, &sess.ExpiresAt, &sess.CreatedAt)
@@ -79,7 +79,7 @@ func (s *SessionStore) Get(ctx context.Context, id uuid.UUID) (*model.UserSessio
 }
 
 func (s *SessionStore) ListByUser(ctx context.Context, userID uuid.UUID) ([]model.UserSession, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT id, user_id, device_info, host(ip_address), expires_at, created_at
 		 FROM user_sessions WHERE user_id = $1 ORDER BY created_at DESC`, userID,
 	)
@@ -112,7 +112,7 @@ func (s *SessionStore) ListByUser(ctx context.Context, userID uuid.UUID) ([]mode
 // device keeps working).
 func (s *SessionStore) Revoke(ctx context.Context, id uuid.UUID) (string, error) {
 	var refreshHash string
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`DELETE FROM user_sessions WHERE id = $1 RETURNING refresh_hash`, id,
 	).Scan(&refreshHash)
 	if err != nil {
@@ -131,7 +131,7 @@ func (s *SessionStore) Revoke(ctx context.Context, id uuid.UUID) (string, error)
 // Same refresh_hash-return rationale as Revoke.
 func (s *SessionStore) RevokeForUser(ctx context.Context, id uuid.UUID, userID uuid.UUID) (string, error) {
 	var refreshHash string
-	err := s.pool.QueryRow(ctx,
+	err := db(ctx, s.pool).QueryRow(ctx,
 		`DELETE FROM user_sessions WHERE id = $1 AND user_id = $2 RETURNING refresh_hash`, id, userID,
 	).Scan(&refreshHash)
 	if err != nil {
@@ -147,7 +147,7 @@ func (s *SessionStore) RevokeForUser(ctx context.Context, id uuid.UUID, userID u
 // caller can revoke each underlying refresh token too (same rationale as
 // Revoke/RevokeForUser).
 func (s *SessionStore) RevokeAllByUser(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	rows, err := s.pool.Query(ctx,
+	rows, err := db(ctx, s.pool).Query(ctx,
 		`DELETE FROM user_sessions WHERE user_id = $1 RETURNING refresh_hash`, userID,
 	)
 	if err != nil {
@@ -170,7 +170,7 @@ func (s *SessionStore) RevokeAllByUser(ctx context.Context, userID uuid.UUID) ([
 // token. Called on refresh-token rotation so the old session entry doesn't
 // linger after its refresh token has been superseded.
 func (s *SessionStore) DeleteByRefreshHash(ctx context.Context, refreshHash string) error {
-	_, err := s.pool.Exec(ctx,
+	_, err := db(ctx, s.pool).Exec(ctx,
 		`DELETE FROM user_sessions WHERE refresh_hash = $1`, refreshHash,
 	)
 	if err != nil {
