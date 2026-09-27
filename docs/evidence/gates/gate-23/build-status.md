@@ -122,6 +122,14 @@ must not be `preferred`, and must require `veridex.io/storage-domain=minio`.
 
 ## 5. C6 — why the PDB *is* the maintenance guard
 
+> **Correction, 2026-09-27 (closure).** The argument below is wrong. A
+> returned MinIO pod is Ready while its drive still heals (the readiness
+> probe is `/minio/health/cluster`, and a healing drive counts toward
+> quorum), so `minAvailable: 3` allows a second drain mid-heal. The
+> MinIO-aware half is now `ansible/playbooks/maintain-node.yml`, which calls
+> `/minio/health/cluster?maintenance=true`. See `closure.md` for C6.
+> The text below is kept as written.
+
 The requirement reads "PodDisruptionBudget **and** a MinIO-aware maintenance
 guard", which invites building a second thing. It does not need one, and the
 reason is `minAvailable`.

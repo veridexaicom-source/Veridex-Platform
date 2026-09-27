@@ -224,3 +224,45 @@ Signatures are redacted in Loki (`Signature=REDACTED`) by a Lua filter in
 Fluent Bit; the access key id is kept. If raw signatures ever appear in
 `{job="minio-audit"}`, the filter is not running and the audit trail is again
 recording replayable root requests — treat that as a security issue.
+
+---
+
+## 7. Taking a MinIO node out for maintenance
+
+**Built 2026-09-27 (Gate 23). The guard is tested against a simulated cluster
+(`tests/test_node_maintenance.py`); a real drain and return has not yet been
+run through it.**
+
+Always drain a node with the playbook, never with `kubectl drain` by hand.
+Run from `ansible/`, one node at a time:
+
+```
+ansible-playbook playbooks/maintain-node.yml -e maintain_node=<node> -e maintain_action=check
+ansible-playbook playbooks/maintain-node.yml -e maintain_node=<node> -e maintain_action=drain
+# ... maintenance ...
+ansible-playbook playbooks/maintain-node.yml -e maintain_node=<node> -e maintain_action=return
+```
+
+**Why the PodDisruptionBudget is not enough.** It stops a second drain while
+a drive is *offline*. It does not stop one while a returned drive is still
+*healing*: the readiness probe is `/minio/health/cluster`, a healing drive
+counts toward quorum, so the returned pod is Ready and the budget allows the
+next eviction. Objects written while the first node was away would then be
+down to their last spare shard.
+
+**What the playbook does on a MinIO domain:**
+
+- `drain` calls `/minio/health/cluster?maintenance=true` for the node's pod.
+  MinIO excludes that node's drives and answers 200 only if the rest hold
+  write quorum and none is healing, otherwise 412. Anything but 200 stops the
+  run before a pod is evicted.
+- `return` uncordons, waits for the pod to be Ready, then waits until every
+  one of the four pods passes the same check. Each check excludes only its
+  own drives, so all four passing means no drive is healing anywhere. Only
+  then is the next MinIO node safe to drain. The default wait is one hour.
+
+If `return` times out, the node is back but still healing. Do not drain
+another MinIO node; re-run `return` until it passes.
+
+The check and the drain are two steps. If something changes between them,
+the budget still holds the offline case.

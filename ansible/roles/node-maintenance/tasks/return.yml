@@ -1,0 +1,64 @@
+---
+# Uncordon, then on a MinIO domain wait until the set has healed.
+#
+# Idempotent: uncordoning an uncordoned node changes nothing, and the waits
+# pass at once on a healed set.
+
+- name: Uncordon the node
+  ansible.builtin.command:
+    cmd: k3s kubectl uncordon {{ maintain_node }}
+  register: _nm_uncordon
+  changed_when: "'already uncordoned' not in _nm_uncordon.stdout"
+
+- name: Wait for MinIO to heal before the next drain
+  when: _nm_minio
+  block:
+    - name: Wait for the node's MinIO pod to be Ready
+      ansible.builtin.command:
+        cmd: >-
+          k3s kubectl -n {{ node_maintenance_minio_namespace }} get pods
+          -l {{ node_maintenance_minio_selector }}
+          --field-selector spec.nodeName={{ maintain_node }}
+          -o jsonpath={.items[*].status.containerStatuses[*].ready}
+      register: _nm_ready
+      changed_when: false
+      until: _nm_ready.stdout | trim == 'true'
+      retries: "{{ node_maintenance_ready_retries }}"
+      delay: "{{ node_maintenance_ready_delay }}"
+
+    - name: List every MinIO pod
+      ansible.builtin.command:
+        cmd: >-
+          k3s kubectl -n {{ node_maintenance_minio_namespace }} get pods
+          -l {{ node_maintenance_minio_selector }}
+          -o jsonpath={.items[*].metadata.name}
+      register: _nm_all
+      changed_when: false
+
+    - name: Assert all four MinIO pods exist
+      ansible.builtin.assert:
+        that: _nm_all.stdout.split() | length == 4
+        fail_msg: "Expected four MinIO pods, found '{{ _nm_all.stdout }}'."
+        quiet: true
+
+    # Each pod's check excludes only its own drives, so a drive healing on
+    # node H fails the check on every pod except H's. All four passing
+    # together therefore means no drive is healing anywhere, and the set
+    # holds quorum without any single node: the next drain is safe.
+    - name: Wait until every MinIO pod passes the maintenance check
+      ansible.builtin.shell:
+        cmd: |
+          for pod in {{ _nm_all.stdout.split() | map('quote') | join(' ') }}; do
+            k3s kubectl get --raw "{{ _nm_proxy | replace('{POD}', '$pod') }}" >/dev/null || exit 1
+          done
+        executable: /bin/bash
+      register: _nm_healed
+      changed_when: false
+      until: _nm_healed.rc == 0
+      retries: "{{ node_maintenance_heal_retries }}"
+      delay: "{{ node_maintenance_heal_delay }}"
+
+- name: Report the state the node is left in
+  ansible.builtin.debug:
+    msg: >-
+      {{ maintain_node }} is back{{ ' and MinIO has finished healing; another MinIO domain may now be drained' if _nm_minio else '' }}.

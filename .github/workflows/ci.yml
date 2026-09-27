@@ -103,6 +103,7 @@ jobs:
           done
           python3 scripts/lint-ksops-overlay.py --self-test
           python3 scripts/lint-ksops-overlay.py
+          python3 tests/test_node_maintenance.py
 
       - name: Download the pinned Argo CD CLI
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.argocd == 'true'

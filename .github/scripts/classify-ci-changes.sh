@@ -28,8 +28,8 @@ while IFS= read -r path; do
   [[ "$path" == kubernetes/infrastructure/monitoring/vm-readonly.yaml || "$path" == kubernetes/cluster/access/operator.yaml || "$path" == kubernetes/cluster/policies/* || "$path" == scripts/test-vm-readonly-route.py ]] && hit[vm_route]=1
   [[ "$path" == kubernetes/cluster/policies/rbac-guard.yaml || "$path" == kubernetes/cluster/namespaces/active/* || "$path" == kubernetes/cluster/wave6-safeguards/* || "$path" == scripts/test-rbac-guard-admission.py ]] && hit[rbac]=1
   [[ "$path" == ansible/* || "$path" == kubernetes/* || "$path" == gitops/* ]] && hit[yaml]=1
-  [[ "$path" == ansible/* || "$path" == scripts/lint-ksops-overlay.py ]] && hit[ansible]=1
-  [[ "$path" == kubernetes/platform/object-storage/* || "$path" == ansible/inventory/production/group_vars/all.yml || "$path" == scripts/verify-minio-topology.py ]] && hit[minio]=1
+  [[ "$path" == ansible/* || "$path" == scripts/lint-ksops-overlay.py || "$path" == tests/test_node_maintenance.py ]] && hit[ansible]=1
+  [[ "$path" == kubernetes/platform/object-storage/* || "$path" == gitops/* || "$path" == ansible/inventory/production/group_vars/all.yml || "$path" == scripts/verify-minio-topology.py ]] && hit[minio]=1
 done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
 
 if [[ ${hit[all]:-0} == 1 ]]; then

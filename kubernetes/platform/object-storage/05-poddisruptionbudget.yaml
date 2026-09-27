@@ -11,9 +11,15 @@
 # Why three. The four drives form one erasure set with EC:2 parity, so the
 # set tolerates the loss of two drives for reads but needs write quorum to
 # accept new objects. Allowing only one voluntary disruption at a time keeps
-# a drain from removing a second drive while the first is still healing --
-# an involuntary failure during a planned drain is exactly the case this
-# budget exists for.
+# a drain from removing a second drive while the first is still OFFLINE.
+#
+# It does NOT stop a drain while a returned drive is still HEALING: the pods'
+# readiness probe is /minio/health/cluster, a healing drive counts toward
+# quorum, so a returned pod is Ready and this budget allows the next
+# eviction. That half of Gate 23's "MinIO-aware maintenance guard" is
+# ansible/playbooks/maintain-node.yml, which asks MinIO
+# (/minio/health/cluster?maintenance=true) before draining a MinIO domain
+# and waits for healing to finish after returning it.
 #
 # This budget governs VOLUNTARY disruption only (drains, evictions). It does
 # not and cannot stop a node crashing, which is what the Gate 13 acceptance

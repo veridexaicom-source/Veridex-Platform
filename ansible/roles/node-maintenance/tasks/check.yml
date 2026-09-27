@@ -1,0 +1,40 @@
+---
+# Read-only: may this node go down now? Changes nothing.
+
+- name: Report that PodDisruptionBudgets alone govern this node
+  ansible.builtin.debug:
+    msg: >-
+      {{ maintain_node }} is not a MinIO domain. No MinIO check applies;
+      a drain is still bounded by every PodDisruptionBudget.
+  when: not _nm_minio
+
+- name: Ask MinIO whether it may lose this node
+  when: _nm_minio
+  block:
+    - name: Assert exactly one MinIO pod runs on the node
+      ansible.builtin.assert:
+        that: _nm_pod.stdout.split() | length == 1
+        fail_msg: >-
+          Expected one running MinIO pod on {{ maintain_node }}, found
+          '{{ _nm_pod.stdout }}'. The set is not in the state a maintenance
+          check can judge; do not drain.
+        quiet: true
+
+    - name: Call the MinIO maintenance check for the node's pod
+      ansible.builtin.command:
+        cmd: k3s kubectl get --raw {{ _nm_proxy | replace('{POD}', _nm_pod.stdout) }}
+      register: _nm_check
+      changed_when: false
+      failed_when: false
+
+    - name: Refuse unless MinIO agrees
+      ansible.builtin.assert:
+        that: _nm_check.rc == 0
+        fail_msg: >-
+          MinIO refuses maintenance on {{ maintain_node }}: without its drives
+          the set would lose write quorum, or another drive is still healing
+          (412), or the check could not be reached. Do not drain. Detail:
+          {{ _nm_check.stderr | default('') | trim }}
+        success_msg: >-
+          MinIO allows taking {{ maintain_node }} down: the other drives hold
+          write quorum and none is healing.
