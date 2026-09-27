@@ -81,24 +81,40 @@ that the model reserves for a later ADR.
 
 ### 4. The narrow cross-tenant path (requirement 4)
 
-Pre-tenant lookups become `SECURITY DEFINER` SQL functions, owned by
-`authuser` and created by migration:
+Pre-tenant lookups go through `SECURITY DEFINER` **resolver** functions
+(migration 033), owned by the migration runner. Each one maps a secret to a
+`tenant_id` and returns **nothing else**. The service then opens `InTenant`
+with that tenant and runs the normal, RLS-scoped store method, which keeps
+every validity check (expiry, used, revoked, status). No password hash, token
+row or user row leaves a definer function.
 
-- each has `SET search_path = pg_catalog, public`;
-- `auth_app` gets `EXECUTE` and nothing else on them;
-- each returns only the columns its caller needs.
+- Each has `SET search_path = pg_catalog, public, pg_temp`, with `pg_temp`
+  last so a temporary object cannot shadow a table, and schema-qualified
+  tables.
+- `EXECUTE` is revoked from `PUBLIC` and granted to `auth_app` only.
 
-Candidates:
+Resolvers, after an audit of every store call keyed by a secret
+(2026-09-27):
 
-- `auth_lookup_user_for_login(email)`: returns the user id, tenant id,
-  password hash and status, and only for active users.
-- `auth_lookup_user_for_reset(email)`
-- `auth_lookup_api_key(hash)`
-- `auth_lookup_tenant_by_slug(slug)`
-- the SCIM-token and refresh-token lookups, if the audit confirms they have
-  no tenant beforehand.
+| Function | Runtime path | Maps |
+|---|---|---|
+| `auth_resolve_login_tenant(email)` | login (`GetByEmailGlobal`) | earliest active account with this email |
+| `auth_resolve_activation_tenant(email)` | password-reset request (`GetActivatableByEmailGlobal`) | as login, plus invited accounts |
+| `auth_resolve_reset_token_tenant(hash)` | reset confirmation (`IsUsable`, `CompleteActivation`) | the token's user's tenant |
+| `auth_resolve_refresh_token_tenant(hash)` | token refresh (`GetRefreshToken`, `DeleteByRefreshHash`) | the token's user's tenant |
+| `auth_resolve_scim_token_tenant(hash)` | SCIM auth (`ResolveTenant`) | the token's tenant |
 
-The service opens `InTenant` with the tenant each function returns.
+Superseded: the earlier candidates that returned rows (the user id,
+password hash and status for login). `APIKeyStore.GetByHash` and
+`TenantStore.GetBySlug` have no runtime callers, so they need no resolver.
+`RevokeRefreshTokenByHash` is called only from authenticated handlers,
+where the tenant comes from the JWT.
+
+The functions run as the migration runner, whom `FORCE ROW LEVEL SECURITY`
+binds. Once phase 3 drops `admin_bypass`, they would see no rows. Migration
+033 therefore adds a SELECT-only policy `TO CURRENT_USER USING (true)` on the
+tables they read (`users`, `password_reset_tokens`, `refresh_tokens`,
+`scim_tokens`). `auth_app` is unaffected.
 
 Rejected: a second, `BYPASSRLS` connection pool for these paths. It turns an
 enumerable set of lookups into "any query sent on that pool".
