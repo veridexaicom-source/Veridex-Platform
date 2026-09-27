@@ -24,9 +24,9 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/lestrrat-go/jwx/v2/jwt"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/handler"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/handler"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
 )
 
 const (

@@ -8,9 +8,9 @@ import (
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/redis/rueidis"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/config"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/handler"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/config"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/handler"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
 )
 
 type Dependencies struct {

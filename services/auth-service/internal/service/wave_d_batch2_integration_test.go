@@ -15,9 +15,9 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/pquerna/otp/totp"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // testMFAEncryptionKeyHex is a fixed, non-production 32-byte AES-256-GCM key
