@@ -1,0 +1,25 @@
+gate: 23
+check: G23-C4
+captured_utc: 2026-09-27T20:17:24Z
+repo_commit: e018f608a007709a2ceefa693299a1389d1ca20a
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: kubectl get pv -o json | python -c 'import json,sys
+pv=[p for p in json.load(sys.stdin)["items"] if p["spec"].get("storageClassName")=="minio-local"]
+pairs={(p["spec"]["nodeAffinity"]["required"]["nodeSelectorTerms"][0]["matchExpressions"][0]["values"][0],p["spec"].get("local",{}).get("path")) for p in pv}
+for p in sorted(pv,key=lambda x:x["metadata"]["name"]): print(p["metadata"]["name"],p["spec"]["nodeAffinity"]["required"]["nodeSelectorTerms"][0]["matchExpressions"][0]["values"],p["spec"].get("local",{}).get("path"),p["spec"]["persistentVolumeReclaimPolicy"],(p["spec"].get("claimRef") or {}).get("name"),p["status"]["phase"])
+print("minio PVs: %d, unique node/path pairs: %d, retain: %d, csi: %d, bound: %d" % (len(pv),len(pairs),sum(p["spec"]["persistentVolumeReclaimPolicy"]=="Retain" for p in pv),sum("csi" in p["spec"] for p in pv),sum(p["status"]["phase"]=="Bound" for p in pv)))'
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Local PVs share one path string on four different nodes; each (node, path) pair is unique. Does not inspect the host filesystems.
+
+PersistentVolume node affinity; four unique local devices or paths
+
+minio-drive-0 ['veridex-agent-1'] /var/lib/minio/data Retain data-minio-0 Bound
+minio-drive-1 ['veridex-agent-2'] /var/lib/minio/data Retain data-minio-1 Bound
+minio-drive-2 ['veridex-server-1'] /var/lib/minio/data Retain data-minio-2 Bound
+minio-drive-3 ['veridex-server-2'] /var/lib/minio/data Retain data-minio-3 Bound
+minio PVs: 4, unique node/path pairs: 4, retain: 4, csi: 0, bound: 4
