@@ -113,9 +113,11 @@ that the model reserves for a later ADR.
   `tenant_isolation` alone, so a tenant cannot change the catalogue.
   Rejected: copying the catalogue into every tenant, which means a large data
   migration and fanning out every future catalogue change.
-- **Inventory metric:** `auth_store_unscoped_calls_total{caller}` counts
-  store calls made with no tenant, by store method. Every one of them would
-  see no tenant rows once phase 3 drops `admin_bypass`.
+- **Inventory metric:** 2c-3c's `auth_store_unscoped_calls_total{caller}`
+  counted store calls made with no tenant, by store method. Phase 3a replaces
+  it with `auth_db_unscoped_checkouts_total{method}` (Delivery, 3a), which
+  also treats a platform-scoped call as scoped; the old counter would report
+  every admin, internal and worker call as unscoped.
 
 ### 3. FORCE everywhere, no blanket bypass (requirement 3)
 
