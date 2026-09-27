@@ -66,8 +66,27 @@ that the model reserves for a later ADR.
   (implemented by both `pgx.Tx` and the pool), read from the context. Outside
   `InTenant` the context carries no transaction, and a query against a FORCEd
   table then sees **zero rows**. That is the fail-closed default.
-- The JWT middleware resolves the tenant from verified claims only. Each
-  authenticated request runs its store calls inside one `InTenant`.
+- The JWT middleware resolves the tenant from verified claims only.
+- **Activation (decided 2026-09-27, phase 2c-3): a checkout hook, not a
+  transaction per request or per store method.** `store.WithTenant(ctx, id)`
+  marks the request context. The pool's `BeforeAcquire` hook sets the
+  session's `app.current_tenant_id` on **every** checkout: the context's
+  tenant, or `''` when it has none. So a tenant can never outlive the
+  checkout that needed it, whatever the previous borrower set. The value last
+  written is cached on the connection (pgconn `CustomData`) to skip the round
+  trip when unchanged. `InTenant`'s transaction-local value reverts to it at
+  commit or rollback, so the cache stays true. A failed write destroys the
+  connection rather than hand it out with a stale tenant.
+
+  Rejected:
+  - One transaction per HTTP request: it changes commit semantics (a
+    failed-login audit write would roll back with the request) and holds a
+    connection through bcrypt and Redis calls.
+  - One `InTenant` per store method: `Query` and `QueryRow` return rows
+    scanned after the call returns, so all 129 store methods would need
+    rewriting into closures, at three extra statements per call.
+
+  `InTenant` stays for flows that need several statements to be atomic.
 
 ### 3. FORCE everywhere, no blanket bypass (requirement 3)
 

@@ -1,0 +1,130 @@
+//go:build integration
+
+// RLS design phase 2c-3 (docs/architecture/auth-service-rls-design.md): the
+// pool's BeforeAcquire hook applies WithTenant's tenant, or clears it, on
+// every checkout. Runs as auth_app (SET ROLE) on a ONE-connection pool, so
+// every step below reuses the same session: a tenant left behind by one
+// checkout would be visible to the next.
+//
+// Run with:
+//
+//	TEST_DATABASE_URL=... go test -tags=integration ./internal/store/... -run TestTenantHook -v
+package store
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func singleConnAuthAppPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dbURL := os.Getenv("TEST_DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://postgres:postgres@localhost:15432/authtest?sslmode=disable"
+	}
+	cfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatalf("parse TEST_DATABASE_URL: %v", err)
+	}
+	cfg.MaxConns = 1
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET ROLE auth_app")
+		return err
+	}
+	cfg.BeforeAcquire = applyTenant // the hook NewPostgresPool installs
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Skipf("integration test requires postgres: %v", err)
+	}
+	var role string
+	if err := pool.QueryRow(context.Background(), "SELECT current_user").Scan(&role); err != nil || role != "auth_app" {
+		pool.Close()
+		if os.Getenv("TEST_DATABASE_URL") != "" {
+			t.Fatalf("cannot act as auth_app (current_user %q): %v", role, err)
+		}
+		t.Skipf("integration test requires postgres and role auth_app: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func TestTenantHookScopesEveryCheckout(t *testing.T) {
+	ctx := context.Background()
+	owner := resolveTestPool(t)
+	tenantA := seedTenant(ctx, t, owner)
+	tenantB := seedTenant(ctx, t, owner)
+	userA := seedUser(ctx, t, owner, tenantA, "hook-a", "active", false)
+	userB := seedUser(ctx, t, owner, tenantB, "hook-b", "active", false)
+
+	pool := singleConnAuthAppPool(t)
+	users := NewUserStore(pool)
+	sees := func(ctx context.Context, id uuid.UUID) bool {
+		t.Helper()
+		_, err := users.Get(ctx, id)
+		return err == nil
+	}
+	setting := func(ctx context.Context) string {
+		t.Helper()
+		var v *string
+		if err := pool.QueryRow(ctx, `SELECT current_setting('app.current_tenant_id', true)`).Scan(&v); err != nil {
+			t.Fatalf("read setting: %v", err)
+		}
+		if v == nil {
+			return "<null>"
+		}
+		return *v
+	}
+	inA, inB := WithTenant(ctx, tenantA), WithTenant(ctx, tenantB)
+
+	steps := []struct {
+		name        string
+		ctx         context.Context
+		seeA, seeB  bool
+		wantSetting string
+	}{
+		{"no tenant", ctx, true, true, ""},
+		{"tenant A", inA, true, false, tenantA.String()},
+		{"no tenant after A (no leak)", ctx, true, true, ""},
+		{"tenant B", inB, false, true, tenantB.String()},
+		{"tenant A after B", inA, true, false, tenantA.String()},
+		{"tenant A again (cached)", inA, true, false, tenantA.String()},
+		{"uuid.Nil is no tenant", WithTenant(ctx, uuid.Nil), true, true, ""},
+	}
+	for _, s := range steps {
+		if got := setting(s.ctx); got != s.wantSetting {
+			t.Errorf("%s: app.current_tenant_id = %q, want %q", s.name, got, s.wantSetting)
+		}
+		if got := sees(s.ctx, userA); got != s.seeA {
+			t.Errorf("%s: sees user A = %v, want %v", s.name, got, s.seeA)
+		}
+		if got := sees(s.ctx, userB); got != s.seeB {
+			t.Errorf("%s: sees user B = %v, want %v", s.name, got, s.seeB)
+		}
+	}
+
+	// InTenant's transaction-local tenant wins inside the transaction and
+	// reverts to the checkout's tenant afterwards, keeping the cache true.
+	err := InTenant(inA, pool, tenantB, func(ctx context.Context) error {
+		if sees(ctx, userA) || !sees(ctx, userB) {
+			t.Errorf("InTenant(B) under WithTenant(A): want tenant B only")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("InTenant: %v", err)
+	}
+	if got := setting(inA); got != tenantA.String() {
+		t.Errorf("after InTenant(B), WithTenant(A) checkout sees %q, want tenant A", got)
+	}
+	if !sees(inA, userA) || sees(inA, userB) {
+		t.Errorf("after InTenant(B), WithTenant(A) must see tenant A only")
+	}
+	if !sees(ctx, userB) {
+		t.Errorf("after InTenant(B), an unscoped checkout must see every tenant (admin_bypass)")
+	}
+}

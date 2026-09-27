@@ -19,6 +19,9 @@ func NewPostgresPool(ctx context.Context, databaseURL string, maxConns, minConns
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 1 * time.Minute
+	// Tenant scoping (RLS design phase 2c-3): every checkout applies the
+	// acquiring context's tenant, or clears it. See applyTenant.
+	cfg.BeforeAcquire = applyTenant
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
