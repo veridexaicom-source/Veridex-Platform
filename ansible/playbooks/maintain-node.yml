@@ -1,0 +1,18 @@
+---
+# Take one node out for maintenance and bring it back -- the sanctioned way
+# to drain a node on this cluster. Gate 23 C6: on a MinIO domain it refuses
+# unless MinIO agrees, and "return" waits until MinIO has healed. See
+# roles/node-maintenance and docs/data-plane/minio-operations.md.
+#
+#   ansible-playbook playbooks/maintain-node.yml -e maintain_node=<node> -e maintain_action=check
+#   ansible-playbook playbooks/maintain-node.yml -e maintain_node=<node> -e maintain_action=drain
+#   ansible-playbook playbooks/maintain-node.yml -e maintain_node=<node> -e maintain_action=return
+#
+# One node at a time. "check" changes nothing. Neither action restarts k3s,
+# Cilium, CoreDNS, kube-vip or a storage service.
+- name: Maintain one node
+  hosts: "{{ groups['k3s_servers'] | sort | first }}"
+  become: true
+  gather_facts: false
+  roles:
+    - node-maintenance

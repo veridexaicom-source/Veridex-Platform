@@ -101,6 +101,7 @@ jobs:
           done
           python3 scripts/lint-ksops-overlay.py --self-test
           python3 scripts/lint-ksops-overlay.py
+          python3 tests/test_node_maintenance.py
 
       - name: Download the pinned Argo CD CLI
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.argocd == 'true'
@@ -116,7 +117,9 @@ jobs:
 
       - name: Verify MinIO topology guarantees
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.minio == 'true'
-        run: python3 scripts/verify-minio-topology.py
+        run: |
+          python3 scripts/verify-minio-topology.py
+          python3 tests/test_verify_minio_topology.py
 
       - name: Set up Node
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.site == 'true'
