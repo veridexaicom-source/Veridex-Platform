@@ -336,10 +336,13 @@ data:
           #      so all four unready sums to 0 and fires, while a
           #      kube-state-metrics outage (no series at all) sums to nothing
           #      and does not page P0 for MinIO. absent() would have.
+          #      max by (pod) first: if two kube-state-metrics instances are
+          #      scraped at once (a rolling update surges one), every series
+          #      is doubled and a plain sum could hide a real drop.
           - alert: MinIOWriteQuorumLost
             expr: |
               max(minio_cluster_drive_online_total) < 3
-              or sum(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"}) < 3
+              or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3
             for: 1m
             labels:
               # P0 per observability-catalogue.md section 7, which lists "MinIO

@@ -160,3 +160,41 @@ tests:
         groupname: minio
         alertname: MinIOWriteQuorumLost
         exp_alerts: []
+
+  # 7. Two kube-state-metrics instances scraped at once (rolling-update
+  #    surge): every pod-ready series doubled, only two pods Ready, drive
+  #    counts lagging at 4 -> MUST fire. A plain sum() would read 4 and stay
+  #    quiet; max by (pod) de-duplicates first.
+  - interval: 30s
+    input_series:
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '4x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true",instance="ksm-a"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true",instance="ksm-a"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true",instance="ksm-a"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-3",condition="true",instance="ksm-a"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true",instance="ksm-b"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true",instance="ksm-b"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true",instance="ksm-b"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-3",condition="true",instance="ksm-b"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+            exp_annotations:
+              summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"

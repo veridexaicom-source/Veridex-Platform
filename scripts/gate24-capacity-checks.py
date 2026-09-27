@@ -38,7 +38,7 @@ PV_CAP = "150Gi"
 # The deployed quorum rule, whole (vmalert-deployment.yaml).
 QUORUM_EXPR = (
     "max(minio_cluster_drive_online_total) < 3\n"
-    'or sum(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"}) < 3'
+    'or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3'
 )
 
 FAILED = []
@@ -313,7 +313,7 @@ def c9():
     check("MinIOWriteQuorumLost quiet when one server alone reports 2 drives", bool(inst) and len(n) == 0)
     # Readiness branch alone, drive metric untouched: fewer than three Ready
     # (a sum of 0/1 series) fires, three does not.
-    r = 'sum(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})'
+    r = 'sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"}))'
     boundary("MinIOWriteQuorumLost (readiness)", live, r, f"({r} * 0 + 2)", f"({r} * 0 + 3)")
     # kube-state-metrics gone (no pod series at all) must not page P0 for
     # MinIO: the readiness branch then sums to nothing, not to 0.
