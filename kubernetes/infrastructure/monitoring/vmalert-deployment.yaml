@@ -859,15 +859,25 @@ data:
             expr: increase(alertmanager_notifications_failed_total[5m]) > 0
             for: 1m
             labels:
-              severity: P1
+              severity: P0
               class: meta
             annotations:
               summary: "Alertmanager {{ $labels.integration }} notification delivery is failing"
+          # Both self-health alerts are P0 (was P1, changed 2026-09-27): P1
+          # routes to ops-urgent, which only reaches the in-cluster sink, so on
+          # 2026-09-26 this alert fired and reached nobody. "The alert fabric is
+          # broken" must leave the cluster, and P0 (`page`) is the tier that
+          # reaches Grafana IRM.
+          #
+          # vmsingle is included so a scrape gap is seen, but a vmsingle
+          # outage cannot page through this rule: vmalert evaluates it against
+          # vmsingle itself, so the query fails instead of returning 0. That
+          # case is caught only by the external Watchdog heartbeat.
           - alert: AlertEvaluationPathDown
-            expr: up{job=~"vmalert|vmagent|alertmanager"} == 0 or absent(up{job="vmalert"}) or absent(up{job="vmagent"}) or absent(up{job="alertmanager"})
+            expr: up{job=~"vmalert|vmagent|vmsingle|alertmanager"} == 0 or absent(up{job="vmalert"}) or absent(up{job="vmagent"}) or absent(up{job="vmsingle"}) or absent(up{job="alertmanager"})
             for: 2m
             labels:
-              severity: P1
+              severity: P0
               class: meta
             annotations:
               summary: "A notification-fabric component is absent or down"

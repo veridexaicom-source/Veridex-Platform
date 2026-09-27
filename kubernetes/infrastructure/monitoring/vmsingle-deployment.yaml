@@ -91,13 +91,20 @@ spec:
           # leans on the page cache for its data files, which counts toward the
           # working set, and the data now sits on a network volume. The request
           # follows the observed 24h peak so the scheduler sees the real need.
+          #
+          # Re-measured 2026-09-27 over the 30 days of retained data (same
+          # source, read-only): working set averages 424-466 MiB -- above the
+          # old 512Mi request's margin -- with a 635 MiB peak, and the 500m CPU
+          # limit throttled 77% of CFS periods at peak. Requests move to the
+          # observed average plus margin; limits give the peak and index growth
+          # room. Re-measure before lowering either.
           resources:
             requests:
-              cpu: 100m
-              memory: 512Mi
+              cpu: 200m
+              memory: 768Mi
             limits:
-              cpu: 500m
-              memory: 1Gi
+              cpu: "1"
+              memory: 2Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
