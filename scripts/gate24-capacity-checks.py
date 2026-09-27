@@ -38,7 +38,11 @@ PV_CAP = "150Gi"
 # The deployed quorum rule, whole (vmalert-deployment.yaml).
 QUORUM_EXPR = (
     "max(minio_cluster_drive_online_total) < 3\n"
-    'or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3'
+    'or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3\n'
+    "or (\n"
+    '  absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})\n'
+    "  and on() (up{job=\"kube-state-metrics\"} == 1)\n"
+    ")"
 )
 
 FAILED = []
@@ -315,11 +319,22 @@ def c9():
     # (a sum of 0/1 series) fires, three does not.
     r = 'sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"}))'
     boundary("MinIOWriteQuorumLost (readiness)", live, r, f"({r} * 0 + 2)", f"({r} * 0 + 3)")
-    # kube-state-metrics gone (no pod series at all) must not page P0 for
-    # MinIO: the readiness branch then sums to nothing, not to 0.
+    # No MinIO pod-ready series at all (StatefulSet deleted/pruned, every
+    # pod unschedulable), kube-state-metrics itself verifiably up (live,
+    # queried below) -> branch 3 MUST fire. This is I1 from the Tier 2
+    # review of this fix: sum() over an empty selector is empty, not 0, so
+    # without branch 3 a full outage paged only MinIOPodCountLow (P2, 5m).
+    # `up{job="kube-state-metrics"}` carries no namespace label, so this
+    # substitution never touches it -- it stays the real live series.
     gone = q(live["expr"].strip().replace('namespace="veridex-object"', 'namespace="no-such-namespace"')) if live else [None]
-    print(f"pod-series-gone MinIOWriteQuorumLost: {len(gone)} series")
-    check("MinIOWriteQuorumLost quiet when the pod-ready series are absent", bool(live) and len(gone) == 0)
+    ksm_up = q('up{job="kube-state-metrics"} == 1')
+    print(f"pod-series-gone MinIOWriteQuorumLost: {len(gone)} series; kube-state-metrics up: {len(ksm_up)} series")
+    check("kube-state-metrics is up for this test to be conclusive", len(ksm_up) >= 1)
+    check("MinIOWriteQuorumLost fires when every MinIO pod-ready series is gone but monitoring is up",
+          bool(live) and len(gone) == 1)
+    # The converse (kube-state-metrics itself down) cannot be exercised live
+    # without disrupting the monitoring stack; it is covered only by the
+    # unit test (tests/vmalert/minio-write-quorum.test.yml, case 6).
     live = rule("MinIOHealingBacklog", "max(minio_cluster_health_erasure_set_healing_drives) > 0", "30m", "P2")
     m = "minio_cluster_health_erasure_set_healing_drives"
     boundary("MinIOHealingBacklog", live, m, pinned(m, 1), pinned(m, 0))
