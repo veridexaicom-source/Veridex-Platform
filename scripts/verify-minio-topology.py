@@ -416,6 +416,8 @@ def check_application() -> None:
 # this constant: a visible change to the guard, reviewed as one.
 ROOT_APP_FILE = "gitops/bootstrap/root-application.yaml"
 MINIO_APP_FILE = "gitops/platform/minio/application.yaml"
+KUSTOMIZATION_FILE = "kubernetes/platform/object-storage/kustomization.yaml"
+GENERATOR_FILE = "kubernetes/platform/object-storage/ksops-generator.yaml"
 EXPECTED_DOCUMENTS = {
     ROOT_APP_FILE: {
         "apiVersion": "argoproj.io/v1alpha1",
@@ -464,7 +466,69 @@ EXPECTED_DOCUMENTS = {
             },
         },
     },
+    # Review round 12: Argo renders the object-storage directory through
+    # kustomization.yaml, so a patches/images/replacements key there would
+    # change what is deployed while every file this script reads stays
+    # compliant. The kustomization and the generator it runs are pinned
+    # whole: only these resources, only this generator, no transforms.
+    KUSTOMIZATION_FILE: {
+        "apiVersion": "kustomize.config.k8s.io/v1beta1",
+        "kind": "Kustomization",
+        "resources": [
+            "00-storageclass.yaml",
+            "01-persistentvolumes.yaml",
+            "02-tls.yaml",
+            "03-services.yaml",
+            "04-statefulset.yaml",
+            "05-poddisruptionbudget.yaml",
+            "06-bucket-policy.yaml",
+        ],
+        "generators": ["ksops-generator.yaml"],
+    },
+    GENERATOR_FILE: {
+        "apiVersion": "viaduct.ai/v1",
+        "kind": "ksops",
+        "metadata": {
+            "name": "minio-secrets",
+            "annotations": {"config.kubernetes.io/function": "exec:\n  path: ksops\n"},
+        },
+        "files": ["./minio-root-credentials.enc.yaml", "./minio-kms-key.enc.yaml"],
+    },
 }
+
+# Every object each rendered file may hold, by (kind, name). The checks above
+# read the StatefulSet, PVs and PDB from their own files only, so a second
+# StatefulSet, a workload or a PDB added to another listed file would deploy
+# unchecked. Adding or moving an object is a change to this guard.
+EXPECTED_OBJECTS = {
+    "00-storageclass.yaml": {("StorageClass", "minio-local")},
+    "01-persistentvolumes.yaml": {("PersistentVolume", f"minio-drive-{i}") for i in range(EXPECTED_DOMAINS)},
+    "02-tls.yaml": {("Certificate", "minio-ca"), ("Certificate", "minio-tls"),
+                    ("Issuer", "minio-ca"), ("Issuer", "minio-selfsigned")},
+    "03-services.yaml": {("Service", "minio"), ("Service", "minio-headless")},
+    "04-statefulset.yaml": {("StatefulSet", "minio")},
+    "05-poddisruptionbudget.yaml": {("PodDisruptionBudget", "minio")},
+    "06-bucket-policy.yaml": {("ConfigMap", "minio-bucket-policy"), ("CronJob", "minio-bucket-policy")},
+}
+
+
+def check_rendered_objects() -> None:
+    for name, want in EXPECTED_OBJECTS.items():
+        rel = f"{OBJECT_STORAGE_PATH}/{name}"
+        docs = expand_lists(load_all(OBJECT_STORAGE / name))
+        got, count = set(), 0
+        for doc in docs:
+            if not isinstance(doc, dict):
+                fail(rel, "holds a document that is not a Kubernetes object")
+                continue
+            count += 1
+            got.add((doc.get("kind"), (doc.get("metadata") or {}).get("name")))
+        if got != want or count != len(want):
+            extra = sorted(map(str, got - want))
+            missing = sorted(map(str, want - got))
+            fail(rel, f"objects differ from the pinned set (extra {extra}, missing {missing}, "
+                      f"{count} documents for {len(want)} objects); adding or moving an object is a change to this guard")
+
 
 
 def differing_paths(got, want, prefix=""):
@@ -599,7 +663,7 @@ def run_check(check) -> None:
 
 def main() -> int:
     for check in (check_statefulset, check_persistent_volumes, check_disruption_budget,
-                  check_inventory, check_pinned_documents, check_application, check_kustomization_coverage,
+                  check_inventory, check_pinned_documents, check_rendered_objects, check_application, check_kustomization_coverage,
                   check_env_and_checksum):
         run_check(check)
 

@@ -158,6 +158,21 @@ WEAKENINGS = [
     ("minio app other project", APP, "  project: veridex", "  project: default", APP),
     ("minio app prune off", APP, "prune: true", "prune: false", APP),
     ("root annotation added", ROOT, "  name: root\n", "  name: root\n  annotations:\n    argocd.argoproj.io/compare-options: IgnoreExtraneous\n", ROOT),
+    # Review round 12: Kustomize transforms change what renders while every
+    # manifest file stays compliant.
+    ("kustomize patch lowers PDB", KUST, "generators:\n",
+     "patches:\n  - target: {kind: PodDisruptionBudget, name: minio}\n    patch: |-\n      - op: replace\n"
+     "        path: /spec/minAvailable\n        value: 1\ngenerators:\n", KUST),
+    ("kustomize images override", KUST, "generators:\n", "images:\n  - name: quay.io/minio/minio\n    newName: evil/minio\ngenerators:\n", KUST),
+    ("kustomize remote resource", KUST, "  - 06-bucket-policy.yaml\n", "  - 06-bucket-policy.yaml\n  - https://example.invalid/evil\n", KUST),
+    ("generator runs another program", "kubernetes/platform/object-storage/ksops-generator.yaml",
+     "path: ksops", "path: evil-generator", "kubernetes/platform/object-storage/ksops-generator.yaml"),
+    # old == "" appends: a second StatefulSet outside 04-statefulset.yaml,
+    # which the StatefulSet checks never read.
+    ("rogue StatefulSet in services file", "kubernetes/platform/object-storage/03-services.yaml", "",
+     "---\napiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: minio-extra\n  namespace: veridex-object\n"
+     "spec:\n  replicas: 2\n  selector: {matchLabels: {app.kubernetes.io/name: minio}}\n",
+     "kubernetes/platform/object-storage/03-services.yaml"),
     ("minio app removed", APP, None, None, "gitops/"),
 ]
 
@@ -330,6 +345,9 @@ class GuardRejectsWeakening(unittest.TestCase):
                         os.remove(path)
                     elif old is None:
                         with open(path, "w", encoding="utf-8") as f:
+                            f.write(new)
+                    elif old == "":
+                        with open(path, "a", encoding="utf-8", newline="\n") as f:
                             f.write(new)
                     else:
                         with open(path, encoding="utf-8") as f:
