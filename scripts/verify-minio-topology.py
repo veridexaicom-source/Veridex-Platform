@@ -251,6 +251,16 @@ def check_application() -> None:
             spec = doc.get("spec") or {}
             if doc.get("kind") == "ApplicationSet":
                 spec = ((spec.get("template") or {}).get("spec")) or {}
+                # A generator fills template placeholders at reconcile time,
+                # so a templated path or namespace cannot be judged here: it
+                # could render to the object-storage path or veridex-object.
+                srcs = [spec.get("source") or {}] + list(spec.get("sources") or [])
+                templated = [v for v in [(spec.get("destination") or {}).get("namespace")]
+                             + [s.get("path") for s in srcs] + [s.get("repoURL") for s in srcs]
+                             if "{{" in str(v)]
+                if templated:
+                    others.append(f"{rel} (ApplicationSet {name}: templated path, repoURL or namespace {templated} cannot be checked statically)")
+                    continue
             if doc.get("kind") == "Application" and name == "minio":
                 minio.append((rel, spec))
                 continue

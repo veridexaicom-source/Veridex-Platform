@@ -41,7 +41,7 @@ case "$args" in
   *"--field-selector spec.nodeName="*"containerStatuses[*].ready}")
     echo -n true; exit 0;;
   *"get pods -l app.kubernetes.io/name=minio -o jsonpath={.items[*].metadata.name}")
-    echo -n "minio-0 minio-1 minio-2 minio-3"; exit 0;;
+    if [ -f "$S/pod-list" ]; then echo -n "$(cat "$S/pod-list")"; else echo -n "minio-0 minio-1 minio-2 minio-3"; fi; exit 0;;
   "get --raw "*)
     pod=$(echo "$args" | sed -E 's#.*/pods/https:([^:]+):.*#\1#')
     echo "$args" | grep -q 'maintenance=true' || { echo "check without maintenance=true" >&2; exit 3; }
@@ -242,6 +242,15 @@ class NodeMaintenance(unittest.TestCase):
         self.assertNotEqual(rc, 0)
         self.assertIn("Wait until every MinIO pod passes the maintenance check", out)
         self.assertNotIn("MinIO has finished healing", out)
+
+    def test_return_refuses_with_fewer_than_four_pods(self):
+        # Three pods all passing would prove nothing about the fourth drive.
+        for pods in ["minio-0 minio-1 minio-2", ""]:
+            self.touch("pod-list", pods)
+            rc, out = self.run_play("agent-1", "return")
+            self.assertNotEqual(rc, 0, repr(pods))
+            self.assertIn("Expected four MinIO pods", out, repr(pods))
+            self.assertNotIn("MinIO has finished healing", out)
 
     def test_return_is_idempotent(self):
         rc, out = self.run_play("agent-1", "return")
