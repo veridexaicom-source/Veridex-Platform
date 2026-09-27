@@ -226,6 +226,69 @@ def check_inventory() -> None:
         fail(rel, f"minio_domain_label_value is {data.get('minio_domain_label_value')!r}, must be {DOMAIN_VALUE}")
 
 
+GITOPS = REPO / "gitops"
+OBJECT_STORAGE_PATH = "kubernetes/platform/object-storage"
+MINIO_NAMESPACE = "veridex-object"
+
+
+def check_application() -> None:
+    """Every check above reads kubernetes/platform/object-storage. That only
+    guards the cluster if Argo CD deploys exactly that directory, unaltered.
+
+    Without this, a change to gitops/platform/minio/application.yaml could
+    point MinIO at a copy of the manifests with the topology weakened, or
+    layer patches or extra sources on top, and no check here would see it.
+    selfHeal is asserted because it is what reverts a hand edit of the live
+    StatefulSet: there is no admission rule for MinIO topology.
+    """
+    minio, others = [], []
+    for path in sorted(GITOPS.rglob("*.yaml")):
+        rel = path.relative_to(REPO).as_posix()
+        for doc in load_all(path):
+            if doc.get("kind") not in ("Application", "ApplicationSet"):
+                continue
+            name = (doc.get("metadata") or {}).get("name")
+            spec = doc.get("spec") or {}
+            if doc.get("kind") == "ApplicationSet":
+                spec = ((spec.get("template") or {}).get("spec")) or {}
+            if doc.get("kind") == "Application" and name == "minio":
+                minio.append((rel, spec))
+                continue
+            sources = [spec.get("source") or {}] + list(spec.get("sources") or [])
+            if (spec.get("destination") or {}).get("namespace") == MINIO_NAMESPACE or any(
+                    str(s.get("path", "")).rstrip("/").startswith(OBJECT_STORAGE_PATH) for s in sources):
+                others.append(f"{rel} ({doc.get('kind')} {name})")
+
+    if others:
+        fail("gitops/", f"only the minio Application may deploy {OBJECT_STORAGE_PATH} or into {MINIO_NAMESPACE}; also found: {', '.join(others)}")
+    if len(minio) != 1:
+        fail("gitops/", f"expected exactly one Application named minio, found {len(minio)}")
+        return
+    rel, spec = minio[0]
+    source = spec.get("source") or {}
+    if spec.get("sources"):
+        fail(rel, "spec.sources is set: extra sources could patch the guarded manifests")
+    if source.get("path") != OBJECT_STORAGE_PATH:
+        fail(rel, f"source.path is {source.get('path')!r}, must be {OBJECT_STORAGE_PATH}")
+    # A fork holding weakened manifests would pass every other check, so the
+    # repository must be the one the root Application reconciles.
+    root = load_all(GITOPS / "bootstrap" / "root-application.yaml")
+    root_url = (((root[0].get("spec") or {}).get("source") or {}).get("repoURL")) if root else None
+    if not root_url or source.get("repoURL") != root_url:
+        fail(rel, f"source.repoURL is {source.get('repoURL')!r}, must be the root Application's {root_url!r}")
+    if source.get("targetRevision") != "main":
+        fail(rel, f"source.targetRevision is {source.get('targetRevision')!r}, must be main")
+    if source.get("plugin") != {"name": "ksops"}:
+        fail(rel, f"source.plugin is {source.get('plugin')!r}, must be exactly {{name: ksops}} (no env or parameters)")
+    extra = sorted(set(source) - {"repoURL", "targetRevision", "path", "plugin"})
+    if extra:
+        fail(rel, f"source carries {', '.join(extra)}, which could alter the rendered manifests")
+    if (spec.get("destination") or {}).get("namespace") != MINIO_NAMESPACE:
+        fail(rel, f"destination.namespace must be {MINIO_NAMESPACE}")
+    if (((spec.get("syncPolicy") or {}).get("automated")) or {}).get("selfHeal") is not True:
+        fail(rel, "syncPolicy.automated.selfHeal must be true: it is what reverts a hand edit of the live StatefulSet")
+
+
 def check_kustomization_coverage() -> None:
     """Under a plugin source Argo renders kustomization.yaml, not the directory.
 
@@ -315,6 +378,7 @@ def main() -> int:
     check_persistent_volumes()
     check_disruption_budget()
     check_inventory()
+    check_application()
     check_kustomization_coverage()
     check_env_and_checksum()
 
@@ -333,6 +397,7 @@ def main() -> int:
         f"required {DOMAIN_LABEL}={DOMAIN_VALUE} node affinity, {EXPECTED_DOMAINS} unique "
         f"node/path local PVs (Retain, non-CSI, outside {LONGHORN_PATH}), control-plane "
         f"toleration present, PDB minAvailable={EXPECTED_REPLICAS - 1}, inventory agrees, "
+        "only the minio Application deploys it (this repo, main, plain ksops, selfHeal), "
         "kustomization covers every manifest, env holds only non-tunable MINIO_* variables, secrets checksum current."
     )
     return 0
