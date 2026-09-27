@@ -4,12 +4,42 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 )
+
+// unscopedStoreCalls counts store calls made with no tenant in context, by
+// calling store method: the inventory phase 3 needs before it removes
+// admin_bypass, when every such call would see no tenant rows
+// (docs/architecture/auth-service-rls-design.md, phase 2c-3c). Some are
+// unscoped by design -- the tenant resolvers, platform-admin and internal
+// routes -- and each needs its own decision in phase 3.
+var unscopedStoreCalls = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "auth_store_unscoped_calls_total",
+	Help: "Store calls made with no tenant in context, by store method (RLS inventory for removing admin_bypass).",
+}, []string{"caller"})
+
+// storeCaller names the store method that called db, e.g.
+// "store.(*UserStore).Get" -- a bounded label set (one per store method).
+func storeCaller() string {
+	pc, _, _, ok := runtime.Caller(2) // 0 storeCaller, 1 db, 2 the store method
+	if !ok {
+		return "unknown"
+	}
+	fn := runtime.FuncForPC(pc)
+	if fn == nil {
+		return "unknown"
+	}
+	name := fn.Name()
+	return name[strings.LastIndex(name, "/")+1:]
+}
 
 // DBTX is what a store method runs its statements on: the pool, or the
 // transaction InTenant bound to the caller's context
@@ -73,9 +103,14 @@ func applyTenant(ctx context.Context, conn *pgx.Conn) bool {
 }
 
 // db returns the transaction InTenant bound to ctx, or pool when there is none.
+// A call with neither a transaction nor a tenant is counted in
+// unscopedStoreCalls.
 func db(ctx context.Context, pool *pgxpool.Pool) DBTX {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx
+	}
+	if _, ok := ctx.Value(tenantKey{}).(uuid.UUID); !ok {
+		unscopedStoreCalls.WithLabelValues(storeCaller()).Inc()
 	}
 	return pool
 }
