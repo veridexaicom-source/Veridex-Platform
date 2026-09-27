@@ -42,8 +42,8 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:ffc55412fd5e5924c13e89c759306bc9bbc5f72b671360f67b7eea91275874f6`
-   (from `main` 6a846e1, migration 031), pinned on both the `migrate` init
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:b5b5e6905963fe1c98abb7cfa3ba0236701c0f0c9e7237364eb391c874538e1b`
+   (from `main` 3f774e4, migration 032), pinned on both the `migrate` init
    container and the `auth-service` container and pulled with the `ghcr-pull`
    Secret on the `auth-service` ServiceAccount. A contract test requires the
    two to be the same digest and never a tag or the placeholder; bump both
