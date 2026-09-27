@@ -1,0 +1,143 @@
+# vmalert-tool unittest for MinIOWriteQuorumLost (minio group,
+# vmalert-deployment.yaml). Run by scripts/validate-monitoring-configs.py
+# with the vmalert-tool build matching the pinned vmalert; /cfg/rules.yml is
+# the extracted ConfigMap.
+#
+# Case 1 replays the 2026-09-27 false page (Gate 13 G13-FINDING-1): one
+# restarted server exports a two-drive startup view while the other three see
+# four and all four pods are Ready. The first, per-series rule paged P0 on
+# exactly this. Cases 3-5 are real quorum loss, each through a different
+# signal, so no single branch of the expression can be dropped unnoticed.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 30s
+tests:
+  # 1. One server's wrong view, set healthy -> must NOT fire.
+  - interval: 30s
+    input_series:
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m2:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m3:9000"}'
+        values: '2x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-3",condition="true"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts: []
+
+  # 2. One instance down (degraded, still on quorum): survivors see 3, three
+  #    pods Ready -> must NOT fire. Adjacent to the threshold on both signals.
+  - interval: 30s
+    input_series:
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '3x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '3x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m2:9000"}'
+        values: '3x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-3",condition="true"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts: []
+
+  # 3. Two instances down, the survivors' metrics agree (2 online), pods
+  #    Ready count unchanged by a lagging kube-state-metrics -> MUST fire on
+  #    the drive signal alone.
+  - interval: 30s
+    input_series:
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '2x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '2x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+            exp_annotations:
+              summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+
+  # 4. Two instances down, the survivors' drive counts lag at 4 (what the
+  #    survivors actually exported during the 2026-09-27 outage), only two
+  #    pods pass cluster-health readiness -> MUST fire on readiness alone.
+  - interval: 30s
+    input_series:
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '4x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-3",condition="true"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+            exp_annotations:
+              summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+
+  # 5. Whole set down: no drive metrics, every pod unready (count() over
+  #    nothing is empty, not 0) -> MUST fire through absent(). absent() of a
+  #    comparison carries no labels, so the page has only the rule's own.
+  - interval: 30s
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-3",condition="true"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+            exp_annotations:
+              summary: "MinIO is below write quorum (1): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
