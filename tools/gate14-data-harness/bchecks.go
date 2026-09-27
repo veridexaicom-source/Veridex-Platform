@@ -218,7 +218,7 @@ func judgeB7(r *report, dbs, schemas, tables []string, streams streamsResult) {
 	r.assert("Cluster main holds no database other than postgres, template0, template1 and gate14",
 		len(dbs) > 0 && len(extraDB) == 0, "databases=%v other=%v", dbs, extraDB)
 	r.assert("gate14 holds no schema other than the harness's own (public)",
-		len(extraSchema) == 0, "schemas=%v other=%v; tables in public: %v", schemas, extraSchema, tables)
+		len(schemas) > 0 && len(extraSchema) == 0, "schemas=%v other=%v; tables in public: %v", schemas, extraSchema, tables)
 	r.assert("no JetStream stream exists outside the G14_ prefix",
 		streams.TLS.Verified && len(extraStream) == 0, "tls=%+v streams=%v other=%v", streams.TLS, streams.Streams, extraStream)
 }

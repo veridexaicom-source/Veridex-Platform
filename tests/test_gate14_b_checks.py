@@ -75,6 +75,10 @@ class B2(unittest.TestCase):
         sel = {"matchExpressions": [{"key": NS_KEY, "operator": "NotIn", "values": list(M.NS4[:3])}]}
         self.assertFalse(self.judge(obj("notin", spec={"endpointSelector": sel})))
 
+    def test_empty_spec_is_judged_not_skipped(self):
+        # Tier 2 review, second pass, finding 4.
+        self.assertFalse(self.judge(obj("empty", spec={})))
+
     def test_no_ccnps_passes(self):
         self.assertTrue(self.judge())
 

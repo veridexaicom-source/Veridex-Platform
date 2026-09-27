@@ -207,7 +207,7 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 		}
 	}
 
-	identity, idErr := h.identity(ctx)
+	identity, uid, idErr := h.identity(ctx)
 	var reports []*report
 	for _, c := range order {
 		r := newReport(checkID(c), checkTitles[c], checkClasses[c], h.now)
@@ -217,7 +217,7 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 		case idErr != nil:
 			r.block("cannot read target identity: %v", idErr)
 			continue
-		case !strings.Contains(identity, ledgerKubeSystemUID):
+		case uid != ledgerKubeSystemUID:
 			r.fail("wrong cluster: kube-system UID is not the ledger's %s", ledgerKubeSystemUID)
 			continue
 		}
@@ -263,12 +263,27 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 
 func checkID(c string) string { return "G14-" + strings.ToUpper(c) }
 
-func (h *harness) identity(ctx context.Context) (string, error) {
+// identity returns the description written to the evidence and, separately,
+// the kube-system UID itself. The wrong-cluster gate compares the UID value
+// exactly, never the description: the API host text is not part of the
+// identity (Tier 2 review 2026-09-26, second pass, finding 2).
+func (h *harness) identity(ctx context.Context) (string, string, error) {
 	ns, err := h.k.cs.CoreV1().Namespaces().Get(ctx, "kube-system", metav1.GetOptions{})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return fmt.Sprintf("kube-system namespace UID %s; API %s", ns.UID, h.k.host), nil
+	return fmt.Sprintf("kube-system namespace UID %s; API %s", ns.UID, h.k.host), string(ns.UID), nil
+}
+
+var identityUIDRE = regexp.MustCompile(`^kube-system namespace UID ([0-9a-f-]{36})(;|$)`)
+
+// evidenceUID is the kube-system UID a harness evidence header records as
+// its target, or "" when the header is not in that exact form.
+func evidenceUID(targetIdentity string) string {
+	if m := identityUIDRE.FindStringSubmatch(strings.TrimSpace(targetIdentity)); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func parseFlags(args []string) (config, error) {
