@@ -398,6 +398,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 			AdminGuard:       middleware.AdminGuard,
 			TenantGuard:      middleware.TenantGuard,
 			TenantAdminGuard: middleware.TenantAdminGuard,
+			TenantScope:      middleware.TenantScope(store.WithTenant),
 		},
 		MetricsHandler: promhttp.Handler(),
 		Redis:          redisClient,

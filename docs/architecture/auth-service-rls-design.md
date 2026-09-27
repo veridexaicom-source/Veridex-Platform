@@ -96,6 +96,26 @@ that the model reserves for a later ADR.
   section 4's resolvers, then run scoped. An unknown secret leaves the context
   unscoped, and the original lookup still runs and fails as before, so login
   keeps the same queries and the same bcrypt on both paths.
+- **Request scoping (2c-3c):** `middleware.TenantScope` runs after
+  `TenantGuard` on the self-service and tenant-admin groups, and after
+  `SCIMAuth` on SCIM routes. It scopes each request to the JWT's tenant
+  claim, which is the tenant handlers bind their queries to, or to the SCIM
+  token's tenant. Left unscoped on purpose, and each needs its own decision in
+  phase 3:
+  - `/v1/admin/*`: platform admins working across tenants;
+  - `/internal/v1/*`: service-to-service calls;
+  - MFA verify, WebAuthn, SSO, ForwardAuth and token enrich.
+- **Shared, read-only System catalogue (owner decision 2026-09-27, migration
+  034).** The System tenant holds the `tenant-admin` role and every
+  permission, and tenants' roles point at them. SELECT-only permissive
+  policies on `roles`, `permissions` and the System roles' `role_permissions`
+  make them readable from every tenant. Writes stay governed by
+  `tenant_isolation` alone, so a tenant cannot change the catalogue.
+  Rejected: copying the catalogue into every tenant, which means a large data
+  migration and fanning out every future catalogue change.
+- **Inventory metric:** `auth_store_unscoped_calls_total{caller}` counts
+  store calls made with no tenant, by store method. Every one of them would
+  see no tenant rows once phase 3 drops `admin_bypass`.
 
 ### 3. FORCE everywhere, no blanket bypass (requirement 3)
 

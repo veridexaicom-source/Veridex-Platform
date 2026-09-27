@@ -1,0 +1,23 @@
+gate: 22
+check: G22-C5
+captured_utc: 2026-09-27T14:09:29Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: kubectl -n veridex-object get sts minio -o jsonpath='{range .spec.template.spec.containers[0].env[?(@.name=="MINIO_KMS_SECRET_KEY")]}{.name} secretKeyRef={.valueFrom.secretKeyRef.name}/{.valueFrom.secretKeyRef.key}{"\n"}{end}{range .spec.template.spec.containers[0].env[?(@.name=="MINIO_KMS_AUTO_ENCRYPTION")]}{.name}={.value}{"\n"}{end}replicas={.status.replicas} ready={.status.readyReplicas} updated={.status.updatedReplicas} current={.status.currentRevision} update={.status.updateRevision}{"\n"}'; kubectl -n veridex-object get pods -l app.kubernetes.io/name=minio -o custom-columns=POD:.metadata.name,READY:.status.containerStatuses[0].ready,NODE:.spec.nodeName,REV:.metadata.labels.controller-revision-hash --no-headers
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Proves configuration is live on every pod; that it is applied to writes is G22-C7's behavioural proof.
+
+The replacement key is generated, deployed and active on all four MinIO pods
+
+MINIO_KMS_SECRET_KEY secretKeyRef=minio-kms-key/kmsSecretKey
+MINIO_KMS_AUTO_ENCRYPTION=on
+replicas=4 ready=4 updated=4 current=minio-7d56f86b9c update=minio-7d56f86b9c
+minio-0   true   veridex-agent-1    minio-7d56f86b9c
+minio-1   true   veridex-agent-2    minio-7d56f86b9c
+minio-2   true   veridex-server-1   minio-7d56f86b9c
+minio-3   true   veridex-server-2   minio-7d56f86b9c

@@ -3,20 +3,24 @@
 
 Starts a throwaway k3s in Docker, applies the real repo manifests
 (kubernetes/infrastructure/monitoring/vm-readonly.yaml and
-kubernetes/cluster/access/operator.yaml) in front of a real vmsingle of the
-pinned release, and then acts as the daily identity `veridex-operator`:
+kubernetes/cluster/access/operator.yaml) in front of a real vmsingle and a real
+vmalert of the pinned release, and then acts as the daily identity
+`veridex-operator`:
 
-  must work   GET query, query_range, series, labels, label values
+  must work   GET query, query_range, series, labels, label values; vmalert
+              rules and alerts
   loaded      the repo's ValidatingAdmissionPolicies as deployed, with the
               namespaces labelled as live, so a manifest the cluster would
               refuse fails here too
-  must fail   every write/delete/admin path through the route, path
-              traversal, any non-GET method, proxying straight to vmsingle,
-              proxying to any other Service or pod
+  must fail   every write/delete/admin path through the route, vmalert's
+              reload, flags, metrics and UI, path traversal, any non-GET
+              method, proxying straight to vmsingle or vmalert, proxying to
+              any other Service or pod
 
-A control case proves the refused delete endpoint is real: sent straight to
-vmsingle by cluster-admin (as POST, the only method vmsingle v1.152 accepts
-for it), it does remove the probe series.
+Control cases prove the refused endpoints are real: sent straight to vmsingle
+by cluster-admin (as POST, the only method vmsingle v1.152 accepts for it),
+delete_series does remove the probe series; sent straight to vmalert by
+cluster-admin, GET /-/reload does reload it.
 
   python3 scripts/test-vm-readonly-route.py        (needs Docker)
 """
@@ -31,6 +35,7 @@ from pathlib import Path
 
 K3S_IMAGE = "rancher/k3s:v1.36.4-k3s1@sha256:edad48e12bf81c3a09ac1c05c0c0ffaaa22145980b989d6fae84543a76b83657"
 VMSINGLE_IMAGE = "victoriametrics/victoria-metrics:v1.152.0@sha256:58e70086a0eae76562c759ec71ae18af225e57d1986dd2fd357e759349439c4c"
+VMALERT_IMAGE = "victoriametrics/vmalert:v1.152.0@sha256:fcb589f10382d8e928786900306eb5a7f5b06d2dacb8b578554547d2ff3f4ee7"
 ROOT = Path(__file__).resolve().parent.parent
 ROUTE = ROOT / "kubernetes/infrastructure/monitoring/vm-readonly.yaml"
 ACCESS = ROOT / "kubernetes/cluster/access/operator.yaml"
@@ -62,6 +67,46 @@ metadata: {{name: vmsingle, namespace: monitoring}}
 spec:
   selector: {{app.kubernetes.io/name: vmsingle}}
   ports: [{{name: http, port: 8428, targetPort: http}}]
+"""
+
+# A stand-in for vmalert-deployment.yaml: same image and port, one rule that
+# is always firing, so /api/v1/alerts has something to return.
+VMALERT = f"""
+apiVersion: v1
+kind: ConfigMap
+metadata: {{name: vmalert-rules, namespace: monitoring}}
+data:
+  rules.yml: |
+    groups:
+      - name: route-probe
+        rules:
+          - alert: G14RouteProbeAlert
+            expr: vector(1)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {{name: vmalert, namespace: monitoring}}
+spec:
+  selector: {{matchLabels: {{app.kubernetes.io/name: vmalert}}}}
+  template:
+    metadata: {{labels: {{app.kubernetes.io/name: vmalert}}}}
+    spec:
+      containers:
+        - name: vmalert
+          image: "{VMALERT_IMAGE}"
+          args: [--datasource.url=http://vmsingle.monitoring.svc:8428, --notifier.blackhole,
+                 --rule=/etc/vmalert/rules.yml, --evaluationInterval=2s, --httpListenAddr=:8880]
+          ports: [{{name: http, containerPort: 8880}}]
+          readinessProbe: {{httpGet: {{path: /health, port: http}}, periodSeconds: 2}}
+          volumeMounts: [{{name: rules, mountPath: /etc/vmalert}}]
+      volumes: [{{name: rules, configMap: {{name: vmalert-rules}}}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {{name: vmalert, namespace: monitoring}}
+spec:
+  selector: {{app.kubernetes.io/name: vmalert}}
+  ports: [{{name: http, port: 8880, targetPort: http}}]
 """
 
 failures: list[str] = []
@@ -134,9 +179,10 @@ def main() -> int:
             "--serviceaccount=veridex-access:veridex-operator", "--dry-run=server", check=False).returncode != 0, timeout=120)
         print("PASS  guard live in test: cross-namespace ServiceAccount RoleBinding in monitoring is refused")
         kc("apply", "-f", "-", input=VMSINGLE)
+        kc("apply", "-f", "-", input=VMALERT)
         kc("apply", "-f", "-", input=ROUTE.read_text())
         kc("apply", "-f", "-", input=ACCESS.read_text())
-        for d in ("vmsingle", "vm-readonly"):
+        for d in ("vmsingle", "vmalert", "vm-readonly"):
             kc("-n", "monitoring", "rollout", "status", f"deploy/{d}", "--timeout=240s")
 
         def token() -> str:
@@ -164,6 +210,23 @@ def main() -> int:
             ok = r.returncode == 0 and json.loads(r.stdout or "{}").get("status") == "success"
             expect(f"route allows {label}", ok, r.stderr.strip()[:200])
 
+        # vmalert: the probe rule is listed, and its alert is firing.
+        def vmalert_get(path: str) -> dict:
+            r = as_operator(tok, "get", "--raw", route(path))
+            return json.loads(r.stdout) if r.returncode == 0 else {}
+        wait("probe alert firing through the route", lambda: any(
+            a.get("name") == "G14RouteProbeAlert" and a.get("state") == "firing"
+            for a in vmalert_get("/api/v1/alerts").get("data", {}).get("alerts", [])), timeout=60)
+        expect("route allows GET vmalert alerts", True)
+        rules = [r["name"] for g in vmalert_get("/api/v1/rules").get("data", {}).get("groups", []) for r in g["rules"]]
+        expect("route allows GET vmalert rules", "G14RouteProbeAlert" in rules, str(rules))
+
+        def vmalert_reloads() -> float:
+            """vmalert's own reload counter, read by cluster-admin straight from vmalert."""
+            m = kc("get", "--raw", "/api/v1/namespaces/monitoring/services/vmalert:http/proxy/metrics").stdout
+            return float(next(l.split()[-1] for l in m.splitlines() if l.startswith("vmalert_config_last_reload_total")))
+        reloads_before = vmalert_reloads()
+
         # A probe series nothing re-ingests (self-scraped series come back
         # within seconds, which would hide a delete that went through).
         # Written by cluster-admin straight to vmsingle, stamped a minute ago
@@ -190,6 +253,14 @@ def main() -> int:
             "/api/v1/query/%2e%2e/admin/tsdb/delete_series?match[]=g14_route_probe",
             "/api/v1/queryx",
             "/",
+            # vmalert: only /api/v1/rules and /api/v1/alerts are forwarded
+            "/vmalert/",
+            "/vmalert/api/v1/rules",
+            "/vmalert/-/reload",
+            "/api/v1/notifiers",
+            "/api/v1/rulesx",
+            "/api/v1/alerts/../../-/reload",
+            "/api/v1/alerts/%2e%2e/%2e%2e/-/reload",
             # vmauth's own endpoints, locked with the per-pod random key
             "/debug/pprof/",
             "/debug/pprof/profile?seconds=1",
@@ -203,6 +274,9 @@ def main() -> int:
         time.sleep(3)
         expect("probe series still present after every refused delete", len(query("g14_route_probe")) == before == 1,
                f"before={before}")
+        reloads_after = vmalert_reloads()
+        expect("vmalert not reloaded by any refused path", reloads_after == reloads_before,
+               f"before={reloads_before} after={reloads_after}")
 
         # --- must fail by RBAC --------------------------------------------
         body = "query=vm_app_version"
@@ -216,6 +290,8 @@ def main() -> int:
             ("proxy to a vmsingle pod", "/api/v1/namespaces/monitoring/pods/" +
              kc("-n", "monitoring", "get", "pod", "-l", "app.kubernetes.io/name=vmsingle", "-o", "jsonpath={.items[0].metadata.name}").stdout +
              ":8428/proxy/api/v1/query?query=up"),
+            ("proxy straight to vmalert", "/api/v1/namespaces/monitoring/services/vmalert:http/proxy/api/v1/alerts"),
+            ("proxy to vmalert by bare name", "/api/v1/namespaces/monitoring/services/vmalert/proxy/-/reload"),
             ("proxy to a Service in another namespace", "/api/v1/namespaces/default/services/kubernetes:https/proxy/"),
             ("the route by numeric port (not a listed name)", "/api/v1/namespaces/monitoring/services/vm-readonly:8427/proxy/api/v1/query?query=up"),
         ]:
@@ -253,6 +329,15 @@ def main() -> int:
             gone = len(query("g14_route_probe")) == 0
             time.sleep(2)
         expect("control: the same delete sent straight to vmsingle by cluster-admin removes the probe", gone)
+        # vmalert serves /-/reload on unauthenticated GET, which is why the
+        # route exists instead of a proxy grant on vmalert.
+        kc("get", "--raw", "/api/v1/namespaces/monitoring/services/vmalert:http/proxy/-/reload")
+        reloaded = False
+        end = time.time() + 30
+        while time.time() < end and not reloaded:
+            reloaded = vmalert_reloads() > reloads_after
+            time.sleep(2)
+        expect("control: GET /-/reload sent straight to vmalert by cluster-admin reloads it", reloaded)
     except Exception as e:  # noqa: BLE001
         failures.append(f"setup: {e}")
         print(f"FAIL  setup: {e}")

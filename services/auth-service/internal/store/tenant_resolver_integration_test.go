@@ -25,8 +25,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// authAppPool connects with the test owner URL and assumes the runtime role
-// auth_app on every connection (auth_app is NOLOGIN in CI, as the migrations
+// authAppPool connects with the test owner URL, assumes the runtime role
+// auth_app on every connection and installs the production tenant-scoping
+// hook (auth_app is NOLOGIN in CI, as the migrations
 // only need it to exist).
 func authAppPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -42,6 +43,7 @@ func authAppPool(t *testing.T) *pgxpool.Pool {
 		_, err := conn.Exec(ctx, "SET ROLE auth_app")
 		return err
 	}
+	ConfigureTenantScoping(cfg) // as NewPostgresPool: WithTenant takes effect
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		t.Skipf("integration test requires postgres: %v", err)

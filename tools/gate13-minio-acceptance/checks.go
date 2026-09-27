@@ -36,13 +36,25 @@ func checks() []check {
 			// Gate 22's step 7, not one of Gate 13's six. It lives in this
 			// harness because this is the MinIO acceptance harness and the
 			// check needs the same S3 client, CA and evidence plumbing.
-			// selectChecks sorts by id, and "G22-C7" sorts after every
-			// "G13-*", so in a full run this executes LAST. That is fine:
-			// it depends on nothing the other checks leave behind, and it
-			// adds its object to the G13-C6 corpus rather than reading it.
+			// "-check all" runs this registry in the order written here,
+			// so it runs before G13-C6 and adds its object to that corpus.
+			// An explicit -check list is sorted by id, which puts G13-C6
+			// first; each check is self-contained, so nothing depends on it.
 			id:    "G22-C7",
 			title: "A write the client did not ask to encrypt comes back encrypted, and reads back intact",
 			fn:    checkServerSideEncryption,
+		},
+		{
+			// Gate 22 steps 2 and 6. Read-only, over every bucket, and
+			// independent of every other check's output.
+			id:    "G22-C2",
+			title: "Every stored object version is plaintext or sealed under the replacement key; none depends on the disclosed key",
+			fn:    checkKeyInventory,
+		},
+		{
+			id:    "G22-C6",
+			title: "Objects that predate the key change still read back in full",
+			fn:    checkOldObjectsReadable,
 		},
 		{
 			id:    "G13-C6",

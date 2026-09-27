@@ -1,5 +1,6 @@
-# vm-readonly: a query-only route into VictoriaMetrics for the daily,
-# read-only kubectl identity (docs/security/kubectl-access.md).
+# vm-readonly: a query-only route into VictoriaMetrics (vmsingle queries and
+# vmalert rule/alert state) for the daily, read-only kubectl identity
+# (docs/security/kubectl-access.md).
 #
 # Why a proxy and not a grant on vmsingle itself: vmsingle's own HTTP port
 # also serves writes and deletes (/api/v1/import*, /api/v1/write,
@@ -11,7 +12,7 @@
 # vmauth v1.152.0 (same release as vmsingle, digest-pinned for linux/amd64,
 # resolved 2026-09-24) forwards ONLY the paths listed in the ConfigMap below.
 # src_paths are regular expressions that must match the whole path; any other
-# path is refused by vmauth and never reaches vmsingle. The only RBAC that
+# path is refused by vmauth and never reaches vmsingle or vmalert. The only RBAC that
 # reaches this Service is `get` on services/proxy
 # (kubernetes/cluster/access/operator.yaml), i.e. HTTP GET only.
 #
@@ -45,6 +46,16 @@ data:
             - "/api/v1/label/[^/]+/values"
             - "/api/v1/status/buildinfo"
           url_prefix: "http://vmsingle.monitoring.svc:8428"
+        # vmalert's rule and alert state (including pending alerts, which
+        # never reach Alertmanager). Same reason for a proxy: vmalert v1.152.0
+        # serves /-/reload, /flags, /metrics and its /vmalert/ UI on
+        # unauthenticated GET (verified against the pinned image on
+        # 2026-09-27), so `get services/proxy` on vmalert would not be
+        # read-only. Only these two read endpoints are forwarded.
+        - src_paths:
+            - "/api/v1/rules"
+            - "/api/v1/alerts"
+          url_prefix: "http://vmalert.monitoring.svc:8880"
 ---
 apiVersion: v1
 kind: ServiceAccount

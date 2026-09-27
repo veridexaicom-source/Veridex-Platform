@@ -523,18 +523,38 @@ data:
               class: backup
             annotations:
               summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: WAL archiving to Backblaze B2 is failing on the primary ({{ $labels.instance }}) -- point-in-time recovery is falling behind"
-          # WAL switches at least every few minutes even when idle (segments
-          # were archived about 5 minutes apart on an idle cluster,
-          # 2026-09-23). 30 minutes without one fires well inside the 1-hour
-          # RPO target (CLAUDE.md §2). -1 means nothing was ever archived.
+          # Stale = WAL is WAITING to be archived and none has gone out for
+          # 30 minutes (inside the 1-hour RPO target, CLAUDE.md §2; -1 means
+          # nothing was ever archived). A segment waiting for the archiver has
+          # a .ready file in pg_wal/archive_status, counted by
+          # cnpg_collector_pg_wal_archive_status{value="ready"}.
+          #
+          # Corrected 2026-09-27: this used to fire on time since the last
+          # archival alone, assuming WAL switches every few minutes even when
+          # idle. It does not: archive_timeout only switches a segment that
+          # has new WAL, so a database with no writes archives nothing and
+          # loses nothing. `main` sat "firing" for over a day with zero
+          # archive failures, 0 segments archived in 24h and 0 .ready files.
+          # A stuck archiver still fires here (.ready files pile up), and a
+          # failing one fires CNPGWALArchivingFailing above.
           - alert: CNPGWALArchivingStale
-            expr: ((cnpg_pg_stat_archiver_seconds_since_last_archival > 1800) or (cnpg_pg_stat_archiver_seconds_since_last_archival == -1)) and on(instance) (cnpg_pg_replication_in_recovery == 0)
+            expr: (cnpg_collector_pg_wal_archive_status{value="ready"} > 0) and on(instance) ((cnpg_pg_stat_archiver_seconds_since_last_archival > 1800) or (cnpg_pg_stat_archiver_seconds_since_last_archival == -1)) and on(instance) (cnpg_pg_replication_in_recovery == 0)
             for: 15m
             labels:
               severity: P1
               class: backup
             annotations:
-              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: no WAL segment archived from the primary ({{ $labels.instance }}) in over 30 minutes -- the 1-hour RPO target is at risk"
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: WAL is waiting to be archived and none has been archived from the primary ({{ $labels.instance }}) in over 30 minutes -- the 1-hour RPO target is at risk"
+          # CNPGWALArchivingStale reads archive_status on the primary. If that
+          # series vanished, the alert would silently never fire.
+          - alert: CNPGArchiveStatusMissing
+            expr: (cnpg_pg_replication_in_recovery == 0) unless on(instance) cnpg_collector_pg_wal_archive_status{value="ready"}
+            for: 15m
+            labels:
+              severity: P2
+              class: backup
+            annotations:
+              summary: "CloudNativePG {{ $labels.namespace }}/{{ $labels.cnpg_cluster }}: the primary ({{ $labels.instance }}) reports no pg_wal archive_status -- CNPGWALArchivingStale cannot see waiting WAL"
           # The two alerts above find the primary through
           # cnpg_pg_replication_in_recovery. If that metric vanished or no
           # instance reported 0, they would silently never fire. Two primaries
@@ -580,16 +600,17 @@ data:
               class: backup
             annotations:
               summary: "CloudNativePG {{ $labels.cnpg_cluster }}: no Barman Cloud backup metrics for 30m -- CNPGBackupFailed and CNPGBackupStale cannot fire for it; check the cnpg scrape job and the plugin sidecar"
-          # Two Clusters of 3 instances each (`main`, `temporal`, O12). A
-          # whole cluster missing from DNS also lands here.
+          # Three Clusters of 3 instances each (`main`, `temporal` per O12,
+          # and `auth` in veridex-auth). A whole cluster missing from DNS also
+          # lands here.
           - alert: CNPGMetricsMissing
-            expr: (count(up{job="cnpg"} == 1) or vector(0)) < 6
+            expr: (count(up{job="cnpg"} == 1) or vector(0)) < 9
             for: 5m
             labels:
               severity: P2
               class: backup
             annotations:
-              summary: "Fewer than 6 CloudNativePG instances (3 main + 3 temporal) are being scraped -- WAL-archiving and backup state is partly unobserved"
+              summary: "Fewer than 9 CloudNativePG instances (3 main + 3 temporal + 3 auth) are being scraped -- WAL-archiving and backup state is partly unobserved"
       - name: longhorn
         interval: 30s
         rules:

@@ -278,21 +278,41 @@ data:
       # identified by its `instance` (pod IP:port).
       - job_name: cnpg
         # One headless Service per Cluster: `main` and, per O12, Temporal's
-        # dedicated `temporal`. The cluster name comes from the DNS name that
-        # found the target (<cluster>-metrics.veridex-database...).
+        # dedicated `temporal` in veridex-database, and auth-service's `auth`
+        # in veridex-auth (unit 51; its exporter port is already admitted to
+        # vmagent by auth-safeguards' auth-cnpg-instances policy). The cluster
+        # and namespace come from the DNS name that found the target
+        # (<cluster>-metrics.<namespace>.svc...).
         dns_sd_configs:
           - names:
               - "main-metrics.veridex-database.svc.cluster.local"
               - "temporal-metrics.veridex-database.svc.cluster.local"
+              - "auth-metrics.veridex-auth.svc.cluster.local"
             type: A
             port: 9187
         relabel_configs:
-          - target_label: namespace
-            replacement: veridex-database
           - source_labels: [__meta_dns_name]
-            regex: '([a-z0-9-]+)-metrics\.veridex-database\.svc\.cluster\.local'
+            regex: '([a-z0-9-]+)-metrics\.([a-z0-9-]+)\.svc\.cluster\.local'
+            target_label: namespace
+            replacement: '$2'
+          - source_labels: [__meta_dns_name]
+            regex: '([a-z0-9-]+)-metrics\.([a-z0-9-]+)\.svc\.cluster\.local'
             target_label: cnpg_cluster
             replacement: '$1'
+      # auth-service (unit 51): request, RBAC, MFA and store metrics,
+      # including auth_store_unscoped_calls_total, the RLS phase-3 inventory
+      # (docs/architecture/auth-service-rls-design.md). Per pod through the
+      # headless Service, like cnpg: the ClusterIP Service would hit one
+      # arbitrary replica per scrape and mix two pods' counters. Port 8080 is
+      # already admitted to vmagent by auth-safeguards' auth-service policy.
+      - job_name: auth-service
+        dns_sd_configs:
+          - names: ["auth-service-metrics.veridex-auth.svc.cluster.local"]
+            type: A
+            port: 8080
+        relabel_configs:
+          - target_label: namespace
+            replacement: veridex-auth
       - job_name: etcd
         kubernetes_sd_configs:
           - role: node

@@ -17,6 +17,13 @@ import (
 // secret; only the key material is.
 const expectedKMSKeyName = "veridex-object-key-1"
 
+// kmsKeyIDIsReplacement matches the key id MinIO reports against the
+// replacement exactly. A substring test would accept "veridex-object-key-10"
+// or "not-veridex-object-key-1" as the replacement.
+func kmsKeyIDIsReplacement(id string) bool {
+	return id == expectedKMSKeyName || id == "arn:aws:kms:"+expectedKMSKeyName
+}
+
 // checkServerSideEncryption is G22-C7, the last incomplete step of Gate 22:
 // "Verify new objects use the replacement key."
 //
@@ -101,7 +108,7 @@ func checkServerSideEncryption(ctx context.Context, r *runner) result {
 			res.logf("no key id header returned; encryption confirmed, key identity not")
 		} else {
 			res.logf("key id: %s", id)
-			if !strings.Contains(id, expectedKMSKeyName) {
+			if !kmsKeyIDIsReplacement(id) {
 				return res.fail("object is encrypted under key id %q, which is not the replacement key %q — Gate 22 requires new objects to use the replacement", id, expectedKMSKeyName)
 			}
 			res.logf("key id names the replacement key %s", expectedKMSKeyName)

@@ -1,0 +1,21 @@
+---
+# Headless Service over the auth-service pods, for per-pod scrape discovery
+# by vmagent (job auth-service, kubernetes/infrastructure/monitoring/
+# vmagent-deployment.yaml) -- same shape as the CNPG *-metrics Services. The
+# ClusterIP Service `auth-service` would hit one arbitrary replica per scrape.
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service-metrics
+  namespace: veridex-auth
+  labels:
+    app.kubernetes.io/name: auth-service
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: auth-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
