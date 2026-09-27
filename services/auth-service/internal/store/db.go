@@ -4,11 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"runtime"
+	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
 // DBTX is what a store method runs its statements on: the pool, or the
@@ -27,9 +33,16 @@ type txKey struct{}
 
 type tenantKey struct{}
 
-// tenantCacheKey names, in a connection's pgconn CustomData, the value this
-// package last wrote to that session's app.current_tenant_id.
-const tenantCacheKey = "store.app.current_tenant_id"
+type platformKey struct{}
+
+// tenantCacheKey names, in a connection's pgconn CustomData, the values this
+// package last wrote to that session's app.current_tenant_id and
+// app.platform_scope.
+const tenantCacheKey = "store.app.scope"
+
+// platformScopeAll is the app.platform_scope value migration 034's
+// platform_scope policies admit every row for.
+const platformScopeAll = "all"
 
 // WithTenant marks ctx so that every statement a store runs for it, on
 // whichever pooled connection, sees app.current_tenant_id = tenantID
@@ -38,6 +51,17 @@ const tenantCacheKey = "store.app.current_tenant_id"
 // so "no tenant" means a context never marked by WithTenant, not uuid.Nil.
 func WithTenant(ctx context.Context, tenantID uuid.UUID) context.Context {
 	return context.WithValue(ctx, tenantKey{}, tenantID)
+}
+
+// WithPlatformScope marks ctx as a platform operation: every statement a
+// store runs for it sees app.platform_scope = 'all', which migration 034's
+// platform_scope policies admit to every tenant's rows
+// (docs/architecture/auth-service-rls-design.md, phase 3a). Only the
+// superadmin (AdminGuard), internal-service (ServiceAPIKey) and named
+// background-worker entry points may set it; phase 3b drops admin_bypass,
+// after which a context carrying neither this nor a tenant sees no rows.
+func WithPlatformScope(ctx context.Context) context.Context {
+	return context.WithValue(ctx, platformKey{}, true)
 }
 
 // tenantSetting is the app.current_tenant_id value ctx calls for: its tenant
@@ -50,26 +74,91 @@ func tenantSetting(ctx context.Context) string {
 	return ""
 }
 
+// platformSetting is the app.platform_scope value ctx calls for.
+func platformSetting(ctx context.Context) string {
+	if on, _ := ctx.Value(platformKey{}).(bool); on {
+		return platformScopeAll
+	}
+	return ""
+}
+
 // applyTenant is the pool's BeforeAcquire hook. On every checkout it sets the
-// session's app.current_tenant_id to what the acquiring ctx calls for -- its
-// tenant, or "" when it has none -- so a tenant can never outlive the checkout
-// that needed it, whatever the previous borrower set. The value last written
-// is cached on the connection to skip the round trip when it is unchanged;
-// InTenant's transaction-local setting reverts to it at commit or rollback,
-// so the cache stays true. A failed write destroys the connection (false)
-// rather than hand it out with a stale tenant.
+// session's app.current_tenant_id and app.platform_scope to what the acquiring
+// ctx calls for -- its tenant and platform mark, or "" for each it lacks -- so
+// neither can outlive the checkout that needed it, whatever the previous
+// borrower set. The values last written are cached on the connection to skip
+// the round trip when unchanged; InTenant's transaction-local settings revert
+// to them at commit or rollback, so the cache stays true. A failed write
+// destroys the connection (false) rather than hand it out with a stale scope.
 func applyTenant(ctx context.Context, conn *pgx.Conn) bool {
-	want := tenantSetting(ctx)
+	tenant, platform := tenantSetting(ctx), platformSetting(ctx)
+	if tenant == "" && platform == "" {
+		recordUnscoped()
+	}
+	want := tenant + "|" + platform
 	data := conn.PgConn().CustomData()
 	if got, ok := data[tenantCacheKey].(string); ok && got == want {
 		return true
 	}
-	if _, err := conn.Exec(ctx, `SELECT set_config('app.current_tenant_id', $1, false)`, want); err != nil {
+	if _, err := conn.Exec(ctx,
+		`SELECT set_config('app.current_tenant_id', $1, false), set_config('app.platform_scope', $2, false)`,
+		tenant, platform); err != nil {
 		delete(data, tenantCacheKey)
 		return false
 	}
 	data[tenantCacheKey] = want
 	return true
+}
+
+var (
+	unscopedCheckouts = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "auth_db_unscoped_checkouts_total",
+		Help: "Pool checkouts for a context with neither a tenant nor platform scope, by store method. Phase 3b makes these see no rows in tenant tables.",
+	}, []string{"method"})
+	unscopedLogged sync.Map // method -> struct{}: log each call site once per process
+)
+
+// recordUnscoped counts an unscoped checkout against the store method that
+// made it, and logs the first one per method with its caller, so the
+// remaining unscoped call sites can be read off production before phase 3b
+// enforces (docs/architecture/auth-service-rls-design.md, Risks). A
+// checkout from outside a store method (the readiness ping, InTenant's own
+// BEGIN) is counted as "other", and a tenant resolver's -- unscoped by
+// design, it is how a tenant is found -- as "resolver"; neither is logged.
+func recordUnscoped() {
+	method, caller := unscopedCallSite()
+	if strings.HasPrefix(method, "store.(*TenantResolver)") {
+		method = "resolver"
+	}
+	unscopedCheckouts.WithLabelValues(method).Inc()
+	if method == "other" || method == "resolver" {
+		return
+	}
+	if _, seen := unscopedLogged.LoadOrStore(method, struct{}{}); !seen {
+		slog.Warn("store: unscoped database checkout", "method", method, "caller", caller)
+	}
+}
+
+// unscopedCallSite walks the stack to the store method that acquired the
+// connection and the first frame outside this package that called it.
+func unscopedCallSite() (method, caller string) {
+	pcs := make([]uintptr, 48)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	method = "other"
+	for {
+		f, more := frames.Next()
+		name := f.Function
+		inStore := strings.Contains(name, "/internal/store.")
+		switch {
+		case inStore && method == "other" && !strings.Contains(f.File, "/internal/store/db.go"):
+			method = name[strings.LastIndex(name, "/")+1:]
+		case !inStore && method != "other" && strings.Contains(name, "/internal/"):
+			return method, name[strings.LastIndex(name, "/")+1:]
+		}
+		if !more {
+			return method, ""
+		}
+	}
 }
 
 // db returns the transaction InTenant bound to ctx, or pool when there is none.
@@ -80,8 +169,10 @@ func db(ctx context.Context, pool *pgxpool.Pool) DBTX {
 	return pool
 }
 
-// InTenant runs fn in one transaction whose app.current_tenant_id is tenantID.
-// The setting is transaction-local (set_config's third argument), so it never
+// InTenant runs fn in one transaction whose app.current_tenant_id is tenantID
+// and whose app.platform_scope is unset, even for a platform-scoped ctx: the
+// transaction is scoped to exactly one tenant. Both settings are
+// transaction-local (set_config's third argument), so it never
 // outlives the transaction on a pooled connection. Store methods called with
 // the context fn receives run inside that transaction; it commits when fn
 // returns nil and rolls back otherwise. It is not re-entrant: a nested scope
@@ -96,7 +187,9 @@ func InTenant(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, fn fu
 		return fmt.Errorf("store: begin tenant transaction: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after Commit
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_tenant_id', $1, true)`, tenantID.String()); err != nil {
+	if _, err := tx.Exec(ctx,
+		`SELECT set_config('app.current_tenant_id', $1, true), set_config('app.platform_scope', '', true)`,
+		tenantID.String()); err != nil {
 		return fmt.Errorf("store: set tenant context: %w", err)
 	}
 	if err := fn(context.WithValue(ctx, txKey{}, tx)); err != nil {

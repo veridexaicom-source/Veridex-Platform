@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -33,6 +34,7 @@ type SSOService struct {
 	tokenService  *TokenService
 	stateStore    *cache.SSOStateStore
 	publicBaseURL string
+	resolver      *store.TenantResolver
 }
 
 func NewSSOService(ssoStore *store.SSOStore, userStore *store.UserStore, tokenService *TokenService, stateStore *cache.SSOStateStore, publicBaseURL string) *SSOService {
@@ -104,6 +106,32 @@ func validateProviderConfig(providerType string, raw json.RawMessage) error {
 	return nil
 }
 
+// WithTenantResolver scopes the public login and callback flows to the
+// tenant that owns the provider in the URL, resolved through a SECURITY
+// DEFINER resolver (RLS design phase 3a). Without it they run unscoped.
+func (s *SSOService) WithTenantResolver(r *store.TenantResolver) *SSOService {
+	s.resolver = r
+	return s
+}
+
+// providerScope marks ctx with the tenant that owns providerID. An unknown
+// provider leaves ctx unscoped, so the lookup that follows reports it as
+// before.
+func (s *SSOService) providerScope(ctx context.Context, providerID uuid.UUID) (context.Context, error) {
+	if s.resolver == nil {
+		return ctx, nil
+	}
+	tenantID, err := s.resolver.SSOProviderTenant(ctx, providerID)
+	switch {
+	case err == nil:
+		return store.WithTenant(ctx, tenantID), nil
+	case errors.Is(err, store.ErrTenantNotResolved):
+		return ctx, nil
+	default:
+		return nil, err
+	}
+}
+
 func (s *SSOService) callbackURL(providerID uuid.UUID) string {
 	return fmt.Sprintf("%s/v1/auth/sso/%s/callback", s.publicBaseURL, providerID)
 }
@@ -112,6 +140,10 @@ func (s *SSOService) callbackURL(providerID uuid.UUID) string {
 // CSRF/replay state server-side (Redis, short TTL) rather than trusting
 // anything client-supplied at callback time.
 func (s *SSOService) InitiateLogin(ctx context.Context, providerID uuid.UUID) (string, error) {
+	ctx, err := s.providerScope(ctx, providerID)
+	if err != nil {
+		return "", err
+	}
 	provider, err := s.ssoStore.GetByIDAnyTenant(ctx, providerID)
 	if err != nil {
 		return "", err
@@ -189,6 +221,10 @@ func (s *SSOService) initiateSAML(ctx context.Context, provider *model.SSOProvid
 // pair via TokenService.GenerateTokenPair -- federated identity never
 // produces its own token.
 func (s *SSOService) HandleCallback(ctx context.Context, providerID uuid.UUID, r *http.Request) (*model.TokenPair, error) {
+	ctx, err := s.providerScope(ctx, providerID)
+	if err != nil {
+		return nil, err
+	}
 	provider, err := s.ssoStore.GetByIDAnyTenant(ctx, providerID)
 	if err != nil {
 		return nil, err

@@ -57,3 +57,20 @@ func TestTenantSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestPlatformSetting(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want string
+	}{
+		{"unmarked", context.Background(), ""},
+		{"tenant only", WithTenant(context.Background(), uuid.New()), ""},
+		{"platform", WithPlatformScope(context.Background()), "all"},
+		{"platform and tenant", WithTenant(WithPlatformScope(context.Background()), uuid.New()), "all"},
+	} {
+		if got := platformSetting(tc.ctx); got != tc.want {
+			t.Errorf("%s: platformSetting = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

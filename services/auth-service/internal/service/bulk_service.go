@@ -111,7 +111,9 @@ func (s *BulkService) ImportUsers(ctx context.Context, data []byte, dryRun bool)
 		return nil, fmt.Errorf("create job: %w", err)
 	}
 
-	go s.processImport(context.Background(), job.ID, rows)
+	// Detached from the request's cancellation but not its scope: the
+	// import keeps the platform scope AdminGuard granted (RLS design, 3a).
+	go s.processImport(context.WithoutCancel(ctx), job.ID, rows)
 
 	return job, nil
 }

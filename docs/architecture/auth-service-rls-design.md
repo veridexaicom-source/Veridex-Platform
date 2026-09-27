@@ -99,6 +99,24 @@ that the model reserves for a later ADR.
 
 ### 3. FORCE everywhere, no blanket bypass (requirement 3)
 
+- **Platform scope (decided 2026-09-27, phase 3a), the opt-in replacement
+  for `admin_bypass`:** a `platform_scope` policy on every policy table admits
+  every row, for reads and writes, only while the session's
+  `app.platform_scope` is `'all'`. `store.WithPlatformScope(ctx)` marks a
+  context, and the checkout hook applies it (or clears it) alongside the
+  tenant. It is set in exactly these places:
+  - `AdminGuard`, after the `admin:*` scope check (superadmin only);
+  - `ServiceAPIKey`, the `/internal/v1/*` surface;
+  - the audit flush loop, which writes every tenant's rows in one chained
+    batch;
+  - bulk import, which inherits AdminGuard's scope.
+
+  `InTenant` clears it inside its transaction, so an `InTenant` block is
+  always exactly one tenant. The setting is no stronger than
+  `app.current_tenant_id` itself: both guard against a missed `WHERE`, not
+  against SQL injection. Rejected: a second, `BYPASSRLS` pool (see section 4),
+  and scoping every superadmin handler per tenant with definer functions for
+  the cross-tenant lists, which rewrites most of the ~75 admin handlers.
 - One migration drops every `admin_bypass` policy.
 - It rewrites each `tenant_isolation` policy to the form
   `tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid`
@@ -131,6 +149,8 @@ Resolvers, after an audit of every store call keyed by a secret
 | `auth_resolve_reset_token_tenant(hash)` | reset confirmation (`IsUsable`, `CompleteActivation`) | the token's user's tenant |
 | `auth_resolve_refresh_token_tenant(hash)` | token refresh (`GetRefreshToken`, `DeleteByRefreshHash`) | the token's user's tenant |
 | `auth_resolve_scim_token_tenant(hash)` | SCIM auth (`ResolveTenant`) | the token's tenant |
+| `auth_resolve_sso_provider_tenant(id)` | SSO login and callback (`GetByIDAnyTenant`) | the provider's tenant (migration 034) |
+| `auth_resolve_user_tenant(id)` | MFA login verification (TOTP, recovery code, WebAuthn) | the challenged user's tenant (migration 034) |
 
 Superseded: the earlier candidates that returned rows (the user id,
 password hash and status for login). `APIKeyStore.GetByHash` and
@@ -203,10 +223,11 @@ container.
        routed through `db`; `SetTenantContext` removed. No caller opens
        `InTenant` yet, so nothing changes.
      - **2c-2:** the `SECURITY DEFINER` functions for the pre-tenant lookups.
-     - **2c-3:** tenant-authenticated calls run inside `InTenant` (one short
-       transaction per store method, not per HTTP request, so no commit
-       semantics change), with platform-admin cross-tenant paths handled
-       explicitly and unscoped store calls logged.
+     - **2c-3a:** the checkout hook (section 2); `WithTenant` marks a
+       context. Supersedes the earlier plan of one `InTenant` per store
+       method.
+     - **2c-3b:** the pre-tenant flows (login, refresh, revoke, password
+       reset, SCIM auth) resolve their tenant, then run scoped.
 
    Why 2a comes first: 14 `tenant_isolation` policies (002, 006-009) called
    `current_setting('app.current_tenant_id')` without `missing_ok`. For a
@@ -216,9 +237,22 @@ container.
    connection once a transaction has set the value, because it then reads
    `''`. Neither mattered while the service ran as the owner; both would
    have broken the credential switch or scoping.
-3. **Enforcement:** the migration that drops `admin_bypass` and FORCEs and
-   classifies the tables, plus the adversarial tests. After this, a missed
-   `InTenant` call returns empty results rather than another tenant's data.
+3. **Enforcement**, in two steps:
+   - **3a, scope every remaining path (migration 034):**
+     - the JWT middleware scopes to the verified `tenant_id` claim, as do
+       ForwardAuth's permission lookup and the SCIM middleware;
+     - platform scope (section 3) for superadmin, internal, audit-flush and
+       bulk-import paths;
+     - resolvers for SSO and MFA verification.
+
+     Every checkout with neither a tenant nor platform scope increments
+     `auth_db_unscoped_checkouts_total{method}`, and the first per store
+     method logs `store: unscoped database checkout` with its caller.
+     `admin_bypass` stays, so nothing changes for users. Phase 3b waits until
+     production shows no unexplained unscoped method.
+   - **3b, enforcement:** the migration that drops `admin_bypass` and FORCEs
+     and classifies the tables, plus the adversarial tests. After this, a
+     missed scope returns empty results rather than another tenant's data.
 4. **Evidence:** the adversarial suite run live, saved under
    `docs/evidence/`. This is part of unit 51's exit gate, and it lifts O16.
 
