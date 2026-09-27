@@ -1,0 +1,31 @@
+gate: 22
+check: G22-C1
+captured_utc: 2026-09-27T14:09:25Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: kubectl get deploy,sts,ds,cronjob,job,pod -A -o json | python -c 'import json,sys
+d=json.load(sys.stdin)
+def w(s,r):
+  for c in s.get("containers",[])+s.get("initContainers",[]):
+    for e in c.get("env") or []:
+      if e["name"]=="MINIO_KMS_SECRET_KEY": print(r,c["name"],e["name"],"LITERAL" if "value" in e else "secretKeyRef="+e["valueFrom"]["secretKeyRef"]["name"])
+for i in d["items"]:
+  k=i["kind"];s=i["spec"];r=k+"/"+i["metadata"]["namespace"]+"/"+i["metadata"]["name"]
+  w(s if k=="Pod" else s["jobTemplate"]["spec"]["template"]["spec"] if k=="CronJob" else s["template"]["spec"],r)
+print("scanned",len(d["items"]),"workload objects")'
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Scans workload specs, not processes or node filesystems; the disclosed value itself was not searched for (see G22-C8).
+
+No live workload carries a literal MinIO KMS key; the only KMS consumer reads it from a Secret
+
+StatefulSet/veridex-object/minio minio MINIO_KMS_SECRET_KEY secretKeyRef=minio-kms-key
+Pod/veridex-object/minio-0 minio MINIO_KMS_SECRET_KEY secretKeyRef=minio-kms-key
+Pod/veridex-object/minio-1 minio MINIO_KMS_SECRET_KEY secretKeyRef=minio-kms-key
+Pod/veridex-object/minio-2 minio MINIO_KMS_SECRET_KEY secretKeyRef=minio-kms-key
+Pod/veridex-object/minio-3 minio MINIO_KMS_SECRET_KEY secretKeyRef=minio-kms-key
+scanned 214 workload objects

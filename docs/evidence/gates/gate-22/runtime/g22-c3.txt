@@ -1,0 +1,20 @@
+gate: 22
+check: G22-C3
+captured_utc: 2026-09-27T14:09:25Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: grep -E 'object versions inventoried|plaintext,|result:|captured_utc' docs/evidence/gates/gate-22/runtime/g22-c2.txt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Protection of the old key is not exercised: G22-C2 found no object depending on it, so there is nothing for it to recover. For the reference cluster where the key was disclosed, the step is open and out of this repository's reach.
+
+Protect the old key for read recovery: not applicable here, because no object depends on it
+
+captured_utc: 2026-09-27T12:05:50Z
+result: PASS
+  gate13-acceptance: 181 plaintext, 2 under veridex-object-key-1, 0 other
+object versions inventoried: 183

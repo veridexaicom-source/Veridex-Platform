@@ -1,0 +1,22 @@
+gate: 22
+check: G22-C8
+captured_utc: 2026-09-27T14:09:29Z
+repo_commit: 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: repository https://github.com/veridexaicom-source/Veridex-Platform.git @ 062e2053694c4986f1647b0fb2ef9fea9f0719b6
+captured_by: agent
+command: echo "literal key assignments in tree: $(git grep -nE 'MINIO_KMS_SECRET_KEY"?[[:space:]]*[:=][[:space:]]*"?[A-Za-z0-9_.-]+:[A-Za-z0-9+/]{40,}' | wc -l)"; echo "files naming minio-default-key:"; git grep -l 'minio-default-key' || [ $? -eq 1 ]
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Pattern search for any literal <name>:<base64> KMS key assignment and for the old key's name; the exact disclosed value was not searched for, because reading it was blocked in this session.
+
+No plaintext KMS key in the current tree
+
+literal key assignments in tree: 0
+files naming minio-default-key:
+docs/evidence/gates/gate-22/build-status.md
+docs/security/incident-2026-09-21-minio-kms-key.md
+tools/gate13-minio-acceptance/capture-gate22-readonly.sh
+tools/gate13-minio-acceptance/kms_test.go
