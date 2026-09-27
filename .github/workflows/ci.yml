@@ -14,33 +14,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  site-verify:
-    name: Public site verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: apps/site
+  changes:
+    name: Classify changes
+    # One-core Linux is enough for checkout + git diff and costs one third of
+    # the standard private-repository Linux runner minute.
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    outputs:
+      all: ${{ steps.filter.outputs.all }}
+      site: ${{ steps.filter.outputs.site }}
+      namespace: ${{ steps.filter.outputs.namespace }}
+      monitoring: ${{ steps.filter.outputs.monitoring }}
+      argocd: ${{ steps.filter.outputs.argocd }}
+      o10: ${{ steps.filter.outputs.o10 }}
+      vm_route: ${{ steps.filter.outputs.vm_route }}
+      rbac: ${{ steps.filter.outputs.rbac }}
+      yaml: ${{ steps.filter.outputs.yaml }}
+      ansible: ${{ steps.filter.outputs.ansible }}
+      minio: ${{ steps.filter.outputs.minio }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: "22.14.0"
-          cache: npm
-          cache-dependency-path: apps/site/package-lock.json
-      - run: npm ci
-      - run: npm run verify
-  provider-drift:
-    name: Provider drift (no Hetzner assumptions)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: bash .github/scripts/classify-ci-changes.sh
+  fast-validation:
+    name: Fast validations
+    # These checks are IO/setup-heavy and do not benefit from a second core.
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    needs: changes
+    env:
+      ANSIBLE_ROLES_PATH: ansible/roles
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       # This platform is rebuilt on netcup using the Hetzner K3s-HA cluster as
       # the reference. The reference is read constantly during migration, so
@@ -63,8 +84,143 @@ jobs:
       - name: Lint for Hetzner provider drift
         run: python3 scripts/lint-provider-drift.py
 
+      # These scan broadly for stray inventory and secret declarations, so
+      # they stay in the always-running validation job.
+      - name: Validate inventory
+        run: python3 scripts/validate-inventory.py
+
+      - name: Check secrets and production admin SSH keys
+        run: |
+          python3 scripts/lint-secret-register.py
+          python3 scripts/lint-admin-ssh-keys.py --self-test
+          python3 scripts/lint-admin-ssh-keys.py
+
+      - name: Validate kustomization completeness
+        run: |
+          python3 -m unittest tests/test_kustomization_complete.py
+          python3 scripts/lint-kustomization-complete.py
+
+      - name: Install and run YAML lint
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.yaml == 'true'
+        run: |
+          pip install --disable-pip-version-check yamllint
+          yamllint -d relaxed ansible/ kubernetes/ gitops/
+
+      - name: Install Ansible
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.ansible == 'true'
+        run: pip install --disable-pip-version-check -r ansible/requirements-python.txt
+
+      - name: Validate Ansible and ksops
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.ansible == 'true'
+        run: |
+          ansible-inventory -i ansible/inventory/production/hosts.yml --graph
+          for p in ansible/playbooks/*.yml; do
+            ansible-playbook -i ansible/inventory/production/hosts.yml "$p" --syntax-check
+          done
+          python3 scripts/lint-ksops-overlay.py --self-test
+          python3 scripts/lint-ksops-overlay.py
+
+      - name: Download the pinned Argo CD CLI
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.argocd == 'true'
+        run: |
+          read -r VERSION SHA < <(python3 -c 'import yaml; d = yaml.safe_load(open("ansible/roles/argocd-bootstrap/defaults/main.yml")); print(d["argocd_version"], d["argocd_cli_sha256_amd64"])')
+          curl -fsSL -o argocd "https://github.com/argoproj/argo-cd/releases/download/v${VERSION}/argocd-linux-amd64"
+          echo "${SHA}  argocd" | sha256sum -c -
+          chmod +x argocd
+
+      - name: Evaluate the Argo CD Application health rule
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.argocd == 'true'
+        run: python3 scripts/test-argocd-app-health.py --argocd ./argocd
+
+      - name: Verify MinIO topology guarantees
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.minio == 'true'
+        run: python3 scripts/verify-minio-topology.py
+
+      - name: Set up Node
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.site == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+          cache: npm
+          cache-dependency-path: apps/site/package-lock.json
+
+      - name: Verify public site
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.site == 'true'
+        working-directory: apps/site
+        run: |
+          npm ci
+          npm run verify
+
+  # Branch protection still requires these historical check names. Each
+  # low-cost shim preserves that contract and fails unless the consolidated
+  # validation job passed; delete them after the required contexts are updated.
+  provider-drift-required:
+    name: Provider drift (no Hetzner assumptions)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  argocd-app-health-required:
+    name: Argo CD Application health rule
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  yaml-lint-required:
+    name: YAML lint
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  ansible-syntax-required:
+    name: Ansible syntax check
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  inventory-schema-required:
+    name: Inventory schema (five netcup nodes)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  minio-topology-required:
+    name: MinIO topology (Gate 23)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
+  secret-register-required:
+    name: Secret register (names only)
+    needs: fast-validation
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.fast-validation.result }}" = success
+
   namespace-rules:
     name: Namespace declarations
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.namespace == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -135,6 +291,8 @@ jobs:
 
   monitoring-durability:
     name: Monitoring durability and self-observation
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.monitoring == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -178,45 +336,10 @@ jobs:
       - name: IRM bootstrap convergence
         run: python3 -m unittest tests/test_irm_bootstrap.py
 
-      # A plugin-rendered directory applies only what its kustomization.yaml
-      # lists, and monitoring prunes: an unlisted manifest is never applied
-      # and a dropped one is deleted. Every sibling must be listed.
-      - name: Kustomizations list every manifest in their directory
-        run: |
-          python3 -m unittest tests/test_kustomization_complete.py
-          python3 scripts/lint-kustomization-complete.py
-
-  argocd-app-health:
-    name: Argo CD Application health rule
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install PyYAML
-        run: pip install --disable-pip-version-check pyyaml
-
-      # The CLI the role pins (version and sha256 from its defaults, not
-      # restated here), so the rule is judged by the Argo CD code that runs it.
-      - name: Download the pinned Argo CD CLI
-        run: |
-          read -r VERSION SHA < <(python3 -c 'import yaml; d = yaml.safe_load(open("ansible/roles/argocd-bootstrap/defaults/main.yml")); print(d["argocd_version"], d["argocd_cli_sha256_amd64"])')
-          curl -fsSL -o argocd "https://github.com/argoproj/argo-cd/releases/download/v${VERSION}/argocd-linux-amd64"
-          echo "${SHA}  argocd" | sha256sum -c -
-          chmod +x argocd
-
-      # Every child-Application state the root's sync waves can meet; only
-      # Synced + Healthy + no running operation releases the next wave.
-      - name: Evaluate the rule with Argo CD's own health code
-        run: python3 scripts/test-argocd-app-health.py --argocd ./argocd
-
   o10-admission:
     name: O10 admission guard (isolated k3s)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.o10 == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -239,6 +362,8 @@ jobs:
 
   vm-readonly-route:
     name: VictoriaMetrics read-only route (isolated k3s)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.vm_route == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -254,6 +379,8 @@ jobs:
 
   rbac-guard-admission:
     name: RBAC admission guard (isolated k3s)
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.rbac == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -276,148 +403,3 @@ jobs:
       # included; every wildcard Role and privileged RoleBinding denied.
       - name: Exercise the RBAC admission guard
         run: python3 scripts/test-rbac-guard-admission.py
-
-  yaml-lint:
-    name: YAML lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install yamllint
-        run: pip install --disable-pip-version-check yamllint
-
-      - name: Lint inventory and manifests
-        run: yamllint -d relaxed ansible/ kubernetes/ gitops/
-
-  ansible-syntax:
-    name: Ansible syntax check
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # ansible.cfg lives in ansible/, but these steps run from the repo root,
-    # and Ansible only reads a cfg from the current directory. Its roles_path
-    # therefore never applies and roles resolve to playbooks/roles, which does
-    # not exist. Set it explicitly rather than depending on cwd.
-    env:
-      ANSIBLE_ROLES_PATH: ansible/roles
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      # Installed from the same pinned file the local control node uses, so
-      # CI and a developer machine cannot run different Ansible versions.
-      # ansible-lint is deliberately not installed here: this job does not run
-      # it, and installing tools a job never invokes hides what it depends on.
-      - name: Install Ansible
-        run: |
-          pip install --disable-pip-version-check \
-            -r ansible/requirements-python.txt
-
-      - name: Inventory parses
-        run: ansible-inventory -i ansible/inventory/production/hosts.yml --graph
-
-      - name: Playbooks parse
-        run: |
-          for p in ansible/playbooks/*.yml; do
-            echo "== $p"
-            ansible-playbook -i ansible/inventory/production/hosts.yml \
-              "$p" --syntax-check
-          done
-
-      # Renders the ksops sidecar templates and checks the properties the
-      # design depends on (key mounted in the sidecar only, digests pinned, no
-      # global exec plugins). Uses the jinja2 and PyYAML that ansible-core
-      # already installed above. The self-test proves each check can fail.
-      - name: Lint the ksops overlay
-        run: |
-          python3 scripts/lint-ksops-overlay.py --self-test
-          python3 scripts/lint-ksops-overlay.py
-
-  inventory-schema:
-    name: Inventory schema (five netcup nodes)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install pinned lint dependencies
-        run: |
-          pip install --disable-pip-version-check \
-            -r scripts/requirements-lint.txt
-
-      # Parsing proves nothing about identity. This fails on a sixth host, a
-      # duplicated address or MAC, a second bootstrap server, a node outside
-      # the vLAN register, or hosts declared in any other inventory.
-      - name: Validate inventory against schemas/inventory.schema.json
-        run: python3 scripts/validate-inventory.py
-
-  minio-topology:
-    name: MinIO topology (Gate 23)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install pinned lint dependencies
-        run: |
-          pip install --disable-pip-version-check \
-            -r scripts/requirements-lint.txt
-
-      # The plan (Gate 23) states "a preferred topology rule is insufficient".
-      # The failure this is built to catch is not a typo: it is someone later
-      # relaxing requiredDuringScheduling to preferredDuringScheduling because
-      # pods would not schedule, which turns a hard guarantee into a hint and
-      # collapses four failure domains into however many the scheduler picks.
-      #
-      # 04-statefulset.yaml cited this script as its CI enforcement before the
-      # script existed. The Tier 2 review of Gate 13 caught that; this job is
-      # the control the comment was describing.
-      - name: Verify MinIO topology guarantees are not weakened
-        run: python3 scripts/verify-minio-topology.py
-
-  secret-register:
-    name: Secret register (names only)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install pinned lint dependencies
-        run: |
-          pip install --disable-pip-version-check \
-            -r scripts/requirements-lint.txt
-
-      # Every secret the repo reads must say where its value is held, and no
-      # destination may be Hetzner. Prints names and file:line only, never
-      # values, and fails on a literal assignment or a private key block.
-      - name: Check every consumed secret has a registered destination
-        run: python3 scripts/lint-secret-register.py
-
-      - name: Test and validate production admin SSH keys
-        run: |
-          python3 scripts/lint-admin-ssh-keys.py --self-test
-          python3 scripts/lint-admin-ssh-keys.py

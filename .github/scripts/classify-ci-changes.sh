@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+output=${GITHUB_OUTPUT:-/dev/stdout}
+keys=(all site namespace monitoring argocd o10 vm_route rbac yaml ansible minio)
+for key in "${keys[@]}"; do printf '%s=false\n' "$key" >> "$output"; done
+
+if [[ ${EVENT_NAME:-} == workflow_dispatch ]]; then
+  for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
+  exit 0
+fi
+
+base=${BEFORE:-}
+[[ ${EVENT_NAME:-} == pull_request ]] && base=${PR_BASE:-}
+if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+  for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
+  exit 0
+fi
+
+declare -A hit
+while IFS= read -r path; do
+  [[ "$path" == .github/workflows/ci.yml || "$path" == .github/scripts/classify-ci-changes.sh ]] && hit[all]=1
+  [[ "$path" == apps/site/* ]] && hit[site]=1
+  [[ "$path" == kubernetes/* || "$path" == gitops/* || "$path" == docs/architecture/* || "$path" == scripts/lint-namespace* || "$path" == scripts/lint-appproject-* || "$path" == scripts/lint-wave6-* || "$path" == scripts/lint-network-policy-* || "$path" == scripts/check-o10-* || "$path" == tests/test_namespace* || "$path" == tests/test_appproject* || "$path" == tests/test_wave6_* || "$path" == tests/test_network_policy_* || "$path" == tests/test_check_o10_* || "$path" == tests/test_o10_drift_check.py ]] && hit[namespace]=1
+  [[ "$path" == kubernetes/infrastructure/monitoring/* || "$path" == scripts/lint-monitoring-* || "$path" == scripts/validate-monitoring-* || "$path" == scripts/irm-bootstrap.py || "$path" == scripts/lint-kustomization-* || "$path" == tests/test_monitoring_* || "$path" == tests/test_irm_bootstrap.py || "$path" == tests/test_kustomization_complete.py ]] && hit[monitoring]=1
+  [[ "$path" == ansible/roles/argocd-bootstrap/* || "$path" == scripts/test-argocd-app-health.py ]] && hit[argocd]=1
+  [[ "$path" == kubernetes/cluster/policies/* || "$path" == kubernetes/cluster/namespaces/active/* || "$path" == scripts/test-o10-admission.py ]] && hit[o10]=1
+  [[ "$path" == kubernetes/infrastructure/monitoring/vm-readonly.yaml || "$path" == kubernetes/cluster/access/operator.yaml || "$path" == kubernetes/cluster/policies/* || "$path" == scripts/test-vm-readonly-route.py ]] && hit[vm_route]=1
+  [[ "$path" == kubernetes/cluster/policies/rbac-guard.yaml || "$path" == kubernetes/cluster/namespaces/active/* || "$path" == kubernetes/cluster/wave6-safeguards/* || "$path" == scripts/test-rbac-guard-admission.py ]] && hit[rbac]=1
+  [[ "$path" == ansible/* || "$path" == kubernetes/* || "$path" == gitops/* ]] && hit[yaml]=1
+  [[ "$path" == ansible/* || "$path" == scripts/lint-ksops-overlay.py ]] && hit[ansible]=1
+  [[ "$path" == kubernetes/platform/object-storage/* || "$path" == ansible/inventory/production/group_vars/all.yml || "$path" == scripts/verify-minio-topology.py ]] && hit[minio]=1
+done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
+
+if [[ ${hit[all]:-0} == 1 ]]; then
+  for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
+else
+  for key in "${!hit[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
+fi
