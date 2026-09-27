@@ -1,0 +1,27 @@
+DROP FUNCTION IF EXISTS auth_resolve_user_tenant(uuid);
+DROP FUNCTION IF EXISTS auth_resolve_sso_provider_tenant(uuid);
+DROP POLICY IF EXISTS definer_lookup ON sso_providers;
+
+DROP POLICY IF EXISTS platform_scope ON api_keys;
+DROP POLICY IF EXISTS platform_scope ON departments;
+DROP POLICY IF EXISTS platform_scope ON group_members;
+DROP POLICY IF EXISTS platform_scope ON group_roles;
+DROP POLICY IF EXISTS platform_scope ON groups;
+DROP POLICY IF EXISTS platform_scope ON mfa_recovery_codes;
+DROP POLICY IF EXISTS platform_scope ON password_reset_tokens;
+DROP POLICY IF EXISTS platform_scope ON permissions;
+DROP POLICY IF EXISTS platform_scope ON refresh_tokens;
+DROP POLICY IF EXISTS platform_scope ON role_permissions;
+DROP POLICY IF EXISTS platform_scope ON roles;
+DROP POLICY IF EXISTS platform_scope ON scim_tokens;
+DROP POLICY IF EXISTS platform_scope ON sso_providers;
+DROP POLICY IF EXISTS platform_scope ON tenant_admin_settings;
+DROP POLICY IF EXISTS platform_scope ON tenant_entitlements;
+DROP POLICY IF EXISTS platform_scope ON tenant_quota_usage;
+DROP POLICY IF EXISTS platform_scope ON tenants;
+DROP POLICY IF EXISTS platform_scope ON user_mfa;
+DROP POLICY IF EXISTS platform_scope ON user_permissions;
+DROP POLICY IF EXISTS platform_scope ON user_roles;
+DROP POLICY IF EXISTS platform_scope ON user_sessions;
+DROP POLICY IF EXISTS platform_scope ON users;
+DROP POLICY IF EXISTS platform_scope ON webauthn_credentials;

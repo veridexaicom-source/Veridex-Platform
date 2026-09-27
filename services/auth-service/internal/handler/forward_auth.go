@@ -220,7 +220,9 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	userUUID, _ := uuid.Parse(claims.UserID)
 	var roles []string
 	if userUUID != uuid.Nil {
-		permissions, err := h.rbacCache.GetPermissions(r.Context(), userUUID)
+		// No JWT middleware on this route: scope the permission lookup to
+		// the token's own tenant claim (RLS design, phase 3a).
+		permissions, err := h.rbacCache.GetPermissions(middleware.ScopeToTenantClaim(r.Context(), claims.TenantID), userUUID)
 		if err == nil {
 			roleSet := make(map[string]struct{})
 			for _, p := range permissions {

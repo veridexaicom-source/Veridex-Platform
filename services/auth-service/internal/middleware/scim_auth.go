@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
 
 const CtxKeySCIMTenant contextKey = "scim_tenant_id"
@@ -39,6 +41,7 @@ func SCIMAuth(resolver SCIMTokenResolver) func(http.Handler) http.Handler {
 			}
 
 			ctx := context.WithValue(r.Context(), CtxKeySCIMTenant, tenantID)
+			ctx = store.WithTenant(ctx, tenantID)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

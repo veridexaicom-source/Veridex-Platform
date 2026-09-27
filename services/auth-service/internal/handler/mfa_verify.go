@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -28,6 +29,7 @@ type MFAVerifyHandler struct {
 	userStore      *store.UserStore
 	auditSvc       *service.AuditService
 	attemptLimiter *cache.AttemptLimiter
+	resolver       *store.TenantResolver
 }
 
 func NewMFAVerifyHandler(mfaSvc *service.MFAService, webAuthnSvc *service.WebAuthnService, tokenSvc *service.TokenService, challengeStore *cache.MFAChallengeStore, userStore *store.UserStore, auditSvc *service.AuditService) *MFAVerifyHandler {
@@ -38,6 +40,32 @@ func NewMFAVerifyHandler(mfaSvc *service.MFAService, webAuthnSvc *service.WebAut
 func (h *MFAVerifyHandler) WithAttemptLimiter(l *cache.AttemptLimiter) *MFAVerifyHandler {
 	h.attemptLimiter = l
 	return h
+}
+
+// WithTenantResolver scopes each verification to the challenged user's
+// tenant, resolved through a SECURITY DEFINER resolver (RLS design phase 3a):
+// the Redis challenge yields a user id and nothing else. Without it the
+// flows run unscoped.
+func (h *MFAVerifyHandler) WithTenantResolver(r *store.TenantResolver) *MFAVerifyHandler {
+	h.resolver = r
+	return h
+}
+
+// scopeToUser returns r scoped to userID's tenant. A user that no longer
+// resolves leaves r unscoped; the store calls that follow then fail as they
+// did before.
+func (h *MFAVerifyHandler) scopeToUser(r *http.Request, userID uuid.UUID) *http.Request {
+	if h.resolver == nil {
+		return r
+	}
+	tenantID, err := h.resolver.UserTenant(r.Context(), userID)
+	if err != nil {
+		if !errors.Is(err, store.ErrTenantNotResolved) {
+			slog.Error("resolve MFA user tenant", "error", err)
+		}
+		return r
+	}
+	return r.WithContext(store.WithTenant(r.Context(), tenantID))
 }
 
 // WebAuthnLoginBeginRequest carries only the login challenge — the browser
@@ -66,6 +94,7 @@ func (h *MFAVerifyHandler) WebAuthnBegin(w http.ResponseWriter, r *http.Request)
 		middleware.WriteRFC7807(w, http.StatusUnauthorized, "invalid-challenge", "MFA challenge not found or expired")
 		return
 	}
+	r = h.scopeToUser(r, userID)
 
 	assertion, err := h.webAuthnSvc.BeginLogin(r.Context(), userID, req.ChallengeID)
 	if err != nil {
@@ -91,6 +120,7 @@ func (h *MFAVerifyHandler) WebAuthnFinish(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	r = h.scopeToUser(r, userID)
 
 	if err := h.webAuthnSvc.FinishLogin(r.Context(), userID, challengeID, r); err != nil {
 		slog.Info("WebAuthn login assertion rejected", "error", err)
@@ -132,6 +162,7 @@ func (h *MFAVerifyHandler) Verify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	r = h.scopeToUser(r, userID)
 	if !limitUserAttempts(w, r, h.attemptLimiter, userID) {
 		return
 	}

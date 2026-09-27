@@ -223,7 +223,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		cfg.MFAIssuer).
 		WithReauth(cache.NewReauthLimiter(redisClient, cfg.ReauthMaxAttempts, cfg.ReauthAttemptWindow), verifyGate)
 	webAuthnSvc := service.NewWebAuthnService(webAuthnCfg, webAuthnStore, userStore, webAuthnSessionStore, auditSvc)
-	ssoSvc := service.NewSSOService(ssoStore, userStore, tokenSvc, ssoStateStore, cfg.PublicBaseURL)
+	ssoSvc := service.NewSSOService(ssoStore, userStore, tokenSvc, ssoStateStore, cfg.PublicBaseURL).
+		WithTenantResolver(tenantResolver)
 	// Phase 16.5 D304: the single membership-termination funnel. Built once,
 	// shared by every one of the four termination paths (SCIM below;
 	// tenant-admin and platform-admin handlers further down) so "revoke this
@@ -288,7 +289,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	// One per-user second-factor budget shared by login MFA and gate signing.
 	mfaAttemptLimiter := cache.NewMFAAttemptLimiter(redisClient, cfg.MFAMaxAttempts, cfg.MFAAttemptWindow)
 	mfaVerifyHandler := handler.NewMFAVerifyHandler(mfaSvc, webAuthnSvc, tokenSvc, mfaChallengeStore, userStore, auditSvc).
-		WithAttemptLimiter(mfaAttemptLimiter)
+		WithAttemptLimiter(mfaAttemptLimiter).
+		WithTenantResolver(tenantResolver)
 	webAuthnHandler := handler.NewWebAuthnHandler(webAuthnSvc, mfaSvc)
 	internalServiceHandler := handler.NewInternalServiceHandler(userSvc, roleStore, deptStore, groupStore, tenantSvc)
 	internalGateHandler := handler.NewInternalGateHandler(mfaSvc, webAuthnSvc, mfaChallengeStore, auditSvc).
