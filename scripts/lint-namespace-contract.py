@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from pathlib import Path
 
@@ -25,10 +26,19 @@ REQUIRED_ANNOTATIONS = {
     "veridex.io/owner", "veridex.io/purpose", "argocd.argoproj.io/sync-options",
 }
 
+# Mutation tests validate a fresh repository copy for every adversarial case.
+# Cache immutable parse results by content, not path, so unchanged manifests
+# are parsed once while every mutation still produces a cache miss.
+_PARSED: dict[str, tuple] = {}
+
 
 def documents(path: Path):
     try:
-        parsed = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+        key = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if key not in _PARSED:
+            _PARSED[key] = tuple(yaml.safe_load_all(text))
+        parsed = _PARSED[key]
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise ValueError(f"cannot parse {path.as_posix()}: {exc}") from exc
     return [doc for doc in parsed if isinstance(doc, dict)]
