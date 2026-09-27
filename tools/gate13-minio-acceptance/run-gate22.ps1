@@ -1,7 +1,8 @@
 # Runs Gate 22's live S3 checks (G22-C2, G22-C6, G22-C7) from a workstation
 # and writes their evidence files. Operator-run: it uses the break-glass
-# kubeconfig for the port-forward and CA read, and the SOPS-encrypted MinIO
-# root credentials.
+# kubeconfig for the port-forward, the CA and the MinIO root credentials,
+# which it reads from the live Secret the StatefulSet itself uses, so they
+# are the credentials actually deployed. No SOPS key is needed.
 #
 # Writes to MinIO: exactly one 512 KiB object (G22-C7) under a fresh
 # gate13/<timestamp>-<nonce>/ prefix in the gate13-acceptance bucket. G22-C2
@@ -24,7 +25,6 @@ $Namespace   = 'veridex-object'
 $LocalPort   = 19010
 $PlanPath    = 'docs/Engineering Documents/Initial Stages Plan.txt'
 $OutDir      = 'docs/evidence/gates/gate-22/runtime'
-$CredFile    = 'kubernetes/platform/object-storage/minio-root-credentials.enc.yaml'
 
 if (git status --porcelain) { throw 'working tree is not clean: evidence must name a commit that holds exactly what ran' }
 $repoCommit = git rev-parse HEAD
@@ -38,20 +38,6 @@ try {
     if ($LASTEXITCODE) { throw 'could not read the committed plan' }
     $planSha = (Get-FileHash -Algorithm SHA256 $tmpPlan).Hash.ToLower()
 } finally { Remove-Item $tmpPlan -Force }
-
-# Resolve SOPS and its key before touching the cluster, so a missing tool
-# fails here rather than after the port-forward is open. sops.exe is often
-# on Git Bash's PATH but not PowerShell's.
-$Sops = (Get-Command sops -ErrorAction SilentlyContinue)?.Source
-if (-not $Sops -and (Test-Path (Join-Path $HOME 'bin/sops.exe'))) { $Sops = Join-Path $HOME 'bin/sops.exe' }
-if (-not $Sops) { throw 'sops not found on PATH or in ~/bin' }
-$defaultKey = Join-Path $env:APPDATA 'sops/age/keys.txt'
-if (-not $env:SOPS_AGE_KEY_FILE -and -not (Test-Path $defaultKey)) {
-    throw "no age key: set `$env:SOPS_AGE_KEY_FILE to the operator cluster key file (or place it at $defaultKey)"
-}
-if ($env:SOPS_AGE_KEY_FILE -and -not (Test-Path $env:SOPS_AGE_KEY_FILE)) {
-    throw "SOPS_AGE_KEY_FILE points to a file that does not exist"
-}
 
 $uid = kubectl --kubeconfig $Breakglass get namespace kube-system -o jsonpath='{.metadata.uid}'
 if ($uid -ne $ExpectedUID) { throw "wrong cluster: kube-system UID $uid, expected $ExpectedUID" }
@@ -70,9 +56,14 @@ try {
         Start-Sleep -Milliseconds 500
     }
 
-    $env:MINIO_ROOT_USER     = & $Sops -d --extract '["stringData"]["rootUser"]' $CredFile
-    $env:MINIO_ROOT_PASSWORD = & $Sops -d --extract '["stringData"]["rootPassword"]' $CredFile
-    if (-not $env:MINIO_ROOT_USER -or -not $env:MINIO_ROOT_PASSWORD) { throw 'could not decrypt the MinIO root credentials' }
+    # Decoded straight into this process's environment; never printed.
+    foreach ($pair in @(@('MINIO_ROOT_USER', 'rootUser'), @('MINIO_ROOT_PASSWORD', 'rootPassword'))) {
+        $v = kubectl --kubeconfig $Breakglass -n $Namespace get secret minio-root-credentials -o "jsonpath={.data.$($pair[1])}"
+        if ($LASTEXITCODE -or -not $v) { throw "could not read $($pair[1]) from Secret minio-root-credentials" }
+        Set-Item "Env:$($pair[0])" ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($v)))
+        Remove-Variable v
+    }
+    if (-not $env:MINIO_ROOT_USER -or -not $env:MINIO_ROOT_PASSWORD) { throw 'the MinIO root credentials decoded empty' }
 
     New-Item -ItemType Directory -Force $OutDir | Out-Null
     Push-Location tools/gate13-minio-acceptance
