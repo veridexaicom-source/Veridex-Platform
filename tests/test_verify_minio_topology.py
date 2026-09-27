@@ -141,6 +141,11 @@ WEAKENINGS = [
      "    repoURL: https://github.com/attacker/evil-fork.git", ROOT),
     ("root other branch", ROOT, "    targetRevision: main", "    targetRevision: attacker-branch", ROOT),
     ("root other tree", ROOT, "    path: gitops\n", "    path: gitops-shadow\n", ROOT),
+    ("root excludes minio", ROOT, "secrets/**}", "secrets/**,platform/minio/**}", ROOT),
+    ("root stops recursing", ROOT, "recurse: true", "recurse: false", ROOT),
+    ("root selfHeal off", ROOT, "selfHeal: true", "selfHeal: false", ROOT),
+    ("root other project", ROOT, "project: veridex", "project: default", ROOT),
+    ("root include narrowed", ROOT, "      recurse: true\n", "      recurse: true\n      include: 'bootstrap/*'\n", ROOT),
     ("minio app removed", APP, None, None, "gitops/"),
 ]
 

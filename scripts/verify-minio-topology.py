@@ -405,25 +405,47 @@ def check_application() -> None:
         fail(rel, "syncPolicy.automated.selfHeal must be true: it is what reverts a hand edit of the live StatefulSet")
 
 
+# The root Application's whole spec, pinned. Every field in it decides what
+# Argo CD reconciles -- repository, branch, tree, which directories are
+# excluded, whether it recurses, whether it self-heals and prunes -- so
+# pinning some fields leaves the rest as a way round this guard (review
+# iterations 9 and 10: excluding platform/minio/** or recurse: false stops
+# Argo managing MinIO, and with it selfHeal). An exact match closes every
+# such variant at once. Changing the root means changing this constant.
+EXPECTED_ROOT_SPEC = {
+    "project": "veridex",
+    "source": {
+        "repoURL": EXPECTED_REPO_URL,
+        "targetRevision": EXPECTED_REVISION,
+        "path": EXPECTED_ROOT_PATH,
+        "directory": {
+            "recurse": True,
+            "exclude": "{bootstrap/**,policies/**,templates/**,vendor/**,secrets/**}",
+        },
+    },
+    "destination": {"server": "https://kubernetes.default.svc", "namespace": "argocd"},
+    "syncPolicy": {"automated": {"prune": True, "selfHeal": True}},
+}
+
+
 def check_root_application() -> None:
     """The root Application decides which tree, from which repository and
-    branch, Argo CD reconciles. A root pointed at a fork, another branch or
-    another directory would deploy manifests this script never reads, so it
-    is pinned to the constants above rather than trusted."""
+    branch, Argo CD reconciles, and whether drift is reverted. A root that
+    differs in any field could deploy manifests this script never reads, or
+    stop managing MinIO altogether, so its spec must equal
+    EXPECTED_ROOT_SPEC exactly."""
     rel = "gitops/bootstrap/root-application.yaml"
     roots = [d for d in expand_lists(load_all(GITOPS / "bootstrap" / "root-application.yaml"))
              if isinstance(d, dict) and d.get("kind") == "Application"]
     if len(roots) != 1:
         fail(rel, f"expected exactly one Application, found {len(roots)}")
         return
-    spec = roots[0].get("spec") or {}
-    source = spec.get("source") or {}
-    if spec.get("sources"):
-        fail(rel, "spec.sources is set: the root must reconcile one tree")
-    for key, want in (("repoURL", EXPECTED_REPO_URL), ("targetRevision", EXPECTED_REVISION),
-                      ("path", EXPECTED_ROOT_PATH)):
-        if source.get(key) != want:
-            fail(rel, f"source.{key} is {source.get(key)!r}, must be {want!r}")
+    spec = roots[0].get("spec")
+    if spec != EXPECTED_ROOT_SPEC:
+        diff = sorted(k for k in set(spec or {}) | set(EXPECTED_ROOT_SPEC)
+                      if (spec or {}).get(k) != EXPECTED_ROOT_SPEC.get(k))
+        fail(rel, f"spec differs from EXPECTED_ROOT_SPEC in {', '.join(diff)}; "
+                  "the root decides what Argo CD reconciles, so a change here is a change to this guard")
 
 
 def check_kustomization_coverage() -> None:
