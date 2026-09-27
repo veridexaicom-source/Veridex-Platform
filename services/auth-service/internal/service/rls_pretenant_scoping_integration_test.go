@@ -25,10 +25,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 const scopingTestPassword = "Scoping-Test-Pw-1!"

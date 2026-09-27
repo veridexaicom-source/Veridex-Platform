@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // MembershipLifecycleService is Phase 16.5's D304 orchestration point: the

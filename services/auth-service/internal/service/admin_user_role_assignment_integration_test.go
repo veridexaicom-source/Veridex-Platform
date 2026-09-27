@@ -22,12 +22,12 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/handler"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/handler"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 var systemTenantID = uuid.MustParse("00000000-0000-0000-0000-000000000000")
