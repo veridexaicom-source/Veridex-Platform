@@ -207,8 +207,13 @@ func TestB7(t *testing.T) {
 	if r := judged(func(r *report) { judgeB7(r, dbs, []string{"public"}, []string{"public.g14_markers"}, good) }); r.Result() != "PASS" {
 		t.Fatalf("good: %s %s", r.Result(), r.Reason())
 	}
-	if r := judged(func(r *report) { judgeB7(r, dbs, nil, nil, streamsResult{TLS: good.TLS}) }); r.Result() != "PASS" {
-		t.Fatalf("no schemas or streams: %s %s", r.Result(), r.Reason())
+	if r := judged(func(r *report) { judgeB7(r, dbs, []string{"public"}, nil, streamsResult{TLS: good.TLS}) }); r.Result() != "PASS" {
+		t.Fatalf("no streams: %s %s", r.Result(), r.Reason())
+	}
+	// Tier 2 review, second pass, finding 3: an empty schema listing is not
+	// evidence that gate14 holds only the harness's schema.
+	if r := judged(func(r *report) { judgeB7(r, dbs, nil, nil, good) }); r.Result() != "FAIL" {
+		t.Fatalf("empty schema listing: %s, want FAIL", r.Result())
 	}
 	for name, f := range map[string]func(r *report){
 		"temporal db in main": func(r *report) { judgeB7(r, append(dbs, "temporal"), []string{"public"}, nil, good) },
@@ -254,5 +259,32 @@ func TestBChecksFlagsAndClasses(t *testing.T) {
 	reps := h.runAll(context.Background(), []string{"b3"}, map[string]bool{})
 	if reps[0].Result() != "BLOCKED" || len(w.jobsCreated) != 0 {
 		t.Fatalf("b3 without test-write: %s, jobs %v", reps[0].Result(), w.jobsCreated)
+	}
+}
+
+// Tier 2 review, second pass, finding 2: a different cluster whose API host
+// happens to contain the ledger UID must still be the wrong cluster.
+func TestWrongClusterEvenIfHostContainsLedgerUID(t *testing.T) {
+	w := newWorld(t)
+	w.uid = "11111111-2222-3333-4444-555555555555"
+	h := w.build()
+	h.k.host = "https://" + ledgerKubeSystemUID + ".staging.example.com:6443"
+	reps := h.runAll(context.Background(), []string{"b6"}, map[string]bool{})
+	if reps[0].Result() != "FAIL" || !strings.Contains(reps[0].Reason(), "wrong cluster") {
+		t.Fatalf("got %s %q, want FAIL wrong cluster", reps[0].Result(), reps[0].Reason())
+	}
+}
+
+func TestEvidenceUID(t *testing.T) {
+	for in, want := range map[string]string{
+		"kube-system namespace UID " + ledgerKubeSystemUID + "; API https://127.0.0.1:16443":                        ledgerKubeSystemUID,
+		"kube-system namespace UID " + ledgerKubeSystemUID:                                                          ledgerKubeSystemUID,
+		"kube-system namespace UID 11111111-2222-3333-4444-555555555555; API https://" + ledgerKubeSystemUID + ".x": "11111111-2222-3333-4444-555555555555",
+		"API https://" + ledgerKubeSystemUID + ".x":                                                                 "",
+		"UNKNOWN": "",
+	} {
+		if got := evidenceUID(in); got != want {
+			t.Errorf("evidenceUID(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

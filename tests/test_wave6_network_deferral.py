@@ -152,6 +152,12 @@ class Wave6DeferralTests(unittest.TestCase):
         self.write("kubernetes/cluster/policies/zz-both.yaml", [ccnp("both", spec)])
         self.assertRejected("CiliumClusterwideNetworkPolicy/both")
 
+    def test_rejects_ccnp_with_empty_spec(self):
+        # Tier 2 review 2026-09-26, second pass, finding 4: `spec: {}` is
+        # judged (no selector -> could match), not skipped as absent.
+        self.write("kubernetes/cluster/policies/zz-empty.yaml", [ccnp("empty", {})])
+        self.assertRejected("CiliumClusterwideNetworkPolicy/empty")
+
     def test_rejects_ccnp_hidden_in_specs_list(self):
         doc = ccnp("multi", None)
         doc.pop("spec")

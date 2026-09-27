@@ -361,7 +361,7 @@ def check_not_enforced(root: Path):
             if ns in COVERED:
                 findings.append(f"Application {app_name} renders {kind}/{(doc.get('metadata') or {}).get('name')} into {ns} ({file_rel})")
         elif kind == CCNP:
-            specs = ([doc["spec"]] if doc.get("spec") else []) + list(doc.get("specs") or [])
+            specs = ([doc["spec"]] if doc.get("spec") is not None else []) + list(doc.get("specs") or [])
             for s in specs:
                 ep = s.get("endpointSelector")
                 if ep is None and s.get("nodeSelector") is not None:

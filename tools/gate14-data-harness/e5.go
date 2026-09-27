@@ -286,7 +286,7 @@ func prereqPassed(path, check string) (bool, string, error) {
 	if hdr["proof_class"] != "live" {
 		why = append(why, "proof_class is not live")
 	}
-	if !strings.Contains(hdr["target_identity"], ledgerKubeSystemUID) {
+	if evidenceUID(hdr["target_identity"]) != ledgerKubeSystemUID {
 		why = append(why, "target is not the ledger's cluster")
 	}
 	if hdr["result"] != "PASS" {

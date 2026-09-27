@@ -67,32 +67,67 @@ func attemptOf(err error) attempt {
 }
 
 // readReply reads what the server sends within the probe timeout, up to
-// 512 bytes. A reset, EOF or timeout is recorded, not returned.
-func readReply(c net.Conn) (string, string) {
+// 512 bytes, from r (the connection itself, or the buffered reader that
+// already holds bytes read from it). A reset, EOF or timeout is recorded,
+// not returned.
+func readReply(c net.Conn, r io.Reader) (string, string) {
 	c.SetReadDeadline(time.Now().Add(probeTimeout))
 	buf := make([]byte, 512)
-	n, err := io.ReadAtLeast(c, buf, 1)
+	n, err := io.ReadAtLeast(r, buf, 1)
 	s := string(buf[:n])
 	if err != nil {
 		return s, err.Error()
 	}
 	// Collect whatever else arrives immediately (e.g. a -ERR after PONG).
 	c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-	if m, _ := c.Read(buf); m > 0 {
+	if m, _ := r.Read(buf); m > 0 {
 		s += string(buf[:m])
 	}
 	return s, ""
 }
 
 func rawExchange(c net.Conn, send string) exchange {
+	return rawExchangeVia(c, c, send)
+}
+
+// rawExchangeVia writes send to c and reads the reply through r. When an
+// earlier read on c went through a bufio.Reader, r must be that reader:
+// bytes it already buffered belong to the reply (Tier 2 review 2026-09-26,
+// second pass, finding 1).
+func rawExchangeVia(c net.Conn, r io.Reader, send string) exchange {
 	x := exchange{Sent: strings.TrimSpace(send)}
 	c.SetWriteDeadline(time.Now().Add(probeTimeout))
 	if _, err := io.WriteString(c, send); err != nil {
 		x.Error = "write: " + err.Error()
 		return x
 	}
-	x.Response, x.Error = readReply(c)
+	x.Response, x.Error = readReply(c, r)
 	return x
+}
+
+// natsPlaintextProbe connects without TLS, reads the server's INFO, then
+// sends CONNECT (no credentials) and PING, all through one reader.
+func natsPlaintextProbe(ctx context.Context, hostport string) (info string, tlsRequired bool, x exchange) {
+	d := net.Dialer{Timeout: probeTimeout}
+	c, err := d.DialContext(ctx, "tcp", hostport)
+	if err != nil {
+		return "", false, exchange{Error: "dial: " + err.Error()}
+	}
+	defer c.Close()
+	br := bufio.NewReader(c)
+	c.SetReadDeadline(time.Now().Add(probeTimeout))
+	line, rerr := br.ReadString('\n')
+	info = strings.TrimSpace(line)
+	if rerr == nil && strings.HasPrefix(info, "INFO ") {
+		var i struct {
+			TLSRequired bool `json:"tls_required"`
+		}
+		if json.Unmarshal([]byte(strings.TrimPrefix(info, "INFO ")), &i) == nil {
+			tlsRequired = i.TLSRequired
+		}
+	}
+	x = rawExchangeVia(c, br, "CONNECT {\"verbose\":false,\"pedantic\":false,\"tls_required\":false}\r\nPING\r\n")
+	return info, tlsRequired, x
 }
 
 // ---------------------------------------------------------------- B3
@@ -252,24 +287,7 @@ func runNATSB4(ctx context.Context, args []string) (any, error) {
 	res.WrongPassword = natsAttempt(n.url, nats.Secure(tc), nats.UserInfo("gate14", randomSecret()))
 
 	// 3. Plaintext: read the server's INFO, then speak plaintext NATS.
-	d := net.Dialer{Timeout: probeTimeout}
-	if c, err := d.DialContext(ctx, "tcp", hostport); err != nil {
-		res.Plaintext.Error = "dial: " + err.Error()
-	} else {
-		c.SetReadDeadline(time.Now().Add(probeTimeout))
-		line, rerr := bufio.NewReader(c).ReadString('\n')
-		res.PlaintextInfo = strings.TrimSpace(line)
-		if rerr == nil && strings.HasPrefix(res.PlaintextInfo, "INFO ") {
-			var info struct {
-				TLSRequired bool `json:"tls_required"`
-			}
-			if json.Unmarshal([]byte(strings.TrimPrefix(res.PlaintextInfo, "INFO ")), &info) == nil {
-				res.TLSRequired = info.TLSRequired
-			}
-		}
-		res.Plaintext = rawExchange(c, "CONNECT {\"verbose\":false,\"pedantic\":false,\"tls_required\":false}\r\nPING\r\n")
-		c.Close()
-	}
+	res.PlaintextInfo, res.TLSRequired, res.Plaintext = natsPlaintextProbe(ctx, hostport)
 
 	// 4. gate14 over verified TLS publishes, and receives its own message.
 	nc, info, err := natsConnect(n)

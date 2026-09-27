@@ -71,7 +71,9 @@ def ccnp_could_match_covered(obj: dict) -> list[str]:
     """Spec entries of a live CCNP that could select a pod in the four
     namespaces, by lint-wave6-network-deferral.py's rules."""
     spec = obj.get("spec")
-    specs = ([spec] if spec else []) + list(obj.get("specs") or [])
+    # `spec: {}` is judged like any other entry (no endpointSelector, no
+    # nodeSelector -> could match), not skipped (Tier 2 review, second pass).
+    specs = ([spec] if spec is not None else []) + list(obj.get("specs") or [])
     bad = []
     for i, s in enumerate(specs):
         ep = s.get("endpointSelector")
