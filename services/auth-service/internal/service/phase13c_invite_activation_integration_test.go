@@ -34,11 +34,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lestrrat-go/jwx/v2/jwk"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/mailer"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/mailer"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // createTestTenant inserts a disposable tenant and returns its ID.

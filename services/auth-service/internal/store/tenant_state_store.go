@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 )
 
 // queryRower is satisfied by both *pgxpool.Pool and pgx.Tx -- the minimal

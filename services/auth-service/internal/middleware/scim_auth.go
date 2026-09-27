@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 const CtxKeySCIMTenant contextKey = "scim_tenant_id"

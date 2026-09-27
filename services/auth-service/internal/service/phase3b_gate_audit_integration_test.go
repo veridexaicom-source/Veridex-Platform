@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // EG-15 (Phase 3b): the gate-signing audit write is synchronous (LogSync) and

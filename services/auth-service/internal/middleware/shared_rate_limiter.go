@@ -9,7 +9,7 @@ import (
 
 	"github.com/redis/rueidis"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
 )
 
 // tokenBucketScript is a token bucket kept in Redis so every auth-service
