@@ -14,24 +14,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Classify changes
-    # One-core Linux is enough for checkout + git diff and costs one third of
-    # the standard private-repository Linux runner minute.
+  fast-validation:
+    name: Fast validations
+    # These checks are IO/setup-heavy and do not benefit from a second core.
     runs-on: ubuntu-slim
-    timeout-minutes: 2
+    timeout-minutes: 15
     outputs:
       all: ${{ steps.filter.outputs.all }}
-      site: ${{ steps.filter.outputs.site }}
       namespace: ${{ steps.filter.outputs.namespace }}
       monitoring: ${{ steps.filter.outputs.monitoring }}
-      argocd: ${{ steps.filter.outputs.argocd }}
       o10: ${{ steps.filter.outputs.o10 }}
       vm_route: ${{ steps.filter.outputs.vm_route }}
       rbac: ${{ steps.filter.outputs.rbac }}
-      yaml: ${{ steps.filter.outputs.yaml }}
-      ansible: ${{ steps.filter.outputs.ansible }}
-      minio: ${{ steps.filter.outputs.minio }}
+    env:
+      ANSIBLE_ROLES_PATH: ansible/roles
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,18 +41,6 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
         run: bash .github/scripts/classify-ci-changes.sh
-  fast-validation:
-    name: Fast validations
-    # These checks are IO/setup-heavy and do not benefit from a second core.
-    runs-on: ubuntu-slim
-    timeout-minutes: 15
-    needs: changes
-    env:
-      ANSIBLE_ROLES_PATH: ansible/roles
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -101,17 +85,17 @@ jobs:
           python3 scripts/lint-kustomization-complete.py
 
       - name: Install and run YAML lint
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.yaml == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.yaml == 'true'
         run: |
           pip install --disable-pip-version-check yamllint
           yamllint -d relaxed ansible/ kubernetes/ gitops/
 
       - name: Install Ansible
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.ansible == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.ansible == 'true'
         run: pip install --disable-pip-version-check -r ansible/requirements-python.txt
 
       - name: Validate Ansible and ksops
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.ansible == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.ansible == 'true'
         run: |
           ansible-inventory -i ansible/inventory/production/hosts.yml --graph
           for p in ansible/playbooks/*.yml; do
@@ -121,7 +105,7 @@ jobs:
           python3 scripts/lint-ksops-overlay.py
 
       - name: Download the pinned Argo CD CLI
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.argocd == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.argocd == 'true'
         run: |
           read -r VERSION SHA < <(python3 -c 'import yaml; d = yaml.safe_load(open("ansible/roles/argocd-bootstrap/defaults/main.yml")); print(d["argocd_version"], d["argocd_cli_sha256_amd64"])')
           curl -fsSL -o argocd "https://github.com/argoproj/argo-cd/releases/download/v${VERSION}/argocd-linux-amd64"
@@ -129,15 +113,15 @@ jobs:
           chmod +x argocd
 
       - name: Evaluate the Argo CD Application health rule
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.argocd == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.argocd == 'true'
         run: python3 scripts/test-argocd-app-health.py --argocd ./argocd
 
       - name: Verify MinIO topology guarantees
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.minio == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.minio == 'true'
         run: python3 scripts/verify-minio-topology.py
 
       - name: Set up Node
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.site == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.site == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22.14.0"
@@ -145,7 +129,7 @@ jobs:
           cache-dependency-path: apps/site/package-lock.json
 
       - name: Verify public site
-        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.site == 'true'
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.site == 'true'
         working-directory: apps/site
         run: |
           npm ci
@@ -219,8 +203,8 @@ jobs:
 
   namespace-rules:
     name: Namespace declarations
-    needs: changes
-    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.namespace == 'true'
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.namespace == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -291,8 +275,8 @@ jobs:
 
   monitoring-durability:
     name: Monitoring durability and self-observation
-    needs: changes
-    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.monitoring == 'true'
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.monitoring == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -338,8 +322,8 @@ jobs:
 
   o10-admission:
     name: O10 admission guard (isolated k3s)
-    needs: changes
-    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.o10 == 'true'
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.o10 == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -362,8 +346,8 @@ jobs:
 
   vm-readonly-route:
     name: VictoriaMetrics read-only route (isolated k3s)
-    needs: changes
-    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.vm_route == 'true'
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.vm_route == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -379,8 +363,8 @@ jobs:
 
   rbac-guard-admission:
     name: RBAC admission guard (isolated k3s)
-    needs: changes
-    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.rbac == 'true'
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.rbac == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
