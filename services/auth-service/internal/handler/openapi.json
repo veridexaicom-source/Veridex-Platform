@@ -18,6 +18,12 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Issued by auth-service (auth.veridexeai.com). Validated both at the Traefik edge (ForwardAuth) and independently inside each backend service."
+      },
+      "internalApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Internal-API-Key",
+        "description": "Shared service key for the in-cluster /internal/v1/* surface (middleware.ServiceAPIKey). Not an end-user JWT; never exposed at the Traefik edge. A missing or wrong key returns 401."
       }
     },
     "schemas": {
@@ -60,12 +66,27 @@
             }
           }
         ],
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -90,12 +111,27 @@
             }
           }
         ],
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -130,12 +166,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -160,9 +211,24 @@
     "/internal/v1/tenants/customer-ids": {
       "get": {
         "summary": "Get internal v1 tenants customer-ids",
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "503": {
             "description": "Service unavailable",
@@ -180,9 +246,24 @@
     "/internal/v1/tenants/active-ids": {
       "get": {
         "summary": "Get internal v1 tenants active-ids",
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "503": {
             "description": "Service unavailable",
@@ -210,12 +291,27 @@
             }
           }
         ],
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -250,12 +346,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -280,12 +391,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -310,12 +436,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -340,12 +481,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -370,12 +526,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -400,12 +571,27 @@
             }
           }
         ],
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -450,12 +636,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "201": {
             "description": "Created"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -490,12 +691,27 @@
             }
           }
         ],
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -520,12 +736,27 @@
     "/internal/v1/audit/verify-chain": {
       "get": {
         "summary": "Get internal v1 audit verify chain",
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -550,12 +781,27 @@
             }
           }
         },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
           },
           "400": {
             "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
             "content": {
               "application/problem+json": {
                 "schema": {
