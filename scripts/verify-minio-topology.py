@@ -30,6 +30,7 @@ vmalert are for. Static and runtime checks are complements, not substitutes.
 from __future__ import annotations
 
 import hashlib
+import json
 import pathlib
 import sys
 
@@ -235,8 +236,19 @@ MINIO_NAMESPACE = "veridex-object"
 # target at reconcile time, so this script cannot check them itself, and a
 # name or path match on the raw text is not enough: a generator can build
 # "kubernetes/platform/object-storage" from pieces that never spell it out.
-# Adding a file here is the reviewed exception, visible in the diff. Empty.
+#
+# Keyed by the sha256 of the exact reviewed document (application_set_digest),
+# not by file: a file name would also exempt a second document appended to
+# that file later, or a later edit of the reviewed one. Any change to the
+# document changes its digest, and the exception stops applying until it is
+# reviewed again. The refusal message prints the digest. Empty.
 REVIEWED_APPLICATIONSETS: set[str] = set()
+
+
+def application_set_digest(doc: dict) -> str:
+    """sha256 of one document, independent of key order and formatting."""
+    canonical = json.dumps(doc, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def check_application() -> None:
@@ -257,7 +269,7 @@ def check_application() -> None:
                 continue
             name = (doc.get("metadata") or {}).get("name")
             spec = doc.get("spec") or {}
-            if doc.get("kind") == "ApplicationSet" and rel in REVIEWED_APPLICATIONSETS:
+            if doc.get("kind") == "ApplicationSet" and application_set_digest(doc) in REVIEWED_APPLICATIONSETS:
                 continue
             if doc.get("kind") == "ApplicationSet":
                 # templatePatch, or a template inside any generator (matrix
@@ -270,7 +282,7 @@ def check_application() -> None:
                         return any(has_template(v) for v in node)
                     return False
                 if spec.get("templatePatch") or has_template(spec.get("generators")):
-                    others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically; if its targets never reach MinIO, add it to REVIEWED_APPLICATIONSETS after review)")
+                    others.append(f"{rel} (ApplicationSet {name}: templatePatch or per-generator template cannot be checked statically; if its targets never reach MinIO, add digest {application_set_digest(doc)} to REVIEWED_APPLICATIONSETS after review)")
                     continue
                 spec = ((spec.get("template") or {}).get("spec")) or {}
                 # A generator fills template placeholders at reconcile time,
@@ -281,7 +293,7 @@ def check_application() -> None:
                              + [s.get("path") for s in srcs] + [s.get("repoURL") for s in srcs]
                              if "{{" in str(v)]
                 if templated:
-                    others.append(f"{rel} (ApplicationSet {name}: templated path, repoURL or namespace {templated} cannot be checked statically; if its targets never reach MinIO, add it to REVIEWED_APPLICATIONSETS after review)")
+                    others.append(f"{rel} (ApplicationSet {name}: templated path, repoURL or namespace {templated} cannot be checked statically; if its targets never reach MinIO, add digest {application_set_digest(doc)} to REVIEWED_APPLICATIONSETS after review)")
                     continue
             if doc.get("kind") == "Application" and name == "minio":
                 minio.append((rel, spec))

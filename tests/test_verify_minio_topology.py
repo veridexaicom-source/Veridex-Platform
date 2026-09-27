@@ -8,12 +8,15 @@ pass, so a guard that failed everything would be caught too.
 
 Run: python tests/test_verify_minio_topology.py
 """
+import importlib.util
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+import yaml
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INPUTS = ["scripts", "kubernetes/platform/object-storage", "gitops", "ansible/inventory/production/group_vars"]
@@ -151,20 +154,40 @@ class GuardRejectsWeakening(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("MinIO topology OK", out)
 
+    def review(self, tmp, reviewed_doc, file_text):
+        """Write file_text to gitops/platform/gen.yaml and list reviewed_doc's
+        digest, computed by the guard's own function, as reviewed."""
+        with open(os.path.join(tmp, "gitops", "platform", "gen.yaml"), "w", encoding="utf-8") as f:
+            f.write(file_text)
+        guard = os.path.join(tmp, "scripts", "verify-minio-topology.py")
+        spec = importlib.util.spec_from_file_location("guard_under_test", guard)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        digest = module.application_set_digest(yaml.safe_load(reviewed_doc))
+        with open(guard, encoding="utf-8") as f:
+            text = f.read()
+        old = "REVIEWED_APPLICATIONSETS: set[str] = set()"
+        self.assertEqual(text.count(old), 1)
+        with open(guard, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text.replace(old, f'REVIEWED_APPLICATIONSETS: set[str] = {{"{digest}"}}'))
+
     def test_reviewed_applicationset_is_accepted(self):
-        # The exception path: a reviewed ApplicationSet listed by file passes.
-        def mutate(tmp):
-            with open(os.path.join(tmp, "gitops", "platform", "gen.yaml"), "w", encoding="utf-8") as f:
-                f.write(TEMPLATED_APPSET)
-            guard = os.path.join(tmp, "scripts", "verify-minio-topology.py")
-            with open(guard, encoding="utf-8") as f:
-                text = f.read()
-            old = "REVIEWED_APPLICATIONSETS: set[str] = set()"
-            self.assertEqual(text.count(old), 1)
-            with open(guard, "w", encoding="utf-8", newline="\n") as f:
-                f.write(text.replace(old, 'REVIEWED_APPLICATIONSETS: set[str] = {"gitops/platform/gen.yaml"}'))
-        rc, out = self.guard(mutate)
+        rc, out = self.guard(lambda tmp: self.review(tmp, TEMPLATED_APPSET, TEMPLATED_APPSET))
         self.assertEqual(rc, 0, out)
+
+    def test_document_appended_to_reviewed_file_fails(self):
+        # The exception is per document: a second one added to the same file
+        # is not covered by the first one's review.
+        rc, out = self.guard(lambda tmp: self.review(tmp, TEMPLATED_APPSET, TEMPLATED_APPSET + "---\n" + PATCHED_APPSET))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ERROR: gitops/", out)
+
+    def test_edited_reviewed_document_fails(self):
+        edited = TEMPLATED_APPSET.replace("somewhere-else", "veridex-object")
+        self.assertNotEqual(edited, TEMPLATED_APPSET)
+        rc, out = self.guard(lambda tmp: self.review(tmp, TEMPLATED_APPSET, edited))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ERROR: gitops/", out)
 
     def test_each_weakening_fails(self):
         for name, rel, old, new, where in WEAKENINGS:
