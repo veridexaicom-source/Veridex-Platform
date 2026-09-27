@@ -480,6 +480,9 @@ data:
                   kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"}
                 )
               ) < 4
+              # count() over nothing is empty, not 0, so without this the
+              # alert would go silent instead of firing if every series went.
+              or absent(kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"})
             for: 5m
             labels:
               severity: P1
