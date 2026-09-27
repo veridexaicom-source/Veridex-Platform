@@ -72,7 +72,8 @@ Velero (gate ledger O5: one restore mechanism per data set).
 | Secret | Keys | Source |
 |---|---|---|
 | `auth-db-owner-credentials` | `username`, `password` | generated (`new-auth-secrets.py`); basic-auth, CNPG initdb owner `authuser` |
-| `auth-db-credentials` | `database_url` | generated; owner password, `sslmode=verify-full`, CA at `/etc/postgres-ca/ca.crt` |
+| `auth-db-credentials` | `database_url` | generated; owner password, `sslmode=verify-full`, CA at `/etc/postgres-ca/ca.crt`; `migrate` init container only |
+| `auth-db-app-url` | `database_url` | generated (`new-auth-secrets.py --app-role`); non-owner `auth_app`, same TLS settings; the `auth-service` container |
 | `auth-redis-credentials` | `redis_url` | generated; `rediss://auth-service:…@auth-redis.veridex-auth.svc:6379` |
 | `auth-redis-users` | `users.acl` | generated; `user default off` + `auth-service` (SHA-256 hash, `+@all -@dangerous`) |
 | `auth-audit-key` | `hmac_key` | generated |
