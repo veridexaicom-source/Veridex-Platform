@@ -38,8 +38,7 @@ PV_CAP = "150Gi"
 # The deployed quorum rule, whole (vmalert-deployment.yaml).
 QUORUM_EXPR = (
     "max(minio_cluster_drive_online_total) < 3\n"
-    'or count(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"} == 1) < 3\n'
-    'or absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"} == 1)'
+    'or sum(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"}) < 3'
 )
 
 FAILED = []
@@ -312,15 +311,15 @@ def c9():
     n = q(live["expr"].strip().replace(m, one_wrong)) if live and inst else [None]
     print(f"one-server-wrong {inst[:1]}: {len(n)} series")
     check("MinIOWriteQuorumLost quiet when one server alone reports 2 drives", bool(inst) and len(n) == 0)
-    # Readiness branch alone, drive metric untouched.
-    r = 'count(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"} == 1)'
+    # Readiness branch alone, drive metric untouched: fewer than three Ready
+    # (a sum of 0/1 series) fires, three does not.
+    r = 'sum(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})'
     boundary("MinIOWriteQuorumLost (readiness)", live, r, f"({r} * 0 + 2)", f"({r} * 0 + 3)")
-    # absent() branch: fires when no pod series matches, quiet otherwise.
-    a = 'absent(kube_pod_status_ready{namespace="veridex-object"'
-    gone = q(live["expr"].strip().replace(a, a.replace("veridex-object", "no-such-namespace"))) if live else []
-    print(f"absent-test MinIOWriteQuorumLost: with pod series gone={len(gone)}")
-    check("MinIOWriteQuorumLost absent() target occurs once", bool(live) and live["expr"].count(a) == 1)
-    check("MinIOWriteQuorumLost fires when no MinIO pod series exist", len(gone) == 1)
+    # kube-state-metrics gone (no pod series at all) must not page P0 for
+    # MinIO: the readiness branch then sums to nothing, not to 0.
+    gone = q(live["expr"].strip().replace('namespace="veridex-object"', 'namespace="no-such-namespace"')) if live else [None]
+    print(f"pod-series-gone MinIOWriteQuorumLost: {len(gone)} series")
+    check("MinIOWriteQuorumLost quiet when the pod-ready series are absent", bool(live) and len(gone) == 0)
     live = rule("MinIOHealingBacklog", "max(minio_cluster_health_erasure_set_healing_drives) > 0", "30m", "P2")
     m = "minio_cluster_health_erasure_set_healing_drives"
     boundary("MinIOHealingBacklog", live, m, pinned(m, 1), pinned(m, 0))

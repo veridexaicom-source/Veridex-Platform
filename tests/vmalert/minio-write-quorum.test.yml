@@ -8,6 +8,7 @@
 # four and all four pods are Ready. The first, per-series rule paged P0 on
 # exactly this. Cases 3-5 are real quorum loss, each through a different
 # signal, so no single branch of the expression can be dropped unnoticed.
+# Case 6 is a monitoring outage, which must not page as a MinIO outage.
 rule_files:
   - /cfg/rules.yml
 evaluation_interval: 30s
@@ -117,9 +118,8 @@ tests:
             exp_annotations:
               summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
 
-  # 5. Whole set down: no drive metrics, every pod unready (count() over
-  #    nothing is empty, not 0) -> MUST fire through absent(). absent() of a
-  #    comparison carries no labels, so the page has only the rule's own.
+  # 5. Whole set down: no drive metrics, every pod unready. Unready pods keep
+  #    their series at 0, so the readiness sum is 0 -> MUST fire.
   - interval: 30s
     input_series:
       - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true"}'
@@ -140,4 +140,23 @@ tests:
               severity: P0
               class: storage
             exp_annotations:
-              summary: "MinIO is below write quorum (1): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+              summary: "MinIO is below write quorum (0): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+
+  # 6. kube-state-metrics down: no pod-ready series at all, all four servers
+  #    see four drives -> must NOT fire. A monitoring outage is not a MinIO
+  #    quorum loss; an absent()-based readiness branch would have paged P0.
+  - interval: 30s
+    input_series:
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m2:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m3:9000"}'
+        values: '4x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts: []
