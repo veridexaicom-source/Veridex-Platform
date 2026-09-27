@@ -49,3 +49,39 @@ These parts remain at the author's own verification (Tier 0) until reviewed:
 - **Lint internals** that B2 and B8 import (`lint-wave6-network-deferral.py`, `lint-network-policy-api-inventory.py`), and `gate14-es-checks.py` helpers: not read.
 
 Gate 14 closure needs either a Tier 2 review of these parts or the owner's explicit acceptance of Tier 0 for them.
+
+## Second pass: the parts the first pass did not cover (2026-09-26/27)
+
+| | |
+|---|---|
+| Owner decision | "run the second Sonnet review of the unreviewed parts" |
+| Reviewer | Claude **Sonnet 5**, in a fresh context, read-only, with no cluster, network or key access |
+| Commit reviewed | `6a7b628` |
+| Scope | All worker probes (`tools/gate14-data-worker/bchecks.go` and the TLS and connection helpers); harness plumbing (`main.go`, `steps.go`, `report.go`, `kube.go`, the B3–B7 runners); the Python helpers the B1/B2/B8/B10 runner depends on (`gate14-es-checks.py` `run`/`kj`, the wave6 and API-inventory lint functions) |
+
+The author reproduced every finding before fixing it. All fixes are in PR #262 (`83a0824`). Reverting each fix makes its test fail (5 of 5).
+
+| # | Reviewer's severity / verified | Check | Finding | Fix | Verification |
+|---|---|---|---|---|---|
+| 1 | critical / **low** | G14-B4 | The plaintext NATS probe read INFO through a `bufio.Reader`, then read the reply from the raw connection, so bytes buffered with INFO could be lost. The reviewer's proof needs a server that answers PING before PING is sent, which a real NATS server cannot do | One reader for the whole exchange (`natsPlaintextProbe`) | Unit test: INFO+PONG in one write, and the probe sees the PONG. Live re-run: `g14-b4-20260927t012507z-42d8f9c0.txt` PASS (worker image `sha256:29fde94e…`) |
+| 2 | critical / **medium** | Harness identity gate (every check) | `strings.Contains` over "UID …; API <host>": a cluster whose API host contained the ledger UID passed | The UID value is compared exactly; E5's prerequisite check parses it too | Test: a different UID with the ledger UID in the hostname is FAIL "wrong cluster". Every re-run below read the ledger UID |
+| 3 | medium / medium | G14-B7 | An empty schema listing passed | Require at least one schema | Test; live re-run `g14-b7-20260927t012507z-42d8f9c0.txt` PASS (`schemas=[public]`) |
+| 4 | low / low | G14-B2 runner and wave6 lint | A CCNP with `spec: {}` was skipped as absent | It is now judged (no selector means it could match) | Tests; live re-run `g14-b2-20260927t012529z-a848e05d.txt` PASS; the lint still passes on the repository |
+
+**Found sound by the second pass:**
+- Worker TLS cannot be bypassed.
+- Real credentials are sent only over verified TLS.
+- The Redis password is redacted from evidence.
+- The Job security settings.
+- `parseWorkerLog`'s single-result-line rule.
+- `Result()` never passes vacuously.
+- `kubectl` failures always raise.
+- Label-selector semantics.
+- API-list parsing rejects malformed input.
+
+**Residual assumptions the reviewer disclosed:**
+- Third-party client libraries (pgx, nats.go, go-redis) are assumed not to embed a password in an error string. This repo's call sites never do.
+- `NS_LABEL_KEYS` is assumed to be complete for Cilium namespace labels. A missing key would over-flag, not under-flag.
+- The API-inventory keyword heuristic is a self-documented best-effort limit, not a gate criterion.
+
+**Coverage:** with both passes, P1 and all of the O10 bound-check code (B1–B11) have been reviewed at Tier 2. C1–C5, E1–E5 and TR remain under the owner's Tier 0 acceptance of 2026-09-24 (`verifier-tier-acceptance-2026-09-24.md`).
