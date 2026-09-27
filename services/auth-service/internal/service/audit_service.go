@@ -39,7 +39,9 @@ type AuditService struct {
 const maxPendingAudit = 10000
 
 func NewAuditService(auditStore *store.AuditStore, hmacKey string) *AuditService {
-	ctx, cancel := context.WithCancel(context.Background())
+	// The flush loop writes buffered rows for every tenant in one chained
+	// batch, so it runs platform-scoped (RLS design, phase 3a).
+	ctx, cancel := context.WithCancel(store.WithPlatformScope(context.Background()))
 	s := &AuditService{
 		store:       auditStore,
 		hmacKey:     []byte(hmacKey),
@@ -395,7 +397,7 @@ func (s *AuditService) startFlushLoop() {
 				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
 			}
 		case <-s.flushCtx.Done():
-			if err := s.flush(context.Background()); err != nil {
+			if err := s.flush(store.WithPlatformScope(context.Background())); err != nil {
 				slog.Error("final audit buffer flush failed on shutdown", "error", err)
 			}
 			return

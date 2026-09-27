@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
 )
 
 type contextKey string
@@ -66,7 +69,21 @@ func JWTValidation(jwtSvc *auth.JWTService) func(http.Handler) http.Handler {
 
 			ctx := context.WithValue(r.Context(), CtxKeyUser, claims)
 			ctx = context.WithValue(ctx, CtxKeyTenant, claims.TenantID)
+			ctx = ScopeToTenantClaim(ctx, claims.TenantID)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// ScopeToTenantClaim scopes every store call made with ctx to a verified
+// token's tenant_id claim (docs/architecture/auth-service-rls-design.md,
+// section 2: "the JWT middleware resolves the tenant from verified claims
+// only"). A missing or malformed claim leaves ctx unscoped, which phase 3b
+// makes see no rows -- never another tenant's.
+func ScopeToTenantClaim(ctx context.Context, tenantID string) context.Context {
+	id, err := uuid.Parse(tenantID)
+	if err != nil {
+		return ctx
+	}
+	return store.WithTenant(ctx, id)
 }
