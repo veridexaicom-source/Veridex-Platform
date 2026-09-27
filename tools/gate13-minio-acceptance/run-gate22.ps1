@@ -55,6 +55,7 @@ $ca = Join-Path ([IO.Path]::GetTempPath()) "minio-ca-$PID.crt"
 $pf = $null
 try {
     $b64 = kubectl --kubeconfig $Breakglass -n $Namespace get secret minio-tls -o 'jsonpath={.data.ca\.crt}'
+    if ($LASTEXITCODE -or -not $b64) { throw 'could not read ca.crt from Secret minio-tls' }
     [IO.File]::WriteAllBytes($ca, [Convert]::FromBase64String($b64))
 
     $pf = Start-Process kubectl -PassThru -NoNewWindow -ArgumentList @(

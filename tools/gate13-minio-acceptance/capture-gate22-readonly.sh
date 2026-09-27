@@ -30,13 +30,18 @@ grep -q '^result: PASS$' "$OUT/g22-c2.txt" 2>/dev/null || { echo "run run-gate22
 emit() {
   local check=$1 ident=$2 lim=$3 title=$4 verdict=$5; shift 5
   local f="$OUT/$(echo "$check" | tr 'A-Z' 'a-z').txt" body st res
-  body=$(bash -c "$*" 2>&1); st=$?
+  # errexit + pipefail: a failing command anywhere in the captured line, not
+  # only the last, sets st. Without them "kubectl ... | python" recorded exit
+  # 0 when kubectl was Forbidden.
+  body=$(bash -eo pipefail -c "$*" 2>&1); st=$?
   # Each grep in a verdict reads the saved output file. Feeding the body on
   # stdin let the first grep of an "a && b" verdict consume it, so b saw
   # nothing and a met condition was recorded as FAIL.
   local tmp; tmp=$(mktemp); printf '%s
 ' "$body" > "$tmp"
-  if [ $st -eq 0 ] && B="$tmp" bash -c "grep() { command grep \"\$@\" \"\$B\"; }; $verdict"; then res=PASS; else res=FAIL; fi
+  # none: "pattern absent". Passes only on grep's no-match exit (1); a grep
+  # error (2, e.g. a malformed pattern) fails, where "! grep" would pass.
+  if [ $st -eq 0 ] && B="$tmp" bash -c "grep() { command grep \"\$@\" \"\$B\"; }; none() { command grep \"\$@\" \"\$B\"; [ \$? -eq 1 ]; }; $verdict"; then res=PASS; else res=FAIL; fi
   rm -f "$tmp"
   {
     echo "gate: 22"; echo "check: $check"
@@ -55,7 +60,7 @@ RE_ROOT='MINIO_ROOT_(USER|PASSWORD)"?[[:space:]]*[:=][[:space:]]*"[^"<$]{8,}"'
 
 emit G22-C1 "$KID" "Scans workload specs, not processes or node filesystems; the disclosed value itself was not searched for (see G22-C8)." \
  "No live workload carries a literal MinIO KMS key; the only KMS consumer reads it from a Secret" \
- 'grep -q "^scanned [0-9]" && ! grep -q LITERAL' \
+ 'grep -qE "^scanned [1-9][0-9]* workload objects$" && grep -q "^StatefulSet/veridex-object/minio minio MINIO_KMS_SECRET_KEY secretKeyRef=minio-kms-key$" && none -q LITERAL && none -qiE "error from server|forbidden"' \
  "kubectl get deploy,sts,ds,cronjob,job,pod -A -o json | python -c 'import json,sys
 d=json.load(sys.stdin)
 def w(s,r):
@@ -69,12 +74,12 @@ print(\"scanned\",len(d[\"items\"]),\"workload objects\")'"
 
 emit G22-C3 "$KID" "Protection of the old key is not exercised: G22-C2 found no object depending on it, so there is nothing for it to recover. For the k3s-ha reference cluster the step is open and out of this repository's reach." \
  "Protect the old key for read recovery: not applicable here, because no object depends on it" \
- 'grep -q "0 other"' \
+ 'grep -q "^result: PASS$" && grep -q "^object versions inventoried: [0-9]" && none -qE ", [1-9][0-9]* other$"' \
  "grep -E 'object versions inventoried|plaintext,|result:|captured_utc' $OUT/g22-c2.txt"
 
 emit G22-C4 "$KID; $RID" "Shows the key is SOPS-encrypted in Git and delivered by Argo CD; does not decrypt it, so the ciphertext is not proven to decrypt to the deployed value (G22-C7 shows the deployed key is the one named veridex-object-key-1)." \
  "The replacement key is held by the approved encrypted-secret mechanism (SOPS + age, O5) and reconciled by Argo CD" \
- 'grep -q "^Secret/minio-kms-key Synced" && grep -q "kmsSecretKey: ENC\[" ' \
+ 'grep -q "^Synced Healthy " && grep -q "^Secret/minio-kms-key Synced$" && grep -q "^StatefulSet/minio Synced$" && grep -q "kmsSecretKey: ENC\[" ' \
  "kubectl -n argocd get application minio -o jsonpath='{.status.sync.status} {.status.health.status} {.status.sync.revision}{\"\\n\"}{range .status.resources[*]}{.kind}/{.name} {.status}{\"\\n\"}{end}' | grep -E 'Synced|Secret/minio-kms-key|StatefulSet/minio'; grep -nE 'kmsSecretKey|recipient|encrypted_regex|version:' kubernetes/platform/object-storage/minio-kms-key.enc.yaml | sed -E 's/(ENC\\[AES256_GCM,data:)[^,]*/\\1<ciphertext>/'"
 
 emit G22-C5 "$KID" "Proves configuration is live on every pod; that it is applied to writes is G22-C7's behavioural proof." \
