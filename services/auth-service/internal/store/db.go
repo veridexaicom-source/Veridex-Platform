@@ -25,6 +25,51 @@ type DBTX interface {
 
 type txKey struct{}
 
+type tenantKey struct{}
+
+// tenantCacheKey names, in a connection's pgconn CustomData, the value this
+// package last wrote to that session's app.current_tenant_id.
+const tenantCacheKey = "store.app.current_tenant_id"
+
+// WithTenant marks ctx so that every statement a store runs for it, on
+// whichever pooled connection, sees app.current_tenant_id = tenantID
+// (docs/architecture/auth-service-rls-design.md, phase 2c-3). uuid.Nil marks
+// no tenant.
+func WithTenant(ctx context.Context, tenantID uuid.UUID) context.Context {
+	return context.WithValue(ctx, tenantKey{}, tenantID)
+}
+
+// tenantSetting is the app.current_tenant_id value ctx calls for: its tenant,
+// or "" (unset, per migration 032's policies) when it carries none.
+func tenantSetting(ctx context.Context) string {
+	if id, ok := ctx.Value(tenantKey{}).(uuid.UUID); ok && id != uuid.Nil {
+		return id.String()
+	}
+	return ""
+}
+
+// applyTenant is the pool's BeforeAcquire hook. On every checkout it sets the
+// session's app.current_tenant_id to what the acquiring ctx calls for -- its
+// tenant, or "" when it has none -- so a tenant can never outlive the checkout
+// that needed it, whatever the previous borrower set. The value last written
+// is cached on the connection to skip the round trip when it is unchanged;
+// InTenant's transaction-local setting reverts to it at commit or rollback,
+// so the cache stays true. A failed write destroys the connection (false)
+// rather than hand it out with a stale tenant.
+func applyTenant(ctx context.Context, conn *pgx.Conn) bool {
+	want := tenantSetting(ctx)
+	data := conn.PgConn().CustomData()
+	if got, ok := data[tenantCacheKey].(string); ok && got == want {
+		return true
+	}
+	if _, err := conn.Exec(ctx, `SELECT set_config('app.current_tenant_id', $1, false)`, want); err != nil {
+		delete(data, tenantCacheKey)
+		return false
+	}
+	data[tenantCacheKey] = want
+	return true
+}
+
 // db returns the transaction InTenant bound to ctx, or pool when there is none.
 func db(ctx context.Context, pool *pgxpool.Pool) DBTX {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {

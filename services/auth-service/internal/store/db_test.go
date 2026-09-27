@@ -50,3 +50,21 @@ func TestInTenantRejectsReentry(t *testing.T) {
 		t.Fatalf("nested InTenant = %v, fn called = %v; want an error and fn not called", err, called)
 	}
 }
+
+func TestTenantSetting(t *testing.T) {
+	id := uuid.New()
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want string
+	}{
+		{"no tenant", context.Background(), ""},
+		{"tenant", WithTenant(context.Background(), id), id.String()},
+		{"uuid.Nil", WithTenant(context.Background(), uuid.Nil), ""},
+		{"innermost wins", WithTenant(WithTenant(context.Background(), uuid.New()), id), id.String()},
+	} {
+		if got := tenantSetting(tc.ctx); got != tc.want {
+			t.Errorf("%s: tenantSetting = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
