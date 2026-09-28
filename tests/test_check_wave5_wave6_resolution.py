@@ -97,10 +97,14 @@ CASES = [
      "sources a messaging/workflow platform path"),
     # Tier 2 review finding T2-3: the plan's own table carries the split.
     ("plan wave 5 row reverted", PLAN, "clients \u2014 client side only, namespace veridex-workers; no NATS or Temporal server runs here (Gate 33)",
-     "clients", "wave 5 must name veridex-workers"),
+     "clients", "wave 5 differs from the pinned"),
     ("plan wave 5 row names messaging", PLAN, "namespace veridex-workers;", "namespace veridex-workers and veridex-messaging;",
-     "wave 5 must name veridex-workers and not veridex-messaging"),
-    ("plan wave 6 row reverted", PLAN, "run in veridex-messaging, with", "run in the data plane, with", "wave 6 must name veridex-messaging"),
+     "wave 5 differs from the pinned"),
+    ("plan wave 6 row reverted", PLAN, "run in veridex-messaging, with", "run in the data plane, with", "wave 6 differs from the pinned"),
+    # Tier 2 review, third pass: the namespace named only inside a negation.
+    ("plan wave 5 names workers only in a negation", PLAN,
+     "Temporal workers and NATS clients \u2014 client side only, namespace veridex-workers; no NATS or Temporal server runs here (Gate 33)",
+     "This wave deliberately excludes veridex-workers from server duty; clients only", "wave 5 differs from the pinned"),
     ("decision removed from document", RES, "**Deliberate split", "**Split", "does not state the decision"),
     ("temporal row removed from document", RES, "| `temporal` |", "| `temporal-server` |", "no table row naming Application temporal"),
 ]

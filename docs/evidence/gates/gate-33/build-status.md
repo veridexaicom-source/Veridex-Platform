@@ -36,7 +36,10 @@ plan text only (author: Claude Opus 5.5).
 | T2-2 | blocking | A backing workload (`nats-jetstream`) registered in `veridex-workers` passed | symmetric rule: backing workloads only in `veridex-messaging` | reviewer's exact reproduction | now fails |
 | T2-3 | should-fix | The plan's own "Namespace rollout order" table is unedited; `namespace-map.md` stands in for it | owner chose to amend the plan (`3059e18`); the check now also requires the plan rows to name the split | plan rows reverted, or Wave 5 naming `veridex-messaging`; the pre-amendment plan | all fail |
 | T2-5 | blocking | (second pass, after the T2-1/T2-2 fixes) an Application wrapped in `kind: List` was invisible | unwrap `*List` items, nested, anchor-safe | reviewer's reproduction; nested List | now fails; both new cases shown to fail on the pre-fix script |
+| T2-6 | blocking | (third pass) the plan-row check used substring tests, so a row naming `veridex-workers` only in a negation passed | pin both plan rows' exact wording | reviewer's negation row; reverted rows; Wave 5 naming `veridex-messaging` | all fail; negation case shown to fail on the previous script |
 | T2-4..7 | minor / none | Document claims all verified true; O18 does not weaken O10; evidence headers complete; tests lacked cases for T2-1/T2-2 | cases added (20 total) | — | closed |
+
+Review passes: 3 (findings T2-1..T2-7). Iterations of the loop overall: 5, under the cap of 11.
 
 Mitigation that already existed: in CI, `lint-namespace-contract.py` would
 have caught both T2-1 and T2-2 reproductions, but T2-1 only because

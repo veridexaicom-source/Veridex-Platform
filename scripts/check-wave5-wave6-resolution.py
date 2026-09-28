@@ -22,8 +22,7 @@ closed on either:
      client workloads are registered to veridex-workers.
   4. The resolution document names each Application with its destination.
   5. The plan's own Namespace rollout order table states the split: its
-     Wave 5 row names veridex-workers and not veridex-messaging, its Wave 6
-     row names veridex-messaging and not veridex-workers.
+     Wave 5 and Wave 6 rows match the pinned Gate 33 wording exactly.
   6. --live: the cluster's Argo CD `nats` and `temporal` Applications target
      veridex-messaging, and no Application targets veridex-workers with a
      messaging/workflow source path.
@@ -55,6 +54,19 @@ MAP_YAML = Path("docs/architecture/namespace-map.yaml")
 WORKLOADS = Path("docs/architecture/workload-namespace-map.yaml")
 PLAN = Path("docs/Engineering Documents/Initial Stages Plan.txt")
 PLAN_TABLE_HEADER = "Wave\tNamespaces or services\tReason"
+# The plan's Wave 5 and Wave 6 "Namespaces or services" cells, pinned exactly
+# as amended at Gate 33 (plan commit 3059e18). A substring test passed a
+# row that named the namespace only inside a negation (Tier 2 review, third
+# pass); prose cannot be judged by a script, so the approved wording is
+# pinned whole. Rewording either row is a change to this check, reviewed as
+# one.
+PLAN_ROWS = {
+    "5": "Temporal workers and NATS clients \u2014 client side only, namespace veridex-workers; "
+         "no NATS or Temporal server runs here (Gate 33)",
+    "6": "Data\u2011plane namespaces \u2014 backing infrastructure only; NATS JetStream and Temporal "
+         "Server run in veridex-messaging, with no application workers (Gate 33; "
+         "docs/architecture/wave5-wave6-resolution.md)",
+}
 
 
 def load_all(path: Path):
@@ -216,12 +228,12 @@ def check_plan_table(root: Path, errors: list[str]) -> None:
         if cells[0].strip() in rows:
             errors.append(f"{PLAN}: rollout table lists wave {cells[0].strip()} twice")
         rows[cells[0].strip()] = cells[1]
-    for wave, want, forbid in (("5", CLIENT_NS, BACKING_NS), ("6", BACKING_NS, CLIENT_NS)):
+    for wave, want in PLAN_ROWS.items():
         text = rows.get(wave)
         if text is None:
             errors.append(f"{PLAN}: rollout table has no wave {wave} row")
-        elif want not in text or forbid in text:
-            errors.append(f"{PLAN}: rollout table wave {wave} must name {want} and not {forbid}: {text!a}")
+        elif text != want:
+            errors.append(f"{PLAN}: rollout table wave {wave} differs from the pinned Gate 33 wording: {text!a}")
 
 
 def check_live(errors: list[str]) -> None:
