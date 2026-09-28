@@ -255,6 +255,12 @@ jobs:
       - name: IRM bootstrap convergence
         run: python3 -m unittest tests/test_irm_bootstrap.py
 
+      # The alert delivery check against a fake Grafana: passes only on a
+      # healthy D25 history, treats no data as failure, stays GET-only and
+      # never prints the token.
+      - name: Alert delivery check
+        run: python3 -m unittest tests/test_check_alert_delivery.py
+
   o10-admission:
     name: O10 admission guard (isolated k3s)
     needs: fast-validation
