@@ -125,7 +125,15 @@ def flatten(docs):
 
 
 def applications(root: Path):
-    for path in sorted((root / "gitops").rglob("*.y*ml")):
+    # The root Application is a recursive directory source: Argo CD renders
+    # .yaml, .yml and .json there, and Jsonnet too. JSON is read like YAML;
+    # Jsonnet cannot be rendered here, so any is refused (Tier 2 review, T2-7).
+    for path in sorted((root / "gitops").rglob("*")):
+        if path.suffix in {".jsonnet", ".libsonnet"}:
+            yield path, {"kind": "Unparseable", "error": "Jsonnet is rendered by Argo CD but cannot be checked here"}
+            continue
+        if path.suffix not in {".yaml", ".yml", ".json"} or not path.is_file():
+            continue
         try:
             docs = flatten(load_all(path))
         except yaml.YAMLError as exc:

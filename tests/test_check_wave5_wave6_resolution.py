@@ -105,6 +105,12 @@ CASES = [
     ("plan wave 5 names workers only in a negation", PLAN,
      "Temporal workers and NATS clients \u2014 client side only, namespace veridex-workers; no NATS or Temporal server runs here (Gate 33)",
      "This wave deliberately excludes veridex-workers from server duty; clients only", "wave 5 differs from the pinned"),
+    # Tier 2 review T2-7: Argo CD renders .json and Jsonnet in a directory source.
+    ("Application as a .json file", "gitops/platform/rogue.json", None,
+     '{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": {"name": "workers-nats-json"}, '
+     '"spec": {"source": {"repoURL": "x", "targetRevision": "main", "path": "kubernetes/platform/messaging/nats"}, '
+     '"destination": {"namespace": "veridex-workers"}}}', "sources a messaging/workflow platform path"),
+    ("Jsonnet file under gitops", "gitops/platform/rogue.jsonnet", None, "{}", "Jsonnet is rendered by Argo CD"),
     ("decision removed from document", RES, "**Deliberate split", "**Split", "does not state the decision"),
     ("temporal row removed from document", RES, "| `temporal` |", "| `temporal-server` |", "no table row naming Application temporal"),
 ]
