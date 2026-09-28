@@ -70,18 +70,21 @@ No production client may run in `veridex-messaging`. The harness moves to
 Gate 33 closing ends ordering decision O10. After that, enforcing the
 declared Wave 6 policies (`kubernetes/cluster/network-policy/declared/`) is
 the expected next change, one namespace at a time under the P4 Enforce step,
-each separately authorized (CLAUDE.md §12). Found while resolving, and to
-fix in the declared set **before** enforcing `veridex-messaging`:
+each separately authorized (CLAUDE.md §12). Found while resolving, to settle
+in the declared set **before** enforcing `veridex-messaging`:
 
-- `20-temporal.yaml` admits no kubelet probes, yet every Temporal service
-  has a TCP readiness probe on its rpc port (`temporal.yaml`). NATS declares
-  `fromEntities: [host, remote-node]`; enforced auth-service needed
-  `[host, remote-node, health, world]` because Cilium here sometimes
-  classifies probes as `world`. Temporal needs one of these, and NATS
-  should be checked against the same `world` behaviour.
-- `20-temporal.yaml` does not admit the G14-C5 test worker (same namespace,
-  label `gate14-temporal-worker`), so re-running G14-C5 would fail after
-  enforcement.
+- **Fixed (2026-09-28):** `20-temporal.yaml` admitted no kubelet probes,
+  though frontend, history and matching have TCP probes on 7233, 7234 and
+  7235. Now admitted from `host, remote-node, health`, plus `world` on 7233
+  only: 7233 is TLS, while 7234 and 7235 are plaintext internal gRPC, so the
+  `world` misclassification workaround is not extended to them. A dropped
+  probe on 7234/7235 at enforcement is the thing to watch in Hubble.
+- **Fixed (2026-09-28):** the G14-C5 test worker is admitted to the
+  frontend on 7233 and has its own egress-only policy.
+- **Open:** the NATS test clients (`veridex.io/nats-client=true`) are
+  admitted *into* NATS on 4222, but no policy gives them *egress* to it, so
+  under default-deny they could not connect. NATS probes admit only
+  `host, remote-node`; check them against the same `world` behaviour.
 - Wave 5 client allows (NATS 4222, Temporal 7233 from `veridex-workers`)
   already exist for Temporal. For NATS they are added in `veridex-workers`'
   own promotion, since the namespace does not exist yet.

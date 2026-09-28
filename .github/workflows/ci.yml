@@ -25,6 +25,7 @@ jobs:
       vm_route: ${{ steps.filter.outputs.vm_route }}
       rbac: ${{ steps.filter.outputs.rbac }}
       object: ${{ steps.filter.outputs.object }}
+      declared: ${{ steps.filter.outputs.declared }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
     steps:
@@ -361,3 +362,26 @@ jobs:
       # Longhorn PVC, NodePort and privileged RoleBinding must be refused.
       - name: Exercise the veridex-object safeguards
         run: python3 scripts/test-object-safeguards-admission.py
+
+  declared-network-policies:
+    name: Declared network policies (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.declared == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # Every declared (not yet enforced) policy must be admitted by the real
+      # API server and the pinned Cilium CRD schema, strictly, before anyone
+      # authorizes enforcing it. Schema only: this k3s has no Cilium.
+      - name: Validate declared policies server-side
+        run: python3 scripts/test-declared-network-policies.py

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 output=${GITHUB_OUTPUT:-/dev/stdout}
-keys=(all site namespace monitoring argocd o10 vm_route rbac yaml ansible minio object)
+keys=(all site namespace monitoring argocd o10 vm_route rbac yaml ansible minio object declared)
 for key in "${keys[@]}"; do printf '%s=false\n' "$key" >> "$output"; done
 
 if [[ ${EVENT_NAME:-} == workflow_dispatch ]]; then
@@ -31,6 +31,7 @@ while IFS= read -r path; do
   [[ "$path" == ansible/* || "$path" == scripts/lint-ksops-overlay.py || "$path" == tests/test_node_maintenance.py ]] && hit[ansible]=1
   [[ "$path" == kubernetes/platform/object-storage/* || "$path" == gitops/* || "$path" == ansible/inventory/production/group_vars/all.yml || "$path" == scripts/verify-minio-topology.py || "$path" == tests/test_verify_minio_topology.py ]] && hit[minio]=1
   [[ "$path" == kubernetes/cluster/object-safeguards/* || "$path" == kubernetes/cluster/namespaces/active/veridex-object.yaml || "$path" == kubernetes/cluster/policies/rbac-guard.yaml || "$path" == kubernetes/cluster/network-policy/declared/veridex-object/* || "$path" == kubernetes/platform/object-storage/* || "$path" == tools/gate13-minio-acceptance/run-gate13-heal-audit.ps1 || "$path" == scripts/test-object-safeguards-admission.py ]] && hit[object]=1
+  [[ "$path" == kubernetes/cluster/network-policy/declared/* || "$path" == scripts/test-declared-network-policies.py ]] && hit[declared]=1
 done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
 
 if [[ ${hit[all]:-0} == 1 ]]; then
