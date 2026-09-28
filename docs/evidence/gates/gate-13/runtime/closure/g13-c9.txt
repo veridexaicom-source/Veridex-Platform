@@ -1,7 +1,7 @@
 gate: 13
 check: G13-C9
-captured_utc: 2026-09-28T00:04:16Z
-repo_commit: cbb686a7ce20185baf932b1489d8f3e7b7a3e321
+captured_utc: 2026-09-28T00:25:30Z
+repo_commit: 48cc025fce325e150c31d136b998122a4408ba61
 plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
 plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
@@ -82,10 +82,10 @@ assert all drives online now (no pre-existing degradation): ok
 assert one-node loss keeps write quorum (drives-1 >= write quorum): ok
 per-drive raw use at write-stop: 120 GiB of 150 GiB cap
 assert write-stop leaves >= 25 GiB free per drive within the cap (arithmetic, not exercised under load): ok
-filesystem free veridex-agent-1: 451.8 GiB
-filesystem free veridex-agent-2: 450.9 GiB
+filesystem free veridex-agent-1: 451.6 GiB
+filesystem free veridex-agent-2: 450.6 GiB
 filesystem free veridex-server-1: 227.6 GiB
-filesystem free veridex-server-2: 228.3 GiB
+filesystem free veridex-server-2: 228.2 GiB
 assert every domain filesystem has >= 25 GiB free now: ok
 checks failed: 0
 assert Gate 24 C4 still holds (exit 0, 'checks failed: 0'): ok

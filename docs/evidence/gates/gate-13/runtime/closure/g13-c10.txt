@@ -1,7 +1,7 @@
 gate: 13
 check: G13-C10
-captured_utc: 2026-09-28T00:04:17Z
-repo_commit: cbb686a7ce20185baf932b1489d8f3e7b7a3e321
+captured_utc: 2026-09-28T00:25:31Z
+repo_commit: 48cc025fce325e150c31d136b998122a4408ba61
 plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
 plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
@@ -23,8 +23,13 @@ MINIO_KMS_AUTO_ENCRYPTION=on
 replicas=4 ready=4 updated=4 current=minio-7d56f86b9c update=minio-7d56f86b9c
 assert KMS key from Secret minio-kms-key, never a literal: ok
 assert auto-encryption on: ok
-kubernetes/platform/object-storage/minio-kms-key.enc.yaml: sops markers=3; other KMS env var present=False; envFrom present=False
-assert minio-kms-key.enc.yaml is SOPS-encrypted (ENC[/sops: markers present): ok
-assert no alternate KMS key source (no MINIO_KMS_SECRET_KEY_FILE, no envFrom): ok
+kubernetes/platform/object-storage/minio-kms-key.enc.yaml: 1 data/stringData leaf(s), all SOPS-ciphertext=True, mac SOPS-ciphertext=True
+sops.age recipients: ['age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x', 'age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv']
+.sops.yaml declared recipients: ['age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x', 'age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv']
+other KMS env var present=False; envFrom present=False
+assert minio-kms-key.enc.yaml: every data/stringData value is SOPS ciphertext: ok
+assert minio-kms-key.enc.yaml: sops.mac is SOPS ciphertext: ok
+assert minio-kms-key.enc.yaml: encrypted to exactly both .sops.yaml recipients: ok
+assert no alternate KMS key source (no MINIO_KMS_SECRET_KEY_FILE/MINIO_CONFIG_ENV_FILE, no envFrom): ok
 assert all four pods on the current revision: ok
 checks failed: 0

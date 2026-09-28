@@ -1,7 +1,7 @@
 gate: 13
 check: G13-C7
-captured_utc: 2026-09-28T00:02:43Z
-repo_commit: cbb686a7ce20185baf932b1489d8f3e7b7a3e321
+captured_utc: 2026-09-28T00:23:56Z
+repo_commit: 48cc025fce325e150c31d136b998122a4408ba61
 plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
 plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
@@ -33,7 +33,7 @@ assert four drives online in the set: ok
 assert write quorum is exactly 3 of 4 (EC:2, one loss tolerated): ok
 assert read quorum is exactly 2 of 4 (EC:2 parity, not EC:1): ok
 assert minio-bucket-policy has a succeeded Job: ok
-newest succeeded job: minio-bucket-policy-29842560 completed 2026-09-28T00:00:05Z (156 s ago)
+newest succeeded job: minio-bucket-policy-29842580 completed 2026-09-28T00:20:04Z (230 s ago)
 == config heal
 Successfully applied new settings.
 heal bitrotscan=off max_sleep=1s max_io=100 drive_workers= 
