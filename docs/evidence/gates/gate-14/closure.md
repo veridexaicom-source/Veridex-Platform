@@ -3,7 +3,7 @@ GATE 14 — Data services
 Verdict: PASS
 Closed (UTC): 2026-09-28T04:00:00Z
 Plan: docs/Engineering Documents/Initial Stages Plan.txt @ f3a94c675163f83dc4a83c085b7266533c70566e, sha256 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
-Tested repo commit: 81b1704 (docs/gate-14-closure), the commit at which every check's evidence, including E3's recapture, is present in the repository; harness runs against the digest-pinned worker images named per check below
+Tested repo commit: 66c123a (docs/gate-14-closure), the commit at which every check's evidence, including E3's and B9's recaptures, is present in the repository; harness runs against the digest-pinned worker images named per check below
 Target identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443)
 High-risk: yes — CLAUDE.md Sec.12: CNPG/Temporal/Redis persistence, CRDs/operators (CNPG, cert-manager admission), auth/secrets (B2 restore key, SOPS-encrypted test credentials). G14-C4, C5 and E5 are destructive tests, each separately authorized.
 Verifier independence: Tier 2, layered. The Go harnesses (tools/gate14-data-harness, tools/gate14-c5-harness, tools/gate14-data-worker) and the existing Python checkers (scripts/gate14-es-checks.py, scripts/gate14-b-checks.py) carry their own prior Tier 2 review history from Gate 14's build phase (visible in git log under those paths: "Tier 2 review findings on P1, B10 and B6", "second Tier 2 review findings", "es-checks refuses to run from uncommitted code"). This closure's own new code — scripts/gate14-closure-checks.py, now covering only G14-B9 — was reviewed by a genuinely different model than its author (author: Claude Sonnet 5; reviewer: Claude Opus 5.5, clean context, no cluster access). That review's most consequential finding was not a bug in B9 but that the closure's *first* draft had duplicated E1-E4/S1-S4/B1/B2/B6-B8 from scratch, more weakly than the already-reviewed originals; the duplicates were removed and the originals re-run live instead. See Sec.7.2 for the full account. Not Tier 3: same machine, same operator.
@@ -205,7 +205,7 @@ Verifier independence: Tier 2, layered. The Go harnesses (tools/gate14-data-harn
             Result: PASS
      EG202. G14-B9 — admission guard is live and unchanged.
             Method: scripts/gate14-closure-checks.py B9 (break-glass for the dry-run part only; rewritten this session after a genuine Tier 2 review found the first version's comparison was one-way — Sec.7.2)
-            Evidence: docs/evidence/gates/gate-14/runtime/g14-b9-20260928t041123z-e49f4174.txt
+            Evidence: docs/evidence/gates/gate-14/runtime/g14-b9-20260928t045632z-79a1051e.txt (recaptured after a CI-caught fix removed an unregistered environment-variable override, see Sec.7.2)
             Result: PASS — all 3 O10 policies/bindings equal the committed manifest two-way (only the specific, live-verified API defaults filled in: resourceRules[].scope="*", matchConstraints.matchPolicy/matchResources.matchPolicy="Equivalent", the matching namespaceSelector/objectSelector="{}" when committed sets none); no typeChecking warning; no Argo CD suppression annotation; cluster-policies Synced with automated selfHeal:true; a server-side dry-run NetworkPolicy create is denied by the named guard in all four namespaces.
      EG203. G14-B10 — Argo CD cannot suppress guard drift.
             Method: scripts/gate14-b-checks.py --checks B10 (wraps scripts/check-o10-argocd-config.py against live-captured JSON)
@@ -297,6 +297,15 @@ Verifier independence: Tier 2, layered. The Go harnesses (tools/gate14-data-harn
        - Re-identification after both rounds: none found in the checks
          actually used to close this gate (only in the discarded
          duplicate). Loop stopped.
+       - CI (not the Tier 2 review) then caught one more issue on this PR:
+         `scripts/lint-secret-register.py` correctly failed on an
+         `os.environ` read this session had added
+         (`GATE14_B9_BREAKGLASS_KUBECONFIG`, an override nobody asked for)
+         with no corresponding docs/security/secret-register.yml entry.
+         Fixed by removing the override rather than registering it — the
+         script now uses the standard break-glass path directly, like
+         every other operator script in this repo. B9 recaptured
+         afterward with identical behavior.
 
    Verifier independence tier attained: Tier 2. This is stronger, not
    weaker, than a review that had found nothing: the reviewer's own
