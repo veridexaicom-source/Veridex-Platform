@@ -170,6 +170,14 @@ jobs:
           python3 scripts/lint-namespace-contract.py
           python3 -m unittest tests/test_namespace_contract.py
 
+      # Gate 33: Wave 5 veridex-workers holds NATS/Temporal clients, Wave 6
+      # veridex-messaging their backing infrastructure; no namespace in two
+      # waves; the nats and temporal Applications agree with the resolution.
+      - name: Validate the Wave 5 / Wave 6 resolution
+        run: |
+          python3 scripts/check-wave5-wave6-resolution.py
+          python3 -m unittest tests/test_check_wave5_wave6_resolution.py
+
       # Ordering decision O10: the four Gate 14 Wave 6 namespaces must have a
       # complete DECLARED policy set that no Application renders (ENFORCED
       # false), within O10's expiry. Mutation tests are the adversarial
