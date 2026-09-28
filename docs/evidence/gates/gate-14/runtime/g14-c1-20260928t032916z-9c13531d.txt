@@ -1,0 +1,25 @@
+gate: 14
+check: G14-C1
+captured_utc: 2026-09-28T03:29:17Z
+repo_commit: 05349c0f7f1ecc73d60630e5aa2d66ccb352c236
+plan_commit: UNKNOWN
+plan_sha256: UNKNOWN
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:de29f66c7addf97b11cd257680e247df8382f59608f4acfd0f63a614f1d2390e -checks c1,c2 -out ..\..\docs\evidence\gates\gate-14\runtime -repo-commit 05349c0f7f1ecc73d60630e5aa2d66ccb352c236 -allow-test-write -allow-create
+exit_status: 2
+proof_class: live
+result: BLOCKED
+limitations: none identified
+run_nonce: 20260928T032916Z-9c13531d
+authorization_classes: test-write
+
+WAL reaches external backup
+reason: precondition: the read-only restore key is not in the harness environment (G14_B2_RESTORE_KEY_ID, G14_B2_RESTORE_KEY)
+
+--- PASS clauses ---
+
+--- harness ---
+03:29:17.033Z authorization classes enabled by the operator for this run: test-write
+03:29:17.377Z Cluster main: instances=3 ready=3 primary=main-2 phase="Cluster in healthy state" conditions=map[ConsistentSystemID:True ContinuousArchiving:True Initialized:True LastBackupSucceeded:True Ready:True]
+03:29:17.377Z BLOCKED: precondition: the read-only restore key is not in the harness environment (G14_B2_RESTORE_KEY_ID, G14_B2_RESTORE_KEY)

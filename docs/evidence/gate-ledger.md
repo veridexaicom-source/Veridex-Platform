@@ -9,8 +9,19 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 
 ## Position
 
-Last gate deliverable **D154**, last gate exit-gate check **EG179** (Gate 13,
-closed 2026-09-28). The next closed gate starts at **D155** and **EG180**.
+Last gate deliverable **D160**, last gate exit-gate check **EG204** (Gate 14,
+closed 2026-09-28). The next closed gate starts at **D161** and **EG205**.
+
+**Gate 14 closed 2026-09-28.** Built ahead of Gate 13 under O8; closes now
+that Gate 13 has closed. All 25 live checks (C1-C5, E1-E5, S1-S4, B1-B11)
+PASS; G14-B12 remains DEFERRED under O14 (one human builder), not PASS, with
+no cumulative number assigned. Found, mid-closure, that the CI-published
+gate14-data-worker/veridex-auth-service/o10-drift-check images went private
+when the repository transferred on 2026-09-25 (a first post-transfer publish
+inherits the then-private repo's visibility) — worked around for this
+closure with a one-off rebuild under a different public account; the
+underlying visibility is not yet fixed and is recorded as a residual item
+in `docs/evidence/gates/gate-14/closure.md` Sec.8. Gate 15 may now build.
 
 **Gate 13 closed 2026-09-28.** Built 2026-09-21 (docs/evidence/gates/gate-13/
 build-status.md), held open under ordering decision O1 until Gates 22, 23 and
@@ -176,6 +187,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | 24 | MinIO capacity policy | D139–D144 | EG150–EG158 | 2026-09-27 | `f3a94c6` | `6ac4433` (main, PR #285, Argo CD Synced) + `e48a46a` (policy doc reconcile and capture scripts) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure.md` (**reopened same day, see Reopen log — superseded by the row below**) |
 | 24 | MinIO capacity policy (re-closed after reopen) | D145–D149 | EG159–EG167 | 2026-09-27 | `f3a94c6` | `a323f60` (main, PR #293, Argo CD Synced, vmalert reloaded), following `c6119972` (main, PR #290) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure-2026-09-27-reclose.md` |
 | 13 | Four-domain MinIO | D150–D154 | EG168–EG179 | 2026-09-28 | `f3a94c6` | `6c3fb7b` (docs/gate-13-closure), operator-run checks tagged `gate13-evidence-ca44b65` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443); hosts veridex-server-1/2/3, veridex-agent-1/2 | `docs/evidence/gates/gate-13/closure.md` (**built 2026-09-21, closed 2026-09-28 under ordering decisions O1/O8; discharges Gate 12's deferred EG121 (O7); found and fixed the Gate 24 regression closed in the row above**) |
+| 14 | Data services | D155–D162 | EG180–EG204 | 2026-09-28 | `f3a94c6` | `055eb5bbe909d250d345b0ec7f34918b4e403a6b` (docs/gate-14-closure) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-14/closure.md` (**built ahead of Gate 13 under O8; G14-B12 DEFERRED under O14, no number assigned; a Tier 2 review found this session's own first-draft closure checks duplicated and weakened already-reviewed scripts, fixed by using the originals (Sec.7.2); GHCR image-visibility residual, see Sec.8**) |
 
 ## Reopen log
 

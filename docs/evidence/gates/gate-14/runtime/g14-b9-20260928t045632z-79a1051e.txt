@@ -1,0 +1,51 @@
+gate: 14
+check: G14-B9
+captured_utc: 2026-09-28T04:56:44Z
+repo_commit: 66c123abe94ec4e12aa4b54a0003b8945afa0383
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (verified independently for both the default and break-glass kubeconfig paths, see body)
+captured_by: agent
+command: python scripts/gate14-closure-checks.py B9
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: The dry-run part needs create permission the default read-only identity lacks and runs via the standard break-glass kubeconfig; it writes nothing (--dry-run=server). The two-way comparison fills in only the specific, live-verified API defaults named in the code's own docstrings; every other field, present or absent on either side, is real drift if it differs.
+
+Admission guard is live and unchanged
+
+default kubeconfig: kube-system namespace UID = d7d8a462-c503-49ed-a1e0-899f372f9465
+assert exactly 3 O10 policies and 3 bindings committed (6 objects): ok
+== ('ValidatingAdmissionPolicy', 'veridex-o10-deny-namespaced-network-policy')
+  spec equal (two-way, only the two named API defaults filled in): True
+  annotations: ['argocd.argoproj.io/tracking-id', 'kubectl.kubernetes.io/last-applied-configuration']; suppression-looking: []
+  typeChecking.expressionWarnings: []
+== ('ValidatingAdmissionPolicyBinding', 'veridex-o10-deny-namespaced-network-policy')
+  spec equal (two-way, only the two named API defaults filled in): True
+  annotations: ['argocd.argoproj.io/tracking-id', 'kubectl.kubernetes.io/last-applied-configuration']; suppression-looking: []
+== ('ValidatingAdmissionPolicy', 'veridex-o10-host-only-clusterwide-policy')
+  spec equal (two-way, only the two named API defaults filled in): True
+  annotations: ['argocd.argoproj.io/tracking-id', 'kubectl.kubernetes.io/last-applied-configuration']; suppression-looking: []
+  typeChecking.expressionWarnings: []
+== ('ValidatingAdmissionPolicyBinding', 'veridex-o10-host-only-clusterwide-policy')
+  spec equal (two-way, only the two named API defaults filled in): True
+  annotations: ['argocd.argoproj.io/tracking-id', 'kubectl.kubernetes.io/last-applied-configuration']; suppression-looking: []
+== ('ValidatingAdmissionPolicy', 'veridex-o10-deny-admin-network-policy')
+  spec equal (two-way, only the two named API defaults filled in): True
+  annotations: ['argocd.argoproj.io/tracking-id', 'kubectl.kubernetes.io/last-applied-configuration']; suppression-looking: []
+  typeChecking.expressionWarnings: []
+== ('ValidatingAdmissionPolicyBinding', 'veridex-o10-deny-admin-network-policy')
+  spec equal (two-way, only the two named API defaults filled in): True
+  annotations: ['argocd.argoproj.io/tracking-id', 'kubectl.kubernetes.io/last-applied-configuration']; suppression-looking: []
+assert every committed field is equal live, two-way (only the two named API defaults excluded): ok
+assert no ValidatingAdmissionPolicy reports an expression warning: ok
+assert no Argo CD suppression annotation on any guard object: ok
+cluster-policies Application: sync=Synced automated={'prune': True, 'selfHeal': True}
+assert the Application rendering the guard reports Synced with automated selfHeal:true: ok
+break-glass kubeconfig: kube-system namespace UID = d7d8a462-c503-49ed-a1e0-899f372f9465
+dry-run NetworkPolicy create in cnpg-system: exit=1 denied_by_guard=True
+dry-run NetworkPolicy create in veridex-database: exit=1 denied_by_guard=True
+dry-run NetworkPolicy create in veridex-messaging: exit=1 denied_by_guard=True
+dry-run NetworkPolicy create in veridex-derived: exit=1 denied_by_guard=True
+assert a server-side dry-run NetworkPolicy create is denied by the guard in all four namespaces: ok
+checks failed: 0

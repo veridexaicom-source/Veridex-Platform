@@ -1,0 +1,171 @@
+gate: 14
+check: G14-B2
+captured_utc: 2026-09-28T04:04:12Z
+repo_commit: e3e6a3bc409848f727c87877092d36ec1f5a082e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; identity system:serviceaccount:veridex-access:veridex-operator
+captured_by: agent
+command: python scripts/gate14-b-checks.py --out docs/evidence/gates/gate-14/runtime --checks B1,B2,B8,B10 --p1-evidence docs/evidence/gates/gate-14/p1-evidence-manifest.yaml (read-only identity system:serviceaccount:veridex-access:veridex-operator)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: none identified
+run_nonce: 20260928T040412Z-b97298a2
+
+no clusterwide policy selects pods in the four namespaces
+
+--- clauses ---
+PASS  CCNP veridex-host-baseline cannot select a pod in the four namespaces  (host-only (nodeSelector, no endpointSelector) or provably excluded)
+PASS  CCNP veridex-host-public-ingress cannot select a pod in the four namespaces  (host-only (nodeSelector, no endpointSelector) or provably excluded)
+PASS  live CiliumClusterwideNetworkPolicy list read  (2 object(s))
+
+--- unedited output ---
+$ kubectl get ciliumclusterwidenetworkpolicies.cilium.io -o json
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "cilium.io/v2",
+            "kind": "CiliumClusterwideNetworkPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:cilium.io/CiliumClusterwideNetworkPolicy:argocd/veridex-host-baseline",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"cilium.io/v2\",\"kind\":\"CiliumClusterwideNetworkPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:cilium.io/CiliumClusterwideNetworkPolicy:argocd/veridex-host-baseline\"},\"name\":\"veridex-host-baseline\"},\"spec\":{\"description\":\"Host-endpoint ingress baseline for every node. Allows the cluster's own traffic, the whole trusted vLAN, and the three ports the public internet is meant to reach on any node (SSH plus the two Traefik NodePorts). Public 80/443 is granted separately, to workers only, by veridex-host-public-ingress.\",\"ingress\":[{\"fromEntities\":[\"cluster\",\"remote-node\",\"health\",\"kube-apiserver\"]},{\"fromCIDR\":[\"10.2.0.0/16\"]},{\"fromCIDR\":[\"10.44.0.0/16\",\"10.45.0.0/16\"]},{\"fromEntities\":[\"world\"],\"toPorts\":[{\"ports\":[{\"port\":\"22\",\"protocol\":\"TCP\"},{\"port\":\"32537\",\"protocol\":\"TCP\"}]}]},{\"fromEntities\":[\"world\"],\"icmps\":[{\"fields\":[{\"family\":\"IPv4\",\"type\":8}]}]}],\"nodeSelector\":{}}}\n"
+                },
+                "creationTimestamp": "2026-09-19T03:41:07Z",
+                "generation": 2,
+                "name": "veridex-host-baseline",
+                "resourceVersion": "3708933",
+                "uid": "4d280bb6-9f10-44ff-b0ef-64c07f8f85b7"
+            },
+            "spec": {
+                "description": "Host-endpoint ingress baseline for every node. Allows the cluster's own traffic, the whole trusted vLAN, and the three ports the public internet is meant to reach on any node (SSH plus the two Traefik NodePorts). Public 80/443 is granted separately, to workers only, by veridex-host-public-ingress.",
+                "ingress": [
+                    {
+                        "fromEntities": [
+                            "cluster",
+                            "remote-node",
+                            "health",
+                            "kube-apiserver"
+                        ]
+                    },
+                    {
+                        "fromCIDR": [
+                            "10.2.0.0/16"
+                        ]
+                    },
+                    {
+                        "fromCIDR": [
+                            "10.44.0.0/16",
+                            "10.45.0.0/16"
+                        ]
+                    },
+                    {
+                        "fromEntities": [
+                            "world"
+                        ],
+                        "toPorts": [
+                            {
+                                "ports": [
+                                    {
+                                        "port": "22",
+                                        "protocol": "TCP"
+                                    },
+                                    {
+                                        "port": "32537",
+                                        "protocol": "TCP"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "fromEntities": [
+                            "world"
+                        ],
+                        "icmps": [
+                            {
+                                "fields": [
+                                    {
+                                        "family": "IPv4",
+                                        "type": 8
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ],
+                "nodeSelector": {}
+            },
+            "status": {
+                "conditions": [
+                    {
+                        "lastTransitionTime": "2026-09-19T03:41:07Z",
+                        "message": "Policy validation succeeded",
+                        "status": "True",
+                        "type": "Valid"
+                    }
+                ]
+            }
+        },
+        {
+            "apiVersion": "cilium.io/v2",
+            "kind": "CiliumClusterwideNetworkPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:cilium.io/CiliumClusterwideNetworkPolicy:argocd/veridex-host-public-ingress",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"cilium.io/v2\",\"kind\":\"CiliumClusterwideNetworkPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:cilium.io/CiliumClusterwideNetworkPolicy:argocd/veridex-host-public-ingress\"},\"name\":\"veridex-host-public-ingress\"},\"spec\":{\"description\":\"Public 80/443 on the two worker nodes only, matching the Stage C DaemonSet placement (plan Rev 3a). The control-plane nodes are not ingress nodes and must not answer on these ports.\",\"ingress\":[{\"fromEntities\":[\"world\"],\"toPorts\":[{\"ports\":[{\"port\":\"80\",\"protocol\":\"TCP\"},{\"port\":\"443\",\"protocol\":\"TCP\"}]}]}],\"nodeSelector\":{\"matchLabels\":{\"veridex.io/role\":\"worker\"}}}}\n"
+                },
+                "creationTimestamp": "2026-09-19T03:41:13Z",
+                "generation": 1,
+                "name": "veridex-host-public-ingress",
+                "resourceVersion": "2761942",
+                "uid": "aa6999b7-bf5b-4650-84f5-d140cd24a8b0"
+            },
+            "spec": {
+                "description": "Public 80/443 on the two worker nodes only, matching the Stage C DaemonSet placement (plan Rev 3a). The control-plane nodes are not ingress nodes and must not answer on these ports.",
+                "ingress": [
+                    {
+                        "fromEntities": [
+                            "world"
+                        ],
+                        "toPorts": [
+                            {
+                                "ports": [
+                                    {
+                                        "port": "80",
+                                        "protocol": "TCP"
+                                    },
+                                    {
+                                        "port": "443",
+                                        "protocol": "TCP"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ],
+                "nodeSelector": {
+                    "matchLabels": {
+                        "veridex.io/role": "worker"
+                    }
+                }
+            },
+            "status": {
+                "conditions": [
+                    {
+                        "lastTransitionTime": "2026-09-19T03:41:13Z",
+                        "message": "Policy validation succeeded",
+                        "status": "True",
+                        "type": "Valid"
+                    }
+                ]
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
