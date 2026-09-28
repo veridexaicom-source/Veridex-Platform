@@ -85,10 +85,32 @@ def check_waves(root: Path, errors: list[str]) -> None:
             errors.append(f"{MAP_MD}: rollout table has no row for {ns}")
 
 
+def flatten(docs):
+    """Unwrap `kind: List` (and any `*List`) into its items, nested lists
+    included: kubectl and Argo CD apply each item as its own object, so an
+    Application inside a List is as real as one outside (Tier 2 review,
+    finding T2-5). A List that contains itself (YAML anchor) is entered once."""
+    out, entered = [], set()
+
+    def walk(doc):
+        if isinstance(doc, dict) and str(doc.get("kind", "")).endswith("List") and isinstance(doc.get("items"), list):
+            if id(doc) in entered:
+                return
+            entered.add(id(doc))
+            for item in doc["items"]:
+                walk(item)
+        elif isinstance(doc, dict):
+            out.append(doc)
+
+    for d in docs:
+        walk(d)
+    return out
+
+
 def applications(root: Path):
     for path in sorted((root / "gitops").rglob("*.y*ml")):
         try:
-            docs = load_all(path)
+            docs = flatten(load_all(path))
         except yaml.YAMLError as exc:
             yield path, {"kind": "Unparseable", "error": str(exc)}
             continue

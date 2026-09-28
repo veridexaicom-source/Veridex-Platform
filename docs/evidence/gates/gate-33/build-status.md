@@ -35,6 +35,7 @@ plan text only (author: Claude Opus 5.5).
 | T2-1 | blocking | A chart-sourced (pathless) Application was invisible to the check, so it could install a NATS/Temporal server anywhere | refuse any source with `chart` or no `path` | reviewer's exact reproduction, into `veridex-workers` and into `veridex-messaging` | now fails |
 | T2-2 | blocking | A backing workload (`nats-jetstream`) registered in `veridex-workers` passed | symmetric rule: backing workloads only in `veridex-messaging` | reviewer's exact reproduction | now fails |
 | T2-3 | should-fix | The plan's own "Namespace rollout order" table is unedited; `namespace-map.md` stands in for it | owner decision required | — | open |
+| T2-5 | blocking | (second pass, after the T2-1/T2-2 fixes) an Application wrapped in `kind: List` was invisible | unwrap `*List` items, nested, anchor-safe | reviewer's reproduction; nested List | now fails; both new cases shown to fail on the pre-fix script |
 | T2-4..7 | minor / none | Document claims all verified true; O18 does not weaken O10; evidence headers complete; tests lacked cases for T2-1/T2-2 | cases added (20 total) | — | closed |
 
 Mitigation that already existed: in CI, `lint-namespace-contract.py` would

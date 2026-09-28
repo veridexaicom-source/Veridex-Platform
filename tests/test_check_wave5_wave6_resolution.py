@@ -50,6 +50,11 @@ spec:
   destination: {server: https://kubernetes.default.svc, namespace: NS}
 """
 
+LISTED_APP = "apiVersion: v1\nkind: List\nitems:\n" + "".join(
+    "    " + line + "\n" if i else "  - " + line + "\n" for i, line in enumerate(ROGUE_APP.splitlines()))
+NESTED_LIST = "apiVersion: v1\nkind: List\nitems:\n  - apiVersion: v1\n    kind: ConfigMapList\n    items:\n" + "".join(
+    "        " + line + "\n" if i else "      - " + line + "\n" for i, line in enumerate(ROGUE_APP.splitlines()))
+
 # (name, file, old, new, expected message fragment). old None = write new as
 # a new file; new None = delete the file; old "" = append.
 CASES = [
@@ -84,6 +89,11 @@ CASES = [
      "  deployedResources:\n    - {workload: nats-jetstream, kind: Deployment, name: rogue-nats, "
      "namespace: veridex-workers, path: kubernetes/x.yaml}\n",
      "NATS and Temporal servers run only in veridex-messaging"),
+    # Tier 2 review finding T2-5: an Application wrapped in a List.
+    ("Application inside kind: List", "gitops/platform/rogue-list.yaml", None, LISTED_APP,
+     "sources a messaging/workflow platform path"),
+    ("Application inside nested lists", "gitops/platform/rogue-list.yaml", None, NESTED_LIST,
+     "sources a messaging/workflow platform path"),
     ("decision removed from document", RES, "**Deliberate split", "**Split", "does not state the decision"),
     ("temporal row removed from document", RES, "| `temporal` |", "| `temporal-server` |", "no table row naming Application temporal"),
 ]
