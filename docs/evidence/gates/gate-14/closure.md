@@ -3,7 +3,7 @@ GATE 14 — Data services
 Verdict: PASS
 Closed (UTC): 2026-09-28T04:00:00Z
 Plan: docs/Engineering Documents/Initial Stages Plan.txt @ f3a94c675163f83dc4a83c085b7266533c70566e, sha256 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
-Tested repo commit: da561e5 (docs/gate-14-closure), or a later commit on the same branch if E3's recapture (Sec.7.2, Sec.8) landed after this line was written; harness runs against the digest-pinned worker images named per check below
+Tested repo commit: 81b1704 (docs/gate-14-closure), the commit at which every check's evidence, including E3's recapture, is present in the repository; harness runs against the digest-pinned worker images named per check below
 Target identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443)
 High-risk: yes — CLAUDE.md Sec.12: CNPG/Temporal/Redis persistence, CRDs/operators (CNPG, cert-manager admission), auth/secrets (B2 restore key, SOPS-encrypted test credentials). G14-C4, C5 and E5 are destructive tests, each separately authorized.
 Verifier independence: Tier 2, layered. The Go harnesses (tools/gate14-data-harness, tools/gate14-c5-harness, tools/gate14-data-worker) and the existing Python checkers (scripts/gate14-es-checks.py, scripts/gate14-b-checks.py) carry their own prior Tier 2 review history from Gate 14's build phase (visible in git log under those paths: "Tier 2 review findings on P1, B10 and B6", "second Tier 2 review findings", "es-checks refuses to run from uncommitted code"). This closure's own new code — scripts/gate14-closure-checks.py, now covering only G14-B9 — was reviewed by a genuinely different model than its author (author: Claude Sonnet 5; reviewer: Claude Opus 5.5, clean context, no cluster access). That review's most consequential finding was not a bug in B9 but that the closure's *first* draft had duplicated E1-E4/S1-S4/B1/B2/B6-B8 from scratch, more weakly than the already-reviewed originals; the duplicates were removed and the originals re-run live instead. See Sec.7.2 for the full account. Not Tier 3: same machine, same operator.
@@ -145,8 +145,8 @@ Verifier independence: Tier 2, layered. The Go harnesses (tools/gate14-data-harn
             Result: PASS — 3 CNPG and 3 NATS pods each on 3 distinct nodes; both use required (not preferred) anti-affinity; every longhorn-strict-local PVC has 1 replica co-located with its pod; no PVC in the four namespaces uses any other StorageClass.
      EG187. G14-E3 — resource budgets.
             Method: scripts/gate14-es-checks.py --checks E3
-            Evidence: docs/evidence/gates/gate-14/runtime/g14-e3-<recaptured-nonce>.txt (recaptured after this run's own test-harness activity aged out of the check's live 1-hour lookback window; a first attempt at 04:01Z failed on exactly that overlap — see Sec.7.2 finding C3/I2)
-            Result: PASS (pending recapture; see Sec.8 if this record closes before it lands)
+            Evidence: docs/evidence/gates/gate-14/runtime/g14-e3-20260928t045022z-f8639a28.txt (recaptured at 04:50Z, once this session's own C1/C2/C4/C5/E5/B3-B5 test-harness activity had aged out of the check's live 1-hour lookback window; a first attempt at 04:01Z correctly FAILED on exactly that overlap — see Sec.7.2)
+            Result: PASS — every container/init container has CPU+memory requests and limits; every ResourceQuota's used is below hard; no OOMKilled and no restart increase over the hour; all 25 containers have a peak-working-set series measured against both request and limit.
      EG188. G14-E4 — backups.
             Method: scripts/gate14-es-checks.py --checks E4
             Evidence: docs/evidence/gates/gate-14/runtime/g14-e4-20260928t040129z-533abf3e.txt
