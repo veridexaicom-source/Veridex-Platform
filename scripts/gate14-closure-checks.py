@@ -537,6 +537,63 @@ def _vm_query(expr, time_epoch=None):
     return [(r["metric"], float(r["value"][1])) for r in d["data"]["result"]]
 
 
+def e4(c1_evidence):
+    backups = kget("-n", "veridex-database", "get", "backups.postgresql.cnpg.io",
+                   "-l", "cnpg.io/cluster=main")["items"]
+    import datetime
+    now = datetime.datetime.now(datetime.timezone.utc)
+    recent_completed = [b for b in backups if b["status"].get("phase") == "completed"
+                        and b["status"].get("method") == "plugin"
+                        and (now - datetime.datetime.strptime(b["status"]["stoppedAt"], "%Y-%m-%dT%H:%M:%SZ")
+                             .replace(tzinfo=datetime.timezone.utc)).total_seconds() < 86400]
+    for b in sorted(backups, key=lambda b: b["status"].get("stoppedAt", "")):
+        print(b["metadata"]["name"], b["status"].get("phase"), b["status"].get("method"), b["status"].get("stoppedAt"))
+    check("main-nightly produced a completed, method=plugin Backup within the last 24h",
+          len(recent_completed) >= 1)
+
+    with open(c1_evidence, encoding="utf-8") as f:
+        c1_body = f.read()
+    c1_pass = "\nresult: PASS" in c1_body
+    print(f"G14-C1 evidence {c1_evidence}: PASS={c1_pass}")
+    check("G14-C1 passed", c1_pass)
+
+
+def s2(c4_evidence):
+    cm = kget("-n", "veridex-derived", "get", "configmap", "redis-cache-config")
+    conf = cm["data"].get("redis.conf", "")
+    save_empty = 'save ""' in conf
+    appendonly_no = "appendonly no" in conf
+    print(f"redis-cache-config: save empty={save_empty} appendonly no={appendonly_no}")
+
+    pvcs = kget("-n", "veridex-derived", "get", "pvc")["items"]
+    redis_pods = kget("-n", "veridex-derived", "get", "pods", "-l", "app.kubernetes.io/name=redis-cache")["items"]
+    redis_pvc_names = set()
+    for p in redis_pods:
+        for v in p["spec"].get("volumes", []):
+            pvc = v.get("persistentVolumeClaim", {}).get("claimName")
+            if pvc:
+                redis_pvc_names.add(pvc)
+    print(f"PVCs in veridex-derived: {len(pvcs)}; Redis pod volumes with a PVC: {redis_pvc_names}")
+
+    with open(c4_evidence, encoding="utf-8") as f:
+        c4_body = f.read()
+    c4_pass = "\nresult: PASS" in c4_body
+    print(f"G14-C4 evidence {c4_evidence}: PASS={c4_pass}")
+
+    check("S2 does not trigger: Redis pod has no PVC", not redis_pvc_names and len(pvcs) == 0)
+    check("S2 does not trigger: redis-cache-config has save=\"\" and appendonly no", save_empty and appendonly_no)
+    check("S2 does not trigger: G14-C4 passed", c4_pass)
+
+
+def s3(c2_evidence):
+    with open(c2_evidence, encoding="utf-8") as f:
+        c2_body = f.read()
+    c2_pass = "\nresult: PASS" in c2_body
+    marker_a_present = "marker a" in c2_body.lower() or "marker A" in c2_body
+    print(f"G14-C2 evidence {c2_evidence}: PASS={c2_pass}")
+    check("S3 does not trigger: G14-C2 passed", c2_pass)
+
+
 def s1():
     main_cluster = kget("-n", "veridex-database", "get", "cluster", "main")
     instances = main_cluster["spec"].get("instances")
@@ -586,6 +643,18 @@ if __name__ == "__main__":
         if len(sys.argv) != 4:
             sys.exit("usage: gate14-closure-checks.py E3 <soak_start_iso> <soak_end_iso>")
         e3(sys.argv[2], sys.argv[3])
+    elif which == "E4":
+        if len(sys.argv) != 3:
+            sys.exit("usage: gate14-closure-checks.py E4 <c1_evidence_path>")
+        e4(sys.argv[2])
+    elif which == "S2":
+        if len(sys.argv) != 3:
+            sys.exit("usage: gate14-closure-checks.py S2 <c4_evidence_path>")
+        s2(sys.argv[2])
+    elif which == "S3":
+        if len(sys.argv) != 3:
+            sys.exit("usage: gate14-closure-checks.py S3 <c2_evidence_path>")
+        s3(sys.argv[2])
     else:
         fn = fn_map.get(which)
         if not fn:
