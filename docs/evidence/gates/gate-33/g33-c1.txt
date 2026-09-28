@@ -1,0 +1,43 @@
+gate: 33
+check: G33-C1
+captured_utc: 2026-09-28T14:51:14Z
+repo_commit: 2a5431a2ddb80a1dd602c8d6c27a58dd0b1daa6f
+plan_commit: 4f6678178de45c5c0063b74a1cd7ac98f6f950a2
+plan_sha256: 14015d3e7ba60274d1da1dd02f0b139bf9d5b664423c5a2f01d05ce26c95a697
+target_identity: repository github.com/veridexaicom-source/Veridex-Platform @ 2a5431a2ddb80a1dd602c8d6c27a58dd0b1daa6f
+captured_by: agent
+command: cat docs/architecture/wave5-wave6-resolution.md
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Repo-content check only (VERIFIED for repo content, not a cluster behavioral test -- this check's own acceptance criterion is document content, so that is the full proof required).
+
+Acceptance criterion (plan, Gate 33 acceptance evidence, first clause):
+"docs/architecture/wave5-wave6-resolution.md states whether 'Temporal workers
+and NATS clients' (Wave 5) and the NATS/Temporal backing infrastructure inside
+'Data-plane namespaces' (Wave 6) are the same namespace listed twice in error,
+or a deliberate client-side/backing-infrastructure split, and why."
+
+--- unedited output of `cat docs/architecture/wave5-wave6-resolution.md` ---
+# Wave 5 / Wave 6 resolution
+
+The intended split is deliberate:
+
+- Wave 5 `veridex-workers` contains Temporal workers and NATS clients.
+- Wave 6 `veridex-messaging` contains Temporal Server and NATS JetStream.
+
+Client namespaces can have policy and RBAC validated before durable backing
+services are installed. Client replicas remain zero until the backing services
+pass their own gates.
+
+Verified against the real Gate 14 Argo CD Applications for NATS and Temporal:
+both `gitops/platform/nats/application.yaml` and
+`gitops/platform/temporal/application.yaml` set `destination.namespace:
+veridex-messaging`, matching this document's Wave 6 statement. See
+`docs/evidence/gates/gate-33/closure.md` for the full closure record.
+--- end output ---
+
+Verdict: PASS. The document states the split is deliberate (not an
+error) and gives the reason: client namespaces can be policy/RBAC-validated
+independently of the durable backing services, with client replicas held at
+zero until the backing services pass their own gates.

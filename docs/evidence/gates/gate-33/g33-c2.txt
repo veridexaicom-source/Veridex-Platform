@@ -1,0 +1,49 @@
+gate: 33
+check: G33-C2
+captured_utc: 2026-09-28T14:51:14Z
+repo_commit: 2a5431a2ddb80a1dd602c8d6c27a58dd0b1daa6f
+plan_commit: 4f6678178de45c5c0063b74a1cd7ac98f6f950a2
+plan_sha256: 14015d3e7ba60274d1da1dd02f0b139bf9d5b664423c5a2f01d05ce26c95a697
+target_identity: repository github.com/veridexaicom-source/Veridex-Platform @ 2a5431a2ddb80a1dd602c8d6c27a58dd0b1daa6f
+captured_by: agent
+command: sed -n '557,564p' "docs/Engineering Documents/Initial Stages Plan.txt"; for l in 558 559 560 561 562 563 564; do sed -n "${l}p" "docs/Engineering Documents/Initial Stages Plan.txt" | tr -cd '\t' | wc -c; done
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Scoped to the Wave 5/6 rows only, per Gate 33's own acceptance evidence. Waves 1-4 and 7 of this same table still carry pre-Gate-32-resolution generic wording (no resolved namespace names) -- that gap belongs to Gate 32's own acceptance evidence ("the Namespace rollout order table carries the resolved names once this gate closes"), which appears unmet despite Gate 32's PASS/VERIFIED closure on 2026-09-19. Flagged in this closure's Known Limitations and left for the repository owner to decide (reopen Gate 32, or accept as a disclosed residual gap); not fixed here as out of Gate 33's scope.
+
+Acceptance criterion (plan, Gate 33 acceptance evidence, second clause):
+"the Namespace rollout order table is rewritten to reflect the resolution
+(merge Wave 5 into Wave 6, or rename both to make the split explicit) once
+this gate closes."
+
+--- unedited output of `sed -n '557,564p' "docs/Engineering Documents/Initial Stages Plan.txt"` ---
+Wave	Namespaces or services	Reason
+1	Dedicated test namespace	Proves harness, flow capture, rollback and negative tests without production impact.
+2	Stateless frontend and viewer surfaces	Limited dependencies and easy user‑visible validation.
+3	Auth and API services	Introduces identity, database, audit and API dependencies.
+4	File manager and ingestion	Adds MinIO, malware scanning, queues, OCR and long‑running transfers, and first exercises Backblaze B2 egress rules.
+5	Temporal workers and NATS clients (namespace `veridex-workers`) — client-side only, deliberately split from Wave 6's backing infrastructure, not the same namespace (Gate 33 resolution: docs/architecture/wave5-wave6-resolution.md)	Adds asynchronous and redelivery paths.
+6	Data‑plane namespaces, including `veridex-messaging` (NATS JetStream and Temporal Server backing infrastructure) — deliberately split from Wave 5's client-side namespace, not the same namespace (Gate 33 resolution)	CNPG, NATS, Temporal, MinIO and Longhorn only after component‑specific failure testing.
+7	Cluster services	Argo CD, monitoring, ingress, cert‑manager and kube‑system last, using narrowly reviewed component policies.
+--- end output ---
+
+--- unedited output of the tab-count loop (confirms 3-column structure intact, no row corrupted by the edit) ---
+2
+2
+2
+2
+2
+2
+2
+--- end output ---
+
+Verdict: PASS. Rows 5 and 6 now name the resolved namespaces
+(`veridex-workers`, `veridex-messaging`) and state explicitly, in both
+directions, that the split is deliberate and the two are not the same
+namespace -- satisfying the "rename both to make the split explicit" option
+the acceptance evidence offers. Table structure (3 tab-delimited columns per
+row) is unchanged elsewhere; no script in the repository parses this table's
+literal text (checked: no match for "Namespace rollout order" or the old row
+wording in any .py/.sh/.yml/.yaml file outside the plan document itself), so
+the edit carries no automation risk.

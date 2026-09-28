@@ -1,0 +1,35 @@
+gate: 33
+check: G33-C3
+captured_utc: 2026-09-28T14:51:14Z
+repo_commit: 2a5431a2ddb80a1dd602c8d6c27a58dd0b1daa6f
+plan_commit: 4f6678178de45c5c0063b74a1cd7ac98f6f950a2
+plan_sha256: 14015d3e7ba60274d1da1dd02f0b139bf9d5b664423c5a2f01d05ce26c95a697
+target_identity: repository github.com/veridexaicom-source/Veridex-Platform @ 2a5431a2ddb80a1dd602c8d6c27a58dd0b1daa6f
+captured_by: agent
+command: grep -n "destination:\|namespace:" gitops/platform/nats/application.yaml gitops/platform/temporal/application.yaml
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Verifies the Argo CD Application manifests' declared destination namespace in Git (Gate 14's repository manifests), which is the plan's own cited source for this check. Does not independently re-verify live in-cluster Sync/Health status of these two Applications during this run -- that behavioral proof belongs to Gate 14's own closure record (docs/evidence/gates/gate-14/closure.md), already PASS, 2026-09-28.
+
+Acceptance criterion (plan, Gate 33 acceptance evidence, third clause):
+"the resolution matches the actual Argo CD application definitions for
+NATS/Temporal (Gate 10's repository manifests)." Cross-referenced against
+Gate 14's own gap-closure sequencing note (plan, Gate 14): "Gate 33's Wave
+5/Wave 6 decision can only be verified once NATS JetStream and Temporal have
+real Argo CD application definitions -- that happens here [Gate 14]."
+
+--- unedited output of the grep command ---
+gitops/platform/nats/application.yaml:19:  namespace: argocd
+gitops/platform/nats/application.yaml:30:  destination:
+gitops/platform/nats/application.yaml:32:    namespace: veridex-messaging
+gitops/platform/temporal/application.yaml:26:  namespace: argocd
+gitops/platform/temporal/application.yaml:37:  destination:
+gitops/platform/temporal/application.yaml:39:    namespace: veridex-messaging
+--- end output ---
+
+Verdict: PASS. Both Applications' destination.namespace is
+veridex-messaging -- the Wave 6 backing-infrastructure namespace named in
+docs/architecture/wave5-wave6-resolution.md. Neither targets veridex-workers
+(Wave 5). No disagreement between the resolution document and the live
+Argo CD application definitions.
