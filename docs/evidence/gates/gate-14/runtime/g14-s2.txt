@@ -1,0 +1,23 @@
+gate: 14
+check: G14-S2
+captured_utc: 2026-09-28T03:50:25Z
+repo_commit: 8f51c660d8429e51cc959e65eea80c1f4dec1f7c
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate14-closure-checks.py S2 docs/evidence/gates/gate-14/runtime/g14-c4-20260928t032257z-55dbcdca.txt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Reads live cluster state and cites the named prerequisite check's own evidence file rather than re-running it.
+
+S2
+
+redis-cache-config: save empty=True appendonly no=True
+PVCs in veridex-derived: 0; Redis pod volumes with a PVC: set()
+G14-C4 evidence docs/evidence/gates/gate-14/runtime/g14-c4-20260928t032257z-55dbcdca.txt: PASS=True
+assert S2 does not trigger: Redis pod has no PVC: ok
+assert S2 does not trigger: redis-cache-config has save="" and appendonly no: ok
+assert S2 does not trigger: G14-C4 passed: ok
+checks failed: 0
