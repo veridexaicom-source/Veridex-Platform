@@ -85,6 +85,42 @@ alert on that integration and the `veridex-platform` chain pages.
    vmalert or vmsingle stops, the time Alertmanager keeps the last Watchdog
    before it expires.
 
+## Alert delivery check
+
+`scripts/check-alert-delivery.py`, run by Actions → **Alert delivery check**,
+proves from live metrics that Alertmanager is delivering. It is read only: GET
+instant queries against VictoriaMetrics through Grafana's data source proxy.
+Over the chosen window (default 30m) it requires:
+
+| Check | Meaning |
+| --- | --- |
+| A1 | Alertmanager is up |
+| A2 | Its last config reload succeeded |
+| A3 | No notification failed on any receiver, IRM heartbeat and `page` included |
+| H1 | `heartbeat-audit` sends at the D25 rate: about 1 per minute (2 webhooks, each every 2 minutes). The pre-D25 config sent 0.1 per minute |
+| H2 | No 10-minute stretch with fewer than 2 `heartbeat-audit` sends, the gap that makes IRM page |
+
+No data counts as a failure. H1 and H2 need the `receiver_name` label, which
+Alertmanager adds only with `--enable-feature=receiver-name-in-metrics`.
+Counters restart with the Alertmanager pod, so run the check at least one
+window after a rollout. A failed send is counted only after Alertmanager's
+retries give up, about one `group_interval` later.
+
+The check shows the pings are sent and accepted (HTTP 2xx). It cannot show that
+IRM counts the heartbeat as alive, or the heartbeat timeout: IRM's public API
+does not expose either. Read those in the IRM UI.
+
+One-time setup:
+
+1. In Grafana (grafana.veridexeai.com) → Administration → Users and access →
+   Service accounts → **Add service account**: name `alert-delivery-check`,
+   role **Viewer**.
+2. **Add service account token** with an expiry. Copy it once into a local
+   file.
+3. `gh secret set GRAFANA_READ_TOKEN < token-file`, then delete the file.
+4. Run the workflow. HTTP 401/403 means a wrong or expired token, or a role
+   below Viewer.
+
 ## Quarterly game day
 
 During an approved maintenance window, stop the external heartbeat, then test
