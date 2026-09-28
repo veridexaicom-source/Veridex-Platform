@@ -882,11 +882,8 @@ data:
       - name: notification-fabric
         interval: 30s
         rules:
-          # EG17 DRILL (2026-09-28): the Watchdog is made to never fire, so
-          # its IRM heartbeat pings stop and IRM must page. TEMPORARY --
-          # revert this commit to restore `expr: vector(1)`.
           - alert: Watchdog
-            expr: vector(1) == 0
+            expr: vector(1)
             labels:
               severity: P3
               class: meta
