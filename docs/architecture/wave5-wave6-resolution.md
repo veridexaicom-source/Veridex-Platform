@@ -16,6 +16,9 @@ The same client/backing split applies to MinIO: its clients arrive with
 Wave 4 (`veridex-apps`, file manager and ingestion) and its servers live in
 Wave 6 `veridex-object`.
 
+The plan's own Namespace rollout order table states this split in its
+Wave 5 and Wave 6 rows, and so does `namespace-map.md`.
+
 ## Why split rather than merge
 
 1. **Blast radius and recovery differ.** `veridex-messaging` holds durable

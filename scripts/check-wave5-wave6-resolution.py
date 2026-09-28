@@ -21,7 +21,10 @@ closed on either:
      backing workloads (nats-jetstream, temporal-server); the Temporal/NATS
      client workloads are registered to veridex-workers.
   4. The resolution document names each Application with its destination.
-  5. --live: the cluster's Argo CD `nats` and `temporal` Applications target
+  5. The plan's own Namespace rollout order table states the split: its
+     Wave 5 row names veridex-workers and not veridex-messaging, its Wave 6
+     row names veridex-messaging and not veridex-workers.
+  6. --live: the cluster's Argo CD `nats` and `temporal` Applications target
      veridex-messaging, and no Application targets veridex-workers with a
      messaging/workflow source path.
 """
@@ -50,6 +53,8 @@ RESOLUTION = Path("docs/architecture/wave5-wave6-resolution.md")
 MAP_MD = Path("docs/architecture/namespace-map.md")
 MAP_YAML = Path("docs/architecture/namespace-map.yaml")
 WORKLOADS = Path("docs/architecture/workload-namespace-map.yaml")
+PLAN = Path("docs/Engineering Documents/Initial Stages Plan.txt")
+PLAN_TABLE_HEADER = "Wave\tNamespaces or services\tReason"
 
 
 def load_all(path: Path):
@@ -197,6 +202,28 @@ def check_document(root: Path, errors: list[str]) -> None:
             errors.append(f"{RESOLUTION}: no table row naming Application {name}, {path}, {BACKING_NS}")
 
 
+def check_plan_table(root: Path, errors: list[str]) -> None:
+    lines = (root / PLAN).read_text(encoding="utf-8").splitlines()
+    starts = [i for i, line in enumerate(lines) if line.strip() == PLAN_TABLE_HEADER]
+    if len(starts) != 1:
+        errors.append(f"{PLAN}: expected one Namespace rollout order table header, found {len(starts)}")
+        return
+    rows = {}
+    for line in lines[starts[0] + 1:]:
+        cells = line.split("\t")
+        if len(cells) < 2 or not cells[0].strip().isdigit():
+            break
+        if cells[0].strip() in rows:
+            errors.append(f"{PLAN}: rollout table lists wave {cells[0].strip()} twice")
+        rows[cells[0].strip()] = cells[1]
+    for wave, want, forbid in (("5", CLIENT_NS, BACKING_NS), ("6", BACKING_NS, CLIENT_NS)):
+        text = rows.get(wave)
+        if text is None:
+            errors.append(f"{PLAN}: rollout table has no wave {wave} row")
+        elif want not in text or forbid in text:
+            errors.append(f"{PLAN}: rollout table wave {wave} must name {want} and not {forbid}: {text!a}")
+
+
 def check_live(errors: list[str]) -> None:
     r = subprocess.run(["kubectl", "-n", "argocd", "get", "applications.argoproj.io", "-o", "json"],
                        capture_output=True, text=True)
@@ -229,7 +256,7 @@ def main() -> int:
     args = ap.parse_args()
     root = Path(args.root).resolve()
     errors: list[str] = []
-    for check in (check_waves, check_applications, check_workloads, check_document):
+    for check in (check_waves, check_applications, check_workloads, check_document, check_plan_table):
         try:
             check(root, errors)
         except (OSError, KeyError, IndexError, TypeError, AttributeError, yaml.YAMLError) as exc:

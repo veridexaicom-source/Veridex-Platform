@@ -19,6 +19,7 @@ MD = "docs/architecture/namespace-map.md"
 YAML = "docs/architecture/namespace-map.yaml"
 WL = "docs/architecture/workload-namespace-map.yaml"
 RES = "docs/architecture/wave5-wave6-resolution.md"
+PLAN = "docs/Engineering Documents/Initial Stages Plan.txt"
 NATS = "gitops/platform/nats/application.yaml"
 TEMPORAL = "gitops/platform/temporal/application.yaml"
 
@@ -94,6 +95,12 @@ CASES = [
      "sources a messaging/workflow platform path"),
     ("Application inside nested lists", "gitops/platform/rogue-list.yaml", None, NESTED_LIST,
      "sources a messaging/workflow platform path"),
+    # Tier 2 review finding T2-3: the plan's own table carries the split.
+    ("plan wave 5 row reverted", PLAN, "clients \u2014 client side only, namespace veridex-workers; no NATS or Temporal server runs here (Gate 33)",
+     "clients", "wave 5 must name veridex-workers"),
+    ("plan wave 5 row names messaging", PLAN, "namespace veridex-workers;", "namespace veridex-workers and veridex-messaging;",
+     "wave 5 must name veridex-workers and not veridex-messaging"),
+    ("plan wave 6 row reverted", PLAN, "run in veridex-messaging, with", "run in the data plane, with", "wave 6 must name veridex-messaging"),
     ("decision removed from document", RES, "**Deliberate split", "**Split", "does not state the decision"),
     ("temporal row removed from document", RES, "| `temporal` |", "| `temporal-server` |", "no table row naming Application temporal"),
 ]
@@ -103,7 +110,7 @@ class ResolutionCheck(unittest.TestCase):
     def run_check(self, mutate=None):
         tmp = tempfile.mkdtemp()
         try:
-            for d in ("docs/architecture", "gitops"):
+            for d in ("docs/architecture", "docs/Engineering Documents", "gitops"):
                 shutil.copytree(os.path.join(REPO, d), os.path.join(tmp, d))
             if mutate:
                 mutate(tmp)
