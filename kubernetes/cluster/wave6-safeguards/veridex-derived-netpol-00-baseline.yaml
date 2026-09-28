@@ -1,5 +1,8 @@
 ---
-# O10: declared only. Not rendered by any Application until Gate 33.
+# ENFORCED (2026-09-28): default deny for veridex-derived, DNS only to
+# CoreDNS. Rendered by the wave6-safeguards Application (sync wave 1).
+# Written under O10, enforced after O10 was decommissioned (ledger O19).
+# Test plan and rollback: docs/data-plane/veridex-derived-network-policy-enforcement.md.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

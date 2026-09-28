@@ -1,9 +1,8 @@
 ---
-# Ordering decision O10 safeguards for veridex-derived: the non-network controls that
-# must be live before any workload starts here. Network policies for this
-# namespace are declared in kubernetes/cluster/network-policy/declared/veridex-derived/
-# and are deliberately NOT part of this Application or any other until Gate 33
-# authorizes enforcement (scripts/lint-wave6-network-deferral.py enforces it).
+# Safeguards for veridex-derived (written under ordering decision O10): the
+# non-network controls that must be live before any workload starts here.
+# Its network policies are enforced from veridex-derived-netpol-*.yaml in
+# this same path (2026-09-28, after O10 was decommissioned under O19).
 #
 # Holds the shared Redis cache now; Qdrant, Meilisearch and Memgraph
 # later enlarge this quota in their own reviewed change. Redis is a cache with
