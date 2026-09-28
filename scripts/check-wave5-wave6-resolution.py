@@ -135,7 +135,13 @@ def applications(root: Path):
         if path.suffix not in {".yaml", ".yml", ".json"} or not path.is_file():
             continue
         try:
-            docs = flatten(load_all(path))
+            raw = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d is not None]
+            # A top-level document that is not a map (a bare array, a scalar)
+            # is neither skipped nor guessed at: refuse it (Tier 2 review, T2-8).
+            if any(not isinstance(d, dict) for d in raw):
+                yield path, {"kind": "Unparseable", "error": "a top-level document is not a map (bare array or scalar)"}
+                continue
+            docs = flatten(raw)
         except yaml.YAMLError as exc:
             yield path, {"kind": "Unparseable", "error": str(exc)}
             continue

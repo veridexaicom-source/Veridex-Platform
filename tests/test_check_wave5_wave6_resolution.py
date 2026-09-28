@@ -110,6 +110,12 @@ CASES = [
      '{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": {"name": "workers-nats-json"}, '
      '"spec": {"source": {"repoURL": "x", "targetRevision": "main", "path": "kubernetes/platform/messaging/nats"}, '
      '"destination": {"namespace": "veridex-workers"}}}', "sources a messaging/workflow platform path"),
+    ("bare JSON array of Applications", "gitops/platform/rogue-array.json", None,
+     '[{"apiVersion": "argoproj.io/v1alpha1", "kind": "Application", "metadata": {"name": "a"}, '
+     '"spec": {"source": {"repoURL": "x", "path": "kubernetes/platform/messaging/nats"}, '
+     '"destination": {"namespace": "veridex-workers"}}}]', "is not a map"),
+    ("bare YAML sequence of Applications", "gitops/platform/rogue-seq.yaml", None,
+     "- " + ROGUE_APP.replace("\n", "\n  ").rstrip() + "\n", "is not a map"),
     ("Jsonnet file under gitops", "gitops/platform/rogue.jsonnet", None, "{}", "Jsonnet is rendered by Argo CD"),
     ("decision removed from document", RES, "**Deliberate split", "**Split", "does not state the decision"),
     ("temporal row removed from document", RES, "| `temporal` |", "| `temporal-server` |", "no table row naming Application temporal"),

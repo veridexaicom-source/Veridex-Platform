@@ -38,9 +38,12 @@ plan text only (author: Claude Opus 5.5).
 | T2-5 | blocking | (second pass, after the T2-1/T2-2 fixes) an Application wrapped in `kind: List` was invisible | unwrap `*List` items, nested, anchor-safe | reviewer's reproduction; nested List | now fails; both new cases shown to fail on the pre-fix script |
 | T2-6 | blocking | (third pass) the plan-row check used substring tests, so a row naming `veridex-workers` only in a negation passed | pin both plan rows' exact wording | reviewer's negation row; reverted rows; Wave 5 naming `veridex-messaging` | all fail; negation case shown to fail on the previous script |
 | T2-7 | blocking | (fourth pass) only `.yaml`/`.yml` under `gitops/` were scanned; Argo CD's directory source also renders `.json` and Jsonnet | scan `.json`; refuse any Jsonnet | reviewer's `.json` Application; a `.jsonnet` file | both fail; both shown to fail on the previous script |
-| T2-4, T2-8..10 | minor / none | Document claims all verified true; O18 does not weaken O10; evidence headers complete; tests lacked cases for T2-1/T2-2 | cases added (20 total) | — | closed |
+| T2-8 | should-fix | (fifth pass, unconfirmed against Argo CD) a top-level bare array was silently skipped | refuse any non-map top-level document under `gitops/` | bare JSON array; bare YAML sequence | both fail; both shown to fail on the previous script |
+| T2-4, T2-9, T2-10 | minor / none | Document claims all verified true; O18 does not weaken O10; evidence headers complete; tests lacked cases for T2-1/T2-2 | cases added (20 total) | — | closed |
 
-Review passes: 4 (findings T2-1..T2-10). Iterations of the loop overall: 6, under the cap of 11.
+Review passes: 5. The fifth pass found no bypass confirmed against live Argo CD behaviour; its one unconfirmed case (T2-8) was closed anyway. Iterations of the loop overall: 7, under the cap of 11. Loop ended: nothing open.
+
+Residual limit, stated plainly: the check models what Argo CD renders from `gitops/`; it cannot prove it. Its backstops are `lint-namespace-contract.py` (destinations, planned namespaces, workload registry), the AppProject destination list, and `--live`, which compares against Argo CD itself.
 
 Mitigation that already existed: in CI, `lint-namespace-contract.py` would
 have caught both T2-1 and T2-2 reproductions, but T2-1 only because
