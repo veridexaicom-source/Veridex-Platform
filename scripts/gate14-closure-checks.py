@@ -202,15 +202,16 @@ def b9():
 
     # Server-side dry run: writes nothing (the API server validates and
     # discards), but needs create permission, which the default read-only
-    # identity does not have -- runs only under an elevated kubeconfig,
-    # whose cluster identity is separately verified here (I7): the default
-    # kubeconfig's own UID check above does not prove this one points at
-    # the same cluster.
-    bg = os.environ.get("GATE14_B9_BREAKGLASS_KUBECONFIG") or os.path.expanduser(
-        "~/.kube/veridex-netcup-breakglass.yaml")
+    # identity does not have -- runs only under the standard break-glass
+    # kubeconfig (docs/security/secret-register.yml), whose cluster
+    # identity is separately verified here (I7): the default kubeconfig's
+    # own UID check above does not prove this one points at the same
+    # cluster. No environment-variable override: an unregistered env var
+    # here would itself fail scripts/lint-secret-register.py, and nothing
+    # asked for this path to be overridable.
+    bg = os.path.expanduser("~/.kube/veridex-netcup-breakglass.yaml")
     if not os.path.exists(bg):
-        raise SystemExit(f"break-glass kubeconfig not found: {bg} "
-                         "(set GATE14_B9_BREAKGLASS_KUBECONFIG to override)")
+        raise SystemExit(f"break-glass kubeconfig not found: {bg}")
     verify_identity(bg, "break-glass kubeconfig")
 
     all_denied = True
