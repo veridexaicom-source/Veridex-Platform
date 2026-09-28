@@ -27,6 +27,7 @@ cluster-admin, GET /-/reload does reload it.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -169,8 +170,19 @@ def main() -> int:
         # The repo's admission policies exactly as deployed, and the two
         # namespaces labelled as they are live: the first version of this
         # route passed a test without them and was refused in the cluster.
-        for f in ("host-exposure", "o10-network-policy-deferral", "pv-host-paths", "rbac-guard"):
-            kc("apply", "-f", "-", input=(ROOT / f"kubernetes/cluster/policies/{f}.yaml").read_text())
+        # Every policies/ file made only of admission policies, read from the
+        # directory rather than a fixed list: a fixed list went stale when O19
+        # removed the O10 guard. Files holding Cilium policies are skipped --
+        # this k3s has no Cilium CRDs.
+        vap_kinds = {"ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"}
+        # Top-level `kind:` lines only (standard library; this job installs
+        # no YAML parser).
+        vap_files = [p for p in sorted((ROOT / "kubernetes/cluster/policies").glob("*.yaml"))
+                     if set(re.findall(r"^kind:\s*(\S+)", p.read_text(), re.M)) <= vap_kinds]
+        if not any(p.name == "rbac-guard.yaml" for p in vap_files):
+            raise RuntimeError("rbac-guard.yaml not found among the admission policy files")
+        for p in vap_files:
+            kc("apply", "-f", "-", input=p.read_text())
         for ns in ("monitoring", "veridex-access"):
             kc("create", "namespace", ns)
             kc("label", "namespace", ns, "veridex.io/data-classification=restricted", "veridex.io/lifecycle=active")
