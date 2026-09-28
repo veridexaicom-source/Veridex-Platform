@@ -41,6 +41,15 @@ spec:
       destination: {server: https://kubernetes.default.svc, namespace: veridex-workers}
 """
 
+ROGUE_CHART = """apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: workers-nats-chart, namespace: argocd}
+spec:
+  project: veridex
+  source: {repoURL: x, chart: nats, targetRevision: 2.14.6}
+  destination: {server: https://kubernetes.default.svc, namespace: NS}
+"""
+
 # (name, file, old, new, expected message fragment). old None = write new as
 # a new file; new None = delete the file; old "" = append.
 CASES = [
@@ -66,6 +75,15 @@ CASES = [
     ("two namespaces in one cell", MD, "| 5 | `veridex-workers` |", "| 5 | `veridex-workers`, `veridex-messaging` |", "veridex-messaging appears in 2 rows"),
     ("templated ApplicationSet", "gitops/platform/gen.yaml", None,
      ROGUE_APPSET.replace("kubernetes/platform/workflow/temporal", "'{{path}}'"), "is templated"),
+    # Tier 2 review findings 1 and 2.
+    ("chart-sourced server into workers", "gitops/platform/rogue.yaml", None,
+     ROGUE_CHART.replace("NS", "veridex-workers"), "no repository path"),
+    ("chart-sourced server into messaging", "gitops/platform/rogue.yaml", None,
+     ROGUE_CHART.replace("NS", "veridex-messaging"), "no repository path"),
+    ("backing server registered in workers", WL, "  deployedResources:\n",
+     "  deployedResources:\n    - {workload: nats-jetstream, kind: Deployment, name: rogue-nats, "
+     "namespace: veridex-workers, path: kubernetes/x.yaml}\n",
+     "NATS and Temporal servers run only in veridex-messaging"),
     ("decision removed from document", RES, "**Deliberate split", "**Split", "does not state the decision"),
     ("temporal row removed from document", RES, "| `temporal` |", "| `temporal-server` |", "no table row naming Application temporal"),
 ]

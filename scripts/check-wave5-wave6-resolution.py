@@ -119,6 +119,14 @@ def check_applications(root: Path, errors: list[str]) -> None:
                 errors.append(f"{rel}: ApplicationSet {name} is templated; its targets cannot be checked statically")
                 continue
             spec = ((spec.get("template") or {}).get("spec")) or {}
+        # Only a repository path can be judged. A Helm chart source, or any
+        # source without a path, could install a NATS or Temporal server
+        # under any name and namespace (Tier 2 review, finding 1): refuse it.
+        sources = [spec.get("source") or {}] + list(spec.get("sources") or [])
+        if any(src and ("chart" in src or not src.get("path")) for src in sources):
+            errors.append(f"{rel}: {doc.get('kind')} {name} has a source with no repository path "
+                          f"(chart or pathless); it cannot be checked against the resolution")
+            continue
         paths = app_paths(spec)
         dest = (spec.get("destination") or {}).get("namespace")
         if doc.get("kind") == "Application" and name in APPS:
@@ -149,6 +157,12 @@ def check_workloads(root: Path, errors: list[str]) -> None:
         if item.get("namespace") == BACKING_NS and item.get("workload") not in BACKING_WORKLOADS:
             errors.append(f"{WORKLOADS}: {item.get('kind')}/{item.get('name')} ({item.get('workload')}) is registered in "
                           f"{BACKING_NS}, which holds backing infrastructure only; clients belong in {CLIENT_NS}")
+        # The symmetric rule (Tier 2 review, finding 2): a NATS or Temporal
+        # server is never registered anywhere but veridex-messaging.
+        if item.get("workload") in BACKING_WORKLOADS and item.get("namespace") != BACKING_NS:
+            errors.append(f"{WORKLOADS}: {item.get('kind')}/{item.get('name')} is backing workload "
+                          f"{item.get('workload')} registered in {item.get('namespace')!r}; "
+                          f"NATS and Temporal servers run only in {BACKING_NS}")
 
 
 def check_document(root: Path, errors: list[str]) -> None:

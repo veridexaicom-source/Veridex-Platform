@@ -25,6 +25,22 @@ Triggered: no — C2 and C3.
 
 Iterations: 2. Nothing open in the checker.
 
+## Tier 2 review (2026-09-28)
+
+Reviewer: Claude Sonnet 5, clean context, read-only, given the diff and the
+plan text only (author: Claude Opus 5.5).
+
+| # | Severity | Finding | Fix | Attack | Outcome |
+|---|---|---|---|---|---|
+| T2-1 | blocking | A chart-sourced (pathless) Application was invisible to the check, so it could install a NATS/Temporal server anywhere | refuse any source with `chart` or no `path` | reviewer's exact reproduction, into `veridex-workers` and into `veridex-messaging` | now fails |
+| T2-2 | blocking | A backing workload (`nats-jetstream`) registered in `veridex-workers` passed | symmetric rule: backing workloads only in `veridex-messaging` | reviewer's exact reproduction | now fails |
+| T2-3 | should-fix | The plan's own "Namespace rollout order" table is unedited; `namespace-map.md` stands in for it | owner decision required | — | open |
+| T2-4..7 | minor / none | Document claims all verified true; O18 does not weaken O10; evidence headers complete; tests lacked cases for T2-1/T2-2 | cases added (20 total) | — | closed |
+
+Mitigation that already existed: in CI, `lint-namespace-contract.py` would
+have caught both T2-1 and T2-2 reproductions, but T2-1 only because
+`veridex-workers` is still `planned`.
+
 ## Decisions and limitations
 
 - The resolved rollout table is `docs/architecture/namespace-map.md`, as at
