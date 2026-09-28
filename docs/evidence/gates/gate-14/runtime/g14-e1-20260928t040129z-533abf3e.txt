@@ -1,0 +1,2263 @@
+gate: 14
+check: G14-E1
+captured_utc: 2026-09-28T04:01:29Z
+repo_commit: e3e6a3bc409848f727c87877092d36ec1f5a082e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; identity system:serviceaccount:veridex-access:veridex-operator
+captured_by: agent
+command: python scripts/gate14-es-checks.py --out docs/evidence/gates/gate-14/runtime --checks E1,E2,E3,E4,S1,S2,S3,S4 (read-only identity system:serviceaccount:veridex-access:veridex-operator)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: ordering held by Argo CD retry, not by design: root-app sync waves order Application objects only (no Application health check is configured), see open-remediation-register.md
+run_nonce: 20260928T040129Z-533abf3e
+
+dependency order
+
+--- clauses ---
+PASS  stage 2 namespaced safeguards started after stage 1 (namespaces)  (namespaces created by 2026-09-22T15:48:06+00:00; namespaced stage-2 objects created earlier: none)
+PASS  stage 2 cluster-scoped StorageClass existed before stage 3 (exempt from 'after stage 1')  (StorageClass created {'storageclass/longhorn-strict-local': '2026-09-22T15:47:54+00:00'}; stage 3 created 2026-09-23T00:28:24+00:00)
+PASS  stage 3 (cnpg-controller-manager) started after stage 2  (operator created 2026-09-23T00:28:24+00:00; last stage-2 object 2026-09-22T15:48:26+00:00)
+PASS  stage 4 (Cluster main) started after stage 3 was Healthy  (operator Available 2026-09-23T00:28:40+00:00; main created 2026-09-23T00:54:24+00:00)
+PASS  stage 4 (main) Ready before stage 5 (Temporal schema Job) started  (at 2026-09-27T18:15:20Z (schema Job created 2026-09-27T18:16:20+00:00): instances up=3/3, primary streaming replicas=2/2)
+PASS  NATS and Redis created after stage 2  (nats 2026-09-23T12:20:39+00:00, redis 2026-09-23T12:31:45+00:00, last stage-2 2026-09-22T15:48:26+00:00)
+
+--- unedited output ---
+$ kubectl get namespace cnpg-system -o json
+{
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-options": "Prune=false,Delete=false",
+            "argocd.argoproj.io/tracking-id": "cluster-namespaces:/Namespace:argocd/cnpg-system",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Namespace\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-options\":\"Prune=false,Delete=false\",\"argocd.argoproj.io/tracking-id\":\"cluster-namespaces:/Namespace:argocd/cnpg-system\",\"veridex.io/network-enforcement\":\"deferred-O10\",\"veridex.io/owner\":\"platform-data\",\"veridex.io/purpose\":\"CloudNativePG operator control plane\"},\"labels\":{\"pod-security.kubernetes.io/audit\":\"restricted\",\"pod-security.kubernetes.io/audit-version\":\"v1.36\",\"pod-security.kubernetes.io/enforce\":\"restricted\",\"pod-security.kubernetes.io/enforce-version\":\"v1.36\",\"pod-security.kubernetes.io/warn\":\"restricted\",\"pod-security.kubernetes.io/warn-version\":\"v1.36\",\"veridex.io/data-classification\":\"internal\",\"veridex.io/lifecycle\":\"active\",\"veridex.io/recovery-class\":\"reconcile\",\"veridex.io/role\":\"database-operator\",\"veridex.io/wave\":\"6\"},\"name\":\"cnpg-system\"}}\n",
+            "veridex.io/network-enforcement": "deferred-O10",
+            "veridex.io/owner": "platform-data",
+            "veridex.io/purpose": "CloudNativePG operator control plane"
+        },
+        "creationTimestamp": "2026-09-22T15:48:06Z",
+        "labels": {
+            "kubernetes.io/metadata.name": "cnpg-system",
+            "pod-security.kubernetes.io/audit": "restricted",
+            "pod-security.kubernetes.io/audit-version": "v1.36",
+            "pod-security.kubernetes.io/enforce": "restricted",
+            "pod-security.kubernetes.io/enforce-version": "v1.36",
+            "pod-security.kubernetes.io/warn": "restricted",
+            "pod-security.kubernetes.io/warn-version": "v1.36",
+            "veridex.io/data-classification": "internal",
+            "veridex.io/lifecycle": "active",
+            "veridex.io/recovery-class": "reconcile",
+            "veridex.io/role": "database-operator",
+            "veridex.io/wave": "6"
+        },
+        "name": "cnpg-system",
+        "resourceVersion": "5007768",
+        "uid": "76678a31-a303-44c2-85b4-71c0bf27d35a"
+    },
+    "spec": {
+        "finalizers": [
+            "kubernetes"
+        ]
+    },
+    "status": {
+        "phase": "Active"
+    }
+}
+$ kubectl get namespace veridex-database -o json
+{
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-options": "Prune=false,Delete=false",
+            "argocd.argoproj.io/tracking-id": "cluster-namespaces:/Namespace:argocd/veridex-database",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Namespace\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-options\":\"Prune=false,Delete=false\",\"argocd.argoproj.io/tracking-id\":\"cluster-namespaces:/Namespace:argocd/veridex-database\",\"veridex.io/network-enforcement\":\"deferred-O10\",\"veridex.io/owner\":\"platform-data\",\"veridex.io/purpose\":\"Main CloudNativePG cluster, pooler and PITR resources\"},\"labels\":{\"pod-security.kubernetes.io/audit\":\"restricted\",\"pod-security.kubernetes.io/audit-version\":\"v1.36\",\"pod-security.kubernetes.io/enforce\":\"restricted\",\"pod-security.kubernetes.io/enforce-version\":\"v1.36\",\"pod-security.kubernetes.io/warn\":\"restricted\",\"pod-security.kubernetes.io/warn-version\":\"v1.36\",\"veridex.io/data-classification\":\"restricted\",\"veridex.io/lifecycle\":\"active\",\"veridex.io/recovery-class\":\"pitr\",\"veridex.io/role\":\"authoritative-database\",\"veridex.io/wave\":\"6\"},\"name\":\"veridex-database\"}}\n",
+            "veridex.io/network-enforcement": "deferred-O10",
+            "veridex.io/owner": "platform-data",
+            "veridex.io/purpose": "Main CloudNativePG cluster, pooler and PITR resources"
+        },
+        "creationTimestamp": "2026-09-22T15:48:06Z",
+        "labels": {
+            "kubernetes.io/metadata.name": "veridex-database",
+            "pod-security.kubernetes.io/audit": "restricted",
+            "pod-security.kubernetes.io/audit-version": "v1.36",
+            "pod-security.kubernetes.io/enforce": "restricted",
+            "pod-security.kubernetes.io/enforce-version": "v1.36",
+            "pod-security.kubernetes.io/warn": "restricted",
+            "pod-security.kubernetes.io/warn-version": "v1.36",
+            "veridex.io/data-classification": "restricted",
+            "veridex.io/lifecycle": "active",
+            "veridex.io/recovery-class": "pitr",
+            "veridex.io/role": "authoritative-database",
+            "veridex.io/wave": "6"
+        },
+        "name": "veridex-database",
+        "resourceVersion": "5007773",
+        "uid": "e9a27219-c475-4405-bb30-d37699ba2581"
+    },
+    "spec": {
+        "finalizers": [
+            "kubernetes"
+        ]
+    },
+    "status": {
+        "phase": "Active"
+    }
+}
+$ kubectl get namespace veridex-messaging -o json
+{
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-options": "Prune=false,Delete=false",
+            "argocd.argoproj.io/tracking-id": "cluster-namespaces:/Namespace:argocd/veridex-messaging",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Namespace\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-options\":\"Prune=false,Delete=false\",\"argocd.argoproj.io/tracking-id\":\"cluster-namespaces:/Namespace:argocd/veridex-messaging\",\"veridex.io/network-enforcement\":\"deferred-O10\",\"veridex.io/owner\":\"platform-data\",\"veridex.io/purpose\":\"Durable NATS JetStream and Temporal Server infrastructure\"},\"labels\":{\"pod-security.kubernetes.io/audit\":\"restricted\",\"pod-security.kubernetes.io/audit-version\":\"v1.36\",\"pod-security.kubernetes.io/enforce\":\"restricted\",\"pod-security.kubernetes.io/enforce-version\":\"v1.36\",\"pod-security.kubernetes.io/warn\":\"restricted\",\"pod-security.kubernetes.io/warn-version\":\"v1.36\",\"veridex.io/data-classification\":\"restricted\",\"veridex.io/lifecycle\":\"active\",\"veridex.io/recovery-class\":\"restore\",\"veridex.io/role\":\"durable-messaging\",\"veridex.io/wave\":\"6\"},\"name\":\"veridex-messaging\"}}\n",
+            "veridex.io/network-enforcement": "deferred-O10",
+            "veridex.io/owner": "platform-data",
+            "veridex.io/purpose": "Durable NATS JetStream and Temporal Server infrastructure"
+        },
+        "creationTimestamp": "2026-09-22T15:48:06Z",
+        "labels": {
+            "kubernetes.io/metadata.name": "veridex-messaging",
+            "pod-security.kubernetes.io/audit": "restricted",
+            "pod-security.kubernetes.io/audit-version": "v1.36",
+            "pod-security.kubernetes.io/enforce": "restricted",
+            "pod-security.kubernetes.io/enforce-version": "v1.36",
+            "pod-security.kubernetes.io/warn": "restricted",
+            "pod-security.kubernetes.io/warn-version": "v1.36",
+            "veridex.io/data-classification": "restricted",
+            "veridex.io/lifecycle": "active",
+            "veridex.io/recovery-class": "restore",
+            "veridex.io/role": "durable-messaging",
+            "veridex.io/wave": "6"
+        },
+        "name": "veridex-messaging",
+        "resourceVersion": "5007769",
+        "uid": "2d987374-12ac-4073-b161-9b29a6c9b06a"
+    },
+    "spec": {
+        "finalizers": [
+            "kubernetes"
+        ]
+    },
+    "status": {
+        "phase": "Active"
+    }
+}
+$ kubectl get namespace veridex-derived -o json
+{
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-options": "Prune=false,Delete=false",
+            "argocd.argoproj.io/tracking-id": "cluster-namespaces:/Namespace:argocd/veridex-derived",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Namespace\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-options\":\"Prune=false,Delete=false\",\"argocd.argoproj.io/tracking-id\":\"cluster-namespaces:/Namespace:argocd/veridex-derived\",\"veridex.io/network-enforcement\":\"deferred-O10\",\"veridex.io/owner\":\"platform-data\",\"veridex.io/purpose\":\"Rebuildable search, vector, graph and cache state\"},\"labels\":{\"pod-security.kubernetes.io/audit\":\"restricted\",\"pod-security.kubernetes.io/audit-version\":\"v1.36\",\"pod-security.kubernetes.io/enforce\":\"restricted\",\"pod-security.kubernetes.io/enforce-version\":\"v1.36\",\"pod-security.kubernetes.io/warn\":\"restricted\",\"pod-security.kubernetes.io/warn-version\":\"v1.36\",\"veridex.io/data-classification\":\"restricted\",\"veridex.io/lifecycle\":\"active\",\"veridex.io/recovery-class\":\"rebuild-replay\",\"veridex.io/role\":\"derived-state\",\"veridex.io/wave\":\"6\"},\"name\":\"veridex-derived\"}}\n",
+            "veridex.io/network-enforcement": "deferred-O10",
+            "veridex.io/owner": "platform-data",
+            "veridex.io/purpose": "Rebuildable search, vector, graph and cache state"
+        },
+        "creationTimestamp": "2026-09-22T15:48:06Z",
+        "labels": {
+            "kubernetes.io/metadata.name": "veridex-derived",
+            "pod-security.kubernetes.io/audit": "restricted",
+            "pod-security.kubernetes.io/audit-version": "v1.36",
+            "pod-security.kubernetes.io/enforce": "restricted",
+            "pod-security.kubernetes.io/enforce-version": "v1.36",
+            "pod-security.kubernetes.io/warn": "restricted",
+            "pod-security.kubernetes.io/warn-version": "v1.36",
+            "veridex.io/data-classification": "restricted",
+            "veridex.io/lifecycle": "active",
+            "veridex.io/recovery-class": "rebuild-replay",
+            "veridex.io/role": "derived-state",
+            "veridex.io/wave": "6"
+        },
+        "name": "veridex-derived",
+        "resourceVersion": "5007770",
+        "uid": "941e0905-ba23-4333-93a3-6540423f6364"
+    },
+    "spec": {
+        "finalizers": [
+            "kubernetes"
+        ]
+    },
+    "status": {
+        "phase": "Active"
+    }
+}
+$ kubectl -n cnpg-system get resourcequota wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "ResourceQuota",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/ResourceQuota:cnpg-system/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"ResourceQuota\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/ResourceQuota:cnpg-system/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"cnpg-system\"},\"spec\":{\"hard\":{\"count/pods\":\"6\",\"limits.cpu\":\"1\",\"limits.memory\":\"1Gi\",\"persistentvolumeclaims\":\"0\",\"requests.cpu\":\"500m\",\"requests.memory\":\"512Mi\",\"requests.storage\":\"0\",\"services.loadbalancers\":\"0\",\"services.nodeports\":\"0\"}}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "cnpg-system",
+        "resourceVersion": "5250162",
+        "uid": "4a127c05-4a0a-4165-997b-53f855bdeee0"
+    },
+    "spec": {
+        "hard": {
+            "count/pods": "6",
+            "limits.cpu": "1",
+            "limits.memory": "1Gi",
+            "persistentvolumeclaims": "0",
+            "requests.cpu": "500m",
+            "requests.memory": "512Mi",
+            "requests.storage": "0",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    },
+    "status": {
+        "hard": {
+            "count/pods": "6",
+            "limits.cpu": "1",
+            "limits.memory": "1Gi",
+            "persistentvolumeclaims": "0",
+            "requests.cpu": "500m",
+            "requests.memory": "512Mi",
+            "requests.storage": "0",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        },
+        "used": {
+            "count/pods": "2",
+            "limits.cpu": "300m",
+            "limits.memory": "328Mi",
+            "persistentvolumeclaims": "0",
+            "requests.cpu": "150m",
+            "requests.memory": "164Mi",
+            "requests.storage": "0",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    }
+}
+$ kubectl -n cnpg-system get limitrange wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "LimitRange",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/LimitRange:cnpg-system/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"LimitRange\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/LimitRange:cnpg-system/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"cnpg-system\"},\"spec\":{\"limits\":[{\"default\":{\"cpu\":\"200m\",\"memory\":\"128Mi\"},\"defaultRequest\":{\"cpu\":\"50m\",\"memory\":\"64Mi\"},\"max\":{\"cpu\":\"500m\",\"memory\":\"512Mi\"},\"type\":\"Container\"}]}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "cnpg-system",
+        "resourceVersion": "5007965",
+        "uid": "b9944fde-3334-4cc4-b3f3-7f2614ba0a1e"
+    },
+    "spec": {
+        "limits": [
+            {
+                "default": {
+                    "cpu": "200m",
+                    "memory": "128Mi"
+                },
+                "defaultRequest": {
+                    "cpu": "50m",
+                    "memory": "64Mi"
+                },
+                "max": {
+                    "cpu": "500m",
+                    "memory": "512Mi"
+                },
+                "type": "Container"
+            }
+        ]
+    }
+}
+$ kubectl -n veridex-database get resourcequota wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "ResourceQuota",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/ResourceQuota:veridex-database/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"ResourceQuota\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/ResourceQuota:veridex-database/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"veridex-database\"},\"spec\":{\"hard\":{\"acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"count/pods\":\"12\",\"limits.cpu\":\"11\",\"limits.memory\":\"12Gi\",\"longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims\":\"16\",\"longhorn-strict-local.storageclass.storage.k8s.io/requests.storage\":\"150Gi\",\"longhorn.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"minio-local.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"persistentvolumeclaims\":\"16\",\"requests.cpu\":\"4\",\"requests.memory\":\"8Gi\",\"requests.storage\":\"150Gi\",\"services.loadbalancers\":\"0\",\"services.nodeports\":\"0\"}}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "veridex-database",
+        "resourceVersion": "9686841",
+        "uid": "d1edcdf2-7ac6-467b-8575-ef3b8286eca1"
+    },
+    "spec": {
+        "hard": {
+            "acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "count/pods": "12",
+            "limits.cpu": "11",
+            "limits.memory": "12Gi",
+            "longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims": "16",
+            "longhorn-strict-local.storageclass.storage.k8s.io/requests.storage": "150Gi",
+            "longhorn.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "minio-local.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "persistentvolumeclaims": "16",
+            "requests.cpu": "4",
+            "requests.memory": "8Gi",
+            "requests.storage": "150Gi",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    },
+    "status": {
+        "hard": {
+            "acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "count/pods": "12",
+            "limits.cpu": "11",
+            "limits.memory": "12Gi",
+            "longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims": "16",
+            "longhorn-strict-local.storageclass.storage.k8s.io/requests.storage": "150Gi",
+            "longhorn.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "minio-local.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "persistentvolumeclaims": "16",
+            "requests.cpu": "4",
+            "requests.memory": "8Gi",
+            "requests.storage": "150Gi",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        },
+        "used": {
+            "acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "count/pods": "6",
+            "limits.cpu": "9",
+            "limits.memory": "6Gi",
+            "longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims": "12",
+            "longhorn-strict-local.storageclass.storage.k8s.io/requests.storage": "111Gi",
+            "longhorn.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "minio-local.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "persistentvolumeclaims": "12",
+            "requests.cpu": "2550m",
+            "requests.memory": "4992Mi",
+            "requests.storage": "111Gi",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    }
+}
+$ kubectl -n veridex-database get limitrange wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "LimitRange",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/LimitRange:veridex-database/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"LimitRange\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/LimitRange:veridex-database/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"veridex-database\"},\"spec\":{\"limits\":[{\"default\":{\"cpu\":\"200m\",\"memory\":\"256Mi\"},\"defaultRequest\":{\"cpu\":\"50m\",\"memory\":\"64Mi\"},\"max\":{\"cpu\":\"2\",\"memory\":\"4Gi\"},\"type\":\"Container\"}]}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "veridex-database",
+        "resourceVersion": "5007966",
+        "uid": "c848b7e4-64a8-40bd-8315-5223692cc8c8"
+    },
+    "spec": {
+        "limits": [
+            {
+                "default": {
+                    "cpu": "200m",
+                    "memory": "256Mi"
+                },
+                "defaultRequest": {
+                    "cpu": "50m",
+                    "memory": "64Mi"
+                },
+                "max": {
+                    "cpu": "2",
+                    "memory": "4Gi"
+                },
+                "type": "Container"
+            }
+        ]
+    }
+}
+$ kubectl -n veridex-messaging get resourcequota wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "ResourceQuota",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/ResourceQuota:veridex-messaging/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"ResourceQuota\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/ResourceQuota:veridex-messaging/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"veridex-messaging\"},\"spec\":{\"hard\":{\"acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"count/pods\":\"20\",\"limits.cpu\":\"8\",\"limits.memory\":\"8Gi\",\"longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims\":\"4\",\"longhorn-strict-local.storageclass.storage.k8s.io/requests.storage\":\"40Gi\",\"longhorn.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"minio-local.storageclass.storage.k8s.io/persistentvolumeclaims\":\"0\",\"persistentvolumeclaims\":\"4\",\"requests.cpu\":\"2500m\",\"requests.memory\":\"4Gi\",\"requests.storage\":\"40Gi\",\"services.loadbalancers\":\"0\",\"services.nodeports\":\"0\"}}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "veridex-messaging",
+        "resourceVersion": "9686948",
+        "uid": "a0d8f0e2-fb9c-4722-aab5-4bdbd7e5491b"
+    },
+    "spec": {
+        "hard": {
+            "acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "count/pods": "20",
+            "limits.cpu": "8",
+            "limits.memory": "8Gi",
+            "longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims": "4",
+            "longhorn-strict-local.storageclass.storage.k8s.io/requests.storage": "40Gi",
+            "longhorn.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "minio-local.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "persistentvolumeclaims": "4",
+            "requests.cpu": "2500m",
+            "requests.memory": "4Gi",
+            "requests.storage": "40Gi",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    },
+    "status": {
+        "hard": {
+            "acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "count/pods": "20",
+            "limits.cpu": "8",
+            "limits.memory": "8Gi",
+            "longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims": "4",
+            "longhorn-strict-local.storageclass.storage.k8s.io/requests.storage": "40Gi",
+            "longhorn.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "minio-local.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "persistentvolumeclaims": "4",
+            "requests.cpu": "2500m",
+            "requests.memory": "4Gi",
+            "requests.storage": "40Gi",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        },
+        "used": {
+            "acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "count/pods": "9",
+            "limits.cpu": "5650m",
+            "limits.memory": "5056Mi",
+            "longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims": "3",
+            "longhorn-strict-local.storageclass.storage.k8s.io/requests.storage": "30Gi",
+            "longhorn.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "minio-local.storageclass.storage.k8s.io/persistentvolumeclaims": "0",
+            "persistentvolumeclaims": "3",
+            "requests.cpu": "1330m",
+            "requests.memory": "2912Mi",
+            "requests.storage": "30Gi",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    }
+}
+$ kubectl -n veridex-messaging get limitrange wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "LimitRange",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/LimitRange:veridex-messaging/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"LimitRange\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/LimitRange:veridex-messaging/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"veridex-messaging\"},\"spec\":{\"limits\":[{\"default\":{\"cpu\":\"200m\",\"memory\":\"256Mi\"},\"defaultRequest\":{\"cpu\":\"50m\",\"memory\":\"64Mi\"},\"max\":{\"cpu\":\"2\",\"memory\":\"2Gi\"},\"type\":\"Container\"}]}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "veridex-messaging",
+        "resourceVersion": "5007968",
+        "uid": "d4aa8714-464f-4161-9069-ddbb41d60839"
+    },
+    "spec": {
+        "limits": [
+            {
+                "default": {
+                    "cpu": "200m",
+                    "memory": "256Mi"
+                },
+                "defaultRequest": {
+                    "cpu": "50m",
+                    "memory": "64Mi"
+                },
+                "max": {
+                    "cpu": "2",
+                    "memory": "2Gi"
+                },
+                "type": "Container"
+            }
+        ]
+    }
+}
+$ kubectl -n veridex-derived get resourcequota wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "ResourceQuota",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/ResourceQuota:veridex-derived/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"ResourceQuota\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/ResourceQuota:veridex-derived/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"veridex-derived\"},\"spec\":{\"hard\":{\"count/pods\":\"5\",\"limits.cpu\":\"1\",\"limits.memory\":\"2Gi\",\"persistentvolumeclaims\":\"0\",\"requests.cpu\":\"500m\",\"requests.memory\":\"1Gi\",\"requests.storage\":\"0\",\"services.loadbalancers\":\"0\",\"services.nodeports\":\"0\"}}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "veridex-derived",
+        "resourceVersion": "9687053",
+        "uid": "f3926ec3-746b-4fd0-8fad-2d7959894ec9"
+    },
+    "spec": {
+        "hard": {
+            "count/pods": "5",
+            "limits.cpu": "1",
+            "limits.memory": "2Gi",
+            "persistentvolumeclaims": "0",
+            "requests.cpu": "500m",
+            "requests.memory": "1Gi",
+            "requests.storage": "0",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    },
+    "status": {
+        "hard": {
+            "count/pods": "5",
+            "limits.cpu": "1",
+            "limits.memory": "2Gi",
+            "persistentvolumeclaims": "0",
+            "requests.cpu": "500m",
+            "requests.memory": "1Gi",
+            "requests.storage": "0",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        },
+        "used": {
+            "count/pods": "1",
+            "limits.cpu": "500m",
+            "limits.memory": "256Mi",
+            "persistentvolumeclaims": "0",
+            "requests.cpu": "100m",
+            "requests.memory": "256Mi",
+            "requests.storage": "0",
+            "services.loadbalancers": "0",
+            "services.nodeports": "0"
+        }
+    }
+}
+$ kubectl -n veridex-derived get limitrange wave6-baseline -o json
+{
+    "apiVersion": "v1",
+    "kind": "LimitRange",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:/LimitRange:veridex-derived/wave6-baseline",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"LimitRange\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:/LimitRange:veridex-derived/wave6-baseline\"},\"name\":\"wave6-baseline\",\"namespace\":\"veridex-derived\"},\"spec\":{\"limits\":[{\"default\":{\"cpu\":\"200m\",\"memory\":\"256Mi\"},\"defaultRequest\":{\"cpu\":\"50m\",\"memory\":\"64Mi\"},\"max\":{\"cpu\":\"1\",\"memory\":\"1Gi\"},\"type\":\"Container\"}]}}\n"
+        },
+        "creationTimestamp": "2026-09-22T15:48:26Z",
+        "name": "wave6-baseline",
+        "namespace": "veridex-derived",
+        "resourceVersion": "5007967",
+        "uid": "a8e5ddcb-2b0b-480a-92a8-e20c094b11eb"
+    },
+    "spec": {
+        "limits": [
+            {
+                "default": {
+                    "cpu": "200m",
+                    "memory": "256Mi"
+                },
+                "defaultRequest": {
+                    "cpu": "50m",
+                    "memory": "64Mi"
+                },
+                "max": {
+                    "cpu": "1",
+                    "memory": "1Gi"
+                },
+                "type": "Container"
+            }
+        ]
+    }
+}
+$ kubectl get storageclass longhorn-strict-local -o json
+{
+    "allowVolumeExpansion": true,
+    "apiVersion": "storage.k8s.io/v1",
+    "kind": "StorageClass",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "wave6-safeguards:storage.k8s.io/StorageClass:argocd/longhorn-strict-local",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"allowVolumeExpansion\":true,\"apiVersion\":\"storage.k8s.io/v1\",\"kind\":\"StorageClass\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"wave6-safeguards:storage.k8s.io/StorageClass:argocd/longhorn-strict-local\",\"storageclass.kubernetes.io/is-default-class\":\"false\"},\"name\":\"longhorn-strict-local\"},\"parameters\":{\"dataEngine\":\"v1\",\"dataLocality\":\"strict-local\",\"fsType\":\"ext4\",\"numberOfReplicas\":\"1\",\"staleReplicaTimeout\":\"30\"},\"provisioner\":\"driver.longhorn.io\",\"reclaimPolicy\":\"Retain\",\"volumeBindingMode\":\"WaitForFirstConsumer\"}\n",
+            "storageclass.kubernetes.io/is-default-class": "false"
+        },
+        "creationTimestamp": "2026-09-22T15:47:54Z",
+        "name": "longhorn-strict-local",
+        "resourceVersion": "5007592",
+        "uid": "f0949888-6f2f-4a7e-82fd-eccf45ee4db5"
+    },
+    "parameters": {
+        "dataEngine": "v1",
+        "dataLocality": "strict-local",
+        "fsType": "ext4",
+        "numberOfReplicas": "1",
+        "staleReplicaTimeout": "30"
+    },
+    "provisioner": "driver.longhorn.io",
+    "reclaimPolicy": "Retain",
+    "volumeBindingMode": "WaitForFirstConsumer"
+}
+$ kubectl -n cnpg-system get deployment cnpg-controller-manager -o json
+{
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "cnpg-operator:apps/Deployment:cnpg-system/cnpg-controller-manager",
+            "deployment.kubernetes.io/revision": "1"
+        },
+        "creationTimestamp": "2026-09-23T00:28:24Z",
+        "generation": 1,
+        "labels": {
+            "app.kubernetes.io/name": "cloudnative-pg"
+        },
+        "name": "cnpg-controller-manager",
+        "namespace": "cnpg-system",
+        "resourceVersion": "5250397",
+        "uid": "7885e0ca-3131-4ff2-92d7-bbbc4a741190"
+    },
+    "spec": {
+        "progressDeadlineSeconds": 600,
+        "replicas": 1,
+        "revisionHistoryLimit": 10,
+        "selector": {
+            "matchLabels": {
+                "app.kubernetes.io/name": "cloudnative-pg"
+            }
+        },
+        "strategy": {
+            "rollingUpdate": {
+                "maxSurge": "25%",
+                "maxUnavailable": "25%"
+            },
+            "type": "RollingUpdate"
+        },
+        "template": {
+            "metadata": {
+                "labels": {
+                    "app.kubernetes.io/name": "cloudnative-pg"
+                }
+            },
+            "spec": {
+                "containers": [
+                    {
+                        "args": [
+                            "controller",
+                            "--leader-elect",
+                            "--max-concurrent-reconciles=10",
+                            "--config-map-name=cnpg-controller-manager-config",
+                            "--secret-name=cnpg-controller-manager-config",
+                            "--webhook-port=9443"
+                        ],
+                        "command": [
+                            "/manager"
+                        ],
+                        "env": [
+                            {
+                                "name": "OPERATOR_IMAGE_NAME",
+                                "value": "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.0@sha256:a2701eb97cdd2a34b1fdb2cb51987f544b706e40bec72ae7146cd8580efefebb"
+                            },
+                            {
+                                "name": "OPERATOR_NAMESPACE",
+                                "valueFrom": {
+                                    "fieldRef": {
+                                        "apiVersion": "v1",
+                                        "fieldPath": "metadata.namespace"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "MONITORING_QUERIES_CONFIGMAP",
+                                "value": "cnpg-default-monitoring"
+                            }
+                        ],
+                        "image": "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.0@sha256:a2701eb97cdd2a34b1fdb2cb51987f544b706e40bec72ae7146cd8580efefebb",
+                        "imagePullPolicy": "Always",
+                        "livenessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/readyz",
+                                "port": 9443,
+                                "scheme": "HTTPS"
+                            },
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 1
+                        },
+                        "name": "manager",
+                        "ports": [
+                            {
+                                "containerPort": 8080,
+                                "name": "metrics",
+                                "protocol": "TCP"
+                            },
+                            {
+                                "containerPort": 9443,
+                                "name": "webhook-server",
+                                "protocol": "TCP"
+                            }
+                        ],
+                        "readinessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/readyz",
+                                "port": 9443,
+                                "scheme": "HTTPS"
+                            },
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 1
+                        },
+                        "resources": {
+                            "limits": {
+                                "cpu": "100m",
+                                "memory": "200Mi"
+                            },
+                            "requests": {
+                                "cpu": "100m",
+                                "memory": "100Mi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "readOnlyRootFilesystem": true,
+                            "runAsGroup": 10001,
+                            "runAsUser": 10001,
+                            "seccompProfile": {
+                                "type": "RuntimeDefault"
+                            }
+                        },
+                        "startupProbe": {
+                            "failureThreshold": 6,
+                            "httpGet": {
+                                "path": "/readyz",
+                                "port": 9443,
+                                "scheme": "HTTPS"
+                            },
+                            "periodSeconds": 5,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 1
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/controller",
+                                "name": "scratch-data"
+                            },
+                            {
+                                "mountPath": "/run/secrets/cnpg.io/webhook",
+                                "name": "webhook-certificates"
+                            }
+                        ]
+                    }
+                ],
+                "dnsPolicy": "ClusterFirst",
+                "restartPolicy": "Always",
+                "schedulerName": "default-scheduler",
+                "securityContext": {
+                    "runAsNonRoot": true,
+                    "seccompProfile": {
+                        "type": "RuntimeDefault"
+                    }
+                },
+                "serviceAccount": "cnpg-manager",
+                "serviceAccountName": "cnpg-manager",
+                "terminationGracePeriodSeconds": 10,
+                "volumes": [
+                    {
+                        "emptyDir": {},
+                        "name": "scratch-data"
+                    },
+                    {
+                        "name": "webhook-certificates",
+                        "secret": {
+                            "defaultMode": 420,
+                            "optional": true,
+                            "secretName": "cnpg-webhook-cert"
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "status": {
+        "availableReplicas": 1,
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-09-23T00:28:40Z",
+                "lastUpdateTime": "2026-09-23T00:28:40Z",
+                "message": "Deployment has minimum availability.",
+                "reason": "MinimumReplicasAvailable",
+                "status": "True",
+                "type": "Available"
+            },
+            {
+                "lastTransitionTime": "2026-09-23T00:28:24Z",
+                "lastUpdateTime": "2026-09-23T00:28:40Z",
+                "message": "ReplicaSet \"cnpg-controller-manager-56dd565c6d\" has successfully progressed.",
+                "reason": "NewReplicaSetAvailable",
+                "status": "True",
+                "type": "Progressing"
+            }
+        ],
+        "observedGeneration": 1,
+        "readyReplicas": 1,
+        "replicas": 1,
+        "terminatingReplicas": 0,
+        "updatedReplicas": 1
+    }
+}
+$ kubectl -n veridex-database get clusters.postgresql.cnpg.io main -o json
+{
+    "apiVersion": "postgresql.cnpg.io/v1",
+    "kind": "Cluster",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-options": "Prune=false,Delete=false",
+            "argocd.argoproj.io/tracking-id": "main-cnpg:postgresql.cnpg.io/Cluster:veridex-database/main",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"postgresql.cnpg.io/v1\",\"kind\":\"Cluster\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-options\":\"Prune=false,Delete=false\",\"argocd.argoproj.io/tracking-id\":\"main-cnpg:postgresql.cnpg.io/Cluster:veridex-database/main\"},\"name\":\"main\",\"namespace\":\"veridex-database\"},\"spec\":{\"affinity\":{\"enablePodAntiAffinity\":true,\"nodeSelector\":{\"node.longhorn.io/create-default-disk\":\"true\"},\"podAntiAffinityType\":\"required\",\"tolerations\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\"}],\"topologyKey\":\"kubernetes.io/hostname\"},\"bootstrap\":{\"initdb\":{\"database\":\"gate14\",\"owner\":\"gate14\",\"secret\":{\"name\":\"main-gate14-credentials\"}}},\"enableSuperuserAccess\":false,\"imageName\":\"ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1\",\"instances\":3,\"plugins\":[{\"isWALArchiver\":true,\"name\":\"barman-cloud.cloudnative-pg.io\",\"parameters\":{\"barmanObjectName\":\"veridex-cnpg-backup\"}}],\"postgresql\":{\"parameters\":{\"effective_cache_size\":\"768MB\",\"max_connections\":\"100\",\"password_encryption\":\"scram-sha-256\",\"shared_buffers\":\"256MB\"},\"pg_hba\":[\"hostnossl all all all reject\",\"hostssl all all all scram-sha-256\"]},\"primaryUpdateStrategy\":\"unsupervised\",\"resources\":{\"limits\":{\"cpu\":\"1\",\"memory\":\"1Gi\"},\"requests\":{\"cpu\":\"500m\",\"memory\":\"1Gi\"}},\"storage\":{\"size\":\"20Gi\",\"storageClass\":\"longhorn-strict-local\"},\"walStorage\":{\"size\":\"5Gi\",\"storageClass\":\"longhorn-strict-local\"}}}\n"
+        },
+        "creationTimestamp": "2026-09-23T00:54:24Z",
+        "generation": 2,
+        "name": "main",
+        "namespace": "veridex-database",
+        "resourceVersion": "9635501",
+        "uid": "e23744fa-d1b0-4ae1-bcfa-dd5b669de345"
+    },
+    "spec": {
+        "affinity": {
+            "enablePodAntiAffinity": true,
+            "nodeSelector": {
+                "node.longhorn.io/create-default-disk": "true"
+            },
+            "podAntiAffinityType": "required",
+            "tolerations": [
+                {
+                    "key": "node-role.kubernetes.io/control-plane",
+                    "operator": "Exists"
+                }
+            ],
+            "topologyKey": "kubernetes.io/hostname"
+        },
+        "bootstrap": {
+            "initdb": {
+                "database": "gate14",
+                "encoding": "UTF8",
+                "localeCType": "C",
+                "localeCollate": "C",
+                "owner": "gate14",
+                "secret": {
+                    "name": "main-gate14-credentials"
+                }
+            }
+        },
+        "enablePDB": true,
+        "enableSuperuserAccess": false,
+        "failoverDelay": 0,
+        "imageName": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+        "instances": 3,
+        "logLevel": "info",
+        "maxSyncReplicas": 0,
+        "minSyncReplicas": 0,
+        "monitoring": {
+            "customQueriesConfigMap": [
+                {
+                    "key": "queries",
+                    "name": "cnpg-default-monitoring"
+                }
+            ],
+            "disableDefaultQueries": false,
+            "enablePodMonitor": false
+        },
+        "plugins": [
+            {
+                "enabled": true,
+                "isWALArchiver": true,
+                "name": "barman-cloud.cloudnative-pg.io",
+                "parameters": {
+                    "barmanObjectName": "veridex-cnpg-backup"
+                }
+            }
+        ],
+        "postgresGID": 26,
+        "postgresUID": 26,
+        "postgresql": {
+            "parameters": {
+                "archive_mode": "on",
+                "archive_timeout": "5min",
+                "dynamic_shared_memory_type": "posix",
+                "effective_cache_size": "768MB",
+                "full_page_writes": "on",
+                "log_destination": "csvlog",
+                "log_directory": "/controller/log",
+                "log_filename": "postgres",
+                "log_rotation_age": "0",
+                "log_rotation_size": "0",
+                "log_truncate_on_rotation": "false",
+                "logging_collector": "on",
+                "max_connections": "100",
+                "max_parallel_workers": "32",
+                "max_replication_slots": "32",
+                "max_worker_processes": "32",
+                "password_encryption": "scram-sha-256",
+                "shared_buffers": "256MB",
+                "shared_memory_type": "mmap",
+                "shared_preload_libraries": "",
+                "ssl_max_protocol_version": "TLSv1.3",
+                "ssl_min_protocol_version": "TLSv1.3",
+                "wal_keep_size": "512MB",
+                "wal_level": "logical",
+                "wal_log_hints": "on",
+                "wal_receiver_timeout": "5s",
+                "wal_sender_timeout": "5s"
+            },
+            "pg_hba": [
+                "hostnossl all all all reject",
+                "hostssl all all all scram-sha-256"
+            ],
+            "syncReplicaElectionConstraint": {
+                "enabled": false
+            }
+        },
+        "primaryUpdateMethod": "restart",
+        "primaryUpdateStrategy": "unsupervised",
+        "probes": {
+            "liveness": {
+                "isolationCheck": {
+                    "connectionTimeout": 1000,
+                    "enabled": true,
+                    "requestTimeout": 1000
+                }
+            }
+        },
+        "replicationSlots": {
+            "highAvailability": {
+                "enabled": true,
+                "slotPrefix": "_cnpg_"
+            },
+            "synchronizeReplicas": {
+                "enabled": true
+            },
+            "updateInterval": 30
+        },
+        "resources": {
+            "limits": {
+                "cpu": "1",
+                "memory": "1Gi"
+            },
+            "requests": {
+                "cpu": "500m",
+                "memory": "1Gi"
+            }
+        },
+        "smartShutdownTimeout": 180,
+        "startDelay": 3600,
+        "stopDelay": 1800,
+        "storage": {
+            "resizeInUseVolumes": true,
+            "size": "20Gi",
+            "storageClass": "longhorn-strict-local"
+        },
+        "switchoverDelay": 3600,
+        "walStorage": {
+            "resizeInUseVolumes": true,
+            "size": "5Gi",
+            "storageClass": "longhorn-strict-local"
+        }
+    },
+    "status": {
+        "availableArchitectures": [
+            {
+                "goArch": "amd64",
+                "hash": "582a4e35fb052c39d3402794de5f6602a56cdc8cc4b92ce7abbe41a51a0bbc13"
+            },
+            {
+                "goArch": "arm64",
+                "hash": "e61cf87bb9c89f1bca69d41367fd9a5c5c02e3eb7491922560984d03f85ecff0"
+            }
+        ],
+        "certificates": {
+            "clientCASecret": "main-ca",
+            "expirations": {
+                "main-ca": "2026-12-22 00:49:24 +0000 UTC",
+                "main-replication": "2026-12-22 00:49:24 +0000 UTC",
+                "main-server": "2026-12-22 00:49:24 +0000 UTC"
+            },
+            "replicationTLSSecret": "main-replication",
+            "serverAltDNSNames": [
+                "main-rw",
+                "main-rw.veridex-database",
+                "main-rw.veridex-database.svc",
+                "main-rw.veridex-database.svc.cluster.local",
+                "main-r",
+                "main-r.veridex-database",
+                "main-r.veridex-database.svc",
+                "main-r.veridex-database.svc.cluster.local",
+                "main-ro",
+                "main-ro.veridex-database",
+                "main-ro.veridex-database.svc",
+                "main-ro.veridex-database.svc.cluster.local"
+            ],
+            "serverCASecret": "main-ca",
+            "serverTLSSecret": "main-server"
+        },
+        "cloudNativePGCommitHash": "4b5e244a7",
+        "cloudNativePGOperatorHash": "582a4e35fb052c39d3402794de5f6602a56cdc8cc4b92ce7abbe41a51a0bbc13",
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-09-23T00:54:26Z",
+                "message": "Cluster has been bootstrapped",
+                "reason": "BootstrapCompleted",
+                "status": "True",
+                "type": "Initialized"
+            },
+            {
+                "lastTransitionTime": "2026-09-23T00:55:18Z",
+                "message": "A single, unique system ID was found across reporting instances.",
+                "reason": "Unique",
+                "status": "True",
+                "type": "ConsistentSystemID"
+            },
+            {
+                "lastTransitionTime": "2026-09-26T11:37:29Z",
+                "message": "Cluster is Ready",
+                "reason": "ClusterIsReady",
+                "status": "True",
+                "type": "Ready"
+            },
+            {
+                "lastTransitionTime": "2026-09-26T11:30:47Z",
+                "message": "Continuous archiving is working",
+                "reason": "ContinuousArchivingSuccess",
+                "status": "True",
+                "type": "ContinuousArchiving"
+            },
+            {
+                "lastTransitionTime": "2026-09-28T02:30:19Z",
+                "message": "Backup was successful",
+                "reason": "LastBackupSucceeded",
+                "status": "True",
+                "type": "LastBackupSucceeded"
+            }
+        ],
+        "configMapResourceVersion": {
+            "metrics": {
+                "cnpg-default-monitoring": "5263918"
+            }
+        },
+        "currentPrimary": "main-2",
+        "currentPrimaryTimestamp": "2026-09-26T11:30:44.628541Z",
+        "healthyPVC": [
+            "main-1",
+            "main-1-wal",
+            "main-2",
+            "main-2-wal",
+            "main-3",
+            "main-3-wal"
+        ],
+        "image": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+        "instanceNames": [
+            "main-1",
+            "main-2",
+            "main-3"
+        ],
+        "instances": 3,
+        "instancesReportedState": {
+            "main-1": {
+                "ip": "10.44.4.134",
+                "isPrimary": false,
+                "timeLineID": 2
+            },
+            "main-2": {
+                "ip": "10.44.3.208",
+                "isPrimary": true,
+                "timeLineID": 2
+            },
+            "main-3": {
+                "ip": "10.44.1.124",
+                "isPrimary": false,
+                "timeLineID": 2
+            }
+        },
+        "instancesStatus": {
+            "healthy": [
+                "main-1",
+                "main-2",
+                "main-3"
+            ]
+        },
+        "managedRolesStatus": {},
+        "operatorCertificateFingerprint": "002ad2c1dc32259a37295fae7d6e03a8b49b40723ffdd3bda92b1301a33ce6de",
+        "pgDataImageInfo": {
+            "image": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+            "majorVersion": 18
+        },
+        "phase": "Cluster in healthy state",
+        "pluginStatus": [
+            {
+                "capabilities": [
+                    "TYPE_RECONCILER_HOOKS",
+                    "TYPE_LIFECYCLE_SERVICE",
+                    "TYPE_INSTANCE_SIDECAR_INJECTION"
+                ],
+                "name": "barman-cloud.cloudnative-pg.io",
+                "version": "0.15.0"
+            }
+        ],
+        "poolerIntegrations": {
+            "pgBouncerIntegration": {}
+        },
+        "pvcCount": 6,
+        "readService": "main-r",
+        "readyInstances": 3,
+        "secretsResourceVersion": {
+            "applicationSecretVersion": "5263839",
+            "clientCaSecretVersion": "5263880",
+            "replicationSecretVersion": "5263883",
+            "serverCaSecretVersion": "5263880",
+            "serverSecretVersion": "5263881"
+        },
+        "selector": "cnpg.io/cluster=main,cnpg.io/podRole=instance",
+        "switchReplicaClusterStatus": {},
+        "systemID": "7688527875187998740",
+        "targetPrimary": "main-2",
+        "targetPrimaryTimestamp": "2026-09-26T11:30:34.968832Z",
+        "timelineID": 2,
+        "topology": {
+            "instances": {
+                "main-1": {},
+                "main-2": {},
+                "main-3": {}
+            },
+            "nodesUsed": 3,
+            "successfullyExtracted": true
+        },
+        "writeService": "main-rw"
+    }
+}
+$ kubectl -n veridex-messaging get jobs -o json
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "batch/v1",
+            "kind": "Job",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "temporal:batch/Job:veridex-messaging/temporal-namespace-1-6-0-39ca949e",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"batch/v1\",\"kind\":\"Job\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"temporal:batch/Job:veridex-messaging/temporal-namespace-1-6-0-39ca949e\"},\"labels\":{\"app.kubernetes.io/component\":\"database\",\"app.kubernetes.io/instance\":\"temporal\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"temporal\",\"app.kubernetes.io/part-of\":\"temporal\",\"app.kubernetes.io/version\":\"1.31.2\",\"helm.sh/chart\":\"temporal-1.6.0\"},\"name\":\"temporal-namespace-1-6-0-39ca949e\",\"namespace\":\"veridex-messaging\"},\"spec\":{\"backoffLimit\":100,\"template\":{\"metadata\":{\"labels\":{\"app.kubernetes.io/component\":\"database\",\"app.kubernetes.io/instance\":\"temporal\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"temporal\",\"app.kubernetes.io/part-of\":\"temporal\",\"app.kubernetes.io/version\":\"1.31.2\",\"helm.sh/chart\":\"temporal-1.6.0\",\"veridex.io/db-client\":\"temporal\"},\"name\":\"temporal-namespace-1-6-0-39ca949e\"},\"spec\":{\"containers\":[{\"command\":[\"sh\",\"-c\",\"echo \\\"Namespace setup completed\\\"\"],\"image\":\"temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"done\",\"resources\":{\"limits\":{\"cpu\":\"500m\",\"memory\":\"256Mi\"},\"requests\":{\"cpu\":\"100m\",\"memory\":\"128Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"runAsNonRoot\":true,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}}}],\"initContainers\":[{\"args\":[\"temporal operator namespace describe -n gate14 || temporal operator namespace create -n gate14 --retention 3d\"],\"command\":[\"/bin/sh\",\"-c\"],\"env\":[{\"name\":\"TEMPORAL_ADDRESS\",\"value\":\"temporal-frontend.veridex-messaging.svc:7233\"},{\"name\":\"TEMPORAL_TLS_SERVER_CA_CERT_PATH\",\"value\":\"/etc/temporal/tls/ca/ca.crt\"}],\"image\":\"temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"create-gate14-namespace\",\"resources\":{\"limits\":{\"cpu\":\"500m\",\"memory\":\"256Mi\"},\"requests\":{\"cpu\":\"100m\",\"memory\":\"128Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"runAsNonRoot\":true,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"volumeMounts\":[{\"mountPath\":\"/etc/temporal/tls/ca\",\"name\":\"frontend-ca\",\"readOnly\":true}]}],\"restartPolicy\":\"OnFailure\",\"securityContext\":{\"fsGroup\":1000,\"runAsGroup\":1000,\"runAsNonRoot\":true,\"runAsUser\":1000,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"temporal\",\"volumes\":[{\"name\":\"frontend-ca\",\"secret\":{\"items\":[{\"key\":\"ca.crt\",\"path\":\"ca.crt\"}],\"secretName\":\"temporal-frontend-tls\"}}]}},\"ttlSecondsAfterFinished\":86400}}\n"
+                },
+                "creationTimestamp": "2026-09-27T21:56:32Z",
+                "generation": 1,
+                "labels": {
+                    "app.kubernetes.io/component": "database",
+                    "app.kubernetes.io/instance": "temporal",
+                    "app.kubernetes.io/managed-by": "Helm",
+                    "app.kubernetes.io/name": "temporal",
+                    "app.kubernetes.io/part-of": "temporal",
+                    "app.kubernetes.io/version": "1.31.2",
+                    "helm.sh/chart": "temporal-1.6.0"
+                },
+                "name": "temporal-namespace-1-6-0-39ca949e",
+                "namespace": "veridex-messaging",
+                "resourceVersion": "9464453",
+                "uid": "8e87ab71-02e4-46a0-a1e6-b8cd3086b2a4"
+            },
+            "spec": {
+                "backoffLimit": 100,
+                "completionMode": "NonIndexed",
+                "completions": 1,
+                "manualSelector": false,
+                "parallelism": 1,
+                "podReplacementPolicy": "TerminatingOrFailed",
+                "selector": {
+                    "matchLabels": {
+                        "batch.kubernetes.io/controller-uid": "8e87ab71-02e4-46a0-a1e6-b8cd3086b2a4"
+                    }
+                },
+                "suspend": false,
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app.kubernetes.io/component": "database",
+                            "app.kubernetes.io/instance": "temporal",
+                            "app.kubernetes.io/managed-by": "Helm",
+                            "app.kubernetes.io/name": "temporal",
+                            "app.kubernetes.io/part-of": "temporal",
+                            "app.kubernetes.io/version": "1.31.2",
+                            "batch.kubernetes.io/controller-uid": "8e87ab71-02e4-46a0-a1e6-b8cd3086b2a4",
+                            "batch.kubernetes.io/job-name": "temporal-namespace-1-6-0-39ca949e",
+                            "controller-uid": "8e87ab71-02e4-46a0-a1e6-b8cd3086b2a4",
+                            "helm.sh/chart": "temporal-1.6.0",
+                            "job-name": "temporal-namespace-1-6-0-39ca949e",
+                            "veridex.io/db-client": "temporal"
+                        },
+                        "name": "temporal-namespace-1-6-0-39ca949e"
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "command": [
+                                    "sh",
+                                    "-c",
+                                    "echo \"Namespace setup completed\""
+                                ],
+                                "image": "temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107",
+                                "imagePullPolicy": "IfNotPresent",
+                                "name": "done",
+                                "resources": {
+                                    "limits": {
+                                        "cpu": "500m",
+                                        "memory": "256Mi"
+                                    },
+                                    "requests": {
+                                        "cpu": "100m",
+                                        "memory": "128Mi"
+                                    }
+                                },
+                                "securityContext": {
+                                    "allowPrivilegeEscalation": false,
+                                    "capabilities": {
+                                        "drop": [
+                                            "ALL"
+                                        ]
+                                    },
+                                    "runAsNonRoot": true,
+                                    "seccompProfile": {
+                                        "type": "RuntimeDefault"
+                                    }
+                                },
+                                "terminationMessagePath": "/dev/termination-log",
+                                "terminationMessagePolicy": "File"
+                            }
+                        ],
+                        "dnsPolicy": "ClusterFirst",
+                        "initContainers": [
+                            {
+                                "args": [
+                                    "temporal operator namespace describe -n gate14 || temporal operator namespace create -n gate14 --retention 3d"
+                                ],
+                                "command": [
+                                    "/bin/sh",
+                                    "-c"
+                                ],
+                                "env": [
+                                    {
+                                        "name": "TEMPORAL_ADDRESS",
+                                        "value": "temporal-frontend.veridex-messaging.svc:7233"
+                                    },
+                                    {
+                                        "name": "TEMPORAL_TLS_SERVER_CA_CERT_PATH",
+                                        "value": "/etc/temporal/tls/ca/ca.crt"
+                                    }
+                                ],
+                                "image": "temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107",
+                                "imagePullPolicy": "IfNotPresent",
+                                "name": "create-gate14-namespace",
+                                "resources": {
+                                    "limits": {
+                                        "cpu": "500m",
+                                        "memory": "256Mi"
+                                    },
+                                    "requests": {
+                                        "cpu": "100m",
+                                        "memory": "128Mi"
+                                    }
+                                },
+                                "securityContext": {
+                                    "allowPrivilegeEscalation": false,
+                                    "capabilities": {
+                                        "drop": [
+                                            "ALL"
+                                        ]
+                                    },
+                                    "runAsNonRoot": true,
+                                    "seccompProfile": {
+                                        "type": "RuntimeDefault"
+                                    }
+                                },
+                                "terminationMessagePath": "/dev/termination-log",
+                                "terminationMessagePolicy": "File",
+                                "volumeMounts": [
+                                    {
+                                        "mountPath": "/etc/temporal/tls/ca",
+                                        "name": "frontend-ca",
+                                        "readOnly": true
+                                    }
+                                ]
+                            }
+                        ],
+                        "restartPolicy": "OnFailure",
+                        "schedulerName": "default-scheduler",
+                        "securityContext": {
+                            "fsGroup": 1000,
+                            "runAsGroup": 1000,
+                            "runAsNonRoot": true,
+                            "runAsUser": 1000,
+                            "seccompProfile": {
+                                "type": "RuntimeDefault"
+                            }
+                        },
+                        "serviceAccount": "temporal",
+                        "serviceAccountName": "temporal",
+                        "terminationGracePeriodSeconds": 30,
+                        "volumes": [
+                            {
+                                "name": "frontend-ca",
+                                "secret": {
+                                    "defaultMode": 420,
+                                    "items": [
+                                        {
+                                            "key": "ca.crt",
+                                            "path": "ca.crt"
+                                        }
+                                    ],
+                                    "secretName": "temporal-frontend-tls"
+                                }
+                            }
+                        ]
+                    }
+                },
+                "ttlSecondsAfterFinished": 86400
+            },
+            "status": {
+                "completionTime": "2026-09-27T21:56:36Z",
+                "conditions": [
+                    {
+                        "lastProbeTime": "2026-09-27T21:56:36Z",
+                        "lastTransitionTime": "2026-09-27T21:56:36Z",
+                        "message": "Reached expected number of succeeded pods",
+                        "reason": "CompletionsReached",
+                        "status": "True",
+                        "type": "SuccessCriteriaMet"
+                    },
+                    {
+                        "lastProbeTime": "2026-09-27T21:56:36Z",
+                        "lastTransitionTime": "2026-09-27T21:56:36Z",
+                        "message": "Reached expected number of succeeded pods",
+                        "reason": "CompletionsReached",
+                        "status": "True",
+                        "type": "Complete"
+                    }
+                ],
+                "ready": 0,
+                "startTime": "2026-09-27T21:56:32Z",
+                "succeeded": 1,
+                "terminating": 0,
+                "uncountedTerminatedPods": {}
+            }
+        },
+        {
+            "apiVersion": "batch/v1",
+            "kind": "Job",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/sync-wave": "-1",
+                    "argocd.argoproj.io/tracking-id": "temporal:batch/Job:veridex-messaging/temporal-schema",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"batch/v1\",\"kind\":\"Job\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-wave\":\"-1\",\"argocd.argoproj.io/tracking-id\":\"temporal:batch/Job:veridex-messaging/temporal-schema\"},\"labels\":{\"app.kubernetes.io/component\":\"database\",\"app.kubernetes.io/instance\":\"temporal\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"temporal\",\"app.kubernetes.io/part-of\":\"temporal\",\"app.kubernetes.io/version\":\"1.31.2\",\"helm.sh/chart\":\"temporal-1.6.0\"},\"name\":\"temporal-schema\",\"namespace\":\"veridex-messaging\"},\"spec\":{\"activeDeadlineSeconds\":null,\"backoffLimit\":100,\"template\":{\"metadata\":{\"labels\":{\"app.kubernetes.io/component\":\"database\",\"app.kubernetes.io/instance\":\"temporal\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"temporal\",\"app.kubernetes.io/part-of\":\"temporal\",\"app.kubernetes.io/version\":\"1.31.2\",\"helm.sh/chart\":\"temporal-1.6.0\",\"veridex.io/db-client\":\"temporal\"},\"name\":\"temporal-schema\"},\"spec\":{\"containers\":[{\"command\":[\"sh\",\"-c\",\"echo \\\"Store setup completed\\\"\"],\"image\":\"temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"done\",\"resources\":{\"limits\":{\"cpu\":\"500m\",\"memory\":\"256Mi\"},\"requests\":{\"cpu\":\"100m\",\"memory\":\"128Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"runAsNonRoot\":true,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}}}],\"initContainers\":[{\"args\":[\"temporal-sql-tool setup-schema -v 0.0 \\u0026\\u0026 temporal-sql-tool update-schema --schema-dir /etc/temporal/schema/postgresql/v12/temporal/versioned\"],\"command\":[\"sh\",\"-c\"],\"env\":[{\"name\":\"SQL_PLUGIN\",\"value\":\"postgres12\"},{\"name\":\"SQL_HOST\",\"value\":\"temporal-rw.veridex-database.svc.cluster.local\"},{\"name\":\"SQL_PORT\",\"value\":\"5432\"},{\"name\":\"SQL_DATABASE\",\"value\":\"temporal\"},{\"name\":\"SQL_USER\",\"value\":\"temporal\"},{\"name\":\"SQL_PASSWORD\",\"valueFrom\":{\"secretKeyRef\":{\"key\":\"password\",\"name\":\"temporal-db-credentials\"}}},{\"name\":\"SQL_TLS\",\"value\":\"true\"},{\"name\":\"SQL_TLS_DISABLE_HOST_VERIFICATION\",\"value\":\"true\"}],\"image\":\"temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"manage-schema-default-store\",\"resources\":{\"limits\":{\"cpu\":\"500m\",\"memory\":\"256Mi\"},\"requests\":{\"cpu\":\"100m\",\"memory\":\"128Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"runAsNonRoot\":true,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"volumeMounts\":[{\"mountPath\":\"/usr/local/sbin/temporal-elasticsearch-tool\",\"name\":\"shims\",\"subPath\":\"temporal-elasticsearch-tool\"}]},{\"args\":[\"temporal-sql-tool setup-schema -v 0.0 \\u0026\\u0026 temporal-sql-tool update-schema --schema-dir /etc/temporal/schema/postgresql/v12/visibility/versioned\"],\"command\":[\"sh\",\"-c\"],\"env\":[{\"name\":\"SQL_PLUGIN\",\"value\":\"postgres12\"},{\"name\":\"SQL_HOST\",\"value\":\"temporal-rw.veridex-database.svc.cluster.local\"},{\"name\":\"SQL_PORT\",\"value\":\"5432\"},{\"name\":\"SQL_DATABASE\",\"value\":\"temporal_visibility\"},{\"name\":\"SQL_USER\",\"value\":\"temporal\"},{\"name\":\"SQL_PASSWORD\",\"valueFrom\":{\"secretKeyRef\":{\"key\":\"password\",\"name\":\"temporal-db-credentials\"}}},{\"name\":\"SQL_TLS\",\"value\":\"true\"},{\"name\":\"SQL_TLS_DISABLE_HOST_VERIFICATION\",\"value\":\"true\"}],\"image\":\"temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107\",\"imagePullPolicy\":\"IfNotPresent\",\"name\":\"manage-schema-visibility-store\",\"resources\":{\"limits\":{\"cpu\":\"500m\",\"memory\":\"256Mi\"},\"requests\":{\"cpu\":\"100m\",\"memory\":\"128Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"runAsNonRoot\":true,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"volumeMounts\":[{\"mountPath\":\"/usr/local/sbin/temporal-elasticsearch-tool\",\"name\":\"shims\",\"subPath\":\"temporal-elasticsearch-tool\"}]}],\"restartPolicy\":\"OnFailure\",\"securityContext\":{\"fsGroup\":1000,\"runAsGroup\":1000,\"runAsNonRoot\":true,\"runAsUser\":1000,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"temporal\",\"volumes\":[{\"configMap\":{\"defaultMode\":365,\"name\":\"temporal-shims\"},\"name\":\"shims\"}]}},\"ttlSecondsAfterFinished\":86400}}\n"
+                },
+                "creationTimestamp": "2026-09-27T18:16:20Z",
+                "generation": 1,
+                "labels": {
+                    "app.kubernetes.io/component": "database",
+                    "app.kubernetes.io/instance": "temporal",
+                    "app.kubernetes.io/managed-by": "Helm",
+                    "app.kubernetes.io/name": "temporal",
+                    "app.kubernetes.io/part-of": "temporal",
+                    "app.kubernetes.io/version": "1.31.2",
+                    "helm.sh/chart": "temporal-1.6.0"
+                },
+                "name": "temporal-schema",
+                "namespace": "veridex-messaging",
+                "resourceVersion": "9326639",
+                "uid": "e30d6411-a9b6-422c-9430-938176858249"
+            },
+            "spec": {
+                "backoffLimit": 100,
+                "completionMode": "NonIndexed",
+                "completions": 1,
+                "manualSelector": false,
+                "parallelism": 1,
+                "podReplacementPolicy": "TerminatingOrFailed",
+                "selector": {
+                    "matchLabels": {
+                        "batch.kubernetes.io/controller-uid": "e30d6411-a9b6-422c-9430-938176858249"
+                    }
+                },
+                "suspend": false,
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app.kubernetes.io/component": "database",
+                            "app.kubernetes.io/instance": "temporal",
+                            "app.kubernetes.io/managed-by": "Helm",
+                            "app.kubernetes.io/name": "temporal",
+                            "app.kubernetes.io/part-of": "temporal",
+                            "app.kubernetes.io/version": "1.31.2",
+                            "batch.kubernetes.io/controller-uid": "e30d6411-a9b6-422c-9430-938176858249",
+                            "batch.kubernetes.io/job-name": "temporal-schema",
+                            "controller-uid": "e30d6411-a9b6-422c-9430-938176858249",
+                            "helm.sh/chart": "temporal-1.6.0",
+                            "job-name": "temporal-schema",
+                            "veridex.io/db-client": "temporal"
+                        },
+                        "name": "temporal-schema"
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "command": [
+                                    "sh",
+                                    "-c",
+                                    "echo \"Store setup completed\""
+                                ],
+                                "image": "temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107",
+                                "imagePullPolicy": "IfNotPresent",
+                                "name": "done",
+                                "resources": {
+                                    "limits": {
+                                        "cpu": "500m",
+                                        "memory": "256Mi"
+                                    },
+                                    "requests": {
+                                        "cpu": "100m",
+                                        "memory": "128Mi"
+                                    }
+                                },
+                                "securityContext": {
+                                    "allowPrivilegeEscalation": false,
+                                    "capabilities": {
+                                        "drop": [
+                                            "ALL"
+                                        ]
+                                    },
+                                    "runAsNonRoot": true,
+                                    "seccompProfile": {
+                                        "type": "RuntimeDefault"
+                                    }
+                                },
+                                "terminationMessagePath": "/dev/termination-log",
+                                "terminationMessagePolicy": "File"
+                            }
+                        ],
+                        "dnsPolicy": "ClusterFirst",
+                        "initContainers": [
+                            {
+                                "args": [
+                                    "temporal-sql-tool setup-schema -v 0.0 \u0026\u0026 temporal-sql-tool update-schema --schema-dir /etc/temporal/schema/postgresql/v12/temporal/versioned"
+                                ],
+                                "command": [
+                                    "sh",
+                                    "-c"
+                                ],
+                                "env": [
+                                    {
+                                        "name": "SQL_PLUGIN",
+                                        "value": "postgres12"
+                                    },
+                                    {
+                                        "name": "SQL_HOST",
+                                        "value": "temporal-rw.veridex-database.svc.cluster.local"
+                                    },
+                                    {
+                                        "name": "SQL_PORT",
+                                        "value": "5432"
+                                    },
+                                    {
+                                        "name": "SQL_DATABASE",
+                                        "value": "temporal"
+                                    },
+                                    {
+                                        "name": "SQL_USER",
+                                        "value": "temporal"
+                                    },
+                                    {
+                                        "name": "SQL_PASSWORD",
+                                        "valueFrom": {
+                                            "secretKeyRef": {
+                                                "key": "password",
+                                                "name": "temporal-db-credentials"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "name": "SQL_TLS",
+                                        "value": "true"
+                                    },
+                                    {
+                                        "name": "SQL_TLS_DISABLE_HOST_VERIFICATION",
+                                        "value": "true"
+                                    }
+                                ],
+                                "image": "temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107",
+                                "imagePullPolicy": "IfNotPresent",
+                                "name": "manage-schema-default-store",
+                                "resources": {
+                                    "limits": {
+                                        "cpu": "500m",
+                                        "memory": "256Mi"
+                                    },
+                                    "requests": {
+                                        "cpu": "100m",
+                                        "memory": "128Mi"
+                                    }
+                                },
+                                "securityContext": {
+                                    "allowPrivilegeEscalation": false,
+                                    "capabilities": {
+                                        "drop": [
+                                            "ALL"
+                                        ]
+                                    },
+                                    "runAsNonRoot": true,
+                                    "seccompProfile": {
+                                        "type": "RuntimeDefault"
+                                    }
+                                },
+                                "terminationMessagePath": "/dev/termination-log",
+                                "terminationMessagePolicy": "File",
+                                "volumeMounts": [
+                                    {
+                                        "mountPath": "/usr/local/sbin/temporal-elasticsearch-tool",
+                                        "name": "shims",
+                                        "subPath": "temporal-elasticsearch-tool"
+                                    }
+                                ]
+                            },
+                            {
+                                "args": [
+                                    "temporal-sql-tool setup-schema -v 0.0 \u0026\u0026 temporal-sql-tool update-schema --schema-dir /etc/temporal/schema/postgresql/v12/visibility/versioned"
+                                ],
+                                "command": [
+                                    "sh",
+                                    "-c"
+                                ],
+                                "env": [
+                                    {
+                                        "name": "SQL_PLUGIN",
+                                        "value": "postgres12"
+                                    },
+                                    {
+                                        "name": "SQL_HOST",
+                                        "value": "temporal-rw.veridex-database.svc.cluster.local"
+                                    },
+                                    {
+                                        "name": "SQL_PORT",
+                                        "value": "5432"
+                                    },
+                                    {
+                                        "name": "SQL_DATABASE",
+                                        "value": "temporal_visibility"
+                                    },
+                                    {
+                                        "name": "SQL_USER",
+                                        "value": "temporal"
+                                    },
+                                    {
+                                        "name": "SQL_PASSWORD",
+                                        "valueFrom": {
+                                            "secretKeyRef": {
+                                                "key": "password",
+                                                "name": "temporal-db-credentials"
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "name": "SQL_TLS",
+                                        "value": "true"
+                                    },
+                                    {
+                                        "name": "SQL_TLS_DISABLE_HOST_VERIFICATION",
+                                        "value": "true"
+                                    }
+                                ],
+                                "image": "temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107",
+                                "imagePullPolicy": "IfNotPresent",
+                                "name": "manage-schema-visibility-store",
+                                "resources": {
+                                    "limits": {
+                                        "cpu": "500m",
+                                        "memory": "256Mi"
+                                    },
+                                    "requests": {
+                                        "cpu": "100m",
+                                        "memory": "128Mi"
+                                    }
+                                },
+                                "securityContext": {
+                                    "allowPrivilegeEscalation": false,
+                                    "capabilities": {
+                                        "drop": [
+                                            "ALL"
+                                        ]
+                                    },
+                                    "runAsNonRoot": true,
+                                    "seccompProfile": {
+                                        "type": "RuntimeDefault"
+                                    }
+                                },
+                                "terminationMessagePath": "/dev/termination-log",
+                                "terminationMessagePolicy": "File",
+                                "volumeMounts": [
+                                    {
+                                        "mountPath": "/usr/local/sbin/temporal-elasticsearch-tool",
+                                        "name": "shims",
+                                        "subPath": "temporal-elasticsearch-tool"
+                                    }
+                                ]
+                            }
+                        ],
+                        "restartPolicy": "OnFailure",
+                        "schedulerName": "default-scheduler",
+                        "securityContext": {
+                            "fsGroup": 1000,
+                            "runAsGroup": 1000,
+                            "runAsNonRoot": true,
+                            "runAsUser": 1000,
+                            "seccompProfile": {
+                                "type": "RuntimeDefault"
+                            }
+                        },
+                        "serviceAccount": "temporal",
+                        "serviceAccountName": "temporal",
+                        "terminationGracePeriodSeconds": 30,
+                        "volumes": [
+                            {
+                                "configMap": {
+                                    "defaultMode": 365,
+                                    "name": "temporal-shims"
+                                },
+                                "name": "shims"
+                            }
+                        ]
+                    }
+                },
+                "ttlSecondsAfterFinished": 86400
+            },
+            "status": {
+                "completionTime": "2026-09-27T18:16:25Z",
+                "conditions": [
+                    {
+                        "lastProbeTime": "2026-09-27T18:16:25Z",
+                        "lastTransitionTime": "2026-09-27T18:16:25Z",
+                        "message": "Reached expected number of succeeded pods",
+                        "reason": "CompletionsReached",
+                        "status": "True",
+                        "type": "SuccessCriteriaMet"
+                    },
+                    {
+                        "lastProbeTime": "2026-09-27T18:16:25Z",
+                        "lastTransitionTime": "2026-09-27T18:16:25Z",
+                        "message": "Reached expected number of succeeded pods",
+                        "reason": "CompletionsReached",
+                        "status": "True",
+                        "type": "Complete"
+                    }
+                ],
+                "ready": 0,
+                "startTime": "2026-09-27T18:16:20Z",
+                "succeeded": 1,
+                "terminating": 0,
+                "uncountedTerminatedPods": {}
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}
+$ kubectl -n veridex-messaging get statefulset nats -o json
+{
+    "apiVersion": "apps/v1",
+    "kind": "StatefulSet",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "nats:apps/StatefulSet:veridex-messaging/nats",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"StatefulSet\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"nats:apps/StatefulSet:veridex-messaging/nats\"},\"labels\":{\"app.kubernetes.io/component\":\"nats\",\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"nats\",\"app.kubernetes.io/version\":\"2.14.6\",\"helm.sh/chart\":\"nats-2.14.6\"},\"name\":\"nats\",\"namespace\":\"veridex-messaging\"},\"spec\":{\"podManagementPolicy\":\"Parallel\",\"replicas\":3,\"selector\":{\"matchLabels\":{\"app.kubernetes.io/component\":\"nats\",\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/name\":\"nats\"}},\"serviceName\":\"nats-headless\",\"template\":{\"metadata\":{\"annotations\":null,\"labels\":{\"app.kubernetes.io/component\":\"nats\",\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"nats\",\"app.kubernetes.io/version\":\"2.14.6\",\"helm.sh/chart\":\"nats-2.14.6\"}},\"spec\":{\"affinity\":{\"podAntiAffinity\":{\"requiredDuringSchedulingIgnoredDuringExecution\":[{\"labelSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/name\":\"nats\"}},\"topologyKey\":\"kubernetes.io/hostname\"}]}},\"automountServiceAccountToken\":false,\"containers\":[{\"args\":[\"--config\",\"/etc/nats-config/nats.conf\"],\"env\":[{\"name\":\"POD_NAME\",\"valueFrom\":{\"fieldRef\":{\"fieldPath\":\"metadata.name\"}}},{\"name\":\"SERVER_NAME\",\"value\":\"$(POD_NAME)\"},{\"name\":\"NATS_GATE14_PASSWORD\",\"valueFrom\":{\"secretKeyRef\":{\"key\":\"gate14-password\",\"name\":\"nats-users\"}}},{\"name\":\"NATS_SYS_PASSWORD\",\"valueFrom\":{\"secretKeyRef\":{\"key\":\"sys-password\",\"name\":\"nats-users\"}}}],\"image\":\"nats:2.14.7-alpine@sha256:4063edae0717ba5f7501bfde75f97fd9b57f5b93597b92c70b6a6fbbf6a74e06\",\"lifecycle\":{\"preStop\":{\"exec\":{\"command\":[\"nats-server\",\"-sl=ldm=/var/run/nats/nats.pid\"]}}},\"livenessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/healthz?js-enabled-only=true\",\"port\":\"monitor\",\"scheme\":\"HTTPS\"},\"initialDelaySeconds\":10,\"periodSeconds\":30,\"successThreshold\":1,\"timeoutSeconds\":5},\"name\":\"nats\",\"ports\":[{\"containerPort\":4222,\"name\":\"nats\"},{\"containerPort\":6222,\"name\":\"cluster\"},{\"containerPort\":8222,\"name\":\"monitor\"}],\"readinessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/healthz?js-server-only=true\",\"port\":\"monitor\",\"scheme\":\"HTTPS\"},\"initialDelaySeconds\":10,\"periodSeconds\":10,\"successThreshold\":1,\"timeoutSeconds\":5},\"resources\":{\"limits\":{\"cpu\":\"1\",\"memory\":\"1Gi\"},\"requests\":{\"cpu\":\"250m\",\"memory\":\"512Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true,\"runAsNonRoot\":true},\"startupProbe\":{\"failureThreshold\":90,\"httpGet\":{\"path\":\"/healthz\",\"port\":\"monitor\",\"scheme\":\"HTTPS\"},\"initialDelaySeconds\":10,\"periodSeconds\":10,\"successThreshold\":1,\"timeoutSeconds\":5},\"volumeMounts\":[{\"mountPath\":\"/etc/nats-config\",\"name\":\"config\"},{\"mountPath\":\"/var/run/nats\",\"name\":\"pid\"},{\"mountPath\":\"/data\",\"name\":\"nats-js\"},{\"mountPath\":\"/etc/nats-certs/nats\",\"name\":\"nats-tls\"},{\"mountPath\":\"/etc/nats-certs/cluster\",\"name\":\"cluster-tls\"}]},{\"args\":[\"-pid\",\"/var/run/nats/nats.pid\",\"-config\",\"/etc/nats-config/nats.conf\",\"-config\",\"/etc/nats-certs/cluster/ca.crt\",\"-config\",\"/etc/nats-certs/cluster/tls.crt\",\"-config\",\"/etc/nats-certs/cluster/tls.key\",\"-config\",\"/etc/nats-certs/nats/tls.crt\",\"-config\",\"/etc/nats-certs/nats/tls.key\"],\"image\":\"natsio/nats-server-config-reloader:0.23.0@sha256:64cb6c858e794906d3167378e02b7e0feb83c4e14c07b371eb8d921ef8c4a60b\",\"name\":\"reloader\",\"resources\":{\"limits\":{\"cpu\":\"50m\",\"memory\":\"64Mi\"},\"requests\":{\"cpu\":\"10m\",\"memory\":\"32Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true,\"runAsNonRoot\":true},\"volumeMounts\":[{\"mountPath\":\"/var/run/nats\",\"name\":\"pid\"},{\"mountPath\":\"/etc/nats-config\",\"name\":\"config\"},{\"mountPath\":\"/etc/nats-certs/nats\",\"name\":\"nats-tls\"},{\"mountPath\":\"/etc/nats-certs/cluster\",\"name\":\"cluster-tls\"}]}],\"enableServiceLinks\":false,\"nodeSelector\":{\"node.longhorn.io/create-default-disk\":\"true\"},\"securityContext\":{\"fsGroup\":1000,\"runAsGroup\":1000,\"runAsNonRoot\":true,\"runAsUser\":1000,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"nats\",\"shareProcessNamespace\":true,\"terminationGracePeriodSeconds\":60,\"tolerations\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\"}],\"volumes\":[{\"configMap\":{\"name\":\"nats-config\"},\"name\":\"config\"},{\"emptyDir\":{},\"name\":\"pid\"},{\"name\":\"nats-tls\",\"secret\":{\"secretName\":\"nats-tls\"}},{\"name\":\"cluster-tls\",\"secret\":{\"secretName\":\"nats-tls\"}}]}},\"volumeClaimTemplates\":[{\"metadata\":{\"name\":\"nats-js\"},\"spec\":{\"accessModes\":[\"ReadWriteOnce\"],\"resources\":{\"requests\":{\"storage\":\"10Gi\"}},\"storageClassName\":\"longhorn-strict-local\"}}]}}\n"
+        },
+        "creationTimestamp": "2026-09-23T12:20:39Z",
+        "generation": 1,
+        "labels": {
+            "app.kubernetes.io/component": "nats",
+            "app.kubernetes.io/instance": "nats",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "nats",
+            "app.kubernetes.io/version": "2.14.6",
+            "helm.sh/chart": "nats-2.14.6"
+        },
+        "name": "nats",
+        "namespace": "veridex-messaging",
+        "resourceVersion": "9685822",
+        "uid": "62455f69-0323-4e9f-8f35-4509a40bf57b"
+    },
+    "spec": {
+        "persistentVolumeClaimRetentionPolicy": {
+            "whenDeleted": "Retain",
+            "whenScaled": "Retain"
+        },
+        "podManagementPolicy": "Parallel",
+        "replicas": 3,
+        "revisionHistoryLimit": 10,
+        "selector": {
+            "matchLabels": {
+                "app.kubernetes.io/component": "nats",
+                "app.kubernetes.io/instance": "nats",
+                "app.kubernetes.io/name": "nats"
+            }
+        },
+        "serviceName": "nats-headless",
+        "template": {
+            "metadata": {
+                "labels": {
+                    "app.kubernetes.io/component": "nats",
+                    "app.kubernetes.io/instance": "nats",
+                    "app.kubernetes.io/managed-by": "Helm",
+                    "app.kubernetes.io/name": "nats",
+                    "app.kubernetes.io/version": "2.14.6",
+                    "helm.sh/chart": "nats-2.14.6"
+                }
+            },
+            "spec": {
+                "affinity": {
+                    "podAntiAffinity": {
+                        "requiredDuringSchedulingIgnoredDuringExecution": [
+                            {
+                                "labelSelector": {
+                                    "matchLabels": {
+                                        "app.kubernetes.io/instance": "nats",
+                                        "app.kubernetes.io/name": "nats"
+                                    }
+                                },
+                                "topologyKey": "kubernetes.io/hostname"
+                            }
+                        ]
+                    }
+                },
+                "automountServiceAccountToken": false,
+                "containers": [
+                    {
+                        "args": [
+                            "--config",
+                            "/etc/nats-config/nats.conf"
+                        ],
+                        "env": [
+                            {
+                                "name": "POD_NAME",
+                                "valueFrom": {
+                                    "fieldRef": {
+                                        "apiVersion": "v1",
+                                        "fieldPath": "metadata.name"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "SERVER_NAME",
+                                "value": "$(POD_NAME)"
+                            },
+                            {
+                                "name": "NATS_GATE14_PASSWORD",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "gate14-password",
+                                        "name": "nats-users"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "NATS_SYS_PASSWORD",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "sys-password",
+                                        "name": "nats-users"
+                                    }
+                                }
+                            }
+                        ],
+                        "image": "nats:2.14.7-alpine@sha256:4063edae0717ba5f7501bfde75f97fd9b57f5b93597b92c70b6a6fbbf6a74e06",
+                        "imagePullPolicy": "IfNotPresent",
+                        "lifecycle": {
+                            "preStop": {
+                                "exec": {
+                                    "command": [
+                                        "nats-server",
+                                        "-sl=ldm=/var/run/nats/nats.pid"
+                                    ]
+                                }
+                            }
+                        },
+                        "livenessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/healthz?js-enabled-only=true",
+                                "port": "monitor",
+                                "scheme": "HTTPS"
+                            },
+                            "initialDelaySeconds": 10,
+                            "periodSeconds": 30,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 5
+                        },
+                        "name": "nats",
+                        "ports": [
+                            {
+                                "containerPort": 4222,
+                                "name": "nats",
+                                "protocol": "TCP"
+                            },
+                            {
+                                "containerPort": 6222,
+                                "name": "cluster",
+                                "protocol": "TCP"
+                            },
+                            {
+                                "containerPort": 8222,
+                                "name": "monitor",
+                                "protocol": "TCP"
+                            }
+                        ],
+                        "readinessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/healthz?js-server-only=true",
+                                "port": "monitor",
+                                "scheme": "HTTPS"
+                            },
+                            "initialDelaySeconds": 10,
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 5
+                        },
+                        "resources": {
+                            "limits": {
+                                "cpu": "1",
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "cpu": "250m",
+                                "memory": "512Mi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "readOnlyRootFilesystem": true,
+                            "runAsNonRoot": true
+                        },
+                        "startupProbe": {
+                            "failureThreshold": 90,
+                            "httpGet": {
+                                "path": "/healthz",
+                                "port": "monitor",
+                                "scheme": "HTTPS"
+                            },
+                            "initialDelaySeconds": 10,
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 5
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/etc/nats-config",
+                                "name": "config"
+                            },
+                            {
+                                "mountPath": "/var/run/nats",
+                                "name": "pid"
+                            },
+                            {
+                                "mountPath": "/data",
+                                "name": "nats-js"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/nats",
+                                "name": "nats-tls"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/cluster",
+                                "name": "cluster-tls"
+                            }
+                        ]
+                    },
+                    {
+                        "args": [
+                            "-pid",
+                            "/var/run/nats/nats.pid",
+                            "-config",
+                            "/etc/nats-config/nats.conf",
+                            "-config",
+                            "/etc/nats-certs/cluster/ca.crt",
+                            "-config",
+                            "/etc/nats-certs/cluster/tls.crt",
+                            "-config",
+                            "/etc/nats-certs/cluster/tls.key",
+                            "-config",
+                            "/etc/nats-certs/nats/tls.crt",
+                            "-config",
+                            "/etc/nats-certs/nats/tls.key"
+                        ],
+                        "image": "natsio/nats-server-config-reloader:0.23.0@sha256:64cb6c858e794906d3167378e02b7e0feb83c4e14c07b371eb8d921ef8c4a60b",
+                        "imagePullPolicy": "IfNotPresent",
+                        "name": "reloader",
+                        "resources": {
+                            "limits": {
+                                "cpu": "50m",
+                                "memory": "64Mi"
+                            },
+                            "requests": {
+                                "cpu": "10m",
+                                "memory": "32Mi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "readOnlyRootFilesystem": true,
+                            "runAsNonRoot": true
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/var/run/nats",
+                                "name": "pid"
+                            },
+                            {
+                                "mountPath": "/etc/nats-config",
+                                "name": "config"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/nats",
+                                "name": "nats-tls"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/cluster",
+                                "name": "cluster-tls"
+                            }
+                        ]
+                    }
+                ],
+                "dnsPolicy": "ClusterFirst",
+                "enableServiceLinks": false,
+                "nodeSelector": {
+                    "node.longhorn.io/create-default-disk": "true"
+                },
+                "restartPolicy": "Always",
+                "schedulerName": "default-scheduler",
+                "securityContext": {
+                    "fsGroup": 1000,
+                    "runAsGroup": 1000,
+                    "runAsNonRoot": true,
+                    "runAsUser": 1000,
+                    "seccompProfile": {
+                        "type": "RuntimeDefault"
+                    }
+                },
+                "serviceAccount": "nats",
+                "serviceAccountName": "nats",
+                "shareProcessNamespace": true,
+                "terminationGracePeriodSeconds": 60,
+                "tolerations": [
+                    {
+                        "key": "node-role.kubernetes.io/control-plane",
+                        "operator": "Exists"
+                    }
+                ],
+                "volumes": [
+                    {
+                        "configMap": {
+                            "defaultMode": 420,
+                            "name": "nats-config"
+                        },
+                        "name": "config"
+                    },
+                    {
+                        "emptyDir": {},
+                        "name": "pid"
+                    },
+                    {
+                        "name": "nats-tls",
+                        "secret": {
+                            "defaultMode": 420,
+                            "secretName": "nats-tls"
+                        }
+                    },
+                    {
+                        "name": "cluster-tls",
+                        "secret": {
+                            "defaultMode": 420,
+                            "secretName": "nats-tls"
+                        }
+                    }
+                ]
+            }
+        },
+        "updateStrategy": {
+            "rollingUpdate": {
+                "partition": 0
+            },
+            "type": "RollingUpdate"
+        },
+        "volumeClaimTemplates": [
+            {
+                "apiVersion": "v1",
+                "kind": "PersistentVolumeClaim",
+                "metadata": {
+                    "name": "nats-js"
+                },
+                "spec": {
+                    "accessModes": [
+                        "ReadWriteOnce"
+                    ],
+                    "resources": {
+                        "requests": {
+                            "storage": "10Gi"
+                        }
+                    },
+                    "storageClassName": "longhorn-strict-local",
+                    "volumeMode": "Filesystem"
+                },
+                "status": {
+                    "phase": "Pending"
+                }
+            }
+        ]
+    },
+    "status": {
+        "availableReplicas": 3,
+        "collisionCount": 0,
+        "currentReplicas": 3,
+        "currentRevision": "nats-74bfd947cd",
+        "observedGeneration": 1,
+        "readyReplicas": 3,
+        "replicas": 3,
+        "updateRevision": "nats-74bfd947cd",
+        "updatedReplicas": 3
+    }
+}
+$ kubectl -n veridex-derived get deployment redis-cache -o json
+{
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "redis-cache:apps/Deployment:veridex-derived/redis-cache",
+            "deployment.kubernetes.io/revision": "1",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"redis-cache:apps/Deployment:veridex-derived/redis-cache\"},\"labels\":{\"app.kubernetes.io/name\":\"redis-cache\"},\"name\":\"redis-cache\",\"namespace\":\"veridex-derived\"},\"spec\":{\"replicas\":1,\"selector\":{\"matchLabels\":{\"app.kubernetes.io/name\":\"redis-cache\"}},\"strategy\":{\"type\":\"Recreate\"},\"template\":{\"metadata\":{\"labels\":{\"app.kubernetes.io/name\":\"redis-cache\"}},\"spec\":{\"automountServiceAccountToken\":false,\"containers\":[{\"command\":[\"redis-server\",\"/etc/redis/conf/redis.conf\"],\"image\":\"redis:8.8.3-alpine@sha256:72cb9be22a83a93d233f434b1c954544b0a8da98a9c600ba95a5a43a6d4d32d4\",\"livenessProbe\":{\"initialDelaySeconds\":15,\"periodSeconds\":20,\"tcpSocket\":{\"port\":\"redis-tls\"}},\"name\":\"redis\",\"ports\":[{\"containerPort\":6379,\"name\":\"redis-tls\",\"protocol\":\"TCP\"}],\"readinessProbe\":{\"periodSeconds\":10,\"tcpSocket\":{\"port\":\"redis-tls\"}},\"resources\":{\"limits\":{\"cpu\":\"500m\",\"memory\":\"256Mi\"},\"requests\":{\"cpu\":\"100m\",\"memory\":\"256Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true,\"runAsNonRoot\":true},\"volumeMounts\":[{\"mountPath\":\"/etc/redis/conf\",\"name\":\"conf\",\"readOnly\":true},{\"mountPath\":\"/etc/redis/acl\",\"name\":\"acl\",\"readOnly\":true},{\"mountPath\":\"/etc/redis/tls\",\"name\":\"tls\",\"readOnly\":true},{\"mountPath\":\"/data\",\"name\":\"data\"}]}],\"securityContext\":{\"fsGroup\":1000,\"runAsGroup\":1000,\"runAsNonRoot\":true,\"runAsUser\":999,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"redis-cache\",\"volumes\":[{\"configMap\":{\"name\":\"redis-cache-config\"},\"name\":\"conf\"},{\"name\":\"acl\",\"secret\":{\"defaultMode\":288,\"items\":[{\"key\":\"users.acl\",\"path\":\"users.acl\"}],\"secretName\":\"redis-cache-users\"}},{\"name\":\"tls\",\"secret\":{\"defaultMode\":288,\"secretName\":\"redis-cache-tls\"}},{\"emptyDir\":{\"sizeLimit\":\"64Mi\"},\"name\":\"data\"}]}}}}\n"
+        },
+        "creationTimestamp": "2026-09-23T12:31:45Z",
+        "generation": 1,
+        "labels": {
+            "app.kubernetes.io/name": "redis-cache"
+        },
+        "name": "redis-cache",
+        "namespace": "veridex-derived",
+        "resourceVersion": "9669243",
+        "uid": "520ad6fa-3647-4bcf-b4e8-2ed650edee76"
+    },
+    "spec": {
+        "progressDeadlineSeconds": 600,
+        "replicas": 1,
+        "revisionHistoryLimit": 10,
+        "selector": {
+            "matchLabels": {
+                "app.kubernetes.io/name": "redis-cache"
+            }
+        },
+        "strategy": {
+            "type": "Recreate"
+        },
+        "template": {
+            "metadata": {
+                "labels": {
+                    "app.kubernetes.io/name": "redis-cache"
+                }
+            },
+            "spec": {
+                "automountServiceAccountToken": false,
+                "containers": [
+                    {
+                        "command": [
+                            "redis-server",
+                            "/etc/redis/conf/redis.conf"
+                        ],
+                        "image": "redis:8.8.3-alpine@sha256:72cb9be22a83a93d233f434b1c954544b0a8da98a9c600ba95a5a43a6d4d32d4",
+                        "imagePullPolicy": "IfNotPresent",
+                        "livenessProbe": {
+                            "failureThreshold": 3,
+                            "initialDelaySeconds": 15,
+                            "periodSeconds": 20,
+                            "successThreshold": 1,
+                            "tcpSocket": {
+                                "port": "redis-tls"
+                            },
+                            "timeoutSeconds": 1
+                        },
+                        "name": "redis",
+                        "ports": [
+                            {
+                                "containerPort": 6379,
+                                "name": "redis-tls",
+                                "protocol": "TCP"
+                            }
+                        ],
+                        "readinessProbe": {
+                            "failureThreshold": 3,
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "tcpSocket": {
+                                "port": "redis-tls"
+                            },
+                            "timeoutSeconds": 1
+                        },
+                        "resources": {
+                            "limits": {
+                                "cpu": "500m",
+                                "memory": "256Mi"
+                            },
+                            "requests": {
+                                "cpu": "100m",
+                                "memory": "256Mi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "readOnlyRootFilesystem": true,
+                            "runAsNonRoot": true
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/etc/redis/conf",
+                                "name": "conf",
+                                "readOnly": true
+                            },
+                            {
+                                "mountPath": "/etc/redis/acl",
+                                "name": "acl",
+                                "readOnly": true
+                            },
+                            {
+                                "mountPath": "/etc/redis/tls",
+                                "name": "tls",
+                                "readOnly": true
+                            },
+                            {
+                                "mountPath": "/data",
+                                "name": "data"
+                            }
+                        ]
+                    }
+                ],
+                "dnsPolicy": "ClusterFirst",
+                "restartPolicy": "Always",
+                "schedulerName": "default-scheduler",
+                "securityContext": {
+                    "fsGroup": 1000,
+                    "runAsGroup": 1000,
+                    "runAsNonRoot": true,
+                    "runAsUser": 999,
+                    "seccompProfile": {
+                        "type": "RuntimeDefault"
+                    }
+                },
+                "serviceAccount": "redis-cache",
+                "serviceAccountName": "redis-cache",
+                "terminationGracePeriodSeconds": 30,
+                "volumes": [
+                    {
+                        "configMap": {
+                            "defaultMode": 420,
+                            "name": "redis-cache-config"
+                        },
+                        "name": "conf"
+                    },
+                    {
+                        "name": "acl",
+                        "secret": {
+                            "defaultMode": 288,
+                            "items": [
+                                {
+                                    "key": "users.acl",
+                                    "path": "users.acl"
+                                }
+                            ],
+                            "secretName": "redis-cache-users"
+                        }
+                    },
+                    {
+                        "name": "tls",
+                        "secret": {
+                            "defaultMode": 288,
+                            "secretName": "redis-cache-tls"
+                        }
+                    },
+                    {
+                        "emptyDir": {
+                            "sizeLimit": "64Mi"
+                        },
+                        "name": "data"
+                    }
+                ]
+            }
+        }
+    },
+    "status": {
+        "availableReplicas": 1,
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-09-23T12:31:45Z",
+                "lastUpdateTime": "2026-09-23T12:31:51Z",
+                "message": "ReplicaSet \"redis-cache-694dcd7b86\" has successfully progressed.",
+                "reason": "NewReplicaSetAvailable",
+                "status": "True",
+                "type": "Progressing"
+            },
+            {
+                "lastTransitionTime": "2026-09-28T03:23:39Z",
+                "lastUpdateTime": "2026-09-28T03:23:39Z",
+                "message": "Deployment has minimum availability.",
+                "reason": "MinimumReplicasAvailable",
+                "status": "True",
+                "type": "Available"
+            }
+        ],
+        "observedGeneration": 1,
+        "readyReplicas": 1,
+        "replicas": 1,
+        "terminatingReplicas": 0,
+        "updatedReplicas": 1
+    }
+}
+$ kubectl get --raw /api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=cnpg_collector_up%7Bcnpg_cluster%3D%22main%22%7D&time=2026-09-27T18%3A15%3A20Z
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"cnpg_collector_up","cluster":"main","cnpg_cluster":"main","instance":"10.44.1.124:9187","job":"cnpg","namespace":"veridex-database"},"value":[1790532920,"1"]},{"metric":{"__name__":"cnpg_collector_up","cluster":"main","cnpg_cluster":"main","instance":"10.44.3.208:9187","job":"cnpg","namespace":"veridex-database"},"value":[1790532920,"1"]},{"metric":{"__name__":"cnpg_collector_up","cluster":"main","cnpg_cluster":"main","instance":"10.44.4.134:9187","job":"cnpg","namespace":"veridex-database"},"value":[1790532920,"1"]}]},"stats":{"seriesFetched": "3","executionTimeMsec":16}}
+$ kubectl get --raw /api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=cnpg_pg_replication_streaming_replicas%7Bcnpg_cluster%3D%22main%22%7D&time=2026-09-27T18%3A15%3A20Z
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"cnpg_pg_replication_streaming_replicas","cnpg_cluster":"main","instance":"10.44.1.124:9187","job":"cnpg","namespace":"veridex-database"},"value":[1790532920,"0"]},{"metric":{"__name__":"cnpg_pg_replication_streaming_replicas","cnpg_cluster":"main","instance":"10.44.3.208:9187","job":"cnpg","namespace":"veridex-database"},"value":[1790532920,"2"]},{"metric":{"__name__":"cnpg_pg_replication_streaming_replicas","cnpg_cluster":"main","instance":"10.44.4.134:9187","job":"cnpg","namespace":"veridex-database"},"value":[1790532920,"0"]}]},"stats":{"seriesFetched": "3","executionTimeMsec":4}}

@@ -1,0 +1,736 @@
+gate: 14
+check: G14-E2
+captured_utc: 2026-09-28T04:01:29Z
+repo_commit: e3e6a3bc409848f727c87877092d36ec1f5a082e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443; identity system:serviceaccount:veridex-access:veridex-operator
+captured_by: agent
+command: python scripts/gate14-es-checks.py --out docs/evidence/gates/gate-14/runtime --checks E1,E2,E3,E4,S1,S2,S3,S4 (read-only identity system:serviceaccount:veridex-access:veridex-operator)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: none identified
+run_nonce: 20260928T040129Z-533abf3e
+
+anti-affinity and placement
+
+--- clauses ---
+PASS  spread: CNPG main 3 ready pods on 3 distinct nodes  (nodes=['veridex-agent-1', 'veridex-agent-2', 'veridex-server-3'])
+PASS  spread: NATS 3 ready pods on 3 distinct nodes  (nodes=['veridex-agent-1', 'veridex-server-3', 'veridex-agent-2'])
+PASS  required rule: Cluster main podAntiAffinityType=required  (affinity={"enablePodAntiAffinity": true, "nodeSelector": {"node.longhorn.io/create-default-disk": "true"}, "podAntiAffinityType": "required", "tolerations": [{"key": "node-role.kubernetes.io/control-plane", "operator": "Exists"}], "topologyKey": "kubernetes.io/hostname"})
+PASS  required rule: NATS required hostname anti-affinity  (required=[{"labelSelector": {"matchLabels": {"app.kubernetes.io/instance": "nats", "app.kubernetes.io/name": "nats"}}, "topologyKey": "kubernetes.io/hostname"}])
+PASS  O9 placement: every strict-local PVC has 1 replica on its pod's node, dataLocality strict-local  (15 PVCs; failing: none)
+PASS  class exclusivity: no PVC in the four namespaces uses another StorageClass  (other classes: none)
+
+--- unedited output ---
+$ kubectl get pods -A -o json   (output not retained)
+$ kubectl get pvc -A -o json   (output not retained)
+$ kubectl -n longhorn-system get volumes.longhorn.io -o json   (output not retained)
+$ kubectl -n longhorn-system get replicas.longhorn.io -o json   (output not retained)
+$ kubectl -n veridex-database get clusters.postgresql.cnpg.io main -o json
+{
+    "apiVersion": "postgresql.cnpg.io/v1",
+    "kind": "Cluster",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-options": "Prune=false,Delete=false",
+            "argocd.argoproj.io/tracking-id": "main-cnpg:postgresql.cnpg.io/Cluster:veridex-database/main",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"postgresql.cnpg.io/v1\",\"kind\":\"Cluster\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-options\":\"Prune=false,Delete=false\",\"argocd.argoproj.io/tracking-id\":\"main-cnpg:postgresql.cnpg.io/Cluster:veridex-database/main\"},\"name\":\"main\",\"namespace\":\"veridex-database\"},\"spec\":{\"affinity\":{\"enablePodAntiAffinity\":true,\"nodeSelector\":{\"node.longhorn.io/create-default-disk\":\"true\"},\"podAntiAffinityType\":\"required\",\"tolerations\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\"}],\"topologyKey\":\"kubernetes.io/hostname\"},\"bootstrap\":{\"initdb\":{\"database\":\"gate14\",\"owner\":\"gate14\",\"secret\":{\"name\":\"main-gate14-credentials\"}}},\"enableSuperuserAccess\":false,\"imageName\":\"ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1\",\"instances\":3,\"plugins\":[{\"isWALArchiver\":true,\"name\":\"barman-cloud.cloudnative-pg.io\",\"parameters\":{\"barmanObjectName\":\"veridex-cnpg-backup\"}}],\"postgresql\":{\"parameters\":{\"effective_cache_size\":\"768MB\",\"max_connections\":\"100\",\"password_encryption\":\"scram-sha-256\",\"shared_buffers\":\"256MB\"},\"pg_hba\":[\"hostnossl all all all reject\",\"hostssl all all all scram-sha-256\"]},\"primaryUpdateStrategy\":\"unsupervised\",\"resources\":{\"limits\":{\"cpu\":\"1\",\"memory\":\"1Gi\"},\"requests\":{\"cpu\":\"500m\",\"memory\":\"1Gi\"}},\"storage\":{\"size\":\"20Gi\",\"storageClass\":\"longhorn-strict-local\"},\"walStorage\":{\"size\":\"5Gi\",\"storageClass\":\"longhorn-strict-local\"}}}\n"
+        },
+        "creationTimestamp": "2026-09-23T00:54:24Z",
+        "generation": 2,
+        "name": "main",
+        "namespace": "veridex-database",
+        "resourceVersion": "9635501",
+        "uid": "e23744fa-d1b0-4ae1-bcfa-dd5b669de345"
+    },
+    "spec": {
+        "affinity": {
+            "enablePodAntiAffinity": true,
+            "nodeSelector": {
+                "node.longhorn.io/create-default-disk": "true"
+            },
+            "podAntiAffinityType": "required",
+            "tolerations": [
+                {
+                    "key": "node-role.kubernetes.io/control-plane",
+                    "operator": "Exists"
+                }
+            ],
+            "topologyKey": "kubernetes.io/hostname"
+        },
+        "bootstrap": {
+            "initdb": {
+                "database": "gate14",
+                "encoding": "UTF8",
+                "localeCType": "C",
+                "localeCollate": "C",
+                "owner": "gate14",
+                "secret": {
+                    "name": "main-gate14-credentials"
+                }
+            }
+        },
+        "enablePDB": true,
+        "enableSuperuserAccess": false,
+        "failoverDelay": 0,
+        "imageName": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+        "instances": 3,
+        "logLevel": "info",
+        "maxSyncReplicas": 0,
+        "minSyncReplicas": 0,
+        "monitoring": {
+            "customQueriesConfigMap": [
+                {
+                    "key": "queries",
+                    "name": "cnpg-default-monitoring"
+                }
+            ],
+            "disableDefaultQueries": false,
+            "enablePodMonitor": false
+        },
+        "plugins": [
+            {
+                "enabled": true,
+                "isWALArchiver": true,
+                "name": "barman-cloud.cloudnative-pg.io",
+                "parameters": {
+                    "barmanObjectName": "veridex-cnpg-backup"
+                }
+            }
+        ],
+        "postgresGID": 26,
+        "postgresUID": 26,
+        "postgresql": {
+            "parameters": {
+                "archive_mode": "on",
+                "archive_timeout": "5min",
+                "dynamic_shared_memory_type": "posix",
+                "effective_cache_size": "768MB",
+                "full_page_writes": "on",
+                "log_destination": "csvlog",
+                "log_directory": "/controller/log",
+                "log_filename": "postgres",
+                "log_rotation_age": "0",
+                "log_rotation_size": "0",
+                "log_truncate_on_rotation": "false",
+                "logging_collector": "on",
+                "max_connections": "100",
+                "max_parallel_workers": "32",
+                "max_replication_slots": "32",
+                "max_worker_processes": "32",
+                "password_encryption": "scram-sha-256",
+                "shared_buffers": "256MB",
+                "shared_memory_type": "mmap",
+                "shared_preload_libraries": "",
+                "ssl_max_protocol_version": "TLSv1.3",
+                "ssl_min_protocol_version": "TLSv1.3",
+                "wal_keep_size": "512MB",
+                "wal_level": "logical",
+                "wal_log_hints": "on",
+                "wal_receiver_timeout": "5s",
+                "wal_sender_timeout": "5s"
+            },
+            "pg_hba": [
+                "hostnossl all all all reject",
+                "hostssl all all all scram-sha-256"
+            ],
+            "syncReplicaElectionConstraint": {
+                "enabled": false
+            }
+        },
+        "primaryUpdateMethod": "restart",
+        "primaryUpdateStrategy": "unsupervised",
+        "probes": {
+            "liveness": {
+                "isolationCheck": {
+                    "connectionTimeout": 1000,
+                    "enabled": true,
+                    "requestTimeout": 1000
+                }
+            }
+        },
+        "replicationSlots": {
+            "highAvailability": {
+                "enabled": true,
+                "slotPrefix": "_cnpg_"
+            },
+            "synchronizeReplicas": {
+                "enabled": true
+            },
+            "updateInterval": 30
+        },
+        "resources": {
+            "limits": {
+                "cpu": "1",
+                "memory": "1Gi"
+            },
+            "requests": {
+                "cpu": "500m",
+                "memory": "1Gi"
+            }
+        },
+        "smartShutdownTimeout": 180,
+        "startDelay": 3600,
+        "stopDelay": 1800,
+        "storage": {
+            "resizeInUseVolumes": true,
+            "size": "20Gi",
+            "storageClass": "longhorn-strict-local"
+        },
+        "switchoverDelay": 3600,
+        "walStorage": {
+            "resizeInUseVolumes": true,
+            "size": "5Gi",
+            "storageClass": "longhorn-strict-local"
+        }
+    },
+    "status": {
+        "availableArchitectures": [
+            {
+                "goArch": "amd64",
+                "hash": "582a4e35fb052c39d3402794de5f6602a56cdc8cc4b92ce7abbe41a51a0bbc13"
+            },
+            {
+                "goArch": "arm64",
+                "hash": "e61cf87bb9c89f1bca69d41367fd9a5c5c02e3eb7491922560984d03f85ecff0"
+            }
+        ],
+        "certificates": {
+            "clientCASecret": "main-ca",
+            "expirations": {
+                "main-ca": "2026-12-22 00:49:24 +0000 UTC",
+                "main-replication": "2026-12-22 00:49:24 +0000 UTC",
+                "main-server": "2026-12-22 00:49:24 +0000 UTC"
+            },
+            "replicationTLSSecret": "main-replication",
+            "serverAltDNSNames": [
+                "main-rw",
+                "main-rw.veridex-database",
+                "main-rw.veridex-database.svc",
+                "main-rw.veridex-database.svc.cluster.local",
+                "main-r",
+                "main-r.veridex-database",
+                "main-r.veridex-database.svc",
+                "main-r.veridex-database.svc.cluster.local",
+                "main-ro",
+                "main-ro.veridex-database",
+                "main-ro.veridex-database.svc",
+                "main-ro.veridex-database.svc.cluster.local"
+            ],
+            "serverCASecret": "main-ca",
+            "serverTLSSecret": "main-server"
+        },
+        "cloudNativePGCommitHash": "4b5e244a7",
+        "cloudNativePGOperatorHash": "582a4e35fb052c39d3402794de5f6602a56cdc8cc4b92ce7abbe41a51a0bbc13",
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-09-23T00:54:26Z",
+                "message": "Cluster has been bootstrapped",
+                "reason": "BootstrapCompleted",
+                "status": "True",
+                "type": "Initialized"
+            },
+            {
+                "lastTransitionTime": "2026-09-23T00:55:18Z",
+                "message": "A single, unique system ID was found across reporting instances.",
+                "reason": "Unique",
+                "status": "True",
+                "type": "ConsistentSystemID"
+            },
+            {
+                "lastTransitionTime": "2026-09-26T11:37:29Z",
+                "message": "Cluster is Ready",
+                "reason": "ClusterIsReady",
+                "status": "True",
+                "type": "Ready"
+            },
+            {
+                "lastTransitionTime": "2026-09-26T11:30:47Z",
+                "message": "Continuous archiving is working",
+                "reason": "ContinuousArchivingSuccess",
+                "status": "True",
+                "type": "ContinuousArchiving"
+            },
+            {
+                "lastTransitionTime": "2026-09-28T02:30:19Z",
+                "message": "Backup was successful",
+                "reason": "LastBackupSucceeded",
+                "status": "True",
+                "type": "LastBackupSucceeded"
+            }
+        ],
+        "configMapResourceVersion": {
+            "metrics": {
+                "cnpg-default-monitoring": "5263918"
+            }
+        },
+        "currentPrimary": "main-2",
+        "currentPrimaryTimestamp": "2026-09-26T11:30:44.628541Z",
+        "healthyPVC": [
+            "main-1",
+            "main-1-wal",
+            "main-2",
+            "main-2-wal",
+            "main-3",
+            "main-3-wal"
+        ],
+        "image": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+        "instanceNames": [
+            "main-1",
+            "main-2",
+            "main-3"
+        ],
+        "instances": 3,
+        "instancesReportedState": {
+            "main-1": {
+                "ip": "10.44.4.134",
+                "isPrimary": false,
+                "timeLineID": 2
+            },
+            "main-2": {
+                "ip": "10.44.3.208",
+                "isPrimary": true,
+                "timeLineID": 2
+            },
+            "main-3": {
+                "ip": "10.44.1.124",
+                "isPrimary": false,
+                "timeLineID": 2
+            }
+        },
+        "instancesStatus": {
+            "healthy": [
+                "main-1",
+                "main-2",
+                "main-3"
+            ]
+        },
+        "managedRolesStatus": {},
+        "operatorCertificateFingerprint": "002ad2c1dc32259a37295fae7d6e03a8b49b40723ffdd3bda92b1301a33ce6de",
+        "pgDataImageInfo": {
+            "image": "ghcr.io/cloudnative-pg/postgresql:18.6-standard-trixie@sha256:58d19a1edb30d42fc2be3470ac7719caa496a4f3a7f1289472d6c3f6b04c8fd1",
+            "majorVersion": 18
+        },
+        "phase": "Cluster in healthy state",
+        "pluginStatus": [
+            {
+                "capabilities": [
+                    "TYPE_RECONCILER_HOOKS",
+                    "TYPE_LIFECYCLE_SERVICE",
+                    "TYPE_INSTANCE_SIDECAR_INJECTION"
+                ],
+                "name": "barman-cloud.cloudnative-pg.io",
+                "version": "0.15.0"
+            }
+        ],
+        "poolerIntegrations": {
+            "pgBouncerIntegration": {}
+        },
+        "pvcCount": 6,
+        "readService": "main-r",
+        "readyInstances": 3,
+        "secretsResourceVersion": {
+            "applicationSecretVersion": "5263839",
+            "clientCaSecretVersion": "5263880",
+            "replicationSecretVersion": "5263883",
+            "serverCaSecretVersion": "5263880",
+            "serverSecretVersion": "5263881"
+        },
+        "selector": "cnpg.io/cluster=main,cnpg.io/podRole=instance",
+        "switchReplicaClusterStatus": {},
+        "systemID": "7688527875187998740",
+        "targetPrimary": "main-2",
+        "targetPrimaryTimestamp": "2026-09-26T11:30:34.968832Z",
+        "timelineID": 2,
+        "topology": {
+            "instances": {
+                "main-1": {},
+                "main-2": {},
+                "main-3": {}
+            },
+            "nodesUsed": 3,
+            "successfullyExtracted": true
+        },
+        "writeService": "main-rw"
+    }
+}
+$ kubectl -n veridex-messaging get statefulset nats -o json
+{
+    "apiVersion": "apps/v1",
+    "kind": "StatefulSet",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/tracking-id": "nats:apps/StatefulSet:veridex-messaging/nats",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"StatefulSet\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"nats:apps/StatefulSet:veridex-messaging/nats\"},\"labels\":{\"app.kubernetes.io/component\":\"nats\",\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"nats\",\"app.kubernetes.io/version\":\"2.14.6\",\"helm.sh/chart\":\"nats-2.14.6\"},\"name\":\"nats\",\"namespace\":\"veridex-messaging\"},\"spec\":{\"podManagementPolicy\":\"Parallel\",\"replicas\":3,\"selector\":{\"matchLabels\":{\"app.kubernetes.io/component\":\"nats\",\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/name\":\"nats\"}},\"serviceName\":\"nats-headless\",\"template\":{\"metadata\":{\"annotations\":null,\"labels\":{\"app.kubernetes.io/component\":\"nats\",\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/managed-by\":\"Helm\",\"app.kubernetes.io/name\":\"nats\",\"app.kubernetes.io/version\":\"2.14.6\",\"helm.sh/chart\":\"nats-2.14.6\"}},\"spec\":{\"affinity\":{\"podAntiAffinity\":{\"requiredDuringSchedulingIgnoredDuringExecution\":[{\"labelSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"nats\",\"app.kubernetes.io/name\":\"nats\"}},\"topologyKey\":\"kubernetes.io/hostname\"}]}},\"automountServiceAccountToken\":false,\"containers\":[{\"args\":[\"--config\",\"/etc/nats-config/nats.conf\"],\"env\":[{\"name\":\"POD_NAME\",\"valueFrom\":{\"fieldRef\":{\"fieldPath\":\"metadata.name\"}}},{\"name\":\"SERVER_NAME\",\"value\":\"$(POD_NAME)\"},{\"name\":\"NATS_GATE14_PASSWORD\",\"valueFrom\":{\"secretKeyRef\":{\"key\":\"gate14-password\",\"name\":\"nats-users\"}}},{\"name\":\"NATS_SYS_PASSWORD\",\"valueFrom\":{\"secretKeyRef\":{\"key\":\"sys-password\",\"name\":\"nats-users\"}}}],\"image\":\"nats:2.14.7-alpine@sha256:4063edae0717ba5f7501bfde75f97fd9b57f5b93597b92c70b6a6fbbf6a74e06\",\"lifecycle\":{\"preStop\":{\"exec\":{\"command\":[\"nats-server\",\"-sl=ldm=/var/run/nats/nats.pid\"]}}},\"livenessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/healthz?js-enabled-only=true\",\"port\":\"monitor\",\"scheme\":\"HTTPS\"},\"initialDelaySeconds\":10,\"periodSeconds\":30,\"successThreshold\":1,\"timeoutSeconds\":5},\"name\":\"nats\",\"ports\":[{\"containerPort\":4222,\"name\":\"nats\"},{\"containerPort\":6222,\"name\":\"cluster\"},{\"containerPort\":8222,\"name\":\"monitor\"}],\"readinessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/healthz?js-server-only=true\",\"port\":\"monitor\",\"scheme\":\"HTTPS\"},\"initialDelaySeconds\":10,\"periodSeconds\":10,\"successThreshold\":1,\"timeoutSeconds\":5},\"resources\":{\"limits\":{\"cpu\":\"1\",\"memory\":\"1Gi\"},\"requests\":{\"cpu\":\"250m\",\"memory\":\"512Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true,\"runAsNonRoot\":true},\"startupProbe\":{\"failureThreshold\":90,\"httpGet\":{\"path\":\"/healthz\",\"port\":\"monitor\",\"scheme\":\"HTTPS\"},\"initialDelaySeconds\":10,\"periodSeconds\":10,\"successThreshold\":1,\"timeoutSeconds\":5},\"volumeMounts\":[{\"mountPath\":\"/etc/nats-config\",\"name\":\"config\"},{\"mountPath\":\"/var/run/nats\",\"name\":\"pid\"},{\"mountPath\":\"/data\",\"name\":\"nats-js\"},{\"mountPath\":\"/etc/nats-certs/nats\",\"name\":\"nats-tls\"},{\"mountPath\":\"/etc/nats-certs/cluster\",\"name\":\"cluster-tls\"}]},{\"args\":[\"-pid\",\"/var/run/nats/nats.pid\",\"-config\",\"/etc/nats-config/nats.conf\",\"-config\",\"/etc/nats-certs/cluster/ca.crt\",\"-config\",\"/etc/nats-certs/cluster/tls.crt\",\"-config\",\"/etc/nats-certs/cluster/tls.key\",\"-config\",\"/etc/nats-certs/nats/tls.crt\",\"-config\",\"/etc/nats-certs/nats/tls.key\"],\"image\":\"natsio/nats-server-config-reloader:0.23.0@sha256:64cb6c858e794906d3167378e02b7e0feb83c4e14c07b371eb8d921ef8c4a60b\",\"name\":\"reloader\",\"resources\":{\"limits\":{\"cpu\":\"50m\",\"memory\":\"64Mi\"},\"requests\":{\"cpu\":\"10m\",\"memory\":\"32Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]},\"readOnlyRootFilesystem\":true,\"runAsNonRoot\":true},\"volumeMounts\":[{\"mountPath\":\"/var/run/nats\",\"name\":\"pid\"},{\"mountPath\":\"/etc/nats-config\",\"name\":\"config\"},{\"mountPath\":\"/etc/nats-certs/nats\",\"name\":\"nats-tls\"},{\"mountPath\":\"/etc/nats-certs/cluster\",\"name\":\"cluster-tls\"}]}],\"enableServiceLinks\":false,\"nodeSelector\":{\"node.longhorn.io/create-default-disk\":\"true\"},\"securityContext\":{\"fsGroup\":1000,\"runAsGroup\":1000,\"runAsNonRoot\":true,\"runAsUser\":1000,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"nats\",\"shareProcessNamespace\":true,\"terminationGracePeriodSeconds\":60,\"tolerations\":[{\"key\":\"node-role.kubernetes.io/control-plane\",\"operator\":\"Exists\"}],\"volumes\":[{\"configMap\":{\"name\":\"nats-config\"},\"name\":\"config\"},{\"emptyDir\":{},\"name\":\"pid\"},{\"name\":\"nats-tls\",\"secret\":{\"secretName\":\"nats-tls\"}},{\"name\":\"cluster-tls\",\"secret\":{\"secretName\":\"nats-tls\"}}]}},\"volumeClaimTemplates\":[{\"metadata\":{\"name\":\"nats-js\"},\"spec\":{\"accessModes\":[\"ReadWriteOnce\"],\"resources\":{\"requests\":{\"storage\":\"10Gi\"}},\"storageClassName\":\"longhorn-strict-local\"}}]}}\n"
+        },
+        "creationTimestamp": "2026-09-23T12:20:39Z",
+        "generation": 1,
+        "labels": {
+            "app.kubernetes.io/component": "nats",
+            "app.kubernetes.io/instance": "nats",
+            "app.kubernetes.io/managed-by": "Helm",
+            "app.kubernetes.io/name": "nats",
+            "app.kubernetes.io/version": "2.14.6",
+            "helm.sh/chart": "nats-2.14.6"
+        },
+        "name": "nats",
+        "namespace": "veridex-messaging",
+        "resourceVersion": "9685822",
+        "uid": "62455f69-0323-4e9f-8f35-4509a40bf57b"
+    },
+    "spec": {
+        "persistentVolumeClaimRetentionPolicy": {
+            "whenDeleted": "Retain",
+            "whenScaled": "Retain"
+        },
+        "podManagementPolicy": "Parallel",
+        "replicas": 3,
+        "revisionHistoryLimit": 10,
+        "selector": {
+            "matchLabels": {
+                "app.kubernetes.io/component": "nats",
+                "app.kubernetes.io/instance": "nats",
+                "app.kubernetes.io/name": "nats"
+            }
+        },
+        "serviceName": "nats-headless",
+        "template": {
+            "metadata": {
+                "labels": {
+                    "app.kubernetes.io/component": "nats",
+                    "app.kubernetes.io/instance": "nats",
+                    "app.kubernetes.io/managed-by": "Helm",
+                    "app.kubernetes.io/name": "nats",
+                    "app.kubernetes.io/version": "2.14.6",
+                    "helm.sh/chart": "nats-2.14.6"
+                }
+            },
+            "spec": {
+                "affinity": {
+                    "podAntiAffinity": {
+                        "requiredDuringSchedulingIgnoredDuringExecution": [
+                            {
+                                "labelSelector": {
+                                    "matchLabels": {
+                                        "app.kubernetes.io/instance": "nats",
+                                        "app.kubernetes.io/name": "nats"
+                                    }
+                                },
+                                "topologyKey": "kubernetes.io/hostname"
+                            }
+                        ]
+                    }
+                },
+                "automountServiceAccountToken": false,
+                "containers": [
+                    {
+                        "args": [
+                            "--config",
+                            "/etc/nats-config/nats.conf"
+                        ],
+                        "env": [
+                            {
+                                "name": "POD_NAME",
+                                "valueFrom": {
+                                    "fieldRef": {
+                                        "apiVersion": "v1",
+                                        "fieldPath": "metadata.name"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "SERVER_NAME",
+                                "value": "$(POD_NAME)"
+                            },
+                            {
+                                "name": "NATS_GATE14_PASSWORD",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "gate14-password",
+                                        "name": "nats-users"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "NATS_SYS_PASSWORD",
+                                "valueFrom": {
+                                    "secretKeyRef": {
+                                        "key": "sys-password",
+                                        "name": "nats-users"
+                                    }
+                                }
+                            }
+                        ],
+                        "image": "nats:2.14.7-alpine@sha256:4063edae0717ba5f7501bfde75f97fd9b57f5b93597b92c70b6a6fbbf6a74e06",
+                        "imagePullPolicy": "IfNotPresent",
+                        "lifecycle": {
+                            "preStop": {
+                                "exec": {
+                                    "command": [
+                                        "nats-server",
+                                        "-sl=ldm=/var/run/nats/nats.pid"
+                                    ]
+                                }
+                            }
+                        },
+                        "livenessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/healthz?js-enabled-only=true",
+                                "port": "monitor",
+                                "scheme": "HTTPS"
+                            },
+                            "initialDelaySeconds": 10,
+                            "periodSeconds": 30,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 5
+                        },
+                        "name": "nats",
+                        "ports": [
+                            {
+                                "containerPort": 4222,
+                                "name": "nats",
+                                "protocol": "TCP"
+                            },
+                            {
+                                "containerPort": 6222,
+                                "name": "cluster",
+                                "protocol": "TCP"
+                            },
+                            {
+                                "containerPort": 8222,
+                                "name": "monitor",
+                                "protocol": "TCP"
+                            }
+                        ],
+                        "readinessProbe": {
+                            "failureThreshold": 3,
+                            "httpGet": {
+                                "path": "/healthz?js-server-only=true",
+                                "port": "monitor",
+                                "scheme": "HTTPS"
+                            },
+                            "initialDelaySeconds": 10,
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 5
+                        },
+                        "resources": {
+                            "limits": {
+                                "cpu": "1",
+                                "memory": "1Gi"
+                            },
+                            "requests": {
+                                "cpu": "250m",
+                                "memory": "512Mi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "readOnlyRootFilesystem": true,
+                            "runAsNonRoot": true
+                        },
+                        "startupProbe": {
+                            "failureThreshold": 90,
+                            "httpGet": {
+                                "path": "/healthz",
+                                "port": "monitor",
+                                "scheme": "HTTPS"
+                            },
+                            "initialDelaySeconds": 10,
+                            "periodSeconds": 10,
+                            "successThreshold": 1,
+                            "timeoutSeconds": 5
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/etc/nats-config",
+                                "name": "config"
+                            },
+                            {
+                                "mountPath": "/var/run/nats",
+                                "name": "pid"
+                            },
+                            {
+                                "mountPath": "/data",
+                                "name": "nats-js"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/nats",
+                                "name": "nats-tls"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/cluster",
+                                "name": "cluster-tls"
+                            }
+                        ]
+                    },
+                    {
+                        "args": [
+                            "-pid",
+                            "/var/run/nats/nats.pid",
+                            "-config",
+                            "/etc/nats-config/nats.conf",
+                            "-config",
+                            "/etc/nats-certs/cluster/ca.crt",
+                            "-config",
+                            "/etc/nats-certs/cluster/tls.crt",
+                            "-config",
+                            "/etc/nats-certs/cluster/tls.key",
+                            "-config",
+                            "/etc/nats-certs/nats/tls.crt",
+                            "-config",
+                            "/etc/nats-certs/nats/tls.key"
+                        ],
+                        "image": "natsio/nats-server-config-reloader:0.23.0@sha256:64cb6c858e794906d3167378e02b7e0feb83c4e14c07b371eb8d921ef8c4a60b",
+                        "imagePullPolicy": "IfNotPresent",
+                        "name": "reloader",
+                        "resources": {
+                            "limits": {
+                                "cpu": "50m",
+                                "memory": "64Mi"
+                            },
+                            "requests": {
+                                "cpu": "10m",
+                                "memory": "32Mi"
+                            }
+                        },
+                        "securityContext": {
+                            "allowPrivilegeEscalation": false,
+                            "capabilities": {
+                                "drop": [
+                                    "ALL"
+                                ]
+                            },
+                            "readOnlyRootFilesystem": true,
+                            "runAsNonRoot": true
+                        },
+                        "terminationMessagePath": "/dev/termination-log",
+                        "terminationMessagePolicy": "File",
+                        "volumeMounts": [
+                            {
+                                "mountPath": "/var/run/nats",
+                                "name": "pid"
+                            },
+                            {
+                                "mountPath": "/etc/nats-config",
+                                "name": "config"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/nats",
+                                "name": "nats-tls"
+                            },
+                            {
+                                "mountPath": "/etc/nats-certs/cluster",
+                                "name": "cluster-tls"
+                            }
+                        ]
+                    }
+                ],
+                "dnsPolicy": "ClusterFirst",
+                "enableServiceLinks": false,
+                "nodeSelector": {
+                    "node.longhorn.io/create-default-disk": "true"
+                },
+                "restartPolicy": "Always",
+                "schedulerName": "default-scheduler",
+                "securityContext": {
+                    "fsGroup": 1000,
+                    "runAsGroup": 1000,
+                    "runAsNonRoot": true,
+                    "runAsUser": 1000,
+                    "seccompProfile": {
+                        "type": "RuntimeDefault"
+                    }
+                },
+                "serviceAccount": "nats",
+                "serviceAccountName": "nats",
+                "shareProcessNamespace": true,
+                "terminationGracePeriodSeconds": 60,
+                "tolerations": [
+                    {
+                        "key": "node-role.kubernetes.io/control-plane",
+                        "operator": "Exists"
+                    }
+                ],
+                "volumes": [
+                    {
+                        "configMap": {
+                            "defaultMode": 420,
+                            "name": "nats-config"
+                        },
+                        "name": "config"
+                    },
+                    {
+                        "emptyDir": {},
+                        "name": "pid"
+                    },
+                    {
+                        "name": "nats-tls",
+                        "secret": {
+                            "defaultMode": 420,
+                            "secretName": "nats-tls"
+                        }
+                    },
+                    {
+                        "name": "cluster-tls",
+                        "secret": {
+                            "defaultMode": 420,
+                            "secretName": "nats-tls"
+                        }
+                    }
+                ]
+            }
+        },
+        "updateStrategy": {
+            "rollingUpdate": {
+                "partition": 0
+            },
+            "type": "RollingUpdate"
+        },
+        "volumeClaimTemplates": [
+            {
+                "apiVersion": "v1",
+                "kind": "PersistentVolumeClaim",
+                "metadata": {
+                    "name": "nats-js"
+                },
+                "spec": {
+                    "accessModes": [
+                        "ReadWriteOnce"
+                    ],
+                    "resources": {
+                        "requests": {
+                            "storage": "10Gi"
+                        }
+                    },
+                    "storageClassName": "longhorn-strict-local",
+                    "volumeMode": "Filesystem"
+                },
+                "status": {
+                    "phase": "Pending"
+                }
+            }
+        ]
+    },
+    "status": {
+        "availableReplicas": 3,
+        "collisionCount": 0,
+        "currentReplicas": 3,
+        "currentRevision": "nats-74bfd947cd",
+        "observedGeneration": 1,
+        "readyReplicas": 3,
+        "replicas": 3,
+        "updateRevision": "nats-74bfd947cd",
+        "updatedReplicas": 3
+    }
+}
