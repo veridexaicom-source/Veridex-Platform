@@ -1,8 +1,8 @@
 ```yaml
 gate: 33
 check: G33-C1
-captured_utc: 2026-09-28T12:38:31Z
-repo_commit: 8661df581adba14bc8c416ab6a35b87a9a012ea8
+captured_utc: 2026-09-28T12:42:52Z
+repo_commit: 23998f846b3a767c122c90fd9491bb7546bccb92
 plan_commit: 3059e184e8c09bdcccaad4163c984ca74355a9b7
 plan_sha256: b40c8f2362aa7b0e3bc11b099853d898e6b570e1b396e176c97d6e70ff6e11c4
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
