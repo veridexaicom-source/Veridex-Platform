@@ -30,6 +30,7 @@ live comparison is acceptance check G14-B8.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import urllib.request
@@ -47,10 +48,32 @@ FIELDS = {"group", "kind", "resource", "scope", "class", "reason"}
 POLICY_GROUP = re.compile(r"network|firewall|mesh|istio|calico|antrea|cilium|security|policy|gateway", re.I)
 POLICY_KIND = re.compile(r"Polic|Network|Firewall|Envoy|Redirect|Egress|Ingress|Gateway|Route|Mesh|Allow|Deny", re.I)
 
+# Tests repeatedly scan copied trees whose manifests are overwhelmingly
+# identical. Content keys preserve fail-closed behavior for changed files and
+# allow unchanged YAML to share one parse across all mutation cases.
+_PARSED_ALL: dict[str, tuple] = {}
+_PARSED_ONE: dict[str, object] = {}
+
+
+def _text_key(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def load_one(path: Path):
+    text = path.read_text(encoding="utf-8")
+    key = _text_key(text)
+    if key not in _PARSED_ONE:
+        _PARSED_ONE[key] = yaml.safe_load(text)
+    return _PARSED_ONE[key]
+
 
 def docs(path: Path):
     out = []
-    for d in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+    text = path.read_text(encoding="utf-8")
+    key = _text_key(text)
+    if key not in _PARSED_ALL:
+        _PARSED_ALL[key] = tuple(yaml.safe_load_all(text))
+    for d in _PARSED_ALL[key]:
         stack = [d]
         while stack:
             x = stack.pop()
@@ -65,7 +88,7 @@ def docs(path: Path):
 
 
 def load_inventory(root: Path, errors):
-    data = yaml.safe_load((root / INVENTORY).read_text(encoding="utf-8")) or {}
+    data = load_one(root / INVENTORY) or {}
     seen = {}
     for i, a in enumerate(data.get("apis") or []):
         if not isinstance(a, dict) or set(a) != FIELDS:
