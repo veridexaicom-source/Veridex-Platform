@@ -200,7 +200,7 @@ jobs:
       # G14-B1/B2/B8/B10 runner. CI runs only their self-tests; the live
       # evaluation needs the cluster.
       - name: Self-test the G14-B10 Argo CD configuration check
-        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py tests/test_o10_drift_check.py tests/test_gate14_b_checks.py
+        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py tests/test_gate14_b_checks.py
 
       # Owner decision O11: a change may not both widen an AppProject and use
       # the new capability through another Application; stage it instead.

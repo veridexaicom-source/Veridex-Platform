@@ -179,11 +179,6 @@ spec:
       namespace: monitoring
       path: kubernetes/infrastructure/monitoring/loki-deployment.yaml
     - workload: monitoring-stack
-      kind: CronJob
-      name: o10-drift-check
-      namespace: monitoring
-      path: kubernetes/infrastructure/monitoring/o10-drift-check.yaml
-    - workload: monitoring-stack
       kind: DaemonSet
       name: node-exporter
       namespace: monitoring

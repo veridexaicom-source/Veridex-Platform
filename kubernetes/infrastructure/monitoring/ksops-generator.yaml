@@ -12,4 +12,3 @@ metadata:
         path: ksops
 files:
   - ./alertmanager-irm-webhook.enc.yaml
-  - ./ghcr-pull.enc.yaml
