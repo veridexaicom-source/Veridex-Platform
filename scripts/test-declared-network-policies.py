@@ -40,6 +40,11 @@ CNP_CRD = ("https://raw.githubusercontent.com/cilium/cilium/v1.20.1/pkg/k8s/apis
            "62c6de8f358da125b94468d39187edb1cea157d79503fdc50ccec8a6aaa79a76")
 REPO = pathlib.Path(__file__).resolve().parents[1]
 DECLARED = REPO / "kubernetes/cluster/network-policy/declared"
+# Enforced policies live in the namespaces' safeguards Applications. Their
+# NetworkPolicy and CiliumNetworkPolicy documents are validated the same way,
+# so a policy moved from declared/ to enforcement keeps its schema check.
+SAFEGUARDS = REPO / "kubernetes/cluster"
+POLICY_KINDS = {"NetworkPolicy", "CiliumNetworkPolicy"}
 
 
 def sh(args, stdin=None, check=False):
@@ -86,7 +91,13 @@ def cases():
     files = sorted(p for p in DECLARED.rglob("*") if p.suffix in {".yaml", ".yml"})
     if not files:
         sys.exit(f"no declared policies found under {DECLARED}")
-    namespaces = sorted({p.relative_to(DECLARED).parts[0] for p in files})
+    enforced = []
+    for p in sorted(SAFEGUARDS.glob("*-safeguards/*.yaml")):
+        docs = [d for d in yaml.safe_load_all(p.read_text(encoding="utf-8")) if d and d.get("kind") in POLICY_KINDS]
+        if docs:
+            enforced.append((p, docs))
+    namespaces = sorted({p.relative_to(DECLARED).parts[0] for p in files}
+                        | {d["metadata"]["namespace"] for _, docs in enforced for d in docs})
     for ns in namespaces:
         kubectl("create", "namespace", ns)
     results = []
@@ -100,6 +111,11 @@ def cases():
         ok = r.returncode == 0 and not wrong_ns
         msg = (r.stderr or r.stdout).strip().replace("\n", " ") if r.returncode else (f"namespace differs from directory: {wrong_ns}" if wrong_ns else "")
         results.append((rel, "ALLOW", "ALLOW" if ok else "DENY", f"{len(docs)} objects", msg))
+    for path, docs in enforced:
+        rel = path.relative_to(REPO).as_posix()
+        r = kubectl("apply", "--dry-run=server", "--validate=strict", "-f", "-", stdin=yaml.safe_dump_all(docs))
+        msg = (r.stderr or r.stdout).strip().replace("\n", " ") if r.returncode else ""
+        results.append((f"{rel} (enforced)", "ALLOW", "ALLOW" if r.returncode == 0 else "DENY", f"{len(docs)} policies", msg))
     # Self-test: an unknown field in a CiliumNetworkPolicy spec must be refused.
     cnp = next((d for p in files for d in yaml.safe_load_all(p.read_text(encoding="utf-8"))
                 if d and d.get("kind") == "CiliumNetworkPolicy"), None)
