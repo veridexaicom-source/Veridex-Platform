@@ -1,7 +1,7 @@
 gate: 24
 check: G24-C9
-captured_utc: 2026-09-27T21:06:53Z
-repo_commit: e48a46a570c91ec50177be273ad1064f833b3cc4
+captured_utc: 2026-09-27T23:12:51Z
+repo_commit: a323f60491b7928eaeb0a67befe756ce3a11bd42
 plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
 plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
@@ -32,7 +32,7 @@ boundary MinIODrivesOffline: healthy=0  fires[(minio_cluster_drive_offline_total
 assert MinIODrivesOffline quiet on healthy set: ok
 assert MinIODrivesOffline fires on the firing side: ok
 assert MinIODrivesOffline quiet on the adjacent quiet side: ok
-rule MinIOWriteQuorumLost: expr='minio_cluster_drive_online_total < 3' for=1m severity=P0
+rule MinIOWriteQuorumLost: expr='max(minio_cluster_drive_online_total) < 3\nor sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3\nor (\n  absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})\n  and on() (up{job="kube-state-metrics"} == 1)\n)' for=1m severity=P0
 assert MinIOWriteQuorumLost live rule exact: ok
 assert MinIOWriteQuorumLost live == repository: ok
 assert MinIOWriteQuorumLost policy table states (P0): ok
@@ -40,10 +40,20 @@ rule MinIOWriteQuorumLost: loaded_in_vmalert=1 errors_1h=0.0
 assert MinIOWriteQuorumLost loaded by vmalert once, 0 errors in 1h: ok
 rule MinIOWriteQuorumLost: ALERTS series now=0
 assert MinIOWriteQuorumLost boundary target occurs once in the live rule: ok
-boundary MinIOWriteQuorumLost: healthy=0  fires[(minio_cluster_drive_online_total * 0 + 2)]=4  quiet[(minio_cluster_drive_online_total * 0 + 3)]=0 series
+boundary MinIOWriteQuorumLost: healthy=0  fires[(minio_cluster_drive_online_total * 0 + 2)]=1  quiet[(minio_cluster_drive_online_total * 0 + 3)]=0 series
 assert MinIOWriteQuorumLost quiet on healthy set: ok
 assert MinIOWriteQuorumLost fires on the firing side: ok
 assert MinIOWriteQuorumLost quiet on the adjacent quiet side: ok
+one-server-wrong ['10.44.0.73:9000']: 0 series
+assert MinIOWriteQuorumLost quiet when one server alone reports 2 drives: ok
+assert MinIOWriteQuorumLost (readiness) boundary target occurs once in the live rule: ok
+boundary MinIOWriteQuorumLost (readiness): healthy=0  fires[(sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) * 0 + 2)]=1  quiet[(sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) * 0 + 3)]=0 series
+assert MinIOWriteQuorumLost (readiness) quiet on healthy set: ok
+assert MinIOWriteQuorumLost (readiness) fires on the firing side: ok
+assert MinIOWriteQuorumLost (readiness) quiet on the adjacent quiet side: ok
+pod-series-gone MinIOWriteQuorumLost: 1 series; kube-state-metrics up: 1 series
+assert kube-state-metrics is up for this test to be conclusive: ok
+assert MinIOWriteQuorumLost fires when every MinIO pod-ready series is gone but monitoring is up: ok
 rule MinIOHealingBacklog: expr='max(minio_cluster_health_erasure_set_healing_drives) > 0' for=30m severity=P2
 assert MinIOHealingBacklog live rule exact: ok
 assert MinIOHealingBacklog live == repository: ok
