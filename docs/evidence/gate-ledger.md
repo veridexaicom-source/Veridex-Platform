@@ -9,9 +9,16 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 
 ## Position
 
-Last gate deliverable **D149**, last gate exit-gate check **EG167** (Gate 24,
-re-closed 2026-09-27 after the reopen below). The next closed gate starts at
-**D150** and **EG168**.
+Last gate deliverable **D154**, last gate exit-gate check **EG179** (Gate 13,
+closed 2026-09-28). The next closed gate starts at **D155** and **EG180**.
+
+**Gate 13 closed 2026-09-28.** Built 2026-09-21 (docs/evidence/gates/gate-13/
+build-status.md), held open under ordering decision O1 until Gates 22, 23 and
+24 closed, and by O8 while Gate 14 was built ahead of it. Its own closure run
+found a real regression in the already-closed Gate 24 (a false P0 page from a
+real single-instance loss) and fixed it before closing — see the Gate 24
+paragraph below and `docs/evidence/gates/gate-13/closure.md` Sec.5. Gate 14
+may now close once its own remaining prerequisites are met.
 
 **Gate 24 reopened and re-closed, 2026-09-27 (Reopen log; Closed gates).** A
 real one-instance loss during Gate 13's closure run paged a false P0
@@ -168,6 +175,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | 23 | MinIO scheduling rules | D131–D138 | EG142–EG149 | 2026-09-27 | `f3a94c6` | `10a863f` (main, PR #282) + `e018f60` (capture script) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-23/closure.md` (**C7 guard boundary and CronJob-content risk accepted by the owner** — see Position note) |
 | 24 | MinIO capacity policy | D139–D144 | EG150–EG158 | 2026-09-27 | `f3a94c6` | `6ac4433` (main, PR #285, Argo CD Synced) + `e48a46a` (policy doc reconcile and capture scripts) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure.md` (**reopened same day, see Reopen log — superseded by the row below**) |
 | 24 | MinIO capacity policy (re-closed after reopen) | D145–D149 | EG159–EG167 | 2026-09-27 | `f3a94c6` | `a323f60` (main, PR #293, Argo CD Synced, vmalert reloaded), following `c6119972` (main, PR #290) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure-2026-09-27-reclose.md` |
+| 13 | Four-domain MinIO | D150–D154 | EG168–EG179 | 2026-09-28 | `f3a94c6` | `6c3fb7b` (docs/gate-13-closure), operator-run checks tagged `gate13-evidence-ca44b65` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443); hosts veridex-server-1/2/3, veridex-agent-1/2 | `docs/evidence/gates/gate-13/closure.md` (**built 2026-09-21, closed 2026-09-28 under ordering decisions O1/O8; discharges Gate 12's deferred EG121 (O7); found and fixed the Gate 24 regression closed in the row above**) |
 
 ## Reopen log
 
