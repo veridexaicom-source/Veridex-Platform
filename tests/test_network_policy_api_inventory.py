@@ -19,7 +19,6 @@ assert SPEC.loader
 SPEC.loader.exec_module(MODULE)
 
 INV = "docs/security/network-policy-api-inventory.yaml"
-ADM = "kubernetes/cluster/policies/o10-network-policy-deferral.yaml"
 
 
 def crd(group, kind, plural, scope="Namespaced"):
@@ -142,30 +141,6 @@ class InventoryTests(unittest.TestCase):
         p.write_text(p.read_text(encoding="utf-8").replace('cilium_version: "1.20.1"', 'cilium_version: "1.21.0"'),
                      encoding="utf-8")
         self.assertRejected("re-derive the inventory")
-
-    def test_rejects_covered_api_without_admission_rule(self):
-        data = self.inventory()
-        data["apis"].append({"group": "cilium.io", "kind": "CiliumFuturePolicy", "resource": "ciliumfuturepolicies",
-                             "scope": "Namespaced", "class": "covered", "reason": "test"})
-        self.save_inventory(data)
-        self.assertRejected("covered API cilium.io/ciliumfuturepolicies is not denied")
-
-    def test_rejects_downgrading_a_covered_api(self):
-        data = self.inventory()
-        for a in data["apis"]:
-            if a["kind"] == "CiliumNetworkPolicy":
-                a["class"] = "not-policy"
-        self.save_inventory(data)
-        self.assertRejected("matches cilium.io/ciliumnetworkpolicies, which is not classified covered")
-
-    def test_rejects_admission_rule_dropped(self):
-        p = self.root / ADM
-        docs = [d for d in yaml.safe_load_all(p.read_text(encoding="utf-8")) if d]
-        for d in docs:
-            if d["kind"] == "ValidatingAdmissionPolicy" and d["metadata"]["name"] == "veridex-o10-deny-admin-network-policy":
-                d["spec"]["matchConstraints"]["resourceRules"] = []
-        p.write_text(yaml.safe_dump_all(docs, sort_keys=False), encoding="utf-8")
-        self.assertRejected("covered API policy.networking.k8s.io/adminnetworkpolicies is not denied")
 
     def test_rejects_entry_without_reason(self):
         data = self.inventory()

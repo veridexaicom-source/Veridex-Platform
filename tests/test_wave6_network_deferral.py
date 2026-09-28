@@ -60,6 +60,18 @@ class Wave6DeferralTests(unittest.TestCase):
         ledger = (ROOT / "docs" / "evidence" / "gate-ledger.md").read_text(encoding="utf-8")
         kept = [line for line in ledger.split("\n") if not re.match(r"^\| (33|15) \|", line)]
         (self.root / "docs" / "evidence" / "gate-ledger.md").write_text("\n".join(kept), encoding="utf-8")
+        # O19 (2026-09-28) removed the O10 guard from the repository. The
+        # O10-era tree these tests model had it at its original path, rendered
+        # by cluster-policies, so the archived copy is put back there.
+        shutil.copy(ROOT / "tests" / "fixtures" / "o10-guard-2026-09-28.yaml",
+                    self.root / "kubernetes" / "cluster" / "policies" / "o10-network-policy-deferral.yaml")
+        # O19 also removed the deferred-O10 annotation from the four O10
+        # namespaces; the O10-era tree carried it.
+        for ns in MODULE.COVERED:
+            path = self.root / "kubernetes" / "cluster" / "namespaces" / "active" / f"{ns}.yaml"
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc["metadata"]["annotations"][MODULE.ANNOTATION[0]] = MODULE.ANNOTATION[1]
+            path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
     def tearDown(self):
         self.temp.cleanup()
