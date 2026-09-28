@@ -9,8 +9,24 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 
 ## Position
 
-Last gate deliverable **D160**, last gate exit-gate check **EG204** (Gate 14,
-closed 2026-09-28). The next closed gate starts at **D161** and **EG205**.
+Last gate deliverable **D168**, last gate exit-gate check **EG207** (Gate 33,
+closed 2026-09-28). The next closed gate starts at **D169** and **EG208**.
+
+Correction, recorded at Gate 33's closure: this line previously read "Last
+gate deliverable D160 ... next closed gate starts at D161", but Gate 14's
+row and closure record used D155-D162. Gate 33 therefore started at D163;
+no number was reused.
+
+**Gate 33 closed 2026-09-28, ending ordering decision O10.** Closed ahead of
+Gates 15-31 under O18. Wave 5 `veridex-workers` holds NATS/Temporal clients
+and Wave 6 `veridex-messaging` their backing infrastructure; the plan's own
+rollout table (amended at `3059e18`) and `namespace-map.md` state it, and
+`scripts/check-wave5-wave6-resolution.py` keeps it true in CI. With O10
+ended, the declared Wave 6 network policies may now be enforced, one
+namespace at a time, each under its own authorization; none is enforced by
+this closure. The O10 admission guard, `deferred-O10` annotations, drift
+check and expiry workflow remain until a decommission change removes them.
+Gate 15 is no longer blocked by O10.
 
 **Gate 14 closed 2026-09-28.** Built ahead of Gate 13 under O8; closes now
 that Gate 13 has closed. All 25 live checks (C1-C5, E1-E5, S1-S4, B1-B11)
@@ -188,6 +204,7 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | 24 | MinIO capacity policy (re-closed after reopen) | D145–D149 | EG159–EG167 | 2026-09-27 | `f3a94c6` | `a323f60` (main, PR #293, Argo CD Synced, vmalert reloaded), following `c6119972` (main, PR #290) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure-2026-09-27-reclose.md` |
 | 13 | Four-domain MinIO | D150–D154 | EG168–EG179 | 2026-09-28 | `f3a94c6` | `6c3fb7b` (docs/gate-13-closure), operator-run checks tagged `gate13-evidence-ca44b65` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443); hosts veridex-server-1/2/3, veridex-agent-1/2 | `docs/evidence/gates/gate-13/closure.md` (**built 2026-09-21, closed 2026-09-28 under ordering decisions O1/O8; discharges Gate 12's deferred EG121 (O7); found and fixed the Gate 24 regression closed in the row above**) |
 | 14 | Data services | D155–D162 | EG180–EG204 | 2026-09-28 | `f3a94c6` | `055eb5bbe909d250d345b0ec7f34918b4e403a6b` (docs/gate-14-closure) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-14/closure.md` (**built ahead of Gate 13 under O8; G14-B12 DEFERRED under O14, no number assigned; a Tier 2 review found this session's own first-draft closure checks duplicated and weakened already-reviewed scripts, fixed by using the originals (Sec.7.2); GHCR image-visibility residual, see Sec.8**) |
+| 33 | Wave 5 / Wave 6 NATS and Temporal overlap resolution | D163–D168 | EG205–EG207 | 2026-09-28 | `3059e18` | `be08241c4674ff0610db158f53aa7c6cd40d5b83` (main, PR #306) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-33/closure.md` (**closed ahead of Gates 15-31 under O18; ends O10**; Tier 2 review, 5 passes) |
 
 ## Reopen log
 

@@ -32,7 +32,7 @@ the repository does (item 20, item 38).
 | 8 | MinIO network policies | Coded (declared, not enforced) | `network-policy/declared/veridex-object/` | owner captures flows (test plan step 1) |
 | 9 | Test and enforce | Specified | `docs/data-plane/minio-network-policy-test-plan.md` | PR B after flow capture; needs owner go-ahead (§12) |
 | 10 | Credentials: no root use, scoped users, rotate | Not started | root credentials are used by the CronJob and heal-audit Job (VERIFIED in Git) | PR C: scoped `mc` admin user for the reconciler, then rotate root |
-| 11 | Close Gate 33 before 2026-10-31 | Not started | O10 expires 2026-10-31T23:59:59Z; CI fails from 2026-11-01 | PR D; start now, highest deadline risk |
+| 11 | Close Gate 33 before 2026-10-31 | Verified (Gate 33 closed 2026-09-28; O10 ended) | `docs/evidence/gates/gate-33/closure.md`; ledger row 33 | enforce the declared Wave 6 policies one namespace at a time, each authorized; fix `20-temporal.yaml` first |
 | 12 | Protect `monitoring`; vmsingle `-deleteAuthKey` | Not started | `monitoring` has no network policies (VERIFIED live, 2026-09-28) | PR E |
 | 13 | Gate 34 RBAC guard for secret access, all four RBAC kinds | Not started | today's guard covers Role wildcards and RoleBinding roleRef/subjects only | PR F |
 | 14 | Rewrite CLAUDE.md §13; duplicate-ownership CI | Not started | | PR G (CLAUDE.md edit needs owner approval) |
