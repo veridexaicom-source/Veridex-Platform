@@ -1,0 +1,34 @@
+---
+# Refuse on a MinIO domain unless MinIO agrees, then drain.
+#
+# Idempotent: a node that is already cordoned with no MinIO pod left on it
+# has already been drained, and a second run changes nothing.
+
+- name: Note whether the node is already drained
+  ansible.builtin.set_fact:
+    _nm_already_drained: >-
+      {{ _nm_unschedulable.stdout == 'true'
+         and (not _nm_minio or _nm_pod.stdout | trim == '') }}
+
+- name: Run the MinIO maintenance check first
+  ansible.builtin.include_tasks: check.yml
+  when: not _nm_already_drained
+
+# kubectl drain cordons first, then evicts through the Eviction API, so every
+# PodDisruptionBudget still applies. The check above and this drain are two
+# steps; the PDB is what holds if something changes between them.
+- name: Drain the node
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl drain {{ maintain_node }} --ignore-daemonsets
+      --delete-emptydir-data --timeout={{ node_maintenance_drain_timeout }}
+  # Runs only when there is work left (a cordon or an eviction), so it
+  # always changes something; an already-drained node skips it above.
+  when: not _nm_already_drained
+
+- name: Report the state the node is left in
+  ansible.builtin.debug:
+    msg: >-
+      {{ maintain_node }} is drained. Return it with
+      -e maintain_node={{ maintain_node }} -e maintain_action=return
+      before draining another MinIO domain.

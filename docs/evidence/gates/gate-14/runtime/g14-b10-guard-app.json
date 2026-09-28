@@ -1,0 +1,582 @@
+{
+    "apiVersion": "argoproj.io/v1alpha1",
+    "kind": "Application",
+    "metadata": {
+        "annotations": {
+            "argocd.argoproj.io/sync-wave": "0",
+            "argocd.argoproj.io/tracking-id": "root:argoproj.io/Application:argocd/cluster-policies",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"argoproj.io/v1alpha1\",\"kind\":\"Application\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/sync-wave\":\"0\",\"argocd.argoproj.io/tracking-id\":\"root:argoproj.io/Application:argocd/cluster-policies\"},\"name\":\"cluster-policies\",\"namespace\":\"argocd\"},\"spec\":{\"destination\":{\"namespace\":\"argocd\",\"server\":\"https://kubernetes.default.svc\"},\"project\":\"veridex\",\"source\":{\"path\":\"kubernetes/cluster/policies\",\"repoURL\":\"https://github.com/veridexaicom-source/Veridex-Platform.git\",\"targetRevision\":\"main\"},\"syncPolicy\":{\"automated\":{\"prune\":true,\"selfHeal\":true}}}}\n"
+        },
+        "creationTimestamp": "2026-09-15T20:30:00Z",
+        "generation": 5713,
+        "name": "cluster-policies",
+        "namespace": "argocd",
+        "resourceVersion": "9635426",
+        "uid": "572879ab-e8f8-4ca7-8d34-d44054e83291"
+    },
+    "spec": {
+        "destination": {
+            "namespace": "argocd",
+            "server": "https://kubernetes.default.svc"
+        },
+        "project": "veridex",
+        "source": {
+            "path": "kubernetes/cluster/policies",
+            "repoURL": "https://github.com/veridexaicom-source/Veridex-Platform.git",
+            "targetRevision": "main"
+        },
+        "syncPolicy": {
+            "automated": {
+                "prune": true,
+                "selfHeal": true
+            }
+        }
+    },
+    "status": {
+        "controllerNamespace": "argocd",
+        "health": {
+            "lastTransitionTime": "2026-09-18T04:15:05Z",
+            "status": "Healthy"
+        },
+        "history": [
+            {
+                "deployStartedAt": "2026-09-15T23:58:12Z",
+                "deployedAt": "2026-09-15T23:58:12Z",
+                "id": 1,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "85aa208846daead2bf0181b9e0c1c0b35547028e",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-17T05:13:03Z",
+                "deployedAt": "2026-09-17T05:18:13Z",
+                "id": 2,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "d34e943758caa43e0ee7e795cc93188f5deb6e44",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-18T04:11:52Z",
+                "deployedAt": "2026-09-18T04:11:53Z",
+                "id": 3,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "a09a41797c01de5043372629c4ed6acde42980f8",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-18T04:15:04Z",
+                "deployedAt": "2026-09-18T04:15:05Z",
+                "id": 4,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "3b936f90b31278702edb328cb9d4a3d18cf88fe8",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-18T21:40:40Z",
+                "deployedAt": "2026-09-18T21:40:40Z",
+                "id": 5,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "ca9d83a3e927f26341c141813d2f22dd9f926fc9",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-19T02:30:39Z",
+                "deployedAt": "2026-09-19T02:30:40Z",
+                "id": 6,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "f97a92a7299cddcede955c72481dc2678b5d0e95",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-20T17:20:39Z",
+                "deployedAt": "2026-09-20T17:20:40Z",
+                "id": 7,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "df56e0efdefbee9aaa816eeb92cb556537f173f1",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-21T13:36:20Z",
+                "deployedAt": "2026-09-21T13:36:21Z",
+                "id": 8,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "42b05d61bc8cf138d30730af6dc2a40daf788995",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-22T15:46:25Z",
+                "deployedAt": "2026-09-22T15:46:26Z",
+                "id": 9,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "60211296e5bc61569ec05431a5a8daab1649b9fa",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            {
+                "deployStartedAt": "2026-09-22T16:36:28Z",
+                "deployedAt": "2026-09-22T16:36:28Z",
+                "id": 10,
+                "initiatedBy": {
+                    "automated": true
+                },
+                "revision": "0e87665bc560fd58f4690830bc92612859d6c0d7",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            }
+        ],
+        "operationState": {
+            "finishedAt": "2026-09-22T16:36:28Z",
+            "message": "successfully synced (all tasks run)",
+            "operation": {
+                "initiatedBy": {
+                    "automated": true
+                },
+                "retry": {
+                    "limit": 5
+                },
+                "sync": {
+                    "prune": true,
+                    "revision": "0e87665bc560fd58f4690830bc92612859d6c0d7",
+                    "source": {
+                        "path": "kubernetes/cluster/policies",
+                        "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                        "targetRevision": "main"
+                    }
+                }
+            },
+            "phase": "Succeeded",
+            "startedAt": "2026-09-22T16:36:28Z",
+            "syncResult": {
+                "resources": [
+                    {
+                        "group": "cilium.io",
+                        "hookPhase": "Running",
+                        "kind": "CiliumNetworkPolicy",
+                        "message": "ciliumnetworkpolicy.cilium.io/argocd-allow-health-probes unchanged",
+                        "name": "argocd-allow-health-probes",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v2"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-deny-hostport configured",
+                        "name": "veridex-deny-hostport",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-deny-hostport unchanged",
+                        "name": "veridex-deny-hostport",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-deny-nodeport unchanged",
+                        "name": "veridex-deny-nodeport",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-deny-nodeport configured",
+                        "name": "veridex-deny-nodeport",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-deny-privileged-rolebindings unchanged",
+                        "name": "veridex-deny-privileged-rolebindings",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-deny-privileged-rolebindings configured",
+                        "name": "veridex-deny-privileged-rolebindings",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-deny-wildcard-roles unchanged",
+                        "name": "veridex-deny-wildcard-roles",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-deny-wildcard-roles configured",
+                        "name": "veridex-deny-wildcard-roles",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "cilium.io",
+                        "hookPhase": "Running",
+                        "kind": "CiliumClusterwideNetworkPolicy",
+                        "message": "ciliumclusterwidenetworkpolicy.cilium.io/veridex-host-public-ingress unchanged",
+                        "name": "veridex-host-public-ingress",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v2"
+                    },
+                    {
+                        "group": "cilium.io",
+                        "hookPhase": "Running",
+                        "kind": "CiliumClusterwideNetworkPolicy",
+                        "message": "ciliumclusterwidenetworkpolicy.cilium.io/veridex-host-baseline unchanged",
+                        "name": "veridex-host-baseline",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v2"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-o10-deny-admin-network-policy configured",
+                        "name": "veridex-o10-deny-admin-network-policy",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-o10-deny-namespaced-network-policy unchanged",
+                        "name": "veridex-o10-deny-namespaced-network-policy",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-o10-deny-admin-network-policy unchanged",
+                        "name": "veridex-o10-deny-admin-network-policy",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-o10-deny-namespaced-network-policy configured",
+                        "name": "veridex-o10-deny-namespaced-network-policy",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-o10-host-only-clusterwide-policy unchanged",
+                        "name": "veridex-o10-host-only-clusterwide-policy",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-o10-host-only-clusterwide-policy configured",
+                        "name": "veridex-o10-host-only-clusterwide-policy",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicyBinding",
+                        "message": "validatingadmissionpolicybinding.admissionregistration.k8s.io/veridex-restrict-pv-host-paths unchanged",
+                        "name": "veridex-restrict-pv-host-paths",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    },
+                    {
+                        "group": "admissionregistration.k8s.io",
+                        "hookPhase": "Running",
+                        "kind": "ValidatingAdmissionPolicy",
+                        "message": "validatingadmissionpolicy.admissionregistration.k8s.io/veridex-restrict-pv-host-paths configured",
+                        "name": "veridex-restrict-pv-host-paths",
+                        "namespace": "argocd",
+                        "status": "Synced",
+                        "syncPhase": "Sync",
+                        "version": "v1"
+                    }
+                ],
+                "revision": "0e87665bc560fd58f4690830bc92612859d6c0d7",
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/caribrefresh-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            }
+        },
+        "reconciledAt": "2026-09-28T02:30:13Z",
+        "resourceHealthSource": "appTree",
+        "resources": [
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-deny-hostport",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-deny-nodeport",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-deny-privileged-rolebindings",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-deny-wildcard-roles",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-o10-deny-admin-network-policy",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-o10-deny-namespaced-network-policy",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-o10-host-only-clusterwide-policy",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicy",
+                "name": "veridex-restrict-pv-host-paths",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-deny-hostport",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-deny-nodeport",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-deny-privileged-rolebindings",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-deny-wildcard-roles",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-o10-deny-admin-network-policy",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-o10-deny-namespaced-network-policy",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-o10-host-only-clusterwide-policy",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "admissionregistration.k8s.io",
+                "kind": "ValidatingAdmissionPolicyBinding",
+                "name": "veridex-restrict-pv-host-paths",
+                "status": "Synced",
+                "version": "v1"
+            },
+            {
+                "group": "cilium.io",
+                "kind": "CiliumClusterwideNetworkPolicy",
+                "name": "veridex-host-baseline",
+                "status": "Synced",
+                "version": "v2"
+            },
+            {
+                "group": "cilium.io",
+                "kind": "CiliumClusterwideNetworkPolicy",
+                "name": "veridex-host-public-ingress",
+                "status": "Synced",
+                "version": "v2"
+            },
+            {
+                "group": "cilium.io",
+                "kind": "CiliumNetworkPolicy",
+                "name": "argocd-allow-health-probes",
+                "namespace": "argocd",
+                "status": "Synced",
+                "version": "v2"
+            }
+        ],
+        "sourceHydrator": {},
+        "sourceType": "Directory",
+        "summary": {},
+        "sync": {
+            "comparedTo": {
+                "destination": {
+                    "namespace": "argocd",
+                    "server": "https://kubernetes.default.svc"
+                },
+                "source": {
+                    "path": "kubernetes/cluster/policies",
+                    "repoURL": "https://github.com/veridexaicom-source/Veridex-Platform.git",
+                    "targetRevision": "main"
+                }
+            },
+            "revision": "87af133227ccbcca36838d429186c7f32cfcceab",
+            "status": "Synced"
+        }
+    }
+}

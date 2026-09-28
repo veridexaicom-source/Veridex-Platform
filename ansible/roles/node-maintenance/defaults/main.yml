@@ -1,0 +1,26 @@
+---
+# node-maintenance role defaults. See tasks/main.yml.
+
+# The node to act on and what to do. Both are required on the command line;
+# there is deliberately no default node.
+#   check  -- ask MinIO whether this node may go down now; changes nothing.
+#   drain  -- refuse on a MinIO domain unless MinIO agrees, then drain.
+#   return -- uncordon, then wait until MinIO has finished healing.
+maintain_node: ""
+maintain_action: ""
+
+node_maintenance_minio_namespace: veridex-object
+node_maintenance_minio_selector: app.kubernetes.io/name=minio
+node_maintenance_minio_port: 9000
+
+# kubectl drain --timeout. A PodDisruptionBudget that cannot be met makes a
+# drain wait rather than fail, so this bounds how long it waits.
+node_maintenance_drain_timeout: 600s
+
+# How long "return" waits for the returned MinIO pod to become Ready, and then
+# for healing to finish. Healing time grows with the data written while the
+# node was away; 120 x 30s = 1h. The Gate 24 healing-time objective is 30m.
+node_maintenance_ready_retries: 40
+node_maintenance_ready_delay: 15
+node_maintenance_heal_retries: 120
+node_maintenance_heal_delay: 30

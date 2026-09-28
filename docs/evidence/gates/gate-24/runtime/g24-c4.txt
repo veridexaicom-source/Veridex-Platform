@@ -1,0 +1,28 @@
+gate: 24
+check: G24-C4
+captured_utc: 2026-09-27T23:11:35Z
+repo_commit: a323f60491b7928eaeb0a67befe756ce3a11bd42
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate24-capacity-checks.py C4
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: The per-drive figure is arithmetic from EC:2 layout (write quorum observed live); no per-drive usage metric is exported, and a one-node-loss heal at volume is not exercised here (G13-C4 proved writes survive one instance loss).
+
+Minimum free capacity during one-node loss
+
+assert policy states 25 GiB per surviving domain: ok
+drives total=4.0 online=4.0 write_quorum=3.0
+assert all drives online now (no pre-existing degradation): ok
+assert one-node loss keeps write quorum (drives-1 >= write quorum): ok
+per-drive raw use at write-stop: 120 GiB of 150 GiB cap
+assert write-stop leaves >= 25 GiB free per drive within the cap (arithmetic, not exercised under load): ok
+filesystem free veridex-agent-1: 452.5 GiB
+filesystem free veridex-agent-2: 451.5 GiB
+filesystem free veridex-server-1: 227.6 GiB
+filesystem free veridex-server-2: 228.2 GiB
+assert every domain filesystem has >= 25 GiB free now: ok
+checks failed: 0

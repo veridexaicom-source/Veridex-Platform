@@ -1,0 +1,23 @@
+gate: 24
+check: G24-C7
+captured_utc: 2026-09-27T23:11:57Z
+repo_commit: a323f60491b7928eaeb0a67befe756ce3a11bd42
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate24-capacity-checks.py C7
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: The procedure is defined, not exercised: a second pool needs new hardware this fleet does not have.
+
+Expansion procedure
+
+assert policy states expansion by a new server pool: ok
+assert policy forbids expanding by PV capacity alone: ok
+pools=['0'] sets=[('0', '0')] nodes=5 ['veridex-agent-1', 'veridex-agent-2', 'veridex-server-1', 'veridex-server-2', 'veridex-server-3']
+assert live layout is one pool, one set (procedure starts from it): ok
+server args: ["server", "--certs-dir", "/opt/minio/certs", "--address", ":9000", "--console-address", ":9001", "https://minio-{0...3}.minio-headless.veridex-object.svc.cluster.local/data"]
+assert server args name exactly one expansion ({0...3}): ok
+checks failed: 0

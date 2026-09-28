@@ -19,10 +19,10 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwt"
 	"github.com/redis/rueidis"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 type TokenService struct {

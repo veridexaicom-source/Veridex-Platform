@@ -1,8 +1,9 @@
 """scripts/irm-bootstrap.py against an in-process fake of the IRM API.
 
 The fake keeps only what the script touches, shaped like the documented
-responses (paginated `results`/`next`, integration `link` and
-`default_route`). Every write is recorded so a re-run can be proven to write
+responses (paginated `results`/`next`, integration `link`, `heartbeat` and
+`default_route`). The heartbeat mirrors Grafana OnCall: created with the
+integration, link = integration link + "heartbeat/". Every write is recorded so a re-run can be proven to write
 nothing, and every line the script prints is checked for the webhook link.
 """
 
@@ -59,6 +60,7 @@ class FakeIrm:
             if method == "POST":
                 n = len(self.integrations) + 1
                 integration = {"id": f"I{n}", "name": body["name"], "type": body["type"], "link": self.link(n),
+                               "heartbeat": {"link": self.link(n) + "heartbeat/"},
                                "default_route": {"id": f"R{n}", "escalation_chain_id": None}}
                 self.integrations.append(integration)
                 return 201, integration
@@ -147,6 +149,7 @@ class IrmBootstrapTest(unittest.TestCase):
         self.assertEqual((secret["kind"], secret["metadata"]["namespace"], secret["metadata"]["name"]),
                          ("Secret", "monitoring", irm.SECRET_NAME))
         self.assertEqual(secret["stringData"]["url"], integration["link"])
+        self.assertEqual(secret["stringData"]["heartbeat-url"], integration["link"] + "heartbeat/")
 
     def test_auth_headers(self):
         self.run_script("--dry-run")
@@ -204,6 +207,51 @@ class IrmBootstrapTest(unittest.TestCase):
         code, output = self.run_script(env={})
         self.assertEqual(code, 1)
         self.assertIn("GRAFANA_IRM_TOKEN", output)
+
+    def test_missing_heartbeat_fails_without_writing_secret(self):
+        self.run_script()
+        self.fake.integrations[0]["heartbeat"] = None
+        code, output = self.run_script("--secret-out", str(self.out))
+        self.assertEqual(code, 1)
+        self.assertIn("no heartbeat link", output)
+        self.assertFalse(self.out.exists(), "a Secret without the heartbeat key must not be written")
+
+    def test_heartbeat_of_another_integration_fails(self):
+        # A link that is well-formed but not this integration's: pinging it
+        # would keep some other heartbeat alive and leave ours unwatched.
+        self.run_script()
+        self.fake.integrations[0]["heartbeat"] = {"link": self.fake.link(9) + "heartbeat/"}
+        code, _ = self.run_script("--secret-out", str(self.out))
+        self.assertEqual(code, 1)
+        self.assertFalse(self.out.exists())
+
+    def test_heartbeat_link_not_a_url_fails(self):
+        self.run_script()
+        self.fake.integrations[0]["heartbeat"] = {"link": "heartbeat/"}
+        code, _ = self.run_script("--secret-out", str(self.out))
+        self.assertEqual(code, 1)
+        self.assertFalse(self.out.exists())
+
+    def test_empty_links_are_not_a_heartbeat(self):
+        # "" + "heartbeat/" == "heartbeat/": equality alone would accept it.
+        self.run_script()
+        self.fake.integrations[0]["link"] = ""
+        self.fake.integrations[0]["heartbeat"] = {"link": "heartbeat/"}
+        code, output = self.run_script("--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("heartbeat link: MISSING", output)
+
+    def test_dry_run_reports_heartbeat_without_printing_it(self):
+        self.run_script()
+        before = len(self.fake.writes)
+        code, output = self.run_script("--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("heartbeat link: present", output)
+        self.assertEqual(len(self.fake.writes), before)
+        self.fake.integrations[0]["heartbeat"] = None
+        code, output = self.run_script("--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("heartbeat link: MISSING", output)
 
     def test_api_error_redacts_link(self):
         original = self.fake.handle

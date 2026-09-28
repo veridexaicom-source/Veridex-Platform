@@ -1,0 +1,35 @@
+gate: 24
+check: G24-C3
+captured_utc: 2026-09-27T23:11:31Z
+repo_commit: a323f60491b7928eaeb0a67befe756ce3a11bd42
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate24-capacity-checks.py C3
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: No alert has ever gone firing in production. The boundary test evaluates the deployed expression, unchanged, over the live series with the metric's value pinned to either side of the threshold; it proves the rule's operator, threshold and joins, not that the real metric moves in a real fault. Write-stop is procedural: nothing rejects writes automatically until bucket hard quotas exist (Gate 18).
+
+Write-stop / escalation threshold
+
+policy states: 240 GiB (80%) / 257698037760 bytes, level P1
+live object bytes: 249036800.0 (0.232 GiB), headroom 239.8 GiB
+assert policy threshold row (level, GiB, bytes) as one row: ok
+assert threshold ordering warning < critical < write-stop <= 80% of 300 GiB (arithmetic): ok
+rule MinIOCapacityWriteStop: expr='minio_cluster_usage_total_bytes >= 257698037760' for=5m severity=P1
+assert MinIOCapacityWriteStop live rule exact: ok
+assert MinIOCapacityWriteStop live == repository: ok
+assert MinIOCapacityWriteStop policy table states (P1): ok
+rule MinIOCapacityWriteStop: loaded_in_vmalert=1 errors_1h=0.0
+assert MinIOCapacityWriteStop loaded by vmalert once, 0 errors in 1h: ok
+rule MinIOCapacityWriteStop: ALERTS series now=0
+assert live object bytes reported by all 4 servers: ok
+assert MinIOCapacityWriteStop boundary target occurs once in the live rule: ok
+boundary MinIOCapacityWriteStop: healthy=0  fires[(minio_cluster_usage_total_bytes * 0 + 257698037760)]=4  quiet[(minio_cluster_usage_total_bytes * 0 + 257698037759)]=0 series
+assert MinIOCapacityWriteStop quiet on healthy set: ok
+assert MinIOCapacityWriteStop fires on the firing side: ok
+assert MinIOCapacityWriteStop quiet on the adjacent quiet side: ok
+assert policy states write-stop action: ok
+checks failed: 0

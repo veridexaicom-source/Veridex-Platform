@@ -1,0 +1,57 @@
+gate: 23
+check: G23-C6
+captured_utc: 2026-09-27T20:17:56Z
+repo_commit: e018f608a007709a2ceefa693299a1389d1ca20a
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: kubectl -n veridex-object get pdb minio -o jsonpath='pdb minAvailable={.spec.minAvailable} currentHealthy={.status.currentHealthy} desiredHealthy={.status.desiredHealthy} disruptionsAllowed={.status.disruptionsAllowed}{"\n"}'; for n in veridex-agent-1 veridex-agent-2 veridex-server-1 veridex-server-2 veridex-server-3; do echo "== check $n"; wsl -e bash -lc "cd /mnt/c$(pwd | sed 's#^/c##')/ansible && ANSIBLE_CONFIG=\$PWD/ansible.cfg ansible-playbook playbooks/maintain-node.yml -e maintain_node=$n -e maintain_action=check" | grep -E 'msg:|MinIO|not a MinIO|changed=' | sed 's/^ *//'; done
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: The guard's refusal path (412, second drain, healing wait) is proven by tests/test_node_maintenance.py against a fake cluster, not by a live disruption; this run proves the live guard reaches MinIO's maintenance check and gets MinIO's answer for every domain.
+
+PodDisruptionBudget and a MinIO-aware maintenance guard
+
+pdb minAvailable=3 currentHealthy=4 desiredHealthy=3 disruptionsAllowed=1
+== check veridex-agent-1
+TASK [node-maintenance : Note whether the node is a MinIO domain] **************
+TASK [node-maintenance : Find the MinIO pod running on the node] ***************
+TASK [node-maintenance : Assert exactly one MinIO pod runs on the node] ********
+TASK [node-maintenance : Call the MinIO maintenance check for the node's pod] ***
+TASK [node-maintenance : Refuse unless MinIO agrees] ***************************
+msg: 'MinIO allows taking veridex-agent-1 down: the other drives hold write quorum
+veridex-server-1           : ok=8    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+== check veridex-agent-2
+TASK [node-maintenance : Note whether the node is a MinIO domain] **************
+TASK [node-maintenance : Find the MinIO pod running on the node] ***************
+TASK [node-maintenance : Assert exactly one MinIO pod runs on the node] ********
+TASK [node-maintenance : Call the MinIO maintenance check for the node's pod] ***
+TASK [node-maintenance : Refuse unless MinIO agrees] ***************************
+msg: 'MinIO allows taking veridex-agent-2 down: the other drives hold write quorum
+veridex-server-1           : ok=8    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+== check veridex-server-1
+TASK [node-maintenance : Note whether the node is a MinIO domain] **************
+TASK [node-maintenance : Find the MinIO pod running on the node] ***************
+TASK [node-maintenance : Assert exactly one MinIO pod runs on the node] ********
+TASK [node-maintenance : Call the MinIO maintenance check for the node's pod] ***
+TASK [node-maintenance : Refuse unless MinIO agrees] ***************************
+msg: 'MinIO allows taking veridex-server-1 down: the other drives hold write quorum
+veridex-server-1           : ok=8    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+== check veridex-server-2
+TASK [node-maintenance : Note whether the node is a MinIO domain] **************
+TASK [node-maintenance : Find the MinIO pod running on the node] ***************
+TASK [node-maintenance : Assert exactly one MinIO pod runs on the node] ********
+TASK [node-maintenance : Call the MinIO maintenance check for the node's pod] ***
+TASK [node-maintenance : Refuse unless MinIO agrees] ***************************
+msg: 'MinIO allows taking veridex-server-2 down: the other drives hold write quorum
+veridex-server-1           : ok=8    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+== check veridex-server-3
+TASK [node-maintenance : Note whether the node is a MinIO domain] **************
+TASK [node-maintenance : Find the MinIO pod running on the node] ***************
+msg: veridex-server-3 is not a MinIO domain. No MinIO check applies; a drain is still
+TASK [node-maintenance : Assert exactly one MinIO pod runs on the node] ********
+TASK [node-maintenance : Call the MinIO maintenance check for the node's pod] ***
+TASK [node-maintenance : Refuse unless MinIO agrees] ***************************
+veridex-server-1           : ok=5    changed=0    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   

@@ -320,8 +320,42 @@ data:
               class: storage
             annotations:
               summary: "MinIO has {{ $value }} drive(s) offline -- the set is degraded and one further failure stops writes"
+          # Quorum is a property of the set, not of one server's view of it.
+          # Two independent signals, either of which pages:
+          #   1. No server sees three drives online. max(), not per series:
+          #      the first version (per series) paged P0 on 2026-09-27 when a
+          #      single restarted pod exported a two-drive startup view for
+          #      ~105 s while the other three saw four and every write
+          #      succeeded (Gate 13 finding G13-FINDING-1, Gate 24 reopened).
+          #   2. Fewer than three pods pass readiness, which is
+          #      /minio/health/cluster -- MinIO's own write-quorum check. The
+          #      survivors' drive counts did not drop during that ~50 s
+          #      outage, so a max()-only rule could stay quiet if their view
+          #      lags; readiness does not depend on the metrics cache.
+          #      sum(), not count(== 1): an unready pod keeps its series at 0,
+          #      so all four unready sums to 0 and fires, while a
+          #      kube-state-metrics outage (no series at all) sums to nothing
+          #      and does not page P0 for MinIO. absent() would have.
+          #      max by (pod) first: if two kube-state-metrics instances are
+          #      scraped at once (a rolling update surges one), every series
+          #      is doubled and a plain sum could hide a real drop.
+          #   3. Neither series exists at all -- the StatefulSet is deleted,
+          #      pruned, or every pod is unschedulable -- gated on
+          #      kube-state-metrics itself being up, so a monitoring outage
+          #      does not masquerade as branch 3 firing. Without this, sum()
+          #      of an empty selector is empty, not 0 (found by the Tier 2
+          #      review of this fix, 2026-09-27): the object store could be
+          #      completely gone and only MinIOPodCountLow (P2, 5m) would
+          #      page. `and on()` ignores labels: it only asks whether
+          #      kube-state-metrics has any Up series, not which one.
           - alert: MinIOWriteQuorumLost
-            expr: minio_cluster_drive_online_total < 3
+            expr: |
+              max(minio_cluster_drive_online_total) < 3
+              or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3
+              or (
+                absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})
+                and on() (up{job="kube-state-metrics"} == 1)
+              )
             for: 1m
             labels:
               # P0 per observability-catalogue.md section 7, which lists "MinIO
@@ -329,7 +363,7 @@ data:
               severity: P0
               class: storage
             annotations:
-              summary: "MinIO has only {{ $value }} drive(s) online: below write quorum for a 4-drive EC:2 set, so the set is read-only or unavailable"
+              summary: "MinIO is below write quorum ({{ $value }}): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
           # A heal that never drains means a drive came back but its share is
           # not being reconstructed. 30m is the healing-time objective from
           # the capacity policy §6 -- itself a target, not a measured figure.
@@ -480,6 +514,9 @@ data:
                   kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"}
                 )
               ) < 4
+              # count() over nothing is empty, not 0, so without this the
+              # alert would go silent instead of firing if every series went.
+              or absent(kube_pod_info{namespace="veridex-object", pod=~"minio-[0-9]+"})
             for: 5m
             labels:
               severity: P1
@@ -845,8 +882,11 @@ data:
       - name: notification-fabric
         interval: 30s
         rules:
+          # EG17 DRILL (2026-09-28): the Watchdog is made to never fire, so
+          # its IRM heartbeat pings stop and IRM must page. TEMPORARY --
+          # revert this commit to restore `expr: vector(1)`.
           - alert: Watchdog
-            expr: vector(1)
+            expr: vector(1) == 0
             labels:
               severity: P3
               class: meta
@@ -856,15 +896,25 @@ data:
             expr: increase(alertmanager_notifications_failed_total[5m]) > 0
             for: 1m
             labels:
-              severity: P1
+              severity: P0
               class: meta
             annotations:
               summary: "Alertmanager {{ $labels.integration }} notification delivery is failing"
+          # Both self-health alerts are P0 (was P1, changed 2026-09-27): P1
+          # routes to ops-urgent, which only reaches the in-cluster sink, so on
+          # 2026-09-26 this alert fired and reached nobody. "The alert fabric is
+          # broken" must leave the cluster, and P0 (`page`) is the tier that
+          # reaches Grafana IRM.
+          #
+          # vmsingle is included so a scrape gap is seen, but a vmsingle
+          # outage cannot page through this rule: vmalert evaluates it against
+          # vmsingle itself, so the query fails instead of returning 0. That
+          # case is caught only by the external Watchdog heartbeat.
           - alert: AlertEvaluationPathDown
-            expr: up{job=~"vmalert|vmagent|alertmanager"} == 0 or absent(up{job="vmalert"}) or absent(up{job="vmagent"}) or absent(up{job="alertmanager"})
+            expr: up{job=~"vmalert|vmagent|vmsingle|alertmanager"} == 0 or absent(up{job="vmalert"}) or absent(up{job="vmagent"}) or absent(up{job="vmsingle"}) or absent(up{job="alertmanager"})
             for: 2m
             labels:
-              severity: P1
+              severity: P0
               class: meta
             annotations:
               summary: "A notification-fabric component is absent or down"

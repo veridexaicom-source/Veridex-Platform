@@ -9,8 +9,56 @@ Plan: `docs/Engineering Documents/Initial Stages Plan.txt`
 
 ## Position
 
-Last gate deliverable **D130**, last gate exit-gate check **EG141** (Gate 22,
-closed 2026-09-27). The next closed gate starts at **D131** and **EG142**.
+Last gate deliverable **D160**, last gate exit-gate check **EG204** (Gate 14,
+closed 2026-09-28). The next closed gate starts at **D161** and **EG205**.
+
+**Gate 14 closed 2026-09-28.** Built ahead of Gate 13 under O8; closes now
+that Gate 13 has closed. All 25 live checks (C1-C5, E1-E5, S1-S4, B1-B11)
+PASS; G14-B12 remains DEFERRED under O14 (one human builder), not PASS, with
+no cumulative number assigned. Found, mid-closure, that the CI-published
+gate14-data-worker/veridex-auth-service/o10-drift-check images went private
+when the repository transferred on 2026-09-25 (a first post-transfer publish
+inherits the then-private repo's visibility) — worked around for this
+closure with a one-off rebuild under a different public account; the
+underlying visibility is not yet fixed and is recorded as a residual item
+in `docs/evidence/gates/gate-14/closure.md` Sec.8. Gate 15 may now build.
+
+**Gate 13 closed 2026-09-28.** Built 2026-09-21 (docs/evidence/gates/gate-13/
+build-status.md), held open under ordering decision O1 until Gates 22, 23 and
+24 closed, and by O8 while Gate 14 was built ahead of it. Its own closure run
+found a real regression in the already-closed Gate 24 (a false P0 page from a
+real single-instance loss) and fixed it before closing — see the Gate 24
+paragraph below and `docs/evidence/gates/gate-13/closure.md` Sec.5. Gate 14
+may now close once its own remaining prerequisites are met.
+
+**Gate 24 reopened and re-closed, 2026-09-27 (Reopen log; Closed gates).** A
+real one-instance loss during Gate 13's closure run paged a false P0
+`MinIOWriteQuorumLost` (per-series drive check). Fixed on
+`fix/gate-24-quorum-rule` (PR #290, merged `c6119972`): the rule is now
+set-wide across drives plus an independent MinIO-readiness signal. A Tier 2
+review of that fix found a further gap (I1: the fixed rule could go quiet on
+a *complete* outage, since `sum()` over an empty selector is empty, not 0) —
+fixed on `fix/gate-24-quorum-rule-followup` (PR #293, merged `a323f60`). Gate
+24 re-closed against the fully deployed state at `a323f60`; see
+`docs/evidence/gates/gate-24/closure-2026-09-27-reclose.md`. The original
+closure record (`closure.md`) is unedited and stays as history — the
+paragraph below is that original closure's own note, unchanged, describing
+the closure it was written against, which this reopen/re-close builds on
+without editing.
+
+**Gate 24 closed; under O1, Gate 13 closes next.** The capacity alerts are
+boundary-tested on the deployed rules but have never fired for real, and
+write-stop is procedural until Gate 18's bucket quotas exist. The healing-time
+objective is a target, not a measurement. See
+`docs/evidence/gates/gate-24/closure.md` Sec.8.
+
+**Gate 23 closed with its C7 guard bounded, by owner decision.** The guard
+stops accidental or unnoticed MinIO topology weakening. It cannot stop a
+committer who edits a manifest and the guard together (P2, deferred under
+O14). The content of the minio-bucket-policy CronJob, which mounts the MinIO
+root credentials, is unchecked and tracked as a supply-chain/secrets risk.
+See `docs/evidence/gates/gate-23/closure.md` Sec.8. Under O1, Gate 24 closed
+next (see above), then Gate 13.
 
 **Gate 22 closed ahead of Gates 13-21, under O1.** O1 fixes the closure order
 22 → 23 → 24 → 13 and makes Gates 22-24 depend on Gates 0-12 plus Gate 13's
@@ -135,11 +183,17 @@ closure evidence; `docs/evidence/legacy/README.md` maps it to Revision 3 gates.
 | 32 | Namespace operationalization | D105–D110 | EG109–EG118 | 2026-09-19 | `f3a94c6` | `758bbab0524f57146fcef07ca15a429294ae01d6` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; veridex-policy-test namespace UID 75acbe48-0c4c-4c75-8e5a-098802ca82bf; API https://10.2.0.100:6443 | `docs/evidence/gates/gate-32/closure.md` |
 | 12 | Longhorn | D111–D121 | EG119–EG130 | 2026-09-20 | `f3a94c6` | `3cdebc4d79408532e8659aff50f4cbc7195e19d2` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443; same cluster, confirmed by the UID check in `scripts/start-netcup-kube-tunnel.ps1`); hosts veridex-server-1/2/3, veridex-agent-1/2 (SSH host-key fingerprints in `ansible/files/known_hosts`) | `docs/evidence/gates/gate-12/closure.md` (**EG121 DEFERRED to Gate 13** under ordering decision O7 — see below) |
 | 22 | KMS key incident and rotation | D122–D130 | EG131–EG141 | 2026-09-27 | `f3a94c6` | `cb7003d` (S3 checks EG132/EG136/EG137); `062e205` (the other eight) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443); repository github.com/veridexaicom-source/Veridex-Platform | `docs/evidence/gates/gate-22/closure.md` |
+| 23 | MinIO scheduling rules | D131–D138 | EG142–EG149 | 2026-09-27 | `f3a94c6` | `10a863f` (main, PR #282) + `e018f60` (capture script) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-23/closure.md` (**C7 guard boundary and CronJob-content risk accepted by the owner** — see Position note) |
+| 24 | MinIO capacity policy | D139–D144 | EG150–EG158 | 2026-09-27 | `f3a94c6` | `6ac4433` (main, PR #285, Argo CD Synced) + `e48a46a` (policy doc reconcile and capture scripts) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure.md` (**reopened same day, see Reopen log — superseded by the row below**) |
+| 24 | MinIO capacity policy (re-closed after reopen) | D145–D149 | EG159–EG167 | 2026-09-27 | `f3a94c6` | `a323f60` (main, PR #293, Argo CD Synced, vmalert reloaded), following `c6119972` (main, PR #290) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-24/closure-2026-09-27-reclose.md` |
+| 13 | Four-domain MinIO | D150–D154 | EG168–EG179 | 2026-09-28 | `f3a94c6` | `6c3fb7b` (docs/gate-13-closure), operator-run checks tagged `gate13-evidence-ca44b65` | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443); hosts veridex-server-1/2/3, veridex-agent-1/2 | `docs/evidence/gates/gate-13/closure.md` (**built 2026-09-21, closed 2026-09-28 under ordering decisions O1/O8; discharges Gate 12's deferred EG121 (O7); found and fixed the Gate 24 regression closed in the row above**) |
+| 14 | Data services | D155–D162 | EG180–EG204 | 2026-09-28 | `f3a94c6` | `055eb5bbe909d250d345b0ec7f34918b4e403a6b` (docs/gate-14-closure) | kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443) | `docs/evidence/gates/gate-14/closure.md` (**built ahead of Gate 13 under O8; G14-B12 DEFERRED under O14, no number assigned; a Tier 2 review found this session's own first-draft closure checks duplicated and weakened already-reviewed scripts, fixed by using the originals (Sec.7.2); GHCR image-visibility residual, see Sec.8**) |
 
 ## Reopen log
 
 | Date (UTC) | Gate | Trigger | Evidence | Cascaded to |
 |---|---|---|---|---|
+| 2026-09-27 | 24 | **Regression** (skill §4), found by Gate 13's closure run: G24-C9's invariant "one drive lost keeps write quorum and must not fire" does not hold in a real one-instance loss. G13-C4 hard-stopped minio-3 at 21:48:56Z; the restarted pod exported `minio_cluster_drive_online_total`=2 for ~105 s while the other three servers saw 4 and every write succeeded. The per-series rule `minio_cluster_drive_online_total < 3` fired `MinIOWriteQuorumLost` (P0) at 21:51:00Z and Alertmanager delivered it (4 webhook notifications). Reopened by the repository owner ("reopen Gate 24 and fix"). | `docs/evidence/gates/gate-13/runtime/closure/g13-finding-false-quorum-page.md`; `g13-c4.txt`, `g13-c5.txt`, `g13-c6.txt` in the same directory | **No closed gate.** Gates 25–31 are not closed. Gate 13 (built, not closed) depends on Gate 24 explicitly and stays unclosable until Gate 24 closes again (O1). Gate 32 is closed and numerically later but is not cascaded: the plan places it at Gate 10 ("Gate 32 (namespace enumeration) runs here"), it closed on 2026-09-19 before Gate 24 did, and its closure cites no Gate 24 evidence. |
 
 ## Ordering decisions
 

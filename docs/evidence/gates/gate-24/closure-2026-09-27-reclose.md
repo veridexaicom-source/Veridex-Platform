@@ -1,0 +1,269 @@
+GATE 24 — MinIO capacity policy (re-closed after reopen)
+
+Verdict: PASS
+Closed (UTC): 2026-09-27T23:12:51Z
+Plan: docs/Engineering Documents/Initial Stages Plan.txt @ f3a94c675163f83dc4a83c085b7266533c70566e, sha256 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+Tested repo commit: a323f60491b7928eaeb0a67befe756ce3a11bd42 (main, merge of PR #293; Argo CD Application monitoring Synced/Healthy at this revision, vmalert reloaded), following c6119972b28a8b59dabfd574dba291aaf8142a30 (main, merge of PR #290)
+Target identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443)
+High-risk: yes — CLAUDE.md Sec.12: MinIO persistence (capacity limits that protect etcd on the shared control-plane filesystems). This closure is read-only; the two PRs it certifies changed a GitOps-reconciled alerting rule only, no PV or workload spec.
+Verifier independence: Tier 2 for the design (PR #290) and for its I1 gap (PR #293's motivating finding) — a reviewer on a different model (Claude Opus, this session's implementer was Claude Sonnet 5 / Claude Opus 5.5 across the session), clean context, no access to the implementer's reasoning, read-only, ran the pinned vmalert-tool itself via Docker. PR #293's own fix (the code that closes the finding) was verified by unit tests, mutation tests and a live dry-run against the deployed rule, not by a second independent-model pass — disclosed per skill Sec.6 rather than claimed as a second Tier 2 round. Not Tier 3: same machine, same operator.
+
+0. WHY THIS GATE WAS REOPENED
+
+   Gate 24 closed once, 2026-09-27T21:07:04Z (docs/evidence/gates/gate-24/closure.md,
+   unedited — this record does not replace it). During Gate 13's closure run,
+   an authorized destructive test (G13-C4) hard-stopped MinIO pod minio-3.
+   The restarted pod exported minio_cluster_drive_online_total=2 for ~105 s
+   after Kubernetes reported it Ready, while the other three servers
+   correctly reported 4 the whole time and every write succeeded — no
+   quorum was actually lost. The deployed rule
+   (minio_cluster_drive_online_total < 3, evaluated per server) fired
+   MinIOWriteQuorumLost (P0) at 21:51:00Z and Alertmanager delivered it.
+   This contradicted the original closure's own G24-C9 assertion ("one
+   drive lost keeps write quorum and must not fire"), so it is a
+   REGRESSION under skill Sec.4, not a new gap: the boundary test that
+   proved that claim pinned one metric value and could not have modeled
+   "one server disagrees with the others". Full timeline:
+   docs/evidence/gates/gate-13/runtime/closure/g13-finding-false-quorum-page.md.
+   Ledger reopen-log row: docs/evidence/gate-ledger.md, 2026-09-27.
+
+1. OBJECTIVE
+
+   Plan states no End state; objective quoted from gate introduction:
+
+   "Actual thresholds, not a general safety margin. For four 30 GiB drives:
+   raw capacity 120 GiB; approximate erasure‑coded usable capacity 60 GiB;
+   operationally safe usable capacity is less than 60 GiB, because healing
+   requires headroom."
+
+   Unchanged from the original closure — the objective the gate proves did
+   not move; only the write-quorum alert's implementation did.
+
+2. SCOPE
+
+   In scope:
+     - Re-proving all nine "Define:" items live against the deployed state,
+       because the write-quorum alert (Sec.9 item) changed.
+     - The MinIOWriteQuorumLost fix itself: set-wide drive quorum, a
+       readiness signal independent of the metrics cache, and a
+       full-outage branch that does not depend on kube-state-metrics being
+       falsely inferred up.
+     - The unit-test replay of the 2026-09-27 incident and of the gap the
+       Tier 2 review found in the first fix.
+   Out of scope (unchanged from the original closure):
+     - Automatic write rejection at write-stop (bucket hard quotas) → Gate 18.
+     - Measuring heal time at real data volume, and permanent domain loss →
+       Gate 29 (drill); B2 mirror → Gate 25.
+     - MinIO's own acceptance and production approval → Gate 13 (still
+       blocked pending this gate's re-close, per ordering decision O1/O8).
+     - Alert routing and paging delivery → the Gate 11 alert fabric.
+     - A real two-server loss, and a real complete-outage page → not
+       exercised live in this closure either; see Sec.8.
+
+3. PROCESSES ACTIVATED
+
+   Unchanged from the original closure (docs/evidence/gates/gate-24/closure.md
+   Sec.3), with the write-quorum alert's expression corrected:
+     - Capacity alerting on MinIO object bytes and object count — owner:
+       Argo CD (vmalert rules) — detection: MinIOMetricsMissing (P2).
+     - etcd protection on the shared control-plane filesystems
+       (MinIODomainFilesystemLow, P1) — owner: Argo CD.
+     - Availability alerts: offline drives, write quorum, healing backlog —
+       owner: Argo CD — detection: MinIOMetricsMissing; and, specific to
+       this re-close, MinIOPodCountLow (P2) as a fallback if the write-quorum
+       rule's own kube-state-metrics dependency goes dark (Sec.8).
+     - The write-stop response — owner: human operator, per policy Sec.3 —
+       unchanged.
+
+4. DELIVERABLES
+
+     D145. docs/data-plane/minio-capacity-policy.md — write-quorum row corrected to state the three-signal condition @ 8a7e5e9 (PR #290), a323f60 (PR #293)
+     D146. kubernetes/infrastructure/monitoring/vmalert-deployment.yaml, alert MinIOWriteQuorumLost — set-wide drive check, readiness check, gated full-outage check @ c6119972 (PR #290), a323f60 (PR #293)
+     D147. scripts/gate24-capacity-checks.py, function c9() — live boundary tests for all three signals, including the 2026-09-27 replay (one real server pinned to 2) and the full-outage-while-monitoring-up probe @ c6119972, a323f60
+     D148. tests/vmalert/minio-write-quorum.test.yml — 8 unit cases on the pinned vmalert-tool (replay, adjacent-quiet, each signal alone, whole set down, monitoring down, duplicate series, full outage) @ c6119972, a323f60
+     D149. docs/evidence/gate-ledger.md — reopen-log row (this gate) and this closure's row @ this commit
+
+5. TECHNICAL DETAIL
+
+   Resource table (live, VERIFIED this run, 2026-09-27T23:12-23:13Z):
+
+     | Quantity | Value |
+     |---|---|
+     | Server set | 1 pool, 1 set, 4 drives; write quorum 3, read quorum 2 (EC:2) |
+     | Object data now | 0.232 GiB, 556 objects (Gate 13's acceptance run; 7-day lifecycle not yet expired) |
+     | Smallest free inodes | 16,480,469 (veridex-server-1) |
+     | MinIOWriteQuorumLost errors, last 1h | 0 (fresh reload; was 1/rule immediately after the PR #290 deploy, from vmsingle's own restart during an unrelated PR merge, decayed out of the 1h window) |
+
+   Decision rationale:
+     - The rule is now three signals joined by `or`, none of them a plain
+       per-series threshold on a metric one server can misreport alone:
+       (1) max() of drive counts across servers — a single server's wrong
+       self-view no longer satisfies the expression; (2) sum() of
+       kube-state-metrics' own Ready condition for MinIO pods, de-duplicated
+       by max by (pod) against a kube-state-metrics rolling-update surge
+       (Deployment kube-state-metrics: 1 replica, maxSurge 25%, VERIFIED
+       live) — MinIO's own /minio/health/cluster probe, independent of the
+       metrics cache that fooled signal (1) in the incident; (3) absent()
+       of that same readiness metric, gated by
+       `and on() (up{job="kube-state-metrics"} == 1)` so a monitoring outage
+       cannot itself page P0 for MinIO — found missing by the Tier 2 review
+       (I1): sum() over an empty selector is empty, not 0, so a complete
+       object-store loss (StatefulSet deleted, every pod unschedulable)
+       would otherwise have paged only MinIOPodCountLow (P2, 5m).
+     - Severities and thresholds otherwise unchanged from the original
+       closure's rationale (docs/evidence/gates/gate-24/closure.md Sec.5).
+
+6. EXIT GATE
+
+   Every check re-run live against the fully deployed fix (a323f60, vmalert
+   reloaded, error counters clear). Method and evidence paths unchanged from
+   the original closure; each result restates this run's live values.
+
+     EG159. Warning threshold.
+            Method: python scripts/gate24-capacity-checks.py C1
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c1.txt
+            Result: PASS — 180 GiB (60%) / 193273528320 bytes, P2, 15m; live object bytes 0.232 GiB, headroom 179.8 GiB; boundary exact.
+     EG160. Critical threshold.
+            Method: python scripts/gate24-capacity-checks.py C2
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c2.txt
+            Result: PASS — 225 GiB (75%), P2, 15m; headroom 224.8 GiB; boundary exact.
+     EG161. Write-stop / escalation threshold.
+            Method: python scripts/gate24-capacity-checks.py C3
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c3.txt
+            Result: PASS — 240 GiB (80%), P1, 5m; headroom 239.8 GiB; policy states the stop-writes action.
+     EG162. Minimum free capacity during one-node loss.
+            Method: python scripts/gate24-capacity-checks.py C4
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c4.txt
+            Result: PASS — 4/4 drives online, write quorum 3, one loss keeps writes; every domain filesystem ≥ 25 GiB free.
+     EG163. Maximum supported object count.
+            Method: python scripts/gate24-capacity-checks.py C5
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c5.txt
+            Result: PASS — 556 live objects, well below the 2,000,000 threshold and the ~16.48M inode floor on veridex-server-1; boundary exact.
+     EG164. Healing-time objective.
+            Method: python scripts/gate24-capacity-checks.py C6
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c6.txt
+            Result: PASS — MinIOHealingBacklog (P2, 30m) fires at 1 healing drive, quiet at 0; no drive healing now.
+     EG165. Expansion procedure.
+            Method: python scripts/gate24-capacity-checks.py C7
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c7.txt
+            Result: PASS — policy defines new-pool expansion and forbids PV-capacity-only expansion; unchanged from the original closure.
+     EG166. What happens when differently sized disks are used.
+            Method: python scripts/gate24-capacity-checks.py C8
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c8.txt
+            Result: PASS — smallest-drive sizing and equal-PV-capacity rules unchanged; live layout unchanged since the original closure.
+     EG167. Monitoring for offline drives, healing backlog and write quorum.
+            Method: python scripts/gate24-capacity-checks.py C9
+            Evidence: docs/evidence/gates/gate-24/runtime/g24-c9.txt
+            Result: PASS — vmalert reload successful, 11/11 MinIO rules loaded, 0 errors in the last hour on every rule including MinIOWriteQuorumLost; DrivesOffline, HealingBacklog, DomainFilesystemLow (exactly the four MinIO domains), MetricsMissing all boundary-tested as before. MinIOWriteQuorumLost newly asserted branch by branch on live series: (a) drive branch fires at 2, quiet at 3; (b) the 2026-09-27 replay — one real server's series pinned to 2, the other three left as they are — stays quiet; (c) readiness branch fires at 2 Ready, quiet at 3; (d) with the pod-ready series renamed away (no match) and the real live kube-state-metrics up{} series left untouched, the alert fires — the exact case the original fix (PR #290) missed and PR #293 added. None of the nine rules is firing now.
+
+   Stop condition: Plan states none.
+   Triggered: no.
+
+7. ROLLBACK
+
+   7.1 Reversal procedure
+       - Closing changes no cluster state beyond the two already-merged
+         GitOps commits this record certifies. Reverting this record means
+         reverting PR #290 and #293 (or just #293, to fall back to the
+         first fix with I1 open) via a new commit — never rewriting
+         history — and Argo CD reconciles the ConfigMap; vmalert reloads
+         within its configCheckInterval (30s).
+       - Reverting past PR #290 restores the original per-series rule and
+         re-opens this exact regression; do not do this without a
+         replacement fix in the same change.
+       - Nothing is destroyed. No data, PV or MinIO object was touched by
+         either PR.
+
+   7.2 Adversarial hardening loop — 4 iterations across both PRs, cap 11
+       not reached, no oscillation.
+       - Iteration 1 (design, PR #290): analyzed the original per-series
+         rule against the incident; picked max() for drives and, initially,
+         count(==1) with an absent() readiness branch. Attacked by
+         replaying the incident as a unit case: passed for the drive fix,
+         but self-review found the initial absent()-based readiness branch
+         would page P0 on any kube-state-metrics blip — a new false
+         positive of the same shape as the one being fixed.
+       - Iteration 2: fixed by switching to sum() without absent()
+         (commit 558854b). Attacked with a new unit case (kube-state-metrics
+         down, MinIO healthy → must not fire) and a mutation restoring the
+         absent() version: both behaved as predicted (quiet; caught).
+         Re-identification found kube-state-metrics runs 1 replica with a
+         25% rolling-update surge, so two scrapes of the same pod could
+         double-count.
+       - Iteration 3: fixed with max by (pod) before summing (commit
+         edd1c63). Attacked with a duplicate-series unit case and a
+         plain-sum() mutation: both behaved as predicted (fires; caught).
+         PR #290 opened and merged (c6119972) on this state.
+       - Iteration 4 (Tier 2 review, post-merge): an independent reviewer
+         on a different model, clean context, ran the pinned vmalert-tool
+         itself and found I1 (Critical for this record's purposes even
+         though the reviewer rated it "Important"): sum() over an empty
+         selector is empty, not 0, so a complete outage paged only P2. It
+         also raised I2 (the readiness signal now depends on one
+         kube-state-metrics replica), I3 (the true quorum-loss page latency,
+         ~2.5-3.5 minutes, is ASSUMED not measured), and five Suggestions
+         (S1-S5). Fixed I1 with the kube-state-metrics-gated absent()
+         branch (commit d28c208, PR #293). Attacked with a new unit case
+         (full outage, monitoring verifiably up → must fire) and two
+         mutations (branch removed; branch present but unguarded): all
+         behaved as predicted. Re-identification after this fix found
+         nothing new; loop stopped.
+       - Findings NOT changed in code, disclosed as residual risk instead
+         (Sec.8): I2, I3, S1 (silent on a StatefulSet rename — same
+         behavior as I1 before this fix, but scoped to a rename rather than
+         a full outage, still caught by MinIOPodCountLow at P2), S2 (drive
+         metric not job-scoped — latent, no second MinIO scrape exists),
+         S3 (max by (pod)'s stated rationale doesn't match the current
+         single-replica scrape config, though the code is still correct and
+         guards a real kube-state-metrics-version-upgrade overlap), S4
+         (MinIODrivesOffline and MinIOPodCountLow have the same
+         per-series/latent-double-count class of issue, not worsened by
+         this change, not fixed here), S5 (a control-plane partition
+         marking pods NotReady would also page P0 — accepted).
+
+   7.3 IIR attestation
+       - Immutable: both fixes are committed and merged (c6119972 = PR
+         #290; a323f60 = PR #293); the rule lives in Git and is reconciled
+         by Argo CD, not hand-patched. QUORUM_EXPR in
+         scripts/gate24-capacity-checks.py is asserted byte-for-byte equal
+         to the deployed YAML on every run (rule() in that script), so the
+         two cannot silently drift.
+       - Idempotent: scripts/validate-monitoring-configs.py and
+         scripts/capture-gate24-evidence.sh are read-only queries and
+         re-ran cleanly to the same PASS verdicts; Argo CD reports
+         Synced/Healthy with no drift. No host automation is owned by this
+         gate.
+       - Repeatable: a clean rebuild deploys the same ConfigMap via GitOps
+         from the same Git source; CI (ci.yml, "Parse the monitoring
+         configs with the pinned binaries") runs the same vmalert-tool
+         unittest on every PR, so the fix cannot regress silently. The only
+         manual steps are the API tunnel and running the capture script,
+         unchanged from the original closure.
+
+8. KNOWN LIMITATIONS
+
+   Everything the original closure disclosed (docs/evidence/gates/gate-24/closure.md
+   Sec.8) still applies. In addition, specific to this re-close:
+     - A real two-instance loss and a real complete outage have not been
+       exercised live. G13-C4/C5 exercised one real instance loss (which is
+       what surfaced this regression); the write-quorum rule's true-positive
+       path for two-or-more-instance loss, and its full-outage branch, are
+       proven only by the unit-test replay and by boundary tests on live
+       series (Sec.6, EG167).
+     - The readiness signal (branches 2 and 3) depends on a single
+       kube-state-metrics replica. If it is down during a real quorum loss,
+       branch 2 cannot fire and branch 3 is explicitly gated off (by
+       design, to avoid paging P0 for a monitoring outage) — only branch 1
+       (drive counts) would catch it, which is exactly the signal the
+       2026-09-27 incident showed can lag on the affected server itself.
+       Not fixed in this closure; recorded as an accepted gap.
+     - The time to page a real quorum loss is ASSUMED at roughly 2.5-3.5
+       minutes (MinIO probe ~30-55s + kube-state-metrics scrape ~30s +
+       vmalert evaluation 30s + the rule's own 1m hold), not measured.
+     - MinIODrivesOffline and MinIOPodCountLow were not changed in this
+       closure and may carry a smaller version of the same per-series
+       false-positive/false-negative shape (Tier 2 review S4); not in
+       scope here.
+     - The drive-count branch (`max(minio_cluster_drive_online_total)`) is
+       not scoped to `job="minio"`; latent, since no second exporter of
+       that metric name currently exists.

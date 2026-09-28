@@ -12,7 +12,7 @@ derived from measurements taken on the four domains on 2026-09-21.
 | Gate | 24 (MinIO capacity policy) |
 | Applies to | StatefulSet `minio` in `veridex-object`, four pods, one erasure set |
 | Built at | Gate 13 (`docs/evidence/gates/gate-13/`) |
-| Status | **Built, not closed.** Gate 22 must close before this gate can pass. |
+| Status | **Closed** — Gate 24 closure record `docs/evidence/gates/gate-24/closure.md`. |
 
 ## 1. The measurement this policy is built on
 
@@ -71,7 +71,7 @@ Expressed as **absolute object bytes**, measured by
 
 | Threshold | Level | Object data | Bytes | Action |
 |---|---|---|---|---|
-| **Warning** | P3 | 180 GiB (60%) | `193273528320` | Plan expansion. No operational restriction. |
+| **Warning** | P2 | 180 GiB (60%) | `193273528320` | Plan expansion. No operational restriction. |
 | **Critical** | P2 | 225 GiB (75%) | `241591910400` | Expansion must be scheduled. Stop onboarding new bulk workloads. |
 | **Write-stop / escalation** | **P1** | **240 GiB (80%)** | `257698037760` | Stop accepting new writes. Page the on-call. Do not wait for expansion. |
 
@@ -130,9 +130,10 @@ Derivation: when the lost domain returns, MinIO rebuilds its share from
 parity. The rebuild reads from survivors and writes to the replacement, which
 rebinds the same local PV and therefore starts with whatever it had. The
 binding constraint is that the survivors must not be at their cap while
-serving both client traffic and the heal. 25 GiB per domain is the 100 GiB
-of set-wide slack that the 80% write-stop threshold already guarantees,
-expressed per drive.
+serving both client traffic and the heal. At EC:2 over four drives each drive
+holds half of the object bytes' raw footprint, so at the 240 GiB write-stop
+threshold each drive holds 120 GiB of its 150 GiB cap. That leaves 30 GiB per
+drive, which covers the 25 GiB minimum with 5 GiB to spare.
 
 If a domain is lost **permanently** (disk loss, not instance loss), its share
 must be rebuilt onto a replacement node. This cluster has no spare node, so
@@ -249,15 +250,20 @@ Required signals, with the alert that carries each. Rules live in
 
 | Signal | Alert | Condition |
 |---|---|---|
-| Offline drives | `MinIODrivesOffline` | any drive offline for 2m |
-| Write quorum | `MinIOWriteQuorumLost` | fewer than 3 drives online |
-| Healing backlog | `MinIOHealingBacklog` | heal queue non-empty for 30m |
-| Capacity — warning | `MinIOCapacityWarning` | object bytes ≥ 180 GiB for 15m |
-| Capacity — critical | `MinIOCapacityCritical` | object bytes ≥ 225 GiB for 15m |
-| Capacity — write-stop | `MinIOCapacityWriteStop` | object bytes ≥ 240 GiB for 5m |
-| Object count | `MinIOObjectCountHigh` | ≥ 2,000,000 objects for 30m |
-| Node filesystem | `MinIODomainFilesystemLow` | a domain's `/` below 15% free |
-| Scrape health | `MinIOMetricsMissing` | no MinIO metrics for 15m |
+| Offline drives | `MinIODrivesOffline` (P2) | any drive offline for 2m |
+| Write quorum | `MinIOWriteQuorumLost` (P0) | for 1m: no server sees 3 drives online, or fewer than 3 pods pass cluster-health readiness, or every MinIO pod is gone while monitoring itself is up |
+| Healing backlog | `MinIOHealingBacklog` (P2) | a drive still healing after 30m |
+| Capacity — warning | `MinIOCapacityWarning` (P2) | object bytes ≥ 180 GiB for 15m |
+| Capacity — critical | `MinIOCapacityCritical` (P2) | object bytes ≥ 225 GiB for 15m |
+| Capacity — write-stop | `MinIOCapacityWriteStop` (P1) | object bytes ≥ 240 GiB for 5m |
+| Object count | `MinIOObjectCountHigh` (P2) | ≥ 2,000,000 objects for 30m |
+| Node filesystem | `MinIODomainFilesystemLow` (P1) | a domain's `/` below 15% free for 10m |
+| Scrape health | `MinIOMetricsMissing` (P2) | no MinIO metrics for 15m |
+
+Severities follow `docs/architecture/observability-catalogue.md` §7
+(commit `6f3d803`). Gate 23 added `MinIOPodCountLow` and
+`MinIODomainCountLow` to the same group; they are topology alerts, not
+capacity alerts, and are documented with Gate 23.
 
 `MinIODomainFilesystemLow` is the one that protects etcd. It watches the
 **filesystem**, not MinIO's own accounting, because MinIO's usable-capacity

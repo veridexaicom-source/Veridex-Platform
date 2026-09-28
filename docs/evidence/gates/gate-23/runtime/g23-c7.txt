@@ -1,0 +1,19 @@
+gate: 23
+check: G23-C7
+captured_utc: 2026-09-27T20:18:36Z
+repo_commit: e018f608a007709a2ceefa693299a1389d1ca20a
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/verify-minio-topology.py; python tests/test_verify_minio_topology.py 2>&1 | tail -1; echo "weakenings: $(python -c 'import importlib.util as u;s=u.spec_from_file_location("t","tests/test_verify_minio_topology.py");m=u.module_from_spec(s);s.loader.exec_module(m);print(len(m.WEAKENINGS))')"
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: CI is static: it cannot see live drift (C8 does). The guard's accepted boundary: it cannot stop a committer who edits a manifest and the guard together (P2 review, deferred under O14).
+
+CI/admission rule preventing topology weakening
+
+MinIO topology OK: 4 replicas, required hostname anti-affinity, required veridex.io/storage-domain=minio node affinity, 4 unique node/path local PVs (Retain, non-CSI, outside /var/lib/longhorn), control-plane toleration present, PDB minAvailable=3, inventory agrees, root and minio Applications match their pinned documents, no other Application reaches MinIO, kustomization covers every manifest, env holds only non-tunable MINIO_* variables, secrets checksum current.
+OK
+weakenings: 43

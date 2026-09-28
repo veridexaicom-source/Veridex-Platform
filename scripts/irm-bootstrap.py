@@ -16,10 +16,23 @@ Converged objects (docs/operations/alert-notification-matrix.md):
                     notification rules in IRM, not a chain step.
   integration       veridex-alertmanager (type alertmanager), default route
                     -> veridex-platform
+  heartbeat         the same integration's heartbeat (D25 dead-man's switch).
+                    IRM creates it with the integration; this script only
+                    reads its link. Its timeout is set in the IRM UI -- the
+                    public API exposes the heartbeat read-only.
 
-The integration's webhook URL is a credential (anyone holding it can page
-on-call). It is never printed. --secret-out writes it into a Kubernetes
-Secret manifest for the caller to SOPS-encrypt; nothing else sees it.
+The integration's webhook URL and heartbeat URL are credentials (anyone
+holding one can page on-call, or keep a dead fabric looking alive). Neither is
+ever printed. --secret-out writes both into a Kubernetes Secret manifest for
+the caller to SOPS-encrypt; nothing else sees them.
+
+Heartbeat shape, VERIFIED against the Grafana OnCall source that IRM is built
+on (github.com/grafana/oncall af0fbd4, 2026-03-24) and ASSUMED to hold for
+Grafana Cloud IRM until the first --apply run proves it: the integration
+object carries `heartbeat: {"link": ...}` (or null), the link is the
+integration link + "heartbeat/", an alertmanager integration gets one on
+creation with a 600s timeout, and expiry raises an alert on that integration.
+The script fails closed if the link is missing or not of that form.
 
 API reference: grafana.com/docs/grafana-cloud/alerting-and-irm/irm/reference/oncall-api/
 Auth is a Grafana Cloud service account token (Authorization: Bearer) plus
@@ -46,6 +59,7 @@ INTEGRATION_TYPE = "alertmanager"
 SECRET_NAME = "alertmanager-irm-webhook"
 SECRET_NAMESPACE = "monitoring"
 SECRET_KEY = "url"
+HEARTBEAT_SECRET_KEY = "heartbeat-url"
 
 # Integration links look like <api>/integrations/v1/<type>/<token>/. Redact
 # them from anything echoed back from the API, error bodies included.
@@ -154,14 +168,21 @@ def ensure_integration(api: Api, chain: dict | None, dry: bool, log) -> dict | N
     return integration
 
 
-def secret_manifest(link: str) -> str:
+def heartbeat_link(integration: dict) -> str | None:
+    """The integration's heartbeat URL, or None if IRM did not give one in the expected form."""
+    link = (integration.get("heartbeat") or {}).get("link") or ""
+    expected = (integration.get("link") or "") + "heartbeat/"
+    return link if LINK.fullmatch(link) and link == expected else None
+
+
+def secret_manifest(link: str, heartbeat: str) -> str:
     # JSON is valid YAML; sops encrypts stringData per .sops.yaml.
     return json.dumps({
         "apiVersion": "v1",
         "kind": "Secret",
         "metadata": {"name": SECRET_NAME, "namespace": SECRET_NAMESPACE},
         "type": "Opaque",
-        "stringData": {SECRET_KEY: link},
+        "stringData": {SECRET_KEY: link, HEARTBEAT_SECRET_KEY: heartbeat},
     }, indent=2) + "\n"
 
 
@@ -197,14 +218,22 @@ def run(argv: list[str], environ=os.environ, log=print) -> int:
         return 2
 
     if args.dry_run:
+        if integration:
+            log(f"heartbeat link: {'present' if heartbeat_link(integration) else 'MISSING -- an apply run would fail'}")
         log("dry run: nothing was written.")
         return 0
     link = integration.get("link") or ""
     if not LINK.fullmatch(link):
         log("ERROR: the integration has no webhook link in the expected form.")
         return 1
+    heartbeat = heartbeat_link(integration)
+    if heartbeat is None:
+        log(f"ERROR: integration {INTEGRATION_NAME} has no heartbeat link of the form <link>heartbeat/; "
+            "check its Heartbeat tab in IRM. No Secret was written.")
+        return 1
+    log("heartbeat link: present")
     if args.secret_out:
-        args.secret_out.write_text(secret_manifest(link), encoding="utf-8")
+        args.secret_out.write_text(secret_manifest(link, heartbeat), encoding="utf-8")
         log(f"wrote Secret {SECRET_NAMESPACE}/{SECRET_NAME} manifest (value not shown).")
     log("converged.")
     return 0

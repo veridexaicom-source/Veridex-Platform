@@ -18,17 +18,17 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	temporalclient "go.temporal.io/sdk/client"
 
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/auth"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/cache"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/config"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/handler"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/llmproviders"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/mailer"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/middleware"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/model"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/router"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/service"
-	"github.com/caribrefresh-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/config"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/handler"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/llmproviders"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/mailer"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/router"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 var (
