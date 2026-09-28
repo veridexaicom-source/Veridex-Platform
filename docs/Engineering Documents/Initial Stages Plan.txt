@@ -559,8 +559,8 @@ Wave	Namespaces or services	Reason
 2	Stateless frontend and viewer surfaces	Limited dependencies and easy user‑visible validation.
 3	Auth and API services	Introduces identity, database, audit and API dependencies.
 4	File manager and ingestion	Adds MinIO, malware scanning, queues, OCR and long‑running transfers, and first exercises Backblaze B2 egress rules.
-5	Temporal workers and NATS clients	Adds asynchronous and redelivery paths.
-6	Data‑plane namespaces	CNPG, NATS, Temporal, MinIO and Longhorn only after component‑specific failure testing.
+5	Temporal workers and NATS clients (namespace `veridex-workers`) — client-side only, deliberately split from Wave 6's backing infrastructure, not the same namespace (Gate 33 resolution: docs/architecture/wave5-wave6-resolution.md)	Adds asynchronous and redelivery paths.
+6	Data‑plane namespaces, including `veridex-messaging` (NATS JetStream and Temporal Server backing infrastructure) — deliberately split from Wave 5's client-side namespace, not the same namespace (Gate 33 resolution)	CNPG, NATS, Temporal, MinIO and Longhorn only after component‑specific failure testing.
 7	Cluster services	Argo CD, monitoring, ingress, cert‑manager and kube‑system last, using narrowly reviewed component policies.
 Identity and credential policy
 Identity	Minimum privilege	Forbidden
