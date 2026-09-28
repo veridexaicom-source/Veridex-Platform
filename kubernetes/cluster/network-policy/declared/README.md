@@ -13,6 +13,12 @@ default-deny, so a policy that exists live is enforced.
 | `veridex-messaging` | DECLARED, not ENFORCED |
 | `veridex-derived` | DECLARED, not ENFORCED |
 
+`veridex-object/` is here for a different reason. It is **not** an O10
+namespace and the O10 guard does not cover it. Its policies are declared
+under ordering decision O17 and wait only for the live tests in
+`docs/data-plane/minio-network-policy-test-plan.md`. `lint-wave6-network-deferral.py`
+does not check it.
+
 `scripts/lint-wave6-network-deferral.py` checks, per namespace, as a
 best-effort early warning (it models Argo CD rendering and cannot prove it;
 the admission guard in `kubernetes/cluster/policies/o10-network-policy-deferral.yaml`

@@ -1,0 +1,90 @@
+# O17: DECLARED, not yet enforced (see 00-baseline.yaml).
+#
+# Every allowed flow below is taken from the committed manifests on
+# 2026-09-28, not from observed traffic -- Hubble flow metrics are not
+# exported and the MinIO audit log needs Grafana admin to read. Step 1 of
+# docs/data-plane/minio-network-policy-test-plan.md compares these against a
+# live flow capture before anything is enforced.
+#
+# MinIO servers (app.kubernetes.io/name=minio), S3 API and inter-node RPC on
+# :9000 (TLS). Console :9001 is admitted from nothing: no client uses it.
+#
+# Ingress :9000 from
+#   - the other three servers (erasure-set RPC, 04-statefulset.yaml args)
+#   - admin clients in this namespace labelled veridex.io/minio-client=admin:
+#     the minio-bucket-policy CronJob and the Gate 13 heal-audit Job
+#   - vmagent in monitoring (job minio, vmagent-deployment.yaml)
+#   - kubelet probes, from host, remote-node, health AND world, on :9000 only.
+#     `world` is deliberate: on this cluster Cilium intermittently resolves
+#     the kubelet's probe source as world (kubernetes/cluster/policies/
+#     argocd-health-probes.yaml; same trade-off as auth-safeguards). Pod IPs
+#     are not routable from outside the cluster, and :9000 requires TLS plus
+#     credentials for everything except health and metrics.
+# Application clients: none exist yet. Each future one gets its own rule
+# here, by namespace and label, in the change that introduces it -- never a
+# namespace-wide allow.
+#
+# Egress from
+#   - the other three servers on :9000
+#   - fluent-bit in monitoring on :9880 (MINIO_AUDIT_WEBHOOK_ENDPOINT)
+#   - DNS (00-baseline.yaml)
+# Nothing external: no KES (static KMS key), and the Gate 25 B2 mirror is
+# not built. Its egress is added with it.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: minio
+  namespace: veridex-object
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-object
+            app.kubernetes.io/name: minio
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-object
+            veridex.io/minio-client: admin
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: vmagent
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+    - fromEntities: [host, remote-node, health, world]
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-object
+            app.kubernetes.io/name: minio
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: fluent-bit
+      toPorts:
+        - ports: [{port: "9880", protocol: TCP}]
+---
+# Admin clients: egress to the MinIO servers on :9000 only. No ingress rule,
+# so the namespace default-deny (00-baseline.yaml) refuses all ingress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: minio-admin-clients
+  namespace: veridex-object
+spec:
+  endpointSelector:
+    matchLabels:
+      veridex.io/minio-client: admin
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-object
+            app.kubernetes.io/name: minio
+      toPorts:
+        - ports: [{port: "9000", protocol: TCP}]

@@ -16,5 +16,6 @@ resources:
   - 04-statefulset.yaml
   - 05-poddisruptionbudget.yaml
   - 06-bucket-policy.yaml
+  - 07-serviceaccounts.yaml
 generators:
   - ksops-generator.yaml

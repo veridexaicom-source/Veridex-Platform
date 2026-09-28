@@ -13,3 +13,14 @@ metadata:
     veridex.io/lifecycle: active
     veridex.io/recovery-class: restore-remirror
     veridex.io/data-classification: restricted
+    # Ordering decision O17: `restricted`, no exception. Every pod here --
+    # the four MinIO servers, the minio-bucket-policy CronJob and the Gate 13
+    # heal-audit Job -- already sets runAsNonRoot, seccomp RuntimeDefault,
+    # drops ALL capabilities and forbids privilege escalation, and uses only
+    # PVC, projected, secret, configMap and emptyDir volumes.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
