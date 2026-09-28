@@ -1,0 +1,21 @@
+gate: 14
+check: G14-S4
+captured_utc: 2026-09-28T02:31:53Z
+repo_commit: 7f4c5a8eb9838b3a0b0f1871e286c120c286f43e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate14-closure-checks.py S4
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Reads current placement and affinity type live; does not exercise a rescheduling event.
+
+Stop condition: quorum members co-located
+
+CNPG main pod nodes: ['veridex-agent-1', 'veridex-agent-2', 'veridex-server-3'], Ready pod nodes: ['veridex-agent-1', 'veridex-agent-2', 'veridex-server-3']
+NATS pod nodes (Ready only): ['veridex-agent-1', 'veridex-server-3', 'veridex-agent-2']
+cnpg_colocated=False nats_colocated=False preferred_only_cnpg=False preferred_only_nats=False
+assert S4 does not trigger: no two ready quorum members co-located, both use required anti-affinity: ok
+checks failed: 0

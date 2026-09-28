@@ -1,0 +1,702 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-hostport",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-hostport\"},\"name\":\"veridex-deny-hostport\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"\"],\"apiVersions\":[\"v1\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"pods\"]}]},\"validations\":[{\"expression\":\"!has(object.spec.containers) || object.spec.containers.all(c,\\n  !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))\",\"message\":\"hostPort is not permitted in this namespace. With Cilium kubeProxyReplacement a hostPort is reachable from the public internet immediately and the host firewall does not gate it. Route traffic through the ingress controller instead.\"},{\"expression\":\"!has(object.spec.initContainers) || object.spec.initContainers.all(c,\\n  !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))\",\"message\":\"hostPort is not permitted on initContainers in this namespace.\"},{\"expression\":\"!has(object.spec.ephemeralContainers) || object.spec.ephemeralContainers.all(c,\\n  !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))\",\"message\":\"hostPort is not permitted on ephemeralContainers in this namespace.\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-17T05:18:13Z",
+                "generation": 1,
+                "name": "veridex-deny-hostport",
+                "resourceVersion": "1872155",
+                "uid": "eca071d0-7db6-4654-a842-55ba3d4702d9"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                ""
+                            ],
+                            "apiVersions": [
+                                "v1"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "pods"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "!has(object.spec.containers) || object.spec.containers.all(c,\n  !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))",
+                        "message": "hostPort is not permitted in this namespace. With Cilium kubeProxyReplacement a hostPort is reachable from the public internet immediately and the host firewall does not gate it. Route traffic through the ingress controller instead."
+                    },
+                    {
+                        "expression": "!has(object.spec.initContainers) || object.spec.initContainers.all(c,\n  !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))",
+                        "message": "hostPort is not permitted on initContainers in this namespace."
+                    },
+                    {
+                        "expression": "!has(object.spec.ephemeralContainers) || object.spec.ephemeralContainers.all(c,\n  !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))",
+                        "message": "hostPort is not permitted on ephemeralContainers in this namespace."
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 1,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-nodeport",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-nodeport\"},\"name\":\"veridex-deny-nodeport\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"\"],\"apiVersions\":[\"v1\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"services\"]}]},\"validations\":[{\"expression\":\"object.spec.type != 'NodePort' \\u0026\\u0026 object.spec.type != 'LoadBalancer'\",\"message\":\"Service type NodePort/LoadBalancer is not permitted in this namespace. With Cilium kubeProxyReplacement the allocated node port is reachable from the public internet on every node immediately, and the host firewall does not gate it. Use ClusterIP and route through the ingress controller.\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-17T05:18:13Z",
+                "generation": 1,
+                "name": "veridex-deny-nodeport",
+                "resourceVersion": "1872157",
+                "uid": "8299a004-507c-421f-bc63-b42fa247094c"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                ""
+                            ],
+                            "apiVersions": [
+                                "v1"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "services"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "object.spec.type != 'NodePort' \u0026\u0026 object.spec.type != 'LoadBalancer'",
+                        "message": "Service type NodePort/LoadBalancer is not permitted in this namespace. With Cilium kubeProxyReplacement the allocated node port is reachable from the public internet on every node immediately, and the host firewall does not gate it. Use ClusterIP and route through the ingress controller."
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 1,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-privileged-rolebindings",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-privileged-rolebindings\"},\"name\":\"veridex-deny-privileged-rolebindings\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"rbac.authorization.k8s.io\"],\"apiVersions\":[\"v1\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"rolebindings\"]}]},\"validations\":[{\"expression\":\"object.roleRef.kind != 'ClusterRole' || object.roleRef.name == 'view'\",\"message\":\"RoleBindings to cluster-admin or unapproved ClusterRoles are forbidden.\"},{\"expression\":\"!has(object.subjects) || object.subjects.all(subject,\\n  subject.kind != 'ServiceAccount' ||\\n  !has(subject.namespace) ||\\n  subject.namespace == request.namespace)\",\"message\":\"Cross-namespace ServiceAccount subjects are forbidden in workload RoleBindings.\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-18T21:40:40Z",
+                "generation": 1,
+                "name": "veridex-deny-privileged-rolebindings",
+                "resourceVersion": "2622063",
+                "uid": "bdfb46b1-f9fd-4b18-bb7e-63dc0adc0ee0"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                "rbac.authorization.k8s.io"
+                            ],
+                            "apiVersions": [
+                                "v1"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "rolebindings"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "object.roleRef.kind != 'ClusterRole' || object.roleRef.name == 'view'",
+                        "message": "RoleBindings to cluster-admin or unapproved ClusterRoles are forbidden."
+                    },
+                    {
+                        "expression": "!has(object.subjects) || object.subjects.all(subject,\n  subject.kind != 'ServiceAccount' ||\n  !has(subject.namespace) ||\n  subject.namespace == request.namespace)",
+                        "message": "Cross-namespace ServiceAccount subjects are forbidden in workload RoleBindings."
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 1,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-wildcard-roles",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-deny-wildcard-roles\"},\"name\":\"veridex-deny-wildcard-roles\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"rbac.authorization.k8s.io\"],\"apiVersions\":[\"v1\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"roles\"]}]},\"validations\":[{\"expression\":\"!has(object.rules) || type(object.rules) == null_type || object.rules.all(rule,\\n  (!has(rule.verbs) || !rule.verbs.exists(value, value == '*')) \\u0026\\u0026\\n  (!has(rule.apiGroups) || !rule.apiGroups.exists(value, value == '*')) \\u0026\\u0026\\n  (!has(rule.resources) || !rule.resources.exists(value, value == '*')) \\u0026\\u0026\\n  (!has(rule.resourceNames) || !rule.resourceNames.exists(value, value == '*')))\",\"message\":\"Wildcards are forbidden in workload-namespace Roles.\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-18T21:40:40Z",
+                "generation": 2,
+                "name": "veridex-deny-wildcard-roles",
+                "resourceVersion": "5030492",
+                "uid": "6003d305-33a6-4a23-86b7-5870719dc6de"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                "rbac.authorization.k8s.io"
+                            ],
+                            "apiVersions": [
+                                "v1"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "roles"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "!has(object.rules) || type(object.rules) == null_type || object.rules.all(rule,\n  (!has(rule.verbs) || !rule.verbs.exists(value, value == '*')) \u0026\u0026\n  (!has(rule.apiGroups) || !rule.apiGroups.exists(value, value == '*')) \u0026\u0026\n  (!has(rule.resources) || !rule.resources.exists(value, value == '*')) \u0026\u0026\n  (!has(rule.resourceNames) || !rule.resourceNames.exists(value, value == '*')))",
+                        "message": "Wildcards are forbidden in workload-namespace Roles."
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 2,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-o10-deny-admin-network-policy",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-o10-deny-admin-network-policy\"},\"name\":\"veridex-o10-deny-admin-network-policy\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"policy.networking.k8s.io\"],\"apiVersions\":[\"*\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"*\"]}]},\"validations\":[{\"expression\":\"false\",\"message\":\"Ordering decision O10: cluster-scoped Kubernetes network policies (policy.networking.k8s.io) are refused until Gate 33 authorizes enforcement. DELETE is allowed.\",\"reason\":\"Forbidden\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-22T15:46:25Z",
+                "generation": 1,
+                "name": "veridex-o10-deny-admin-network-policy",
+                "resourceVersion": "5006965",
+                "uid": "8f914b3f-78fb-4282-89c0-71cc215be48b"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                "policy.networking.k8s.io"
+                            ],
+                            "apiVersions": [
+                                "*"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "*"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "false",
+                        "message": "Ordering decision O10: cluster-scoped Kubernetes network policies (policy.networking.k8s.io) are refused until Gate 33 authorizes enforcement. DELETE is allowed.",
+                        "reason": "Forbidden"
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 1,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-o10-deny-namespaced-network-policy",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-o10-deny-namespaced-network-policy\"},\"name\":\"veridex-o10-deny-namespaced-network-policy\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"networking.k8s.io\"],\"apiVersions\":[\"*\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"networkpolicies\"]},{\"apiGroups\":[\"cilium.io\"],\"apiVersions\":[\"*\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"ciliumnetworkpolicies\"]}]},\"validations\":[{\"expression\":\"false\",\"message\":\"Ordering decision O10: network policies may not be created or changed in this namespace until Gate 33 authorizes enforcement. Declare it under kubernetes/cluster/network-policy/declared/ instead. DELETE is allowed.\",\"reason\":\"Forbidden\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-22T15:46:26Z",
+                "generation": 1,
+                "name": "veridex-o10-deny-namespaced-network-policy",
+                "resourceVersion": "5006969",
+                "uid": "94f73f51-4bab-4a06-b70a-8ab228c47bd1"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                "networking.k8s.io"
+                            ],
+                            "apiVersions": [
+                                "*"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "networkpolicies"
+                            ],
+                            "scope": "*"
+                        },
+                        {
+                            "apiGroups": [
+                                "cilium.io"
+                            ],
+                            "apiVersions": [
+                                "*"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "ciliumnetworkpolicies"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "false",
+                        "message": "Ordering decision O10: network policies may not be created or changed in this namespace until Gate 33 authorizes enforcement. Declare it under kubernetes/cluster/network-policy/declared/ instead. DELETE is allowed.",
+                        "reason": "Forbidden"
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 1,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-o10-host-only-clusterwide-policy",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-o10-host-only-clusterwide-policy\"},\"name\":\"veridex-o10-host-only-clusterwide-policy\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"cilium.io\"],\"apiVersions\":[\"*\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"ciliumclusterwidenetworkpolicies\"]}]},\"validations\":[{\"expression\":\"has(object.spec) || (has(object.specs) \\u0026\\u0026 size(object.specs) \\u003e 0)\",\"message\":\"Ordering decision O10: a CiliumClusterwideNetworkPolicy must carry at least one rule in spec or specs.\",\"reason\":\"Forbidden\"},{\"expression\":\"!has(object.spec) || (has(object.spec.nodeSelector) \\u0026\\u0026 !has(object.spec.endpointSelector))\",\"message\":\"Ordering decision O10: spec must be a host-only rule (nodeSelector and no endpointSelector). Pod-targeting cluster-wide policies are refused until Gate 33.\",\"reason\":\"Forbidden\"},{\"expression\":\"!has(object.specs) || object.specs.all(s, has(s.nodeSelector) \\u0026\\u0026 !has(s.endpointSelector))\",\"message\":\"Ordering decision O10: every specs[] entry must be a host-only rule (nodeSelector and no endpointSelector). Pod-targeting cluster-wide policies are refused until Gate 33.\",\"reason\":\"Forbidden\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-22T15:46:26Z",
+                "generation": 1,
+                "name": "veridex-o10-host-only-clusterwide-policy",
+                "resourceVersion": "5006973",
+                "uid": "d019e11b-24ca-4e68-9ab6-5a8262ec831e"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                "cilium.io"
+                            ],
+                            "apiVersions": [
+                                "*"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "ciliumclusterwidenetworkpolicies"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "has(object.spec) || (has(object.specs) \u0026\u0026 size(object.specs) \u003e 0)",
+                        "message": "Ordering decision O10: a CiliumClusterwideNetworkPolicy must carry at least one rule in spec or specs.",
+                        "reason": "Forbidden"
+                    },
+                    {
+                        "expression": "!has(object.spec) || (has(object.spec.nodeSelector) \u0026\u0026 !has(object.spec.endpointSelector))",
+                        "message": "Ordering decision O10: spec must be a host-only rule (nodeSelector and no endpointSelector). Pod-targeting cluster-wide policies are refused until Gate 33.",
+                        "reason": "Forbidden"
+                    },
+                    {
+                        "expression": "!has(object.specs) || object.specs.all(s, has(s.nodeSelector) \u0026\u0026 !has(s.endpointSelector))",
+                        "message": "Ordering decision O10: every specs[] entry must be a host-only rule (nodeSelector and no endpointSelector). Pod-targeting cluster-wide policies are refused until Gate 33.",
+                        "reason": "Forbidden"
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 1,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicy",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-restrict-pv-host-paths",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicy\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicy:argocd/veridex-restrict-pv-host-paths\"},\"name\":\"veridex-restrict-pv-host-paths\"},\"spec\":{\"failurePolicy\":\"Fail\",\"matchConstraints\":{\"resourceRules\":[{\"apiGroups\":[\"\"],\"apiVersions\":[\"v1\"],\"operations\":[\"CREATE\",\"UPDATE\"],\"resources\":[\"persistentvolumes\"]}]},\"validations\":[{\"expression\":\"!has(object.spec.hostPath)\",\"message\":\"hostPath PersistentVolumes are not permitted. A hostPath PV hands a node directory to whatever claims it. Use a `local` PV under /var/lib/minio/ with node affinity, or a CSI-provisioned volume.\"},{\"expression\":\"!has(object.spec.local) || (object.spec.local.path.startsWith('/var/lib/minio/') \\u0026\\u0026\\n !object.spec.local.path.contains('..'))\",\"message\":\"local PersistentVolumes are restricted to paths under /var/lib/minio/ with no '..' segment. MinIO's drives are the only sanctioned local volumes on this cluster; any other node path is a hostPath mount in disguise.\"}]}}\n"
+                },
+                "creationTimestamp": "2026-09-21T13:36:21Z",
+                "generation": 1,
+                "name": "veridex-restrict-pv-host-paths",
+                "resourceVersion": "4271129",
+                "uid": "739b1352-3331-4b83-be30-eebce4e49d5c"
+            },
+            "spec": {
+                "failurePolicy": "Fail",
+                "matchConstraints": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {},
+                    "objectSelector": {},
+                    "resourceRules": [
+                        {
+                            "apiGroups": [
+                                ""
+                            ],
+                            "apiVersions": [
+                                "v1"
+                            ],
+                            "operations": [
+                                "CREATE",
+                                "UPDATE"
+                            ],
+                            "resources": [
+                                "persistentvolumes"
+                            ],
+                            "scope": "*"
+                        }
+                    ]
+                },
+                "validations": [
+                    {
+                        "expression": "!has(object.spec.hostPath)",
+                        "message": "hostPath PersistentVolumes are not permitted. A hostPath PV hands a node directory to whatever claims it. Use a `local` PV under /var/lib/minio/ with node affinity, or a CSI-provisioned volume."
+                    },
+                    {
+                        "expression": "!has(object.spec.local) || (object.spec.local.path.startsWith('/var/lib/minio/') \u0026\u0026\n !object.spec.local.path.contains('..'))",
+                        "message": "local PersistentVolumes are restricted to paths under /var/lib/minio/ with no '..' segment. MinIO's drives are the only sanctioned local volumes on this cluster; any other node path is a hostPath mount in disguise."
+                    }
+                ]
+            },
+            "status": {
+                "observedGeneration": 1,
+                "typeChecking": {}
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-hostport",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-hostport\"},\"name\":\"veridex-deny-hostport\"},\"spec\":{\"matchResources\":{\"namespaceSelector\":{\"matchExpressions\":[{\"key\":\"kubernetes.io/metadata.name\",\"operator\":\"NotIn\",\"values\":[\"kube-system\"]}]}},\"policyName\":\"veridex-deny-hostport\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-17T05:18:13Z",
+                "generation": 1,
+                "name": "veridex-deny-hostport",
+                "resourceVersion": "1872154",
+                "uid": "170f2400-3ea6-4937-8e7e-4d64852c1c01"
+            },
+            "spec": {
+                "matchResources": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {
+                        "matchExpressions": [
+                            {
+                                "key": "kubernetes.io/metadata.name",
+                                "operator": "NotIn",
+                                "values": [
+                                    "kube-system"
+                                ]
+                            }
+                        ]
+                    },
+                    "objectSelector": {}
+                },
+                "policyName": "veridex-deny-hostport",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-nodeport",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-nodeport\"},\"name\":\"veridex-deny-nodeport\"},\"spec\":{\"matchResources\":{\"namespaceSelector\":{\"matchExpressions\":[{\"key\":\"kubernetes.io/metadata.name\",\"operator\":\"NotIn\",\"values\":[\"kube-system\"]}]}},\"policyName\":\"veridex-deny-nodeport\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-17T05:18:13Z",
+                "generation": 1,
+                "name": "veridex-deny-nodeport",
+                "resourceVersion": "1872158",
+                "uid": "e61927b8-6bd5-4b0b-b720-faf10ba6f796"
+            },
+            "spec": {
+                "matchResources": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {
+                        "matchExpressions": [
+                            {
+                                "key": "kubernetes.io/metadata.name",
+                                "operator": "NotIn",
+                                "values": [
+                                    "kube-system"
+                                ]
+                            }
+                        ]
+                    },
+                    "objectSelector": {}
+                },
+                "policyName": "veridex-deny-nodeport",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-privileged-rolebindings",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-privileged-rolebindings\"},\"name\":\"veridex-deny-privileged-rolebindings\"},\"spec\":{\"matchResources\":{\"namespaceSelector\":{\"matchExpressions\":[{\"key\":\"veridex.io/data-classification\",\"operator\":\"Exists\"}]}},\"policyName\":\"veridex-deny-privileged-rolebindings\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-18T21:40:40Z",
+                "generation": 1,
+                "name": "veridex-deny-privileged-rolebindings",
+                "resourceVersion": "2622062",
+                "uid": "0c81d437-e350-44c0-967d-f1c012ea587d"
+            },
+            "spec": {
+                "matchResources": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {
+                        "matchExpressions": [
+                            {
+                                "key": "veridex.io/data-classification",
+                                "operator": "Exists"
+                            }
+                        ]
+                    },
+                    "objectSelector": {}
+                },
+                "policyName": "veridex-deny-privileged-rolebindings",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-wildcard-roles",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-deny-wildcard-roles\"},\"name\":\"veridex-deny-wildcard-roles\"},\"spec\":{\"matchResources\":{\"namespaceSelector\":{\"matchExpressions\":[{\"key\":\"veridex.io/data-classification\",\"operator\":\"Exists\"}]}},\"policyName\":\"veridex-deny-wildcard-roles\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-18T21:40:40Z",
+                "generation": 1,
+                "name": "veridex-deny-wildcard-roles",
+                "resourceVersion": "2622066",
+                "uid": "b088142c-9ba4-4bcc-944e-a023a21e5dd9"
+            },
+            "spec": {
+                "matchResources": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {
+                        "matchExpressions": [
+                            {
+                                "key": "veridex.io/data-classification",
+                                "operator": "Exists"
+                            }
+                        ]
+                    },
+                    "objectSelector": {}
+                },
+                "policyName": "veridex-deny-wildcard-roles",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-o10-deny-admin-network-policy",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-o10-deny-admin-network-policy\"},\"name\":\"veridex-o10-deny-admin-network-policy\"},\"spec\":{\"policyName\":\"veridex-o10-deny-admin-network-policy\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-22T15:46:26Z",
+                "generation": 1,
+                "name": "veridex-o10-deny-admin-network-policy",
+                "resourceVersion": "5006966",
+                "uid": "b515c510-3da9-46fe-aaa1-5dce2c25903a"
+            },
+            "spec": {
+                "policyName": "veridex-o10-deny-admin-network-policy",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-o10-deny-namespaced-network-policy",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-o10-deny-namespaced-network-policy\"},\"name\":\"veridex-o10-deny-namespaced-network-policy\"},\"spec\":{\"matchResources\":{\"namespaceSelector\":{\"matchExpressions\":[{\"key\":\"kubernetes.io/metadata.name\",\"operator\":\"In\",\"values\":[\"cnpg-system\",\"veridex-database\",\"veridex-messaging\",\"veridex-derived\"]}]}},\"policyName\":\"veridex-o10-deny-namespaced-network-policy\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-22T15:46:26Z",
+                "generation": 1,
+                "name": "veridex-o10-deny-namespaced-network-policy",
+                "resourceVersion": "5006967",
+                "uid": "691cec2d-3192-487b-8a71-ea27c1e6f4aa"
+            },
+            "spec": {
+                "matchResources": {
+                    "matchPolicy": "Equivalent",
+                    "namespaceSelector": {
+                        "matchExpressions": [
+                            {
+                                "key": "kubernetes.io/metadata.name",
+                                "operator": "In",
+                                "values": [
+                                    "cnpg-system",
+                                    "veridex-database",
+                                    "veridex-messaging",
+                                    "veridex-derived"
+                                ]
+                            }
+                        ]
+                    },
+                    "objectSelector": {}
+                },
+                "policyName": "veridex-o10-deny-namespaced-network-policy",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-o10-host-only-clusterwide-policy",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-o10-host-only-clusterwide-policy\"},\"name\":\"veridex-o10-host-only-clusterwide-policy\"},\"spec\":{\"policyName\":\"veridex-o10-host-only-clusterwide-policy\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-22T15:46:26Z",
+                "generation": 1,
+                "name": "veridex-o10-host-only-clusterwide-policy",
+                "resourceVersion": "5006970",
+                "uid": "363befef-1fe9-463d-99fa-7e80480f63f5"
+            },
+            "spec": {
+                "policyName": "veridex-o10-host-only-clusterwide-policy",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        },
+        {
+            "apiVersion": "admissionregistration.k8s.io/v1",
+            "kind": "ValidatingAdmissionPolicyBinding",
+            "metadata": {
+                "annotations": {
+                    "argocd.argoproj.io/tracking-id": "cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-restrict-pv-host-paths",
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"admissionregistration.k8s.io/v1\",\"kind\":\"ValidatingAdmissionPolicyBinding\",\"metadata\":{\"annotations\":{\"argocd.argoproj.io/tracking-id\":\"cluster-policies:admissionregistration.k8s.io/ValidatingAdmissionPolicyBinding:argocd/veridex-restrict-pv-host-paths\"},\"name\":\"veridex-restrict-pv-host-paths\"},\"spec\":{\"policyName\":\"veridex-restrict-pv-host-paths\",\"validationActions\":[\"Deny\"]}}\n"
+                },
+                "creationTimestamp": "2026-09-21T13:36:21Z",
+                "generation": 1,
+                "name": "veridex-restrict-pv-host-paths",
+                "resourceVersion": "4271130",
+                "uid": "5c64f190-3d77-4447-9e5c-6698c57e8879"
+            },
+            "spec": {
+                "policyName": "veridex-restrict-pv-host-paths",
+                "validationActions": [
+                    "Deny"
+                ]
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

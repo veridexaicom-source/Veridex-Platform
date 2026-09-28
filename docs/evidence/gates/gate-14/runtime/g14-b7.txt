@@ -1,0 +1,28 @@
+gate: 14
+check: G14-B7
+captured_utc: 2026-09-28T02:31:35Z
+repo_commit: 7f4c5a8eb9838b3a0b0f1871e286c120c286f43e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate14-closure-checks.py B7 (via break-glass kubeconfig: Secret listing / pod exec / server-side dry-run need create/list permission the default read-only identity does not have)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: The PostgreSQL check execs into main-1 as the postgres superuser via kubectl exec (needs the break-glass identity); it lists database names only, not their contents. The NATS check reads the monitoring API (jsz) over TLS verified against the real cluster CA and hostname, dialled through a local port-forward -- the same dial-override principle used elsewhere in this repository.
+
+Test data only: no database/stream outside the declared scope
+
+psql exit=0
+postgres
+gate14
+template1
+template0
+
+
+assert cluster main holds no database other than postgres/template0/template1/gate14: ok
+GET /jsz?streams=true over verified TLS: HTTP/1.1 200 OK
+live JetStream streams: []
+assert no JetStream stream exists outside the G14_ prefix: ok
+checks failed: 0

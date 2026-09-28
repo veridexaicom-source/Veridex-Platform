@@ -1,0 +1,43 @@
+gate: 14
+check: G14-B10
+captured_utc: 2026-09-28T02:32:16Z
+repo_commit: 7f4c5a8eb9838b3a0b0f1871e286c120c286f43e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: kubectl get -o json (argocd-cm, argocd-cmd-params-cm, VAP/VAPB, Application cluster-policies, AppProject veridex) then python scripts/check-o10-argocd-config.py
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Reads live captured JSON through a static evaluator; B10-A's D1/D2 restoration timing is not independently re-verified here, only P1's prior alert-delivery record is cited (docs/evidence/gates/gate-14/p1-evidence-manifest.yaml).
+
+Argo CD cannot suppress O10 guard drift or its reconciliation
+
+B10-A:   scenario D1 drift, watch event seen      : restore sync starts <= 300s (self-heal wait); NOT verified -- restoration is verified only by a live G14-B9 run (P1)
+B10-A:   scenario D2 drift, watch event missed    : restore sync starts <= 480s (reconciliation 120s + jitter 60s + self-heal 300s); NOT verified
+B10-A:   scenario F  restoring apply fails        : auto-sync built-in default (no spec.syncPolicy.retry): retries 5, waits [10, 20, 40, 80, 160] (sum 310s), refresh=False; restoration only if the failure clears within the retries, never after the last one (auto-sync will not start a new sync to the same revision)
+B10-A:   scenario S  stalled operation           : NOT bounded (sync timeout 0 never terminates it)
+B10-A:   alert branch required for: F (failed apply): automatic restoration cannot be guaranteed; D (drift): restoration is not verified without P1's live G14-B9 check; S (stalled operation): no sync timeout
+B10-A:   alert branch: P1 evidence shows delivery within 600s
+note:    resource.customizations.health.argoproj.io_Application: health/action customization; not a drift or reconciliation setting
+note:    resource.customizations.ignoreResourceUpdates.ConfigMap: does not cover the guard kinds
+note:    resource.customizations.ignoreResourceUpdates.Endpoints: does not cover the guard kinds
+note:    resource.customizations.ignoreResourceUpdates.apps_ReplicaSet: does not cover the guard kinds
+note:    resource.customizations.ignoreResourceUpdates.argoproj.io_Application: does not cover the guard kinds
+note:    resource.customizations.ignoreResourceUpdates.argoproj.io_Rollout: does not cover the guard kinds
+note:    resource.customizations.ignoreResourceUpdates.autoscaling_HorizontalPodAutoscaler: does not cover the guard kinds
+note:    resource.customizations.ignoreResourceUpdates.discovery.k8s.io_EndpointSlice: does not cover the guard kinds
+note:    resource.exclusions: 7 entries, none covering admissionregistration.k8s.io guard kinds
+note:    controller.self.heal.timeout.seconds: absent, default 0
+note:    controller.self.heal.backoff.timeout.seconds: absent, default 2
+note:    controller.self.heal.backoff.factor: absent, default 3
+note:    controller.self.heal.backoff.cap.seconds: absent, default 300
+note:    controller.status.processors: absent, default 20
+note:    controller.operation.processors: absent, default 10
+note:    controller.sync.timeout.seconds: absent, default 0
+note:    controller.sync.timeout.seconds: 0 (the default): no operation timeout; see B10-A stalled-operation scenario
+note:    6 guard objects checked for argocd.argoproj.io/* annotations (argocd.argoproj.io/tracking-id is expected controller metadata)
+ALLOWED: resource.customizations.ignoreResourceUpdates.all: covers the guard kinds but only ['/status'] [] -- runtime fields; ALLOWED
+ALLOWED: self-heal worst-case wait 300s (backoff 2s x3 cap 300s)
+G14-B10: PASS

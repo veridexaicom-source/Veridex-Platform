@@ -1,0 +1,33 @@
+gate: 14
+check: G14-E1
+captured_utc: 2026-09-28T02:30:01Z
+repo_commit: 7f4c5a8eb9838b3a0b0f1871e286c120c286f43e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate14-closure-checks.py E1
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Uses object creationTimestamp, which is durable and cannot be edited by a later sync; it does not use Argo CD operation history, which only remembers the most recent sync and could be overwritten by an unrelated later resync.
+
+Dependency order
+
+namespace creation: {'cnpg-system': '2026-09-22T15:48:06Z', 'veridex-database': '2026-09-22T15:48:06Z', 'veridex-messaging': '2026-09-22T15:48:06Z', 'veridex-derived': '2026-09-22T15:48:06Z'}
+StorageClass longhorn-strict-local created: 2026-09-22T15:47:54Z
+namespaced safeguards: {'cnpg-system/resourcequota/wave6-baseline': '2026-09-22T15:48:26Z', 'cnpg-system/limitrange/wave6-baseline': '2026-09-22T15:48:26Z', 'veridex-database/resourcequota/wave6-baseline': '2026-09-22T15:48:26Z', 'veridex-database/limitrange/wave6-baseline': '2026-09-22T15:48:26Z', 'veridex-messaging/resourcequota/wave6-baseline': '2026-09-22T15:48:26Z', 'veridex-messaging/limitrange/wave6-baseline': '2026-09-22T15:48:26Z', 'veridex-derived/resourcequota/wave6-baseline': '2026-09-22T15:48:26Z', 'veridex-derived/limitrange/wave6-baseline': '2026-09-22T15:48:26Z'}
+cnpg-controller-manager created: 2026-09-23T00:28:24Z
+Cluster main created: 2026-09-23T00:54:24Z, readyInstances now: 3
+nats StatefulSet created: 2026-09-23T12:20:39Z
+redis-cache Deployment created: 2026-09-23T12:31:45Z
+temporal schema Job(s) exist: 1, earliest created: 2026-09-27T18:16:20Z
+assert StorageClass exists (exempt from 'after stage 1' but must precede stage 3/PVCs): ok
+assert StorageClass precedes stage 3 (cnpg-controller-manager): ok
+assert namespaced safeguards (ResourceQuota/LimitRange) created after all four namespaces: ok
+assert stage 3 (cnpg-controller-manager) created after stage 2 safeguards: ok
+assert stage 4 (Cluster main) created after stage 3, and is Ready now: ok
+assert NATS created after stage 2 safeguards: ok
+assert Redis created after stage 2 safeguards: ok
+assert Temporal schema Job exists (Temporal is deployed): ok
+checks failed: 0

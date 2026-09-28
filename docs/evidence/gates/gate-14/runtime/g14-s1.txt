@@ -1,0 +1,19 @@
+gate: 14
+check: G14-S1
+captured_utc: 2026-09-28T02:31:48Z
+repo_commit: 7f4c5a8eb9838b3a0b0f1871e286c120c286f43e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate14-closure-checks.py S1
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Reads spec.instances live; does not exercise an actual two-instance scenario.
+
+Stop condition: two-instance database accepted as fully HA without risk record
+
+Cluster main spec.instances=3
+assert S1 does not trigger: instances >= 3: ok
+checks failed: 0

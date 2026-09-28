@@ -1,0 +1,43 @@
+gate: 14
+check: G14-B6
+captured_utc: 2026-09-28T02:31:28Z
+repo_commit: 7f4c5a8eb9838b3a0b0f1871e286c120c286f43e
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate14-closure-checks.py B6 (via break-glass kubeconfig: Secret listing / pod exec / server-side dry-run need create/list permission the default read-only identity does not have)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Distinguishes controller-owned (CNPG ownerReferences, cert-manager labels/annotations) from Git-sourced by structure, not by asking Argo CD directly; a controller that owns a Secret without any of these markers would be misclassified as Git-sourced.
+
+Every Git-sourced Secret carries veridex.io/credential-class=test-only-O10
+
+('cnpg-system', 'barman-cloud-client-tls', None, 'cert-manager')
+('cnpg-system', 'barman-cloud-server-tls', None, 'cert-manager')
+('cnpg-system', 'cnpg-ca-secret', None, 'cnpg-owned')
+('cnpg-system', 'cnpg-webhook-cert', None, 'cnpg-owned')
+('veridex-database', 'cnpg-b2-writer', 'test-only-O10', 'other')
+('veridex-database', 'ghcr-pull', 'test-only-O10', 'other')
+('veridex-database', 'main-ca', None, 'cnpg-owned')
+('veridex-database', 'main-gate14-credentials', 'test-only-O10', 'other')
+('veridex-database', 'main-replication', None, 'cnpg-owned')
+('veridex-database', 'main-server', None, 'cnpg-owned')
+('veridex-database', 'temporal-ca', None, 'cnpg-owned')
+('veridex-database', 'temporal-credentials', 'test-only-O10', 'other')
+('veridex-database', 'temporal-replication', None, 'cnpg-owned')
+('veridex-database', 'temporal-server', None, 'cnpg-owned')
+('veridex-messaging', 'ghcr-pull', 'test-only-O10', 'other')
+('veridex-messaging', 'nats-ca', None, 'cert-manager')
+('veridex-messaging', 'nats-tls', None, 'cert-manager')
+('veridex-messaging', 'nats-users', 'test-only-O10', 'other')
+('veridex-messaging', 'temporal-ca', None, 'cert-manager')
+('veridex-messaging', 'temporal-db-credentials', 'test-only-O10', 'other')
+('veridex-messaging', 'temporal-frontend-tls', None, 'cert-manager')
+('veridex-derived', 'ghcr-pull', 'test-only-O10', 'other')
+('veridex-derived', 'redis-cache-ca', None, 'cert-manager')
+('veridex-derived', 'redis-cache-tls', None, 'cert-manager')
+('veridex-derived', 'redis-cache-users', 'test-only-O10', 'other')
+assert every Git-sourced Secret in the four namespaces carries veridex.io/credential-class=test-only-O10: ok
+checks failed: 0
