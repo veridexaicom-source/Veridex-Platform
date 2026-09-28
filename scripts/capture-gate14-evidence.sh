@@ -9,6 +9,7 @@
 # Run from the repository root, in Git Bash on the operator workstation, at
 # the commit being closed, with the API tunnel up.
 set -uo pipefail
+KUBECONFIG=${KUBECONFIG:-}
 OUT=docs/evidence/gates/gate-14/runtime
 PLAN="docs/Engineering Documents/Initial Stages Plan.txt"
 BG="$HOME/.kube/veridex-netcup-breakglass.yaml"
