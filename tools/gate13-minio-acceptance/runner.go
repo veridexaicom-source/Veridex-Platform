@@ -6,11 +6,16 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
+	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,9 +32,10 @@ import (
 // target, resolved once so each check records the same target rather than
 // re-deriving it.
 type runner struct {
-	cfg  config
-	s3   *minio.Client
-	kube kubernetes.Interface
+	cfg     config
+	s3      *minio.Client
+	kube    kubernetes.Interface
+	restCfg *rest.Config
 
 	// runPrefix isolates this invocation's objects inside the acceptance
 	// bucket. Without it, G13-C6 reconciles a bucket-wide listing against
@@ -73,7 +79,7 @@ func newRunner(ctx context.Context, cfg config) (*runner, error) {
 	prefix := fmt.Sprintf("gate13/%s-%s/",
 		time.Now().UTC().Format("20060102T150405Z"), hex.EncodeToString(nonce[:]))
 
-	return &runner{cfg: cfg, s3: s3, kube: kube, targetIdentity: identity, runPrefix: prefix}, nil
+	return &runner{cfg: cfg, s3: s3, kube: kube, restCfg: restCfg, targetIdentity: identity, runPrefix: prefix}, nil
 }
 
 func newKubeClient(cfg config) (kubernetes.Interface, *rest.Config, error) {
@@ -205,4 +211,96 @@ func (r *runner) ensureBucket(ctx context.Context) error {
 		return fmt.Errorf("create bucket %s: %w", r.cfg.bucket, err)
 	}
 	return nil
+}
+
+// vmQueryScalar issues one PromQL instant query through the same
+// vm-readonly Kubernetes-API proxy path the repository's Python capture
+// scripts use (kubectl get --raw .../vm-readonly:http/proxy/...). It uses
+// rest.HTTPClientFor rather than a typed clientset's RESTClient(): the
+// latter is configured with a NegotiatedSerializer for Kubernetes API
+// objects and rejects an arbitrary proxied response body ("the server
+// rejected our request for an unknown reason", confirmed live against this
+// cluster) -- HTTPClientFor gives a plain *http.Client carrying the same
+// TLS and bearer-token auth as the kubeconfig, which is what a raw GET
+// needs. It returns the minimum value across every returned series, so a
+// caller asking "are all drives online" gets the worst reporting server,
+// not an average or the first one listed. An empty result or a query error
+// is reported as an error, not silently treated as healthy.
+func vmQueryScalar(ctx context.Context, restCfg *rest.Config, promql string) (float64, error) {
+	httpClient, err := rest.HTTPClientFor(restCfg)
+	if err != nil {
+		return 0, fmt.Errorf("build HTTP client from kubeconfig: %w", err)
+	}
+	path := "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=" +
+		url.QueryEscape(promql)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(restCfg.Host, "/")+path, nil)
+	if err != nil {
+		return 0, fmt.Errorf("build request for %q: %w", promql, err)
+	}
+	httpResp, err := httpClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("query %q: %w", promql, err)
+	}
+	defer httpResp.Body.Close()
+	raw, err := io.ReadAll(httpResp.Body)
+	if err != nil {
+		return 0, fmt.Errorf("read response to %q: %w", promql, err)
+	}
+	if httpResp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("query %q: HTTP %d: %s", promql, httpResp.StatusCode, string(raw))
+	}
+	var parsed struct {
+		Status string `json:"status"`
+		Data   struct {
+			Result []struct {
+				Value [2]interface{} `json:"value"`
+			} `json:"result"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return 0, fmt.Errorf("parse response to %q: %w", promql, err)
+	}
+	if parsed.Status != "success" {
+		return 0, fmt.Errorf("query %q returned status %q", promql, parsed.Status)
+	}
+	if len(parsed.Data.Result) == 0 {
+		return 0, fmt.Errorf("query %q returned no series", promql)
+	}
+	min := math.Inf(1)
+	for _, r := range parsed.Data.Result {
+		s, ok := r.Value[1].(string)
+		if !ok {
+			return 0, fmt.Errorf("query %q: unexpected value type", promql)
+		}
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return 0, fmt.Errorf("query %q: %w", promql, err)
+		}
+		if v < min {
+			min = v
+		}
+	}
+	return min, nil
+}
+
+// driveHealthOK reports whether every MinIO server currently sees all 4
+// drives online and none offline. Used immediately before a destructive
+// kill: a pod's own /minio/health/cluster readiness returns 200 as long as
+// the SET still has write quorum, so it stays green with one drive already
+// offline or healing -- readiness alone cannot tell "healthy" from
+// "degraded but still serving". This queries MinIO's own drive-count
+// metrics instead, which is what actually determines whether a further
+// loss would drop the set below write quorum. Found missing by the genuine
+// Tier 2 review of the first pre-kill check, 2026-09-27.
+func driveHealthOK(ctx context.Context, restCfg *rest.Config) (bool, string, error) {
+	online, err := vmQueryScalar(ctx, restCfg, "min(minio_cluster_drive_online_total)")
+	if err != nil {
+		return false, "", fmt.Errorf("drive-online query: %w", err)
+	}
+	offline, err := vmQueryScalar(ctx, restCfg, "max(minio_cluster_drive_offline_total)")
+	if err != nil {
+		return false, "", fmt.Errorf("drive-offline query: %w", err)
+	}
+	detail := fmt.Sprintf("min(online)=%.0f max(offline)=%.0f", online, offline)
+	return online == 4 && offline == 0, detail, nil
 }

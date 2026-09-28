@@ -33,6 +33,8 @@ import subprocess
 import sys
 import time
 
+import yaml
+
 _spec = importlib.util.spec_from_file_location(
     "g24", os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate24-capacity-checks.py"))
 g24 = importlib.util.module_from_spec(_spec)
@@ -215,20 +217,49 @@ def c10():
           ref == {"name": "minio-kms-key", "key": "kmsSecretKey"} and not lit)
     check("auto-encryption on", e.get("MINIO_KMS_AUTO_ENCRYPTION", {}).get("value") == "on")
     # The wiring check above proves the env var's source; it does not rule
-    # out MINIO_KMS_SECRET_KEY_FILE or envFrom also supplying a key, and it
-    # does not prove the committed Secret source is actually SOPS-encrypted
-    # rather than, say, a plaintext manifest with a misleading name. Both
-    # gaps named by the Tier 1 review of this check, 2026-09-27; the second
-    # is now closed here, live-independent since it reads the repo.
+    # out MINIO_KMS_SECRET_KEY_FILE, MINIO_CONFIG_ENV_FILE or envFrom also
+    # supplying a key, and it does not prove the committed Secret source is
+    # actually SOPS-encrypted rather than, say, a plaintext manifest with a
+    # misleading name. Both gaps named by the Tier 1 review of this check,
+    # 2026-09-27.
+    #
+    # A substring count ("ENC[" and "sops:" appear at least twice") was tried
+    # first and rejected by the genuine Tier 2 review of the fix, 2026-09-27:
+    # a plaintext kmsSecretKey alongside an untouched sops: metadata block
+    # still totals 2, so that version would have passed exactly the leak it
+    # exists to catch. This parses the YAML instead and checks the specific
+    # SOPS invariants: every value under stringData/data is the SOPS AES256
+    # ciphertext form (never plaintext), the mac is present in the same
+    # form, and both .sops.yaml recipients (not just some recipients) each
+    # decrypt one age block.
     kms_file = "kubernetes/platform/object-storage/minio-kms-key.enc.yaml"
-    src = open(kms_file, encoding="utf-8").read() if os.path.exists(kms_file) else ""
-    other_env = any(k in e for k in ("MINIO_KMS_SECRET_KEY_FILE",))
+    enc_pattern = re.compile(r"^ENC\[AES256_GCM,data:.+,iv:.+,tag:.+,type:\w+\]$")
+    sops_recipients = set()
+    if os.path.exists(kms_file):
+        with open(kms_file, encoding="utf-8") as f:
+            doc = yaml.safe_load(f) or {}
+        leaves = list((doc.get("stringData") or {}).values()) + list((doc.get("data") or {}).values())
+        leaves_encrypted = bool(leaves) and all(isinstance(v, str) and enc_pattern.match(v) for v in leaves)
+        mac = ((doc.get("sops") or {}).get("mac")) or ""
+        mac_encrypted = bool(enc_pattern.match(mac))
+        sops_recipients = {a.get("recipient") for a in (doc.get("sops") or {}).get("age", []) if a.get("enc")}
+    else:
+        leaves, leaves_encrypted, mac_encrypted = [], False, False
+    with open(".sops.yaml", encoding="utf-8") as f:
+        sops_cfg = yaml.safe_load(f)
+    declared_recipients = set(sops_cfg["creation_rules"][0]["age"].split(","))
+    print(f"{kms_file}: {len(leaves)} data/stringData leaf(s), all SOPS-ciphertext={leaves_encrypted}, "
+          f"mac SOPS-ciphertext={mac_encrypted}")
+    print(f"sops.age recipients: {sorted(sops_recipients)}")
+    print(f".sops.yaml declared recipients: {sorted(declared_recipients)}")
+    other_env = any(k in e for k in ("MINIO_KMS_SECRET_KEY_FILE", "MINIO_CONFIG_ENV_FILE"))
     has_envfrom = bool(container(s).get("envFrom"))
-    print(f"{kms_file}: sops markers={src.count('ENC[') + src.count('sops:')}; "
-          f"other KMS env var present={other_env}; envFrom present={has_envfrom}")
-    check("minio-kms-key.enc.yaml is SOPS-encrypted (ENC[/sops: markers present)",
-          src.count("ENC[") + src.count("sops:") >= 2)
-    check("no alternate KMS key source (no MINIO_KMS_SECRET_KEY_FILE, no envFrom)",
+    print(f"other KMS env var present={other_env}; envFrom present={has_envfrom}")
+    check("minio-kms-key.enc.yaml: every data/stringData value is SOPS ciphertext", leaves_encrypted)
+    check("minio-kms-key.enc.yaml: sops.mac is SOPS ciphertext", mac_encrypted)
+    check("minio-kms-key.enc.yaml: encrypted to exactly both .sops.yaml recipients",
+          sops_recipients == declared_recipients and len(declared_recipients) >= 2)
+    check("no alternate KMS key source (no MINIO_KMS_SECRET_KEY_FILE/MINIO_CONFIG_ENV_FILE, no envFrom)",
           not other_env and not has_envfrom)
     check("all four pods on the current revision",
           st.get("replicas") == st.get("readyReplicas") == st.get("updatedReplicas") == 4

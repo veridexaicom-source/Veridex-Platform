@@ -41,8 +41,15 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 
 	// Stop the last ordinal: with Parallel pod management no ordinal is
 	// special, and naming it explicitly keeps the evidence unambiguous.
+	// stoppedPod itself is set only once Delete actually succeeds, below --
+	// setting it here, before the kill, meant every abort between this
+	// point and the kill (a failed Delete call, or the pre-kill health
+	// check added below) left stoppedPod pointing at a pod nothing had
+	// touched. G13-C5 would then wait for "4/4 Ready" -- already true --
+	// and record a PASS claiming a recovery that never happened, for a run
+	// G13-C4 had already failed. Found by the genuine Tier 2 review of the
+	// pre-kill health check, 2026-09-27.
 	victim := pods[len(pods)-1]
-	stoppedPod = victim.Name
 	res.logf("target: pod %s on node %s", victim.Name, victim.Spec.NodeName)
 
 	// A writer runs continuously across the kill. Its failures are counted,
@@ -143,6 +150,14 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 	// availability outage this check exists to rule out, not cause. Found by
 	// the Tier 1 review of this harness (reviewer and author were the same
 	// model, disclosed rather than claimed as Tier 2), 2026-09-27.
+	//
+	// Pod readiness alone is not enough: /minio/health/cluster returns 200
+	// as long as the SET still has write quorum, so all 4 pods stay Ready
+	// with one drive already offline or healing -- readiness cannot tell
+	// "healthy" from "degraded but still serving", which is exactly the
+	// case this check exists to catch. Found by the genuine (different-
+	// model) Tier 2 review of the first version of this check, 2026-09-27.
+	// driveHealthOK asks MinIO's own drive-count metrics directly.
 	freshPods, err := r.minioPods(ctx)
 	if err != nil {
 		stopIO()
@@ -155,11 +170,18 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 			readyNow++
 		}
 	}
-	if len(freshPods) != 4 || readyNow != 4 {
+	driveOK, driveDetail, driveErr := driveHealthOK(ctx, r.restCfg)
+	if driveErr != nil {
 		stopIO()
 		<-writerStopped
-		return res.fail("refusing to hard-stop %s: %d/%d pods Ready immediately before the kill, not 4/4 -- the set may already be degraded", victim.Name, readyNow, len(freshPods))
+		return res.fail("re-check drive health before the kill: %v", driveErr)
 	}
+	if len(freshPods) != 4 || readyNow != 4 || !driveOK {
+		stopIO()
+		<-writerStopped
+		return res.fail("refusing to hard-stop %s: %d/%d pods Ready (%s) immediately before the kill -- the set may already be degraded", victim.Name, readyNow, len(freshPods), driveDetail)
+	}
+	res.logf("pre-kill health confirmed: %d/4 pods Ready, %s", readyNow, driveDetail)
 
 	grace := int64(0)
 	if err := r.kube.CoreV1().Pods(r.cfg.namespace).Delete(ctx, victim.Name, metav1.DeleteOptions{
@@ -169,6 +191,13 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 		<-writerStopped
 		return res.fail("delete pod %s: %v", victim.Name, err)
 	}
+	// Only now, after Delete has actually succeeded, is anything recorded as
+	// stopped: an earlier assignment here meant every abort above this line
+	// left stoppedPod pointing at a pod nothing had touched, and G13-C5
+	// would then wait for "4/4 Ready" -- already true -- and record a PASS
+	// claiming a recovery that never happened, for a run G13-C4 had already
+	// failed. Found by the same Tier 2 review, 2026-09-27.
+	stoppedPod = victim.Name
 	mu.Lock()
 	killed = time.Now()
 	mu.Unlock()
