@@ -1,0 +1,27 @@
+gate: 13
+check: G13-C10
+captured_utc: 2026-09-27T23:42:07Z
+repo_commit: 46ea6d0032e02f43dc8a2312ddfd93a8c98f2021
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate13-closure-checks.py C10
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Checks Gate 22's ledger row and the live key wiring. Encryption of new writes was proven behaviourally by G22-C7 and is not re-proven here. The reference repository's exposure is out of this repository's reach.
+
+MINIO_KMS_SECRET_KEY incident closed (Gate 22) and not regressed
+
+ledger Gate 22 rows: 1; reopen rows: 0
+| 22 | KMS key incident and rotation | D122–D130 | EG131–EG141 | 2026-09-27 | `f3a94c6` | `cb7003d` (S3 checks EG132/EG136/EG137); `062e205` (the other eight) | kube-system namespace UID d7d8a462-c503
+assert Gate 22 has a closed-gate row: ok
+assert Gate 22 not reopened: ok
+MINIO_KMS_SECRET_KEY from secretKeyRef minio-kms-key/kmsSecretKey, literal=False
+MINIO_KMS_AUTO_ENCRYPTION=on
+replicas=4 ready=4 updated=4 current=minio-7d56f86b9c update=minio-7d56f86b9c
+assert KMS key from Secret minio-kms-key, never a literal: ok
+assert auto-encryption on: ok
+assert all four pods on the current revision: ok
+checks failed: 0

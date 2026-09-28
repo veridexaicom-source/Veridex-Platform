@@ -136,6 +136,31 @@ func checkHardStopDuringIO(ctx context.Context, r *runner) result {
 	}
 	res.logf("baseline: %d objects written before the kill", baseline)
 
+	// Re-check health immediately before the kill, not just at the top of
+	// this check. C1-C3 run for real time beforehand; if a second instance
+	// dropped in that window (an OOM, a node blip), killing victim now would
+	// take the set below write quorum (EC:2 on 4 drives needs 3) -- an
+	// availability outage this check exists to rule out, not cause. Found by
+	// the Tier 1 review of this harness (reviewer and author were the same
+	// model, disclosed rather than claimed as Tier 2), 2026-09-27.
+	freshPods, err := r.minioPods(ctx)
+	if err != nil {
+		stopIO()
+		<-writerStopped
+		return res.fail("re-check pods before the kill: %v", err)
+	}
+	readyNow := 0
+	for _, p := range freshPods {
+		if podReady(p) {
+			readyNow++
+		}
+	}
+	if len(freshPods) != 4 || readyNow != 4 {
+		stopIO()
+		<-writerStopped
+		return res.fail("refusing to hard-stop %s: %d/%d pods Ready immediately before the kill, not 4/4 -- the set may already be degraded", victim.Name, readyNow, len(freshPods))
+	}
+
 	grace := int64(0)
 	if err := r.kube.CoreV1().Pods(r.cfg.namespace).Delete(ctx, victim.Name, metav1.DeleteOptions{
 		GracePeriodSeconds: &grace,

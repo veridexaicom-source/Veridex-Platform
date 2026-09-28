@@ -28,6 +28,7 @@ import calendar
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -104,8 +105,13 @@ def c7():
     print(f"erasure sets: {sorted(sets)}; online drives={online} write_quorum={wq} read_quorum={rq}")
     check("exactly one erasure set (one server set)", len(sets) == 1)
     check("four drives online in the set", online == 4)
-    check("write quorum 3 or less of 4 (one loss tolerated)", wq is not None and wq <= 3)
-    check("read quorum below four (parity present)", rq is not None and rq < 4)
+    # Exact values, not just "<= 3" / "< 4": those looser bounds would also
+    # admit EC:1 (write quorum 3, read quorum 3 -- no parity), which is not
+    # the erasure layout the plan requires on four drives. Four drives at
+    # EC:2 is exactly write quorum 3, read quorum 2. Tightened after the
+    # Tier 1 review of this check, 2026-09-27.
+    check("write quorum is exactly 3 of 4 (EC:2, one loss tolerated)", wq == 3)
+    check("read quorum is exactly 2 of 4 (EC:2 parity, not EC:1)", rq == 2)
 
     # Quota and lifecycle: the bucket-policy CronJob reads both back from the
     # server in the same run, so its newest successful log is applied state.
@@ -125,10 +131,13 @@ def c7():
         print(f"newest succeeded job: {j['metadata']['name']} completed {ct} ({age:.0f} s ago)")
         print(log)
         check("newest succeeded job completed within 15 minutes", 0 <= age <= 900)
-        check("server reports a hard quota on gate13-acceptance",
-              "Bucket `gate13-acceptance` has hard quota of" in log)
-        check("server reports lifecycle rule expire-acceptance-objects-7d Enabled",
-              any("expire-acceptance-objects-7d" in l and "Enabled" in l for l in log.splitlines()))
+        # Exact values, not just that some quota and some rule exist:
+        # tightened after the Tier 1 review of this check, 2026-09-27.
+        check("server reports a hard quota of exactly 5.0 GiB on gate13-acceptance",
+              "Bucket `gate13-acceptance` has hard quota of 5.0 GiB" in log)
+        check("server reports lifecycle rule expire-acceptance-objects-7d, Enabled, 7 days",
+              any("expire-acceptance-objects-7d" in l and "Enabled" in l and re.search(r"\b7\b", l)
+                  for l in log.splitlines()))
 
     # Audit: the target is configured in the environment on the live spec.
     e = env(c)
@@ -205,6 +214,22 @@ def c10():
     check("KMS key from Secret minio-kms-key, never a literal",
           ref == {"name": "minio-kms-key", "key": "kmsSecretKey"} and not lit)
     check("auto-encryption on", e.get("MINIO_KMS_AUTO_ENCRYPTION", {}).get("value") == "on")
+    # The wiring check above proves the env var's source; it does not rule
+    # out MINIO_KMS_SECRET_KEY_FILE or envFrom also supplying a key, and it
+    # does not prove the committed Secret source is actually SOPS-encrypted
+    # rather than, say, a plaintext manifest with a misleading name. Both
+    # gaps named by the Tier 1 review of this check, 2026-09-27; the second
+    # is now closed here, live-independent since it reads the repo.
+    kms_file = "kubernetes/platform/object-storage/minio-kms-key.enc.yaml"
+    src = open(kms_file, encoding="utf-8").read() if os.path.exists(kms_file) else ""
+    other_env = any(k in e for k in ("MINIO_KMS_SECRET_KEY_FILE",))
+    has_envfrom = bool(container(s).get("envFrom"))
+    print(f"{kms_file}: sops markers={src.count('ENC[') + src.count('sops:')}; "
+          f"other KMS env var present={other_env}; envFrom present={has_envfrom}")
+    check("minio-kms-key.enc.yaml is SOPS-encrypted (ENC[/sops: markers present)",
+          src.count("ENC[") + src.count("sops:") >= 2)
+    check("no alternate KMS key source (no MINIO_KMS_SECRET_KEY_FILE, no envFrom)",
+          not other_env and not has_envfrom)
     check("all four pods on the current revision",
           st.get("replicas") == st.get("readyReplicas") == st.get("updatedReplicas") == 4
           and st.get("currentRevision") == st.get("updateRevision"))

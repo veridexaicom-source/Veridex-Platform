@@ -123,6 +123,15 @@ try {
         '--kubeconfig', $Breakglass, '-n', $Namespace, 'port-forward', "pod/$S3Pod", "${S3Port}:9000")
     Wait-Port $S3Port $pfS3
 
+    # Started before the credential decode below, not after: a process
+    # started once MINIO_ROOT_USER/PASSWORD are already in this process's
+    # environment inherits them by default. Neither kubectl nor Go needs
+    # them, and Loki's own port-forward has no reason to see them at all.
+    # Found by the Tier 1 review of this script, 2026-09-27.
+    $pfLoki = Start-Process kubectl -PassThru -NoNewWindow -ArgumentList @(
+        '--kubeconfig', $Breakglass, '-n', 'monitoring', 'port-forward', 'svc/loki', "${LokiPort}:3100")
+    Wait-Port $LokiPort $pfLoki
+
     # Decoded straight into this process's environment; never printed.
     foreach ($pair in @(@('MINIO_ROOT_USER', 'rootUser'), @('MINIO_ROOT_PASSWORD', 'rootPassword'))) {
         $v = Kube -n $Namespace get secret minio-root-credentials -o "jsonpath={.data.$($pair[1])}"
@@ -148,10 +157,8 @@ try {
 
     # G13-C12: MinIO's audit events reach Loki, with signatures redacted.
     # Counts only. The window starts at the harness start, so every event
-    # counted is one this run caused or observed.
-    $pfLoki = Start-Process kubectl -PassThru -NoNewWindow -ArgumentList @(
-        '--kubeconfig', $Breakglass, '-n', 'monitoring', 'port-forward', 'svc/loki', "${LokiPort}:3100")
-    Wait-Port $LokiPort $pfLoki
+    # counted is one this run caused or observed. The port-forward itself
+    # was started earlier, above, before the credentials existed.
     Start-Sleep -Seconds 15   # Fluent Bit flush interval, so the tail of the run is ingested
     $startNs = ([DateTimeOffset]$started).ToUnixTimeMilliseconds() * 1000000
     $endNs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() * 1000000
@@ -164,7 +171,13 @@ try {
     }
     $qAll    = '{job="minio-audit"}'
     $qPut    = '{job="minio-audit"} |= "PutObject"'
-    $qRaw    = '{job="minio-audit"} |~ "Signature=[0-9a-f]{64}"'
+    # Two forms of a raw signature: the query-string form (Signature=<hex>)
+    # and the header/JSON-map form ("X-Amz-Signature":"<hex>"), which the
+    # Fluent Bit filter redacts separately. Checking only the first form was
+    # flagged by the Tier 1 review of this script as leaving the second
+    # untested; both are checked here even though the acceptance harness
+    # never issues a presigned request that would exercise the second form.
+    $qRaw    = '{job="minio-audit"} |~ "(Signature=|X-Amz-Signature\":\")[0-9a-f]{16,}"'
     $qRedact = '{job="minio-audit"} |= "Signature=REDACTED"'
     $nAll = LokiCount $qAll; $nPut = LokiCount $qPut; $nRaw = LokiCount $qRaw; $nRedact = LokiCount $qRedact
     $c12 = if ($nAll -gt 0 -and $nPut -gt 0 -and $nRaw -eq 0 -and $nRedact -gt 0) { 'PASS' } else { 'FAIL' }
@@ -178,10 +191,10 @@ try {
         "target_identity: kube-system namespace UID $uid; API $api"
         'captured_by: operator-captured'
         "command: Loki query_range via break-glass port-forward svc/loki, window $($started.ToString('yyyy-MM-ddTHH:mm:ssZ')) to capture time; queries: $qAll | $qPut | $qRaw | $qRedact"
-        'exit_status: 0'
+        "exit_status: $(if ($c12 -eq 'PASS') { 0 } else { 1 })"
         'proof_class: live'
         "result: $c12"
-        'limitations: Counts only; event bodies are not recorded because they carry the root access key id. Proves events for this run reached Loki with signatures redacted; not that no event is ever dropped (MinIO queues in memory while Fluent Bit is unreachable, no queue_dir). Loki returns at most 5000 lines per query, so a count at 5000 is a lower bound.'
+        'limitations: Counts only; event bodies are not recorded because they carry the root access key id. Proves events for this run reached Loki with signatures redacted; not that no event is ever dropped (MinIO queues in memory while Fluent Bit is unreachable, no queue_dir). Loki returns at most 5000 lines per query, so a count at 5000 is a lower bound. PutObject events are not filtered to this run''s key prefix -- attributed to it only because no other producer in this bucket issues PutObject (the minio-bucket-policy CronJob''s own recorded API calls are GetBucketLocation/PutBucket/PutBucketQuotaConfig/PutBucketLifecycle/GetBucketQuotaConfig/GetBucketLifecycle/GetConfigKV, never PutObject).'
         ''
         'Audit logging: events reach Loki during the acceptance run'
         ''
