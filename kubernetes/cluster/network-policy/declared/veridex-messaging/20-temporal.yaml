@@ -1,15 +1,30 @@
 ---
-# O10: declared only. Not rendered by any Application until Gate 33.
+# Declared, not enforced. O10 ended when Gate 33 closed (2026-09-28);
+# enforcing veridex-messaging is a separate, authorized P4 change.
 #
 # Temporal Server (O12): frontend, history, matching and worker pods
 # (app.kubernetes.io/name=temporal). Ports are the temporal chart 1.6.0's:
 # 7233 frontend gRPC, 7243 frontend HTTP, 7234 history, 7235 matching,
-# 7239 worker, 6933-6939 membership (ringpop), 9090 metrics.
+# 7239 worker, 6933-6939 membership (ringpop), 9090 metrics. The chart's
+# schema and namespace Jobs carry the same label, so this policy covers them:
+# the schema Job reaches the `temporal` CNPG Cluster, the namespace Job the
+# frontend.
 #
 # Ingress: from the Temporal services themselves (membership and inter-service
-# gRPC), clients in veridex-workers to the frontend only, and vmagent to 9090.
+# gRPC), clients in veridex-workers to the frontend only, the Gate 14 test
+# worker (below) to the frontend only, kubelet probes, and vmagent to 9090.
 # Egress: to the dedicated `temporal` CNPG Cluster on 5432 only (paired with
 # 20-temporal-cnpg.yaml in veridex-database), to each other, and to DNS.
+#
+# Kubelet probes: frontend, history and matching each have a TCP readiness and
+# liveness probe on their rpc port (7233, 7234, 7235; temporal-worker has
+# none). On this cluster Cilium intermittently classifies the kubelet's probe
+# source as `world` instead of `host`, which dropped probes and crash-looped
+# Argo CD (kubernetes/cluster/policies/argocd-health-probes.yaml). `world` is
+# admitted ONLY on 7233, which is TLS (global.tls.frontend). 7234 and 7235
+# are plaintext internal gRPC, so they admit host, remote-node and health
+# only: a misclassified probe there is dropped. Watch for that in Hubble when
+# this namespace is enforced; widening it is a deliberate, recorded decision.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -26,8 +41,21 @@ spec:
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: veridex-workers
+        # Gate 14 G14-C5 test worker (tools/gate14-temporal-worker/job.yaml),
+        # a recorded test-only exception inside this namespace
+        # (docs/architecture/wave5-wave6-resolution.md).
+        - matchLabels:
+            app.kubernetes.io/name: gate14-temporal-worker
       toPorts:
         - ports: [{port: "7233", protocol: TCP}]
+    - fromEntities: [host, remote-node, health, world]
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]
+    - fromEntities: [host, remote-node, health]
+      toPorts:
+        - ports:
+            - {port: "7234", protocol: TCP}
+            - {port: "7235", protocol: TCP}
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: monitoring
@@ -52,3 +80,24 @@ spec:
         - ports:
             - {port: "53", protocol: UDP}
             - {port: "53", protocol: TCP}
+---
+# The Gate 14 G14-C5 test worker: egress to the Temporal frontend only (DNS
+# comes from 00-baseline.yaml). No ingress rule, so the namespace default-deny
+# refuses all ingress. Without this, re-running G14-C5 after enforcement would
+# fail at connect.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: gate14-temporal-worker
+  namespace: veridex-messaging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: gate14-temporal-worker
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: frontend
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]
