@@ -1,7 +1,7 @@
 gate: 13
 check: G13-C7
-captured_utc: 2026-09-27T23:40:33Z
-repo_commit: 46ea6d0032e02f43dc8a2312ddfd93a8c98f2021
+captured_utc: 2026-09-28T00:02:43Z
+repo_commit: cbb686a7ce20185baf932b1489d8f3e7b7a3e321
 plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
 plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
@@ -30,10 +30,10 @@ metrics scrape reaches MinIO only over verified TLS: see C9 (Gate 24 C9 asserts 
 erasure sets: [('0', '0')]; online drives=4.0 write_quorum=3.0 read_quorum=2.0
 assert exactly one erasure set (one server set): ok
 assert four drives online in the set: ok
-assert write quorum 3 or less of 4 (one loss tolerated): ok
-assert read quorum below four (parity present): ok
+assert write quorum is exactly 3 of 4 (EC:2, one loss tolerated): ok
+assert read quorum is exactly 2 of 4 (EC:2 parity, not EC:1): ok
 assert minio-bucket-policy has a succeeded Job: ok
-newest succeeded job: minio-bucket-policy-29842540 completed 2026-09-27T23:40:04Z (27 s ago)
+newest succeeded job: minio-bucket-policy-29842560 completed 2026-09-28T00:00:05Z (156 s ago)
 == config heal
 Successfully applied new settings.
 heal bitrotscan=off max_sleep=1s max_io=100 drive_workers= 
@@ -51,8 +51,8 @@ Bucket `gate13-acceptance` has hard quota of 5.0 GiB
 └──────────────────────────────┴─────────┴────────┴──────┴────────────────┴─────────────────────┘
 
 assert newest succeeded job completed within 15 minutes: ok
-assert server reports a hard quota on gate13-acceptance: ok
-assert server reports lifecycle rule expire-acceptance-objects-7d Enabled: ok
+assert server reports a hard quota of exactly 5.0 GiB on gate13-acceptance: ok
+assert server reports lifecycle rule expire-acceptance-objects-7d, Enabled, 7 days: ok
 audit webhook: enable=on endpoint=http://fluent-bit-audit.monitoring.svc.cluster.local:9880
 assert audit webhook enabled to fluent-bit-audit: ok
 checks failed: 0
