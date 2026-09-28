@@ -7,6 +7,10 @@ The intended split is deliberate:
 
 Client namespaces can have policy and RBAC validated before durable backing
 services are installed. Client replicas remain zero until the backing services
-pass their own gates. This document is a design decision, not Gate 33 closure:
-Gate 33 remains pending verification against the real Gate 14 Argo CD
-Applications for NATS and Temporal.
+pass their own gates.
+
+Verified against the real Gate 14 Argo CD Applications for NATS and Temporal:
+both `gitops/platform/nats/application.yaml` and
+`gitops/platform/temporal/application.yaml` set `destination.namespace:
+veridex-messaging`, matching this document's Wave 6 statement. See
+`docs/evidence/gates/gate-33/closure.md` for the full closure record.
