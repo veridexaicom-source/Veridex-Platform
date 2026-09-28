@@ -21,14 +21,18 @@ its deployed-resource registration, and its manifest.
 | 2 | `veridex-edge` | Frontend, viewer/portal, public callback adapters | Redeploy |
 | 3 | `veridex-auth` | Auth service, auth CNPG/Redis, audit verifier and auth migrations | Isolated restore contract |
 | 4 | `veridex-apps` | Request-driven document, governance and search APIs | Redeploy |
-| 5 | `veridex-workers` | Temporal/NATS clients and reconcilers; initially zero replicas | Redeploy |
+| 5 | `veridex-workers` | Temporal/NATS **clients**: workflow and activity workers, NATS publishers and consumers, reconcilers. No NATS or Temporal server. Initially zero replicas | Redeploy |
 | 5 | `veridex-ai` | OCR, NLP, embeddings, RAG, LiteLLM and Ollama | Redeploy; repull cache |
 | 6 | `cnpg-system` | CloudNativePG operator | Reconcile |
 | 6 | `longhorn-system` | Longhorn storage controllers | Reconcile |
 | 6 | `veridex-database` | Main CNPG, pooler and PITR resources | PITR |
 | 6 | `veridex-object` | Four-domain MinIO and B2 mirroring | Restore or remirror |
-| 6 | `veridex-messaging` | NATS JetStream and Temporal Server | Durable restore |
+| 6 | `veridex-messaging` | NATS JetStream and Temporal Server **backing infrastructure** only (Temporal's internal `temporal-worker` service included). No application workers or consumers | Durable restore |
 | 6 | `veridex-derived` | Qdrant, Meilisearch, Memgraph and shared cache Redis | Rebuild/replay is authoritative; snapshots may accelerate |
+
+Waves 5 and 6 are a deliberate client/backing-infrastructure split, not one
+namespace listed twice (Gate 33, `wave5-wave6-resolution.md`). No namespace
+appears in two waves.
 
 Wave 7 retains component-specific handling for `argocd`, `kube-system`,
 `cert-manager`, `monitoring`, and `veridex-access`. The existing public `site`
