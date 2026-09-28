@@ -1,0 +1,47 @@
+gate: 14
+check: G14-E5
+captured_utc: 2026-09-28T03:48:25Z
+repo_commit: 108b9670f1b05fa24caf9fec64beb35558f3d0f2
+plan_commit: UNKNOWN
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:de29f66c7addf97b11cd257680e247df8382f59608f4acfd0f63a614f1d2390e -checks e5 -out ../../docs/evidence/gates/gate-14/runtime -repo-commit 108b9670f1b05fa24caf9fec64beb35558f3d0f2 -allow-test-write -allow-create -allow-disrupt -c2-evidence ../../docs/evidence/gates/gate-14/runtime/g14-c2-20260928t033856z-e3bf3aa5.txt -c4-evidence ../../docs/evidence/gates/gate-14/runtime/g14-c4-20260928t032257z-55dbcdca.txt -c5-evidence ../../docs/evidence/gates/gate-14/runtime/g14-c5-20260928t025447z-e8356c0f.txt
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: leadership and rejoin times are measured on the worker's clock from the leader line, which precedes the deletion by the harness's reaction time (here 1.051s from reading the line to the delete being accepted, plus log delivery); the measured times are therefore upper bounds; healthz is read from the worker pod over HTTPS on 8222; the declared (not yet enforced, O10) nats-peers policy admits 8222 from the host only, so this path must move before Gate 33 enforces it; this tests R3 failover only; JetStream has no backup (acceptance spec G14-E4 open question)
+run_nonce: 20260928T034656Z-cb46bc49
+authorization_classes: test-write, create, disrupt
+
+recovery tests
+
+--- PASS clauses ---
+PASS  G14-C2 passed  (../../docs/evidence/gates/gate-14/runtime/g14-c2-20260928t033856z-e3bf3aa5.txt: check=G14-C2 result=PASS captured_utc=2026-09-28T03:42:39Z repo_commit=05349c0f7f1ecc73d60630e5aa2d66ccb352c236 run_nonce=20260928T033856Z-e3bf3aa5)
+PASS  G14-C4 passed  (../../docs/evidence/gates/gate-14/runtime/g14-c4-20260928t032257z-55dbcdca.txt: check=G14-C4 result=PASS captured_utc=2026-09-28T03:24:00Z repo_commit=05349c0f7f1ecc73d60630e5aa2d66ccb352c236 run_nonce=20260928T032257Z-55dbcdca)
+PASS  G14-C5 passed  (../../docs/evidence/gates/gate-14/runtime/g14-c5-20260928t025447z-e8356c0f.txt: check=G14-C5 result=PASS captured_utc=2026-09-28T02:56:54Z repo_commit=a3653028efb02b4b3ac3bdca6bf378d6f0f53c4b run_nonce=20260928T025447Z-e8356c0f)
+PASS  NATS no data loss: every acked message is delivered to a fresh consumer  (published=1431 acked_distinct=1431 unacked=0 delivered=1431 delivered_distinct=1431 missing=0 stored_not_acked=0 acked_after_new_leader=1202)
+PASS  NATS leadership: a new leader within 30 s  (old=nats-0 new=nats-1 after=1.588s (from the leader line, which precedes the deletion))
+PASS  NATS rejoin: the deleted peer back and 3 current replicas within 5 min  (deleted=nats-0 seen_down=1.588s back=2.093s still_back_at_end=true (at 1m1.591s) end={nats-1 [{nats-0 true false} {nats-2 true false}]})
+PASS  NATS sequence: last_seq equals distinct acked Nats-Msg-Ids  (last_seq=1431 acked_distinct=1431 stream_msgs=1431)
+
+--- harness ---
+03:46:57.019Z authorization classes enabled by the operator for this run: test-write, create, disrupt
+03:46:57.021Z assert PASS: G14-C2 passed (../../docs/evidence/gates/gate-14/runtime/g14-c2-20260928t033856z-e3bf3aa5.txt: check=G14-C2 result=PASS captured_utc=2026-09-28T03:42:39Z repo_commit=05349c0f7f1ecc73d60630e5aa2d66ccb352c236 run_nonce=20260928T033856Z-e3bf3aa5)
+03:46:57.021Z assert PASS: G14-C4 passed (../../docs/evidence/gates/gate-14/runtime/g14-c4-20260928t032257z-55dbcdca.txt: check=G14-C4 result=PASS captured_utc=2026-09-28T03:24:00Z repo_commit=05349c0f7f1ecc73d60630e5aa2d66ccb352c236 run_nonce=20260928T032257Z-55dbcdca)
+03:46:57.021Z assert PASS: G14-C5 passed (../../docs/evidence/gates/gate-14/runtime/g14-c5-20260928t025447z-e8356c0f.txt: check=G14-C5 result=PASS captured_utc=2026-09-28T02:56:54Z repo_commit=a3653028efb02b4b3ac3bdca6bf378d6f0f53c4b run_nonce=20260928T025447Z-e8356c0f)
+03:46:57.726Z NATS pods before: nats-0(uid 7bac2411-5c88-4a80-a46a-ba2ec24bb7c3, node veridex-agent-1, ready=true), nats-1(uid 3b4aa7a6-445b-49b8-a4d5-0200b1529136, node veridex-server-3, ready=true), nats-2(uid 939b6915-1d35-40bc-b090-23541b431b73, node veridex-agent-2, ready=true)
+03:46:57.726Z step nats-e5: create Job veridex-messaging/g14-e5-nats-e5-20260928t034656z-cb46bc49
+03:47:09.816Z worker named stream leader "nats-0"
+03:47:10.867Z deleted pod veridex-messaging/nats-0 (uid 7bac2411-5c88-4a80-a46a-ba2ec24bb7c3, node veridex-agent-1) with grace period 0 at 2026-09-28T03:47:10.8676041Z, 1.051s after reading the leader line
+03:48:24.725Z step nats-e5: Job g14-e5-nats-e5-20260928t034656z-cb46bc49 deleted
+03:48:24.726Z assert PASS: NATS no data loss: every acked message is delivered to a fresh consumer (published=1431 acked_distinct=1431 unacked=0 delivered=1431 delivered_distinct=1431 missing=0 stored_not_acked=0 acked_after_new_leader=1202)
+03:48:24.726Z assert PASS: NATS leadership: a new leader within 30 s (old=nats-0 new=nats-1 after=1.588s (from the leader line, which precedes the deletion))
+03:48:24.726Z assert PASS: NATS rejoin: the deleted peer back and 3 current replicas within 5 min (deleted=nats-0 seen_down=1.588s back=2.093s still_back_at_end=true (at 1m1.591s) end={nats-1 [{nats-0 true false} {nats-2 true false}]})
+03:48:24.726Z assert PASS: NATS sequence: last_seq equals distinct acked Nats-Msg-Ids (last_seq=1431 acked_distinct=1431 stream_msgs=1431)
+03:48:25.073Z NATS pods after: nats-0(uid d3bbb9ab-d5fb-4b1f-bb14-abff1e1bcc66, node veridex-agent-1, ready=true), nats-1(uid 3b4aa7a6-445b-49b8-a4d5-0200b1529136, node veridex-server-3, ready=true), nats-2(uid 939b6915-1d35-40bc-b090-23541b431b73, node veridex-agent-2, ready=true)
+03:48:25.073Z afterwards: stream G14_E5_20260928T034656Z_cb46bc49 deleted
+
+--- worker nats-e5, pod veridex-messaging/g14-e5-nats-e5-20260928t034656z-cb46bc49-6qr5s on veridex-agent-1 (unedited log) ---
+G14E5LEADER nats-0
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"nats.veridex-messaging.svc"},"healthz":[{"url":"https://nats-0.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz?js-enabled-only=true","status":200,"body":"{\"status\":\"ok\"}","ok":true},{"url":"https://nats-1.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz?js-enabled-only=true","status":200,"body":"{\"status\":\"ok\"}","ok":true},{"url":"https://nats-2.nats-headless.veridex-messaging.svc.cluster.local:8222/healthz?js-enabled-only=true","status":200,"body":"{\"status\":\"ok\"}","ok":true}],"stream":"G14_E5_20260928T034656Z_cb46bc49","subject":"g14.e5.20260928T034656Z-cb46bc49","config_replicas":3,"cluster_at_start":{"leader":"nats-0","replicas":[{"name":"nats-1","current":true,"offline":false},{"name":"nats-2","current":true,"offline":false}]},"cluster_at_end":{"leader":"nats-1","replicas":[{"name":"nats-0","current":true,"offline":false},{"name":"nats-2","current":true,"offline":false}]},"old_leader":"nats-0","announced_utc":"2026-09-28T03:47:09.6224928Z","new_leader":"nats-1","new_leader_ms":1588,"down_ms":1588,"rejoin_ms":2093,"publish_end_ms":61588,"end_ms":61591,"end_rejoined":true,"published":1431,"acked_distinct":1431,"acked_after_new_leader":1202,"pub_duplicates":0,"retried":0,"max_attempts":1,"unacked":0,"last_seq":1431,"stream_msgs":1431,"delivered":1431,"delivered_distinct":1431,"missing":0,"stored_not_acked":0,"timeline":[{"at_ms":-9999,"leader":"nats-0","replicas":[{"name":"nats-1","current":true,"offline":false},{"name":"nats-2","current":true,"offline":false}]},{"at_ms":1588,"leader":"nats-1","replicas":[{"name":"nats-0","current":true,"offline":true},{"name":"nats-2","current":true,"offline":false}]},{"at_ms":2093,"leader":"nats-1","replicas":[{"name":"nats-0","current":true,"offline":false},{"name":"nats-2","current":true,"offline":false}]},{"at_ms":3604,"leader":"nats-1","replicas":[{"name":"nats-0","current":true,"offline":false},{"name":"nats-2","current":false,"offline":false}]},{"at_ms":4106,"leader":"nats-1","replicas":[{"name":"nats-0","current":true,"offline":false},{"name":"nats-2","current":true,"offline":false}]},{"at_ms":23257,"leader":"nats-1","replicas":[{"name":"nats-0","current":false,"offline":false},{"name":"nats-2","current":true,"offline":false}]},{"at_ms":23761,"leader":"nats-1","replicas":[{"name":"nats-0","current":true,"offline":false},{"name":"nats-2","current":true,"offline":false}]}],"stream_deleted":true,"checks":[{"name":"no data loss: every acked message is delivered to a fresh consumer","pass":true,"detail":"published=1431 acked_distinct=1431 unacked=0 delivered=1431 delivered_distinct=1431 missing=0 stored_not_acked=0 acked_after_new_leader=1202"},{"name":"leadership: a new leader within 30 s","pass":true,"detail":"old=nats-0 new=nats-1 after=1.588s (from the leader line, which precedes the deletion)"},{"name":"rejoin: the deleted peer back and 3 current replicas within 5 min","pass":true,"detail":"deleted=nats-0 seen_down=1.588s back=2.093s still_back_at_end=true (at 1m1.591s) end={nats-1 [{nats-0 true false} {nats-2 true false}]}"},{"name":"sequence: last_seq equals distinct acked Nats-Msg-Ids","pass":true,"detail":"last_seq=1431 acked_distinct=1431 stream_msgs=1431"}],"pass":true}
