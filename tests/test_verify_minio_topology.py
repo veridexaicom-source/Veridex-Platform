@@ -26,6 +26,8 @@ PDB = "kubernetes/platform/object-storage/05-poddisruptionbudget.yaml"
 KUST = "kubernetes/platform/object-storage/kustomization.yaml"
 APP = "gitops/platform/minio/application.yaml"
 ROOT = "gitops/bootstrap/root-application.yaml"
+BUCKET = "kubernetes/platform/object-storage/06-bucket-policy.yaml"
+SAS = "kubernetes/platform/object-storage/07-serviceaccounts.yaml"
 
 SNEAKY_APP = """apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -174,6 +176,20 @@ WEAKENINGS = [
      "spec:\n  replicas: 2\n  selector: {matchLabels: {app.kubernetes.io/name: minio}}\n",
      "kubernetes/platform/object-storage/03-services.yaml"),
     ("minio app removed", APP, None, None, "gitops/"),
+    # O17: each workload keeps its own tokenless identity.
+    ("minio back on default SA", STS, "      serviceAccountName: minio\n", "", STS),
+    ("minio names another SA", STS, "      serviceAccountName: minio\n", "      serviceAccountName: minio-bucket-policy\n", STS),
+    ("minio pod token mounted", STS, "      automountServiceAccountToken: false\n", "      automountServiceAccountToken: true\n", STS),
+    ("minio pod token setting dropped", STS, "      automountServiceAccountToken: false\n", "", STS),
+    ("cronjob back on default SA", BUCKET, "          serviceAccountName: minio-bucket-policy\n", "", BUCKET),
+    ("cronjob pod token mounted", BUCKET, "          automountServiceAccountToken: false\n", "", BUCKET),
+    ("SA token re-enabled", SAS, "  app.kubernetes.io/name: minio\nautomountServiceAccountToken: false\n",
+     "  app.kubernetes.io/name: minio\nautomountServiceAccountToken: true\n", SAS),
+    ("SA file not deployed", KUST, "  - 07-serviceaccounts.yaml\n", "", KUST),
+    ("rogue RoleBinding in SA file", SAS, "",
+     "---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: x\n  namespace: veridex-object\n"
+     "roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}\n"
+     "subjects: [{kind: ServiceAccount, name: minio, namespace: veridex-object}]\n", SAS),
 ]
 
 

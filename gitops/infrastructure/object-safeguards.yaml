@@ -1,0 +1,42 @@
+---
+# Ordering decision O17 (docs/evidence/gate-ledger.md): the non-network
+# safeguards for veridex-object -- ResourceQuota, LimitRange, a tokenless
+# default ServiceAccount and the Gate 34 Role/RoleBinding pair.
+#
+# Sync wave 1: after cluster-namespaces (0) and before the minio Application
+# (2), so every MinIO pod started after this lands is admitted against its
+# quota and limits.
+#
+# Network policies for veridex-object are declared in
+# kubernetes/cluster/network-policy/declared/veridex-object/ and join this
+# path only after the live tests O17 step 9 requires.
+#
+# destination.namespace is argocd, like wave6-safeguards and auth-safeguards:
+# each object names its own namespace. scripts/verify-minio-topology.py
+# allows only the minio Application to target veridex-object or the
+# object-storage path; this Application does neither.
+#
+# prune true: these are declarative controls, and a control removed from Git
+# must disappear live.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: object-safeguards
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/cluster/object-safeguards
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false

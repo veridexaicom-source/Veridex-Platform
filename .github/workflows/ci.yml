@@ -24,6 +24,7 @@ jobs:
       o10: ${{ steps.filter.outputs.o10 }}
       vm_route: ${{ steps.filter.outputs.vm_route }}
       rbac: ${{ steps.filter.outputs.rbac }}
+      object: ${{ steps.filter.outputs.object }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
     steps:
@@ -328,3 +329,27 @@ jobs:
       # included; every wildcard Role and privileged RoleBinding denied.
       - name: Exercise the RBAC admission guard
         run: python3 scripts/test-rbac-guard-admission.py
+
+  object-safeguards-admission:
+    name: veridex-object safeguards (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.object == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # Ordering decision O17. Throwaway k3s at the cluster's pinned version:
+      # the committed MinIO workloads must be admitted under Pod Security
+      # `restricted`, the quota and limits; every weakened pod, extra or
+      # Longhorn PVC, NodePort and privileged RoleBinding must be refused.
+      - name: Exercise the veridex-object safeguards
+        run: python3 scripts/test-object-safeguards-admission.py

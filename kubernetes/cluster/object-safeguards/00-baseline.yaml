@@ -1,0 +1,114 @@
+---
+# Ordering decision O17 / namespace-map promotion invariant: the non-network
+# controls for veridex-object -- quota, limits, a tokenless default
+# ServiceAccount and the Gate 34 Role/RoleBinding pair -- delivered by
+# gitops/infrastructure/object-safeguards.yaml at sync wave 1, before the
+# minio Application (wave 2).
+#
+# The workload ServiceAccounts themselves (minio, minio-bucket-policy) live
+# with the workload, in kubernetes/platform/object-storage/07-serviceaccounts.yaml.
+#
+# Network policies for this namespace are declared in
+# kubernetes/cluster/network-policy/declared/veridex-object/ and are NOT part
+# of this Application until they have been tested live (O17 step 9).
+#
+# Quota sized 2026-09-28 from the committed manifests, checked against 7 days
+# of VictoriaMetrics data (peak working set 445Mi of a 1Gi request, peak CPU
+# 0.04 cores of a 250m request -- the requests are not tight, so the quota
+# is sized from them, not from use):
+#   minio, exactly 4 pods: 250m / 1Gi requests, 3Gi memory limit each
+#     -> requests 1000m / 4Gi, limits.memory 12Gi, 4 PVCs x 150Gi = 600Gi
+#   minio-bucket-policy CronJob, concurrencyPolicy Forbid (one pod):
+#     10m / 32Mi, 128Mi limit
+#   ad hoc admin Jobs (Gate 13 heal-audit and similar), up to two at once:
+#     50m / 64Mi, 256Mi limit each
+#   Totals: requests 1110m / 4256Mi, limits.memory 12.6Gi, 7 pods.
+#
+# Rolling updates need no surge headroom: a StatefulSet deletes a pod before
+# creating its replacement, and the documented MINIO_* procedure (delete all
+# four at once) recreates the same four. A pod counts against quota only
+# until it terminates.
+#
+# No CPU limit, so no limits.cpu here. MinIO deliberately runs without one
+# (heal and erasure decode are bursty and a throttled server looks healthy
+# but misses its peers' deadlines), and a quota on limits.cpu would force one
+# onto every pod. For the same reason the LimitRange below sets no default
+# CPU limit: it would be injected into the MinIO pods on their next restart.
+#
+# Storage: minio-local only, exactly the four drives. Every other class is
+# capped at zero -- CLAUDE.md section 6 forbids Longhorn for MinIO data.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: object-baseline
+  namespace: veridex-object
+spec:
+  hard:
+    requests.cpu: "2"
+    requests.memory: "6Gi"
+    limits.memory: "16Gi"
+    count/pods: "8"
+    persistentvolumeclaims: "4"
+    requests.storage: "600Gi"
+    minio-local.storageclass.storage.k8s.io/persistentvolumeclaims: "4"
+    minio-local.storageclass.storage.k8s.io/requests.storage: "600Gi"
+    services.nodeports: "0"
+    services.loadbalancers: "0"
+    longhorn.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    longhorn-static.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    longhorn-strict-local.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+    acc-three-replica.storageclass.storage.k8s.io/persistentvolumeclaims: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: object-baseline
+  namespace: veridex-object
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+      max:
+        memory: 4Gi
+---
+# The namespace default ServiceAccount is never used by a workload here and
+# carries no token. Every workload names its own ServiceAccount.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: veridex-object
+automountServiceAccountToken: false
+---
+# Gate 34 pair: a Role with no rules, bound to this namespace's workload
+# ServiceAccounts. Neither MinIO nor the mc CronJob calls the Kubernetes API,
+# so neither needs any grant and both run with automountServiceAccountToken
+# false. The committed baseline for every workload identity here is "no
+# namespace access".
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: workload-baseline
+  namespace: veridex-object
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workload-baseline
+  namespace: veridex-object
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: workload-baseline
+subjects:
+  - kind: ServiceAccount
+    name: minio
+    namespace: veridex-object
+  - kind: ServiceAccount
+    name: minio-bucket-policy
+    namespace: veridex-object

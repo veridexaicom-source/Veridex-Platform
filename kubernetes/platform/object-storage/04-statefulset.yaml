@@ -96,6 +96,11 @@ spec:
         app.kubernetes.io/name: minio
         veridex.io/gate: "13"
     spec:
+      # O17: its own identity, no API token. MinIO never calls the
+      # Kubernetes API (07-serviceaccounts.yaml). Changing these two fields
+      # is an ordinary rolling update, not a MINIO_* change.
+      serviceAccountName: minio
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
