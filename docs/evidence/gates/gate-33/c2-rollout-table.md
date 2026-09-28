@@ -1,25 +1,28 @@
 ```yaml
 gate: 33
 check: G33-C2
-captured_utc: 2026-09-28T11:56:48Z
-repo_commit: 85ac954ea6a2acdc6811a92cfa5a8b55c42f6248
-plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
-plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+captured_utc: 2026-09-28T12:31:09Z
+repo_commit: de5ed035f3cf26cde116365f6271a829c0b058f6
+plan_commit: 3059e184e8c09bdcccaad4163c984ca74355a9b7
+plan_sha256: b40c8f2362aa7b0e3bc11b099853d898e6b570e1b396e176c97d6e70ff6e11c4
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
 captured_by: agent
-command: sh -c python3 -m unittest tests/test_check_wave5_wave6_resolution.py 2>&1 && grep -n "^| [0-9]" docs/architecture/namespace-map.md
+command: PYTHONIOENCODING=utf-8 sh -c python3 -m unittest tests/test_check_wave5_wave6_resolution.py 2>&1 && python3 -c "import sys;[print(l) for l in open(sys.argv[1],encoding=\"utf-8\").read().splitlines() if l.startswith((\"Wave\tNamespaces\",\"5\tTemporal\",\"6\tData\"))]" "docs/Engineering Documents/Initial Stages Plan.txt" && grep -n "^| [0-9]" docs/architecture/namespace-map.md
 exit_status: 0
 proof_class: live
 result: PASS
-limitations: The resolved rollout table is docs/architecture/namespace-map.md (Gate 32 precedent). The plan's own table text is unchanged.
+limitations: none identified
 ```
 
 ```text
 ..
 ----------------------------------------------------------------------
-Ran 2 tests in 7.256s
+Ran 2 tests in 12.168s
 
 OK
+Wave	Namespaces or services	Reason
+5	Temporal workers and NATS clients — client side only, namespace veridex-workers; no NATS or Temporal server runs here (Gate 33)	Adds asynchronous and redelivery paths.
+6	Data‑plane namespaces — backing infrastructure only; NATS JetStream and Temporal Server run in veridex-messaging, with no application workers (Gate 33; docs/architecture/wave5-wave6-resolution.md)	CNPG, NATS, Temporal, MinIO and Longhorn only after component‑specific failure testing.
 20:| 1 | `veridex-policy-test` | Permanent policy regression harness; no production data | Disposable contents; retain namespace |
 21:| 2 | `veridex-edge` | Frontend, viewer/portal, public callback adapters | Redeploy |
 22:| 3 | `veridex-auth` | Auth service, auth CNPG/Redis, audit verifier and auth migrations | Isolated restore contract |
