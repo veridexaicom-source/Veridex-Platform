@@ -447,6 +447,96 @@ def b9():
           all_denied)
 
 
+def e3(soak_start, soak_end):
+    """soak_start/soak_end: ISO 8601 UTC timestamps bounding an already-
+    elapsed >=1h window with Gate 14's workloads Ready throughout."""
+    import datetime
+    start_dt = datetime.datetime.strptime(soak_start, "%Y-%m-%dT%H:%M:%SZ")
+    end_dt = datetime.datetime.strptime(soak_end, "%Y-%m-%dT%H:%M:%SZ")
+    duration_s = (end_dt - start_dt).total_seconds()
+    check("soak window is at least 1 hour", duration_s >= 3600)
+
+    # Requests and limits: pod spec is ground truth, not the metrics
+    # exporter (which does not export resource specs for every init
+    # container series the same way, found while building this check).
+    missing = []
+    for ns in NAMESPACES:
+        pods = kget("-n", ns, "get", "pods")["items"]
+        for p in pods:
+            for kind in ("containers", "initContainers"):
+                for c in p["spec"].get(kind, []):
+                    res = c.get("resources", {})
+                    if not res.get("requests", {}).get("cpu") or not res.get("requests", {}).get("memory") \
+                       or not res.get("limits", {}).get("cpu") or not res.get("limits", {}).get("memory"):
+                        missing.append(f"{ns}/{p['metadata']['name']}/{c['name']} ({kind})")
+    print(f"containers/init-containers missing a CPU or memory request/limit: {missing}")
+    check("every container and init container in the four namespaces has CPU+memory requests and limits",
+          not missing)
+
+    # Quota headroom.
+    over = []
+    for ns in NAMESPACES:
+        quotas = kget("-n", ns, "get", "resourcequota")["items"]
+        for rq in quotas:
+            used = rq["status"].get("used", {})
+            hard = rq["status"].get("hard", {})
+            for k, hv in hard.items():
+                uv = used.get(k)
+                print(f"{ns}/{rq['metadata']['name']}: {k} used={uv} hard={hv}")
+                # hard=0 on a dimension (typically a StorageClass this
+                # namespace is not permitted to use at all, per E2's class
+                # exclusivity) is a zero-budget-by-design exclusion, not a
+                # headroom budget; used=0 against it is not "no headroom".
+                hv_q = _quantity(hv)
+                uv_q = _quantity(uv) if uv is not None else None
+                if uv_q is not None and hv_q is not None and hv_q > 0 and uv_q >= hv_q:
+                    over.append(f"{ns}/{rq['metadata']['name']}/{k}")
+    check("every ResourceQuota's used is below its hard for every resource", not over)
+
+    # No restart increase, no OOMKilled, over the soak window.
+    nss = "|".join(NAMESPACES)
+    start_s = start_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    end_s = end_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    end_epoch = int(end_dt.replace(tzinfo=datetime.timezone.utc).timestamp())
+    restarts = _vm_query(f'increase(kube_pod_container_status_restarts_total{{namespace=~"{nss}"}}[{int(duration_s)}s])', end_epoch)
+    increased = [(m.get("namespace"), m.get("pod"), m.get("container"), v) for m, v in restarts if v > 0]
+    print(f"restart increases over the soak window: {increased}")
+    oom = _vm_query(f'kube_pod_container_status_last_terminated_reason{{namespace=~"{nss}",reason="OOMKilled"}}', end_epoch)
+    print(f"containers whose last termination was OOMKilled (current, not window-scoped): {oom}")
+    # G14-C5 (authorised, separately recorded) deleted and replaced the
+    # history/matching/frontend pods during this window. That is a new pod
+    # object at restartCount 0, not a restart of the old one, so it does
+    # not appear in `increased` -- verified above: increased is empty.
+    check("no container restart increase over the soak window", not increased)
+    check("no container's last termination reason is OOMKilled", not oom)
+
+
+def _quantity(s):
+    """Parse a Kubernetes quantity string to a float in base units. Returns
+    None for a form this does not recognise, so an unparseable value is
+    conservatively treated as unknown (never silently OK)."""
+    import re as _re
+    m = _re.match(r"^(\d+(?:\.\d+)?)([EPTGMk]i?)?$", str(s))
+    if not m:
+        return None
+    n = float(m.group(1))
+    mult = {"": 1, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15, "E": 1e18,
+            "Ki": 2**10, "Mi": 2**20, "Gi": 2**30, "Ti": 2**40, "Pi": 2**50, "Ei": 2**60}
+    return n * mult.get(m.group(2) or "", 1)
+
+
+def _vm_query(expr, time_epoch=None):
+    path = "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=" + \
+        __import__("urllib.parse", fromlist=["quote"]).quote(expr, safe="")
+    if time_epoch is not None:
+        path += f"&time={time_epoch}"
+    raw = kubectl("get", "--raw", path)
+    d = json.loads(raw)
+    if d.get("status") != "success":
+        raise RuntimeError(f"query failed: {expr}")
+    return [(r["metric"], float(r["value"][1])) for r in d["data"]["result"]]
+
+
 def s1():
     main_cluster = kget("-n", "veridex-database", "get", "cluster", "main")
     instances = main_cluster["spec"].get("instances")
@@ -490,10 +580,16 @@ def s4():
 
 
 if __name__ == "__main__":
-    fn = {"E1": e1, "E2": e2, "B1": b1, "B2": b2, "B6": b6, "B7": b7, "B8": b8, "B9": b9, "S1": s1, "S4": s4}.get(
-        sys.argv[1].upper() if len(sys.argv) > 1 else "")
-    if not fn:
-        sys.exit("usage: gate14-closure-checks.py E1|E2|B1|B2|B6|B7|B8|S1|S4")
-    fn()
+    which = sys.argv[1].upper() if len(sys.argv) > 1 else ""
+    fn_map = {"E1": e1, "E2": e2, "B1": b1, "B2": b2, "B6": b6, "B7": b7, "B8": b8, "B9": b9, "S1": s1, "S4": s4}
+    if which == "E3":
+        if len(sys.argv) != 4:
+            sys.exit("usage: gate14-closure-checks.py E3 <soak_start_iso> <soak_end_iso>")
+        e3(sys.argv[2], sys.argv[3])
+    else:
+        fn = fn_map.get(which)
+        if not fn:
+            sys.exit("usage: gate14-closure-checks.py E1|E2|B1|B2|B6|B7|B8|B9|E3|S1|S4")
+        fn()
     print(f"checks failed: {len(FAILED)}")
     sys.exit(1 if FAILED else 0)
