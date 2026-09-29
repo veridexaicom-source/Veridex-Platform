@@ -1,0 +1,137 @@
+# vmalert-tool unittest for the auth-audit-capture group (vmalert-deployment.yaml).
+# Run by scripts/validate-monitoring-configs.py with the vmalert-tool build
+# matching the pinned vmalert; /cfg/rules.yml is the extracted ConfigMap.
+#
+# vmalert-tool's clock starts at 2000-01-01T00:00:00Z (946684800), so
+# time() at eval_time T is 946684800 + T: timestamp metrics are written on
+# that base (963964800 = base + 200 days, 949276800 = base + 30 days). Each
+# case is its own test group because the cases share metric names.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 1m
+tests:
+  # Healthy: nothing dropped or held, intake drained, chaining every minute,
+  # partitions 200 days ahead. Nothing fires, including after the 1h hold.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_dropped_total{job="auth-service",instance="a:8080"}'
+        values: '0x80'
+      - series: 'auth_audit_buffered_entries{job="auth-service",instance="a:8080"}'
+        values: '0x80'
+      - series: 'auth_audit_pending_oldest_seconds{job="auth-service",instance="a:8080"}'
+        values: '5x80'
+      - series: 'auth_audit_chain_last_success_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '946684800+60x80'
+      - series: 'auth_audit_partition_horizon_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '963964800x80'
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x80'
+    alert_rule_test:
+      - {eval_time: 75m, groupname: auth-audit-capture, alertname: AuditEntriesDropped, exp_alerts: []}
+      - {eval_time: 75m, groupname: auth-audit-capture, alertname: AuditCaptureDegraded, exp_alerts: []}
+      - {eval_time: 75m, groupname: auth-audit-capture, alertname: AuditChainingStalled, exp_alerts: []}
+      - {eval_time: 75m, groupname: auth-audit-capture, alertname: AuditChainerStale, exp_alerts: []}
+      - {eval_time: 75m, groupname: auth-audit-capture, alertname: AuditPartitionHorizonShort, exp_alerts: []}
+      - {eval_time: 75m, groupname: auth-audit-capture, alertname: AuditCaptureMetricsMissing, exp_alerts: []}
+
+  # Three entries dropped at 10m, on one of two pods: fires with no hold.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_dropped_total{job="auth-service",instance="a:8080"}'
+        values: '0x9 3x30'
+      - series: 'auth_audit_dropped_total{job="auth-service",instance="b:8080"}'
+        values: '0x40'
+    alert_rule_test:
+      - {eval_time: 8m, groupname: auth-audit-capture, alertname: AuditEntriesDropped, exp_alerts: []}
+      - eval_time: 15m
+        groupname: auth-audit-capture
+        alertname: AuditEntriesDropped
+        exp_alerts:
+          - exp_labels: {alertname: AuditEntriesDropped, severity: P0, class: audit}
+            exp_annotations:
+              summary: "auth-service dropped 3 audit entries in the last 15m -- the audit record has a permanent gap"
+
+  # Intake writes fail from 5m on: entries held in memory. Quiet inside the
+  # 5m hold, firing after it.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_buffered_entries{job="auth-service",instance="a:8080"}'
+        values: '0x4 4x40'
+    alert_rule_test:
+      - {eval_time: 8m, groupname: auth-audit-capture, alertname: AuditCaptureDegraded, exp_alerts: []}
+      - eval_time: 15m
+        groupname: auth-audit-capture
+        alertname: AuditCaptureDegraded
+        exp_alerts:
+          - exp_labels: {alertname: AuditCaptureDegraded, severity: P1, class: audit}
+            exp_annotations:
+              summary: "auth-service holds 4 audit entries only in memory because audit_intake writes are failing -- a pod crash would lose them"
+
+  # The oldest intake row passes 10 minutes at 11m and keeps aging.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_pending_oldest_seconds{job="auth-service",instance="a:8080"}'
+        values: '0+60x40'
+    alert_rule_test:
+      - {eval_time: 13m, groupname: auth-audit-capture, alertname: AuditChainingStalled, exp_alerts: []}
+      - eval_time: 20m
+        groupname: auth-audit-capture
+        alertname: AuditChainingStalled
+        exp_alerts:
+          - exp_labels: {alertname: AuditChainingStalled, severity: P1, class: audit}
+            exp_annotations:
+              summary: "The oldest captured audit entry has waited 20m 0s to be hash-chained -- chaining is stuck"
+
+  # Last chain commit at 0m, never again: stale past 10m, fires after 5m.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_chain_last_success_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '946684800x40'
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x40'
+    alert_rule_test:
+      - {eval_time: 13m, groupname: auth-audit-capture, alertname: AuditChainerStale, exp_alerts: []}
+      - eval_time: 20m
+        groupname: auth-audit-capture
+        alertname: AuditChainerStale
+        exp_alerts:
+          - exp_labels: {alertname: AuditChainerStale, severity: P1, class: audit}
+            exp_annotations:
+              summary: "No auth-service pod has committed an audit chain transaction in over 10 minutes"
+
+  # Partitions end 30 days out: fires after the 1h hold.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_partition_horizon_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '949276800x80'
+    alert_rule_test:
+      - {eval_time: 50m, groupname: auth-audit-capture, alertname: AuditPartitionHorizonShort, exp_alerts: []}
+      - eval_time: 70m
+        groupname: auth-audit-capture
+        alertname: AuditPartitionHorizonShort
+        exp_alerts:
+          - exp_labels: {alertname: AuditPartitionHorizonShort, severity: P2, class: audit}
+            exp_annotations:
+              summary: "audit_logs partitions end in under 60 days -- audit_ensure_partitions is failing; check auth_audit_partition_maintenance_errors_total"
+
+  # auth-service is up but exports no audit metrics.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: auth-audit-capture
+        alertname: AuditCaptureMetricsMissing
+        exp_alerts:
+          - exp_labels: {alertname: AuditCaptureMetricsMissing, severity: P2, class: audit}
+            exp_annotations:
+              summary: "auth-service is up but reports no audit chaining metrics -- the audit capture alerts are blind"
+
+  # auth-service itself is down: its absence is another alert's job, not this one's.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 20m, groupname: auth-audit-capture, alertname: AuditCaptureMetricsMissing, exp_alerts: []}

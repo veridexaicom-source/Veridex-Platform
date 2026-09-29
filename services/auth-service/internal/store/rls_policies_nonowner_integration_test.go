@@ -1,18 +1,18 @@
 //go:build integration
 
-// RLS design phase 2a (docs/architecture/auth-service-rls-design.md):
-// migration 032 makes every tenant policy safe for a role RLS applies to.
-// Runs as the CI non-owner role (TEST_APP_DATABASE_URL: NOSUPERUSER,
-// NOBYPASSRLS, not an owner), on one connection, through the three states
-// a pooled connection passes through once phase 2c scopes transactions:
+// RLS design phases 2a and 3b (docs/architecture/auth-service-rls-design.md):
+// every tenant policy is safe to evaluate for a role RLS applies to
+// (migration 032) and fails closed (migration 036). Runs as the runtime role
+// (TEST_APP_DATABASE_URL, auth_app in CI), on one connection, through the
+// three states a pooled connection passes through:
 //
 //  1. app.current_tenant_id never defined: every RLS table is readable
 //     without error (pre-032, 14 tenant_isolation policies could raise) and
-//     admin_bypass admits every row, as today;
+//     shows no tenant's rows;
 //  2. inside a transaction scoped with set_config(..., true): one tenant only;
 //  3. after that transaction commits, the setting reads ” on the same
-//     connection; admin_bypass must still admit every row (pre-032 it saw
-//     zero rows here).
+//     connection: again no tenant's rows, so a scope cannot outlive its
+//     transaction.
 //
 // Run with:
 //
@@ -28,13 +28,29 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Every table with RLS enabled (migrations 002-023).
-var rlsTables = []string{
-	"api_keys", "departments", "group_members", "group_roles", "groups",
-	"mfa_recovery_codes", "password_reset_tokens", "permissions", "refresh_tokens",
-	"role_permissions", "roles", "scim_tokens", "sso_providers", "tenant_admin_settings",
-	"tenant_entitlements", "tenant_quota_usage", "tenants", "user_mfa",
-	"user_permissions", "user_roles", "user_sessions", "users", "webauthn_credentials",
+// rlsTables lists every public table with row-level security enabled, read
+// from the catalog so a table added by a later migration is covered without
+// editing this file.
+func rlsTables(ctx context.Context, t *testing.T, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}) []string {
+	t.Helper()
+	rows, err := q.Query(ctx, `
+		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+		  AND c.relrowsecurity
+		ORDER BY 1`)
+	if err != nil {
+		t.Fatalf("list RLS tables: %v", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("collect RLS tables: %v", err)
+	}
+	if len(names) == 0 {
+		t.Fatal("no RLS tables found; migrations not applied?")
+	}
+	return names
 }
 
 func nonOwnerConn(t *testing.T) *pgx.Conn {
@@ -59,6 +75,7 @@ func TestRLSPoliciesSafeForNonOwner(t *testing.T) {
 	seedUser(ctx, t, owner, tenantA, "rls-032-a", "active", false)
 	seedUser(ctx, t, owner, tenantB, "rls-032-b", "active", false)
 	both := []uuid.UUID{tenantA, tenantB}
+	tables := rlsTables(ctx, t, owner)
 
 	conn := nonOwnerConn(t)
 	countUsers := func(q interface {
@@ -75,7 +92,7 @@ func TestRLSPoliciesSafeForNonOwner(t *testing.T) {
 		QueryRow(context.Context, string, ...any) pgx.Row
 	}, state string) {
 		t.Helper()
-		for _, table := range rlsTables {
+		for _, table := range tables {
 			var n int
 			if err := q.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil {
 				t.Errorf("%s: SELECT on %s failed: %v", state, table, err)
@@ -85,8 +102,8 @@ func TestRLSPoliciesSafeForNonOwner(t *testing.T) {
 
 	// 1. Setting never defined on this connection.
 	readAll(conn, "never set")
-	if n := countUsers(conn); n != 2 {
-		t.Fatalf("never set: saw %d of the 2 seeded users, want 2 (admin_bypass)", n)
+	if n := countUsers(conn); n != 0 {
+		t.Fatalf("never set: saw %d of the 2 seeded users, want 0 (fail closed)", n)
 	}
 
 	// 2. Scoped transaction: tenant A only.
@@ -114,7 +131,7 @@ func TestRLSPoliciesSafeForNonOwner(t *testing.T) {
 		t.Fatalf("after a committed set_config(..., true) the setting should read '' on this connection, got %v", setting)
 	}
 	readAll(conn, "after scoped commit")
-	if n := countUsers(conn); n != 2 {
-		t.Fatalf("after scoped commit: saw %d of the 2 seeded users, want 2 (admin_bypass must treat '' as unset)", n)
+	if n := countUsers(conn); n != 0 {
+		t.Fatalf("after scoped commit: saw %d of the 2 seeded users, want 0 (the scope must not outlive its transaction)", n)
 	}
 }

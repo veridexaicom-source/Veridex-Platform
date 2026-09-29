@@ -754,6 +754,138 @@ data:
               class: storage
             annotations:
               summary: "Fewer than 5 Longhorn managers are being scraped: some volume and disk state is unobserved"
+      # auth-service audit capture (migration 037). Every entry is written to
+      # audit_intake when it happens and chained into audit_logs within
+      # seconds; these watch the gaps in that path. Metrics are the
+      # service's own (internal/service/audit_metrics.go), one series per
+      # pod, so each rule aggregates across pods.
+      - name: auth-audit-capture
+        interval: 60s
+        rules:
+          # Entries dropped from the in-memory retry backlog are gone for
+          # good. P0: "active data loss" (observability-catalogue.md §7).
+          - alert: AuditEntriesDropped
+            expr: sum(increase(auth_audit_dropped_total[15m])) > 0
+            labels:
+              severity: P0
+              class: audit
+            annotations:
+              summary: "auth-service dropped {{ $value }} audit entries in the last 15m -- the audit record has a permanent gap"
+          # The intake write failed and entries sit in process memory: a pod
+          # crash now would lose them.
+          - alert: AuditCaptureDegraded
+            expr: max(auth_audit_buffered_entries) > 0
+            for: 5m
+            labels:
+              severity: P1
+              class: audit
+            annotations:
+              summary: "auth-service holds {{ $value }} audit entries only in memory because audit_intake writes are failing -- a pod crash would lose them"
+          # Captured but not chained: the chain (and its verification) is
+          # falling behind what was recorded.
+          - alert: AuditChainingStalled
+            expr: max(auth_audit_pending_oldest_seconds) > 600
+            for: 5m
+            labels:
+              severity: P1
+              class: audit
+            annotations:
+              summary: "The oldest captured audit entry has waited {{ $value | humanizeDuration }} to be hash-chained -- chaining is stuck"
+          - alert: AuditChainerStale
+            expr: time() - max(auth_audit_chain_last_success_timestamp_seconds) > 600
+            for: 5m
+            labels:
+              severity: P1
+              class: audit
+            annotations:
+              summary: "No auth-service pod has committed an audit chain transaction in over 10 minutes"
+          # 60 days of partitions left, or none maintained yet: past the last
+          # partition, rows fall into audit_logs_default, where no partition
+          # for their range can be created afterwards.
+          - alert: AuditPartitionHorizonShort
+            expr: min(auth_audit_partition_horizon_timestamp_seconds) - time() < 60 * 86400
+            for: 1h
+            labels:
+              severity: P2
+              class: audit
+            annotations:
+              summary: "audit_logs partitions end in under 60 days -- audit_ensure_partitions is failing; check auth_audit_partition_maintenance_errors_total"
+          # The rules above compare metrics that only exist while the
+          # service reports them; absence is its own alert.
+          - alert: AuditCaptureMetricsMissing
+            expr: absent(auth_audit_chain_last_success_timestamp_seconds) and on() (up{job="auth-service"} == 1)
+            for: 15m
+            labels:
+              severity: P2
+              class: audit
+            annotations:
+              summary: "auth-service is up but reports no audit chaining metrics -- the audit capture alerts are blind"
+      # Independent anchoring of the auth audit chain (migration 038,
+      # kubernetes/applications/auth-service/audit-worm-cronjobs.yaml). The
+      # CronJobs ship suspended until the WORM bucket exists; while they are,
+      # AuditAnchoringSuspended keeps the gap visible. The verification rules
+      # apply only to an enabled job, so a suspended one raises the P2 alone.
+      # kube_cronjob_spec_suspend is collected here (checked live 2026-09-29).
+      - name: auth-audit-anchor
+        interval: 60s
+        rules:
+          - alert: AuditAnchoringSuspended
+            expr: max by (namespace, cronjob) (kube_cronjob_spec_suspend{namespace="veridex-auth", cronjob=~"audit-worm-anchor|audit-worm-verify"}) == 1
+            for: 1h
+            labels:
+              severity: P2
+              class: audit
+            annotations:
+              summary: "{{ $labels.cronjob }} is suspended -- the audit chain is not independently anchored or verified; a rewrite by someone holding the database and HMAC key would go undetected"
+          - alert: AuditCheckpointNotAnchored
+            expr: max(auth_audit_checkpoint_unanchored_oldest_seconds) > 7200
+            for: 10m
+            labels:
+              severity: P1
+              class: audit
+            annotations:
+              summary: "An audit checkpoint has waited over 2h for its WORM copy -- audit-worm-anchor is failing to upload"
+          # A scheduled verify run has not succeeded. activeDeadlineSeconds is
+          # 3600 and backoffLimit 1, so a healthy run finishes within ~2h.
+          - alert: AuditWormVerificationFailing
+            expr: |
+              (
+                max by (namespace, cronjob) (kube_cronjob_status_last_schedule_time{namespace="veridex-auth", cronjob="audit-worm-verify"})
+                > on (namespace, cronjob)
+                max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-worm-verify"})
+              )
+              and on (namespace, cronjob)
+              (max by (namespace, cronjob) (kube_cronjob_spec_suspend{namespace="veridex-auth", cronjob="audit-worm-verify"}) == 0)
+            for: 2h
+            labels:
+              severity: P0
+              class: audit
+            annotations:
+              summary: "Full-history audit verification against the WORM anchors has not succeeded since its last run -- treat as a security incident until the Job's log says otherwise"
+          # No success in 26h while enabled, or a run scheduled over 2h ago and
+          # none ever succeeded. (Gated on a scheduled run, so enabling the
+          # job does not page before its first 03:30 run.) The outer max()
+          # gives both branches one label set: absent() would otherwise add
+          # namespace and cronjob to one of them only.
+          - alert: AuditWormVerificationStale
+            expr: |
+              max(
+                (
+                  (time() - max(kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-worm-verify"}) > 93600)
+                  or on()
+                  (
+                    absent(kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-worm-verify"})
+                    and on() (time() - max(kube_cronjob_status_last_schedule_time{namespace="veridex-auth", cronjob="audit-worm-verify"}) > 7200)
+                  )
+                )
+                and on() (max(kube_cronjob_spec_suspend{namespace="veridex-auth", cronjob="audit-worm-verify"}) == 0)
+              )
+            for: 30m
+            labels:
+              severity: P0
+              class: audit
+            annotations:
+              summary: "Full-history audit verification against the WORM anchors has not succeeded in over 26h while enabled -- tampering would go undetected"
       - name: certificates
         interval: 30s
         rules:

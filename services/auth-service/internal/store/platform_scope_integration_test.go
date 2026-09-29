@@ -1,11 +1,10 @@
 //go:build integration
 
-// RLS design phase 3a (docs/architecture/auth-service-rls-design.md):
+// RLS design phases 3a and 3b (docs/architecture/auth-service-rls-design.md):
 // migration 035's platform_scope policies and the pool hook's
-// app.platform_scope. admin_bypass still admits every row to an unscoped
-// context, so the enforcement preview below drops it inside a transaction it
-// always rolls back, as phase 3b will for good, and checks what auth_app then
-// sees and may write.
+// app.platform_scope, under migration 036's enforcement (admin_bypass gone).
+// The enforcement test runs in a transaction it always rolls back, and
+// checks what auth_app sees and may write.
 //
 // Run with:
 //
@@ -87,10 +86,10 @@ func TestPlatformScopeHookSetsAndClears(t *testing.T) {
 	}
 }
 
-// TestPlatformScopeEnforcementPreview runs phase 3b's end state for users
-// (a direct tenant_id policy) and user_roles (a policy through a subquery on
-// users), in one rolled-back transaction.
-func TestPlatformScopeEnforcementPreview(t *testing.T) {
+// TestPlatformScopeEnforcement checks the enforced state for users (a direct
+// tenant_id policy) and user_roles (a policy through a subquery on users), in
+// one rolled-back transaction.
+func TestPlatformScopeEnforcement(t *testing.T) {
 	ctx := context.Background()
 	owner := resolveTestPool(t)
 	tenantA := seedTenant(ctx, t, owner)
@@ -103,15 +102,9 @@ func TestPlatformScopeEnforcementPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck // always rolled back: DDL below must not persist
-	for _, stmt := range []string{
-		`DROP POLICY admin_bypass ON users`,
-		`DROP POLICY admin_bypass ON user_roles`,
-		`SET LOCAL ROLE auth_app`,
-	} {
-		if _, err := tx.Exec(ctx, stmt); err != nil {
-			t.Fatalf("%s: %v", stmt, err)
-		}
+	defer tx.Rollback(ctx) //nolint:errcheck // always rolled back: the seed rows below must not persist
+	if _, err := tx.Exec(ctx, `SET LOCAL ROLE auth_app`); err != nil {
+		t.Fatalf("SET LOCAL ROLE auth_app: %v", err)
 	}
 
 	scope := func(tenant, platform string) {
@@ -215,19 +208,21 @@ func TestPlatformScopeEnforcementPreview(t *testing.T) {
 	}
 }
 
-// TestPlatformScopePolicyOnEveryPolicyTable checks migration 035 covered
-// every table that has admin_bypass, with the exact expression on both
-// USING and WITH CHECK.
+// TestPlatformScopePolicyOnEveryPolicyTable checks that every RLS table has
+// the platform_scope policy (migrations 035 and 036), with the exact
+// expression on both USING and WITH CHECK.
 func TestPlatformScopePolicyOnEveryPolicyTable(t *testing.T) {
 	ctx := context.Background()
 	owner := resolveTestPool(t)
+	tables := rlsTables(ctx, t, owner)
 	rows, err := owner.Query(ctx, `
-		SELECT b.tablename, p.qual, p.with_check, p.cmd
-		FROM pg_policies b
+		SELECT c.relname, p.qual, p.with_check, p.cmd
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
 		LEFT JOIN pg_policies p
-		  ON p.schemaname = b.schemaname AND p.tablename = b.tablename AND p.policyname = 'platform_scope'
-		WHERE b.schemaname = 'public' AND b.policyname = 'admin_bypass'
-		ORDER BY b.tablename`)
+		  ON p.schemaname = n.nspname AND p.tablename = c.relname AND p.policyname = 'platform_scope'
+		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relrowsecurity
+		ORDER BY c.relname`)
 	if err != nil {
 		t.Fatalf("query pg_policies: %v", err)
 	}
@@ -242,8 +237,8 @@ func TestPlatformScopePolicyOnEveryPolicyTable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("collect: %v", err)
 	}
-	if len(got) != len(rlsTables) {
-		t.Errorf("%d tables have admin_bypass, want %d", len(got), len(rlsTables))
+	if len(got) != len(tables) {
+		t.Errorf("%d rows for %d RLS tables: a table has more than one platform_scope policy", len(got), len(tables))
 	}
 	const want = "(current_setting('app.platform_scope'::text, true) = 'all'::text)"
 	for _, r := range got {

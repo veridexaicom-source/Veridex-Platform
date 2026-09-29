@@ -15,7 +15,8 @@
 #   auth-service, up to 6 pods (HPA max 5 + rolling surge 1): 100m-500m /
 #     128Mi-512Mi each -> requests 600m / 768Mi, limits 3000m / 3072Mi
 #   audit-chain-verify Job: 10m-100m / 16Mi-64Mi
-#   Totals: requests 1860m / 3280Mi, limits 9350m / 6400Mi, 8 PVCs, 28Gi.
+#   audit-worm-anchor and audit-worm-verify Jobs: 10m-100m / 32Mi-128Mi each
+#   Totals: requests 1880m / 3344Mi, limits 9550m / 6656Mi, 8 PVCs, 28Gi.
 # Re-size from VictoriaMetrics once the workload has run.
 apiVersion: v1
 kind: ResourceQuota
@@ -93,6 +94,12 @@ subjects:
     namespace: veridex-auth
   - kind: ServiceAccount
     name: audit-chain-verify
+    namespace: veridex-auth
+  - kind: ServiceAccount
+    name: audit-worm-anchor
+    namespace: veridex-auth
+  - kind: ServiceAccount
+    name: audit-worm-verify
     namespace: veridex-auth
   - kind: ServiceAccount
     name: auth-redis
