@@ -135,6 +135,9 @@ func seedPlatformRows(ctx context.Context, t *testing.T, owner *pgxpool.Pool, by
 		// so the fixture never lands in the hash chain.
 		{`INSERT INTO audit_intake (id, tenant_id, action, resource_type, resource_id, created_at, sync)
 		  VALUES ($1, $2, 'rls.fixture', 'test', 'x', now(), true)`, []any{uuid.New(), by}},
+		// Marked anchored, so it is not taken for a pending checkpoint.
+		{`INSERT INTO audit_checkpoints (head_hash, row_count, prev_checkpoint_hash, checkpoint_hash, hmac_signature, uploaded_at)
+		  VALUES ('rls-fixture', 0, '', $1, 'x', now())`, []any{"rls-" + u}},
 	} {
 		if _, err := owner.Exec(ctx, s.sql, s.args...); err != nil {
 			t.Fatalf("seed %s: %v", strings.Fields(s.sql)[2], err)
@@ -338,8 +341,11 @@ func attackPlatformOnly(ctx context.Context, t *testing.T, owner, app *pgxpool.P
 	}
 	_, err = tx.Exec(inA, fmt.Sprintf(`INSERT INTO %[1]s SELECT * FROM json_populate_record(NULL::%[1]s, $1::json)`, table), image)
 	tx.Rollback(inA) //nolint:errcheck
-	if !isRLSViolation(err) {
-		t.Errorf("tenant A INSERT into platform-only %s: err %v; want a row-level security violation", table, err)
+	// A row-level security violation, or no INSERT privilege at all (a
+	// read-only table such as audit_chain_baseline): both 42501.
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Errorf("tenant A INSERT into platform-only %s: err %v; want it refused (SQLSTATE 42501)", table, err)
 	}
 	var n int
 	if err := app.QueryRow(platform, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != total {

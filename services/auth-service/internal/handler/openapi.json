@@ -768,6 +768,170 @@
         }
       }
     },
+    "/internal/v1/audit/checkpoints": {
+      "post": {
+        "summary": "Create a signed checkpoint of the audit chain head (migration 038)",
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new checkpoint"
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error or, for verification, a failed check (JSON body lists the problems)"
+          }
+        }
+      }
+    },
+    "/internal/v1/audit/checkpoints/pending": {
+      "get": {
+        "summary": "List audit checkpoints whose WORM copy is not yet confirmed",
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending checkpoints, oldest first"
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error or, for verification, a failed check (JSON body lists the problems)"
+          }
+        }
+      }
+    },
+    "/internal/v1/audit/checkpoints/{seq}/anchored": {
+      "post": {
+        "summary": "Record that a checkpoint's WORM copy is confirmed",
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error or, for verification, a failed check (JSON body lists the problems)"
+          }
+        }
+      }
+    },
+    "/internal/v1/audit/verify-full": {
+      "post": {
+        "summary": "Verify the whole audit chain and every WORM anchor given",
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "anchors"
+                ],
+                "properties": {
+                  "anchors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Everything verifies"
+          },
+          "401": {
+            "description": "Missing or invalid internal service API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error or, for verification, a failed check (JSON body lists the problems)"
+          }
+        }
+      }
+    },
     "/internal/v1/service-tokens": {
       "post": {
         "summary": "Create/perform internal v1 service tokens",

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -149,5 +150,77 @@ func TestDeploymentImagesPinnedAndIdentical(t *testing.T) {
 		if strings.Trim(img[i+len("@sha256:"):], "0") == "" {
 			t.Errorf("%s image still carries the all-zero placeholder digest", name)
 		}
+	}
+}
+
+// The audit WORM jobs run cmd/auditworm from the auth-service image; they
+// must run the Deployment's exact build, or an image bump would leave them
+// anchoring or verifying with other code than the service's.
+func TestCronJobImagesMatchTheDeployment(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "..", "kubernetes", "applications", "auth-service")
+	var dep struct {
+		Spec struct {
+			Template struct {
+				Spec struct {
+					Containers []struct {
+						Name  string `yaml:"name"`
+						Image string `yaml:"image"`
+					} `yaml:"containers"`
+				} `yaml:"spec"`
+			} `yaml:"template"`
+		} `yaml:"spec"`
+	}
+	readYAML(t, filepath.Join(dir, "deployment.yaml"), &dep)
+	var server string
+	for _, c := range dep.Spec.Template.Spec.Containers {
+		if c.Name == "auth-service" {
+			server = c.Image
+		}
+	}
+	repo := server[:strings.LastIndex(server, "@")]
+
+	b, err := os.ReadFile(filepath.Join(dir, "audit-worm-cronjobs.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := yaml.NewDecoder(strings.NewReader(string(b)))
+	jobs := 0
+	for {
+		var cj struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+			Spec struct {
+				JobTemplate struct {
+					Spec struct {
+						Template struct {
+							Spec struct {
+								Containers []struct {
+									Image string `yaml:"image"`
+								} `yaml:"containers"`
+							} `yaml:"spec"`
+						} `yaml:"template"`
+					} `yaml:"spec"`
+				} `yaml:"jobTemplate"`
+			} `yaml:"spec"`
+		}
+		if err := dec.Decode(&cj); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if cj.Kind != "CronJob" {
+			continue
+		}
+		jobs++
+		for _, c := range cj.Spec.JobTemplate.Spec.Template.Spec.Containers {
+			if strings.HasPrefix(c.Image, repo+"@") && c.Image != server {
+				t.Errorf("CronJob %s runs %s but the Deployment runs %s -- bump them together", cj.Metadata.Name, c.Image, server)
+			}
+		}
+	}
+	if jobs != 2 {
+		t.Fatalf("found %d CronJobs in audit-worm-cronjobs.yaml, want 2", jobs)
 	}
 }

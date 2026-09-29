@@ -54,6 +54,13 @@ func TestAuthAppGrants(t *testing.T) {
 			// Migration 037: an intake row is written, taken by the
 			// chainer (DELETE ... RETURNING) or expired, never edited.
 			want = grants{sel: true, ins: true, del: true}
+		case name == "audit_checkpoints":
+			// Migration 038: a checkpoint is never deleted; UPDATE only
+			// records that its WORM copy was confirmed.
+			want = grants{sel: true, ins: true, upd: true}
+		case name == "audit_chain_baseline":
+			// Migration 038: written once by the migration, read-only after.
+			want = grants{sel: true}
 		default:
 			want = grants{sel: true, ins: true, upd: true, del: true}
 		}

@@ -33,6 +33,10 @@ var (
 		Name: "auth_audit_partition_horizon_timestamp_seconds",
 		Help: "Upper bound of the last ranged audit_logs partition; rows past it land in audit_logs_default.",
 	})
+	auditUnanchoredOldest = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "auth_audit_checkpoint_unanchored_oldest_seconds",
+		Help: "Age of the oldest audit checkpoint whose WORM copy is not yet confirmed; 0 when none waits (migration 038).",
+	})
 	auditPartitionErrors = promauto.NewCounter(prometheus.CounterOpts{
 		Name: "auth_audit_partition_maintenance_errors_total",
 		Help: "Failed runs of audit_ensure_partitions.",

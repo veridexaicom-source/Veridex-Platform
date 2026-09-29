@@ -20,6 +20,8 @@ spec:
     - {name: auth-postgres, namespace: veridex-auth}
     - {name: auth-redis, namespace: veridex-auth}
     - {name: audit-chain-verify, namespace: veridex-auth}
+    - {name: audit-worm-anchor, namespace: veridex-auth}
+    - {name: audit-worm-verify, namespace: veridex-auth}
     - {name: auth-migration, namespace: veridex-auth}
     - {name: file-manager, namespace: veridex-apps}
     - {name: ingestion-service, namespace: veridex-apps}
@@ -289,6 +291,16 @@ spec:
       name: audit-chain-verify
       namespace: veridex-auth
       path: kubernetes/applications/auth-service/audit-chain-verify-cronjob.yaml
+    - workload: audit-worm-anchor
+      kind: CronJob
+      name: audit-worm-anchor
+      namespace: veridex-auth
+      path: kubernetes/applications/auth-service/audit-worm-cronjobs.yaml
+    - workload: audit-worm-verify
+      kind: CronJob
+      name: audit-worm-verify
+      namespace: veridex-auth
+      path: kubernetes/applications/auth-service/audit-worm-cronjobs.yaml
     - workload: auth-redis
       kind: Deployment
       name: auth-redis

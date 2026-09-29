@@ -1,9 +1,9 @@
 # auth-service audit log design
 
-Status: **capture and chaining delivered in code** (migration 037, 2026-09-28);
-independent anchoring and retention are the next two changes (sections 5
-and 6). Nothing here is deployed until an image PR bumps the auth-service
-digest.
+Status: **capture, chaining and anchoring delivered in code** (migrations
+037 and 038, 2026-09-28/29). Anchoring waits for the WORM bucket (section
+5); retention is the next change (section 6). Nothing here is deployed
+until an image PR bumps the auth-service digest.
 
 The audit log must hold every security-relevant action, be tamper-evident,
 survive crashes, keep each tenant's records to that tenant, and stay
@@ -66,13 +66,67 @@ says how.
 - Chaining health: `AuditChainingStalled` (oldest intake row over 10
   minutes) and `AuditChainerStale` (no chain commit for 10 minutes).
 
-## 5. Next: independent anchoring and full-history verification
+## 5. Independent anchoring and full-history verification
 
-Planned. The chain is tamper-evident only to someone without both the HMAC
-key and the database owner role. Hourly signed checkpoints of the chain head
-will be copied to the Object-Locked `veridex-audit-worm` bucket, and a daily
-job will verify the whole chain and every anchor against it. Needs the
-bucket and its keys.
+Built (migration 038). **Not running** until the owner creates the
+`veridex-audit-worm` bucket and its two keys: both CronJobs ship suspended,
+and `AuditAnchoringSuspended` (P2) fires while they are.
+
+**Why.** The chain is tamper-evident only to someone without both the HMAC
+key and the database owner role. With both, the whole chain can be rebuilt,
+consistent and correctly signed (`TestAuditAnchor_RebuiltChainWithTheKey…`
+proves every internal check then passes). Only a copy the cluster cannot
+alter catches that.
+
+**Checkpoints.** `POST /internal/v1/audit/checkpoints` records the chain
+head and row count under the chain lock, linked to the previous checkpoint
+and HMAC-signed (`audit_checkpoints`).
+
+**Anchoring** (`audit-worm-anchor`, hourly). Runs `auditworm anchor`, which:
+
+- takes a checkpoint, then copies every checkpoint not yet confirmed to the
+  bucket, named `<date>/<seq>-<hash>.json`;
+- confirms each copy (Content-MD5 on upload, ETag on read-back), then
+  records it as anchored. A failed upload stays pending and is retried on
+  the next run (`AuditCheckpointNotAnchored`, P1, after 2h).
+
+The writer key holds `listBuckets, listFiles, writeFiles` only. No object
+gets its own retention: the bucket's default Object Lock applies.
+
+**Full-history verification** (`audit-worm-verify`, daily). Runs
+`auditworm verify`, which reads every anchor back with the reader key and
+posts them to `/internal/v1/audit/verify-full`. That verifies the whole
+chain, not a window:
+
+1. every row's hash and HMAC recompute;
+2. roots, forks and tips are exactly the recorded baseline. With those
+   tolerated, one root, no fork and only the head childless mean a single
+   unbroken chain over every row;
+3. every anchor verifies (hash and HMAC), links to the anchor before it,
+   matches the database's checkpoint of the same sequence, and its head is
+   still in the chain;
+4. every checkpoint recorded as anchored is among the anchors read back.
+
+A failed or stale run pages P0 (`AuditWormVerificationFailing`,
+`AuditWormVerificationStale`).
+
+**The baseline, and its limit.** History written before the 2026-07-19
+multi-writer fix can hold forks, and the chain starts at a genesis value.
+Migration 038 records the roots, forks and tips present when it runs
+(`audit_chain_baseline`), and verification tolerates exactly those and
+nothing new. **Anything tampered with before migration 038 runs is recorded
+there, not detected.** Review the baseline rows after deploy and file them
+as evidence.
+
+**Network.** The jobs reach auth-service on 8080 and B2 only at
+`s3.us-east-005.backblazeb2.com:443`. Path-style S3 requests keep every
+request on that one name. They hold no database credentials.
+
+**Proven locally, not yet live.** Request signing matches botocore
+byte-for-byte. The jobs run end to end against the real handlers and an
+in-process locked bucket. B2's own behaviour is DOCUMENTED, not VERIFIED,
+until the bucket exists: default retention on upload, the Content-MD5
+requirement, and path-style addressing.
 
 ## 6. Next: retention
 

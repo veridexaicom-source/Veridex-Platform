@@ -1,0 +1,156 @@
+# vmalert-tool unittest for the auth-audit-anchor group (vmalert-deployment.yaml).
+# Run by scripts/validate-monitoring-configs.py with the vmalert-tool build
+# matching the pinned vmalert; /cfg/rules.yml is the extracted ConfigMap.
+#
+# vmalert-tool's clock starts at 2000-01-01T00:00:00Z (946684800): time() at
+# eval_time T is 946684800 + T, so CronJob timestamps are written on that
+# base (946685400 = 10m, 946688400 = 60m). Each case is its own group.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 1m
+tests:
+  # Both jobs suspended (the state until the bucket exists): the P2 fires
+  # for each, and no verification rule pages.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-anchor"}'
+        values: '1x90'
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '1x90'
+    alert_rule_test:
+      - {eval_time: 50m, groupname: auth-audit-anchor, alertname: AuditAnchoringSuspended, exp_alerts: []}
+      - eval_time: 70m
+        groupname: auth-audit-anchor
+        alertname: AuditAnchoringSuspended
+        exp_alerts:
+          - exp_labels: {alertname: AuditAnchoringSuspended, severity: P2, class: audit, namespace: veridex-auth, cronjob: audit-worm-anchor}
+            exp_annotations:
+              summary: "audit-worm-anchor is suspended -- the audit chain is not independently anchored or verified; a rewrite by someone holding the database and HMAC key would go undetected"
+          - exp_labels: {alertname: AuditAnchoringSuspended, severity: P2, class: audit, namespace: veridex-auth, cronjob: audit-worm-verify}
+            exp_annotations:
+              summary: "audit-worm-verify is suspended -- the audit chain is not independently anchored or verified; a rewrite by someone holding the database and HMAC key would go undetected"
+      - {eval_time: 85m, groupname: auth-audit-anchor, alertname: AuditWormVerificationFailing, exp_alerts: []}
+      - {eval_time: 85m, groupname: auth-audit-anchor, alertname: AuditWormVerificationStale, exp_alerts: []}
+
+  # Just enabled, before its first run: nothing scheduled, nothing
+  # succeeded. Must not page.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '0x200'
+    alert_rule_test:
+      - {eval_time: 180m, groupname: auth-audit-anchor, alertname: AuditWormVerificationStale, exp_alerts: []}
+      - {eval_time: 180m, groupname: auth-audit-anchor, alertname: AuditWormVerificationFailing, exp_alerts: []}
+
+  # Enabled, first run scheduled at 10m, never succeeds: Stale fires once
+  # 2h have passed since the run (130m) plus the 30m hold.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '0x200'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '_x9 946685400x190'
+    alert_rule_test:
+      - {eval_time: 120m, groupname: auth-audit-anchor, alertname: AuditWormVerificationStale, exp_alerts: []}
+      - eval_time: 170m
+        groupname: auth-audit-anchor
+        alertname: AuditWormVerificationStale
+        exp_alerts:
+          - exp_labels: {alertname: AuditWormVerificationStale, severity: P0, class: audit}
+            exp_annotations:
+              summary: "Full-history audit verification against the WORM anchors has not succeeded in over 26h while enabled -- tampering would go undetected"
+
+  # Enabled, succeeded at 0m, a new run scheduled at 60m never succeeds:
+  # Failing after its 2h hold.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '0x200'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684800x59 946688400x140'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684830x200'
+    alert_rule_test:
+      - {eval_time: 170m, groupname: auth-audit-anchor, alertname: AuditWormVerificationFailing, exp_alerts: []}
+      - eval_time: 190m
+        groupname: auth-audit-anchor
+        alertname: AuditWormVerificationFailing
+        exp_alerts:
+          - exp_labels: {alertname: AuditWormVerificationFailing, severity: P0, class: audit, namespace: veridex-auth, cronjob: audit-worm-verify}
+            exp_annotations:
+              summary: "Full-history audit verification against the WORM anchors has not succeeded since its last run -- treat as a security incident until the Job's log says otherwise"
+
+  # The same failing run while the job is suspended: no P0.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '1x200'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684800x59 946688400x140'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684830x200'
+    alert_rule_test:
+      - {eval_time: 190m, groupname: auth-audit-anchor, alertname: AuditWormVerificationFailing, exp_alerts: []}
+
+  # Healthy daily verify: succeeded at 0m and again at 25h. At 27h the last
+  # success is 2h old, so Stale stays quiet. Sampled every minute: with
+  # sparser samples, evaluations between them see no series and a hold
+  # can never complete.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '0x1700'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684800x1499 946774800x200'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684830x1499 946774830x200'
+    alert_rule_test:
+      - {eval_time: 27h, groupname: auth-audit-anchor, alertname: AuditWormVerificationStale, exp_alerts: []}
+
+  # The only success is at 0m: at 27h it is 27h old and Stale fires.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '0x1700'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684800x1700'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684830x1700'
+    alert_rule_test:
+      - eval_time: 27h
+        groupname: auth-audit-anchor
+        alertname: AuditWormVerificationStale
+        exp_alerts:
+          - exp_labels: {alertname: AuditWormVerificationStale, severity: P0, class: audit}
+            exp_annotations:
+              summary: "Full-history audit verification against the WORM anchors has not succeeded in over 26h while enabled -- tampering would go undetected"
+
+  # The same 27h-old success while the job is suspended: no P0 (the P2
+  # AuditAnchoringSuspended covers it). Without this gate, every day the
+  # bucket does not exist would page.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '1x1700'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684800x1700'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-worm-verify"}'
+        values: '946684830x1700'
+    alert_rule_test:
+      - {eval_time: 27h, groupname: auth-audit-anchor, alertname: AuditWormVerificationStale, exp_alerts: []}
+
+  # A checkpoint unanchored past 2h: the age crosses 7200s at ~21m, so
+  # with the 10m hold it fires at ~31m.
+  - interval: 1m
+    input_series:
+      - series: 'auth_audit_checkpoint_unanchored_oldest_seconds{job="auth-service",instance="a:8080"}'
+        values: '6000+60x40'
+    alert_rule_test:
+      - {eval_time: 10m, groupname: auth-audit-anchor, alertname: AuditCheckpointNotAnchored, exp_alerts: []}
+      - eval_time: 35m
+        groupname: auth-audit-anchor
+        alertname: AuditCheckpointNotAnchored
+        exp_alerts:
+          - exp_labels: {alertname: AuditCheckpointNotAnchored, severity: P1, class: audit}
+            exp_annotations:
+              summary: "An audit checkpoint has waited over 2h for its WORM copy -- audit-worm-anchor is failing to upload"
