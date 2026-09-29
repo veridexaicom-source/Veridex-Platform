@@ -81,6 +81,14 @@ param(
     # sops lives in ~/bin on the operator workstation, which Git Bash puts on
     # PATH but PowerShell does not; PATH is tried first.
     [string]$SopsPath = '',
+    # Non-interactive master key: its ID (not secret; for the master key it is
+    # the account ID) and a file holding only the key. The file is read into
+    # memory and never printed. Without these, the script prompts.
+    [string]$MasterKeyId = '',
+    [string]$MasterKeyFile = '',
+    # Refuse a master key already known to be exposed (sha256 of the value,
+    # lower-case hex). The value exposed in chat on 2026-09-29 is listed.
+    [string[]]$RevokedKeySha256 = @('bcafc8e0848fd8260e8f9b22db4d5bc6c390e778f580b55a2e82d5ae79a79884'),
     [switch]$Confirmed
 )
 
@@ -152,14 +160,28 @@ try {
     # never printed.
     $operatorInfo = Join-Path ([IO.Path]::GetTempPath()) ("b2-operator-" + [guid]::NewGuid() + '.sqlite')
     $infoFiles += $operatorInfo
-    $masterId = Read-Host 'B2 master key ID'
-    $masterSecure = Read-Host 'B2 master key (hidden)' -AsSecureString
+    if ($MasterKeyFile) {
+        if (-not $MasterKeyId) { throw '-MasterKeyFile needs -MasterKeyId (for the master key, the account ID).' }
+        $masterKey = (Get-Content -LiteralPath $MasterKeyFile -Raw).Trim()
+        $masterId = $MasterKeyId
+    } else {
+        $masterId = Read-Host 'B2 master key ID'
+        $masterSecure = Read-Host 'B2 master key (hidden)' -AsSecureString
+        $masterKey = [Net.NetworkCredential]::new('', $masterSecure).Password
+        $masterSecure.Dispose()
+    }
+    $digest = [BitConverter]::ToString(
+        [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($masterKey))).Replace('-', '').ToLowerInvariant()
+    if ($RevokedKeySha256 -contains $digest) {
+        $masterKey = $null
+        throw 'Refusing: this master key is known to be exposed. Generate a new master application key in the Backblaze console and use that.'
+    }
     $script:OperatorEnv = @{
         B2_APPLICATION_KEY_ID = $masterId.Trim()
-        B2_APPLICATION_KEY    = [Net.NetworkCredential]::new('', $masterSecure).Password
+        B2_APPLICATION_KEY    = $masterKey
         B2_ACCOUNT_INFO       = $operatorInfo
     }
-    $masterSecure.Dispose()
+    $masterKey = $null
     [void](Invoke-B2 @('account', 'authorize'))   # its reply contains the key: discarded, never shown
     $account = Invoke-B2 @('account', 'get')
     if ($account.Code -ne 0) { throw 'B2 did not accept that master key ID and key.' }
