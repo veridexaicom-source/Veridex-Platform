@@ -38,6 +38,10 @@ Velero (gate ledger O5: one restore mechanism per data set).
   rejected every token for up to 10 minutes after a fresh start).
 - No source-platform domain defaults; required config must be non-blank.
 - `/readyz` fails only on the database; Redis outages report `degraded`.
+- A permission change (role, group, grant or deny) applies at the next
+  check: the RBAC cache key carries a generation the database bumps in the
+  same commit (migration 039), instead of serving the old set until
+  `RBAC_CACHE_TTL` expires.
 - Dockerfile pinned by digest; build uses committed `go.mod` only.
 
 ## Prerequisites before enabling

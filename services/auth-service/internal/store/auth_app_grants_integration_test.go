@@ -61,6 +61,11 @@ func TestAuthAppGrants(t *testing.T) {
 		case name == "audit_chain_baseline":
 			// Migration 038: written once by the migration, read-only after.
 			want = grants{sel: true}
+		case name == "rbac_generation":
+			// Migration 039: bumped only by its SECURITY DEFINER trigger;
+			// auth_app writing it could pin a generation and keep stale
+			// permissions cached.
+			want = grants{sel: true}
 		default:
 			want = grants{sel: true, ins: true, upd: true, del: true}
 		}
