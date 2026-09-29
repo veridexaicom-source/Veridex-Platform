@@ -52,7 +52,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: anchor
-              image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:d4401b037b65c2f52cad5b8c9b69e94252efedd8dbcd5f579c34f9c41366aaad
+              image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:81d4e6c1ca66819f166a5020acdbaafb9852e7910f68009dbb5f8b37db7f940b
               imagePullPolicy: IfNotPresent
               command: ["/app/auditworm", "anchor"]
               env:
@@ -118,7 +118,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: verify
-              image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:d4401b037b65c2f52cad5b8c9b69e94252efedd8dbcd5f579c34f9c41366aaad
+              image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:81d4e6c1ca66819f166a5020acdbaafb9852e7910f68009dbb5f8b37db7f940b
               imagePullPolicy: IfNotPresent
               command: ["/app/auditworm", "verify"]
               env:
