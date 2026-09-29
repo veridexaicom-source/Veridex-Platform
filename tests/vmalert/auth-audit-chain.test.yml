@@ -1,0 +1,159 @@
+# vmalert-tool unittest for the auth-audit group (vmalert-deployment.yaml).
+# Run by scripts/validate-monitoring-configs.py with the vmalert-tool build
+# matching the pinned vmalert; /cfg/rules.yml is the extracted ConfigMap.
+#
+# vmalert-tool's clock starts at 2000-01-01T00:00:00Z (946684800), so
+# time() at eval_time T is 946684800 + T. The CronJob timestamps below are
+# written on that base (946684800 = "0m", 946688400 = "60m"), or every
+# time()-based rule sees them as 30 years old. Each case is its own test group
+# because every case uses the same CronJob identity.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 1m
+tests:
+  # Healthy: each hourly run succeeds seconds after it is scheduled.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684800x59 946688400x60'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684804x59 946688404x60'
+      - series: 'up{job="kube-state-metrics",instance="ksm:8080"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 110m
+        groupname: auth-audit
+        alertname: AuditChainVerificationFailing
+        exp_alerts: []
+      - eval_time: 110m
+        groupname: auth-audit
+        alertname: AuditChainVerificationStale
+        exp_alerts: []
+
+  # A run is scheduled at 60m and never succeeds (chain broken, Job failed).
+  # Pending for the first 15m, firing after.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684800x59 946688400x60'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684804x119'
+      - series: 'up{job="kube-state-metrics",instance="ksm:8080"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 70m
+        groupname: auth-audit
+        alertname: AuditChainVerificationFailing
+        exp_alerts: []
+      - eval_time: 80m
+        groupname: auth-audit
+        alertname: AuditChainVerificationFailing
+        exp_alerts:
+          - exp_labels:
+              alertname: AuditChainVerificationFailing
+              severity: P0
+              class: audit
+              namespace: veridex-auth
+              cronjob: audit-chain-verify
+            exp_annotations:
+              summary: "auth-service audit hash-chain verification has not succeeded since its last scheduled run -- the audit log may have been altered, or the check is failing; treat as a security incident until the Job's log says otherwise"
+      - eval_time: 80m
+        groupname: auth-audit
+        alertname: AuditChainVerificationStale
+        exp_alerts: []
+
+  # Suspended: no new schedule and no new success. The Failing rule cannot
+  # see this; Stale fires once the last success is over 2h old (+5m hold).
+  # Last success at 0m+4s, so the condition turns true just after 120m and
+  # fires after the 5m hold: quiet at 118m, firing at 130m.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684800x140'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684804x140'
+      - series: 'up{job="kube-state-metrics",instance="ksm:8080"}'
+        values: '1x140'
+    alert_rule_test:
+      - eval_time: 118m
+        groupname: auth-audit
+        alertname: AuditChainVerificationStale
+        exp_alerts: []
+      - eval_time: 130m
+        groupname: auth-audit
+        alertname: AuditChainVerificationStale
+        exp_alerts:
+          - exp_labels:
+              alertname: AuditChainVerificationStale
+              severity: P0
+              class: audit
+              namespace: veridex-auth
+              cronjob: audit-chain-verify
+            exp_annotations:
+              summary: "auth-service audit hash-chain verification has not succeeded in over 2 hours, or the audit-chain-verify CronJob is missing -- tampering would go undetected"
+      - eval_time: 130m
+        groupname: auth-audit
+        alertname: AuditChainVerificationFailing
+        exp_alerts: []
+
+  # CronJob deleted: kube-state-metrics is up but exports no series for it.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="ksm:8080"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: auth-audit
+        alertname: AuditChainVerificationStale
+        exp_alerts:
+          - exp_labels:
+              alertname: AuditChainVerificationStale
+              severity: P0
+              class: audit
+              namespace: veridex-auth
+              cronjob: audit-chain-verify
+            exp_annotations:
+              summary: "auth-service audit hash-chain verification has not succeeded in over 2 hours, or the audit-chain-verify CronJob is missing -- tampering would go undetected"
+
+  # kube-state-metrics itself is down: a monitoring outage, not an audit
+  # incident. Must NOT page P0 here.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="ksm:8080"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: auth-audit
+        alertname: AuditChainVerificationStale
+        exp_alerts: []
+
+  # Two kube-state-metrics instances (rolling update) export duplicate
+  # series. The rule must still evaluate (no many-to-many error) and fire
+  # once for the failed run, not twice.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm-a:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684800x59 946688400x60'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="ksm-b:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684800x59 946688400x60'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm-a:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684804x119'
+      - series: 'kube_cronjob_status_last_successful_time{job="kube-state-metrics",instance="ksm-b:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '946684804x119'
+      - series: 'up{job="kube-state-metrics",instance="ksm-a:8080"}'
+        values: '1x120'
+      - series: 'up{job="kube-state-metrics",instance="ksm-b:8080"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 80m
+        groupname: auth-audit
+        alertname: AuditChainVerificationFailing
+        exp_alerts:
+          - exp_labels:
+              alertname: AuditChainVerificationFailing
+              severity: P0
+              class: audit
+              namespace: veridex-auth
+              cronjob: audit-chain-verify
+            exp_annotations:
+              summary: "auth-service audit hash-chain verification has not succeeded since its last scheduled run -- the audit log may have been altered, or the check is failing; treat as a security incident until the Job's log says otherwise"
