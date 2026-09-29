@@ -131,6 +131,10 @@ func seedPlatformRows(ctx context.Context, t *testing.T, owner *pgxpool.Pool, by
 		{`INSERT INTO llm_provider_models (provider_type, model_id, display_name, litellm_model_id, added_by) VALUES ('x', $1, 'x', $1, $2)`, []any{"rls-" + u, by}},
 		{`INSERT INTO async_jobs (type) VALUES ('rls-test')`, nil},
 		{`INSERT INTO idempotency_keys (key, response_status, response_body) VALUES ($1, 200, '{}')`, []any{"rls-" + u}},
+		// sync = true: no chainer takes it, and it expires from the intake,
+		// so the fixture never lands in the hash chain.
+		{`INSERT INTO audit_intake (id, tenant_id, action, resource_type, resource_id, created_at, sync)
+		  VALUES ($1, $2, 'rls.fixture', 'test', 'x', now(), true)`, []any{uuid.New(), by}},
 	} {
 		if _, err := owner.Exec(ctx, s.sql, s.args...); err != nil {
 			t.Fatalf("seed %s: %v", strings.Fields(s.sql)[2], err)
