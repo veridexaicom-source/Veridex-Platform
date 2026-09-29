@@ -1,7 +1,8 @@
 ---
 # Gate 14, ordering decision O12. Temporal Server 1.31.2 (frontend, history,
-# matching, worker) in veridex-messaging, persisting to the dedicated
-# `temporal` CloudNativePG Cluster. Manifests in
+# matching, worker) and the Temporal Web UI (ClusterIP only; published by a
+# separate Traefik route behind a login) in veridex-messaging, persisting to
+# the dedicated `temporal` CloudNativePG Cluster. Manifests in
 # kubernetes/platform/workflow/temporal/, rendered by
 # gitops/vendor/temporal/render.py.
 #

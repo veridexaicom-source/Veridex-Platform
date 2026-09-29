@@ -243,6 +243,32 @@ spec:
     app.kubernetes.io/instance: temporal
     app.kubernetes.io/component: worker
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-web
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/name: temporal
+    helm.sh/chart: temporal-1.6.0
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/instance: temporal
+    app.kubernetes.io/version: 1.31.2
+    app.kubernetes.io/part-of: temporal
+  namespace: veridex-messaging
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: http
+    protocol: TCP
+    appProtocol: http
+    name: http
+  selector:
+    app.kubernetes.io/name: temporal
+    app.kubernetes.io/instance: temporal
+    app.kubernetes.io/component: web
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -775,6 +801,102 @@ spec:
         secret:
           secretName: temporal-frontend-tls
       terminationGracePeriodSeconds: null
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: temporal-web
+  annotations: null
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/name: temporal
+    helm.sh/chart: temporal-1.6.0
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/instance: temporal
+    app.kubernetes.io/version: 1.31.2
+    app.kubernetes.io/part-of: temporal
+  namespace: veridex-messaging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: temporal
+      app.kubernetes.io/instance: temporal
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      annotations: null
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/name: temporal
+        helm.sh/chart: temporal-1.6.0
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/instance: temporal
+        app.kubernetes.io/version: 1.31.2
+        app.kubernetes.io/part-of: temporal
+    spec:
+      serviceAccountName: temporal
+      volumes:
+      - name: frontend-ca
+        secret:
+          items:
+          - key: ca.crt
+            path: ca.crt
+          secretName: temporal-frontend-tls
+      containers:
+      - name: temporal-web
+        image: temporalio/ui:2.52.0@sha256:fc47cd8202c98ed868745fd9f2f011585232676d08da621b9a6d7bc4653c17aa
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: TEMPORAL_ADDRESS
+          value: temporal-frontend.veridex-messaging.svc:7233
+        - name: TEMPORAL_TLS_CA
+          value: /etc/temporal/tls/ca/ca.crt
+        - name: TEMPORAL_TLS_SERVER_NAME
+          value: temporal-frontend.veridex-messaging.svc
+        - name: TEMPORAL_TLS_ENABLE_HOST_VERIFICATION
+          value: 'true'
+        - name: TEMPORAL_DEFAULT_NAMESPACE
+          value: gate14
+        livenessProbe:
+          initialDelaySeconds: 10
+          tcpSocket:
+            port: http
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 10
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        resources:
+          limits:
+            cpu: 200m
+            memory: 128Mi
+          requests:
+            cpu: 50m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - mountPath: /etc/temporal/tls/ca
+          name: frontend-ca
+          readOnly: true
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
 ---
 apiVersion: batch/v1
 kind: Job

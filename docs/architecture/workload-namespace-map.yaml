@@ -269,6 +269,13 @@ spec:
       name: temporal-worker
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/temporal.yaml
+    # The Temporal Web UI, from the same chart and Application. ClusterIP
+    # only; published by a separate Traefik route behind a login.
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-web
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
     - workload: temporal-server
       kind: Job
       name: temporal-namespace-1-6-0-39ca949e
