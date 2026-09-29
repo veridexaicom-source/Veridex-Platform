@@ -179,6 +179,37 @@ func TestCronJobImagesMatchTheDeployment(t *testing.T) {
 	}
 	repo := server[:strings.LastIndex(server, "@")]
 
+	// The image is a private package: a pod running it must get the
+	// ghcr-pull Secret from its ServiceAccount or its own spec, or the pull
+	// fails with 401 (the first anchor runs on 2026-09-29 did).
+	pullers := map[string]bool{}
+	sb, err := os.ReadFile(filepath.Join(dir, "serviceaccount.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sdec := yaml.NewDecoder(strings.NewReader(string(sb)))
+	for {
+		var sa struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+			ImagePullSecrets []struct {
+				Name string `yaml:"name"`
+			} `yaml:"imagePullSecrets"`
+		}
+		if err := sdec.Decode(&sa); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range sa.ImagePullSecrets {
+			if sa.Kind == "ServiceAccount" && s.Name == "ghcr-pull" {
+				pullers[sa.Metadata.Name] = true
+			}
+		}
+	}
+
 	b, err := os.ReadFile(filepath.Join(dir, "audit-worm-cronjobs.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -196,6 +227,10 @@ func TestCronJobImagesMatchTheDeployment(t *testing.T) {
 					Spec struct {
 						Template struct {
 							Spec struct {
+								ServiceAccountName string `yaml:"serviceAccountName"`
+								ImagePullSecrets   []struct {
+									Name string `yaml:"name"`
+								} `yaml:"imagePullSecrets"`
 								Containers []struct {
 									Image string `yaml:"image"`
 								} `yaml:"containers"`
@@ -214,9 +249,17 @@ func TestCronJobImagesMatchTheDeployment(t *testing.T) {
 			continue
 		}
 		jobs++
-		for _, c := range cj.Spec.JobTemplate.Spec.Template.Spec.Containers {
+		pod := cj.Spec.JobTemplate.Spec.Template.Spec
+		canPull := pullers[pod.ServiceAccountName]
+		for _, s := range pod.ImagePullSecrets {
+			canPull = canPull || s.Name == "ghcr-pull"
+		}
+		for _, c := range pod.Containers {
 			if strings.HasPrefix(c.Image, repo+"@") && c.Image != server {
 				t.Errorf("CronJob %s runs %s but the Deployment runs %s -- bump them together", cj.Metadata.Name, c.Image, server)
+			}
+			if strings.HasPrefix(c.Image, repo+"@") && !canPull {
+				t.Errorf("CronJob %s runs the private image but neither its ServiceAccount %q nor its pod spec lists imagePullSecrets ghcr-pull", cj.Metadata.Name, pod.ServiceAccountName)
 			}
 		}
 	}
