@@ -15,7 +15,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -77,69 +76,70 @@ func TestD167_AdminInitiatedTenantProvisioning_DiscreteEndpointAndRLSIsolation(t
 		t.Fatalf("unexpected created tenant: %+v", created)
 	}
 
-	// Seed a user into the newly-provisioned tenant using the SAME
-	// unprivileged, non-owner role the real service connects as (not the
-	// pgxpool.Pool test connection, which may run as postgres/owner).
-	nonOwnerPool := newNonOwnerAppPool(t)
-	defer nonOwnerPool.Close()
+	// Seed a user into the newly-provisioned tenant through the production
+	// path: the runtime role auth_app, a pool built by NewPostgresPool (so
+	// the tenant-scoping checkout hook is installed), and the real
+	// UserStore, scoped with store.WithTenant -- never a hand-set
+	// app.current_tenant_id (RLS design, section 6).
+	appPool := newRuntimeRolePool(t)
+	users := store.NewUserStore(appPool)
+	inCreated := store.WithTenant(ctx, created.ID)
 
-	userID := uuid.New()
-	setTenantGUC(t, ctx, nonOwnerPool, created.ID)
-	_, err := nonOwnerPool.Exec(ctx,
-		`INSERT INTO users (id, tenant_id, email, password_hash, display_name, status) VALUES ($1, $2, $3, 'x', 'D167 Test User', 'active')`,
-		userID, created.ID, "d167-"+uuid.NewString()+"@example.com",
-	)
+	user, err := users.Create(inCreated, &model.CreateUserRequest{
+		TenantID: created.ID, Email: "d167-" + uuid.NewString() + "@example.com",
+		Password: "x", DisplayName: "D167 Test User",
+	})
 	if err != nil {
-		t.Fatalf("seed user into provisioned tenant (as non-owner role): %v", err)
+		t.Fatalf("seed user into provisioned tenant (as auth_app, scoped): %v", err)
 	}
 
-	// Cross-tenant read attempt: a DIFFERENT tenant's session must see zero
-	// rows, proving RLS isolation on the tenant D167 just provisioned.
-	otherTenantID := uuid.New()
-	setTenantGUC(t, ctx, nonOwnerPool, otherTenantID)
-	var count int
-	if err := nonOwnerPool.QueryRow(ctx, `SELECT count(*) FROM users WHERE id = $1`, userID).Scan(&count); err != nil {
-		t.Fatalf("cross-tenant read query: %v", err)
+	// Cross-tenant read attempt: a DIFFERENT tenant's scope must not see
+	// the user, proving RLS isolation on the tenant D167 just provisioned.
+	if u, err := users.Get(store.WithTenant(ctx, uuid.New()), user.ID); err == nil {
+		t.Fatalf("EG145 FAILED: a different tenant's scope read user %s of tenant %s (RLS did not isolate)", u.ID, created.ID)
 	}
-	if count != 0 {
-		t.Fatalf("EG145 FAILED: a different tenant's session read %d row(s) belonging to tenant %s (RLS did not isolate)", count, created.ID)
+	// No scope at all: fail closed.
+	if u, err := users.Get(ctx, user.ID); err == nil {
+		t.Fatalf("EG145 FAILED: an unscoped context read user %s (RLS must fail closed)", u.ID)
+	}
+	// Writing into the provisioned tenant from another tenant's scope is
+	// refused by WITH CHECK.
+	if _, err := users.Create(store.WithTenant(ctx, uuid.New()), &model.CreateUserRequest{
+		TenantID: created.ID, Email: "d167-forged-" + uuid.NewString() + "@example.com", Password: "x",
+	}); err == nil {
+		t.Fatal("EG145 FAILED: another tenant's scope created a user in the provisioned tenant")
 	}
 
-	// Sanity check: the SAME tenant's session (real isolation, not just
-	// "everyone sees zero") must see the row.
-	setTenantGUC(t, ctx, nonOwnerPool, created.ID)
-	if err := nonOwnerPool.QueryRow(ctx, `SELECT count(*) FROM users WHERE id = $1`, userID).Scan(&count); err != nil {
-		t.Fatalf("same-tenant read query: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("expected the provisioning tenant's own session to see its user row, got count=%d", count)
+	// Sanity check: the SAME tenant's scope (real isolation, not just
+	// "everyone sees nothing") must see the row.
+	if _, err := users.Get(inCreated, user.ID); err != nil {
+		t.Fatalf("expected the provisioning tenant's own scope to see its user, got %v", err)
 	}
 }
 
-func setTenantGUC(t *testing.T, ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID) {
-	t.Helper()
-	if _, err := pool.Exec(ctx, fmt.Sprintf("SET app.current_tenant_id = '%s'", tenantID.String())); err != nil {
-		t.Fatalf("set tenant GUC: %v", err)
-	}
-}
-
-// newNonOwnerAppPool connects as a dedicated, non-superuser, non-owner role
-// (created out-of-band in the disposable test database -- see
-// docs/build/phases/evidence/phase-13a/), matching how the real service
-// connects. A superuser/owner connection bypasses PostgreSQL RLS regardless
-// of FORCE ROW LEVEL SECURITY, which would silently hide a real isolation
-// defect -- this was caught once already during this phase's migration
-// verification and must not be reintroduced here.
-func newNonOwnerAppPool(t *testing.T) *pgxpool.Pool {
+// newRuntimeRolePool connects as the runtime role auth_app exactly as the
+// service does (store.NewPostgresPool). A superuser/owner connection bypasses
+// PostgreSQL RLS, which would silently hide a real isolation defect -- this
+// was caught once already during this phase's migration verification and
+// must not be reintroduced here, so the role's attributes are checked.
+func newRuntimeRolePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dbURL := os.Getenv("TEST_APP_DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "postgres://authapp:test@localhost:15432/authtest?sslmode=disable"
+		dbURL = "postgres://auth_app:test@localhost:15432/authtest?sslmode=disable"
 	}
-	pool, err := pgxpool.New(context.Background(), dbURL)
+	pool, err := store.NewPostgresPool(context.Background(), dbURL, 4, 0)
 	if err != nil {
-		t.Fatalf("connect as non-owner app role (%s): %v -- did you create it? see evidence doc for the CREATE ROLE statement", dbURL, err)
+		t.Fatalf("connect as the runtime role (%s): %v", dbURL, err)
 	}
 	t.Cleanup(pool.Close)
+	var super, bypass bool
+	if err := pool.QueryRow(context.Background(),
+		`SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`).Scan(&super, &bypass); err != nil {
+		t.Fatalf("read runtime role attributes: %v", err)
+	}
+	if super || bypass {
+		t.Fatalf("runtime role is superuser=%v bypassrls=%v; this test would pass vacuously", super, bypass)
+	}
 	return pool
 }

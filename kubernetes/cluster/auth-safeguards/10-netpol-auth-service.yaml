@@ -2,8 +2,8 @@
 #
 # Ingress: Traefik (kube-system DaemonSet, hostPort -- its pods have pod IPs),
 # labelled callers in the application namespaces, the in-namespace audit
-# verifier, kubelet probes (Cilium classifies them as host/remote-node) and
-# vmagent scraping /metrics.
+# verifier and WORM anchor/verify jobs, kubelet probes (Cilium classifies
+# them as host/remote-node) and vmagent scraping /metrics.
 # Egress: auth CNPG, auth-redis, rag-orchestrator, and SMTP submission to the
 # outside world on 587 only.
 # Probes: kubelet probes are admitted from host, remote-node, health AND
@@ -39,6 +39,10 @@ spec:
             veridex.io/auth-client: "true"
         - matchLabels:
             app.kubernetes.io/name: audit-chain-verify
+        - matchLabels:
+            app.kubernetes.io/name: audit-worm-anchor
+        - matchLabels:
+            app.kubernetes.io/name: audit-worm-verify
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: monitoring
             app.kubernetes.io/name: vmagent
@@ -83,3 +87,42 @@ spec:
             app.kubernetes.io/name: auth-service
       toPorts:
         - ports: [{port: "8080", protocol: TCP}]
+---
+# The audit WORM jobs (audit-worm-cronjobs.yaml): auth-service's internal
+# API, and the veridex-audit-worm bucket at the one B2 S3 endpoint -- the
+# client uses path-style requests, so this single name is every host it
+# contacts. DNS goes through Cilium's proxy so toFQDNs can learn the address
+# (the auth CNPG policy's pattern, 30-netpol-auth-cnpg.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: audit-worm-jobs
+  namespace: veridex-auth
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [audit-worm-anchor, audit-worm-verify]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: s3.us-east-005.backblazeb2.com
+              - matchPattern: "**.svc.cluster.local"
+    - toFQDNs:
+        - matchName: s3.us-east-005.backblazeb2.com
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]

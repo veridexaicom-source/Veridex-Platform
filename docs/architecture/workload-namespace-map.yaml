@@ -20,6 +20,8 @@ spec:
     - {name: auth-postgres, namespace: veridex-auth}
     - {name: auth-redis, namespace: veridex-auth}
     - {name: audit-chain-verify, namespace: veridex-auth}
+    - {name: audit-worm-anchor, namespace: veridex-auth}
+    - {name: audit-worm-verify, namespace: veridex-auth}
     - {name: auth-migration, namespace: veridex-auth}
     - {name: file-manager, namespace: veridex-apps}
     - {name: ingestion-service, namespace: veridex-apps}
@@ -179,11 +181,6 @@ spec:
       namespace: monitoring
       path: kubernetes/infrastructure/monitoring/loki-deployment.yaml
     - workload: monitoring-stack
-      kind: CronJob
-      name: o10-drift-check
-      namespace: monitoring
-      path: kubernetes/infrastructure/monitoring/o10-drift-check.yaml
-    - workload: monitoring-stack
       kind: DaemonSet
       name: node-exporter
       namespace: monitoring
@@ -274,6 +271,13 @@ spec:
       name: temporal-worker
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/temporal.yaml
+    # The Temporal Web UI, from the same chart and Application. ClusterIP
+    # only; published by a separate Traefik route behind a login.
+    - workload: temporal-server
+      kind: Deployment
+      name: temporal-web
+      namespace: veridex-messaging
+      path: kubernetes/platform/workflow/temporal/temporal.yaml
     - workload: temporal-server
       kind: Job
       name: temporal-namespace-1-6-0-39ca949e
@@ -294,6 +298,16 @@ spec:
       name: audit-chain-verify
       namespace: veridex-auth
       path: kubernetes/applications/auth-service/audit-chain-verify-cronjob.yaml
+    - workload: audit-worm-anchor
+      kind: CronJob
+      name: audit-worm-anchor
+      namespace: veridex-auth
+      path: kubernetes/applications/auth-service/audit-worm-cronjobs.yaml
+    - workload: audit-worm-verify
+      kind: CronJob
+      name: audit-worm-verify
+      namespace: veridex-auth
+      path: kubernetes/applications/auth-service/audit-worm-cronjobs.yaml
     - workload: auth-redis
       kind: Deployment
       name: auth-redis

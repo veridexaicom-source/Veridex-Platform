@@ -68,14 +68,12 @@ func NewAuditService(auditStore *store.AuditStore, hmacKey string) *AuditService
 	return s
 }
 
-// enqueue normalizes entry (ID, timestamp precision) and appends it to the
-// pending buffer, returning the shared pointer the caller can read back
-// from after a flush populates its hash-chain fields. Hash-chaining is
-// deliberately NOT done here: computing CurrentHash requires the true chain
-// tail, which is only safe to read under flush()'s DB-serialized lock (see
-// AuditStore.WithChainLock) -- computing it per-process at enqueue time is
-// exactly the multi-replica fork bug this design removes.
-func (s *AuditService) enqueue(entry model.AuditEntry) *model.AuditEntry {
+// normalize gives entry its ID and the timestamp precision the database
+// stores. Hash-chaining is deliberately NOT done here: computing CurrentHash
+// requires the true chain tail, which is only safe to read under the chain
+// lock (AuditStore.ChainIntake) -- computing it per-process is exactly the
+// multi-replica fork bug this design removes.
+func (s *AuditService) normalize(entry model.AuditEntry) *model.AuditEntry {
 	entry.ID = uuid.New()
 	if entry.CreatedAt.IsZero() {
 		entry.CreatedAt = time.Now()
@@ -100,12 +98,18 @@ func (s *AuditService) enqueue(entry model.AuditEntry) *model.AuditEntry {
 	// 2026-07-10 while wiring EG-15 — latent since the service's first
 	// commit, masked by the audit_log/audit_logs defect fixed alongside).
 	entry.CreatedAt = entry.CreatedAt.Truncate(time.Microsecond)
+	return &entry
+}
 
-	e := &entry
+// hold keeps e in memory for the next flush: the fallback when its intake
+// write failed.
+func (s *AuditService) hold(e *model.AuditEntry) {
 	s.mu.Lock()
 	s.buffer = append(s.buffer, e)
-	shouldFlush := len(s.buffer) >= s.bufferLimit
+	n := len(s.buffer)
+	shouldFlush := n >= s.bufferLimit
 	s.mu.Unlock()
+	auditBufferedEntries.Set(float64(n))
 
 	if shouldFlush {
 		// Signal the flush loop instead of spawning a goroutine per call:
@@ -116,28 +120,54 @@ func (s *AuditService) enqueue(entry model.AuditEntry) *model.AuditEntry {
 		default: // a flush is already pending
 		}
 	}
-	return e
 }
 
-// Log buffers entry for async, batched persistence and returns immediately.
+// dbContext detaches a caller's context for an audit write: a request that
+// ends (or a client that disconnects) must not cancel the write of its own
+// audit record, and audit tables are platform-only or cross-tenant, so the
+// write is platform-scoped whoever asked for it.
+func dbContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(store.WithPlatformScope(context.WithoutCancel(ctx)), timeout)
+}
+
+const (
+	// logWriteTimeout bounds Log's synchronous intake insert: one row.
+	logWriteTimeout = 5 * time.Second
+	// syncWriteTimeout bounds a LogSync call end to end. It includes the
+	// chain transaction's own 10s lock_timeout, and must stay far below the
+	// 10-minute expiry of abandoned sync rows (migration 037).
+	syncWriteTimeout = 30 * time.Second
+	// chainBatch rows per chain transaction; maxChainRounds caps one flush.
+	chainBatch     = 500
+	maxChainRounds = 40
+)
+
+// Log records entry durably and returns without waiting for it to be
+// chained: the row is written to audit_intake before Log returns, so a crash,
+// OOM kill or restart afterwards cannot lose it, and the chainer links it
+// into the hash chain within seconds (migration 037). Only if that insert
+// fails is the entry held in memory for the next flush -- counted and
+// alerted on, because a crash then would lose it.
+//
 // The returned string is only a provisional correlation id (entry ID
-// prefix) -- the real hash-chain fields aren't computed until flush(), so
-// they don't exist yet at this call's return. Every existing caller of Log
-// (as opposed to LogSync) already discards this return value; callers that
-// need the durable chain hash must use LogSync.
+// prefix). Callers that need the durable chain hash must use LogSync.
 func (s *AuditService) Log(ctx context.Context, entry model.AuditEntry) string {
-	e := s.enqueue(entry)
+	e := s.normalize(entry)
+	dctx, cancel := dbContext(ctx, logWriteTimeout)
+	defer cancel()
+	if err := s.store.InsertIntake(dctx, e, false); err != nil {
+		auditIntakeFallback.Inc()
+		slog.Error("audit intake write failed; entry held in memory until the next flush",
+			"action", e.Action, "error", err)
+		s.hold(e)
+	}
 	return e.ID.String()[:16]
 }
 
-// LogSync writes one entry and flushes the buffer before returning — the
+// LogSync writes one entry and returns only once it is chained — the
 // caller has a hard "immutably written before proceeding" requirement
 // (EG-15: a HITL gate signal must not be accepted unless its audit row is
-// durably persisted). The buffered Log path trades durability-at-return for
-// throughput; gate signing cannot make that trade. Because flush() mutates
-// the same *model.AuditEntry enqueued here, e.CurrentHash is populated by
-// the time flush() returns, and the 16-char prefix returned is the real
-// chain hash, not a placeholder.
+// durably persisted). The 16-char prefix returned is the real chain hash.
 func (s *AuditService) LogSync(ctx context.Context, entry model.AuditEntry) (string, error) {
 	e, err := s.writeSync(ctx, entry)
 	if err != nil {
@@ -146,28 +176,29 @@ func (s *AuditService) LogSync(ctx context.Context, entry model.AuditEntry) (str
 	return e.CurrentHash[:16], nil
 }
 
-// writeSync enqueues entry, flushes, and reports whether THIS entry was
-// committed. Two defects in the previous version: if the background ticker
-// had already taken the entry and was mid-transaction, this call's flush
-// found an empty buffer and returned at once, so the caller could be told
-// "persisted" before the commit (or fail spuriously); and it read hash
-// fields another goroutine was writing. The outcome is now read under
-// flushMu, when no flush is in flight, and an entry that did not commit is
-// withdrawn so it can never be written after the caller was told it failed.
+// writeSync records entry as a sync intake row and chains it in this call's
+// own chain transaction. Its outcome comes from that transaction's commit:
+// success means the row is in audit_logs. On failure the caller is told so,
+// and the row can never be written later -- no other chainer takes a sync
+// row, and it expires from the intake (migration 037). The previous design
+// read hash fields that another goroutine's flush could be writing, and
+// could report "persisted" before the commit; neither is possible here.
 func (s *AuditService) writeSync(ctx context.Context, entry model.AuditEntry) (*model.AuditEntry, error) {
-	e := s.enqueue(entry)
-	flushErr := s.flush(ctx)
-
-	s.flushMu.Lock()
-	defer s.flushMu.Unlock()
-	if e.CurrentHash != "" {
-		return e, nil // committed, possibly by another flush
+	e := s.normalize(entry)
+	dctx, cancel := dbContext(ctx, syncWriteTimeout)
+	defer cancel()
+	if err := s.store.InsertIntake(dctx, e, true); err != nil {
+		return nil, fmt.Errorf("record audit entry: %w", err)
 	}
-	s.discard(e)
-	if flushErr == nil {
-		flushErr = fmt.Errorf("audit entry %s was not persisted", e.ID)
+	hash, err := s.chain(dctx, &e.ID)
+	if err != nil {
+		return nil, fmt.Errorf("flush audit entry: %w", err)
 	}
-	return nil, fmt.Errorf("flush audit buffer: %w", flushErr)
+	if hash == "" {
+		return nil, fmt.Errorf("audit entry %s was not persisted", e.ID)
+	}
+	e.CurrentHash = hash
+	return e, nil
 }
 
 // LogSyncReturningID is LogSync's twin for callers that need the entry's
@@ -182,61 +213,72 @@ func (s *AuditService) LogSyncReturningID(ctx context.Context, entry model.Audit
 	return e.ID, nil
 }
 
-// flush drains the pending buffer and durably persists it as one contiguous
-// stretch of the hash chain. The tail read, the hash-chain computation, and
-// every insert happen inside a single AuditStore.WithChainLock transaction
-// -- that's what prevents the fork bug described in NewAuditService: every
-// flush() across every replica is fully serialized against every other
-// flush() by the underlying Postgres advisory lock, and each one sees the
-// true post-previous-flush tail rather than a stale in-memory copy.
+// flush chains everything pending: entries held in memory and every
+// unflagged audit_intake row, in batches, each batch one AuditStore.ChainIntake
+// transaction. That transaction reads the true tail under the chain-head
+// lock, so every flush on every replica is serialized against every other
+// and none can fork the chain.
 func (s *AuditService) flush(ctx context.Context) error {
-	s.flushMu.Lock()
-	defer s.flushMu.Unlock()
-
-	s.mu.Lock()
-	if len(s.buffer) == 0 {
-		s.mu.Unlock()
-		return nil
-	}
-	entries := s.buffer
-	s.buffer = make([]*model.AuditEntry, 0, s.bufferLimit)
-	s.mu.Unlock()
-
-	err := s.store.WithChainLock(ctx, func(tail string, insert func(model.AuditEntry) error) (string, error) {
-		prev := tail
-		for _, e := range entries {
-			e.PrevHash = prev
-
-			hashInput := s.serializeForHash(*e)
-			hash := sha256.Sum256([]byte(hashInput))
-			e.CurrentHash = hex.EncodeToString(hash[:])
-
-			mac := hmac.New(sha256.New, s.hmacKey)
-			mac.Write([]byte(e.CurrentHash))
-			e.HMACSignature = hex.EncodeToString(mac.Sum(nil))
-
-			if err := insert(*e); err != nil {
-				return prev, err
-			}
-			prev = e.CurrentHash
-		}
-		return prev, nil
-	})
-	if err != nil {
-		// The chain write is one transaction, so nothing from this batch
-		// was committed: clear the provisional hash fields and put the
-		// batch back for the next flush instead of losing it.
-		for _, e := range entries {
-			e.PrevHash, e.CurrentHash, e.HMACSignature = "", "", ""
-		}
-		s.requeue(entries)
-	}
+	_, err := s.chain(ctx, nil)
 	return err
 }
 
-// requeue puts a failed batch back in front of anything buffered since,
-// preserving order. The backlog is capped; beyond it the newest entries are
-// dropped, loudly.
+// chain runs chain transactions until nothing is pending, or, for a LogSync
+// (syncID set), until the one that chains syncID has committed, returning
+// syncID's hash. The batch holds every tenant's rows and the chain head is
+// global, so it is platform-scoped whoever triggers it (RLS design, phase
+// 3b): a tenant-scoped or unscoped context would fail audit_logs' WITH CHECK.
+func (s *AuditService) chain(ctx context.Context, syncID *uuid.UUID) (string, error) {
+	ctx = store.WithPlatformScope(ctx)
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+
+	for round := 0; round < maxChainRounds; round++ {
+		s.mu.Lock()
+		held := s.buffer
+		s.buffer = make([]*model.AuditEntry, 0, s.bufferLimit)
+		s.mu.Unlock()
+		auditBufferedEntries.Set(0)
+
+		more, syncHash, err := s.store.ChainIntake(ctx, held, chainBatch, syncID, s.hashEntry)
+		if err != nil {
+			// One transaction, so nothing from this batch committed: clear
+			// the provisional hash fields and keep the held entries for the
+			// next flush. Intake rows simply stay in the intake.
+			for _, e := range held {
+				e.PrevHash, e.CurrentHash, e.HMACSignature = "", "", ""
+			}
+			s.requeue(held)
+			return "", err
+		}
+		auditChainLastSuccess.SetToCurrentTime()
+		if syncID != nil {
+			return syncHash, nil
+		}
+		s.mu.Lock()
+		stillHeld := len(s.buffer)
+		s.mu.Unlock()
+		if !more && stillHeld == 0 {
+			return "", nil
+		}
+	}
+	return "", nil
+}
+
+// hashEntry links e to prev: PrevHash, CurrentHash over the canonical
+// serialization, and the HMAC over that hash.
+func (s *AuditService) hashEntry(prev string, e *model.AuditEntry) {
+	e.PrevHash = prev
+	hash := sha256.Sum256([]byte(s.serializeForHash(*e)))
+	e.CurrentHash = hex.EncodeToString(hash[:])
+	mac := hmac.New(sha256.New, s.hmacKey)
+	mac.Write([]byte(e.CurrentHash))
+	e.HMACSignature = hex.EncodeToString(mac.Sum(nil))
+}
+
+// requeue puts a failed batch of held entries back in front of anything held
+// since, preserving order. The backlog is capped; beyond it the newest
+// entries are dropped, counted and alerted on (auth_audit_dropped_total).
 func (s *AuditService) requeue(entries []*model.AuditEntry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,22 +286,13 @@ func (s *AuditService) requeue(entries []*model.AuditEntry) {
 	merged = append(merged, entries...)
 	merged = append(merged, s.buffer...)
 	if len(merged) > maxPendingAudit {
-		slog.Error("audit retry backlog full — newest entries dropped", "dropped", len(merged)-maxPendingAudit)
+		dropped := len(merged) - maxPendingAudit
+		auditDropped.Add(float64(dropped))
+		slog.Error("audit retry backlog full — newest entries dropped", "dropped", dropped)
 		merged = merged[:maxPendingAudit]
 	}
 	s.buffer = merged
-}
-
-// discard withdraws e from the pending buffer. Caller holds flushMu.
-func (s *AuditService) discard(e *model.AuditEntry) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for i, b := range s.buffer {
-		if b == e {
-			s.buffer = append(s.buffer[:i], s.buffer[i+1:]...)
-			return
-		}
-	}
+	auditBufferedEntries.Set(float64(len(merged)))
 }
 
 func (s *AuditService) VerifyChain(ctx context.Context, from, to time.Time) (bool, error) {
@@ -379,10 +412,17 @@ func (s *AuditService) VerifyChain(ctx context.Context, from, to time.Time) (boo
 	return true, nil
 }
 
+// partitionMonthsAhead is how far ahead audit_logs partitions are kept;
+// AuditPartitionHorizonShort alerts well before the horizon is reached.
+const partitionMonthsAhead = 3
+
 func (s *AuditService) startFlushLoop() {
 	defer close(s.done)
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	partitions := time.NewTicker(time.Hour)
+	defer partitions.Stop()
+	s.maintainPartitions()
 
 	for {
 		select {
@@ -390,19 +430,49 @@ func (s *AuditService) startFlushLoop() {
 			if err := s.flush(s.flushCtx); err != nil {
 				// Never swallow: this silence once hid a table-name defect
 				// for the service's entire history.
-				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
+				slog.Error("audit flush failed — pending entries stay queued for retry", "error", err)
 			}
+			s.observePending()
 		case <-s.flushNow:
 			if err := s.flush(s.flushCtx); err != nil {
-				slog.Error("audit buffer flush failed — entries re-queued for retry", "error", err)
+				slog.Error("audit flush failed — pending entries stay queued for retry", "error", err)
 			}
+		case <-partitions.C:
+			s.maintainPartitions()
 		case <-s.flushCtx.Done():
-			if err := s.flush(store.WithPlatformScope(context.Background())); err != nil {
-				slog.Error("final audit buffer flush failed on shutdown", "error", err)
+			if err := s.flush(context.Background()); err != nil {
+				slog.Error("final audit flush failed on shutdown", "error", err)
 			}
 			return
 		}
 	}
+}
+
+// observePending publishes how long the oldest intake row has waited for the
+// chainer (AuditChainingStalled).
+func (s *AuditService) observePending() {
+	ctx, cancel := dbContext(context.Background(), logWriteTimeout)
+	defer cancel()
+	if age, err := s.store.OldestPending(ctx); err == nil {
+		auditPendingOldest.Set(age.Seconds())
+	}
+	if age, err := s.store.OldestUnanchored(ctx); err == nil {
+		auditUnanchoredOldest.Set(age.Seconds())
+	}
+}
+
+// maintainPartitions keeps audit_logs partitions partitionMonthsAhead ahead
+// (migration 037) and publishes the horizon (AuditPartitionHorizonShort).
+func (s *AuditService) maintainPartitions() {
+	ctx, cancel := dbContext(context.Background(), 30*time.Second)
+	defer cancel()
+	horizon, err := s.store.EnsurePartitions(ctx, partitionMonthsAhead)
+	if err != nil {
+		auditPartitionErrors.Inc()
+		slog.Error("audit partition maintenance failed", "error", err)
+		return
+	}
+	auditPartitionHorizon.Set(float64(horizon.Unix()))
 }
 
 func (s *AuditService) Stop() {

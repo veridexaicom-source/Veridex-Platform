@@ -40,6 +40,9 @@ func TestAuditService_Log_ConcurrentCallsBufferAllEntries(t *testing.T) {
 	// -- tried that first, same crash, just deterministic rather than
 	// probabilistic). Bypassing NewAuditService avoids spawning that
 	// goroutine at all, so there is nothing to leak or crash.
+	// Since migration 037, Log writes to audit_intake first and holds an
+	// entry in this buffer only when that write fails -- as it always does
+	// here, with no pool -- so this still exercises the buffer's locking.
 	svc := &AuditService{
 		store:       store.NewAuditStore(nil),
 		hmacKey:     []byte("test-hmac-key-not-for-prod"),

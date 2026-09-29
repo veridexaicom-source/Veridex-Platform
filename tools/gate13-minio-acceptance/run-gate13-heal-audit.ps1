@@ -67,15 +67,37 @@ spec:
   backoffLimit: 0
   ttlSecondsAfterFinished: 3600
   template:
+    metadata:
+      labels:
+        # O17: admitted to MinIO by the veridex-object network policy.
+        veridex.io/minio-client: admin
     spec:
       restartPolicy: Never
+      # O17: veridex-object enforces Pod Security `restricted` and has no
+      # use for an API token. `default` there carries none.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: mc
           image: $McImage
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
           command: ['/bin/sh', '-c']
           args:
             - |
               set -eu
+              export MC_CONFIG_DIR=/tmp/.mc
               export MC_HOST_local="https://`${MINIO_ROOT_USER}:`${MINIO_ROOT_PASSWORD}@minio.veridex-object.svc.cluster.local:9000"
               mc admin heal --force --json --insecure local/gate13-acceptance
           env:
@@ -83,6 +105,8 @@ spec:
               valueFrom: { secretKeyRef: { name: minio-root-credentials, key: rootUser } }
             - name: MINIO_ROOT_PASSWORD
               valueFrom: { secretKeyRef: { name: minio-root-credentials, key: rootPassword } }
+      volumes:
+        - { name: tmp, emptyDir: {} }
 "@
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null

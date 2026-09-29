@@ -1,0 +1,23 @@
+gate: 14
+check: G14-E5
+captured_utc: 2026-09-28T03:46:45Z
+repo_commit: 108b9670f1b05fa24caf9fec64beb35558f3d0f2
+plan_commit: UNKNOWN
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:de29f66c7addf97b11cd257680e247df8382f59608f4acfd0f63a614f1d2390e -checks e5 -out ../../docs/evidence/gates/gate-14/runtime -repo-commit 108b9670f1b05fa24caf9fec64beb35558f3d0f2 -allow-test-write -allow-disrupt -c2-evidence ../../docs/evidence/gates/gate-14/runtime/g14-c2-20260928t033856z-e3bf3aa5.txt -c4-evidence ../../docs/evidence/gates/gate-14/runtime/g14-c4-20260928t032257z-55dbcdca.txt -c5-evidence ../../docs/evidence/gates/gate-14/runtime/g14-c5-20260928t025447z-e8356c0f.txt
+exit_status: 2
+proof_class: live
+result: BLOCKED
+limitations: none identified
+run_nonce: 20260928T034644Z-6138e6eb
+authorization_classes: test-write, create, disrupt
+
+recovery tests
+reason: authorization class(es) create not enabled (-allow-create)
+
+--- PASS clauses ---
+
+--- harness ---
+03:46:45.379Z BLOCKED: authorization class(es) create not enabled (-allow-create)

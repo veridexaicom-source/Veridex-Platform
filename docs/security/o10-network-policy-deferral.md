@@ -1,5 +1,11 @@
 # O10 network-policy deferral: security model
 
+> **Retired 2026-09-28 (ordering decision O19).** O10 ended when Gate 33 closed, and O19
+> removed the controls this document describes: the O10 admission guard, the scheduled
+> drift check and its alerts, the expiry workflow and the `deferred-O10` annotations.
+> Kept as the record of how O10 was enforced. The archived guard is
+> `tests/fixtures/o10-guard-2026-09-28.yaml`.
+
 Ordering decision O10 (`docs/evidence/gate-ledger.md`) lets Gate 14 run
 workloads in four Wave 6 namespaces before Gate 33 authorizes network
 enforcement:

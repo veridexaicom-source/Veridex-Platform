@@ -20,6 +20,21 @@ type AuditEntry struct {
 	CreatedAt     time.Time              `json:"created_at"`
 }
 
+// AuditCheckpoint is a signed record of the audit chain head at a moment
+// (migration 038). The same JSON is the object copied to the WORM bucket, so
+// a verifier can check it from the object alone. UploadedAt is local state:
+// when the WORM copy was confirmed.
+type AuditCheckpoint struct {
+	Seq                int64      `json:"seq"`
+	CreatedAt          time.Time  `json:"created_at"`
+	HeadHash           string     `json:"head_hash"`
+	RowCount           int64      `json:"row_count"`
+	PrevCheckpointHash string     `json:"prev_checkpoint_hash"`
+	CheckpointHash     string     `json:"checkpoint_hash"`
+	HMACSignature      string     `json:"hmac_signature"`
+	UploadedAt         *time.Time `json:"uploaded_at,omitempty"`
+}
+
 type AuditQuery struct {
 	UserID   *uuid.UUID `json:"user_id,omitempty"`
 	TenantID *uuid.UUID `json:"tenant_id,omitempty"`

@@ -9,11 +9,11 @@
 # any workload Application (2+), so no workload pod can start in them before
 # its quota, limits and identity controls exist.
 #
-# Network policies for these namespaces are NOT here and must never be added
-# to this path while O10 is active: they are declared in
-# kubernetes/cluster/network-policy/declared/, outside every Application's
-# source. scripts/lint-wave6-network-deferral.py fails CI if any Application
-# would render one.
+# Network policies: O10 ended with Gate 33 and was decommissioned (O19), so a
+# namespace is enforced by moving its declared policies
+# (kubernetes/cluster/network-policy/declared/<ns>/) into this path as
+# <ns>-netpol-*.yaml, one namespace per reviewed, authorized change.
+# Enforced so far: veridex-derived (2026-09-28).
 #
 # prune true: these are declarative controls, and a control removed from Git
 # must disappear live. The StorageClass is safe to prune -- deleting a

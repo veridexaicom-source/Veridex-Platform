@@ -482,6 +482,7 @@ EXPECTED_DOCUMENTS = {
             "04-statefulset.yaml",
             "05-poddisruptionbudget.yaml",
             "06-bucket-policy.yaml",
+            "07-serviceaccounts.yaml",
         ],
         "generators": ["ksops-generator.yaml"],
     },
@@ -509,6 +510,7 @@ EXPECTED_OBJECTS = {
     "04-statefulset.yaml": {("StatefulSet", "minio")},
     "05-poddisruptionbudget.yaml": {("PodDisruptionBudget", "minio")},
     "06-bucket-policy.yaml": {("ConfigMap", "minio-bucket-policy"), ("CronJob", "minio-bucket-policy")},
+    "07-serviceaccounts.yaml": {("ServiceAccount", "minio"), ("ServiceAccount", "minio-bucket-policy")},
 }
 
 
@@ -643,6 +645,44 @@ def check_env_and_checksum() -> None:
                   "update it with the rotation, or pods will silently split on their next restart")
 
 
+# O17: each workload runs as its own ServiceAccount, never `default`, and no
+# pod carries a Kubernetes API token -- neither MinIO nor `mc` calls the API.
+# The pod-level automountServiceAccountToken overrides the ServiceAccount's,
+# so both are required: dropping either one alone brings a token back only
+# if the other is also changed, and this check refuses both.
+WORKLOAD_IDENTITIES = {
+    ("04-statefulset.yaml", "StatefulSet", "minio"): "minio",
+    ("06-bucket-policy.yaml", "CronJob", "minio-bucket-policy"): "minio-bucket-policy",
+}
+
+
+def check_workload_identity() -> None:
+    accounts = {}
+    for doc in find(load_all(OBJECT_STORAGE / "07-serviceaccounts.yaml"), "ServiceAccount"):
+        accounts[(doc.get("metadata") or {}).get("name")] = doc
+    for (name, kind, obj), want in WORKLOAD_IDENTITIES.items():
+        rel = f"{OBJECT_STORAGE_PATH}/{name}"
+        docs = [d for d in find(load_all(OBJECT_STORAGE / name), kind)
+                if (d.get("metadata") or {}).get("name") == obj]
+        if len(docs) != 1:
+            fail(rel, f"expected exactly one {kind}/{obj}, found {len(docs)}")
+            continue
+        spec = docs[0]["spec"]
+        if kind == "CronJob":
+            spec = spec["jobTemplate"]["spec"]
+        pod = spec["template"]["spec"]
+        if pod.get("serviceAccountName") != want:
+            fail(rel, f"{kind}/{obj} serviceAccountName is {pod.get('serviceAccountName')!r}, must be {want!r} (never default)")
+        if pod.get("automountServiceAccountToken") is not False:
+            fail(rel, f"{kind}/{obj} must set automountServiceAccountToken: false -- it never calls the Kubernetes API")
+        account = accounts.get(want)
+        if account is None:
+            fail(f"{OBJECT_STORAGE_PATH}/07-serviceaccounts.yaml", f"ServiceAccount {want!r} is missing")
+        elif account.get("automountServiceAccountToken") is not False:
+            fail(f"{OBJECT_STORAGE_PATH}/07-serviceaccounts.yaml",
+                 f"ServiceAccount {want!r} must set automountServiceAccountToken: false")
+
+
 def run_check(check) -> None:
     """Run one check; a manifest in a shape it cannot read becomes a named
     failure against the file it was reading, never a bare traceback.
@@ -664,7 +704,7 @@ def run_check(check) -> None:
 def main() -> int:
     for check in (check_statefulset, check_persistent_volumes, check_disruption_budget,
                   check_inventory, check_pinned_documents, check_rendered_objects, check_application, check_kustomization_coverage,
-                  check_env_and_checksum):
+                  check_env_and_checksum, check_workload_identity):
         run_check(check)
 
     if errors:
@@ -683,7 +723,8 @@ def main() -> int:
         f"node/path local PVs (Retain, non-CSI, outside {LONGHORN_PATH}), control-plane "
         f"toleration present, PDB minAvailable={EXPECTED_REPLICAS - 1}, inventory agrees, "
         "root and minio Applications match their pinned documents, no other Application reaches MinIO, "
-        "kustomization covers every manifest, env holds only non-tunable MINIO_* variables, secrets checksum current."
+        "kustomization covers every manifest, env holds only non-tunable MINIO_* variables, secrets checksum current, "
+        "each workload runs as its own tokenless ServiceAccount."
     )
     return 0
 

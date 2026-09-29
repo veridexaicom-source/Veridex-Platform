@@ -1,0 +1,43 @@
+---
+# Ordering decision O17: DECLARED, not yet enforced. No Application sources
+# this directory. These move to kubernetes/cluster/object-safeguards/ in a
+# reviewed change only after the live tests in
+# docs/data-plane/minio-network-policy-test-plan.md pass.
+#
+# veridex-object is NOT an O10 namespace (the O10 admission guard does not
+# select it), so nothing blocks enforcement except those tests.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress-egress
+  namespace: veridex-object
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# DNS only to the cluster's CoreDNS pods, never an arbitrary port-53
+# destination.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-coredns
+  namespace: veridex-object
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
