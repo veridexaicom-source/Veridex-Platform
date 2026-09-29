@@ -71,9 +71,9 @@ says how.
 Built (migration 038). The `veridex-audit-worm` bucket and its writer and
 reader keys exist (created 2026-09-29 by `scripts/New-AuditWormBucket.ps1`;
 evidence `docs/evidence/audit-worm/bucket-and-keys-20260929T122527Z.txt`).
-**Not running yet:** both CronJobs stay suspended until an image containing
-`/app/auditworm` is deployed, and `AuditAnchoringSuspended` (P2) fires while
-they are.
+**Running since 2026-09-29:** image 7970b0d (with `/app/auditworm`) is
+deployed and both CronJobs are enabled. If either is suspended again,
+`AuditAnchoringSuspended` (P2) fires after an hour.
 
 **Why.** The chain is tamper-evident only to someone without both the HMAC
 key and the database owner role. With both, the whole chain can be rebuilt,

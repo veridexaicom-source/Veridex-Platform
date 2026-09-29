@@ -14,11 +14,10 @@
 # digest (manifest_contract_test.go enforces it). They hold a bucket key and
 # the internal API key, and no database credentials.
 #
-# SUSPENDED until the owner creates the bucket and its two keys and the
-# SOPS Secrets audit-worm-writer / audit-worm-reader exist (keys key_id and
-# key). AuditAnchoringSuspended (P2) stays firing while they are, so the open
-# gap is visible. To enable: add the Secrets, bump the image to one that
-# contains /app/auditworm, set suspend: false.
+# Enabled 2026-09-29, after the bucket, both keys, the SOPS Secrets
+# audit-worm-writer / audit-worm-reader and an image with /app/auditworm
+# (7970b0d) were all live. Setting suspend: true again reopens the gap, and
+# AuditAnchoringSuspended (P2) fires after an hour to show it.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -28,7 +27,7 @@ metadata:
     app.kubernetes.io/name: audit-worm-anchor
 spec:
   schedule: "40 * * * *"
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -94,7 +93,7 @@ metadata:
     app.kubernetes.io/name: audit-worm-verify
 spec:
   schedule: "30 3 * * *"
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
