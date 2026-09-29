@@ -2,8 +2,8 @@
 
 // RLS design phase 2c-1 (docs/architecture/auth-service-rls-design.md):
 // InTenant scopes real store methods for a role RLS applies to. Runs as the
-// CI non-owner role (TEST_APP_DATABASE_URL), with admin_bypass still present,
-// so it also proves that code outside InTenant is unchanged.
+// runtime role auth_app (TEST_APP_DATABASE_URL). Since phase 3b (migration
+// 036) code outside InTenant and WithTenant sees no tenant's rows.
 //
 // Run with:
 //
@@ -26,7 +26,12 @@ func nonOwnerPool(t *testing.T) *pgxpool.Pool {
 	if dbURL == "" {
 		t.Skip("TEST_APP_DATABASE_URL (non-owner role) not set")
 	}
-	pool, err := pgxpool.New(context.Background(), dbURL)
+	cfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatalf("parse TEST_APP_DATABASE_URL: %v", err)
+	}
+	ConfigureTenantScoping(cfg) // as production, so WithTenant applies
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		t.Skipf("integration test requires the non-owner role: %v", err)
 	}
@@ -49,12 +54,13 @@ func TestInTenantScopesStoreMethods(t *testing.T) {
 	app := nonOwnerPool(t)
 	users := NewUserStore(app)
 
-	// Outside InTenant: unchanged -- admin_bypass admits both tenants.
+	// Outside InTenant and WithTenant: fail closed, neither tenant is visible.
 	for _, id := range []uuid.UUID{userA, userB} {
-		if _, err := users.Get(ctx, id); err != nil {
-			t.Fatalf("unscoped Get(%v): %v", id, err)
+		if u, err := users.Get(ctx, id); err == nil {
+			t.Fatalf("unscoped Get(%v) returned %v; an unscoped context must see no tenant", id, u.ID)
 		}
 	}
+	inA := WithTenant(ctx, tenantA)
 
 	// Inside InTenant(A): tenant A's user only.
 	err := InTenant(ctx, app, tenantA, func(ctx context.Context) error {
@@ -84,7 +90,7 @@ func TestInTenantScopesStoreMethods(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InTenant with nested transaction: %v", err)
 	}
-	if u, err := users.Get(ctx, userA); err != nil || u.DisplayName != "in-tenant-a-nested" {
+	if u, err := users.Get(inA, userA); err != nil || u.DisplayName != "in-tenant-a-nested" {
 		t.Fatalf("nested write not committed: user=%v err=%v", u, err)
 	}
 
@@ -99,7 +105,7 @@ func TestInTenantScopesStoreMethods(t *testing.T) {
 	if !errors.Is(err, errBoom) {
 		t.Fatalf("InTenant returned %v, want fn's error", err)
 	}
-	if u, err := users.Get(ctx, userA); err != nil || u.DisplayName != "in-tenant-a-nested" {
+	if u, err := users.Get(inA, userA); err != nil || u.DisplayName != "in-tenant-a-nested" {
 		t.Fatalf("write not rolled back: user=%v err=%v", u, err)
 	}
 

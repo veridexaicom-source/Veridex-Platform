@@ -208,8 +208,16 @@ func TestTenantType_KnownSyntheticTenantsBackfilledToTest(t *testing.T) {
 // Confirmed by reproducing PASS at the commit immediately before 026 existed
 // and FAIL only once it did. Absolute versioning makes this correct
 // regardless of how many later migrations exist.
+//
+// Runs as the database owner (TEST_OWNER_DATABASE_URL), the role the migrate
+// init container uses, not the superuser: re-applying 025 onward as a
+// superuser would recreate migration 033/035's definer functions and
+// definer_lookup policies for the wrong role, and every later test would run
+// against a schema production never has. The round trip also exercises
+// every later migration's down file (036's included) as the owner, whom
+// FORCE ROW LEVEL SECURITY binds.
 func TestTenantType_Migration025RollsBackAndReapplies(t *testing.T) {
-	databaseURL := mustEnv("TEST_DATABASE_URL", "postgres://postgres:postgres@localhost:15432/authtest?sslmode=disable")
+	databaseURL := mustEnv("TEST_OWNER_DATABASE_URL", "postgres://authuser:test@localhost:15432/authtest?sslmode=disable")
 	m, err := migrate.New("file://../../migrations", databaseURL)
 	if err != nil {
 		t.Fatalf("create migrator: %v", err)

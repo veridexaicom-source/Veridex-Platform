@@ -189,7 +189,14 @@ func (s *AuditService) LogSyncReturningID(ctx context.Context, entry model.Audit
 // flush() across every replica is fully serialized against every other
 // flush() by the underlying Postgres advisory lock, and each one sees the
 // true post-previous-flush tail rather than a stale in-memory copy.
+//
+// The batch holds every tenant's pending rows and the chain head is global,
+// so the write is platform-scoped whoever triggers it (RLS design, phase 3b).
+// LogSync passes its caller's ctx here: a tenant-scoped or unscoped ctx would
+// fail audit_logs' WITH CHECK on the first other-tenant row and roll the
+// whole batch back.
 func (s *AuditService) flush(ctx context.Context) error {
+	ctx = store.WithPlatformScope(ctx)
 	s.flushMu.Lock()
 	defer s.flushMu.Unlock()
 
