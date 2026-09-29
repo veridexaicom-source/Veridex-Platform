@@ -55,10 +55,12 @@ names). A B2 key's secret is only returned once, so a re-issue means deleting
 the old keys and the output files first.
 
 .EXAMPLE
-# In a VS Code terminal (Terminal -> New Terminal), from this worktree:
-b2 account authorize          # with the master key, retrieved per the vault procedure
+# In a VS Code terminal (Terminal -> New Terminal), from this worktree.
+# `b2 account authorize` PRINTS THE KEY it was given in its JSON reply: keep
+# that output off the screen (and out of any chat or log) with Out-Null.
+py -3.11 -m b2._internal.b2v4 account authorize | Out-Null
 pwsh ./scripts/New-AuditWormBucket.ps1
-b2 account clear              # drop the master-key session afterwards
+py -3.11 -m b2._internal.b2v4 account clear
 #>
 [CmdletBinding()]
 param(
@@ -76,6 +78,9 @@ param(
     # How to run the b2 CLI v4 (the pip console launcher is broken on some
     # Windows installs).
     [string[]]$B2Command = @('py', '-3.11', '-m', 'b2._internal.b2v4'),
+    # sops lives in ~/bin on the operator workstation, which Git Bash puts on
+    # PATH but PowerShell does not; PATH is tried first.
+    [string]$SopsPath = '',
     [switch]$Confirmed
 )
 
@@ -120,9 +125,12 @@ $authServiceDir = Join-Path $PSScriptRoot '../services/auth-service'
 try {
     # --- 1. Preconditions ------------------------------------------------
     if (-not (Test-Path -LiteralPath '.sops.yaml')) { throw 'Run from the repository root (no .sops.yaml here).' }
-    foreach ($cmd in @('sops', 'go')) {
-        if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "Required command '$cmd' is not on PATH." }
+    if (-not $SopsPath) {
+        $onPath = Get-Command sops -ErrorAction SilentlyContinue
+        $SopsPath = if ($onPath) { $onPath.Source } else { Join-Path $HOME 'bin/sops.exe' }
     }
+    if (-not (Test-Path -LiteralPath $SopsPath)) { throw "sops not found (tried PATH and $SopsPath); pass -SopsPath." }
+    if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw "Required command 'go' is not on PATH." }
     if (-not (Test-Path -LiteralPath (Join-Path $authServiceDir 'cmd/auditworm/main.go'))) {
         throw "cmd/auditworm not found under $authServiceDir; run from the worktree that carries it."
     }
@@ -254,7 +262,7 @@ try {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $gp = [Diagnostics.Process]::Start($psi)
-    $gout = $gp.StandardOutput.ReadToEnd(); $gerr = $gp.StandardError.ReadToEnd(); $gp.WaitForExit()
+    [void]$gp.StandardOutput.ReadToEnd(); $gerr = $gp.StandardError.ReadToEnd(); $gp.WaitForExit()
     if ($gp.ExitCode -ne 0) { throw "PROOF FAILED: auditworm probe over S3: $($gerr.Trim())" }
     Note "PASS auditworm S3 client: upload with Content-MD5, ETag confirmed, listed, read back ($s3Probe)"
 
@@ -303,7 +311,7 @@ try {
             stringData = [ordered]@{ key_id = $secrets[$spec.Name].id; key = $secrets[$spec.Name].key }
         } | ConvertTo-Json -Depth 8
         $psi = [Diagnostics.ProcessStartInfo]::new()
-        $psi.FileName = (Get-Command sops).Source
+        $psi.FileName = $SopsPath
         foreach ($a in @('encrypt', '--filename-override', $spec.Out, '--input-type', 'json', '--output-type', 'yaml')) {
             [void]$psi.ArgumentList.Add($a)
         }
