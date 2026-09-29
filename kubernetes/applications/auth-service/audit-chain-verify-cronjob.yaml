@@ -2,7 +2,9 @@
 # Independent hash-chain check of the auth audit log. Hourly, over a 48h
 # window (window > cadence, so every row is re-verified many times and one
 # missed run leaves no gap). A broken chain or gap makes the endpoint return
-# 500, curl -f exits non-zero and the Job fails; alert on failed Jobs.
+# 500, curl -f exits non-zero and the Job fails. AuditChainVerificationFailing
+# and AuditChainVerificationStale (vmalert-deployment.yaml, group auth-audit,
+# P0) page on a failed run and on a check that stops running.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

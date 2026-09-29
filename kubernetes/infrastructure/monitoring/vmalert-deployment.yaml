@@ -648,6 +648,54 @@ data:
               class: backup
             annotations:
               summary: "Fewer than 9 CloudNativePG instances (3 main + 3 temporal + 3 auth) are being scraped -- WAL-archiving and backup state is partly unobserved"
+      # auth-service audit hash chain. The audit-chain-verify CronJob
+      # (kubernetes/applications/auth-service) re-verifies a 48h window hourly
+      # and fails its Job when the chain is broken. A failed Job alone reaches
+      # no one, so these watch the CronJob from kube-state-metrics.
+      # kube_job_status_failed is not collected on this cluster (checked live
+      # 2026-09-28: 0 series); the CronJob's own timestamps are.
+      #
+      # P0: "audit-chain verification fails" is a named P0 example in
+      # observability-catalogue.md section 7, and only P0 leaves the cluster.
+      # A verification that silently stops running is treated the same way:
+      # suspending or deleting the CronJob is how tampering would be hidden.
+      - name: auth-audit
+        interval: 60s
+        rules:
+          # A run was scheduled and has not succeeded. activeDeadlineSeconds
+          # is 300 and backoffLimit 1, so a healthy run succeeds within ~10m
+          # of being scheduled; 15m absorbs that and nothing more.
+          # max by on both sides: two kube-state-metrics instances during a
+          # rolling update export duplicate series, and a many-to-many match
+          # makes the rule error -- an erroring rule never fires.
+          - alert: AuditChainVerificationFailing
+            expr: >-
+              max by (namespace, cronjob) (kube_cronjob_status_last_schedule_time{namespace="veridex-auth", cronjob="audit-chain-verify"})
+              > on (namespace, cronjob)
+              max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-chain-verify"})
+            for: 15m
+            labels:
+              severity: P0
+              class: audit
+            annotations:
+              summary: "auth-service audit hash-chain verification has not succeeded since its last scheduled run -- the audit log may have been altered, or the check is failing; treat as a security incident until the Job's log says otherwise"
+          # No success in 2h: covers a suspended, deleted or never-scheduled
+          # CronJob, which the rule above cannot see (no new schedule time).
+          # The absent() branch is gated on kube-state-metrics being up, so a
+          # monitoring outage does not page as an audit incident.
+          - alert: AuditChainVerificationStale
+            expr: |
+              (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-chain-verify"}) > 7200)
+              or (
+                absent(kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-chain-verify"})
+                and on() (up{job="kube-state-metrics"} == 1)
+              )
+            for: 5m
+            labels:
+              severity: P0
+              class: audit
+            annotations:
+              summary: "auth-service audit hash-chain verification has not succeeded in over 2 hours, or the audit-chain-verify CronJob is missing -- tampering would go undetected"
       - name: longhorn
         interval: 30s
         rules:
