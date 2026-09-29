@@ -68,9 +68,12 @@ says how.
 
 ## 5. Independent anchoring and full-history verification
 
-Built (migration 038). **Not running** until the owner creates the
-`veridex-audit-worm` bucket and its two keys: both CronJobs ship suspended,
-and `AuditAnchoringSuspended` (P2) fires while they are.
+Built (migration 038). The `veridex-audit-worm` bucket and its writer and
+reader keys exist (created 2026-09-29 by `scripts/New-AuditWormBucket.ps1`;
+evidence `docs/evidence/audit-worm/bucket-and-keys-20260929T122527Z.txt`).
+**Not running yet:** both CronJobs stay suspended until an image containing
+`/app/auditworm` is deployed, and `AuditAnchoringSuspended` (P2) fires while
+they are.
 
 **Why.** The chain is tamper-evident only to someone without both the HMAC
 key and the database owner role. With both, the whole chain can be rebuilt,
@@ -122,11 +125,14 @@ as evidence.
 `s3.us-east-005.backblazeb2.com:443`. Path-style S3 requests keep every
 request on that one name. They hold no database credentials.
 
-**Proven locally, not yet live.** Request signing matches botocore
+**What is proven, and where.** Request signing matches botocore
 byte-for-byte. The jobs run end to end against the real handlers and an
-in-process locked bucket. B2's own behaviour is DOCUMENTED, not VERIFIED,
-until the bucket exists: default retention on upload, the Content-MD5
-requirement, and path-style addressing.
+in-process locked bucket. On B2 itself (2026-09-29): the jobs' own S3 client
+uploads with Content-MD5, confirms the ETag, lists and reads back over
+path-style requests; the bucket default (GOVERNANCE, 7 years) is applied to
+both native and S3 uploads; the writer cannot write outside `auth-audit/`,
+delete or remove a retention; the reader can only read. Not yet proven live:
+the CronJobs themselves, which need the image.
 
 ## 6. Next: retention
 

@@ -37,8 +37,9 @@ Steps, each of which aborts on failure:
                out -- the bucket default applied to B2-native AND S3 uploads.
        reader: reads a probe; upload DENIED; delete DENIED.
      Any failure deletes both new keys; nothing is written.
-  5. Custody copies ~/.config/veridex/b2-audit-worm-{writer,reader}-key,
-     readable by the current user only.
+  5. Custody copies ~/.config/veridex/b2-audit-worm-writer-key and
+     ~/.config/veridex/b2-audit-worm-reader-key, readable by the current
+     user only.
   6. Secrets audit-worm-writer and audit-worm-reader (veridex-auth; keys
      key_id and key) encrypted by sops through .sops.yaml straight from
      memory, validated (no plaintext, two age recipients).

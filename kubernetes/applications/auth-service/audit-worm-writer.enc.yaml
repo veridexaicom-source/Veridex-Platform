@@ -1,0 +1,39 @@
+# Backblaze B2 application key for the audit WORM jobs
+# (audit-worm-cronjobs.yaml). Key veridex-audit-worm-auth-writer: restricted to bucket
+# veridex-audit-worm AND name prefix auth-audit/; capabilities listBuckets,listFiles,readFiles,writeFiles -- no
+# deleteFiles, no writeFileRetentions, no bypassGovernance. Written by
+# scripts/New-AuditWormBucket.ps1, which proved the limits on B2 at creation
+# (evidence: docs/evidence/audit-worm/bucket-and-keys-20260929T122527Z.txt).
+apiVersion: v1
+kind: Secret
+metadata:
+    name: audit-worm-writer
+    namespace: veridex-auth
+type: Opaque
+stringData:
+    key_id: ENC[AES256_GCM,data:9GFr1BKL7vG+rRpQGEdT94B+LP4BT3uRfg==,iv:b0B7HaAc8Q17E1NnvEI5KQYYM6/jndpWmdJl8Pw8Xsk=,tag:1qD+wTgmOnYNHvpaG98xUQ==,type:str]
+    key: ENC[AES256_GCM,data:9MBd0XgI1E/BqqmqrnCX7ki2xNO94YnxXGfFpgdzkA==,iv:8w5+lEHibhNoe88EPKezL2Hf97cPx7D6nqonSaL87xk=,tag:RxEin5vCSi/EV5WRjgjK2w==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBtQXR6ek9yeVpoR2pnVmoy
+            MkVoWUJYSEZaSXB6Mmp6UytFZmh6Nk5jS1dJCmVNRjloZjhXZ051aHpJZVN0TnhV
+            c1pjREZWNUZEVXdZeFlLSHZrdWpYNU0KLS0tIDZZMi9SbDZGcGVmeUdSQmJvazNh
+            cXRCU2JTZ1pldXo0STdWNyt6USsyZWsKKjmCQiXTzE/J0mmvJ0l9cd0sX496JHIY
+            Wnt3owF8Qs3XzGBMVrMYTJTbXdK/nj9A4EM+eDJsMZFxDP+Kw6HR0g==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBnd0ZCdmxObUZ5S0Y4OFNT
+            bXRpUVNUbzNoYnhXdG90TUJwR3FKdHVoQkY0CkVEMng3bkRnK2pYK1hLUnpIOFdG
+            ZEJRNVIwdWlMbll5VlFxblVZU0RyZEEKLS0tIHpMcFJTUjd2U3ZBeE9qSXVoZDlB
+            ZEZDRVU0SGFQNSsyWWEwMmxaWjdRQnMKvdEK9tomoJSsdfzcochyr+d4Z4ANmvoC
+            bE8aGED7bbLee0QALZEvro/cO2RSukV+zP53K+Lt5wLLTpkH5CnC0A==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-09-29T12:26:29Z"
+    mac: ENC[AES256_GCM,data:wTkHrRHHwrLATtIi3EAxRPsTolnbo14TleAWo9KPIAnSe1kumQgephYYJn0Tb5T0UM94PCIZaXllZH/intmtT/YrXck7ClQPpEacyGbKgmTeUfq99j6gC9ZURuAH+cflc8ws9FB5rX57/hCo9CgFBTY/Z95UwEJ3RPTKoprUz0E=,iv:IQ3sTU90cHZT25fUUbIAGIOyIYDtlqJvVx5SpnPHLiA=,tag:q3oAIrgNd/V3v0rkKWf6Ng==,type:str]
+    version: 3.13.3

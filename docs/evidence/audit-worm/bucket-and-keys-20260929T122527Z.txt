@@ -1,0 +1,49 @@
+audit WORM bucket and keys -- 20260929T122527Z (scripts/New-AuditWormBucket.ps1)
+created bucket veridex-audit-worm
+bucket id ccf19b1e2a0ce9d0ac0e0516: private, Object Lock on, default GOVERNANCE 7 years, SSE-B2 -- verified from b2 bucket get
+created key veridex-audit-worm-auth-writer id 005c1beac90ce560000000007: bucket veridex-audit-worm prefix auth-audit/ capabilities listBuckets,listFiles,readFiles,writeFiles
+created key veridex-audit-worm-auth-reader id 005c1beac90ce560000000008: bucket veridex-audit-worm prefix auth-audit/ capabilities listBuckets,listFiles,readFiles
+key listing re-read: neither key holds deleteFiles, retention, bypass, bucket or key capabilities
+PASS writer uploads under auth-audit/ (auth-audit/.key-probe/20260929T122527Z-b2.txt)
+PASS writer upload outside auth-audit/ denied
+PASS writer delete denied (probe still present)
+PASS writer cannot remove retention
+PASS auditworm S3 client: upload with Content-MD5, ETag confirmed, listed, read back (auth-audit/.key-probe/20260929T122527Z-s3.json)
+PASS auth-audit/.key-probe/20260929T122527Z-b2.txt carries GOVERNANCE retention until 2033-09-29
+PASS auth-audit/.key-probe/20260929T122527Z-s3.json carries GOVERNANCE retention until 2033-09-29
+PASS reader reads a probe
+PASS reader upload denied
+PASS reader delete denied
+wrote kubernetes/applications/auth-service/audit-worm-writer.enc.yaml (secret audit-worm-writer, 2 age recipients)
+wrote kubernetes/applications/auth-service/audit-worm-reader.enc.yaml (secret audit-worm-reader, 2 age recipients)
+
+b2 bucket get (no secrets):
+{
+    "accountId": "c1beac90ce56",
+    "bucketId": "ccf19b1e2a0ce9d0ac0e0516",
+    "bucketInfo": {},
+    "bucketName": "veridex-audit-worm",
+    "bucketType": "allPrivate",
+    "corsRules": [],
+    "defaultRetention": {
+        "mode": "governance",
+        "period": {
+            "duration": 7,
+            "unit": "years"
+        }
+    },
+    "defaultServerSideEncryption": {
+        "algorithm": "AES256",
+        "mode": "SSE-B2"
+    },
+    "isFileLockEnabled": true,
+    "lifecycleRules": [],
+    "options": [
+        "s3"
+    ],
+    "replication": {
+        "asReplicationDestination": null,
+        "asReplicationSource": null
+    },
+    "revision": 3
+}
