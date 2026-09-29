@@ -39,9 +39,11 @@ spec:
     kind: ClusterIssuer
     group: cert-manager.io
 ---
-# 10 requests/s per client on average, bursts of 100. A UI page load makes
-# dozens of requests at once, which the burst absorbs; a password guesser is
-# held to ~10 attempts/s, against a 192-bit random password.
+# 20 requests/s per client on average, bursts of 400. A cold load of the UI
+# (v2.52.0) makes 202 requests at once (measured 2026-09-29); the first
+# limit, burst 100, answered half of them 429 and the UI showed "Internal
+# Error". 400 leaves 2x headroom and refills in 20s. A password guesser is
+# held to ~20 attempts/s, against a 192-bit random password.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -49,9 +51,9 @@ metadata:
   namespace: veridex-messaging
 spec:
   rateLimit:
-    average: 10
+    average: 20
     period: 1s
-    burst: 100
+    burst: 400
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
