@@ -456,6 +456,9 @@ func (s *AuditService) observePending() {
 	if age, err := s.store.OldestPending(ctx); err == nil {
 		auditPendingOldest.Set(age.Seconds())
 	}
+	if age, err := s.store.OldestUnanchored(ctx); err == nil {
+		auditUnanchoredOldest.Set(age.Seconds())
+	}
 }
 
 // maintainPartitions keeps audit_logs partitions partitionMonthsAhead ahead

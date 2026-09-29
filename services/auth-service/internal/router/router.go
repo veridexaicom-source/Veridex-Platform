@@ -149,6 +149,14 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 		// the audit-chain-verify CronJob (docintel namespace).
 		r.Get("/audit/verify-chain", deps.InternalGate.VerifyAuditChain)
 
+		// Independent anchoring and full-history verification (migration
+		// 038), called by the audit-worm-anchor and audit-worm-verify
+		// CronJobs (docs/architecture/auth-audit-design.md section 5).
+		r.Post("/audit/checkpoints", deps.InternalGate.CreateAuditCheckpoint)
+		r.Get("/audit/checkpoints/pending", deps.InternalGate.PendingAuditCheckpoints)
+		r.Post("/audit/checkpoints/{seq}/anchored", deps.InternalGate.ConfirmAuditCheckpoint)
+		r.Post("/audit/verify-full", deps.InternalGate.VerifyAuditFull)
+
 		// Service-token minting (Phase 3c, EG-31): short-lived tenant-scoped
 		// JWTs for in-cluster service callers. Rate limited per caller IP
 		// (~8/s, burst 50) so a faulty/looping worker can't turn auth-service
