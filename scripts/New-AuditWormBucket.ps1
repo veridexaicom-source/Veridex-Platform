@@ -122,7 +122,9 @@ function Invoke-B2 {
 }
 
 function Invoke-Checked {
-    param([string[]]$Arguments, [string]$What, [hashtable]$Environment = @{})
+    # Same default as Invoke-B2: the operator session. (An empty default here
+    # once sent every checked call to the unauthorized ~/.b2_account_info.)
+    param([string[]]$Arguments, [string]$What, [hashtable]$Environment = $script:OperatorEnv)
     $r = Invoke-B2 $Arguments $Environment
     if ($r.Code -ne 0) { throw "$What failed: $($r.Err.Trim())" }
     $r
@@ -181,8 +183,15 @@ try {
         B2_APPLICATION_KEY    = $masterKey
         B2_ACCOUNT_INFO       = $operatorInfo
     }
-    $masterKey = $null
-    [void](Invoke-B2 @('account', 'authorize'))   # its reply contains the key: discarded, never shown
+    $auth = Invoke-B2 @('account', 'authorize')
+    # stdout (the reply) contains the key: never shown. stderr carries the
+    # error on failure; the key is scrubbed from it in case the CLI echoes it.
+    if ($auth.Code -ne 0) {
+        $why = $auth.Err.Trim().Replace($masterKey, '***')
+        $masterKey = $null; $auth = $null
+        throw "B2 login with the master key failed: $why"
+    }
+    $masterKey = $null; $auth = $null
     $account = Invoke-B2 @('account', 'get')
     if ($account.Code -ne 0) { throw 'B2 did not accept that master key ID and key.' }
     if ($account.Out -notmatch [regex]::Escape($Region)) {
