@@ -57,8 +57,19 @@ func NewRBACCache(client rueidis.Client, ttl time.Duration, permStore *store.Per
 	}
 }
 
+// GetPermissions returns userID's effective permissions, cached under a key
+// that carries the database's RBAC generation (migration 039). Every write
+// to a permission table bumps the generation in the same commit, so the
+// next call misses and reloads: a revoked permission stops applying at once,
+// not when the entry's TTL runs out. Reading the generation costs one
+// single-row query per call; if it fails the call fails, rather than falling
+// back to an entry that may be stale.
 func (c *RBACCache) GetPermissions(ctx context.Context, userID uuid.UUID) ([]model.Permission, error) {
-	key := fmt.Sprintf("rbac:%s", userID.String())
+	gen, err := c.permStore.RBACGeneration(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get rbac generation: %w", err)
+	}
+	key := fmt.Sprintf("rbac:g%d:%s", gen, userID.String())
 
 	data, err := c.client.Do(ctx, c.client.B().Get().Key(key).Build()).AsBytes()
 	if err == nil {
@@ -77,32 +88,18 @@ func (c *RBACCache) GetPermissions(ctx context.Context, userID uuid.UUID) ([]mod
 		return nil, fmt.Errorf("get user permissions: %w", err)
 	}
 
-	if err := c.SetPermissions(ctx, userID, perms); err != nil {
+	// Stored under the generation read above. If a write committed in
+	// between, perms may already reflect it, and either way later calls read
+	// the newer generation and never see this entry.
+	encoded, err := json.Marshal(perms)
+	if err != nil {
+		return nil, fmt.Errorf("marshal permissions: %w", err)
+	}
+	if err := c.client.Do(ctx, c.client.B().Set().Key(key).Value(string(encoded)).Ex(c.ttl).Build()).Error(); err != nil {
 		return nil, err
 	}
 
 	return perms, nil
-}
-
-func (c *RBACCache) SetPermissions(ctx context.Context, userID uuid.UUID, perms []model.Permission) error {
-	key := fmt.Sprintf("rbac:%s", userID.String())
-
-	data, err := json.Marshal(perms)
-	if err != nil {
-		return fmt.Errorf("marshal permissions: %w", err)
-	}
-
-	return c.client.Do(ctx, c.client.B().Set().Key(key).Value(string(data)).Ex(c.ttl).Build()).Error()
-}
-
-func (c *RBACCache) Invalidate(ctx context.Context, userID uuid.UUID) error {
-	key := fmt.Sprintf("rbac:%s", userID.String())
-
-	if err := c.client.Do(ctx, c.client.B().Del().Key(key).Build()).Error(); err != nil {
-		return fmt.Errorf("del rbac cache: %w", err)
-	}
-
-	return c.client.Do(ctx, c.client.B().Publish().Channel("rbac:invalidate").Message(userID.String()).Build()).Error()
 }
 
 func (c *RBACCache) StartInvalidationListener(ctx context.Context) {

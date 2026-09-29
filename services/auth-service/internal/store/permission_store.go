@@ -116,6 +116,17 @@ func (s *PermissionStore) RevokeUserPermission(ctx context.Context, userID, perm
 	return nil
 }
 
+// RBACGeneration returns the counter migration 039's triggers bump in the
+// commit of every write to the tables GetUserPermissions reads. RBACCache
+// puts it in its key, so a permission change makes every cached entry a miss.
+func (s *PermissionStore) RBACGeneration(ctx context.Context) (int64, error) {
+	var gen int64
+	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT generation FROM rbac_generation`).Scan(&gen); err != nil {
+		return 0, fmt.Errorf("failed to get rbac generation: %w", err)
+	}
+	return gen, nil
+}
+
 func (s *PermissionStore) GetUserPermissions(ctx context.Context, userID uuid.UUID) ([]model.Permission, error) {
 	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT p.id, p.tenant_id, p.resource_type, p.action, p.name, p.description, p.granted, p.created_at
