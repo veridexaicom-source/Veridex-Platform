@@ -55,12 +55,12 @@ names). A B2 key's secret is only returned once, so a re-issue means deleting
 the old keys and the output files first.
 
 .EXAMPLE
-# In a VS Code terminal (Terminal -> New Terminal), from this worktree.
-# `b2 account authorize` PRINTS THE KEY it was given in its JSON reply: keep
-# that output off the screen (and out of any chat or log) with Out-Null.
-py -3.11 -m b2._internal.b2v4 account authorize | Out-Null
+# In a VS Code terminal (Terminal -> New Terminal), from this worktree. The
+# script asks for the master key ID and key itself (the key hidden), keeps
+# them in memory, and deletes its temporary session file when it ends. Do
+# not run `b2 account authorize` for this: it prints the key in its reply
+# and caches it in ~/.b2_account_info.
 pwsh ./scripts/New-AuditWormBucket.ps1
-py -3.11 -m b2._internal.b2v4 account clear
 #>
 [CmdletBinding()]
 param(
@@ -90,8 +90,14 @@ $ReaderCaps = 'listBuckets,listFiles,readFiles'
 $Forbidden = @('deleteFiles', 'writeFileRetentions', 'bypassGovernance', 'writeBuckets',
     'writeBucketRetentions', 'writeBucketEncryption', 'writeKeys', 'deleteKeys')
 
+# The operator session: master key ID and key held in memory only, and a
+# throwaway B2 account-info file (the b2 CLI caches the key there in plain
+# text) that is deleted in the finally block. Every b2 call without its own
+# environment uses it.
+$script:OperatorEnv = @{}
+
 function Invoke-B2 {
-    param([string[]]$Arguments, [hashtable]$Environment = @{})
+    param([string[]]$Arguments, [hashtable]$Environment = $script:OperatorEnv)
     $psi = [Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = $B2Command[0]
     foreach ($a in ($B2Command | Select-Object -Skip 1)) { [void]$psi.ArgumentList.Add($a) }
@@ -140,8 +146,23 @@ try {
             throw "Refusing to continue: $path already exists. Delete the old keys and all four files to re-issue."
         }
     }
+    # Ask for the master key here, hidden, instead of a separate
+    # `b2 account authorize` (which prints the key in its reply and leaves it
+    # in ~/.b2_account_info). Output of every b2 call below is captured and
+    # never printed.
+    $operatorInfo = Join-Path ([IO.Path]::GetTempPath()) ("b2-operator-" + [guid]::NewGuid() + '.sqlite')
+    $infoFiles += $operatorInfo
+    $masterId = Read-Host 'B2 master key ID'
+    $masterSecure = Read-Host 'B2 master key (hidden)' -AsSecureString
+    $script:OperatorEnv = @{
+        B2_APPLICATION_KEY_ID = $masterId.Trim()
+        B2_APPLICATION_KEY    = [Net.NetworkCredential]::new('', $masterSecure).Password
+        B2_ACCOUNT_INFO       = $operatorInfo
+    }
+    $masterSecure.Dispose()
+    [void](Invoke-B2 @('account', 'authorize'))   # its reply contains the key: discarded, never shown
     $account = Invoke-B2 @('account', 'get')
-    if ($account.Code -ne 0) { throw "No working B2 session. Run 'b2 account authorize' with the master key, then retry." }
+    if ($account.Code -ne 0) { throw 'B2 did not accept that master key ID and key.' }
     if ($account.Out -notmatch [regex]::Escape($Region)) {
         throw "The B2 session is not in region $Region (the jobs' endpoint and network policy assume s3.$Region.backblazeb2.com)."
     }
@@ -366,4 +387,5 @@ finally {
     }
     foreach ($f in $infoFiles) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
     $secrets = $null
+    $script:OperatorEnv = @{}
 }
