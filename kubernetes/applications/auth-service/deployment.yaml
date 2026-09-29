@@ -50,11 +50,11 @@ spec:
         # Concurrent runs from several replicas are safe: golang-migrate's
         # postgres driver serializes them with pg_advisory_lock.
         - name: migrate
-          # Published by .github/workflows/auth-service.yml from main 304d838
-          # (tag sha-304d83884da1a1c0cd8e1d630caaf5d1343afb23). Must equal the
+          # Published by .github/workflows/auth-service.yml from main 7970b0d
+          # (tag sha-7970b0de9b32cbbd35d114ac97fe470676d0ccdd). Must equal the
           # auth-service container's digest -- migrations and the server ship
           # in the same image; a contract test enforces it.
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:d4401b037b65c2f52cad5b8c9b69e94252efedd8dbcd5f579c34f9c41366aaad
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:81d4e6c1ca66819f166a5020acdbaafb9852e7910f68009dbb5f8b37db7f940b
           imagePullPolicy: IfNotPresent
           command: ["/app/migrate", "-up"]
           workingDir: /app
@@ -83,7 +83,7 @@ spec:
               readOnly: true
       containers:
         - name: auth-service
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:d4401b037b65c2f52cad5b8c9b69e94252efedd8dbcd5f579c34f9c41366aaad
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:81d4e6c1ca66819f166a5020acdbaafb9852e7910f68009dbb5f8b37db7f940b
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
