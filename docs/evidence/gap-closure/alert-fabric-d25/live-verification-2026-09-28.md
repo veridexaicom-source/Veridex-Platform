@@ -5,8 +5,10 @@ Alertmanager pings the Grafana IRM heartbeat every 2 minutes, IRM accepts
 every ping, no notification failed in any window checked, and IRM shows the
 heartbeat alive with a 10-minute timeout.
 
-**Not proven here:** that a stopped heartbeat actually pages (EG17). That
-needs the failure drill, which has not been run.
+**EG17 (added 2026-09-29): a stopped heartbeat pages, about 9–10 minutes
+after the last ping.** The drill silenced the Watchdog rule (#302) rather than
+stopping a component; the three component-stop variants are still open. See
+"EG17 drill" below.
 
 This record covers the notification-fabric plan (AM-5, D25), not a numbered
 gate. Evidence labels per `.claude/CLAUDE.md` §1.
@@ -49,6 +51,34 @@ What A3 = 0 proves: every heartbeat ping was accepted by IRM (HTTP 2xx).
 Alertmanager counts a failed webhook in `notifications_failed_total` once its
 retries end, which was measured at about 60 s on the pinned v0.34.0 binary.
 
+## EG17 drill: silenced Watchdog, 2026-09-28
+
+PR #302 (`87af133`, merged 02:01:29Z) set the Watchdog rule to
+`vector(1) == 0` so it never fires. PR #303 (`d80aee6`, merged 2026-09-29) restored
+`expr: vector(1)`. The drill ran about 36 hours because #303 was not merged
+when the page arrived.
+
+| Time (UTC) | Event | Source | Label |
+| --- | --- | --- | --- |
+| 02:01:29 | #302 merged | GitHub | VERIFIED |
+| 02:03:30 | Last `ALERTS{alertname="Watchdog",alertstate="firing"}` sample | VictoriaMetrics range query, 30s step | VERIFIED |
+| 02:06–02:07 | Last webhook sends (`alertmanager_notifications_total{integration="webhook"}`, 1m increase) | VictoriaMetrics range query, 60s step | VERIFIED |
+| 02:16 | IRM alert group #266 `OnCallHeartBeatMissing` created (22:16 −04:00), escalation chain `veridex-platform`; page delivered to the owner's phone | Owner screenshots of IRM web and mobile | VERIFIED, owner-provided screenshot |
+| 2026-09-29 14:32:23 | Argo CD `monitoring` Synced/Healthy at `d80aee6` | `kubectl get application` | VERIFIED |
+| 2026-09-29 14:33:44 | Watchdog firing again | VictoriaMetrics | VERIFIED |
+| 2026-09-29 14:34 | #266 resolved (10:34 −04:00); 12 webhook sends in the next 15m, 0 failed | Owner screenshot; VictoriaMetrics | VERIFIED |
+
+**Result: PASS for this variant, with no margin.** From the last ping to the
+page took about 9–10 minutes, against the 10-minute target. IRM shows minutes
+only, so the seconds are UNKNOWN. From the rule going silent to the page took
+about 12.5 minutes. Alertmanager kept pinging for about 3 minutes after the
+rule stopped firing. The likely reason is that the alert stays active until
+its end time passes, and `send_resolved: false` sends nothing at that point
+(ASSUMED, not checked against the code). So the end-to-end time from a failure
+to a page is about 13 minutes, not 10.
+
+**Not covered:** stopping Alertmanager, vmalert or vmsingle (open item 1).
+
 ## Stage
 
 | Stage | Status |
@@ -58,11 +88,12 @@ retries end, which was measured at about 60 s on the pinned v0.34.0 binary.
 | Declared | Yes: `kubernetes/infrastructure/monitoring/` ← `gitops/infrastructure/monitoring/monitoring-app.yaml` ← `gitops/bootstrap/root-application.yaml` (recursive) |
 | Reconciled | Yes by effect (E3); the Argo CD status itself is unobserved (E4) |
 | Running | Yes (E2: A1, A2) |
-| Verified | Partly: the heartbeat path works (E2, E5); the failure drill EG17 is open |
+| Verified | Partly: the heartbeat path works (E2, E5); EG17 passed for a silenced Watchdog rule; the component-stop variants are open |
 
 ## Open items
 
-1. **EG17 drill, not run.** In an approved maintenance window, stop
+1. **EG17 component-stop variants, not run.** The silenced-rule variant
+   passed on 2026-09-28 (above). In an approved maintenance window, stop
    Alertmanager, then vmalert, then vmsingle, one at a time, and record the
    time to an external page against the 10-minute target. Steps:
    `docs/runbooks/alert-notifications.md`, "Dead-man's switch (D25)".
@@ -73,5 +104,12 @@ retries end, which was measured at about 60 s on the pinned v0.34.0 binary.
    heartbeat alive, or page on-call. The owner decided on 2026-09-28 not to
    rotate it. Rotating means a new token in IRM, re-running IRM bootstrap with
    `apply=true`, and committing the new Secret.
-3. **E4.** Record the Argo CD `monitoring` sync status at `5c06e9f` or later
-   when someone with cluster access next looks.
+3. **E4, closed 2026-09-29.** Argo CD `monitoring` was Synced/Healthy at
+   `d80aee6`, which is later than `5c06e9f`.
+4. **The page time has no margin.** From a failure to a page takes about 13
+   minutes end to end. If the target is 10 minutes from the failure, not from
+   the last ping, then the IRM heartbeat timeout or the Watchdog alert's end
+   time needs shortening. Not decided.
+5. **31 alert groups firing in IRM (2026-09-29).** The IRM Alert groups page
+   showed 31 firing groups over the last 30 days, while the owner's mobile
+   view showed 0 assigned to them. Not investigated.
