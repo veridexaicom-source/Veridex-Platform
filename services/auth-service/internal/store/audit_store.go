@@ -2,9 +2,13 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sort"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
@@ -49,6 +53,14 @@ func NewAuditStore(pool *pgxpool.Pool) *AuditStore {
 // after 10s with a clear Postgres error, rather than hanging forever. Normal
 // flushes hold the lock for milliseconds.
 func (s *AuditStore) WithChainLock(ctx context.Context, fn func(tail string, insert func(model.AuditEntry) error) (string, error)) error {
+	return s.withChainTx(ctx, func(_ pgx.Tx, tail string, insert func(model.AuditEntry) error) (string, error) {
+		return fn(tail, insert)
+	})
+}
+
+// withChainTx is WithChainLock with the transaction exposed, for ChainIntake,
+// which must read and delete audit_intake rows in the same transaction.
+func (s *AuditStore) withChainTx(ctx context.Context, fn func(tx pgx.Tx, tail string, insert func(model.AuditEntry) error) (string, error)) error {
 	tx, err := db(ctx, s.pool).Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin audit chain transaction: %w", err)
@@ -81,7 +93,7 @@ func (s *AuditStore) WithChainLock(ctx context.Context, fn func(tail string, ins
 		return nil
 	}
 
-	newTail, err := fn(tail, insert)
+	newTail, err := fn(tx, tail, insert)
 	if err != nil {
 		return err
 	}
@@ -96,6 +108,143 @@ func (s *AuditStore) WithChainLock(ctx context.Context, fn func(tail string, ins
 		return fmt.Errorf("commit audit chain transaction: %w", err)
 	}
 	return nil
+}
+
+// errNoPool is returned by the intake methods of a store built without a
+// pool (unit tests); AuditService.Log then keeps the entry in memory.
+var errNoPool = errors.New("audit store has no database pool")
+
+// InsertIntake durably records one audit entry in audit_intake (migration
+// 037), outside any caller transaction: the chainer moves it into the hash
+// chain later. sync marks a LogSync entry, which only ChainIntake called with
+// its id may chain. ctx must be platform-scoped (audit_intake is
+// platform-only).
+func (s *AuditStore) InsertIntake(ctx context.Context, e *model.AuditEntry, sync bool) error {
+	if s.pool == nil {
+		return errNoPool
+	}
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO audit_intake (id, tenant_id, user_id, action, resource_type, resource_id, metadata, created_at, sync)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		e.ID, e.TenantID, e.UserID, e.Action, e.ResourceType, e.ResourceID, e.Metadata, e.CreatedAt, sync)
+	if err != nil {
+		return fmt.Errorf("insert audit intake: %w", err)
+	}
+	return nil
+}
+
+// ChainIntake runs one chaining transaction under WithChainLock's lock: it
+// takes the in-memory entries in extra, then up to limit unflagged intake
+// rows in arrival order, plus the sync row syncID if given, and chains them
+// in that order -- hash assigns each entry's PrevHash, CurrentHash and
+// HMACSignature from its predecessor's hash. The chained rows are taken from
+// audit_intake and inserted into audit_logs in the same transaction, so each
+// is chained exactly once. Sync rows older than 10 minutes (a LogSync whose
+// caller was told it failed) are deleted, never chained. more reports that limit unflagged rows were taken,
+// so another pass may find more. syncHash is syncID's chain hash, set only
+// when the transaction that chained it committed -- so a LogSync caller
+// learns its outcome from the commit itself, not from a later read that
+// could fail.
+func (s *AuditStore) ChainIntake(ctx context.Context, extra []*model.AuditEntry, limit int, syncID *uuid.UUID,
+	hash func(prev string, e *model.AuditEntry)) (more bool, syncHash string, err error) {
+	if s.pool == nil {
+		return false, "", errNoPool
+	}
+	var pendingSyncHash string
+	err = s.withChainTx(ctx, func(tx pgx.Tx, tail string, insert func(model.AuditEntry) error) (string, error) {
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM audit_intake WHERE sync AND received_at < now() - interval '10 minutes'`); err != nil {
+			return tail, fmt.Errorf("expire abandoned sync intake rows: %w", err)
+		}
+		// DELETE ... RETURNING takes the rows: it locks and removes them in
+		// one statement (so the runtime role needs no UPDATE privilege, which
+		// SELECT ... FOR UPDATE would), and a rolled-back chain transaction
+		// puts them back.
+		rows, err := tx.Query(ctx,
+			`DELETE FROM audit_intake
+			 WHERE id = $1 OR id IN (SELECT id FROM audit_intake WHERE NOT sync ORDER BY seq LIMIT $2)
+			 RETURNING seq, id, NOT sync, tenant_id, user_id, action, resource_type, resource_id, metadata, created_at`,
+			syncID, limit)
+		if err != nil {
+			return tail, fmt.Errorf("take audit intake: %w", err)
+		}
+		type takenRow struct {
+			seq int64
+			e   *model.AuditEntry
+		}
+		var taken []takenRow
+		unflagged := 0
+		for rows.Next() {
+			r := takenRow{e: &model.AuditEntry{}}
+			var isUnflagged bool
+			if err := rows.Scan(&r.seq, &r.e.ID, &isUnflagged, &r.e.TenantID, &r.e.UserID, &r.e.Action,
+				&r.e.ResourceType, &r.e.ResourceID, &r.e.Metadata, &r.e.CreatedAt); err != nil {
+				rows.Close()
+				return tail, fmt.Errorf("scan audit intake: %w", err)
+			}
+			if isUnflagged {
+				unflagged++
+			}
+			taken = append(taken, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return tail, fmt.Errorf("read audit intake: %w", err)
+		}
+		more = unflagged == limit
+		// RETURNING has no order; chain in arrival order.
+		sort.Slice(taken, func(i, j int) bool { return taken[i].seq < taken[j].seq })
+		entries := append([]*model.AuditEntry{}, extra...)
+		for _, r := range taken {
+			entries = append(entries, r.e)
+		}
+
+		prev := tail
+		for _, e := range entries {
+			hash(prev, e)
+			if err := insert(*e); err != nil {
+				return tail, err
+			}
+			if syncID != nil && e.ID == *syncID {
+				pendingSyncHash = e.CurrentHash
+			}
+			prev = e.CurrentHash
+		}
+		return prev, nil
+	})
+	if err != nil {
+		return false, "", err
+	}
+	return more, pendingSyncHash, nil
+}
+
+// OldestPending returns how long the oldest unflagged intake row has waited
+// for the chainer, or 0 when none waits. ctx must be platform-scoped.
+func (s *AuditStore) OldestPending(ctx context.Context) (time.Duration, error) {
+	if s.pool == nil {
+		return 0, errNoPool
+	}
+	var secs float64
+	if err := s.pool.QueryRow(ctx,
+		`SELECT coalesce(extract(epoch FROM now() - min(received_at)), 0) FROM audit_intake WHERE NOT sync`,
+	).Scan(&secs); err != nil {
+		return 0, fmt.Errorf("read audit intake age: %w", err)
+	}
+	return time.Duration(secs * float64(time.Second)), nil
+}
+
+// EnsurePartitions creates audit_logs partitions until at least months ahead
+// (migration 037's audit_ensure_partitions) and returns the horizon: the
+// upper bound of the last ranged partition.
+func (s *AuditStore) EnsurePartitions(ctx context.Context, months int) (time.Time, error) {
+	if s.pool == nil {
+		return time.Time{}, errNoPool
+	}
+	var horizon time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT audit_ensure_partitions($1)`, months).Scan(&horizon); err != nil {
+		return time.Time{}, fmt.Errorf("ensure audit partitions: %w", err)
+	}
+	return horizon, nil
 }
 
 func (s *AuditStore) Query(ctx context.Context, q model.AuditQuery) ([]model.AuditEntry, *model.Pagination, error) {

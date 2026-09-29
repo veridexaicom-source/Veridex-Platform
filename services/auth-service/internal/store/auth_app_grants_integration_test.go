@@ -50,6 +50,10 @@ func TestAuthAppGrants(t *testing.T) {
 			// Owner-only bookkeeping; partitions only through their parent.
 		case name == "audit_logs":
 			want = grants{sel: true, ins: true}
+		case name == "audit_intake":
+			// Migration 037: an intake row is written, taken by the
+			// chainer (DELETE ... RETURNING) or expired, never edited.
+			want = grants{sel: true, ins: true, del: true}
 		default:
 			want = grants{sel: true, ins: true, upd: true, del: true}
 		}

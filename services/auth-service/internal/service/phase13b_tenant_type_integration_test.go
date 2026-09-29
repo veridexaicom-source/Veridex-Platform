@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-migrate/migrate/v4"
@@ -236,6 +237,16 @@ func TestTenantType_Migration025RollsBackAndReapplies(t *testing.T) {
 			t.Fatalf("FAILED TO RESTORE migration version %d after rollback test -- schema is likely missing columns for subsequent tests: %v", startVersion, err)
 		}
 	})
+
+	// Migration 037's down refuses while audit_intake holds unchained entries
+	// (it would destroy them), and earlier tests in this package may leave
+	// some. Chain them first, as a running replica would.
+	drainer := service.NewAuditService(store.NewAuditStore(newTestPool(t)), "test-hmac-key-not-for-prod")
+	dctx, dcancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer dcancel()
+	if err := drainer.Shutdown(dctx); err != nil {
+		t.Fatalf("drain audit_intake before rolling back: %v", err)
+	}
 
 	if err := m.Migrate(24); err != nil {
 		t.Fatalf("roll back to the version immediately before migration 025: %v", err)
