@@ -33,6 +33,7 @@ slowed by the rate limit in front of the login (03-public-route.yaml).
 """
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import secrets
@@ -91,7 +92,7 @@ def write_custody(password: str) -> None:
     if os.name == "nt":
         # os.open's mode is ignored on Windows: strip inherited ACLs and grant
         # only the current user.
-        user = os.environ.get("USERNAME", "")
+        user = getpass.getuser()
         r = subprocess.run(["icacls", str(CUSTODY), "/inheritance:r", "/grant:r", f"{user}:(R,W)"],
                            capture_output=True, text=True)
         if r.returncode != 0:
