@@ -39,6 +39,16 @@ func env(name, def string) string {
 
 // LoadConfig reads the jobs' environment.
 func LoadConfig() (*Config, error) {
+	return loadConfig(true)
+}
+
+// LoadBucketConfig is LoadConfig for a bucket-only operation (Probe): the
+// internal API key is not needed.
+func LoadBucketConfig() (*Config, error) {
+	return loadConfig(false)
+}
+
+func loadConfig(needAPIKey bool) (*Config, error) {
 	c := &Config{
 		ServiceURL: strings.TrimRight(env("AUTH_SERVICE_URL", "http://auth-service.veridex-auth.svc.cluster.local:8080"), "/"),
 		APIKey:     os.Getenv("INTERNAL_SERVICE_API_KEY"),
@@ -51,9 +61,11 @@ func LoadConfig() (*Config, error) {
 			Secret:   os.Getenv("WORM_KEY"),
 		},
 	}
-	for name, v := range map[string]string{
-		"INTERNAL_SERVICE_API_KEY": c.APIKey, "WORM_KEY_ID": c.Bucket.KeyID, "WORM_KEY": c.Bucket.Secret,
-	} {
+	required := map[string]string{"WORM_KEY_ID": c.Bucket.KeyID, "WORM_KEY": c.Bucket.Secret}
+	if needAPIKey {
+		required["INTERNAL_SERVICE_API_KEY"] = c.APIKey
+	}
+	for name, v := range required {
 		if strings.TrimSpace(v) == "" {
 			return nil, fmt.Errorf("%s is required", name)
 		}
@@ -62,6 +74,38 @@ func LoadConfig() (*Config, error) {
 		return nil, fmt.Errorf("WORM_PREFIX must end in /")
 	}
 	return c, nil
+}
+
+// Probe exercises the real client against the real bucket once: upload key
+// (Content-MD5, confirmed by ETag), find it in a listing of its folder, and
+// read it back byte for byte. scripts/New-AuditWormBucket.ps1 runs it with
+// the new writer key, so the S3 behaviour the jobs depend on is proven on
+// B2 itself, not only against a stand-in.
+func Probe(ctx context.Context, cfg *Config, key string) error {
+	body := []byte(fmt.Sprintf(`{"probe":%q,"at":%q}`, key, time.Now().UTC().Format(time.RFC3339Nano)))
+	if err := cfg.Bucket.Put(ctx, key, "application/json", body); err != nil {
+		return fmt.Errorf("probe upload: %w", err)
+	}
+	dir := key[:strings.LastIndex(key, "/")+1]
+	keys, err := cfg.Bucket.List(ctx, dir)
+	if err != nil {
+		return fmt.Errorf("probe list: %w", err)
+	}
+	found := false
+	for _, k := range keys {
+		found = found || k == key
+	}
+	if !found {
+		return fmt.Errorf("probe list: %s not listed under %s", key, dir)
+	}
+	got, err := cfg.Bucket.Get(ctx, key)
+	if err != nil {
+		return fmt.Errorf("probe read-back: %w", err)
+	}
+	if !bytes.Equal(got, body) {
+		return fmt.Errorf("probe read-back: content differs from what was uploaded")
+	}
+	return nil
 }
 
 // objectKey names a checkpoint's object: date, zero-padded sequence (so a

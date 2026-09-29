@@ -23,8 +23,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "probe" {
+		probe(os.Args[2])
+		return
+	}
 	if len(os.Args) != 2 || (os.Args[1] != "anchor" && os.Args[1] != "verify") {
-		fmt.Fprintln(os.Stderr, "usage: auditworm anchor|verify")
+		fmt.Fprintln(os.Stderr, "usage: auditworm anchor|verify|probe <key>")
 		os.Exit(2)
 	}
 	cfg, err := wormjob.LoadConfig()
@@ -43,4 +47,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "auditworm:", err)
 		os.Exit(1)
 	}
+}
+
+// probe proves the bucket client against the real bucket (bucket key only):
+// upload, list, read back. Used once, by scripts/New-AuditWormBucket.ps1.
+func probe(key string) {
+	cfg, err := wormjob.LoadBucketConfig()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "auditworm:", err)
+		os.Exit(2)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := wormjob.Probe(ctx, cfg, key); err != nil {
+		fmt.Fprintln(os.Stderr, "auditworm:", err)
+		os.Exit(1)
+	}
+	fmt.Println("probe ok:", key)
 }
