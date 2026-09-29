@@ -376,7 +376,7 @@ try {
     $done = $true
     Write-Host ''
     Write-Host "Done. Evidence: $evFile"
-    Write-Host 'Next: run "b2 account clear" to drop the master-key session, then tell the agent to continue.'
+    Write-Host 'The temporary master-key session is deleted as this script exits. Tell the agent to continue.'
 }
 finally {
     if (-not $done) {
