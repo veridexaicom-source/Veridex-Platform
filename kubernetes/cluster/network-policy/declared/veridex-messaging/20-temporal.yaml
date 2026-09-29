@@ -10,9 +10,14 @@
 # the schema Job reaches the `temporal` CNPG Cluster, the namespace Job the
 # frontend.
 #
+# The web UI's pods carry app.kubernetes.io/name=temporal too, so this policy
+# excludes app.kubernetes.io/component=web wherever it selects Temporal pods:
+# the UI has its own policy (30-temporal-web.yaml) and reaches the frontend
+# only, never history, matching or membership.
+#
 # Ingress: from the Temporal services themselves (membership and inter-service
-# gRPC), clients in veridex-workers to the frontend only, the Gate 14 test
-# worker (below) to the frontend only, kubelet probes, and vmagent to 9090.
+# gRPC), clients in veridex-workers, the Gate 14 test worker (below) and the
+# web UI to the frontend only, kubelet probes, and vmagent to 9090.
 # Egress: to the dedicated `temporal` CNPG Cluster on 5432 only (paired with
 # 20-temporal-cnpg.yaml in veridex-database), to each other, and to DNS.
 #
@@ -34,13 +39,21 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: temporal
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: NotIn, values: [web]}
   ingress:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: temporal
+          matchExpressions:
+            - {key: app.kubernetes.io/component, operator: NotIn, values: [web]}
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: veridex-workers
+        # The web UI (30-temporal-web.yaml).
+        - matchLabels:
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: web
         # Gate 14 G14-C5 test worker (tools/gate14-temporal-worker/job.yaml),
         # a recorded test-only exception inside this namespace
         # (docs/architecture/wave5-wave6-resolution.md).
@@ -66,6 +79,8 @@ spec:
     - toEndpoints:
         - matchLabels:
             app.kubernetes.io/name: temporal
+          matchExpressions:
+            - {key: app.kubernetes.io/component, operator: NotIn, values: [web]}
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: veridex-database

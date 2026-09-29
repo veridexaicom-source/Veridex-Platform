@@ -10,9 +10,10 @@ tarball is fetched from its GitHub release and its sha256 is checked before
 anything is rendered.
 
 Values live in values.yaml next to this file. What this script adds:
-  1. Both images pinned by digest: temporalio/server and temporalio/admin-tools
-     1.31.2, the chart's appVersion. v1.31.3 (a security release) has no
-     published image yet; see VERSION.
+  1. Every image pinned by digest: temporalio/server and temporalio/admin-tools
+     1.31.2, the chart's appVersion (v1.31.3, a security release, has no
+     published image yet; see VERSION), and temporalio/ui 2.52.0, the chart's
+     default web image.
   2. `helm template --skip-tests`.
   3. metadata.namespace set on every object, as for NATS.
   4. The schema Job stripped of its Helm pre-install hook annotations (Argo
@@ -35,11 +36,17 @@ Values live in values.yaml next to this file. What this script adds:
 
 Asserted on the output, so an upstream change of shape stops here:
   - no NetworkPolicy of any kind (O10), no Secret (the database password comes
-    only from temporal-db-credentials.enc.yaml), no Ingress, no web UI and no
-    admin-tools Deployment;
+    only from temporal-db-credentials.enc.yaml), no Ingress and no admin-tools
+    Deployment;
   - every image pinned by digest;
-  - every Deployment's pods carry veridex.io/db-client=temporal, the label the
-    `temporal` CNPG Cluster's declared network policy admits;
+  - every server Deployment's pods carry veridex.io/db-client=temporal, the
+    label the `temporal` CNPG Cluster's declared network policy admits; the
+    web UI's pods do not (it never talks to PostgreSQL);
+  - web UI: exactly one Deployment, behind a ClusterIP Service only (it is
+    published by a Traefik route, never a NodePort or LoadBalancer); it mounts
+    only ca.crt of the frontend certificate Secret and verifies the frontend
+    certificate (TEMPORAL_TLS_ENABLE_HOST_VERIFICATION=true -- the UI's
+    default skips verification);
   - Pod Security `restricted` on every pod and container: runAsNonRoot,
     RuntimeDefault seccomp, no privilege escalation, all capabilities dropped;
   - both datastores in the rendered server config use TLS and point at the
@@ -76,11 +83,14 @@ HELM_IMAGE = (
 )
 SERVER_TAG = "1.31.2@sha256:b5ecdb8282bededae2a10c36e8d862e27d0bc2d247fc73c5416025997ab4a1da"
 ADMINTOOLS_TAG = "1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107"
+WEB_TAG = "2.52.0@sha256:fc47cd8202c98ed868745fd9f2f011585232676d08da621b9a6d7bc4653c17aa"
 SETS = {
     "server.image.repository": "temporalio/server",
     "server.image.tag": SERVER_TAG,
     "admintools.image.repository": "temporalio/admin-tools",
     "admintools.image.tag": ADMINTOOLS_TAG,
+    "web.image.repository": "temporalio/ui",
+    "web.image.tag": WEB_TAG,
 }
 NAMESPACE = "veridex-messaging"
 RELEASE = "temporal"
@@ -94,6 +104,13 @@ TLS_SECRET = "temporal-frontend-tls"
 CA_SECRET = "temporal-ca"
 CA_VOLUME = "frontend-ca"
 CLI_CA_ENV = "TEMPORAL_TLS_SERVER_CA_CERT_PATH"
+WEB = "temporal-web"
+WEB_ENV = {
+    "TEMPORAL_ADDRESS": "temporal-frontend.veridex-messaging.svc:7233",
+    "TEMPORAL_TLS_CA": "/etc/temporal/tls/ca/ca.crt",
+    "TEMPORAL_TLS_SERVER_NAME": "temporal-frontend.veridex-messaging.svc",
+    "TEMPORAL_TLS_ENABLE_HOST_VERIFICATION": "true",
+}
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -214,8 +231,8 @@ def assert_shape(docs):
             sys.exit(f"chart rendered a {forbidden}; not allowed here")
     for d in docs:
         n = d["metadata"]["name"]
-        if d["kind"] == "Deployment" and ("-web" in n or "admintools" in n):
-            sys.exit(f"{n} rendered; the web UI and admin-tools must stay disabled")
+        if d["kind"] == "Deployment" and "admintools" in n:
+            sys.exit(f"{n} rendered; admin-tools must stay disabled")
     text = yaml.safe_dump_all(docs)
     for line in text.splitlines():
         if "image:" in line and "@sha256:" not in line:
@@ -225,7 +242,10 @@ def assert_shape(docs):
         sys.exit("no Temporal Deployments rendered")
     for d in deployments:
         labels = d["spec"]["template"]["metadata"].get("labels") or {}
-        if labels.get(DB_LABEL[0]) != DB_LABEL[1]:
+        if d["metadata"]["name"] == WEB:
+            if DB_LABEL[0] in labels:
+                sys.exit(f"Deployment/{WEB} pods carry {DB_LABEL[0]}; the web UI must not reach PostgreSQL")
+        elif labels.get(DB_LABEL[0]) != DB_LABEL[1]:
             sys.exit(f"Deployment/{d['metadata']['name']} pods lack {DB_LABEL[0]}={DB_LABEL[1]}")
     for name, template in pod_specs(docs):
         assert_restricted(name, template)
@@ -274,6 +294,31 @@ def assert_shape(docs):
     if not any(n.startswith(NAMESPACE_JOB_PREFIX) for n in jobs):
         sys.exit("namespace-creation Job missing (the gate14 Temporal namespace)")
     assert_tls(docs, config)
+    assert_web(docs)
+
+
+def assert_web(docs):
+    """Web UI: see the docstring's web UI assertion."""
+    webs = [d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == WEB]
+    if len(webs) != 1:
+        sys.exit(f"expected one Deployment/{WEB}, found {len(webs)}")
+    svc = [d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == WEB]
+    if len(svc) != 1 or svc[0]["spec"].get("type", "ClusterIP") != "ClusterIP":
+        sys.exit(f"Service/{WEB} must exist exactly once, type ClusterIP")
+    spec = webs[0]["spec"]["template"]["spec"]
+    containers = spec.get("containers", []) + spec.get("initContainers", [])
+    if len(containers) != 1:
+        sys.exit(f"Deployment/{WEB} must run exactly one container")
+    names = [e["name"] for e in containers[0].get("env") or []]
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    if dupes:
+        sys.exit(f"Deployment/{WEB} sets {dupes} more than once; the last one silently wins")
+    env = {e["name"]: e.get("value") for e in containers[0].get("env") or []}
+    for key, value in WEB_ENV.items():
+        if env.get(key) != value:
+            sys.exit(f"Deployment/{WEB} needs {key}={value!r}, has {env.get(key)!r}")
+    if containers[0].get("envFrom"):
+        sys.exit(f"Deployment/{WEB} takes env from a Secret or ConfigMap; it could override the TLS settings")
 
 
 def assert_tls(docs, config):
@@ -301,7 +346,12 @@ def assert_tls(docs, config):
             if (v.get("secret") or {}).get("secretName") == CA_SECRET:
                 sys.exit(f"{name} mounts {CA_SECRET}, which holds the CA private key")
         containers = spec.get("containers", []) + spec.get("initContainers", [])
-        if name.startswith("Deployment/"):
+        if name == "Deployment/" + WEB:
+            tls = [v for v in volumes.values() if (v.get("secret") or {}).get("secretName") == TLS_SECRET]
+            items = (tls[0]["secret"].get("items") or []) if len(tls) == 1 else []
+            if len(tls) != 1 or [i["key"] for i in items] != ["ca.crt"]:
+                sys.exit(f"{name} must mount only ca.crt of {TLS_SECRET}, exactly once")
+        elif name.startswith("Deployment/"):
             tls = [v for v in volumes.values() if (v.get("secret") or {}).get("secretName") == TLS_SECRET]
             if len(tls) != 1 or tls[0]["secret"].get("items"):
                 sys.exit(f"{name} must mount the whole {TLS_SECRET} Secret exactly once")
