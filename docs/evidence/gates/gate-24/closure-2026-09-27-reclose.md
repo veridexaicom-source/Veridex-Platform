@@ -315,3 +315,25 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
    Tier 2 on that basis and disclosed here so the owner can overrule it.
    Not Tier 3: same machine, same operator. F1-F5 are open follow-ups,
    not fixed by this record.
+
+   **F1 and F2 fixed, 2026-09-30, at the owner's request (same PR).**
+     - F1: branch 3 is wrapped in sum(), which strips the namespace and
+       condition labels absent() copied from its selector. One outage now
+       fires one alert with the same labels whichever branch holds. No
+       Alertmanager route or inhibit rule matched those labels (routes
+       match severity; inhibition is equal on alertname, class), so only
+       grouping changes: the duplicate group disappears.
+     - F2: tests/vmalert/minio-write-quorum.test.yml gains cases 9-11 and
+       case 8 now expects no namespace/condition labels.
+     - Mutation run on the pinned vmalert-tool v1.152.0 (runtime/
+       g24-tier2-review-2026-09-30.txt): the fixed rule passes all 11
+       cases; the old rule and five mutants each fail (no "== 1", no job
+       selector, pod regex minio-.*, no sum(), branch 3 dropped).
+     - scripts/gate24-capacity-checks.py QUORUM_EXPR updated to the new
+       text, so G24-C9's "live rule exact" keeps comparing verbatim.
+     - Verifier independence for this fix: Tier 1 at best (unit and
+       mutation tests by the authoring session; no independent review).
+     - Open: G24-C9 live evidence (runtime/g24-c9.txt) was captured
+       against the old expression. After merge and Argo CD sync, the
+       owner re-runs `python scripts/gate24-capacity-checks.py C9`
+       against the cluster and records the new capture.

@@ -8,11 +8,17 @@
 # four and all four pods are Ready. The first, per-series rule paged P0 on
 # exactly this. Cases 3-5 are real quorum loss, each through a different
 # signal, so no single branch of the expression can be dropped unnoticed.
-# Case 6 is a monitoring outage, which must not page as a MinIO outage.
+# Case 6 is a monitoring outage, which must not page as a MinIO outage
+# (case 10 is the same with the kube-state-metrics up series present at 0).
 # Case 8 is I1 from the Tier 2 review of this fix, 2026-09-27: a full outage
 # (every MinIO pod-ready series gone) with kube-state-metrics verifiably up
 # must still page P0 -- sum() over an empty selector is empty, not 0, so
 # without this branch only MinIOPodCountLow (P2, 5m) would have fired.
+# Cases 9-11 come from the Tier 2 re-review, 2026-09-30. Case 9 is F1: one
+# outage must page once, with the same labels whichever branch fires (case 8
+# pins those labels too). Cases 10 and 11 are F2, mutation gaps: without
+# them, dropping "== 1" or the job selector from the kube-state-metrics gate,
+# or widening the pod regex to minio-.*, passed every case above.
 rule_files:
   - /cfg/rules.yml
 evaluation_interval: 30s
@@ -226,7 +232,86 @@ tests:
               alertname: MinIOWriteQuorumLost
               severity: P0
               class: storage
-              namespace: veridex-object
-              condition: "true"
             exp_annotations:
               summary: "MinIO is below write quorum (1): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+
+  # 9. F1: full outage, kube-state-metrics up, but one survivor's drive view
+  #    lags at 2 -> branches 1 and 3 both hold. MUST fire exactly ONE alert
+  #    with no namespace/condition labels. Before the fix, branch 3 kept the
+  #    labels absent() copies from its selector, so this fired two alerts
+  #    that Alertmanager (group_by namespace) delivered as two P0 pages.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '1x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '2x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+            exp_annotations:
+              summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+
+  # 10. F2: kube-state-metrics scrape target present but DOWN (up == 0),
+  #     another job up, no MinIO pod-ready series, all drives online ->
+  #     must NOT fire. Unlike case 6, the up series exists, so this fails if
+  #     the gate loses "== 1" (up == 0 still matches) or its job selector
+  #     (up{job="minio"} == 1 would satisfy it).
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '0x20'
+      - series: 'up{job="minio",instance="m0:9000"}'
+        values: '1x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m2:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m3:9000"}'
+        values: '4x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts: []
+
+  # 11. F2: two MinIO servers unready, drive counts lagging at 4, and a Ready
+  #     pod from the minio-bucket-policy CronJob in the same namespace ->
+  #     MUST fire. The pod regex minio-[0-9]+ excludes the CronJob pod; if it
+  #     were widened to minio-.*, the readiness sum would read 3 and a real
+  #     quorum loss would stay quiet.
+  - interval: 30s
+    input_series:
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '4x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-0",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-1",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-2",condition="true"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-3",condition="true"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-bucket-policy-29321460-x7k2p",condition="true"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+            exp_annotations:
+              summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"

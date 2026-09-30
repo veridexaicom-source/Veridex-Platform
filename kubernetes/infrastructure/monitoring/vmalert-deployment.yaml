@@ -348,11 +348,16 @@ data:
           #      completely gone and only MinIOPodCountLow (P2, 5m) would
           #      page. `and on()` ignores labels: it only asks whether
           #      kube-state-metrics has any Up series, not which one.
+          #      sum() strips the labels absent() copies from its selector
+          #      (namespace, condition). Branches 1 and 2 carry none, so
+          #      without it a full outage with a lagging drive view fired
+          #      two P0 alerts, which Alertmanager (group_by namespace) sent
+          #      as two separate pages (Gate 24 Tier 2 re-review, F1).
           - alert: MinIOWriteQuorumLost
             expr: |
               max(minio_cluster_drive_online_total) < 3
               or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3
-              or (
+              or sum(
                 absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})
                 and on() (up{job="kube-state-metrics"} == 1)
               )

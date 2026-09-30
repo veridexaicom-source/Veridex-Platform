@@ -39,7 +39,7 @@ PV_CAP = "150Gi"
 QUORUM_EXPR = (
     "max(minio_cluster_drive_online_total) < 3\n"
     'or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3\n'
-    "or (\n"
+    "or sum(\n"
     '  absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})\n'
     "  and on() (up{job=\"kube-state-metrics\"} == 1)\n"
     ")"

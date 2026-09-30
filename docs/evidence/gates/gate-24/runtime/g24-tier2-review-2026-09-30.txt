@@ -64,3 +64,20 @@ ATTACKS THAT FOUND NOTHING (reviewer)
   Threshold 3 correct for 4 drives, one erasure set, EC:2 (EC:2 DOCUMENTED in
   the closure record, not checked live). Dropping condition="true": caught.
   Detection latency about 2-3 min: acceptable.
+
+FIX FOR F1 AND F2 (2026-09-30, owner request, same PR)
+  Rule: branch 3 wrapped in sum(...) to drop absent()'s labels (F1).
+  Tests: case 8 expects no namespace/condition labels; cases 9 (F1),
+  10 (KSM up == 0 with another job up) and 11 (Ready CronJob pod in
+  veridex-object) added (F2).
+  Mutation run, pinned tool as above, new test file:
+    fixed rule                        -> SUCCESS (11 cases)
+    old rule (origin/main)            -> FAILED (case 8 labels, case 9 duplicate)
+    no "== 1" on the KSM gate         -> FAILED (case 10)
+    KSM gate without job selector     -> FAILED (case 10)
+    pod regex minio-.* (both places)  -> FAILED (case 11)
+    sum() removed from branch 3       -> FAILED (cases 8, 9)
+    branch 3 dropped                  -> FAILED (case 8)
+  Verifier independence for the fix: Tier 1 at best (authoring session's
+  own unit and mutation tests).
+  Open: G24-C9 live capture must be re-run after merge and Argo CD sync.
