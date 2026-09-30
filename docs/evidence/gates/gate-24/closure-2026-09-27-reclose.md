@@ -6,7 +6,7 @@ Plan: docs/Engineering Documents/Initial Stages Plan.txt @ f3a94c675163f83dc4a83
 Tested repo commit: a323f60491b7928eaeb0a67befe756ce3a11bd42 (main, merge of PR #293; Argo CD Application monitoring Synced/Healthy at this revision, vmalert reloaded), following c6119972b28a8b59dabfd574dba291aaf8142a30 (main, merge of PR #290)
 Target identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443)
 High-risk: yes — CLAUDE.md Sec.12: MinIO persistence (capacity limits that protect etcd on the shared control-plane filesystems). This closure is read-only; the two PRs it certifies changed a GitOps-reconciled alerting rule only, no PV or workload spec.
-Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 as originally recorded here.** PR #290's design (commits 8a7e5e9, 558854b, edd1c63) was authored while this session was running Claude Opus 5.5. The review subagent that found I1 was launched with model parameter "opus", which resolves to the same model, Claude Opus 5.5 — clean context and no access to the implementer's reasoning (both true and valuable), but not a different model, which is what the skill's Tier 2 requires. This is Tier 1: same model, separate context. PR #293's own fix (the code that closes I1) was authored after this session switched to Claude Sonnet 5, and was verified by unit tests, mutation tests and a live dry-run against the deployed rule, not by any independent-model review — already disclosed as such in the original text of this line. Not Tier 3: same machine, same operator. Skill Sec.6: a high-risk gate needs Tier 2 or higher to PASS "unless the user explicitly accepts a lower tier"; that acceptance was not obtained before this record was first written. See Sec.9 for disposition.
+Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 as originally recorded here.** PR #290's design (commits 8a7e5e9, 558854b, edd1c63) was authored while this session was running Claude Opus 5.5. The review subagent that found I1 was launched with model parameter "opus", which resolves to the same model, Claude Opus 5.5 — clean context and no access to the implementer's reasoning (both true and valuable), but not a different model, which is what the skill's Tier 2 requires. This is Tier 1: same model, separate context. PR #293's own fix (the code that closes I1) was authored after this session switched to Claude Sonnet 5, and was verified by unit tests, mutation tests and a live dry-run against the deployed rule, not by any independent-model review — already disclosed as such in the original text of this line. Not Tier 3: same machine, same operator. Skill Sec.6: a high-risk gate needs Tier 2 or higher to PASS "unless the user explicitly accepts a lower tier"; that acceptance was not obtained before this record was first written. See Sec.9 for disposition. **Update, 2026-09-30: Tier 2 obtained by a re-review under Option B, no blocking finding (Sec.9).**
 
 0. WHY THIS GATE WAS REOPENED
 
@@ -295,3 +295,23 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
    Until the owner picks one, this record's Verdict line stands as
    written, but is **not** authoritative proof the gate meets skill
    Sec.6's bar — that proof is this correction's own open item.
+
+   **Disposition, 2026-09-30: the repository owner chose Option B.**
+   A Claude Sonnet 5.5 subagent (clean context, no access to the authors'
+   reasoning, told to change nothing) reviewed `MinIOWriteQuorumLost` on
+   main 833bc31e, whose rule text is byte-identical to this record's
+   tested commit. Result: **no Sec.6-blocking finding**, so the gate is
+   not reopened. Five non-blocking findings. F1 (duplicate P0 alerts on a
+   full outage with a lagging drive view) and F2 (the unit tests do not
+   pin the `== 1` kube-state-metrics gate: a mutant without it passes
+   every test yet pages during a monitoring outage) were reproduced by
+   the session on the pinned vmalert-tool v1.152.0. Evidence, including
+   commands and all five findings:
+   runtime/g24-tier2-review-2026-09-30.txt.
+
+   Tier after this review: **Tier 2 for PR #290's design** (Opus 5.5
+   author, Sonnet 5.5 reviewer). For PR #293's fix (Sonnet 5 author) the
+   reviewer is a different model version in the same family; recorded as
+   Tier 2 on that basis and disclosed here so the owner can overrule it.
+   Not Tier 3: same machine, same operator. F1-F5 are open follow-ups,
+   not fixed by this record.
