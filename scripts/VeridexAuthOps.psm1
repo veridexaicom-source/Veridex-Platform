@@ -444,6 +444,15 @@ function Stop-VxAuthPortForward {
 
 # ---------------------------------------------------------------- API
 
+function Set-VxField {
+    <# Sets a property whether or not the object already has it. The real bw
+       CLI omits empty fields (an item without TOTP has no login.totp at all),
+       and assigning a missing property throws. #>
+    param([Parameter(Mandatory)]$Object, [Parameter(Mandatory)][string]$Name, $Value)
+    if ($Object.PSObject.Properties[$Name]) { $Object.$Name = $Value }
+    else { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value }
+}
+
 function Get-VxField {
     <# A property of a parsed JSON object, or $null when the object or the
        property is absent (StrictMode throws on a missing property). #>
@@ -522,7 +531,7 @@ function Connect-VxAuth {
     return $token
 }
 
-Export-ModuleMember -Function Get-VxSuperadminCreateSql, Get-VxSuperadminResetSql, Get-VxField, Get-VxRecoveryCodes, Get-VxRecoveryCodeBlock, Set-VxRecoveryCodeBlock,
+Export-ModuleMember -Function Set-VxField, Get-VxSuperadminCreateSql, Get-VxSuperadminResetSql, Get-VxField, Get-VxRecoveryCodes, Get-VxRecoveryCodeBlock, Set-VxRecoveryCodeBlock,
     Test-VxRecoveryCodesCurrent, Get-VxEnrolledStamp, New-VxPassword, Test-VxEmail, ConvertFrom-VxBase32, Get-VxTotpCode, Get-VxTotpSecretFromUri,
     Wait-VxNextTotpStep, Invoke-VxNative, Open-VxBitwarden, Close-VxBitwarden, ConvertTo-VxBwEncoded, Get-VxBwFolderId,
     Get-VxBwLoginItem, New-VxBwLoginItem, Set-VxBwItem, Connect-VxProductionCluster, Assert-VxProductionCluster,
