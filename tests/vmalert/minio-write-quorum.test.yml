@@ -19,6 +19,8 @@
 # pins those labels too). Cases 10 and 11 are F2, mutation gaps: without
 # them, dropping "== 1" or the job selector from the kube-state-metrics gate,
 # or widening the pod regex to minio-.*, passed every case above.
+# Case 12 is F5: kube-state-metrics scraped Up with an empty pod store (its
+# /readyz passes before the first pod List) must not page as a MinIO outage.
 rule_files:
   - /cfg/rules.yml
 evaluation_interval: 30s
@@ -244,6 +246,8 @@ tests:
     input_series:
       - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
         values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="monitoring",pod="grafana-0",condition="true"}'
+        values: '1x20'
       - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
         values: '2x20'
     alert_rule_test:
@@ -262,12 +266,17 @@ tests:
   #     another job up, no MinIO pod-ready series, all drives online ->
   #     must NOT fire. Unlike case 6, the up series exists, so this fails if
   #     the gate loses "== 1" (up == 0 still matches) or its job selector
-  #     (up{job="minio"} == 1 would satisfy it).
+  #     (up{job="minio"} == 1 would satisfy it). A pod series from another
+  #     namespace is still visible (stale data inside the lookback window),
+  #     so the F5 pod-store gate alone cannot keep this quiet: the up gate
+  #     must.
   - interval: 30s
     input_series:
       - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
         values: '0x20'
       - series: 'up{job="minio",instance="m0:9000"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="monitoring",pod="grafana-0",condition="true"}'
         values: '1x20'
       - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
         values: '4x20'
@@ -315,3 +324,26 @@ tests:
               class: storage
             exp_annotations:
               summary: "MinIO is below write quorum (2): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
+
+  # 12. F5: kube-state-metrics Up but its pod store empty -- no pod-ready
+  #     series in ANY namespace, as after a restart before the first pod
+  #     List lands, or while that List keeps failing. All drives online ->
+  #     must NOT fire. Up alone is not proof of data; branch 3 also needs a
+  #     pod series from another namespace, and case 8 shows it then fires.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '1x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m0:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m1:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m2:9000"}'
+        values: '4x20'
+      - series: 'minio_cluster_drive_online_total{job="minio",instance="m3:9000"}'
+        values: '4x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts: []

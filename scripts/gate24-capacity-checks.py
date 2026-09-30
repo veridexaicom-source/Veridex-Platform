@@ -42,6 +42,7 @@ QUORUM_EXPR = (
     "or sum(\n"
     '  absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})\n'
     "  and on() (up{job=\"kube-state-metrics\"} == 1)\n"
+    '  and on() (count(kube_pod_status_ready{namespace!="veridex-object", condition="true"}) > 0)\n'
     ")"
 )
 
