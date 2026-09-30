@@ -334,7 +334,9 @@ def c9():
           bool(live) and len(gone) == 1)
     # The converse (kube-state-metrics itself down) cannot be exercised live
     # without disrupting the monitoring stack; it is covered only by the
-    # unit test (tests/vmalert/minio-write-quorum.test.yml, case 6).
+    # unit test (tests/vmalert/minio-write-quorum.test.yml, cases 6 and 10).
+    # That outage pages on its own through KubeStateMetricsDown (P0,
+    # tests/vmalert/kube-state-metrics.test.yml).
     live = rule("MinIOHealingBacklog", "max(minio_cluster_health_erasure_set_healing_drives) > 0", "30m", "P2")
     m = "minio_cluster_health_erasure_set_healing_drives"
     boundary("MinIOHealingBacklog", live, m, pinned(m, 1), pinned(m, 0))

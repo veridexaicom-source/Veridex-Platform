@@ -81,3 +81,20 @@ FIX FOR F1 AND F2 (2026-09-30, owner request, same PR)
   Verifier independence for the fix: Tier 1 at best (authoring session's
   own unit and mutation tests).
   Open: G24-C9 live capture must be re-run after merge and Argo CD sync.
+
+FIX FOR F3 AND F4 (2026-09-30, owner request, same PR)
+  F3: KubeStateMetricsDown (P0, for 5m) =
+      up{job="kube-state-metrics"} == 0 or absent(up{job="kube-state-metrics"})
+  Tests: tests/vmalert/kube-state-metrics.test.yml, 5 cases (healthy;
+  target down; scrape job removed; 4m reschedule; another job down).
+  Mutation run, pinned tool as above:
+    fixed rule                 -> SUCCESS
+    absent() branch dropped    -> FAILED (case 3)
+    "== 0" dropped             -> FAILED (cases 1, 4, 5)
+    job selector dropped       -> FAILED (case 5)
+    for: 2m instead of 5m      -> FAILED (case 4)
+  First version of case 4 (3m outage, eval at 3m) let the for: 2m mutant
+  pass; the outage was lengthened to 4m with an eval inside it.
+  F4: documentation only (StatefulSet comment + runbook section "Planned
+  MinIO full restart", IRM maintenance window before the restart).
+  Verifier independence for the fixes: Tier 1 at best.

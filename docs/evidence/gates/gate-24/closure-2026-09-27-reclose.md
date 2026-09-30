@@ -337,3 +337,22 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
        against the old expression. After merge and Argo CD sync, the
        owner re-runs `python scripts/gate24-capacity-checks.py C9`
        against the cluster and records the new capture.
+
+   **F3 and F4 fixed, 2026-09-30, at the owner's request (same PR).**
+     - F3: new rule KubeStateMetricsDown (group kube-state-metrics, P0,
+       for 5m): `up{job="kube-state-metrics"} == 0 or absent(...)`. While
+       kube-state-metrics is down every kube_* series is gone, which blinds
+       MinIOWriteQuorumLost's readiness and full-outage branches and 12
+       other rules, 4 of them P0. P0 follows the notification-fabric
+       precedent (P1 reaches only the in-cluster sink). Tests:
+       tests/vmalert/kube-state-metrics.test.yml, 5 cases; four mutants
+       (no absent branch, no `== 0`, no job selector, `for: 2m`) each fail.
+     - F4: documented, not suppressed. The StatefulSet comment now warns
+       that the all-pod restart pages P0 by design, and
+       docs/runbooks/alert-notifications.md gains "Planned MinIO full
+       restart": open an IRM maintenance window first, not an
+       Alertmanager silence (silences live in an emptyDir).
+     - Verifier independence for these fixes: Tier 1 at best.
+     - Still open: F5 (UNVERIFIED gap right after a kube-state-metrics
+       restart). A vmagent or vmsingle outage now fires KubeStateMetricsDown
+       as well as AlertEvaluationPathDown: two P0 pages for one fault.

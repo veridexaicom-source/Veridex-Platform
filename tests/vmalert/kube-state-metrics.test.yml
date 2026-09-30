@@ -1,0 +1,92 @@
+# vmalert-tool unittest for KubeStateMetricsDown (kube-state-metrics group,
+# vmalert-deployment.yaml). Run by scripts/validate-monitoring-configs.py
+# with the vmalert-tool build matching the pinned vmalert; /cfg/rules.yml is
+# the extracted ConfigMap.
+#
+# Gate 24 Tier 2 re-review, F3: while kube-state-metrics is down, the
+# readiness and full-outage branches of MinIOWriteQuorumLost are blind, so
+# its outage must page on its own. Case 1 is healthy. Cases 2 and 3 are the
+# two ways it goes blind (target down; scrape job removed). Case 4 is a
+# normal reschedule, which must not page. Case 5 pins the job selector.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 30s
+tests:
+  # 1. Healthy -> must NOT fire.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: kube-state-metrics
+        alertname: KubeStateMetricsDown
+        exp_alerts: []
+
+  # 2. Target down for longer than 5m -> MUST fire.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: kube-state-metrics
+        alertname: KubeStateMetricsDown
+        exp_alerts:
+          - exp_labels:
+              alertname: KubeStateMetricsDown
+              severity: P0
+              class: observability
+              job: kube-state-metrics
+              instance: kube-state-metrics.monitoring.svc:8080
+            exp_annotations:
+              summary: "kube-state-metrics is down or not scraped -- every kube_* series is gone, so MinIOWriteQuorumLost can miss a real quorum loss, and NodeNotReady, the MinIO pod alerts and the audit verification alerts are blind"
+
+  # 3. Scrape job removed: no up series for kube-state-metrics at all, other
+  #    jobs still scraped -> MUST fire. `up == 0` alone matches nothing here.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="minio",instance="m0:9000"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: kube-state-metrics
+        alertname: KubeStateMetricsDown
+        exp_alerts:
+          - exp_labels:
+              alertname: KubeStateMetricsDown
+              severity: P0
+              class: observability
+              job: kube-state-metrics
+            exp_annotations:
+              summary: "kube-state-metrics is down or not scraped -- every kube_* series is gone, so MinIOWriteQuorumLost can miss a real quorum loss, and NodeNotReady, the MinIO pod alerts and the audit verification alerts are blind"
+
+  # 4. Reschedule: down for 4m, then back -> must NOT fire (for: 5m). The
+  #    4m evaluation is still inside the outage, so a shorter hold fails it.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '0x8 1x11'
+    alert_rule_test:
+      - eval_time: 4m
+        groupname: kube-state-metrics
+        alertname: KubeStateMetricsDown
+        exp_alerts: []
+      - eval_time: 8m
+        groupname: kube-state-metrics
+        alertname: KubeStateMetricsDown
+        exp_alerts: []
+
+  # 5. Another job down, kube-state-metrics up -> must NOT fire. Fails if
+  #    the job selector is dropped from `up == 0`.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '1x20'
+      - series: 'up{job="minio",instance="m0:9000"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: kube-state-metrics
+        alertname: KubeStateMetricsDown
+        exp_alerts: []
