@@ -1,0 +1,365 @@
+<#
+.SYNOPSIS
+    Shared helpers for operator-run auth-service account scripts:
+    Bitwarden custody, password generation, TOTP, the break-glass port-forward
+    to auth-service, and its API.
+
+.DESCRIPTION
+    Conventions (docs/security/bitwarden-sops-age.md): the operator logs in to
+    Bitwarden interactively once ('bw login'); a script unlocks for its own
+    run, keeps the session process-scoped, and locks again in a finally block.
+    Secrets move only through variables and native stdin, never through
+    command-line arguments (visible to other local processes), files, or
+    output. Error messages never include a request body.
+#>
+
+Set-StrictMode -Version Latest
+
+# Pinned target: kube-system namespace UID of the netcup production cluster
+# (docs/evidence/gates/gate-14, target_identity). A kubeconfig pointing
+# anywhere else is refused before any write.
+$script:ProductionClusterUid = 'd7d8a462-c503-49ed-a1e0-899f372f9465'
+$script:SystemTenantId = '00000000-0000-0000-0000-000000000000'
+$script:AuthNamespace = 'veridex-auth'
+$script:BwFolderName = 'Veridex Auth'
+
+function Get-VxSystemTenantId { $script:SystemTenantId }
+
+# ---------------------------------------------------------------- passwords
+
+function New-VxPassword {
+    <# A random password that satisfies auth.ValidatePasswordStrength (8-72
+       bytes, upper, lower, digit) with a wide margin: ASCII only, so bytes
+       equal characters. #>
+    param([ValidateRange(20, 64)][int]$Length = 32)
+    $upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+    $lower = 'abcdefghijkmnopqrstuvwxyz'
+    $digit = '23456789'
+    $symbol = '-_.~!@#%^*+='
+    $all = $upper + $lower + $digit + $symbol
+    while ($true) {
+        $chars = for ($i = 0; $i -lt $Length; $i++) {
+            $all[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32($all.Length)]
+        }
+        $p = -join $chars
+        if ($p -cmatch '[A-Z]' -and $p -cmatch '[a-z]' -and $p -match '[0-9]' -and $p -match '[^A-Za-z0-9]') {
+            return $p
+        }
+    }
+}
+
+function Test-VxEmail {
+    <# Strict on purpose: the address is passed to psql as a quoted variable
+       and to JSON, so quotes, backslashes, spaces and control characters are
+       refused outright rather than escaped. #>
+    param([Parameter(Mandatory)][string]$Email)
+    return $Email -cmatch '^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$' -and $Email.Length -le 254
+}
+
+# ---------------------------------------------------------------- TOTP
+
+function ConvertFrom-VxBase32 {
+    param([Parameter(Mandatory)][string]$Text)
+    $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+    $clean = $Text.ToUpperInvariant().TrimEnd('=') -replace '\s', ''
+    $bits = 0; $value = 0
+    $out = [System.Collections.Generic.List[byte]]::new()
+    foreach ($c in $clean.ToCharArray()) {
+        $idx = $alphabet.IndexOf($c)
+        if ($idx -lt 0) { throw 'TOTP secret is not valid base32.' }
+        $value = (($value -shl 5) -bor $idx) -band 0xFFFF
+        $bits += 5
+        if ($bits -ge 8) {
+            $bits -= 8
+            $out.Add([byte](($value -shr $bits) -band 0xFF))
+        }
+    }
+    return , $out.ToArray()
+}
+
+function Get-VxTotpCode {
+    <# RFC 6238: HMAC-SHA1, 30 s step, 6 digits -- pquerna/otp's defaults,
+       which auth-service uses (mfa_service.go). #>
+    param(
+        [Parameter(Mandatory)][string]$Secret,
+        [DateTimeOffset]$At = [DateTimeOffset]::UtcNow,
+        [int]$Digits = 6
+    )
+    $key = ConvertFrom-VxBase32 $Secret
+    $counter = [long][Math]::Floor($At.ToUnixTimeSeconds() / 30)
+    $msg = [byte[]]::new(8)
+    for ($i = 7; $i -ge 0; $i--) { $msg[$i] = [byte]($counter -band 0xFF); $counter = $counter -shr 8 }
+    $hmac = [System.Security.Cryptography.HMACSHA1]::new($key)
+    try { $h = $hmac.ComputeHash($msg) } finally { $hmac.Dispose() }
+    $o = [int]$h[19] -band 0x0F
+    # Widen to [int] before shifting: -shl on a [byte] stays a byte and
+    # truncates to 0.
+    $bin = (([int]$h[$o] -band 0x7F) -shl 24) -bor ([int]$h[$o + 1] -shl 16) -bor ([int]$h[$o + 2] -shl 8) -bor [int]$h[$o + 3]
+    return ($bin % [int][Math]::Pow(10, $Digits)).ToString().PadLeft($Digits, '0')
+}
+
+function Get-VxTotpSecretFromUri {
+    param([Parameter(Mandatory)][string]$Uri)
+    if ($Uri -notmatch '^otpauth://totp/' -or $Uri -notmatch '[?&]secret=([A-Za-z2-7=]+)') {
+        throw 'Not an otpauth://totp URI with a base32 secret.'
+    }
+    return $Matches[1]
+}
+
+function Wait-VxNextTotpStep {
+    <# A code is accepted once; wait for a fresh 30 s step before the next use. #>
+    $s = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() % 30
+    Start-Sleep -Seconds (31 - $s)
+}
+
+# ---------------------------------------------------------------- native calls
+
+function Invoke-VxNative {
+    <# Runs a native command, optionally feeding $StdIn, and throws
+       $FailureMessage (never the input) on a non-zero exit. #>
+    param(
+        [Parameter(Mandatory)][string]$Executable,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [Parameter(Mandatory)][string]$FailureMessage,
+        [string]$StdIn
+    )
+    if ($PSBoundParameters.ContainsKey('StdIn')) {
+        $output = $StdIn | & $Executable @Arguments 2>$null
+    } else {
+        $output = & $Executable @Arguments 2>$null
+    }
+    if ($LASTEXITCODE -ne 0) { throw "$FailureMessage (exit $LASTEXITCODE)" }
+    return ($output -join "`n")
+}
+
+# ---------------------------------------------------------------- Bitwarden
+
+function Open-VxBitwarden {
+    <# Returns $true when this call unlocked the vault (the caller must then
+       call Close-VxBitwarden). #>
+    param([string]$Bw = 'bw')
+    if (-not (Get-Command $Bw -ErrorAction SilentlyContinue)) {
+        throw "Bitwarden CLI '$Bw' not found. Install the official bw CLI, then run 'bw login' once."
+    }
+    $status = (Invoke-VxNative $Bw @('status', '--raw') 'Could not read Bitwarden status.') | ConvertFrom-Json
+    $state = Get-VxField $status 'status'
+    if ($state -eq 'unauthenticated') { throw "Bitwarden CLI is not logged in. Run 'bw login' interactively, then retry." }
+    if ($state -eq 'unlocked' -and $env:BW_SESSION) { return $false }
+    if ($state -notin @('locked', 'unlocked')) { throw "Unexpected Bitwarden status '$state'." }
+    # Interactive: bw prompts for the master password on the console.
+    $session = & $Bw unlock --raw
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($session) -or $session -match '[\r\n]') {
+        throw 'Bitwarden unlock failed.'
+    }
+    $env:BW_SESSION = $session
+    [void](Invoke-VxNative $Bw @('sync', '--quiet') 'Bitwarden sync failed.')
+    return $true
+}
+
+function Close-VxBitwarden {
+    param([string]$Bw = 'bw', [string]$PreviousSession)
+    & $Bw lock *> $null
+    $env:BW_SESSION = $PreviousSession
+}
+
+function ConvertTo-VxBwEncoded {
+    param([Parameter(Mandatory)]$Object)
+    $json = $Object | ConvertTo-Json -Depth 10 -Compress
+    return [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
+}
+
+function Get-VxBwFolderId {
+    <# The folder's id, creating it when absent. Exact-name match only. #>
+    param([string]$Name = $script:BwFolderName, [string]$Bw = 'bw')
+    $folders = @((Invoke-VxNative $Bw @('list', 'folders', '--search', $Name) 'Could not list Bitwarden folders.') | ConvertFrom-Json |
+        Where-Object { $_.name -ceq $Name })
+    if ($folders.Count -gt 1) { throw "More than one Bitwarden folder is named '$Name'." }
+    if ($folders.Count -eq 1) { return $folders[0].id }
+    $created = (Invoke-VxNative $Bw @('create', 'folder') 'Could not create the Bitwarden folder.' -StdIn (ConvertTo-VxBwEncoded @{ name = $Name })) | ConvertFrom-Json
+    return $created.id
+}
+
+function Get-VxBwLoginItem {
+    <# The one Login item with exactly this name, or $null. More than one is
+       an error: the script cannot know which holds the live credential. #>
+    param([Parameter(Mandatory)][string]$Name, [string]$Bw = 'bw')
+    $items = @((Invoke-VxNative $Bw @('list', 'items', '--search', $Name) 'Could not list Bitwarden items.') | ConvertFrom-Json |
+        Where-Object { $_.name -ceq $Name -and [int]$_.type -eq 1 })
+    if ($items.Count -gt 1) { throw "More than one Bitwarden Login item is named '$Name'; resolve it by hand first." }
+    if ($items.Count -eq 1) { return $items[0] }
+    return $null
+}
+
+function New-VxBwLoginItem {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$FolderId,
+        [Parameter(Mandatory)][string]$Username,
+        [Parameter(Mandatory)][string]$Password,
+        [Parameter(Mandatory)][string]$Notes,
+        [switch]$Reprompt,
+        [string]$Bw = 'bw'
+    )
+    $item = [ordered]@{
+        organizationId = $null
+        folderId       = $FolderId
+        type           = 1
+        name           = $Name
+        notes          = $Notes
+        favorite       = $false
+        reprompt       = [int][bool]$Reprompt
+        login          = [ordered]@{ username = $Username; password = $Password; totp = $null; uris = @() }
+    }
+    $created = (Invoke-VxNative $Bw @('create', 'item') "Could not create Bitwarden item '$Name'." -StdIn (ConvertTo-VxBwEncoded $item)) | ConvertFrom-Json
+    if ($created.name -cne $Name) { throw 'Bitwarden returned an unexpected item.' }
+    return $created
+}
+
+function Set-VxBwItem {
+    <# Writes the whole item back (bw edit replaces it). #>
+    param([Parameter(Mandatory)]$Item, [string]$Bw = 'bw')
+    $saved = (Invoke-VxNative $Bw @('edit', 'item', $Item.id) "Could not update Bitwarden item '$($Item.name)'." -StdIn (ConvertTo-VxBwEncoded $Item)) | ConvertFrom-Json
+    if ($saved.id -ne $Item.id) { throw 'Bitwarden returned an unexpected item.' }
+    return $saved
+}
+
+# ---------------------------------------------------------------- cluster
+
+function Assert-VxProductionCluster {
+    param([Parameter(Mandatory)][string]$Kubeconfig)
+    if (-not (Test-Path -LiteralPath $Kubeconfig)) { throw "Kubeconfig '$Kubeconfig' not found." }
+    $uid = Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, 'get', 'namespace', 'kube-system', '-o', 'jsonpath={.metadata.uid}') 'Could not read the target cluster identity.'
+    if ($uid -ne $script:ProductionClusterUid) {
+        throw "Refusing: kubeconfig targets cluster '$uid', not the netcup production cluster."
+    }
+}
+
+function Get-VxAuthPrimaryPod {
+    param([Parameter(Mandatory)][string]$Kubeconfig)
+    $pod = Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, '-n', $script:AuthNamespace, 'get', 'cluster.postgresql.cnpg.io', 'auth', '-o', 'jsonpath={.status.currentPrimary}') 'Could not read the auth CNPG primary.'
+    if ($pod -notmatch '^auth-[0-9]+$') { throw "Unexpected auth CNPG primary '$pod'." }
+    return $pod
+}
+
+function Invoke-VxAuthSql {
+    <# Runs SQL on the auth primary as the local postgres superuser, the SQL
+       (and any values set with \set) on stdin only. Returns psql's
+       unaligned, tuples-only output. #>
+    param([Parameter(Mandatory)][string]$Kubeconfig, [Parameter(Mandatory)][string]$Sql)
+    $pod = Get-VxAuthPrimaryPod $Kubeconfig
+    return Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, '-n', $script:AuthNamespace, 'exec', '-i', $pod, '-c', 'postgres', '--',
+        'psql', '-d', 'authdb', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1') 'SQL on the auth primary failed.' -StdIn $Sql
+}
+
+function Test-VxPortFree {
+    param([Parameter(Mandatory)][int]$Port)
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try { $client.Connect('127.0.0.1', $Port); return $false } catch { return $true } finally { $client.Dispose() }
+}
+
+function Start-VxAuthPortForward {
+    <# Forwards 127.0.0.1:$LocalPort to svc/auth-service:8080 and proves the
+       far end is auth-service (its JWKS) before any credential is sent. #>
+    param([Parameter(Mandatory)][string]$Kubeconfig, [int]$LocalPort = 18080)
+    if (-not (Test-VxPortFree $LocalPort)) { throw "Local port $LocalPort is already in use; refusing to send credentials to an unknown listener." }
+    $log = [System.IO.Path]::GetTempFileName()
+    $proc = Start-Process -FilePath 'kubectl' -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList @(
+        '--kubeconfig', "`"$Kubeconfig`"", '-n', $script:AuthNamespace, 'port-forward', '--address', '127.0.0.1', 'svc/auth-service', "$($LocalPort):8080")
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        if ($proc.HasExited) { throw 'kubectl port-forward exited early.' }
+        if (-not (Test-VxPortFree $LocalPort)) {
+            try { $jwks = Invoke-VxApi -Port $LocalPort -Method GET -Path '/.well-known/jwks.json' } catch { $jwks = $null }
+            if ($jwks -and $jwks.Status -eq 200 -and @(Get-VxField $jwks.Json 'keys').Count -gt 0) { return $proc }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    Stop-VxAuthPortForward $proc
+    throw 'The port-forward did not reach auth-service (no JWKS).'
+}
+
+function Stop-VxAuthPortForward {
+    param($Process)
+    if ($Process -and -not $Process.HasExited) { Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue }
+}
+
+# ---------------------------------------------------------------- API
+
+function Get-VxField {
+    <# A property of a parsed JSON object, or $null when the object or the
+       property is absent (StrictMode throws on a missing property). #>
+    param($Object, [Parameter(Mandatory)][string]$Name)
+    if ($null -eq $Object -or $Object -isnot [psobject]) { return $null }
+    $p = $Object.PSObject.Properties[$Name]
+    if ($p) { return $p.Value }
+    return $null
+}
+
+function Invoke-VxApi {
+    <# One call to auth-service through the local port-forward. Returns
+       Status and parsed Json; never throws on an HTTP error status, and
+       never includes the request body in any error. #>
+    param(
+        [Parameter(Mandatory)][int]$Port,
+        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'PUT', 'PATCH', 'DELETE')][string]$Method,
+        [Parameter(Mandatory)][ValidatePattern('^/')][string]$Path,
+        $Body,
+        [string]$AccessToken,
+        [string]$TenantId
+    )
+    $headers = @{}
+    if ($AccessToken) { $headers['Authorization'] = "Bearer $AccessToken" }
+    if ($TenantId) { $headers['X-Tenant-ID'] = $TenantId }
+    $params = @{ Uri = "http://127.0.0.1:$Port$Path"; Method = $Method; Headers = $headers; SkipHttpErrorCheck = $true; TimeoutSec = 30 }
+    if ($null -ne $Body) {
+        $params['Body'] = ($Body | ConvertTo-Json -Depth 10 -Compress)
+        $params['ContentType'] = 'application/json'
+    }
+    try { $r = Invoke-WebRequest @params } catch { throw "Request $Method $Path failed to connect." }
+    $json = $null
+    if ($r.Content) { try { $json = $r.Content | ConvertFrom-Json } catch { $json = $null } }
+    return [pscustomobject]@{ Status = [int]$r.StatusCode; Json = $json }
+}
+
+function Get-VxProblem {
+    <# A one-line summary of an RFC 7807 error response, safe to print. #>
+    param($Response)
+    $t = Get-VxField $Response.Json 'type'
+    $d = Get-VxField $Response.Json 'detail'
+    return "HTTP $($Response.Status) $t $d".Trim()
+}
+
+function Connect-VxAuth {
+    <# Logs in, answering an MFA challenge from $TotpSecret. Returns the
+       access token, or throws. #>
+    param(
+        [Parameter(Mandatory)][int]$Port,
+        [Parameter(Mandatory)][string]$Email,
+        [Parameter(Mandatory)][string]$Password,
+        [string]$TotpSecret
+    )
+    # Two attempts at most: auth-service refuses a TOTP code already used in
+    # its 30 s step (replay protection), which a run started right after
+    # another one hits. The second attempt waits for a fresh step and starts
+    # a new login; a wrong secret still fails it.
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        $login = Invoke-VxApi -Port $Port -Method POST -Path '/v1/token/create' -Body @{ email = $Email; password = $Password }
+        if ($login.Status -ne 200) { throw "Login for $Email failed: $(Get-VxProblem $login)" }
+        if (-not (Get-VxField $login.Json 'mfa_required')) { break }
+        if (-not $TotpSecret) { throw "Login for $Email requires MFA, and no TOTP secret is held for it." }
+        $verify = Invoke-VxApi -Port $Port -Method POST -Path '/v1/auth/mfa/verify' -Body @{ challenge_id = (Get-VxField $login.Json 'challenge_id'); code = (Get-VxTotpCode $TotpSecret) }
+        $token = Get-VxField $verify.Json 'access_token'
+        if ($verify.Status -eq 200 -and $token) { return $token }
+        if ($attempt -eq 2 -or $verify.Status -ne 401) { throw "MFA verification for $Email failed: $(Get-VxProblem $verify)" }
+        Wait-VxNextTotpStep
+    }
+    $token = Get-VxField $login.Json 'access_token'
+    if (-not $token) { throw "Login for $Email returned no token." }
+    return $token
+}
+
+Export-ModuleMember -Function Get-VxField, New-VxPassword, Test-VxEmail, ConvertFrom-VxBase32, Get-VxTotpCode, Get-VxTotpSecretFromUri,
+    Wait-VxNextTotpStep, Invoke-VxNative, Open-VxBitwarden, Close-VxBitwarden, ConvertTo-VxBwEncoded, Get-VxBwFolderId,
+    Get-VxBwLoginItem, New-VxBwLoginItem, Set-VxBwItem, Assert-VxProductionCluster, Get-VxAuthPrimaryPod, Invoke-VxAuthSql,
+    Test-VxPortFree, Start-VxAuthPortForward, Stop-VxAuthPortForward, Invoke-VxApi, Get-VxProblem, Connect-VxAuth,
+    Get-VxSystemTenantId
