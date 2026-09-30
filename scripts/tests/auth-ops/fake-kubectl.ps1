@@ -1,4 +1,5 @@
 # Test double for kubectl, used only by Test-AuthSuperadminE2E.ps1:
+#   config current-context    -> fake-ctx
 #   get namespace kube-system -> $env:FAKE_CLUSTER_UID
 #   get cluster ... auth      -> auth-1
 #   exec -i ... -- psql ...   -> stdin piped to psql in the $env:FAKE_PG_CONTAINER database
@@ -8,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 Add-Content -LiteralPath $env:FAKE_ARGLOG -Value ("kubectl " + ($args -join ' '))
 $a = $args -join ' '
 
+if ($a -match 'config current-context') { 'fake-ctx'; exit 0 }
 if ($a -match 'get namespace kube-system') { $env:FAKE_CLUSTER_UID; exit 0 }
 if ($a -match 'get cluster\.postgresql\.cnpg\.io auth') { 'auth-1'; exit 0 }
 if ($a -match ' exec -i .* -- psql ') {

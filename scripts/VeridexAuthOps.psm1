@@ -53,7 +53,7 @@ function Test-VxEmail {
        and to JSON, so quotes, backslashes, spaces and control characters are
        refused outright rather than escaped. #>
     param([Parameter(Mandatory)][string]$Email)
-    return $Email -cmatch '^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$' -and $Email.Length -le 254
+    return $Email -cmatch '^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+\z' -and $Email.Length -le 254
 }
 
 # ---------------------------------------------------------------- TOTP
@@ -225,30 +225,50 @@ function Set-VxBwItem {
 
 # ---------------------------------------------------------------- cluster
 
-function Assert-VxProductionCluster {
+# Pinned on Connect-VxProductionCluster: the kubeconfig file AND the context
+# resolved from it at that moment. Every later kubectl call passes both, so
+# switching the file's current-context mid-run cannot redirect a write.
+$script:VxKubeArgs = $null
+$script:VxForward = $null
+$script:VxForwardLogs = @()
+
+function Connect-VxProductionCluster {
+    <# Resolves and pins the kubeconfig's current context, then proves it is
+       the netcup production cluster. #>
     param([Parameter(Mandatory)][string]$Kubeconfig)
     if (-not (Test-Path -LiteralPath $Kubeconfig)) { throw "Kubeconfig '$Kubeconfig' not found." }
-    $uid = Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, 'get', 'namespace', 'kube-system', '-o', 'jsonpath={.metadata.uid}') 'Could not read the target cluster identity.'
+    $context = Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, 'config', 'current-context') 'Could not read the kubeconfig current context.'
+    if ([string]::IsNullOrWhiteSpace($context) -or $context.Trim() -match '[\r\n]') { throw 'The kubeconfig has no usable current context.' }
+    $script:VxKubeArgs = @('--kubeconfig', $Kubeconfig, '--context', $context.Trim())
+    Assert-VxProductionCluster
+    return $context.Trim()
+}
+
+function Assert-VxProductionCluster {
+    <# Re-checks the pinned context's cluster identity. Called again right
+       before each write, so an edited kubeconfig is caught. #>
+    if (-not $script:VxKubeArgs) { throw 'No cluster pinned; call Connect-VxProductionCluster first.' }
+    $uid = Invoke-VxNative 'kubectl' ($script:VxKubeArgs + @('get', 'namespace', 'kube-system', '-o', 'jsonpath={.metadata.uid}')) 'Could not read the target cluster identity.'
     if ($uid -ne $script:ProductionClusterUid) {
         throw "Refusing: kubeconfig targets cluster '$uid', not the netcup production cluster."
     }
 }
 
 function Get-VxAuthPrimaryPod {
-    param([Parameter(Mandatory)][string]$Kubeconfig)
-    $pod = Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, '-n', $script:AuthNamespace, 'get', 'cluster.postgresql.cnpg.io', 'auth', '-o', 'jsonpath={.status.currentPrimary}') 'Could not read the auth CNPG primary.'
-    if ($pod -notmatch '^auth-[0-9]+$') { throw "Unexpected auth CNPG primary '$pod'." }
+    $pod = Invoke-VxNative 'kubectl' ($script:VxKubeArgs + @('-n', $script:AuthNamespace, 'get', 'cluster.postgresql.cnpg.io', 'auth', '-o', 'jsonpath={.status.currentPrimary}')) 'Could not read the auth CNPG primary.'
+    if ($pod -notmatch '^auth-[0-9]+\z') { throw "Unexpected auth CNPG primary '$pod'." }
     return $pod
 }
 
 function Invoke-VxAuthSql {
     <# Runs SQL on the auth primary as the local postgres superuser, the SQL
        (and any values set with \set) on stdin only. Returns psql's
-       unaligned, tuples-only output. #>
-    param([Parameter(Mandatory)][string]$Kubeconfig, [Parameter(Mandatory)][string]$Sql)
-    $pod = Get-VxAuthPrimaryPod $Kubeconfig
-    return Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, '-n', $script:AuthNamespace, 'exec', '-i', $pod, '-c', 'postgres', '--',
-        'psql', '-d', 'authdb', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1') 'SQL on the auth primary failed.' -StdIn $Sql
+       unaligned, tuples-only output. Re-checks the cluster first. #>
+    param([Parameter(Mandatory)][string]$Sql)
+    Assert-VxProductionCluster
+    $pod = Get-VxAuthPrimaryPod
+    return Invoke-VxNative 'kubectl' ($script:VxKubeArgs + @('-n', $script:AuthNamespace, 'exec', '-i', $pod, '-c', 'postgres', '--',
+        'psql', '-d', 'authdb', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1')) 'SQL on the auth primary failed.' -StdIn $Sql
 }
 
 function Test-VxPortFree {
@@ -257,30 +277,67 @@ function Test-VxPortFree {
     try { $client.Connect('127.0.0.1', $Port); return $false } catch { return $true } finally { $client.Dispose() }
 }
 
+function Test-VxListenerOwnedBy {
+    <# True when the only process listening on local port $Port is
+       $ProcessId or one of its descendants (kubectl may run behind a shim). #>
+    param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][int]$ProcessId)
+    $owners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($owners.Count -ne 1) { return $false }
+    $current = [int]$owners[0]
+    for ($depth = 0; $depth -lt 6 -and $current -gt 0; $depth++) {
+        if ($current -eq $ProcessId) { return $true }
+        $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $current" -ErrorAction SilentlyContinue
+        if (-not $proc) { return $false }
+        $current = [int]$proc.ParentProcessId
+    }
+    return $false
+}
+
 function Start-VxAuthPortForward {
-    <# Forwards 127.0.0.1:$LocalPort to svc/auth-service:8080 and proves the
-       far end is auth-service (its JWKS) before any credential is sent. #>
-    param([Parameter(Mandatory)][string]$Kubeconfig, [int]$LocalPort = 18080)
+    <# Forwards 127.0.0.1:$LocalPort to svc/auth-service:8080. Credentials may
+       be sent only after it proves both that kubectl itself owns the local
+       listener (not a process that raced for the port) and that the far end
+       serves auth-service's JWKS. #>
+    param([int]$LocalPort = 18080)
     if (-not (Test-VxPortFree $LocalPort)) { throw "Local port $LocalPort is already in use; refusing to send credentials to an unknown listener." }
+    Assert-VxProductionCluster
     $log = [System.IO.Path]::GetTempFileName()
-    $proc = Start-Process -FilePath 'kubectl' -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList @(
-        '--kubeconfig', "`"$Kubeconfig`"", '-n', $script:AuthNamespace, 'port-forward', '--address', '127.0.0.1', 'svc/auth-service', "$($LocalPort):8080")
+    $script:VxForwardLogs = @($log, "$log.err")
+    $quoted = @($script:VxKubeArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } })
+    # Tracked at module level from the moment it starts, so Stop-VxAuthPortForward
+    # in the caller's finally also catches a Ctrl+C during the wait below.
+    $script:VxForward = Start-Process -FilePath 'kubectl' -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList (
+        $quoted + @('-n', $script:AuthNamespace, 'port-forward', '--address', '127.0.0.1', 'svc/auth-service', "$($LocalPort):8080"))
     $deadline = (Get-Date).AddSeconds(30)
+    $last = 'port never bound'
     while ((Get-Date) -lt $deadline) {
-        if ($proc.HasExited) { throw 'kubectl port-forward exited early.' }
+        if ($script:VxForward.HasExited) { $last = "kubectl exited ($($script:VxForward.ExitCode))"; break }
         if (-not (Test-VxPortFree $LocalPort)) {
+            if (-not (Test-VxListenerOwnedBy -Port $LocalPort -ProcessId $script:VxForward.Id)) {
+                Stop-VxAuthPortForward
+                throw "Another process is listening on port $LocalPort; refusing to send credentials to it."
+            }
             try { $jwks = Invoke-VxApi -Port $LocalPort -Method GET -Path '/.well-known/jwks.json' } catch { $jwks = $null }
-            if ($jwks -and $jwks.Status -eq 200 -and @(Get-VxField $jwks.Json 'keys').Count -gt 0) { return $proc }
+            $keys = if ($jwks -and $jwks.Status -eq 200) { Get-VxField $jwks.Json 'keys' } else { $null }
+            if ($keys -is [array] -and $keys.Count -gt 0 -and -not ($keys | Where-Object { -not (Get-VxField $_ 'kty') })) { return }
+            $last = if ($jwks) { "JWKS answered HTTP $($jwks.Status) without a key list" } else { 'JWKS request failed' }
         }
         Start-Sleep -Milliseconds 500
     }
-    Stop-VxAuthPortForward $proc
-    throw 'The port-forward did not reach auth-service (no JWKS).'
+    $err = if ($script:VxForwardLogs) { (Get-Content -LiteralPath $script:VxForwardLogs[1] -Tail 3 -ErrorAction SilentlyContinue) -join ' ' } else { '' }
+    Stop-VxAuthPortForward
+    throw "The port-forward did not reach auth-service: $last. kubectl: $err"
 }
 
 function Stop-VxAuthPortForward {
-    param($Process)
-    if ($Process -and -not $Process.HasExited) { Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue }
+    <# Kills the port-forward and any child (shim) processes, and removes its logs. #>
+    if ($script:VxForward -and -not $script:VxForward.HasExited) {
+        & taskkill.exe /PID $script:VxForward.Id /T /F *> $null
+        if (-not $script:VxForward.HasExited) { Stop-Process -Id $script:VxForward.Id -Force -ErrorAction SilentlyContinue }
+    }
+    $script:VxForward = $null
+    foreach ($f in $script:VxForwardLogs) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+    $script:VxForwardLogs = @()
 }
 
 # ---------------------------------------------------------------- API
@@ -291,7 +348,9 @@ function Get-VxField {
     param($Object, [Parameter(Mandatory)][string]$Name)
     if ($null -eq $Object -or $Object -isnot [psobject]) { return $null }
     $p = $Object.PSObject.Properties[$Name]
-    if ($p) { return $p.Value }
+    # The leading comma stops PowerShell unrolling an array value: a one-item
+    # JSON array must come back as an array, not as its single item.
+    if ($p) { return , $p.Value }
     return $null
 }
 
@@ -316,8 +375,11 @@ function Invoke-VxApi {
         $params['ContentType'] = 'application/json'
     }
     try { $r = Invoke-WebRequest @params } catch { throw "Request $Method $Path failed to connect." }
+    # A content type PowerShell does not treat as text (auth-service serves
+    # JWKS as application/jwk-set+json) arrives as bytes, not a string.
+    $text = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }
     $json = $null
-    if ($r.Content) { try { $json = $r.Content | ConvertFrom-Json } catch { $json = $null } }
+    if ($text) { try { $json = $text | ConvertFrom-Json } catch { $json = $null } }
     return [pscustomobject]@{ Status = [int]$r.StatusCode; Json = $json }
 }
 
@@ -360,6 +422,6 @@ function Connect-VxAuth {
 
 Export-ModuleMember -Function Get-VxField, New-VxPassword, Test-VxEmail, ConvertFrom-VxBase32, Get-VxTotpCode, Get-VxTotpSecretFromUri,
     Wait-VxNextTotpStep, Invoke-VxNative, Open-VxBitwarden, Close-VxBitwarden, ConvertTo-VxBwEncoded, Get-VxBwFolderId,
-    Get-VxBwLoginItem, New-VxBwLoginItem, Set-VxBwItem, Assert-VxProductionCluster, Get-VxAuthPrimaryPod, Invoke-VxAuthSql,
-    Test-VxPortFree, Start-VxAuthPortForward, Stop-VxAuthPortForward, Invoke-VxApi, Get-VxProblem, Connect-VxAuth,
+    Get-VxBwLoginItem, New-VxBwLoginItem, Set-VxBwItem, Connect-VxProductionCluster, Assert-VxProductionCluster,
+    Get-VxAuthPrimaryPod, Invoke-VxAuthSql, Test-VxPortFree, Test-VxListenerOwnedBy, Start-VxAuthPortForward, Stop-VxAuthPortForward, Invoke-VxApi, Get-VxProblem, Connect-VxAuth,
     Get-VxSystemTenantId

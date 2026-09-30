@@ -101,7 +101,7 @@ try {
     $out = (& $run $email *>&1 | Out-String)
     $f2 = (Psql "SELECT password_hash, (SELECT totp_enabled FROM user_mfa m WHERE m.user_id = u.id) FROM users u WHERE u.email = '$email'") -split '\|'
     $vault2 = Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json
-    Check 'rerun: not re-seeded (hash unchanged), MFA still enabled' ($f2[0] -ceq $hash1 -and $f2[1] -eq 't' -and $out -match 'not re-seeded' -and $out -match 'already enrolled')
+    Check 'rerun: not re-seeded (hash unchanged), MFA still enabled' ($f2[0] -ceq $hash1 -and $f2[1] -eq 't' -and $out -match 'not changed' -and $out -match 'already enrolled')
     Check 'rerun: vault item unchanged (same id, same TOTP)' (
         (@($vault2.items | Where-Object name -eq 'Veridex Auth - Platform Superadmin')).Count -eq 1 -and
         ($vault2.items | Where-Object name -eq 'Veridex Auth - Platform Superadmin').login.totp -ceq $item[0].login.totp)
@@ -125,6 +125,72 @@ try {
     Check 'guard: an item for a different email is refused, not overwritten' ($refused -and
         ((Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json).items | Where-Object name -eq 'Veridex Auth - Platform Superadmin').login.username -eq $email)
     Check 'guard: no account was created for the refused email' ((Psql "SELECT count(*) FROM users WHERE email = 'someone-else@example.com'") -eq '0')
+
+    # Review findings (PR #326). Vault helpers edit the fake store directly.
+    function VaultItem { (Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json).items | Where-Object name -eq 'Veridex Auth - Platform Superadmin' }
+    function SetVaultItem([scriptblock]$Change) {
+        $v = Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json
+        $it = $v.items | Where-Object name -eq 'Veridex Auth - Platform Superadmin'
+        & $Change $it
+        $v | ConvertTo-Json -Depth 20 | Set-Content $env:FAKE_BW_STORE
+    }
+    function Hash { Psql "SELECT password_hash FROM users WHERE email = '$email'" }
+    $goodPassword = (VaultItem).login.password
+    $staleHash = Hash
+
+    # F1: a stale vault password must not overwrite a working account (MFA on).
+    SetVaultItem { param($it) $it.login.password = 'Stale-Passw0rd-' + [guid]::NewGuid().ToString('N') }
+    $refused = try { & $run $email; $false } catch { $_.Exception.Message -match 'does not log in' -and $_.Exception.Message -match '-ResetPassword' }
+    Check 'F1: stale vault password is refused without -ResetPassword; account hash untouched' ($refused -and (Hash) -ceq $staleHash)
+
+    # F1: -ResetPassword with the TOTP secret held rotates the password and keeps MFA working.
+    & (Join-Path $scripts 'New-AuthSuperadmin.ps1') -Email $email -Kubeconfig $kubeconfig -LocalPort (FreePort) -ResetPassword -Confirm:$false
+    Check 'F1: -ResetPassword (TOTP held) rotates the hash, MFA stays on, roles unchanged' (
+        (Hash) -cne $staleHash -and (Psql "SELECT totp_enabled FROM user_mfa m JOIN users u ON u.id = m.user_id WHERE u.email = '$email'") -eq 't' -and
+        (Psql "SELECT count(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE u.email = '$email'") -eq '2')
+
+    # F1: vault item lost while MFA is on: refused, even with -ResetPassword, and no item is created.
+    $savedStore = Get-Content -Raw $env:FAKE_BW_STORE
+    $v = $savedStore | ConvertFrom-Json; $v.items = @($v.items | Where-Object name -ne 'Veridex Auth - Platform Superadmin'); $v | ConvertTo-Json -Depth 20 | Set-Content $env:FAKE_BW_STORE
+    $hashBefore = Hash
+    $r1 = try { & $run $email; $false } catch { $_.Exception.Message -match 'no item for it' }
+    $r2 = try { & (Join-Path $scripts 'New-AuthSuperadmin.ps1') -Email $email -Kubeconfig $kubeconfig -LocalPort (FreePort) -ResetPassword -Confirm:$false; $false } catch { $_.Exception.Message -match 'Reset its MFA deliberately' }
+    Check 'F1: lost vault item + MFA on is refused (with and without -ResetPassword), no item created, hash untouched' (
+        $r1 -and $r2 -and -not (VaultItem) -and (Hash) -ceq $hashBefore)
+    Set-Content $env:FAKE_BW_STORE $savedStore
+
+    # F1: a suspended or soft-deleted account is never reactivated.
+    foreach ($case in @(@("status = 'suspended'", 'suspended'), @("deleted_at = NOW()", 'deleted'))) {
+        Psql "UPDATE users SET $($case[0]) WHERE email = '$email'" | Out-Null
+        $h = Hash
+        $refused = try { & $run $email; $false } catch { $_.Exception.Message -match "is $($case[1])" -and $_.Exception.Message -match 'never reactivates' }
+        $row = Psql "SELECT status || ',' || (deleted_at IS NOT NULL)::text FROM users WHERE email = '$email'"
+        Check "F1: a $($case[1]) account is refused and left as it was" ($refused -and (Hash) -ceq $h -and $row -eq $(if ($case[1] -eq 'suspended') { 'suspended,false' } else { 'active,true' }))
+        Psql "UPDATE users SET status = 'active', deleted_at = NULL WHERE email = '$email'" | Out-Null
+    }
+
+    # F4: recovery codes missing from the vault are regenerated on re-run.
+    SetVaultItem { param($it) $it.notes = ($it.notes -split "`n`nMFA recovery codes")[0] }
+    & $run $email
+    $notes = (VaultItem).notes
+    Check 'F4: missing recovery codes are regenerated and saved' ($notes -match 'MFA recovery codes' -and ([regex]::Matches($notes, '(?m)^[A-Za-z0-9-]{6,}$')).Count -ge 8)
+
+    # F5: an email already used in another tenant is refused before any login attempt or write.
+    $other = 'shared-e2e@example.com'
+    Psql "INSERT INTO users (id, tenant_id, email, password_hash, display_name, status) VALUES (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', '$other', 'x', 'Customer user', 'active')" | Out-Null
+    $logBefore = @(Get-Content $env:FAKE_ARGLOG).Count
+    $refused = try { & $run $other; $false } catch { $_.Exception.Message -match 'another tenant' }
+    $newCalls = (Get-Content $env:FAKE_ARGLOG | Select-Object -Skip $logBefore) -join "`n"
+    Check 'F5: email used in another tenant is refused; no System user, no port-forward, no vault write' (
+        $refused -and (Psql "SELECT count(*) FROM users WHERE email = '$other' AND tenant_id = '00000000-0000-0000-0000-000000000000'") -eq '0' -and
+        $newCalls -notmatch 'port-forward' -and $newCalls -notmatch 'bw create')
+
+    # F7: every kubectl call after resolving the context is pinned to it.
+    $kube = @(Get-Content $env:FAKE_ARGLOG | Where-Object { $_ -like 'kubectl *' -and $_ -notmatch 'config current-context' })
+    Check "F7: all $($kube.Count) kubectl calls pass --context fake-ctx" (($kube | Where-Object { $_ -notmatch '--context fake-ctx' }).Count -eq 0)
+
+    # F6: no port-forward or its logs left behind.
+    Check 'F6: no port-forward process left running' (-not (Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' }))
 }
 finally {
     $env:PATH = $oldPath
