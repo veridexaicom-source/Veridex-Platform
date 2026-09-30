@@ -14,6 +14,16 @@ function ReadEncoded {
     $b64 = [Console]::In.ReadToEnd().Trim()
     return [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) | ConvertFrom-Json
 }
+function StripNulls($o) {
+    # The real bw CLI leaves empty fields out of the JSON it returns (an item
+    # without TOTP has no login.totp); found on the first production run.
+    if ($o -is [System.Management.Automation.PSCustomObject]) {
+        foreach ($p in @($o.PSObject.Properties)) {
+            if ($null -eq $p.Value) { $o.PSObject.Properties.Remove($p.Name) } else { [void](StripNulls $p.Value) }
+        }
+    } elseif ($o -is [array]) { foreach ($x in $o) { [void](StripNulls $x) } }
+    return $o
+}
 function RequireSession { if ($env:BW_SESSION -ne 'fake-session') { [Console]::Error.WriteLine('You are not logged in or vault is locked.'); exit 1 } }
 
 switch ($args[0]) {
@@ -32,14 +42,14 @@ switch ($args[0]) {
     }
     'create' {
         RequireSession
-        $obj = ReadEncoded
+        $obj = StripNulls (ReadEncoded)
         $obj | Add-Member -NotePropertyName id -NotePropertyValue ([guid]::NewGuid().ToString()) -Force
         if ($args[1] -eq 'folder') { $store.folders = @($store.folders) + $obj } else { $store.items = @($store.items) + $obj }
         Save; $obj | ConvertTo-Json -Depth 20 -Compress
     }
     'edit' {
         RequireSession
-        $id = $args[2]; $obj = ReadEncoded
+        $id = $args[2]; $obj = StripNulls (ReadEncoded)
         if ($obj.id -ne $id) { [Console]::Error.WriteLine('id mismatch'); exit 1 }
         if ($env:FAKE_BW_FAIL_EDIT_MATCH -and [string]$obj.notes -like "*$($env:FAKE_BW_FAIL_EDIT_MATCH)*") {
             $left = if ($env:FAKE_BW_FAIL_EDIT_FILE -and (Test-Path $env:FAKE_BW_FAIL_EDIT_FILE)) { [int](Get-Content $env:FAKE_BW_FAIL_EDIT_FILE) } else { [int]::MaxValue }

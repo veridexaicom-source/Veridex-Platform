@@ -78,7 +78,7 @@ function Get-SqlVars([string]$Hash = '$2a$12$' + ('.' * 53), [bool]$AllowMfa = $
 function Save-RecoveryCodes($Item, [string[]]$Codes, [string]$EnrolledAt) {
     <# Replaces any earlier codes block with one stamped with the enrollment it
        belongs to; three attempts, then a loud failure that says what to do. #>
-    $Item.notes = Set-VxRecoveryCodeBlock -Notes $Item.notes -Codes $Codes -EnrolledAt $EnrolledAt
+    Set-VxField $Item 'notes' (Set-VxRecoveryCodeBlock -Notes (Get-VxField $Item 'notes') -Codes $Codes -EnrolledAt $EnrolledAt)
     for ($i = 1; $i -le 3; $i++) {
         try { return Set-VxBwItem -Item $Item -Bw $Bw } catch { if ($i -lt 3) { Start-Sleep -Seconds 2 } }
     }
@@ -183,7 +183,7 @@ FROM users u WHERE u.tenant_id = :'tenant_id' AND u.email = :'admin_email' AND u
         $token = Connect-VxAuth -Port $LocalPort -Email $Email -Password $password -TotpSecret $totpSecret
         $status = Invoke-VxApi -Port $LocalPort -Method GET -Path '/v1/user/mfa/status' -AccessToken $token -TenantId $tenantId
         if ($status.Status -ne 200) { throw "MFA status check failed: $(Get-VxProblem $status)" }
-        if (Test-VxRecoveryCodesCurrent (Get-VxRecoveryCodeBlock $item.notes) $status.Json) {
+        if (Test-VxRecoveryCodesCurrent (Get-VxRecoveryCodeBlock (Get-VxField $item 'notes')) $status.Json) {
             Write-Host 'MFA: enrolled; the recovery codes in Bitwarden are current.'
         } else {
             $regen = Invoke-VxApi -Port $LocalPort -Method POST -Path '/v1/user/mfa/recovery-codes/regenerate' -AccessToken $token -TenantId $tenantId -Body @{ password = $password }
@@ -202,8 +202,8 @@ FROM users u WHERE u.tenant_id = :'tenant_id' AND u.email = :'admin_email' AND u
         # Save the new TOTP secret and drop any codes left from an earlier
         # enrollment in one write, so a later failed save can never leave dead
         # codes that look current.
-        $item.login.totp = $otpauth
-        $item.notes = Set-VxRecoveryCodeBlock -Notes $item.notes
+        Set-VxField $item.login 'totp' $otpauth
+        Set-VxField $item 'notes' (Set-VxRecoveryCodeBlock -Notes (Get-VxField $item 'notes'))
         $item = Set-VxBwItem -Item $item -Bw $Bw
         $totpSecret = Get-VxTotpSecretFromUri $item.login.totp
         Write-Host 'MFA: TOTP secret saved to Bitwarden.'
