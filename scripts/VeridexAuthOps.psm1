@@ -112,6 +112,108 @@ function Wait-VxNextTotpStep {
     Start-Sleep -Seconds (31 - $s)
 }
 
+# ---------------------------------------------------------------- superadmin SQL
+
+# The write statements New-AuthSuperadmin.ps1 runs, here so tests run exactly
+# the same text. Both use psql variables (tenant_id, admin_email, admin_hash,
+# admin_name, allow_mfa) set with \set before them; nothing is interpolated.
+
+function Get-VxSuperadminCreateSql {
+    <# A new account only: an existing row is left untouched (DO NOTHING), and
+       the roles go only to the row holding this hash. #>
+    return @"
+BEGIN;
+INSERT INTO users (id, tenant_id, email, password_hash, display_name, status, created_at, updated_at)
+VALUES (gen_random_uuid(), :'tenant_id', :'admin_email', :'admin_hash', :'admin_name', 'active', NOW(), NOW())
+ON CONFLICT (tenant_id, email) DO NOTHING;
+-- Unlike seed-admin.sh, the roles are pinned to the System tenant: a tenant
+-- may create its own role named 'superadmin', which must never be granted.
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id FROM users u JOIN roles r ON r.tenant_id = u.tenant_id
+WHERE u.tenant_id = :'tenant_id' AND u.email = :'admin_email' AND u.password_hash = :'admin_hash'
+  AND r.name IN ('superadmin', 'tenant-admin')
+ON CONFLICT (user_id, role_id) DO NOTHING;
+COMMIT;
+
+"@
+}
+
+function Get-VxSuperadminResetSql {
+    <# A password reset on an active, undeleted account only, and only when MFA
+       is off or its TOTP secret is held (allow_mfa = 't'): the script's own
+       checks, enforced again at write time. #>
+    return @"
+BEGIN;
+UPDATE users SET password_hash = :'admin_hash', updated_at = NOW()
+WHERE tenant_id = :'tenant_id' AND email = :'admin_email' AND status = 'active' AND deleted_at IS NULL
+  AND (:'allow_mfa' = 't' OR NOT EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = users.id AND m.totp_enabled));
+COMMIT;
+
+"@
+}
+
+# ---------------------------------------------------------------- recovery codes
+
+$script:CodesMarker = 'MFA recovery codes'
+
+function Get-VxRecoveryCodes {
+    <# The recovery codes from a confirm or regenerate response, or a throw:
+       a missing, empty or non-array field is never accepted. #>
+    param($Response)
+    $codes = if ($Response) { Get-VxField $Response.Json 'recovery_codes' } else { $null }
+    if ($codes -isnot [array] -or $codes.Count -eq 0 -or ($codes | Where-Object { $_ -isnot [string] -or $_ -notmatch '^[A-Za-z0-9-]{6,64}\z' })) {
+        throw 'The service returned no usable recovery codes.'
+    }
+    return , [string[]]$codes
+}
+
+function Get-VxRecoveryCodeBlock {
+    <# The codes block in a vault item's notes: @{ Enrolled; Codes }, or $null.
+       CRLF from other Bitwarden clients is normalised first. #>
+    param([AllowNull()][string]$Notes)
+    if (-not $Notes) { return $null }
+    $n = $Notes -replace "`r`n", "`n"
+    $i = $n.IndexOf("`n`n$script:CodesMarker")
+    if ($i -lt 0) { return $null }
+    $lines = $n.Substring($i + 2) -split "`n"
+    $enrolled = if ($lines[0] -match 'enrolled ([^;)]+)') { $Matches[1].Trim() } else { '' }
+    return @{ Enrolled = $enrolled; Codes = @($lines | Select-Object -Skip 1 | Where-Object { $_ -match '^[A-Za-z0-9-]{6,64}\z' }) }
+}
+
+function Set-VxRecoveryCodeBlock {
+    <# Notes with any old codes block removed and, when $Codes is given, a new
+       one stamped with the enrollment time it belongs to. #>
+    param([AllowNull()][string]$Notes, [string[]]$Codes, [string]$EnrolledAt)
+    $n = if ($Notes) { $Notes -replace "`r`n", "`n" } else { '' }
+    $i = $n.IndexOf("`n`n$script:CodesMarker")
+    if ($i -ge 0) { $n = $n.Substring(0, $i) }
+    if (-not $Codes) { return $n }
+    return "$n`n`n$script:CodesMarker (one use each; enrolled $EnrolledAt; saved $([DateTime]::UtcNow.ToString('yyyy-MM-dd'))):`n" + ($Codes -join "`n")
+}
+
+function Get-VxEnrolledStamp {
+    <# The status's enrolled_at as round-trip UTC text, independent of locale
+       (ConvertFrom-Json turns ISO dates into DateTime). '' when absent. #>
+    param($Status)
+    $v = Get-VxField $Status 'enrolled_at'
+    if ($v -is [datetime]) { return $v.ToUniversalTime().ToString('o') }
+    if ($v -is [datetimeoffset]) { return $v.UtcDateTime.ToString('o') }
+    if ($v) { return ([datetimeoffset]::Parse([string]$v, [cultureinfo]::InvariantCulture)).UtcDateTime.ToString('o') }
+    return ''
+}
+
+function Test-VxRecoveryCodesCurrent {
+    <# True when the vault's block belongs to the current enrollment and holds
+       exactly as many codes as the service says remain. A block from an
+       earlier enrollment, or one out of step with the service, is stale. #>
+    param($Block, $Status)
+    if (-not $Block -or -not $Status) { return $false }
+    $remaining = Get-VxField $Status 'recovery_codes_remaining'
+    $enrolled = Get-VxEnrolledStamp $Status
+    return ($remaining -is [int] -or $remaining -is [long]) -and $remaining -gt 0 -and
+        $Block.Codes.Count -eq $remaining -and $enrolled -and $Block.Enrolled -eq $enrolled
+}
+
 # ---------------------------------------------------------------- native calls
 
 function Invoke-VxNative {
@@ -238,7 +340,7 @@ function Connect-VxProductionCluster {
     param([Parameter(Mandatory)][string]$Kubeconfig)
     if (-not (Test-Path -LiteralPath $Kubeconfig)) { throw "Kubeconfig '$Kubeconfig' not found." }
     $context = Invoke-VxNative 'kubectl' @('--kubeconfig', $Kubeconfig, 'config', 'current-context') 'Could not read the kubeconfig current context.'
-    if ([string]::IsNullOrWhiteSpace($context) -or $context.Trim() -match '[\r\n]') { throw 'The kubeconfig has no usable current context.' }
+    if ([string]::IsNullOrWhiteSpace($context) -or $context.Trim() -match '[\r\n"]') { throw 'The kubeconfig has no usable current context (empty, or it contains a quote or line break).' }
     $script:VxKubeArgs = @('--kubeconfig', $Kubeconfig, '--context', $context.Trim())
     Assert-VxProductionCluster
     return $context.Trim()
@@ -420,7 +522,8 @@ function Connect-VxAuth {
     return $token
 }
 
-Export-ModuleMember -Function Get-VxField, New-VxPassword, Test-VxEmail, ConvertFrom-VxBase32, Get-VxTotpCode, Get-VxTotpSecretFromUri,
+Export-ModuleMember -Function Get-VxSuperadminCreateSql, Get-VxSuperadminResetSql, Get-VxField, Get-VxRecoveryCodes, Get-VxRecoveryCodeBlock, Set-VxRecoveryCodeBlock,
+    Test-VxRecoveryCodesCurrent, Get-VxEnrolledStamp, New-VxPassword, Test-VxEmail, ConvertFrom-VxBase32, Get-VxTotpCode, Get-VxTotpSecretFromUri,
     Wait-VxNextTotpStep, Invoke-VxNative, Open-VxBitwarden, Close-VxBitwarden, ConvertTo-VxBwEncoded, Get-VxBwFolderId,
     Get-VxBwLoginItem, New-VxBwLoginItem, Set-VxBwItem, Connect-VxProductionCluster, Assert-VxProductionCluster,
     Get-VxAuthPrimaryPod, Invoke-VxAuthSql, Test-VxPortFree, Test-VxListenerOwnedBy, Start-VxAuthPortForward, Stop-VxAuthPortForward, Invoke-VxApi, Get-VxProblem, Connect-VxAuth,

@@ -22,9 +22,9 @@
          only with -ResetPassword, and never when MFA is on and the vault
          holds no TOTP secret. The SQL enforces the same conditions.
       5. MFA: enroll if needed (TOTP URI saved before confirming, recovery
-         codes saved straight after, with retries). If MFA is on but the vault
-         holds no recovery codes (a failed save or an interrupted run), new
-         codes are generated and saved.
+         codes saved straight after, with retries). On every run, the vault's
+         codes are compared with the service (enrollment time and codes
+         remaining); missing or stale codes are regenerated and saved.
       6. Prove a fresh login needs, and passes, MFA.
 
     Safe to re-run. The password, TOTP secret and recovery codes are never
@@ -52,7 +52,6 @@ Import-Module (Join-Path $PSScriptRoot 'VeridexAuthOps.psm1') -Force
 $Email = $Email.Trim().ToLowerInvariant()
 if (-not (Test-VxEmail $Email)) { throw "'$Email' is not an acceptable email address." }
 $itemName = 'Veridex Auth - Platform Superadmin'
-$codesMarker = 'MFA recovery codes'
 $tenantId = Get-VxSystemTenantId
 $serviceDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'services/auth-service'
 
@@ -76,11 +75,10 @@ function Get-SqlVars([string]$Hash = '$2a$12$' + ('.' * 53), [bool]$AllowMfa = $
 "@
 }
 
-function Save-RecoveryCodes($Item, [string[]]$Codes) {
-    <# Replaces any earlier codes block; three attempts, then a loud failure
-       that says exactly what to do. #>
-    $base = ($Item.notes -split "`n`n$codesMarker")[0]
-    $Item.notes = "$base`n`n$codesMarker (one use each, issued $([DateTime]::UtcNow.ToString('yyyy-MM-dd'))):`n" + ($Codes -join "`n")
+function Save-RecoveryCodes($Item, [string[]]$Codes, [string]$EnrolledAt) {
+    <# Replaces any earlier codes block with one stamped with the enrollment it
+       belongs to; three attempts, then a loud failure that says what to do. #>
+    $Item.notes = Set-VxRecoveryCodeBlock -Notes $Item.notes -Codes $Codes -EnrolledAt $EnrolledAt
     for ($i = 1; $i -le 3; $i++) {
         try { return Set-VxBwItem -Item $Item -Bw $Bw } catch { if ($i -lt 3) { Start-Sleep -Seconds 2 } }
     }
@@ -93,11 +91,12 @@ try {
     # 2. Look first (read-only).
     $state = (Invoke-VxAuthSql -Sql ((Get-SqlVars) + @"
 SELECT coalesce((SELECT u.status || ',' || (u.deleted_at IS NOT NULL)::text || ',' ||
-                        coalesce((SELECT m.totp_enabled FROM user_mfa m WHERE m.user_id = u.id), false)::text
+                        coalesce((SELECT m.totp_enabled FROM user_mfa m WHERE m.user_id = u.id), false)::text || ',' ||
+                        coalesce((SELECT string_agg(r.name || '@' || r.tenant_id, ';' ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id), '')
                  FROM users u WHERE u.tenant_id = :'tenant_id' AND lower(u.email) = :'admin_email'), 'none'),
        (SELECT count(*) FROM users u WHERE lower(u.email) = :'admin_email' AND u.tenant_id <> :'tenant_id' AND u.deleted_at IS NULL);
 "@)).Trim()
-    if ($state -notmatch '^(none|[a-z_]+,(true|false),(true|false))\|([0-9]+)\z') { throw "Unexpected database state '$state'." }
+    if ($state -notmatch '^(none|[a-z_]+,(true|false),(true|false),[a-z0-9@;_-]*)\|([0-9]+)\z') { throw "Unexpected database state '$state'." }
     $account, $otherTenants = $state -split '\|'
     if ([int]$otherTenants -gt 0) {
         throw "'$Email' already belongs to a user in another tenant. Login resolves an email across tenants, so the superadmin needs an address no other user has."
@@ -105,9 +104,12 @@ SELECT coalesce((SELECT u.status || ',' || (u.deleted_at IS NOT NULL)::text || '
     $exists = $account -ne 'none'
     $dbMfa = $false
     if ($exists) {
-        $status, $deleted, $mfaText = $account -split ','
+        $status, $deleted, $mfaText, $roles = $account -split ','
         if ($deleted -eq 'true' -or $status -ne 'active') {
             throw "The System-tenant account for '$Email' is $(if ($deleted -eq 'true') { 'deleted' } else { $status }). This script never reactivates or resurrects an account; decide that deliberately."
+        }
+        if ($roles -ne "superadmin@$tenantId;tenant-admin@$tenantId") {
+            throw "The System-tenant account for '$Email' has roles '$roles', not exactly superadmin + tenant-admin. Nothing changed; resolve that deliberately."
         }
         $dbMfa = $mfaText -eq 'true'
     }
@@ -138,6 +140,9 @@ SELECT coalesce((SELECT u.status || ',' || (u.deleted_at IS NOT NULL)::text || '
 
     Start-VxAuthPortForward -LocalPort $LocalPort
     $probe = if ($exists) { Invoke-VxApi -Port $LocalPort -Method POST -Path '/v1/token/create' -Body @{ email = $Email; password = $password } } else { $null }
+    if ($probe -and $probe.Status -notin @(200, 401)) {
+        throw "The login check answered $(Get-VxProblem $probe) (throttled or unavailable), which says nothing about the password. Nothing changed; retry later."
+    }
 
     # 4. Create, or (only when asked) reset.
     if ($exists -and $probe.Status -eq 200) {
@@ -153,34 +158,7 @@ SELECT coalesce((SELECT u.status || ',' || (u.deleted_at IS NOT NULL)::text || '
         }
         $hash = (($password | & go -C $serviceDir run ./cmd/hashpw 2>$null) -join "`n").Trim()
         if ($LASTEXITCODE -ne 0 -or $hash -cnotmatch '^\$2[aby]\$12\$[./A-Za-z0-9]{53}\z') { throw 'Local password hashing failed.' }
-        $write = if (-not $exists) {
-            @"
-BEGIN;
-INSERT INTO users (id, tenant_id, email, password_hash, display_name, status, created_at, updated_at)
-VALUES (gen_random_uuid(), :'tenant_id', :'admin_email', :'admin_hash', :'admin_name', 'active', NOW(), NOW())
-ON CONFLICT (tenant_id, email) DO NOTHING;
--- Unlike seed-admin.sh, the roles are pinned to the System tenant: a tenant
--- may create its own role named 'superadmin', which must never be granted.
-INSERT INTO user_roles (user_id, role_id)
-SELECT u.id, r.id FROM users u JOIN roles r ON r.tenant_id = u.tenant_id
-WHERE u.tenant_id = :'tenant_id' AND u.email = :'admin_email' AND u.password_hash = :'admin_hash'
-  AND r.name IN ('superadmin', 'tenant-admin')
-ON CONFLICT (user_id, role_id) DO NOTHING;
-COMMIT;
-
-"@
-        } else {
-            @"
-BEGIN;
--- Only an active, undeleted account, and only if MFA is off or its TOTP
--- secret is held (allow_mfa): the same rules as above, enforced at write time.
-UPDATE users SET password_hash = :'admin_hash', updated_at = NOW()
-WHERE tenant_id = :'tenant_id' AND email = :'admin_email' AND status = 'active' AND deleted_at IS NULL
-  AND (:'allow_mfa' = 't' OR NOT EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = users.id AND m.totp_enabled));
-COMMIT;
-
-"@
-        }
+        $write = if ($exists) { Get-VxSuperadminResetSql } else { Get-VxSuperadminCreateSql }
         $verify = @"
 SELECT u.id,
        (SELECT string_agg(r.name || '@' || r.tenant_id, ',' ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id),
@@ -201,44 +179,53 @@ FROM users u WHERE u.tenant_id = :'tenant_id' AND u.email = :'admin_email' AND u
     # 5. MFA.
     if (Get-VxField $probe.Json 'mfa_required') {
         if (-not $totpSecret) { throw 'MFA is enrolled but the Bitwarden item holds no TOTP secret.' }
-        Write-Host 'MFA: already enrolled.'
-        if ($item.notes -notmatch [regex]::Escape($codesMarker)) {
-            $token = Connect-VxAuth -Port $LocalPort -Email $Email -Password $password -TotpSecret $totpSecret
+        # Logging in with password + TOTP from the vault is itself the proof.
+        $token = Connect-VxAuth -Port $LocalPort -Email $Email -Password $password -TotpSecret $totpSecret
+        $status = Invoke-VxApi -Port $LocalPort -Method GET -Path '/v1/user/mfa/status' -AccessToken $token -TenantId $tenantId
+        if ($status.Status -ne 200) { throw "MFA status check failed: $(Get-VxProblem $status)" }
+        if (Test-VxRecoveryCodesCurrent (Get-VxRecoveryCodeBlock $item.notes) $status.Json) {
+            Write-Host 'MFA: enrolled; the recovery codes in Bitwarden are current.'
+        } else {
             $regen = Invoke-VxApi -Port $LocalPort -Method POST -Path '/v1/user/mfa/recovery-codes/regenerate' -AccessToken $token -TenantId $tenantId -Body @{ password = $password }
-            $codes = Get-VxField $regen.Json 'recovery_codes'
-            if ($regen.Status -notin @(200, 201) -or $codes -isnot [array] -or $codes.Count -eq 0) { throw "Recovery code regeneration failed: $(Get-VxProblem $regen)" }
-            $item = Save-RecoveryCodes $item $codes
-            Remove-Variable regen, codes, token
-            Write-Host 'MFA: recovery codes were missing from Bitwarden; new ones generated and saved (the old ones no longer work).'
-            Wait-VxNextTotpStep
+            if ($regen.Status -ne 200) { throw "Recovery code regeneration failed: $(Get-VxProblem $regen)" }
+            $item = Save-RecoveryCodes $item (Get-VxRecoveryCodes $regen) (Get-VxEnrolledStamp $status.Json)
+            Remove-Variable regen
+            Write-Host 'MFA: the recovery codes in Bitwarden were missing or stale; new ones generated and saved (the old ones no longer work).'
         }
+        Remove-Variable token, status
     } else {
         $token = Get-VxField $probe.Json 'access_token'
         if (-not $token) { throw "Login returned no token: $(Get-VxProblem $probe)" }
         $enroll = Invoke-VxApi -Port $LocalPort -Method POST -Path '/v1/user/mfa/totp/enroll' -AccessToken $token -TenantId $tenantId
         $otpauth = Get-VxField $enroll.Json 'otpauth_url'
         if ($enroll.Status -notin @(200, 201) -or -not $otpauth) { throw "MFA enrollment failed: $(Get-VxProblem $enroll)" }
+        # Save the new TOTP secret and drop any codes left from an earlier
+        # enrollment in one write, so a later failed save can never leave dead
+        # codes that look current.
         $item.login.totp = $otpauth
+        $item.notes = Set-VxRecoveryCodeBlock -Notes $item.notes
         $item = Set-VxBwItem -Item $item -Bw $Bw
         $totpSecret = Get-VxTotpSecretFromUri $item.login.totp
         Write-Host 'MFA: TOTP secret saved to Bitwarden.'
 
         $confirm = Invoke-VxApi -Port $LocalPort -Method POST -Path '/v1/user/mfa/totp/confirm' -AccessToken $token -TenantId $tenantId -Body @{ code = (Get-VxTotpCode $totpSecret) }
-        $codes = Get-VxField $confirm.Json 'recovery_codes'
         if ($confirm.Status -notin @(200, 201)) { throw "MFA confirmation failed: $(Get-VxProblem $confirm)" }
-        if ($codes -isnot [array] -or $codes.Count -eq 0) { throw 'MFA is enrolled but the service returned no recovery codes; re-run this script to generate them.' }
-        $item = Save-RecoveryCodes $item $codes
-        Remove-Variable confirm, token, codes
+        $codes = try { Get-VxRecoveryCodes $confirm } catch { throw 'MFA is enrolled but the service returned no recovery codes; re-run this script to generate them.' }
+        $status = Invoke-VxApi -Port $LocalPort -Method GET -Path '/v1/user/mfa/status' -AccessToken $token -TenantId $tenantId
+        $stamp = if ($status.Status -eq 200) { Get-VxEnrolledStamp $status.Json } else { '' } # '' makes the next run regenerate
+        $item = Save-RecoveryCodes $item $codes $stamp
+        Remove-Variable confirm, token, codes, status
         Write-Host 'MFA: enrolled; recovery codes saved to Bitwarden.'
         Wait-VxNextTotpStep
+        [void](Connect-VxAuth -Port $LocalPort -Email $Email -Password $password -TotpSecret $totpSecret)
     }
 
-    # 6. Proof: a fresh login now requires MFA, and the held TOTP secret passes it.
+    # 6. Proof: password + TOTP from the vault logged in above; a password
+    #    alone must now be met with an MFA challenge.
     $check = Invoke-VxApi -Port $LocalPort -Method POST -Path '/v1/token/create' -Body @{ email = $Email; password = $password }
     if (-not ($check.Status -eq 200 -and (Get-VxField $check.Json 'mfa_required'))) {
         throw "A fresh login did not require MFA: $(Get-VxProblem $check)"
     }
-    [void](Connect-VxAuth -Port $LocalPort -Email $Email -Password $password -TotpSecret $totpSecret)
     Write-Host 'Verified: password + TOTP from Bitwarden log in; MFA is required.'
 }
 finally {

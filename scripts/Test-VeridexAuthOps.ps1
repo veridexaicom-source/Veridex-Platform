@@ -90,6 +90,40 @@ Check 'api: a JSON body served as application/jwk-set+json (bytes to PowerShell)
         $r.Status -eq 200 -and $k -is [array] -and (Get-VxField $k[0] 'kty') -eq 'RSA'
     } finally { $server | Wait-Job -Timeout 5 | Out-Null; $server | Remove-Job -Force }
 }
+function Resp([string]$Json) { [pscustomobject]@{ Status = 201; Json = ($Json | ConvertFrom-Json) } }
+Check 'recovery codes: a missing field is refused (re-review F3)' { Throws { Get-VxRecoveryCodes (Resp '{"other":1}') } }
+Check 'recovery codes: an empty list is refused' { Throws { Get-VxRecoveryCodes (Resp '{"recovery_codes":[]}') } }
+Check 'recovery codes: a non-list value is refused' { Throws { Get-VxRecoveryCodes (Resp '{"recovery_codes":"abcdef-123456"}') } }
+Check 'recovery codes: malformed entries are refused' { Throws { Get-VxRecoveryCodes (Resp '{"recovery_codes":["ok-123456","bad code"]}') } }
+Check 'recovery codes: no response at all is refused' { Throws { Get-VxRecoveryCodes $null } }
+Check 'recovery codes: a one-code list is returned as a list' { $c = Get-VxRecoveryCodes (Resp '{"recovery_codes":["abcd-1234"]}'); $c -is [array] -and $c.Count -eq 1 }
+Check 'codes block: round-trips, replaces an old block, survives CRLF notes' {
+    $n = Set-VxRecoveryCodeBlock -Notes "desc`r`n`r`nMFA recovery codes (old):`r`nold-11111" -Codes @('aaaa-1111', 'bbbb-2222') -EnrolledAt '2026-09-30T10:00:00.0000000Z'
+    $b = Get-VxRecoveryCodeBlock $n
+    $n.StartsWith('desc') -and $n -notmatch 'old-11111' -and $b.Enrolled -eq '2026-09-30T10:00:00.0000000Z' -and ($b.Codes -join ',') -eq 'aaaa-1111,bbbb-2222'
+}
+Check 'codes block: removing it leaves the description only' { (Set-VxRecoveryCodeBlock -Notes "desc`n`nMFA recovery codes (x):`nabcd-1234") -eq 'desc' }
+$status = '{"totp_enabled":true,"enrolled_at":"2026-09-30T10:00:00Z","recovery_codes_remaining":2}' | ConvertFrom-Json
+$stamp = Get-VxEnrolledStamp $status
+Check 'enrolled stamp: the same instant gives the same text whatever the input form' {
+    $stamp -eq (Get-VxEnrolledStamp ([pscustomobject]@{ enrolled_at = '2026-09-30T12:00:00+02:00' })) -and $stamp -eq '2026-09-30T10:00:00.0000000Z'
+}
+Check 'codes current: matching stamp and count' { Test-VxRecoveryCodesCurrent (Get-VxRecoveryCodeBlock (Set-VxRecoveryCodeBlock -Notes 'd' -Codes @('aaaa-1111', 'bbbb-2222') -EnrolledAt $stamp)) $status }
+Check 'codes current: a block from another enrollment is stale (re-review finding 1)' {
+    -not (Test-VxRecoveryCodesCurrent (Get-VxRecoveryCodeBlock (Set-VxRecoveryCodeBlock -Notes 'd' -Codes @('aaaa-1111', 'bbbb-2222') -EnrolledAt '2001-01-01T00:00:00.0000000Z')) $status)
+}
+Check 'codes current: a count out of step with the service is stale' {
+    -not (Test-VxRecoveryCodesCurrent (Get-VxRecoveryCodeBlock (Set-VxRecoveryCodeBlock -Notes 'd' -Codes @('aaaa-1111') -EnrolledAt $stamp)) $status)
+}
+Check 'codes current: no block, or none remaining, is stale' {
+    -not (Test-VxRecoveryCodesCurrent $null $status) -and
+    -not (Test-VxRecoveryCodesCurrent @{ Enrolled = $stamp; Codes = @() } ([pscustomobject]@{ enrolled_at = '2026-09-30T10:00:00Z'; recovery_codes_remaining = 0 }))
+}
+Check 'cluster guard: a context name with a quote is refused' {
+    $kc = Join-Path $env:TEMP "vx-kc-$([guid]::NewGuid().ToString('N')).yaml"
+    Set-Content $kc "apiVersion: v1`nkind: Config`ncurrent-context: 'bad`"ctx'`ncontexts: []`nclusters: []`nusers: []"
+    try { try { [void](Connect-VxProductionCluster $kc); $false } catch { $_.Exception.Message -match 'quote' } } finally { Remove-Item $kc -Force }
+}
 Check 'native: a failing command throws the given message, never its stdin' {
     try { [void](Invoke-VxNative 'pwsh' @('-NoProfile', '-Command', '$input | Out-Null; exit 3') 'expected failure' -StdIn 'SECRET-VALUE'); $false }
     catch { $_.Exception.Message -eq 'expected failure (exit 3)' -and $_.Exception.Message -notmatch 'SECRET' }

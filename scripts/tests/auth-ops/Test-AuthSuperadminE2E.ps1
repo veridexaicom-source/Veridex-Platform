@@ -73,7 +73,7 @@ try {
     $env:FAKE_BW_STORE = Join-Path $work 'vault.json'; $env:FAKE_ARGLOG = Join-Path $work 'args.log'
     $env:FAKE_CLUSTER_UID = 'd7d8a462-c503-49ed-a1e0-899f372f9465'; $env:FAKE_PG_CONTAINER = $pg; $env:FAKE_PG_DB = 'authtest'
     $env:FAKE_AUTH_PORT = "$authPort"
-    $kubeconfig = Join-Path $work 'kubeconfig.yaml'; Set-Content $kubeconfig 'fake'
+    $kubeconfig = Join-Path $work 'kubeconfig.yaml'; Set-Content $kubeconfig 'fake-ctx'
     $email = 'superadmin-e2e@example.com'
     $run = { param($Mail) & (Join-Path $scripts 'New-AuthSuperadmin.ps1') -Email $Mail -Kubeconfig $kubeconfig -LocalPort (FreePort) -Confirm:$false }
 
@@ -101,7 +101,7 @@ try {
     $out = (& $run $email *>&1 | Out-String)
     $f2 = (Psql "SELECT password_hash, (SELECT totp_enabled FROM user_mfa m WHERE m.user_id = u.id) FROM users u WHERE u.email = '$email'") -split '\|'
     $vault2 = Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json
-    Check 'rerun: not re-seeded (hash unchanged), MFA still enabled' ($f2[0] -ceq $hash1 -and $f2[1] -eq 't' -and $out -match 'not changed' -and $out -match 'already enrolled')
+    Check 'rerun: not re-seeded (hash unchanged), MFA still enabled' ($f2[0] -ceq $hash1 -and $f2[1] -eq 't' -and $out -match 'not changed' -and $out -match 'are current')
     Check 'rerun: vault item unchanged (same id, same TOTP)' (
         (@($vault2.items | Where-Object name -eq 'Veridex Auth - Platform Superadmin')).Count -eq 1 -and
         ($vault2.items | Where-Object name -eq 'Veridex Auth - Platform Superadmin').login.totp -ceq $item[0].login.totp)
@@ -189,6 +189,88 @@ try {
     $kube = @(Get-Content $env:FAKE_ARGLOG | Where-Object { $_ -like 'kubectl *' -and $_ -notmatch 'config current-context' })
     Check "F7: all $($kube.Count) kubectl calls pass --context fake-ctx" (($kube | Where-Object { $_ -notmatch '--context fake-ctx' }).Count -eq 0)
 
+
+    # ---- Second review (PR #326 re-review): each of these fails with its fix removed.
+    function Vars([string]$Hash, [string]$AllowMfa = 'f') {
+        "\set tenant_id '00000000-0000-0000-0000-000000000000'`n\set admin_email '$email'`n\set admin_hash '$Hash'`n\set admin_name 'Platform Admin'`n\set allow_mfa '$AllowMfa'`n"
+    }
+    $otherHash = '$2a$12$' + ('A' * 53)
+
+    # R1: the write-time SQL guards on their own (the PowerShell pre-check never runs here).
+    $h = Hash
+    Psql ((Vars $otherHash 'f') + (Get-VxSuperadminResetSql)) | Out-Null
+    Check 'R1: reset SQL with MFA on and no TOTP held (allow_mfa f) changes nothing' ((Hash) -ceq $h)
+    foreach ($case in @(@("status = 'suspended'", 'suspended'), @('deleted_at = NOW()', 'deleted'))) {
+        Psql "UPDATE users SET $($case[0]) WHERE email = '$email'" | Out-Null
+        Psql ((Vars $otherHash 't') + (Get-VxSuperadminResetSql)) | Out-Null
+        Check "R1: reset SQL on a $($case[1]) account changes nothing" ((Hash) -ceq $h)
+        Psql "UPDATE users SET status = 'active', deleted_at = NULL WHERE email = '$email'" | Out-Null
+    }
+    Psql ((Vars $otherHash) + (Get-VxSuperadminCreateSql)) | Out-Null
+    Check 'R1: create SQL on an existing account changes nothing and grants nothing' (
+        (Hash) -ceq $h -and (Psql "SELECT count(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE u.email = '$email'") -eq '2')
+
+    # R2: wrong roles are refused before anything is written.
+    Psql "DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = '$email') AND role_id = (SELECT id FROM roles WHERE name = 'tenant-admin' AND tenant_id = '00000000-0000-0000-0000-000000000000')" | Out-Null
+    SetVaultItem { param($it) $it.login.password = 'Stale-Passw0rd-' + [guid]::NewGuid().ToString('N') }
+    $h = Hash
+    $refused = try { & (Join-Path $scripts 'New-AuthSuperadmin.ps1') -Email $email -Kubeconfig $kubeconfig -LocalPort (FreePort) -ResetPassword -Confirm:$false; $false } catch { $_.Exception.Message -match 'not exactly superadmin \+ tenant-admin' }
+    Check 'R2: an account with the wrong roles is refused before the reset writes anything' ($refused -and (Hash) -ceq $h)
+    Psql "INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u, roles r WHERE u.email = '$email' AND r.name = 'tenant-admin' AND r.tenant_id = '00000000-0000-0000-0000-000000000000'" | Out-Null
+    & (Join-Path $scripts 'New-AuthSuperadmin.ps1') -Email $email -Kubeconfig $kubeconfig -LocalPort (FreePort) -ResetPassword -Confirm:$false | Out-Null
+
+    # R3: a port-forward whose listener belongs to another process is refused, even
+    # though that impostor relays to the real service and so serves genuine JWKS.
+    $env:FAKE_PF_MODE = 'impostor'
+    $refused = try { & $run $email; $false } catch { $_.Exception.Message -match 'Another process is listening' }
+    $env:FAKE_PF_MODE = ''
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*relay-serve*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Check 'R3: an impostor listener (not kubectl or its child) is refused before any credential is sent' $refused
+
+    # R4: a JWKS answer with no keys is not proof of auth-service.
+    $env:FAKE_PF_MODE = 'emptyjwks'
+    $refused = try { & $run $email; $false } catch { $_.Exception.Message -match 'without a key list' }
+    $env:FAKE_PF_MODE = ''
+    Check 'R4: a 200 JWKS with an empty key list is refused' $refused
+
+    # R5: switching the kubeconfig's context mid-run (during the vault unlock)
+    # cannot redirect anything: every later call is pinned. Without the pin, the
+    # fake would resolve 'evil-ctx' to another cluster and the re-check would fail.
+    $tmpErrBefore = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Filter '*.tmp.err' -ErrorAction SilentlyContinue).Count
+    $env:FAKE_SWITCH_KUBECONFIG = $kubeconfig
+    $ok = try { & $run $email | Out-Null; $true } catch { $false }
+    $env:FAKE_SWITCH_KUBECONFIG = ''
+    Check 'R5: a context switch mid-run is ignored (run pinned to fake-ctx, completes against it)' ($ok -and (Get-Content -Raw $kubeconfig).Trim() -eq 'evil-ctx')
+    Set-Content $kubeconfig 'fake-ctx'
+    $tmpErrAfter = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Filter '*.tmp.err' -ErrorAction SilentlyContinue).Count
+    Check 'R6: the port-forward leaves no temp log behind' ($tmpErrAfter -le $tmpErrBefore)
+
+    # R7 (finding 1 of the re-review): MFA re-enrolled while the vault still holds
+    # the previous enrollment's codes, and every save of the new codes fails. The
+    # dead codes must not survive to look current, and the next run must replace them.
+    $oldCodes = (Get-VxRecoveryCodeBlock (VaultItem).notes).Codes
+    Psql "DELETE FROM user_mfa WHERE user_id = (SELECT id FROM users WHERE email = '$email')" | Out-Null
+    $env:FAKE_BW_FAIL_EDIT_MATCH = 'MFA recovery codes'
+    $failed = try { & $run $email; $false } catch { $_.Exception.Message -match 'could NOT be saved' }
+    $env:FAKE_BW_FAIL_EDIT_MATCH = ''
+    Check 'R7: when saving new codes fails, the old enrollment''s codes are already gone from the vault' ($failed -and -not (Get-VxRecoveryCodeBlock (VaultItem).notes))
+    $out = (& $run $email *>&1 | Out-String)
+    $newCodes = (Get-VxRecoveryCodeBlock (VaultItem).notes).Codes
+    Check 'R7: the next run regenerates and saves codes for the current enrollment' (
+        $out -match 'missing or stale' -and $newCodes.Count -ge 8 -and -not ($newCodes | Where-Object { $oldCodes -contains $_ }))
+
+    # R8: a save that fails twice then succeeds is retried, not lost.
+    SetVaultItem { param($it) $it.notes = Set-VxRecoveryCodeBlock -Notes $it.notes }
+    $env:FAKE_BW_FAIL_EDIT_MATCH = 'MFA recovery codes'; $env:FAKE_BW_FAIL_EDIT_FILE = Join-Path $work 'fail-count'; Set-Content $env:FAKE_BW_FAIL_EDIT_FILE 2
+    $ok = try { & $run $email | Out-Null; $true } catch { $false }
+    $env:FAKE_BW_FAIL_EDIT_MATCH = ''; $env:FAKE_BW_FAIL_EDIT_FILE = ''
+    Check 'R8: two failed saves are retried and the codes still land in the vault' ($ok -and (Get-VxRecoveryCodeBlock (VaultItem).notes).Codes.Count -ge 8)
+
+    # R9: a stale codes block (right count, earlier enrollment) is detected, not trusted.
+    SetVaultItem { param($it) $it.notes = $it.notes -replace 'enrolled [^;)]+', 'enrolled 2001-01-01T00:00:00.0000000Z' }
+    $out = (& $run $email *>&1 | Out-String)
+    Check 'R9: a codes block stamped with another enrollment is replaced' ($out -match 'missing or stale')
+
     # F6: no port-forward or its logs left behind.
     Check 'F6: no port-forward process left running' (-not (Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' }))
 }
@@ -197,7 +279,8 @@ finally {
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
     Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' } | Stop-Process -Force -ErrorAction SilentlyContinue
     docker rm -f $pg $redis *> $null
-    foreach ($v in 'FAKE_BW_STORE', 'FAKE_ARGLOG', 'FAKE_CLUSTER_UID', 'FAKE_PG_CONTAINER', 'FAKE_PG_DB', 'FAKE_AUTH_PORT', 'BW_SESSION') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*relay-serve*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    foreach ($v in 'FAKE_BW_STORE', 'FAKE_ARGLOG', 'FAKE_CLUSTER_UID', 'FAKE_PG_CONTAINER', 'FAKE_PG_DB', 'FAKE_AUTH_PORT', 'BW_SESSION', 'FAKE_PF_MODE', 'FAKE_SWITCH_KUBECONFIG', 'FAKE_BW_FAIL_EDIT_MATCH', 'FAKE_BW_FAIL_EDIT_FILE') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 if ($failures) { Write-Host "$failures check(s) failed."; exit 1 }
