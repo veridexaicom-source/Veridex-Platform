@@ -39,7 +39,7 @@ PV_CAP = "150Gi"
 QUORUM_EXPR = (
     "max(minio_cluster_drive_online_total) < 3\n"
     'or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3\n'
-    "or (\n"
+    "or sum(\n"
     '  absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})\n'
     "  and on() (up{job=\"kube-state-metrics\"} == 1)\n"
     ")"
@@ -334,7 +334,9 @@ def c9():
           bool(live) and len(gone) == 1)
     # The converse (kube-state-metrics itself down) cannot be exercised live
     # without disrupting the monitoring stack; it is covered only by the
-    # unit test (tests/vmalert/minio-write-quorum.test.yml, case 6).
+    # unit test (tests/vmalert/minio-write-quorum.test.yml, cases 6 and 10).
+    # That outage pages on its own through KubeStateMetricsDown (P0,
+    # tests/vmalert/kube-state-metrics.test.yml).
     live = rule("MinIOHealingBacklog", "max(minio_cluster_health_erasure_set_healing_drives) > 0", "30m", "P2")
     m = "minio_cluster_health_erasure_set_healing_drives"
     boundary("MinIOHealingBacklog", live, m, pinned(m, 1), pinned(m, 0))

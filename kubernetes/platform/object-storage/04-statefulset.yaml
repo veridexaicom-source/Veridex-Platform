@@ -58,7 +58,10 @@ spec:
   # once so they all come back on the new spec --
   #   kubectl delete pod minio-0 minio-1 minio-2 minio-3 -n veridex-object
   # That is a brief full outage of the set, and it is unavoidable: the
-  # consistency requirement is MinIO's, not Kubernetes'.
+  # consistency requirement is MinIO's, not Kubernetes'. It also pages
+  # MinIOWriteQuorumLost (P0) by design -- the alert cannot tell a planned
+  # outage from a real one. Open the maintenance window first:
+  # docs/runbooks/alert-notifications.md, "Planned MinIO full restart".
   #
   # Deliberately NOT switched to OnDelete. That would force manual pod
   # deletion for every change including routine image bumps, trading a rare

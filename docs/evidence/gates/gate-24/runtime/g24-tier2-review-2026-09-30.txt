@@ -1,0 +1,100 @@
+gate: 24
+check: Tier 2 re-review of MinIOWriteQuorumLost (closure-2026-09-27-reclose.md Sec.9, Option B)
+captured_utc: 2026-09-30T20:51Z
+repo_commit: 833bc31e65fe1a978bfe93b7d2689c371e5943be (main); rule text byte-identical to 3f795f6 (the re-close commit) -- verified by diffing the MinIOWriteQuorumLost block at both commits
+target_identity: repository only (no cluster access used)
+captured_by: agent
+reviewer: Claude Sonnet 5.5, separate subagent, clean context, no access to the authors' reasoning, told to change nothing in the repo
+authors reviewed: PR #290 design (Claude Opus 5.5), PR #293 fix (Claude Sonnet 5)
+tool: victoriametrics/vmalert-tool:v1.152.0@sha256:10d65d4abc8e13460f8143b1c22f3d3bf654858b91b705a5d8779cfd1ae51f93 (matches pinned vmalert v1.152.0, vmalert-deployment.yaml:1123)
+proof_class: static + unit (vmalert-tool over synthetic series); not live
+result: NO BLOCKING FINDING; 5 NON-BLOCKING findings, 2 reproduced independently
+limitations: vmalert-tool cannot model short scrape gaps (F5). No live fault was injected. The reviewer is the same family as PR #293's author (Sonnet 5.5 vs Sonnet 5): a different model version, disclosed so the owner can judge it.
+
+REVIEWER RUN
+  python3 scripts/validate-monitoring-configs.py
+  -> "monitoring configs: 4 checks and 5 rule test file(s) passed on the pinned binaries."
+
+REPRODUCED BY THE SESSION (not taken on the reviewer's word)
+  Rules extracted from the vmalert-deployment.yaml ConfigMap; each test run
+  with: docker run --rm -v <dir>:/cfg <tool> unittest --files=/cfg/<test>
+
+  a) Baseline: tests/vmalert/minio-write-quorum.test.yml on the real rule -> SUCCESS
+  b) Mutant A (one line changed, rule line 326):
+       and on() (up{job="kube-state-metrics"} == 1)
+     ->and on() (up{job="kube-state-metrics"})
+     repo test file on mutant A -> SUCCESS   (mutant survives)
+  c) Case: up{job="kube-state-metrics"}=0, no MinIO pod-ready series,
+     minio_cluster_drive_online_total=4, expect no alert
+       real rule  -> SUCCESS (quiet)
+       mutant A   -> FAILED  (pages P0 during a monitoring outage)
+  d) Case: up{job="kube-state-metrics"}=1, no MinIO pod-ready series,
+     minio_cluster_drive_online_total=2 -> real rule returns TWO alerts:
+       {condition="true", namespace="veridex-object", severity="P0", ...} value 1
+       {severity="P0", ...}                                               value 2
+
+FINDINGS
+  F1 NON-BLOCKING (reproduced, d). Full outage with a lagging drive view
+     fires two P0 alerts with different label sets, because the absent()
+     branch carries labels and the max() branch does not. Duplicate page
+     unless Alertmanager grouping merges them. Fix: strip labels from the
+     absent() branch (e.g. wrap in sum()).
+  F2 NON-BLOCKING (reproduced, b+c). Test gap: the repo tests do not pin
+     the "== 1" kube-state-metrics gate (case 6 has no up series at all), or
+     the pod regex minio-[0-9]+ (reviewer: minio-.* also survives; a Ready
+     minio-bucket-policy-* CronJob pod would then mask a dead set). A second
+     reviewer mutant, up == 1 without the job selector, also survives; impact
+     not analysed. Fix: add a KSM-down case and a CronJob-pod case.
+  F3 NON-BLOCKING (reviewer). When kube-state-metrics is down and quorum is
+     truly lost, only the drive branch can fire, and the drive view lagged
+     at 4 in the 2026-09-27 outage. Mitigation: a kube-state-metrics-down
+     alert (existence not checked).
+  F4 NON-BLOCKING (reviewer). The StatefulSet's prescribed all-pod restart
+     for MINIO_* changes drops quorum longer than for: 1m and pages P0 by
+     design. Fix: document it or require a silence in the runbook.
+  F5 NON-BLOCKING, UNVERIFIED (reviewer). An empty kube-state-metrics
+     /metrics right after its restart, with up=1, could trip the absent()
+     branch if longer than about 60s. Needs a live check.
+
+ATTACKS THAT FOUND NOTHING (reviewer)
+  Realistic KSM shape with one pod unready: quiet. Two pods unready with the
+  drive view at 4: fires. Full outage with only a CronJob pod's series left:
+  fires. Single-instance restart with one server exporting 2 drives: quiet.
+  Duplicated KSM series: handled by max by (pod). Whole set unready: fires.
+  Threshold 3 correct for 4 drives, one erasure set, EC:2 (EC:2 DOCUMENTED in
+  the closure record, not checked live). Dropping condition="true": caught.
+  Detection latency about 2-3 min: acceptable.
+
+FIX FOR F1 AND F2 (2026-09-30, owner request, same PR)
+  Rule: branch 3 wrapped in sum(...) to drop absent()'s labels (F1).
+  Tests: case 8 expects no namespace/condition labels; cases 9 (F1),
+  10 (KSM up == 0 with another job up) and 11 (Ready CronJob pod in
+  veridex-object) added (F2).
+  Mutation run, pinned tool as above, new test file:
+    fixed rule                        -> SUCCESS (11 cases)
+    old rule (origin/main)            -> FAILED (case 8 labels, case 9 duplicate)
+    no "== 1" on the KSM gate         -> FAILED (case 10)
+    KSM gate without job selector     -> FAILED (case 10)
+    pod regex minio-.* (both places)  -> FAILED (case 11)
+    sum() removed from branch 3       -> FAILED (cases 8, 9)
+    branch 3 dropped                  -> FAILED (case 8)
+  Verifier independence for the fix: Tier 1 at best (authoring session's
+  own unit and mutation tests).
+  Open: G24-C9 live capture must be re-run after merge and Argo CD sync.
+
+FIX FOR F3 AND F4 (2026-09-30, owner request, same PR)
+  F3: KubeStateMetricsDown (P0, for 5m) =
+      up{job="kube-state-metrics"} == 0 or absent(up{job="kube-state-metrics"})
+  Tests: tests/vmalert/kube-state-metrics.test.yml, 5 cases (healthy;
+  target down; scrape job removed; 4m reschedule; another job down).
+  Mutation run, pinned tool as above:
+    fixed rule                 -> SUCCESS
+    absent() branch dropped    -> FAILED (case 3)
+    "== 0" dropped             -> FAILED (cases 1, 4, 5)
+    job selector dropped       -> FAILED (case 5)
+    for: 2m instead of 5m      -> FAILED (case 4)
+  First version of case 4 (3m outage, eval at 3m) let the for: 2m mutant
+  pass; the outage was lengthened to 4m with an eval inside it.
+  F4: documentation only (StatefulSet comment + runbook section "Planned
+  MinIO full restart", IRM maintenance window before the restart).
+  Verifier independence for the fixes: Tier 1 at best.

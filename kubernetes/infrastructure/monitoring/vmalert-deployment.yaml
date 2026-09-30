@@ -300,6 +300,29 @@ data:
               class: capacity
             annotations:
               summary: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} was OOMKilled -- its memory limit is too low for its real workload, or it is leaking"
+      # kube-state-metrics is one replica, and every kube_* series comes
+      # from it. While it is down, the readiness and full-outage branches of
+      # MinIOWriteQuorumLost cannot fire (the drive branch alone lagged at 4
+      # during the 2026-09-27 outage), and neither can the other rules that
+      # read kube_* series: NodeNotReady, the MinIO pod/domain alerts, the
+      # container OOM/memory alerts, and the audit-chain and WORM
+      # verification alerts (four of them P0).
+      # P0 for the same reason as the notification-fabric self-health
+      # alerts: P1 reaches only the in-cluster sink, and a blind P0 path must
+      # reach a human (Gate 24 Tier 2 re-review, F3). 5m rides out a normal
+      # reschedule. absent() covers the scrape job being removed, when
+      # `== 0` would match nothing -- the LokiDown/LokiScrapeMissing pattern.
+      - name: kube-state-metrics
+        interval: 30s
+        rules:
+          - alert: KubeStateMetricsDown
+            expr: up{job="kube-state-metrics"} == 0 or absent(up{job="kube-state-metrics"})
+            for: 5m
+            labels:
+              severity: P0
+              class: observability
+            annotations:
+              summary: "kube-state-metrics is down or not scraped -- every kube_* series is gone, so MinIOWriteQuorumLost can miss a real quorum loss, and NodeNotReady, the MinIO pod alerts and the audit verification alerts are blind"
       # Gate 24, MinIO capacity policy. Thresholds and their derivation:
       # docs/data-plane/minio-capacity-policy.md. The percentages here are not
       # a general safety margin -- they come from that document's arithmetic
@@ -348,11 +371,16 @@ data:
           #      completely gone and only MinIOPodCountLow (P2, 5m) would
           #      page. `and on()` ignores labels: it only asks whether
           #      kube-state-metrics has any Up series, not which one.
+          #      sum() strips the labels absent() copies from its selector
+          #      (namespace, condition). Branches 1 and 2 carry none, so
+          #      without it a full outage with a lagging drive view fired
+          #      two P0 alerts, which Alertmanager (group_by namespace) sent
+          #      as two separate pages (Gate 24 Tier 2 re-review, F1).
           - alert: MinIOWriteQuorumLost
             expr: |
               max(minio_cluster_drive_online_total) < 3
               or sum(max by (pod) (kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})) < 3
-              or (
+              or sum(
                 absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})
                 and on() (up{job="kube-state-metrics"} == 1)
               )

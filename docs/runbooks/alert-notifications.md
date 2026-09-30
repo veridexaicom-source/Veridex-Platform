@@ -33,6 +33,31 @@ secondary timing from the matrix and verify acknowledgement stops escalation.
 Use IRM maintenance windows as the durable source of truth; do not depend on
 Alertmanager's `emptyDir` silences across pod restarts.
 
+## Planned MinIO full restart
+
+A change to any `MINIO_*` variable needs all four MinIO pods deleted at once
+(see the comment in `kubernetes/platform/object-storage/04-statefulset.yaml`).
+The set then has no write quorum for longer than `MinIOWriteQuorumLost`'s
+1-minute hold, so the P0 page fires by design. Lower-severity MinIO alerts
+(`MinIODrivesOffline`, `MinIOPodCountLow`) may also fire. How long the set
+takes to re-form has not been measured.
+
+1. Before deleting any pod, open an IRM maintenance window on the
+   `veridex-alertmanager` integration. Keep it short (30 minutes at most) and
+   state the reason. It mutes **every** P0 page from Alertmanager while it is
+   open, so watch Alertmanager yourself until it closes.
+2. Delete the pods:
+   `kubectl delete pod minio-0 minio-1 minio-2 minio-3 -n veridex-object`.
+3. Wait until all four pods are Ready and `MinIOWriteQuorumLost` has resolved
+   in Alertmanager.
+4. Close the window early, and record its start, end and reason with the
+   change.
+
+Do not use an Alertmanager silence instead. Silences live in an `emptyDir`
+and are lost if Alertmanager restarts (see above). The alerts still reach
+the in-cluster audit sink during the window, which is the record of the
+restart.
+
 ## Grafana IRM bootstrap
 
 `scripts/irm-bootstrap.py` is the only writer of the Veridex IRM objects:

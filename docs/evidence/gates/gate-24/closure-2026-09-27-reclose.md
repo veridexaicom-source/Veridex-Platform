@@ -6,7 +6,7 @@ Plan: docs/Engineering Documents/Initial Stages Plan.txt @ f3a94c675163f83dc4a83
 Tested repo commit: a323f60491b7928eaeb0a67befe756ce3a11bd42 (main, merge of PR #293; Argo CD Application monitoring Synced/Healthy at this revision, vmalert reloaded), following c6119972b28a8b59dabfd574dba291aaf8142a30 (main, merge of PR #290)
 Target identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 (SSH tunnel to veridex-server-1:6443)
 High-risk: yes — CLAUDE.md Sec.12: MinIO persistence (capacity limits that protect etcd on the shared control-plane filesystems). This closure is read-only; the two PRs it certifies changed a GitOps-reconciled alerting rule only, no PV or workload spec.
-Verifier independence: Tier 2 for the design (PR #290) and for its I1 gap (PR #293's motivating finding) — a reviewer on a different model (Claude Opus, this session's implementer was Claude Sonnet 5 / Claude Opus 5.5 across the session), clean context, no access to the implementer's reasoning, read-only, ran the pinned vmalert-tool itself via Docker. PR #293's own fix (the code that closes the finding) was verified by unit tests, mutation tests and a live dry-run against the deployed rule, not by a second independent-model pass — disclosed per skill Sec.6 rather than claimed as a second Tier 2 round. Not Tier 3: same machine, same operator.
+Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 as originally recorded here.** PR #290's design (commits 8a7e5e9, 558854b, edd1c63) was authored while this session was running Claude Opus 5.5. The review subagent that found I1 was launched with model parameter "opus", which resolves to the same model, Claude Opus 5.5 — clean context and no access to the implementer's reasoning (both true and valuable), but not a different model, which is what the skill's Tier 2 requires. This is Tier 1: same model, separate context. PR #293's own fix (the code that closes I1) was authored after this session switched to Claude Sonnet 5, and was verified by unit tests, mutation tests and a live dry-run against the deployed rule, not by any independent-model review — already disclosed as such in the original text of this line. Not Tier 3: same machine, same operator. Skill Sec.6: a high-risk gate needs Tier 2 or higher to PASS "unless the user explicitly accepts a lower tier"; that acceptance was not obtained before this record was first written. See Sec.9 for disposition. **Update, 2026-09-30: Tier 2 obtained by a re-review under Option B, no blocking finding (Sec.9).**
 
 0. WHY THIS GATE WAS REOPENED
 
@@ -267,3 +267,92 @@ Verifier independence: Tier 2 for the design (PR #290) and for its I1 gap (PR #2
      - The drive-count branch (`max(minio_cluster_drive_online_total)`) is
        not scoped to `job="minio"`; latent, since no second exporter of
        that metric name currently exists.
+
+9. CORRECTION, 2026-09-28
+
+   Found by an independent review of Gate 13's closure package (which
+   depends on this gate): this record's Verifier independence line
+   originally claimed Tier 2 for PR #290's design. It was actually Tier 1
+   — same model, separate context — because the review subagent and this
+   session's implementer were both Claude Opus 5.5 at the time PR #290 was
+   authored. See the corrected Verifier independence line above.
+
+   Skill Sec.6 requires the **user**, not the agent, to accept a lower
+   tier — this record cannot decide its own disposition. **Pending the
+   repository owner's decision, recorded here once given:**
+     - Option A: accept Tier 1 explicitly for this closure. Reasoning for
+       why that would be defensible: the review was still a clean context
+       with no access to the implementer's reasoning, it ran the pinned
+       vmalert-tool itself rather than trusting the author's test run, and
+       it found a real, correctly-scoped gap (I1) the author had missed —
+       genuine adversarial value, just not the specific "different model"
+       independence Tier 2 names. Every claim the Verdict rests on
+       (Sec.6, EG159-EG167) is live evidence captured this run against the
+       deployed rule, independent of the review's tier.
+     - Option B: get a genuine Tier 2 (different-model) review of
+       `MinIOWriteQuorumLost` before treating this gate as validly closed,
+       and reopen if it finds anything Sec.6-blocking.
+   Until the owner picks one, this record's Verdict line stands as
+   written, but is **not** authoritative proof the gate meets skill
+   Sec.6's bar — that proof is this correction's own open item.
+
+   **Disposition, 2026-09-30: the repository owner chose Option B.**
+   A Claude Sonnet 5.5 subagent (clean context, no access to the authors'
+   reasoning, told to change nothing) reviewed `MinIOWriteQuorumLost` on
+   main 833bc31e, whose rule text is byte-identical to this record's
+   tested commit. Result: **no Sec.6-blocking finding**, so the gate is
+   not reopened. Five non-blocking findings. F1 (duplicate P0 alerts on a
+   full outage with a lagging drive view) and F2 (the unit tests do not
+   pin the `== 1` kube-state-metrics gate: a mutant without it passes
+   every test yet pages during a monitoring outage) were reproduced by
+   the session on the pinned vmalert-tool v1.152.0. Evidence, including
+   commands and all five findings:
+   runtime/g24-tier2-review-2026-09-30.txt.
+
+   Tier after this review: **Tier 2 for PR #290's design** (Opus 5.5
+   author, Sonnet 5.5 reviewer). For PR #293's fix (Sonnet 5 author) the
+   reviewer is a different model version in the same family; recorded as
+   Tier 2 on that basis and disclosed here so the owner can overrule it.
+   Not Tier 3: same machine, same operator. F1-F5 are open follow-ups,
+   not fixed by this record.
+
+   **F1 and F2 fixed, 2026-09-30, at the owner's request (same PR).**
+     - F1: branch 3 is wrapped in sum(), which strips the namespace and
+       condition labels absent() copied from its selector. One outage now
+       fires one alert with the same labels whichever branch holds. No
+       Alertmanager route or inhibit rule matched those labels (routes
+       match severity; inhibition is equal on alertname, class), so only
+       grouping changes: the duplicate group disappears.
+     - F2: tests/vmalert/minio-write-quorum.test.yml gains cases 9-11 and
+       case 8 now expects no namespace/condition labels.
+     - Mutation run on the pinned vmalert-tool v1.152.0 (runtime/
+       g24-tier2-review-2026-09-30.txt): the fixed rule passes all 11
+       cases; the old rule and five mutants each fail (no "== 1", no job
+       selector, pod regex minio-.*, no sum(), branch 3 dropped).
+     - scripts/gate24-capacity-checks.py QUORUM_EXPR updated to the new
+       text, so G24-C9's "live rule exact" keeps comparing verbatim.
+     - Verifier independence for this fix: Tier 1 at best (unit and
+       mutation tests by the authoring session; no independent review).
+     - Open: G24-C9 live evidence (runtime/g24-c9.txt) was captured
+       against the old expression. After merge and Argo CD sync, the
+       owner re-runs `python scripts/gate24-capacity-checks.py C9`
+       against the cluster and records the new capture.
+
+   **F3 and F4 fixed, 2026-09-30, at the owner's request (same PR).**
+     - F3: new rule KubeStateMetricsDown (group kube-state-metrics, P0,
+       for 5m): `up{job="kube-state-metrics"} == 0 or absent(...)`. While
+       kube-state-metrics is down every kube_* series is gone, which blinds
+       MinIOWriteQuorumLost's readiness and full-outage branches and 12
+       other rules, 4 of them P0. P0 follows the notification-fabric
+       precedent (P1 reaches only the in-cluster sink). Tests:
+       tests/vmalert/kube-state-metrics.test.yml, 5 cases; four mutants
+       (no absent branch, no `== 0`, no job selector, `for: 2m`) each fail.
+     - F4: documented, not suppressed. The StatefulSet comment now warns
+       that the all-pod restart pages P0 by design, and
+       docs/runbooks/alert-notifications.md gains "Planned MinIO full
+       restart": open an IRM maintenance window first, not an
+       Alertmanager silence (silences live in an emptyDir).
+     - Verifier independence for these fixes: Tier 1 at best.
+     - Still open: F5 (UNVERIFIED gap right after a kube-state-metrics
+       restart). A vmagent or vmsingle outage now fires KubeStateMetricsDown
+       as well as AlertEvaluationPathDown: two P0 pages for one fault.
