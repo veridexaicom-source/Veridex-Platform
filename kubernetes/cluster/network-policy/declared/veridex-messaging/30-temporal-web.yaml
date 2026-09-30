@@ -1,0 +1,53 @@
+---
+# Declared, not enforced (see ../README.md).
+#
+# Temporal Web UI (temporal-web, app.kubernetes.io/component=web), 8080 HTTP.
+# The server's policy (20-temporal.yaml) excludes these pods and admits them
+# to the frontend's 7233 only.
+#
+# Ingress: Traefik, which publishes the UI behind its login, and kubelet
+# probes. Nothing else in the cluster may reach the UI, since the UI itself
+# has no login.
+# Egress: the frontend's gRPC port and DNS. Never PostgreSQL, history,
+# matching or membership.
+#
+# Kubelet probes (readiness HTTP /healthz, liveness TCP, both on 8080): host,
+# remote-node and health only, NOT `world`. 20-temporal.yaml admits `world`
+# on 7233 because that port is TLS; 8080 is plaintext and unauthenticated, so
+# a probe Cilium misclassifies as `world` is dropped instead. Watch for that
+# in Hubble when this namespace is enforced.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: temporal-web
+  namespace: veridex-messaging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal
+      app.kubernetes.io/component: web
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            app.kubernetes.io/name: traefik
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+    - fromEntities: [host, remote-node, health]
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: frontend
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}

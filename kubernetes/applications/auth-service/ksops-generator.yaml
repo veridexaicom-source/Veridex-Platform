@@ -24,3 +24,7 @@ files:
   - ./auth-db-app-url.enc.yaml
   # Pull credential for the private image (scripts/new-ghcr-pull-secret.py).
   - ./ghcr-pull.enc.yaml
+  # veridex-audit-worm bucket keys for the audit-worm-anchor (writer) and
+  # audit-worm-verify (reader) CronJobs (scripts/New-AuditWormBucket.ps1).
+  - ./audit-worm-writer.enc.yaml
+  - ./audit-worm-reader.enc.yaml

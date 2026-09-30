@@ -38,13 +38,19 @@ Velero (gate ledger O5: one restore mechanism per data set).
   rejected every token for up to 10 minutes after a fresh start).
 - No source-platform domain defaults; required config must be non-blank.
 - `/readyz` fails only on the database; Redis outages report `degraded`.
+- A permission change (role, group, grant or deny) applies at the next
+  check: the RBAC cache key carries a generation the database bumps in the
+  same commit (migration 039), instead of serving the old set until
+  `RBAC_CACHE_TTL` expires.
 - Dockerfile pinned by digest; build uses committed `go.mod` only.
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:80e6bb1b810eb32e2fc0d09e763b6c6980fc4142f2780bef4fa5a28ecad6fac9`
-   (from `main` 558d47b, no new migration), pinned on both the `migrate` init
-   container and the `auth-service` container and pulled with the `ghcr-pull`
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:a4b4d38b573981693e23cbf5d6f69efd4e45e0293da5b5a47cddd035a44a3f81`
+   (from `main` a6b5483: adds migration 039, the RBAC cache generation;
+   earlier 036 RLS enforcement, 037 audit intake and partitions, 038 audit
+   checkpoints; also `/app/auditworm` for the audit WORM CronJobs), pinned on both the `migrate` init container and the
+   `auth-service` container (and the two audit WORM CronJobs), pulled with the `ghcr-pull`
    Secret on the `auth-service` ServiceAccount. A contract test requires the
    two to be the same digest and never a tag or the placeholder; bump both
    together.

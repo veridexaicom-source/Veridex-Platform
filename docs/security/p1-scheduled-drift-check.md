@@ -1,5 +1,11 @@
 # P1: scheduled drift check for the O10 guard (G14-B11)
 
+> **Retired 2026-09-28 (ordering decision O19).** O10 ended when Gate 33 closed, and O19
+> removed the controls this document describes: the O10 admission guard, the scheduled
+> drift check and its alerts, the expiry workflow and the `deferred-O10` annotations.
+> Kept as the record of how O10 was enforced. The archived guard is
+> `tests/fixtures/o10-guard-2026-09-28.yaml`.
+
 **State: G14-B11 PASS** (2026-09-25,
 `docs/evidence/gates/gate-14/b11-2026-09-25.md`). The check runs every 5
 minutes in `monitoring`; a test drift page reached the owner's phone 6 s after

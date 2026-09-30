@@ -105,8 +105,15 @@ spec:
           labels:
             app.kubernetes.io/name: minio-bucket-policy
             veridex.io/gate: "13"
+            # O17: the label the declared MinIO network policy admits admin
+            # clients by (kubernetes/cluster/network-policy/declared/veridex-object/).
+            veridex.io/minio-client: admin
         spec:
           restartPolicy: Never
+          # O17: its own identity, no API token -- `mc` talks to MinIO, never
+          # to the Kubernetes API (07-serviceaccounts.yaml).
+          serviceAccountName: minio-bucket-policy
+          automountServiceAccountToken: false
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000

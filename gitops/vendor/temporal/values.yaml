@@ -175,13 +175,65 @@ schema:
     seccompProfile:
       type: RuntimeDefault
 
-# Long-running admin-tools pod and the web UI: off. Neither is needed to run
-# Temporal, and each would be an unauthenticated surface under O10.
+# Long-running admin-tools pod: off. Not needed to run Temporal, and it would
+# be an unauthenticated surface.
 admintools:
   enabled: false
   # The namespace Job's CA (it calls the frontend over TLS) is added by
   # render.py, NOT through admintools.additionalEnv/additionalVolumeMounts:
   # the chart applies those to the schema Job too, which would mutate that
   # immutable Job and give it a mount with no volume.
+# Temporal Web UI (temporalio/ui 2.52.0, the chart's default), ClusterIP only.
+# Publishing it is a separate change: a Traefik IngressRoute with a basic-auth
+# login. The UI has no login of its own; until that route exists it is
+# reachable only from inside the cluster (kubectl port-forward).
+#
+# It talks to the frontend over TLS and verifies the frontend certificate
+# against the Temporal CA. TEMPORAL_TLS_ENABLE_HOST_VERIFICATION must be
+# "true": ui v2.52.0 sets InsecureSkipVerify = !enableHostVerification
+# (server/server/rpc/tls.go, NewTLSConfigForServer), so the default "false"
+# would accept any certificate. The pod mounts ca.crt ONLY, never the
+# frontend key.
+#
+# No veridex.io/db-client label: the UI never talks to PostgreSQL.
 web:
-  enabled: false
+  enabled: true
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 8080
+  additionalVolumes:
+    - name: frontend-ca
+      secret:
+        secretName: temporal-frontend-tls
+        items:
+          - key: ca.crt
+            path: ca.crt
+  additionalVolumeMounts:
+    - name: frontend-ca
+      mountPath: /etc/temporal/tls/ca
+      readOnly: true
+  additionalEnv:
+    - name: TEMPORAL_TLS_CA
+      value: /etc/temporal/tls/ca/ca.crt
+    - name: TEMPORAL_TLS_SERVER_NAME
+      value: temporal-frontend.veridex-messaging.svc
+    - name: TEMPORAL_TLS_ENABLE_HOST_VERIFICATION
+      value: "true"
+    # The only Temporal namespace (server.config.namespaces above); the UI's
+    # default, "default", does not exist here.
+    - name: TEMPORAL_DEFAULT_NAMESPACE
+      value: gate14
+  # Fits the wave6-baseline quota: limits.cpu 7150m -> 7350m of 8 (see
+  # kubernetes/cluster/wave6-safeguards/veridex-messaging.yaml).
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext: *csc

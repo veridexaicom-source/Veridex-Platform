@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Every policy-capable API is classified, and every `covered` one is admission-guarded.
+"""Every policy-capable API is classified in docs/security/network-policy-api-inventory.yaml.
 
-Ordering decision O10 depends on no network policy taking effect on four
-namespaces. The O10 admission policies
-(kubernetes/cluster/policies/o10-network-policy-deferral.yaml) deny the
-policy APIs listed as `covered` in docs/security/network-policy-api-inventory.yaml.
-This check keeps that list honest. It fails when:
+A new API that can allow, deny or steer pod traffic must not arrive
+unreviewed. Written for ordering decision O10, whose admission guard denied
+the `covered` APIs; O10 was decommissioned under O19 (2026-09-28), so the
+rule tying `covered` entries to that guard is gone and the classification
+remains. It fails when:
 
   1. the inventory's cilium_version differs from ansible's cilium_version --
      a Cilium bump can add CRDs, so the inventory must be re-derived (run
@@ -13,15 +13,15 @@ This check keeps that list honest. It fails when:
   2. a CustomResourceDefinition anywhere in kubernetes/ or gitops/ has a
      policy-capable group or kind (POLICY_GROUP / POLICY_KIND below) and is
      not in the inventory -- a new enforcing API cannot arrive unclassified;
-  3. a `covered` API is not matched by an O10 admission rule, or an O10
-     admission rule matches an API that is not listed as `covered`;
+  3. (retired with O10 under O19: `covered` entries had to match the O10
+     admission guard);
   4. an inventory entry is malformed or duplicated;
   5. with --api-resources FILE (the output of `kubectl api-resources -o name`
      captured from the live cluster): a served API matching the pattern is
      not in the inventory. This is the first part of acceptance check G14-B8,
      made repeatable; it never contacts a cluster itself.
 
-Best effort, like the O10 check: the keyword match is a heuristic. What it
+Best effort: the keyword match is a heuristic. What it
 cannot see: APIs installed outside Git (Cilium's own CRDs, installed
 by roles/cilium). Condition 1 ties those to the pinned Cilium version, and the
 live comparison is acceptance check G14-B8.
@@ -30,6 +30,7 @@ live comparison is acceptance check G14-B8.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import urllib.request
@@ -38,19 +39,40 @@ from pathlib import Path
 import yaml
 
 INVENTORY = "docs/security/network-policy-api-inventory.yaml"
-ADMISSION = "kubernetes/cluster/policies/o10-network-policy-deferral.yaml"
 ANSIBLE_VARS = "ansible/inventory/production/group_vars/all.yml"
 CLASSES = {"covered", "steering", "agent-config", "admission-control", "not-policy"}
 FIELDS = {"group", "kind", "resource", "scope", "class", "reason"}
 # Deliberately broad: a false match costs one inventory line; a miss is a
-# silent bypass of O10.
+# policy API nobody reviewed.
 POLICY_GROUP = re.compile(r"network|firewall|mesh|istio|calico|antrea|cilium|security|policy|gateway", re.I)
 POLICY_KIND = re.compile(r"Polic|Network|Firewall|Envoy|Redirect|Egress|Ingress|Gateway|Route|Mesh|Allow|Deny", re.I)
+
+# Tests repeatedly scan copied trees whose manifests are overwhelmingly
+# identical. Content keys preserve fail-closed behavior for changed files and
+# allow unchanged YAML to share one parse across all mutation cases.
+_PARSED_ALL: dict[str, tuple] = {}
+_PARSED_ONE: dict[str, object] = {}
+
+
+def _text_key(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def load_one(path: Path):
+    text = path.read_text(encoding="utf-8")
+    key = _text_key(text)
+    if key not in _PARSED_ONE:
+        _PARSED_ONE[key] = yaml.safe_load(text)
+    return _PARSED_ONE[key]
 
 
 def docs(path: Path):
     out = []
-    for d in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+    text = path.read_text(encoding="utf-8")
+    key = _text_key(text)
+    if key not in _PARSED_ALL:
+        _PARSED_ALL[key] = tuple(yaml.safe_load_all(text))
+    for d in _PARSED_ALL[key]:
         stack = [d]
         while stack:
             x = stack.pop()
@@ -65,7 +87,7 @@ def docs(path: Path):
 
 
 def load_inventory(root: Path, errors):
-    data = yaml.safe_load((root / INVENTORY).read_text(encoding="utf-8")) or {}
+    data = load_one(root / INVENTORY) or {}
     seen = {}
     for i, a in enumerate(data.get("apis") or []):
         if not isinstance(a, dict) or set(a) != FIELDS:
@@ -112,26 +134,6 @@ def repo_crds(root: Path, errors):
     return out
 
 
-def admission_rules(root: Path, errors):
-    """(group, resource) pairs the O10 admission policies match on CREATE+UPDATE."""
-    path = root / ADMISSION
-    if not path.exists():
-        errors.append(f"{ADMISSION} is missing")
-        return set()
-    pairs = set()
-    for d in docs(path):
-        if d.get("kind") != "ValidatingAdmissionPolicy":
-            continue
-        for rule in ((d.get("spec") or {}).get("matchConstraints") or {}).get("resourceRules") or []:
-            ops = set(rule.get("operations") or [])
-            if not {"CREATE", "UPDATE"} <= ops:
-                continue
-            for g in rule.get("apiGroups") or []:
-                for r in rule.get("resources") or []:
-                    pairs.add((g, r))
-    return pairs
-
-
 def served_unclassified(root: Path, api_resources_file: Path, errors):
     """Served APIs (from `kubectl api-resources -o name`) that match the
     policy-capable pattern and are not in the inventory."""
@@ -168,17 +170,6 @@ def validate(root: Path, api_resources_file: Path | None = None):
         if (POLICY_GROUP.search(group) or POLICY_KIND.search(kind)) and (group, kind) not in inv:
             errors.append(f"{rel}: policy-capable CRD {group}/{kind} is not classified in {INVENTORY}")
 
-    rules = admission_rules(root, errors)
-    covered = {(a["group"], a["resource"]) for a in inv.values() if a["class"] == "covered"}
-    for g, r in sorted(covered):
-        if (g, r) not in rules and (g, "*") not in rules:
-            errors.append(f"covered API {g}/{r} is not denied on CREATE+UPDATE by {ADMISSION}")
-    for g, r in sorted(rules):
-        if r == "*":
-            if not any(cg == g for cg, _ in covered):
-                errors.append(f"{ADMISSION} matches {g}/* but no API in that group is classified covered")
-        elif (g, r) not in covered:
-            errors.append(f"{ADMISSION} matches {g}/{r}, which is not classified covered")
     return errors
 
 
@@ -213,7 +204,7 @@ def main():
             print(f"ERROR: {e}")
         print(f"{len(errors)} network-policy API inventory violation(s).")
         return 1
-    print("Network-policy API inventory is complete and every covered API is admission-guarded.")
+    print("Network-policy API inventory is complete.")
     return 0
 
 

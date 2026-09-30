@@ -1,0 +1,11 @@
+---
+# The Temporal Web UI's basic-auth login (../03-public-route.yaml, Middleware
+# temporal-ui-auth), as its own Kustomization in the same shape as
+# ../db-credentials/. No sync-wave: Traefik reads this Secret only when the
+# route is built, and until it exists refuses the route rather than serving
+# it without a login.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: veridex-messaging
+generators:
+  - ksops-generator.yaml

@@ -21,9 +21,10 @@ jobs:
       all: ${{ steps.filter.outputs.all }}
       namespace: ${{ steps.filter.outputs.namespace }}
       monitoring: ${{ steps.filter.outputs.monitoring }}
-      o10: ${{ steps.filter.outputs.o10 }}
       vm_route: ${{ steps.filter.outputs.vm_route }}
       rbac: ${{ steps.filter.outputs.rbac }}
+      object: ${{ steps.filter.outputs.object }}
+      declared: ${{ steps.filter.outputs.declared }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
     steps:
@@ -169,18 +170,25 @@ jobs:
           python3 scripts/lint-namespace-contract.py
           python3 -m unittest tests/test_namespace_contract.py
 
-      # Ordering decision O10: the four Gate 14 Wave 6 namespaces must have a
-      # complete DECLARED policy set that no Application renders (ENFORCED
-      # false), within O10's expiry. Mutation tests are the adversarial
-      # self-test. o10-expiry.yml runs the same check daily, so the expiry
-      # fails on its own date rather than on the next push.
-      - name: Validate O10 network-policy deferral
+      # Gate 33: Wave 5 veridex-workers holds NATS/Temporal clients, Wave 6
+      # veridex-messaging their backing infrastructure; no namespace in two
+      # waves; the nats and temporal Applications agree with the resolution.
+      - name: Validate the Wave 5 / Wave 6 resolution
+        run: |
+          python3 scripts/check-wave5-wave6-resolution.py
+          python3 -m unittest tests/test_check_wave5_wave6_resolution.py
+
+      # O10 ended with Gate 33 and was decommissioned under O19, so the lint
+      # reports "O10 not active". It still runs because it is also the Argo
+      # CD render model the AppProject lints import; its tests exercise that
+      # model (and the O10 rules) against an archived O10-era fixture.
+      - name: Validate the Argo CD render model (former O10 deferral lint)
         run: |
           python3 scripts/lint-wave6-network-deferral.py
           python3 -m unittest tests/test_wave6_network_deferral.py
 
-      # Every network-policy-capable API is classified, and every `covered`
-      # one is denied by the O10 admission guard.
+      # Every network-policy-capable API is classified, so a new enforcing
+      # API cannot arrive unreviewed.
       - name: Validate network-policy API inventory
         run: |
           python3 scripts/lint-network-policy-api-inventory.py
@@ -190,7 +198,7 @@ jobs:
       # G14-B1/B2/B8/B10 runner. CI runs only their self-tests; the live
       # evaluation needs the cluster.
       - name: Self-test the G14-B10 Argo CD configuration check
-        run: python3 -m unittest tests/test_check_o10_argocd_config.py tests/test_check_o10_cmd_params.py tests/test_check_o10_b10a.py tests/test_o10_drift_check.py tests/test_gate14_b_checks.py
+        run: python3 -m unittest tests/test_gate14_b_checks.py
 
       # Owner decision O11: a change may not both widen an AppProject and use
       # the new capability through another Application; stage it instead.
@@ -255,29 +263,11 @@ jobs:
       - name: IRM bootstrap convergence
         run: python3 -m unittest tests/test_irm_bootstrap.py
 
-  o10-admission:
-    name: O10 admission guard (isolated k3s)
-    needs: fast-validation
-    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.o10 == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install PyYAML
-        run: pip install --disable-pip-version-check pyyaml
-
-      # Starts a throwaway k3s at the cluster's pinned version, applies the
-      # committed admission guard, and attempts every create/update/patch/
-      # server-side-apply/List/service-account/CCNP case against the real API
-      # server. Proof class isolated; the live check is G14-B1.
-      - name: Exercise the O10 admission guard
-        run: python3 scripts/test-o10-admission.py
+      # The alert delivery check against a fake Grafana: passes only on a
+      # healthy D25 history, treats no data as failure, stays GET-only and
+      # never prints the token.
+      - name: Alert delivery check
+        run: python3 -m unittest tests/test_check_alert_delivery.py
 
   vm-readonly-route:
     name: VictoriaMetrics read-only route (isolated k3s)
@@ -322,3 +312,50 @@ jobs:
       # included; every wildcard Role and privileged RoleBinding denied.
       - name: Exercise the RBAC admission guard
         run: python3 scripts/test-rbac-guard-admission.py
+
+  object-safeguards-admission:
+    name: veridex-object safeguards (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.object == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # Ordering decision O17. Throwaway k3s at the cluster's pinned version:
+      # the committed MinIO workloads must be admitted under Pod Security
+      # `restricted`, the quota and limits; every weakened pod, extra or
+      # Longhorn PVC, NodePort and privileged RoleBinding must be refused.
+      - name: Exercise the veridex-object safeguards
+        run: python3 scripts/test-object-safeguards-admission.py
+
+  declared-network-policies:
+    name: Declared network policies (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.declared == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyYAML
+        run: pip install --disable-pip-version-check pyyaml
+
+      # Every declared (not yet enforced) policy must be admitted by the real
+      # API server and the pinned Cilium CRD schema, strictly, before anyone
+      # authorizes enforcing it. Schema only: this k3s has no Cilium.
+      - name: Validate declared policies server-side
+        run: python3 scripts/test-declared-network-policies.py

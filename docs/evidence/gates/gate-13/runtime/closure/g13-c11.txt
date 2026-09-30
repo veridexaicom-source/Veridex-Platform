@@ -1,0 +1,32 @@
+gate: 13
+check: G13-C11
+captured_utc: 2026-09-28T00:25:36Z
+repo_commit: 48cc025fce325e150c31d136b998122a4408ba61
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: python scripts/gate13-closure-checks.py C11
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: Static guard plus live spec and placement. Does not re-run Gate 23's maintenance-guard check (G23-C6) or its alert absent() test (G23-C8).
+
+Scheduling rules enforced per Gate 23, not regressed
+
+==== verify-minio-topology.py (exit 0)
+MinIO topology OK: 4 replicas, required hostname anti-affinity, required veridex.io/storage-domain=minio node affinity, 4 unique node/path local PVs (Retain, non-CSI, outside /var/lib/longhorn), control-plane toleration present, PDB minAvailable=3, inventory agrees, root and minio Applications match their pinned documents, no other Application reaches MinIO, kustomization covers every manifest, env holds only non-tunable MINIO_* variables, secrets checksum current.
+assert CI topology guard passes on the tested commit: ok
+replicas=4 policy=Parallel
+required anti-affinity keys=['kubernetes.io/hostname'] preferred anti=None
+required node expressions=[{'key': 'veridex.io/storage-domain', 'operator': 'In', 'values': ['minio']}] preferred node=None
+assert four replicas: ok
+assert required hostname anti-affinity, no preferred rule: ok
+assert required node affinity on veridex.io/storage-domain=minio, no preferred rule: ok
+labelled nodes: ['veridex-agent-1', 'veridex-agent-2', 'veridex-server-1', 'veridex-server-2']
+pod nodes: ['veridex-agent-1', 'veridex-agent-2', 'veridex-server-1', 'veridex-server-2']
+assert exactly the four domains labelled: ok
+assert one pod on each labelled domain: ok
+pdb minAvailable=3 disruptionsAllowed=1
+assert PDB minAvailable 3: ok
+checks failed: 0

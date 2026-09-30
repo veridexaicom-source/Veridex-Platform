@@ -193,34 +193,64 @@ This is the decision O16 left open; merging this design adopts it.
 
 ### 5. Classification of the eight tables without RLS (requirement 5)
 
+Decided in phase 3b (migration 036, 2026-09-28). Three classes:
+
+- **tenant-scoped:** `tenant_isolation` and `platform_scope`, FORCEd;
+- **platform-only:** `platform_scope` alone, FORCEd. A tenant context sees
+  nothing and cannot write. Every runtime caller already runs
+  platform-scoped (checked call site by call site), so a missed scope fails
+  closed instead of reading across tenants;
+- **exempt:** no RLS, for data every tenant must read.
+
 | Table | Class | Reason |
 |---|---|---|
-| `audit_logs` (and partitions) | tenant-scoped, **FORCE** | Has `tenant_id`; tenant admins read their own audit. Platform-wide audit reads go through a definer function, as in section 4. |
-| `audit_chain_head` | cross-tenant, intentional | One global hash chain; its head row has no tenant. |
-| `async_jobs` | classify during implementation | Tenant-scoped if rows carry a tenant. |
-| `idempotency_keys` | classify during implementation | Scope by tenant if the key includes one. |
-| `licenses` | classify during implementation | |
-| `llm_provider_models` | cross-tenant, intentional (tentative) | Global reference data. |
-| `tenant_impersonation_sessions` | tenant-scoped, **FORCE** | Has `tenant_id`. |
-| `tenant_state_transitions` | cross-tenant, intentional | Platform-operator lifecycle log. Migration 021 records that it has no tenant RLS. |
+| `audit_logs` (and partitions) | tenant-scoped | Has `tenant_id`; tenant admins read their own audit. Platform-wide reads (superadmin, `/internal/v1` verification) and the audit flush use platform scope (section 3), not a definer function. |
+| `tenant_impersonation_sessions` | tenant-scoped | Has `tenant_id`. |
+| `audit_chain_head` | platform-only | One global hash chain; written only by the audit flush, which is always platform-scoped. |
+| `tenant_state_transitions` | platform-only | Platform-operator lifecycle log (migration 021); AdminGuard and `/internal/v1` only. |
+| `llm_provider_models` | platform-only | Global model registry, `/v1/admin` only. |
+| `async_jobs` | platform-only | Bulk-import jobs, `/v1/admin` only. Rows carry no tenant column. |
+| `idempotency_keys` | platform-only | No runtime caller and no tenant column. Fails closed until a use is designed. |
+| `licenses` | exempt | Global reference data with no tenant column, read inside tenant requests by the quota and entitlement check. |
 
-Every "intentional" row records its reason in a comment in the migration that
-FORCEs its siblings.
+This replaces the earlier draft, which called `audit_chain_head`,
+`tenant_state_transitions` and `llm_provider_models` "cross-tenant,
+intentional" (readable by any tenant context). Platform-only is strictly
+narrower and every current caller satisfies it.
+
+Each class is recorded as a table comment (`rls-platform-only: <reason>` or
+`rls-exempt: <reason>`), which the RLS lint (section 6) reads.
 
 ### 6. Tests (requirement 6)
 
-- A migration-level integration test connects as `auth_app` through
-  `store.InTenant` and the real store methods. For every tenant-scoped table
-  it asserts:
-  - a cross-tenant read returns zero rows;
+- A migration-level integration test
+  (`store/rls_enforcement_integration_test.go`) connects as `auth_app` through
+  `store.InTenant`, `WithTenant` and the real store methods. It is generic
+  over the catalog: every RLS table is attacked, and "tenant B's rows" are
+  found by evaluating that table's own `tenant_isolation` expression, so a
+  new table is covered automatically and a missing fixture fails. For every
+  tenant-scoped table it asserts:
+  - a cross-tenant read returns zero rows, while the tenant's own rows stay
+    visible;
   - a cross-tenant `UPDATE` or `DELETE` affects zero rows;
   - a cross-tenant `INSERT` violates `WITH CHECK`;
-  - a query outside `InTenant` sees zero rows.
-- The `phase13a` test is rewritten to use the production role and code path,
-  not a hand-set setting.
-- A new CI lint fails when a migration creates a table with a `tenant_id`
-  column but no FORCEd policy, unless an explicit, commented exemption covers
-  it. This repository has no RLS lint today.
+  - a query with no scope sees zero rows, and platform scope sees them all.
+
+  Platform-only tables are unreadable and unwritable from a tenant context.
+  The System catalogue is readable by every tenant and writable by none, and
+  `audit_logs` partitions cannot be queried directly.
+- The `phase13a` test uses the production role, pool and store methods, not a
+  hand-set setting.
+- The RLS lint (`store/rls_lint_integration_test.go`) reads the catalog after
+  every migration has run, so it holds however a later migration is written.
+  It fails when a table is neither FORCEd with policies nor commented
+  `rls-exempt:`; when a table with `tenant_id` has no `tenant_isolation` and
+  is not commented `rls-platform-only:`; when a `WITH CHECK` differs from its
+  `USING`; when `admin_bypass` exists; and when any policy admits every row,
+  except the owner's SELECT-only `definer_lookup`.
+- CI runs as production does: the runtime role is `auth_app` with the CNPG
+  managed role's attributes, and migrations run as a non-superuser owner
+  (`authuser`), whom FORCE binds.
 
 ## Delivery
 
@@ -272,9 +302,17 @@ container.
      method logs `store: unscoped database checkout` with its caller.
      `admin_bypass` stays, so nothing changes for users. Phase 3b waits until
      production shows no unexplained unscoped method.
-   - **3b, enforcement:** the migration that drops `admin_bypass` and FORCEs
-     and classifies the tables, plus the adversarial tests. After this, a
-     missed scope returns empty results rather than another tenant's data.
+   - **3b, enforcement (migration 036):** drops `admin_bypass`, gives every
+     `tenant_isolation` an explicit `WITH CHECK`, FORCEs and classifies the
+     tables (section 5), plus the adversarial tests and the RLS lint. After
+     this, a missed scope returns empty results rather than another tenant's
+     data. Entry condition met 2026-09-28: production's
+     `auth_db_unscoped_checkouts_total` showed only `method="other"`
+     (readiness pings and transaction starts), no store method.
+
+     One defect found and fixed with it: the audit flush wrote the whole
+     cross-tenant batch on its caller's context (`LogSync`), which enforcement
+     would have rejected. The flush is now always platform-scoped.
 4. **Evidence:** the adversarial suite run live, saved under
    `docs/evidence/`. This is part of unit 51's exit gate, and it lifts O16.
 
@@ -292,5 +330,12 @@ container.
 ## Rollback
 
 - Each phase is revertible on its own.
-- Phase 3's migration has a down file that restores `admin_bypass`.
 - Phase 2 reverts by pointing the runtime credential back to the owner.
+- **Phase 3b does not roll back by reverting the image or the PR.** Once
+  migration 036 is applied, an image without it fails in its `migrate` init
+  container (`no migration found for version 36`, verified 2026-09-28), so
+  pods would not start. And `migrate -down` reverts every migration, not one.
+  Roll back forward instead: keep 036's files and add migration 037 whose
+  body is `036_rls_enforce.down.sql`, which restores migration 035's state
+  exactly (`admin_bypass` included). That down file is exercised in CI by the
+  migration round-trip test, which migrates to 024 and back as the owner.

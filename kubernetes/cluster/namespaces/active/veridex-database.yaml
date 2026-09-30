@@ -7,10 +7,6 @@ metadata:
     veridex.io/owner: platform-data
     veridex.io/purpose: Main CloudNativePG cluster, pooler and PITR resources
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    # Ordering decision O10: network policies for this namespace are declared
-    # in kubernetes/cluster/network-policy/declared/ and deliberately NOT
-    # applied until Gate 33 authorizes enforcement. Test data only while set.
-    veridex.io/network-enforcement: deferred-O10
   labels:
     veridex.io/wave: "6"
     veridex.io/role: authoritative-database

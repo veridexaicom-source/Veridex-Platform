@@ -1,0 +1,55 @@
+gate: 14
+check: G14-B11
+captured_utc: 2026-09-28T02:58:34Z
+repo_commit: 613e2437b22c0ecd08aad177a5d08ab1cddfed26
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: kubectl get cronjob/jobs -n monitoring o10-drift-check; kubectl auth can-i <verb> <resource> --as=system:serviceaccount:monitoring:o10-drift-check (break-glass, impersonation only)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: This is a fresh reconfirmation that the P1 scheduled drift check is still running and still read-only; it does not redo the original alert-delivery and missed-run (dead-man) tests, which are unchanged in mechanism since docs/evidence/gates/gate-14/b11-2026-09-25.md and b11-addendum-2026-09-26.md and are cited here rather than re-executed. Re-testing actual alert delivery would mean deliberately breaking the check or its delivery path, which is a separate destructive action this run does not take.
+
+Closure prerequisite P1: scheduled drift check -- fresh live reconfirmation
+
+## Where it runs, and why independent
+
+CronJob monitoring/o10-drift-check, schedule */5 * * * *, running in-cluster,
+independent of the guard it checks (a separate namespace, a separate
+ServiceAccount, no dependency on cluster-policies being Synced).
+
+## Identity: read-only, VERIFIED live via impersonation just now
+
+  kubectl auth can-i create pods --as=system:serviceaccount:monitoring:o10-drift-check -n monitoring
+    -> no
+  kubectl auth can-i update validatingadmissionpolicies --as=system:serviceaccount:monitoring:o10-drift-check
+    -> no
+  kubectl auth can-i delete validatingadmissionpolicybindings --as=system:serviceaccount:monitoring:o10-drift-check
+    -> no
+  kubectl auth can-i '*' '*' --as=system:serviceaccount:monitoring:o10-drift-check
+    -> no
+
+Live ClusterRole o10-drift-check: get-only on the three named O10 policies/
+bindings, get on kube-system namespace, list on networkpolicies and
+ciliumnetworkpolicies. Live Role o10-drift-check-self (monitoring): get-only
+on its own CronJob. No write verb anywhere.
+
+## Recency and interval, VERIFIED live
+
+  schedule: */5 * * * *
+  lastScheduleTime: 2026-09-28T02:55:00Z
+  lastSuccessfulTime: 2026-09-28T02:55:04Z
+  most recent two jobs: o10-drift-check-29842730, o10-drift-check-29842735, both SuccessCriteriaMet, 1 succeeded
+
+Most recent job's own output:
+
+{"check": "o10-drift-check", "fails": [], "guard_objects": [], "result": "PASS", "ts": "2026-09-28T02:55:02.378452+00:00"}
+{"alert": "resolved", "check": "o10-drift-check", "ts": "2026-09-28T02:55:02.394170+00:00"}
+
+## Alert destination and missed-run (dead-man) detection
+
+Unchanged since the original record; cited, not re-executed this run:
+docs/evidence/gates/gate-14/b11-2026-09-25.md (alert destination, test alert
+received, missed-run detection test) and b11-addendum-2026-09-26.md.

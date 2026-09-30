@@ -1,6 +1,7 @@
 package config
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -149,5 +150,120 @@ func TestDeploymentImagesPinnedAndIdentical(t *testing.T) {
 		if strings.Trim(img[i+len("@sha256:"):], "0") == "" {
 			t.Errorf("%s image still carries the all-zero placeholder digest", name)
 		}
+	}
+}
+
+// The audit WORM jobs run cmd/auditworm from the auth-service image; they
+// must run the Deployment's exact build, or an image bump would leave them
+// anchoring or verifying with other code than the service's.
+func TestCronJobImagesMatchTheDeployment(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "..", "kubernetes", "applications", "auth-service")
+	var dep struct {
+		Spec struct {
+			Template struct {
+				Spec struct {
+					Containers []struct {
+						Name  string `yaml:"name"`
+						Image string `yaml:"image"`
+					} `yaml:"containers"`
+				} `yaml:"spec"`
+			} `yaml:"template"`
+		} `yaml:"spec"`
+	}
+	readYAML(t, filepath.Join(dir, "deployment.yaml"), &dep)
+	var server string
+	for _, c := range dep.Spec.Template.Spec.Containers {
+		if c.Name == "auth-service" {
+			server = c.Image
+		}
+	}
+	repo := server[:strings.LastIndex(server, "@")]
+
+	// The image is a private package: a pod running it must get the
+	// ghcr-pull Secret from its ServiceAccount or its own spec, or the pull
+	// fails with 401 (the first anchor runs on 2026-09-29 did).
+	pullers := map[string]bool{}
+	sb, err := os.ReadFile(filepath.Join(dir, "serviceaccount.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sdec := yaml.NewDecoder(strings.NewReader(string(sb)))
+	for {
+		var sa struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+			ImagePullSecrets []struct {
+				Name string `yaml:"name"`
+			} `yaml:"imagePullSecrets"`
+		}
+		if err := sdec.Decode(&sa); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range sa.ImagePullSecrets {
+			if sa.Kind == "ServiceAccount" && s.Name == "ghcr-pull" {
+				pullers[sa.Metadata.Name] = true
+			}
+		}
+	}
+
+	b, err := os.ReadFile(filepath.Join(dir, "audit-worm-cronjobs.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := yaml.NewDecoder(strings.NewReader(string(b)))
+	jobs := 0
+	for {
+		var cj struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+			Spec struct {
+				JobTemplate struct {
+					Spec struct {
+						Template struct {
+							Spec struct {
+								ServiceAccountName string `yaml:"serviceAccountName"`
+								ImagePullSecrets   []struct {
+									Name string `yaml:"name"`
+								} `yaml:"imagePullSecrets"`
+								Containers []struct {
+									Image string `yaml:"image"`
+								} `yaml:"containers"`
+							} `yaml:"spec"`
+						} `yaml:"template"`
+					} `yaml:"spec"`
+				} `yaml:"jobTemplate"`
+			} `yaml:"spec"`
+		}
+		if err := dec.Decode(&cj); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if cj.Kind != "CronJob" {
+			continue
+		}
+		jobs++
+		pod := cj.Spec.JobTemplate.Spec.Template.Spec
+		canPull := pullers[pod.ServiceAccountName]
+		for _, s := range pod.ImagePullSecrets {
+			canPull = canPull || s.Name == "ghcr-pull"
+		}
+		for _, c := range pod.Containers {
+			if strings.HasPrefix(c.Image, repo+"@") && c.Image != server {
+				t.Errorf("CronJob %s runs %s but the Deployment runs %s -- bump them together", cj.Metadata.Name, c.Image, server)
+			}
+			if strings.HasPrefix(c.Image, repo+"@") && !canPull {
+				t.Errorf("CronJob %s runs the private image but neither its ServiceAccount %q nor its pod spec lists imagePullSecrets ghcr-pull", cj.Metadata.Name, pod.ServiceAccountName)
+			}
+		}
+	}
+	if jobs != 2 {
+		t.Fatalf("found %d CronJobs in audit-worm-cronjobs.yaml, want 2", jobs)
 	}
 }

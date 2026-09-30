@@ -1,0 +1,70 @@
+# Test double for kubectl, used only by Test-AuthSuperadminE2E.ps1:
+#   config current-context    -> the kubeconfig file's content (its "current context")
+#   get namespace kube-system -> $env:FAKE_CLUSTER_UID for context 'fake-ctx', another UID
+#                                for any other context; --context wins over the file
+#   get cluster ... auth      -> auth-1
+#   exec -i ... -- psql ...   -> stdin piped to psql in the $env:FAKE_PG_CONTAINER database
+#   port-forward ... L:8080   -> TCP relay 127.0.0.1:L -> 127.0.0.1:$env:FAKE_AUTH_PORT, or per
+#                                $env:FAKE_PF_MODE: 'impostor' (a detached process that is NOT
+#                                this one's child owns the port and relays to the real service,
+#                                so its JWKS is genuine) or 'emptyjwks' (answers 200 {"keys":[]})
+#   relay-serve L A           -> internal: the impostor's relay
+# Arguments are appended to $env:FAKE_ARGLOG.
+$ErrorActionPreference = 'Stop'
+if ($env:FAKE_ARGLOG) { Add-Content -LiteralPath $env:FAKE_ARGLOG -Value ("kubectl " + ($args -join ' ')) }
+$a = $args -join ' '
+
+function Relay([int]$Listen, [int]$Upstream) {
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Listen)
+    $listener.Start()
+    while ($true) {
+        $client = $listener.AcceptTcpClient()
+        $up = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $Upstream)
+        $c = $client.GetStream(); $u = $up.GetStream()
+        # Both directions in the background so a kept-alive connection never
+        # blocks the next accept. Test-only: sockets close with the process.
+        [void]$c.CopyToAsync($u); [void]$u.CopyToAsync($c)
+    }
+}
+
+if ($args[0] -eq 'relay-serve') { Relay ([int]$args[1]) ([int]$args[2]) }
+
+$kubeconfig = $args[[array]::IndexOf($args, '--kubeconfig') + 1]
+$ctxIndex = [array]::IndexOf($args, '--context')
+$context = if ($ctxIndex -ge 0) { $args[$ctxIndex + 1] } else { (Get-Content -Raw -LiteralPath $kubeconfig).Trim() }
+
+if ($a -match 'config current-context') { (Get-Content -Raw -LiteralPath $kubeconfig).Trim(); exit 0 }
+if ($a -match 'get namespace kube-system') {
+    if ($context -eq 'fake-ctx') { $env:FAKE_CLUSTER_UID } else { 'ffffffff-0000-0000-0000-00000000e7c1' }
+    exit 0
+}
+if ($a -match 'get cluster\.postgresql\.cnpg\.io auth') { 'auth-1'; exit 0 }
+if ($a -match ' exec -i .* -- psql ') {
+    $sql = [Console]::In.ReadToEnd()
+    $sql | docker exec -i $env:FAKE_PG_CONTAINER psql -U postgres -d $env:FAKE_PG_DB -X -q -t -A -v ON_ERROR_STOP=1
+    exit $LASTEXITCODE
+}
+if ($a -match 'port-forward .* (\d+):8080') {
+    $port = [int]$Matches[1]
+    switch ($env:FAKE_PF_MODE) {
+        'impostor' {
+            # Win32_Process.Create: the new process's parent is the WMI host,
+            # not this process, exactly like an unrelated program on the port.
+            [void](Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+                CommandLine = "pwsh -NoProfile -File `"$PSCommandPath`" relay-serve $port $env:FAKE_AUTH_PORT" })
+            while ($true) { Start-Sleep -Seconds 60 }
+        }
+        'emptyjwks' {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port); $listener.Start()
+            while ($true) {
+                $c = $listener.AcceptTcpClient(); $st = $c.GetStream(); $r = [System.IO.StreamReader]::new($st)
+                while (($line = $r.ReadLine()) -ne '' -and $null -ne $line) { }
+                $body = '{"keys":[]}'
+                $resp = "HTTP/1.1 200 OK`r`nContent-Type: application/jwk-set+json`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n$body"
+                $bytes = [System.Text.Encoding]::ASCII.GetBytes($resp); $st.Write($bytes, 0, $bytes.Length); $st.Flush(); $c.Close()
+            }
+        }
+        default { Relay $port ([int]$env:FAKE_AUTH_PORT) }
+    }
+}
+[Console]::Error.WriteLine("fake kubectl: unsupported '$a'"); exit 2

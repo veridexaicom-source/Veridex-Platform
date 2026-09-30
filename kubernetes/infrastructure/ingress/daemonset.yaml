@@ -71,7 +71,12 @@ spec:
             # site is new here: the Deployment deliberately keeps watching only
             # argocd,monitoring during the cutover, so the two do not start
             # serving the site on different ports at the same time.
-            - --providers.kubernetescrd.namespaces=argocd,monitoring,site
+            # veridex-messaging (2026-09-29) is for the Temporal Web UI's route
+            # only; that route and its login land in a separate change. Watching
+            # a namespace publishes nothing by itself: only an IngressRoute
+            # there does, and cross-namespace references stay off (the
+            # provider's allowCrossNamespace default is false).
+            - --providers.kubernetescrd.namespaces=argocd,monitoring,site,veridex-messaging
             - --ping=true
             - --log.level=INFO
             - --api.dashboard=false

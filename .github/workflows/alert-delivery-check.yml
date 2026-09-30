@@ -1,0 +1,53 @@
+# Prove from live metrics that Alertmanager is delivering, D25 heartbeat
+# included, with scripts/check-alert-delivery.py.
+#
+# Manual only, read only: GET instant queries against VictoriaMetrics through
+# Grafana's data source proxy, authenticated by a Viewer-role Grafana service
+# account token. It writes nothing anywhere. Run it at least --window after
+# any Alertmanager rollout: counters restart with the pod, so a shorter
+# history fails H1 honestly rather than passing.
+#
+# Runbook: docs/runbooks/alert-notifications.md ("Alert delivery check").
+name: Alert delivery check
+
+on:
+  workflow_dispatch:
+    inputs:
+      window:
+        description: "Lookback window, at least 10m (e.g. 30m, 2h)"
+        required: true
+        default: 30m
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alert-delivery-check
+  cancel-in-progress: false
+
+env:
+  GRAFANA_URL: https://grafana.veridexeai.com
+
+jobs:
+  check:
+    name: Check alert delivery
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Inputs reach the shell through env, never interpolated into the
+      # script body, so an input cannot inject commands. The script also
+      # rejects any window that is not <digits>m or <digits>h.
+      - name: Check
+        env:
+          GRAFANA_READ_TOKEN: ${{ secrets.GRAFANA_READ_TOKEN }}
+          WINDOW: ${{ inputs.window }}
+        run: |
+          python3 scripts/check-alert-delivery.py --grafana-url "$GRAFANA_URL" --window "$WINDOW"

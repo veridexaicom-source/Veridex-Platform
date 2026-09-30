@@ -1,4 +1,4 @@
-# Network-policy-capable API inventory (ordering decision O10).
+# Network-policy-capable API inventory (written for O10; kept after O19).
 #
 # Every API this cluster serves, or could serve through a pinned component,
 # that can allow, deny, redirect or intercept pod traffic is listed here with
@@ -8,13 +8,12 @@
 #     bump can add CRDs, so it forces this inventory to be re-derived);
 #   - a CustomResourceDefinition anywhere in kubernetes/ or gitops/ has a
 #     policy-capable group or kind and is not listed here;
-#   - a `covered` entry is not matched by the O10 admission policies in
-#     kubernetes/cluster/policies/o10-network-policy-deferral.yaml, or those
-#     policies match something not listed as covered.
+#   (a third rule, tying `covered` entries to the O10 admission guard, was
+#   retired with that guard under ordering decision O19, 2026-09-28).
 #
 # Classes
-#   covered        can enforce access control on pods; CREATE/UPDATE denied by
-#                  the O10 admission policies while O10 is active.
+#   covered        can enforce access control on pods. (Its CREATE/UPDATE
+#                  was denied by the O10 guard until O19 retired it.)
 #   steering       cannot express an allow/deny rule, but can redirect or
 #                  intercept traffic. Not covered by admission; the feature
 #                  state and live object count are checked by G14-B8.

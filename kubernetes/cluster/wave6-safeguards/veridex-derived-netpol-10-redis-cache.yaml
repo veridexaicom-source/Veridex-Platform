@@ -1,0 +1,76 @@
+---
+# ENFORCED (2026-09-28). Rendered by the wave6-safeguards Application.
+# Test plan and rollback: docs/data-plane/veridex-derived-network-policy-enforcement.md.
+#
+# Shared Redis cache: TLS-only port 6379 from labelled clients (for now only
+# the Gate 14 test clients in this namespace, veridex.io/redis-client=true)
+# and from the kubelet for its TCP probes. Redis makes no outbound
+# connections, so its egress is DNS only (00-baseline.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-cache
+  namespace: veridex-derived
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis-cache
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              veridex.io/redis-client: "true"
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+# Kubelet TCP probes (readiness every 10 s, liveness every 20 s, both on
+# 6379) originate on the host; NetworkPolicy cannot name the host, so this
+# rule is a CiliumNetworkPolicy. host, remote-node, health AND world: on this
+# cluster Cilium intermittently classifies the kubelet's probe source as
+# `world`, which dropped probes and crash-looped Argo CD
+# (kubernetes/cluster/policies/argocd-health-probes.yaml). `world` is
+# accepted here for the same reason as auth-service's: 6379 is the only
+# listener, TLS 1.3 only (`port 0`, `tls-port 6379` in
+# kubernetes/platform/cache/redis/10-config.yaml), with ACL users from an
+# encrypted aclfile, and pod IPs are not routable from outside the cluster.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: redis-cache-probes
+  namespace: veridex-derived
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis-cache
+  ingress:
+    - fromEntities: [host, remote-node, health, world]
+      toPorts:
+        - ports: [{port: "6379", protocol: TCP}]
+---
+# Redis clients: egress to redis-cache on 6379 only (DNS comes from
+# 00-baseline.yaml). Without this, default-deny egress would stop every
+# client connecting, including the Gate 14 Redis checks. No ingress rule, so
+# the namespace default-deny refuses all ingress to clients.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-clients
+  namespace: veridex-derived
+spec:
+  podSelector:
+    matchLabels:
+      veridex.io/redis-client: "true"
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis-cache
+      ports:
+        - protocol: TCP
+          port: 6379

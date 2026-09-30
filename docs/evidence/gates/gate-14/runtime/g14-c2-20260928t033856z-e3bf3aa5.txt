@@ -1,0 +1,120 @@
+gate: 14
+check: G14-C2
+captured_utc: 2026-09-28T03:42:39Z
+repo_commit: 05349c0f7f1ecc73d60630e5aa2d66ccb352c236
+plan_commit: UNKNOWN
+plan_sha256: UNKNOWN
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: operator-captured
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -image ghcr.io/caribrefresh-source/gate14-data-worker@sha256:de29f66c7addf97b11cd257680e247df8382f59608f4acfd0f63a614f1d2390e -checks c1,c2 -out ..\..\docs\evidence\gates\gate-14\runtime -repo-commit 05349c0f7f1ecc73d60630e5aa2d66ccb352c236 -allow-test-write -allow-create
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: does not prove a restore without the production cluster (Gate 29) or to a rebuilt cluster (Gate 16/29); 'rows committed at or before T' is counted as rows whose created_at (the inserting statement's now()) is <= T, exact here because each marker commits in its own statement and the only rows near T are this run's markers seconds apart; T is the first whole second at least 3 s after marker A's created_at, because CloudNativePG's targetTime is given in RFC 3339
+run_nonce: 20260928T033856Z-e3bf3aa5
+authorization_classes: test-write, create
+
+database restore
+
+--- PASS clauses ---
+PASS  C2 marker A archived: segment W listed with the read-only key within 300 s  (W=000000020000000000000016 key=main/main/wals/0000000200000000/000000020000000000000016.gz after=12s)
+PASS  C2 marker A archived: segment size > 0  (size=16606)
+PASS  C2 marker A archived: pg_stat_archiver.last_archived_wal >= W  (last_archived_wal=000000020000000000000016 W=000000020000000000000016)
+PASS  C2 marker A archived: pg_stat_archiver.failed_count = F0  (failed_count=1 F0=1)
+PASS  C2 marker B archived: segment W listed with the read-only key within 300 s  (W=000000020000000000000017 key=main/main/wals/0000000200000000/000000020000000000000017.gz after=12s)
+PASS  C2 marker B archived: segment size > 0  (size=16602)
+PASS  C2 marker B archived: pg_stat_archiver.last_archived_wal >= W  (last_archived_wal=000000020000000000000017 W=000000020000000000000017)
+PASS  C2 marker B archived: pg_stat_archiver.failed_count = F0  (failed_count=1 F0=1)
+PASS  restore Cluster Ready within 30 min  (took 2m19s, phase "Cluster in healthy state")
+PASS  marker A present with the exact nonce  (marker 20260928T033856Z-e3bf3aa5-A present=true)
+PASS  marker B absent  (marker 20260928T033856Z-e3bf3aa5-B present=false)
+PASS  restored g14_markers count = source rows committed at or before T  (restored=5 source_at_T=5)
+PASS  restore Cluster used only the restore key  (externalClusters barmanObjectName=[main-restore-20260928t033856z-e3bf3aa5-source], plugins (WAL archiver)=0, ObjectStore main-restore-20260928t033856z-e3bf3aa5-source credentials -> main-restore-20260928t033856z-e3bf3aa5-b2/main-restore-20260928t033856z-e3bf3aa5-b2)
+
+--- harness ---
+03:39:17.163Z authorization classes enabled by the operator for this run: test-write, create
+03:39:17.545Z Cluster main: instances=3 ready=3 primary=main-2 phase="Cluster in healthy state" conditions=map[ConsistentSystemID:True ContinuousArchiving:True Initialized:True LastBackupSucceeded:True Ready:True]
+03:39:17.807Z B2 (restore key): 26 objects under main/main/wals/, 21 in the <16 hex>/<24 hex>[.gz] layout
+03:39:18.167Z precondition: latest completed base backup main-nightly-20260928023000 stoppedAt 2026-09-28T02:30:09Z
+03:39:18.167Z step pg-insert:a: create Job veridex-database/g14-c2-pg-insert-a-20260928t033856z-e3bf3aa5
+03:39:24.398Z step pg-insert:a: Job g14-c2-pg-insert-a-20260928t033856z-e3bf3aa5 deleted
+03:39:24.398Z step 1: marker A 20260928T033856Z-e3bf3aa5-A id=35 created_at=2026-09-28T03:39:19.375001Z W=000000020000000000000016
+03:39:25.533Z C2 marker A archived: pg_switch_wal() on main-2 at 2026-09-28T03:39:24.3987147Z; W=000000020000000000000016 F0=1
+03:39:36.175Z B2 (restore key): main/main/wals/0000000200000000/000000020000000000000016.gz size 16606, 11.777s after the switch
+03:39:36.175Z assert PASS: C2 marker A archived: segment W listed with the read-only key within 300 s (W=000000020000000000000016 key=main/main/wals/0000000200000000/000000020000000000000016.gz after=12s)
+03:39:36.175Z assert PASS: C2 marker A archived: segment size > 0 (size=16606)
+03:39:36.951Z assert PASS: C2 marker A archived: pg_stat_archiver.last_archived_wal >= W (last_archived_wal=000000020000000000000016 W=000000020000000000000016)
+03:39:36.951Z assert PASS: C2 marker A archived: pg_stat_archiver.failed_count = F0 (failed_count=1 F0=1)
+03:39:36.951Z step pg-point: create Job veridex-database/g14-c2-pg-point-20260928t033856z-e3bf3aa5
+03:39:45.557Z step pg-point: Job g14-c2-pg-point-20260928t033856z-e3bf3aa5 deleted
+03:39:45.559Z step 3: T=2026-09-28T03:39:23Z (source rows with created_at <= T: 5); step 4: marker B 20260928T033856Z-e3bf3aa5-B created_at=2026-09-28T03:39:40.275538Z W=000000020000000000000017
+03:39:46.668Z C2 marker B archived: pg_switch_wal() on main-2 at 2026-09-28T03:39:45.5599516Z; W=000000020000000000000017 F0=1
+03:39:57.411Z B2 (restore key): main/main/wals/0000000200000000/000000020000000000000017.gz size 16602, 11.851s after the switch
+03:39:57.411Z assert PASS: C2 marker B archived: segment W listed with the read-only key within 300 s (W=000000020000000000000017 key=main/main/wals/0000000200000000/000000020000000000000017.gz after=12s)
+03:39:57.411Z assert PASS: C2 marker B archived: segment size > 0 (size=16602)
+03:39:58.169Z assert PASS: C2 marker B archived: pg_stat_archiver.last_archived_wal >= W (last_archived_wal=000000020000000000000017 W=000000020000000000000017)
+03:39:58.169Z assert PASS: C2 marker B archived: pg_stat_archiver.failed_count = F0 (failed_count=1 F0=1)
+03:39:58.567Z created Secret veridex-database/main-restore-20260928t033856z-e3bf3aa5-b2 holding the read-only restore key (values not recorded)
+03:39:58.921Z created ObjectStore veridex-database/main-restore-20260928t033856z-e3bf3aa5-source -> s3://veridex-cnpg-backup/main (restore key only)
+03:39:59.301Z created Cluster veridex-database/main-restore-20260928t033856z-e3bf3aa5: bootstrap.recovery from main-restore-20260928t033856z-e3bf3aa5-source, serverName main, targetTime 2026-09-28T03:39:23Z
+03:39:59.678Z restore Cluster: ready=0 phase=""
+03:40:15.032Z restore Cluster: ready=0 phase="Setting up primary"
+03:40:30.216Z restore Cluster: ready=0 phase="Setting up primary"
+03:40:45.574Z restore Cluster: ready=0 phase="Setting up primary"
+03:41:00.952Z restore Cluster: ready=0 phase="Setting up primary"
+03:41:16.191Z restore Cluster: ready=0 phase="Setting up primary"
+03:41:31.454Z restore Cluster: ready=0 phase="Setting up primary"
+03:41:46.808Z restore Cluster: ready=0 phase="Primary instance is being restarted without a switchover"
+03:42:02.162Z restore Cluster: ready=0 phase="Primary instance is being restarted without a switchover"
+03:42:17.515Z G14-M2 measurement: Cluster main-restore-20260928t033856z-e3bf3aa5 creation to Ready: 2m19s
+03:42:17.515Z assert PASS: restore Cluster Ready within 30 min (took 2m19s, phase "Cluster in healthy state")
+03:42:17.515Z step pg-restore-verify: create Job veridex-database/g14-c2-pg-restore-verify-20260928t033856z-e3bf3aa5
+03:42:23.716Z step pg-restore-verify: Job g14-c2-pg-restore-verify-20260928t033856z-e3bf3aa5 deleted
+03:42:23.716Z assert PASS: marker A present with the exact nonce (marker 20260928T033856Z-e3bf3aa5-A present=true)
+03:42:23.717Z assert PASS: marker B absent (marker 20260928T033856Z-e3bf3aa5-B present=false)
+03:42:23.717Z assert PASS: restored g14_markers count = source rows committed at or before T (restored=5 source_at_T=5)
+03:42:24.444Z assert PASS: restore Cluster used only the restore key (externalClusters barmanObjectName=[main-restore-20260928t033856z-e3bf3aa5-source], plugins (WAL archiver)=0, ObjectStore main-restore-20260928t033856z-e3bf3aa5-source credentials -> main-restore-20260928t033856z-e3bf3aa5-b2/main-restore-20260928t033856z-e3bf3aa5-b2)
+03:42:24.815Z cleanup: restore PVCs [{main-restore-20260928t033856z-e3bf3aa5-1 pvc-8e99d29a-8c9d-4737-aa33-1813f6af2740} {main-restore-20260928t033856z-e3bf3aa5-1-wal pvc-5ef8aacb-5bf4-4bc9-a3c6-fa16d44cd61e}]
+03:42:25.202Z cleanup: Cluster main-restore-20260928t033856z-e3bf3aa5 deleted
+03:42:35.921Z cleanup: restore PVCs gone
+03:42:36.667Z cleanup: PV pvc-8e99d29a-8c9d-4737-aa33-1813f6af2740 (claim veridex-database/main-restore-20260928t033856z-e3bf3aa5-1) deleted
+03:42:37.371Z cleanup: Longhorn volume longhorn-system/pvc-8e99d29a-8c9d-4737-aa33-1813f6af2740 deleted
+03:42:38.097Z cleanup: PV pvc-5ef8aacb-5bf4-4bc9-a3c6-fa16d44cd61e (claim veridex-database/main-restore-20260928t033856z-e3bf3aa5-1-wal) deleted
+03:42:38.843Z cleanup: Longhorn volume longhorn-system/pvc-5ef8aacb-5bf4-4bc9-a3c6-fa16d44cd61e deleted
+03:42:39.240Z cleanup: ObjectStore main-restore-20260928t033856z-e3bf3aa5-source deleted
+03:42:39.641Z cleanup: Secret main-restore-20260928t033856z-e3bf3aa5-b2 deleted
+
+--- worker pg-insert:a, pod veridex-database/g14-c2-pg-insert-a-20260928t033856z-e3bf3aa5-2bwnt on veridex-agent-1 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"main-rw.veridex-database.svc","peer_cn":"main-rw"},"server_version":"18.6 (Debian 18.6-1.pgdg13+2)","row":{"id":35,"marker":"20260928T033856Z-e3bf3aa5-A","created_at":"2026-09-28T03:39:19.375001Z","walfile":"000000020000000000000016","lsn":"0/16000190"}}
+
+--- exec veridex-database/main-2 postgres: SELECT pg_switch_wal(); SELECT failed_count FROM pg_stat_archiver ---
+stdout:
+0/160001A8
+1
+
+stderr:
+
+--- exec veridex-database/main-2 postgres: SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver ---
+stdout:
+000000020000000000000016|1
+
+stderr:
+
+--- worker pg-point, pod veridex-database/g14-c2-pg-point-20260928t033856z-e3bf3aa5-md9gd on veridex-agent-1 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"main-rw.veridex-database.svc","peer_cn":"main-rw"},"t":"2026-09-28T03:39:23Z","source_count_at_t":5,"b":{"id":36,"marker":"20260928T033856Z-e3bf3aa5-B","created_at":"2026-09-28T03:39:40.275538Z","walfile":"000000020000000000000017","lsn":"0/17000190"}}
+
+--- exec veridex-database/main-2 postgres: SELECT pg_switch_wal(); SELECT failed_count FROM pg_stat_archiver ---
+stdout:
+0/170001A8
+1
+
+stderr:
+
+--- exec veridex-database/main-2 postgres: SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver ---
+stdout:
+000000020000000000000017|1
+
+stderr:
+
+--- worker pg-restore-verify, pod veridex-database/g14-c2-pg-restore-verify-20260928t033856z-e3bf3aa5-qbs9m on veridex-agent-1 (unedited log) ---
+G14RESULT {"tls":{"version":"TLS 1.3","verified":true,"server_name":"main-restore-20260928t033856z-e3bf3aa5-rw.veridex-database.svc","peer_cn":"main-restore-20260928t033856z-e3bf3aa5-rw"},"in_recovery":false,"a_present":true,"b_present":false,"fingerprint":{"table_exists":true,"count":5,"md5":"8883e87e0217dca82477f36f912fcbcf"}}

@@ -4,7 +4,8 @@
 // pool's BeforeAcquire hook applies WithTenant's tenant, or clears it, on
 // every checkout. Runs as auth_app (SET ROLE) on a ONE-connection pool, so
 // every step below reuses the same session: a tenant left behind by one
-// checkout would be visible to the next.
+// checkout would be visible to the next. Since phase 3b (migration 036) an
+// unscoped checkout sees no tenant's rows at all.
 //
 // Run with:
 //
@@ -87,9 +88,9 @@ func TestTenantHookScopesEveryCheckout(t *testing.T) {
 		seeA, seeB  bool
 		wantSetting string
 	}{
-		{"no tenant", ctx, true, true, ""},
+		{"no tenant", ctx, false, false, ""},
 		{"tenant A", inA, true, false, tenantA.String()},
-		{"no tenant after A (no leak)", ctx, true, true, ""},
+		{"no tenant after A (no leak)", ctx, false, false, ""},
 		{"tenant B", inB, false, true, tenantB.String()},
 		{"tenant A after B", inA, true, false, tenantA.String()},
 		{"tenant A again (cached)", inA, true, false, tenantA.String()},
@@ -124,7 +125,7 @@ func TestTenantHookScopesEveryCheckout(t *testing.T) {
 	if !sees(inA, userA) || sees(inA, userB) {
 		t.Errorf("after InTenant(B), WithTenant(A) must see tenant A only")
 	}
-	if !sees(ctx, userB) {
-		t.Errorf("after InTenant(B), an unscoped checkout must see every tenant (admin_bypass)")
+	if sees(ctx, userA) || sees(ctx, userB) {
+		t.Errorf("after InTenant(B), an unscoped checkout must see no tenant (fail closed)")
 	}
 }

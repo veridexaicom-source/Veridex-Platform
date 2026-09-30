@@ -2,7 +2,7 @@
 set -euo pipefail
 
 output=${GITHUB_OUTPUT:-/dev/stdout}
-keys=(all site namespace monitoring argocd o10 vm_route rbac yaml ansible minio)
+keys=(all site namespace monitoring argocd vm_route rbac yaml ansible minio object declared)
 for key in "${keys[@]}"; do printf '%s=false\n' "$key" >> "$output"; done
 
 if [[ ${EVENT_NAME:-} == workflow_dispatch ]]; then
@@ -21,15 +21,16 @@ declare -A hit
 while IFS= read -r path; do
   [[ "$path" == .github/workflows/ci.yml || "$path" == .github/scripts/classify-ci-changes.sh ]] && hit[all]=1
   [[ "$path" == apps/site/* ]] && hit[site]=1
-  [[ "$path" == kubernetes/* || "$path" == gitops/* || "$path" == docs/architecture/* || "$path" == scripts/lint-namespace* || "$path" == scripts/lint-appproject-* || "$path" == scripts/lint-wave6-* || "$path" == scripts/lint-network-policy-* || "$path" == scripts/check-o10-* || "$path" == tests/test_namespace* || "$path" == tests/test_appproject* || "$path" == tests/test_wave6_* || "$path" == tests/test_network_policy_* || "$path" == tests/test_check_o10_* || "$path" == tests/test_o10_drift_check.py ]] && hit[namespace]=1
-  [[ "$path" == kubernetes/infrastructure/monitoring/* || "$path" == scripts/lint-monitoring-* || "$path" == scripts/validate-monitoring-* || "$path" == scripts/irm-bootstrap.py || "$path" == scripts/lint-kustomization-* || "$path" == tests/test_monitoring_* || "$path" == tests/test_irm_bootstrap.py || "$path" == tests/test_kustomization_complete.py ]] && hit[monitoring]=1
+  [[ "$path" == kubernetes/* || "$path" == gitops/* || "$path" == docs/architecture/* || "$path" == scripts/lint-namespace* || "$path" == scripts/lint-appproject-* || "$path" == scripts/lint-wave6-* || "$path" == scripts/lint-network-policy-* || "$path" == tests/test_namespace* || "$path" == tests/test_appproject* || "$path" == tests/test_wave6_* || "$path" == tests/test_network_policy_* || "$path" == scripts/check-wave5-wave6-* || "$path" == "docs/Engineering Documents/Initial Stages Plan.txt" || "$path" == tests/test_check_wave5_wave6_* ]] && hit[namespace]=1
+  [[ "$path" == kubernetes/infrastructure/monitoring/* || "$path" == scripts/lint-monitoring-* || "$path" == scripts/validate-monitoring-* || "$path" == scripts/irm-bootstrap.py || "$path" == scripts/check-alert-delivery.py || "$path" == tests/test_check_alert_delivery.py || "$path" == scripts/lint-kustomization-* || "$path" == tests/test_monitoring_* || "$path" == tests/test_irm_bootstrap.py || "$path" == tests/test_kustomization_complete.py ]] && hit[monitoring]=1
   [[ "$path" == ansible/roles/argocd-bootstrap/* || "$path" == scripts/test-argocd-app-health.py ]] && hit[argocd]=1
-  [[ "$path" == kubernetes/cluster/policies/* || "$path" == kubernetes/cluster/namespaces/active/* || "$path" == scripts/test-o10-admission.py ]] && hit[o10]=1
   [[ "$path" == kubernetes/infrastructure/monitoring/vm-readonly.yaml || "$path" == kubernetes/cluster/access/operator.yaml || "$path" == kubernetes/cluster/policies/* || "$path" == scripts/test-vm-readonly-route.py ]] && hit[vm_route]=1
   [[ "$path" == kubernetes/cluster/policies/rbac-guard.yaml || "$path" == kubernetes/cluster/namespaces/active/* || "$path" == kubernetes/cluster/wave6-safeguards/* || "$path" == scripts/test-rbac-guard-admission.py ]] && hit[rbac]=1
   [[ "$path" == ansible/* || "$path" == kubernetes/* || "$path" == gitops/* ]] && hit[yaml]=1
   [[ "$path" == ansible/* || "$path" == scripts/lint-ksops-overlay.py || "$path" == tests/test_node_maintenance.py ]] && hit[ansible]=1
   [[ "$path" == kubernetes/platform/object-storage/* || "$path" == gitops/* || "$path" == ansible/inventory/production/group_vars/all.yml || "$path" == scripts/verify-minio-topology.py || "$path" == tests/test_verify_minio_topology.py ]] && hit[minio]=1
+  [[ "$path" == kubernetes/cluster/object-safeguards/* || "$path" == kubernetes/cluster/namespaces/active/veridex-object.yaml || "$path" == kubernetes/cluster/policies/rbac-guard.yaml || "$path" == kubernetes/cluster/network-policy/declared/veridex-object/* || "$path" == kubernetes/platform/object-storage/* || "$path" == tools/gate13-minio-acceptance/run-gate13-heal-audit.ps1 || "$path" == scripts/test-object-safeguards-admission.py ]] && hit[object]=1
+  [[ "$path" == kubernetes/cluster/network-policy/declared/* || "$path" == kubernetes/cluster/*-safeguards/* || "$path" == scripts/test-declared-network-policies.py ]] && hit[declared]=1
 done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
 
 if [[ ${hit[all]:-0} == 1 ]]; then

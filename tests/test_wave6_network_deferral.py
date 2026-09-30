@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import re
 import shutil
 import tempfile
 import unittest
@@ -50,7 +51,34 @@ class Wave6DeferralTests(unittest.TestCase):
             shutil.copytree(ROOT / part, self.root / part)
         shutil.copytree(ROOT / "docs" / "architecture", self.root / "docs" / "architecture")
         (self.root / "docs" / "evidence").mkdir(parents=True)
-        shutil.copy(ROOT / "docs" / "evidence" / "gate-ledger.md", self.root / "docs" / "evidence" / "gate-ledger.md")
+        # These tests exercise O10's machinery, which applies only while O10
+        # is active. Gate 33 closed on 2026-09-28 and ended O10 in the real
+        # ledger, so the copy drops Gate 33's closed row (and any Gate 15
+        # row, which O10 forbids) to represent the O10-active ledger. The
+        # machinery must keep working: reverting Gate 33's closure makes O10
+        # active again. test_real_ledger_has_ended_o10 covers the real state.
+        ledger = (ROOT / "docs" / "evidence" / "gate-ledger.md").read_text(encoding="utf-8")
+        kept = [line for line in ledger.split("\n") if not re.match(r"^\| (33|15) \|", line)]
+        (self.root / "docs" / "evidence" / "gate-ledger.md").write_text("\n".join(kept), encoding="utf-8")
+        # O19 (2026-09-28) removed the O10 guard from the repository. The
+        # O10-era tree these tests model had it at its original path, rendered
+        # by cluster-policies, so the archived copy is put back there.
+        shutil.copy(ROOT / "tests" / "fixtures" / "o10-guard-2026-09-28.yaml",
+                    self.root / "kubernetes" / "cluster" / "policies" / "o10-network-policy-deferral.yaml")
+        # veridex-derived was enforced after O19 (2026-09-28) by moving its
+        # declared policies into wave6-safeguards; in the O10-era tree they
+        # were only declared.
+        declared = self.root / "kubernetes" / "cluster" / "network-policy" / "declared" / "veridex-derived"
+        declared.mkdir(parents=True, exist_ok=True)
+        for p in sorted((self.root / "kubernetes" / "cluster" / "wave6-safeguards").glob("veridex-derived-netpol-*.yaml")):
+            shutil.move(str(p), str(declared / p.name.replace("veridex-derived-netpol-", "")))
+        # O19 also removed the deferred-O10 annotation from the four O10
+        # namespaces; the O10-era tree carried it.
+        for ns in MODULE.COVERED:
+            path = self.root / "kubernetes" / "cluster" / "namespaces" / "active" / f"{ns}.yaml"
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc["metadata"]["annotations"][MODULE.ANNOTATION[0]] = MODULE.ANNOTATION[1]
+            path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -720,6 +748,18 @@ class Wave6DeferralTests(unittest.TestCase):
     def test_closing_row_ends_o10(self):
         self.append_ledger_row("| O99 | 2026-10-30 | x | closes O10 | owner |")
         self.assertEqual([], self.errors(AFTER_EXPIRY))
+
+    def test_fixture_represents_o10_active(self):
+        # Guards the setUp rewrite: if it stopped stripping, every rejection
+        # test above would silently pass for the wrong reason.
+        active, _, _ = MODULE.o10_state(self.root, BEFORE_EXPIRY)
+        self.assertTrue(active)
+
+    def test_real_ledger_has_ended_o10(self):
+        # Gate 33 closed 2026-09-28 (ledger row 33); O10 ends with it.
+        active, _, errors = MODULE.o10_state(ROOT, AFTER_EXPIRY)
+        self.assertFalse(active)
+        self.assertEqual([], errors)
 
 
 if __name__ == "__main__":

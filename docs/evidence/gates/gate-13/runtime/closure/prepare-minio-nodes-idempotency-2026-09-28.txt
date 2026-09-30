@@ -1,0 +1,71 @@
+gate: 13
+check: G13-C11-IDEMPOTENCY (host automation rerun, skill Sec.7 close procedure)
+captured_utc: 2026-09-28T00:52:00Z
+repo_commit: 48cc025fce325e150c31d136b998122a4408ba61
+plan_commit: f3a94c675163f83dc4a83c085b7266533c70566e
+plan_sha256: 570f85ca54e0e67e929564e1aecf18fd4af9e52653495a4e6aeac6875a54d10f
+target_identity: hosts veridex-server-1/2/3, veridex-agent-1/2 (SSH host-key fingerprints in ansible/files/known_hosts)
+captured_by: agent
+command: ANSIBLE_CONFIG=$PWD/ansible.cfg ~/.venvs/veridex-ansible/bin/ansible-playbook playbooks/prepare-minio-nodes.yml (WSL, from ansible/)
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: A first attempt, run against a locally pip-installed ansible-core 2.20.1 instead of this repo's pinned 2.21.4 (ansible/requirements-python.txt), reported changed=1 on the directory-creation task on all four domain nodes even though the live directories already matched the desired owner/group/mode exactly (stat VERIFIED: uid=1000 gid=1000 mode=0750 on all four). That was an artifact of the wrong control-node tooling version, not live drift -- re-run through the pinned venv (~/.venvs/veridex-ansible, ansible-core 2.21.4) is the run recorded below and is changed=0 throughout. The mismatch itself is noted as a residual finding: this workstation's default `pip`-installed ansible-core drifts from the pinned version, and a future operator without the already-existing venv could reproduce the same false non-idempotency and misdiagnose it as a regression.
+
+# prepare-minio-nodes.yml rerun, pinned ansible-core 2.21.4
+
+PLAY [Create the MinIO data path on the four storage domains] ******************
+
+TASK [minio-node-storage : Assert the MinIO domain list is exactly four distinct inventory hosts] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-storage : Assert the MinIO path is absolute and outside the Longhorn data path] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-storage : Create the MinIO data path] *************************
+skipping: [veridex-server-3]
+ok: [veridex-server-2]
+ok: [veridex-agent-1]
+ok: [veridex-server-1]
+ok: [veridex-agent-2]
+
+TASK [minio-node-storage : Read the mountpoint backing the MinIO data path] ****
+skipping: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-server-1]
+ok: [veridex-agent-2]
+ok: [veridex-server-2]
+
+TASK [minio-node-storage : Assert the MinIO data path is not backed by a Longhorn mount] ***
+ok: [veridex-server-1]
+ok: [veridex-server-2]
+skipping: [veridex-server-3]
+ok: [veridex-agent-1]
+ok: [veridex-agent-2]
+
+PLAY [Label the four MinIO storage domains] ************************************
+
+TASK [minio-node-labels : Assert the MinIO domain list is exactly four distinct inventory hosts] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-labels : Add the MinIO storage-domain label to the four domain nodes] ***
+ok: [veridex-server-1] => (item=veridex-agent-1)
+ok: [veridex-server-1] => (item=veridex-agent-2)
+ok: [veridex-server-1] => (item=veridex-server-1)
+ok: [veridex-server-1] => (item=veridex-server-2)
+
+TASK [minio-node-labels : Remove the label from every node that is not a MinIO domain] ***
+ok: [veridex-server-1] => (item=veridex-server-3)
+
+TASK [minio-node-labels : Read the nodes that now carry the MinIO storage-domain label] ***
+ok: [veridex-server-1]
+
+TASK [minio-node-labels : Assert exactly the four declared domains carry the label] ***
+ok: [veridex-server-1]
+
+PLAY RECAP *********************************************************************
+veridex-agent-1            : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+veridex-agent-2            : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+veridex-server-1           : ok=10   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+veridex-server-2           : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+veridex-server-3           : ok=0    changed=0    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0
