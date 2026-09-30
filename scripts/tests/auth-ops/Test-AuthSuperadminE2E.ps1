@@ -128,9 +128,9 @@ try {
 
     # Review findings (PR #326). Vault helpers edit the fake store directly.
     function VaultItem { (Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json).items | Where-Object name -eq 'Veridex Auth - Platform Superadmin' }
-    function SetVaultItem([scriptblock]$Change) {
+    function SetVaultItem([scriptblock]$Change, [string]$Name = 'Veridex Auth - Platform Superadmin') {
         $v = Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json
-        $it = $v.items | Where-Object name -eq 'Veridex Auth - Platform Superadmin'
+        $it = $v.items | Where-Object name -eq $Name
         & $Change $it
         $v | ConvertTo-Json -Depth 20 | Set-Content $env:FAKE_BW_STORE
     }
@@ -270,6 +270,74 @@ try {
     SetVaultItem { param($it) $it.notes = $it.notes -replace 'enrolled [^;)]+', 'enrolled 2001-01-01T00:00:00.0000000Z' }
     $out = (& $run $email *>&1 | Out-String)
     Check 'R9: a codes block stamped with another enrollment is replaced' ($out -match 'missing or stale')
+
+
+    # ---- Unit-51 fixtures (New-Unit51TestFixtures.ps1), run as the superadmin created above.
+    $fixtures = { & (Join-Path $scripts 'New-Unit51TestFixtures.ps1') -Kubeconfig $kubeconfig -LocalPort (FreePort) -Confirm:$false }
+    function FixtureItems { @((Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json).items | Where-Object { $_.name -like 'unit51-test *' }) }
+    function Direct([string]$Method, [string]$Path, $Body, [string]$Token, [string]$Tenant) {
+        $h = @{}; if ($Token) { $h.Authorization = "Bearer $Token" }; if ($Tenant) { $h['X-Tenant-ID'] = $Tenant }
+        $a = @{ Uri = "http://127.0.0.1:$authPort$Path"; Method = $Method; Headers = $h; SkipHttpErrorCheck = $true }
+        if ($null -ne $Body) { $a.Body = ($Body | ConvertTo-Json -Compress); $a.ContentType = 'application/json' }
+        $r = Invoke-WebRequest @a
+        [pscustomobject]@{ Status = [int]$r.StatusCode; Json = $(try { $r.Content | ConvertFrom-Json } catch { $null }) }
+    }
+
+    & $fixtures
+    $tenantRows = Psql "SELECT slug || ',' || type || ',' || status FROM tenants WHERE slug LIKE 'unit51-test-%' ORDER BY slug"
+    $fx = ($tenantRows -split "`n")[0] -replace '^unit51-test-a-([0-9a-f]{8}),.*$', '$1'
+    Check 'FX1: two active test tenants, a and b, sharing one fixture id' (
+        ($tenantRows -split "`n").Count -eq 2 -and $tenantRows -match "unit51-test-a-$fx,test,active" -and $tenantRows -match "unit51-test-b-$fx,test,active")
+    $items = FixtureItems
+    Check 'FX1: six Bitwarden items in folder "Veridex Auth - unit51-test", example.com usernames' (
+        $items.Count -eq 6 -and -not ($items | Where-Object { $_.login.username -notlike "unit51-*-$fx@example.com" }) -and
+        ((Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json).folders | Where-Object id -eq $items[0].folderId).name -eq 'Veridex Auth - unit51-test')
+    $roleRows = Psql "SELECT u.email || ':' || coalesce(string_agg(r.name, ',' ORDER BY r.name), '') FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.id LEFT JOIN roles r ON r.id = ur.role_id WHERE u.email LIKE 'unit51-%' GROUP BY u.email ORDER BY u.email"
+    # Every new user also gets the tenant's default 'user' role (UserService.Create).
+    $want = @(foreach ($l in 'a', 'b') { foreach ($r in 'admin', 'member1', 'member2') { "unit51-$l-$r-$fx@example.com:$(if ($r -eq 'admin') { 'tenant-admin,user' } else { 'user' })" } }) | Sort-Object
+    Check 'FX1: six accounts; admins hold exactly tenant-admin + user, members exactly user' ((($roleRows -split "`n") -join '|') -ceq ($want -join '|'))
+
+    # The role really grants tenant-admin authority in its own tenant, and a member is refused.
+    $tenantA = Psql "SELECT id FROM tenants WHERE slug = 'unit51-test-a-$fx'"
+    $cred = { param($role) $it = FixtureItems | Where-Object name -eq "unit51-test a $role ($fx)"; @{ email = $it.login.username; password = $it.login.password } }
+    $adminTok = (Direct POST '/v1/token/create' (& $cred 'admin')).Json.access_token
+    $memberTok = (Direct POST '/v1/token/create' (& $cred 'member1')).Json.access_token
+    Check 'FX2: tenant admin reads its tenant''s users (200); a member is refused (403)' (
+        (Direct GET '/v1/tenant/users' $null $adminTok $tenantA).Status -eq 200 -and (Direct GET '/v1/tenant/users' $null $memberTok $tenantA).Status -eq 403)
+
+    # Idempotent re-run.
+    $before = Get-Content -Raw $env:FAKE_BW_STORE
+    $usersBefore = Psql "SELECT count(*) FROM users WHERE email LIKE 'unit51-%'"
+    & $fixtures | Out-Null
+    Check 'FX3: a re-run creates nothing and changes no vault item' (
+        (Psql "SELECT count(*) FROM tenants WHERE slug LIKE 'unit51-test-%'") -eq '2' -and (Psql "SELECT count(*) FROM users WHERE email LIKE 'unit51-%'") -eq $usersBefore -and
+        (@((Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json).items | Where-Object { $_.name -like 'unit51-test *' } | ForEach-Object { $_.login.password }) -join ',') -ceq
+        (@(($before | ConvertFrom-Json).items | Where-Object { $_.name -like 'unit51-test *' } | ForEach-Object { $_.login.password }) -join ','))
+
+    # A fixture account whose Bitwarden item is gone is refused, not recreated.
+    $saved = Get-Content -Raw $env:FAKE_BW_STORE
+    $v = $saved | ConvertFrom-Json; $v.items = @($v.items | Where-Object name -ne "unit51-test b member2 ($fx)"); $v | ConvertTo-Json -Depth 20 | Set-Content $env:FAKE_BW_STORE
+    $refused = try { & $fixtures; $false } catch { $_.Exception.Message -match 'holds no .* item' }
+    Check 'FX4: an account without its Bitwarden item is refused; no item or account is recreated' (
+        $refused -and -not (FixtureItems | Where-Object name -eq "unit51-test b member2 ($fx)") -and (Psql "SELECT count(*) FROM users WHERE email LIKE 'unit51-%'") -eq $usersBefore)
+    Set-Content $env:FAKE_BW_STORE $saved
+
+    # A stored password that no longer logs in is refused.
+    SetVaultItem -Name "unit51-test a member1 ($fx)" { param($it) $it.login.password = 'Wrong-Passw0rd-' + [guid]::NewGuid().ToString('N') }
+    $refused = try { & $fixtures; $false } catch { $_.Exception.Message -match 'does not log in with its Bitwarden password' }
+    Check 'FX5: a fixture account whose stored password fails is refused' $refused
+    Set-Content $env:FAKE_BW_STORE $saved
+
+    # A second fixture set is refused rather than mixed with the first.
+    Psql "INSERT INTO tenants (id, name, slug, type) VALUES (gen_random_uuid(), 'stray', 'unit51-test-a-deadbeef', 'test')" | Out-Null
+    $refused = try { & $fixtures; $false } catch { $_.Exception.Message -match 'More than one unit-51 fixture set' }
+    Check 'FX6: a second fixture set is refused' $refused
+    Psql "DELETE FROM tenants WHERE slug = 'unit51-test-a-deadbeef'" | Out-Null
+
+    # No fixture password in any process argument.
+    $argLog = Get-Content -Raw $env:FAKE_ARGLOG
+    $fxSecrets = @(FixtureItems | ForEach-Object { $_.login.password })
+    Check "FX7: none of $($fxSecrets.Count) fixture passwords appears in any bw/kubectl argument" (-not ($fxSecrets | Where-Object { $argLog.Contains($_) }))
 
     # F6: no port-forward or its logs left behind.
     Check 'F6: no port-forward process left running' (-not (Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' }))
