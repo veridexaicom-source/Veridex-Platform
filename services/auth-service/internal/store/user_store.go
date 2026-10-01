@@ -74,7 +74,9 @@ func (s *UserStore) Get(ctx context.Context, id uuid.UUID) (*model.User, error) 
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("user not found")
+			// The sentinel (same text as before), so callers can tell "no such
+			// user" -- or one RLS hides -- from a database failure.
+			return nil, ErrUserNotFound
 		}
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}

@@ -2,6 +2,8 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -55,6 +57,10 @@ func (h *RBACHandler) Check(w http.ResponseWriter, r *http.Request) {
 //   - a tenant admin may check a user of their own tenant;
 //   - nobody else may check another user (service tokens included: they
 //     read permissions from ForwardAuth's X-Roles instead).
+// The platform superadmin is no exception: it belongs to the System tenant,
+// so like any tenant admin it can check System-tenant users only; a user of
+// another tenant is a 404 to it too. Deliberate: platform operators use the
+// /v1/admin surface, not this tenant endpoint.
 // A target that does not exist and one in another tenant get the same 404,
 // so user ids cannot be probed. The lookup runs on the request's
 // tenant-scoped context, so RLS hides other tenants' users as well.
@@ -78,8 +84,15 @@ func (h *RBACHandler) mayCheck(w http.ResponseWriter, r *http.Request, target uu
 		return false
 	}
 	u, err := h.userStore.Get(r.Context(), target)
-	if err != nil || u.TenantID.String() != claims.TenantID {
+	switch {
+	case errors.Is(err, store.ErrUserNotFound) || (err == nil && u.TenantID.String() != claims.TenantID):
 		middleware.WriteRFC7807(w, http.StatusNotFound, "user-not-found", "user not found")
+		return false
+	case err != nil:
+		// A database failure is not "no such user": say so, rather than hide
+		// an outage behind a 404 (the caller learns nothing about the target).
+		slog.Error("rbac check: looking up the target user failed", "target", target, "error", err)
+		middleware.WriteRFC7807(w, http.StatusInternalServerError, "check-failed", "could not check permissions")
 		return false
 	}
 	return true

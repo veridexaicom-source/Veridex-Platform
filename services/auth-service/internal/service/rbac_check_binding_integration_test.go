@@ -22,6 +22,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
@@ -68,14 +69,19 @@ func newBindingEnv(t *testing.T) *bindingEnv {
 // tenant admin) about target.
 func (b *bindingEnv) check(t *testing.T, caller, callerTenant uuid.UUID, tenantAdmin bool, target uuid.UUID) (int, map[string]any) {
 	t.Helper()
-	claims := &auth.UserClaims{UserID: caller.String(), TenantID: callerTenant.String()}
+	roles := []string(nil)
 	if tenantAdmin {
-		claims.Roles = []string{"tenant-admin"}
+		roles = []string{"tenant-admin"}
 	}
+	return b.checkAs(t, b.handler, &auth.UserClaims{UserID: caller.String(), TenantID: callerTenant.String(), Roles: roles}, target)
+}
+
+func (b *bindingEnv) checkAs(t *testing.T, h *handler.RBACHandler, claims *auth.UserClaims, target uuid.UUID) (int, map[string]any) {
+	t.Helper()
 	r := chi.NewRouter()
 	r.Use(withFakeAdminClaims(claims))
 	r.Use(authmw.TenantScope(store.WithTenant))
-	r.Post("/v1/rbac/check", b.handler.Check)
+	r.Post("/v1/rbac/check", h.Check)
 	body, _ := json.Marshal(model.RBACCheckRequest{UserID: target, ResourceType: b.resource, Action: "read"})
 	req := httptest.NewRequest(http.MethodPost, "/v1/rbac/check", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -163,3 +169,35 @@ func TestRBACCheckBinding_CacheIsKeyedByScope(t *testing.T) {
 	}
 }
 
+
+// The platform superadmin (System tenant, superadmin + tenant-admin) is a
+// tenant admin of the System tenant only: a user of another tenant is a 404.
+func TestRBACCheckBinding_SuperadminIsBoundToTheSystemTenant(t *testing.T) {
+	b := newBindingEnv(t)
+	claims := &auth.UserClaims{UserID: uuid.NewString(), TenantID: uuid.Nil.String(), Roles: []string{"superadmin", "tenant-admin"}, Scopes: []string{"admin:*"}}
+	code, out := b.checkAs(t, b.handler, claims, b.member)
+	if code != http.StatusNotFound {
+		t.Fatalf("superadmin checking a tenant-A user: status %d (%v), want 404", code, out)
+	}
+}
+
+// A database failure while looking up the target is a 500, not a 404 that
+// would hide the outage.
+func TestRBACCheckBinding_LookupFailureIsNotNotFound(t *testing.T) {
+	b := newBindingEnv(t)
+	cfg, err := pgxpool.ParseConfig(mustEnv("TEST_APP_DATABASE_URL", "postgres://auth_app:test@localhost:15432/authtest?sslmode=disable"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.ConfigureTenantScoping(cfg)
+	dead, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead.Close() // every query on it now fails
+	h := handler.NewRBACHandler(b.rbac, store.NewUserStore(dead))
+	code, out := b.checkAs(t, h, &auth.UserClaims{UserID: uuid.NewString(), TenantID: b.tenantID.String(), Roles: []string{"tenant-admin"}}, b.member)
+	if code != http.StatusInternalServerError {
+		t.Fatalf("lookup on a failed database: status %d (%v), want 500", code, out)
+	}
+}
