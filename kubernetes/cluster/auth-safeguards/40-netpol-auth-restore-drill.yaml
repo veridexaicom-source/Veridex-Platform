@@ -1,0 +1,74 @@
+# ENFORCED (O15). Restore drills of the auth CNPG Cluster (owner authorization
+# 2026-10-01: "approve the restore-drill policy"; unit 51 exit gate).
+#
+# The drill (tools/gate14-data-harness, check `ar`) creates a one-instance
+# Cluster `auth-restore-<nonce>` bootstrapped by point-in-time recovery from
+# the auth archive in B2, read with the read-only restore key. Its pods
+# (the full-recovery Job's pod and the instance pod) are not selected by
+# auth-cnpg-instances (cnpg.io/cluster differs), so under the namespace
+# default deny they could not reach B2 and the restore would hang. The
+# harness sets spec.inheritedMetadata.labels {veridex.io/restore-drill:
+# "true"}; CloudNativePG v1.30.0 copies inherited labels onto Job pod
+# templates (inheritJobMetadata) and instance pods (VERIFIED in its source).
+#
+# Narrower than auth-cnpg-instances on purpose:
+#   - the live `auth` Cluster is excluded by the selector (NotIn), so this
+#     policy can never widen what the production instances may do;
+#   - no 5432 at all, in or out: nothing connects to the restore (the
+#     harness reads it with exec over the local socket) and it reaches
+#     neither the live auth instances nor auth-service;
+#   - no metrics ingress; no WAL archiving (the restore Cluster has no
+#     `plugins`), so B2 is only read, and only with the restore key.
+# Allowed: the operator and kubelet probes to the instance manager (8000,
+# same `world` probe rationale as 30-netpol-auth-cnpg.yaml), the API server,
+# DNS through Cilium's proxy (needed for toFQDNs), and B2 over 443.
+#
+# A pod gets this policy only with the label AND a cnpg.io/cluster label
+# other than `auth`. Creating pods in veridex-auth is limited to cluster
+# administrators and the CNPG operator; the egress it grants is B2 and DNS.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth-cnpg-restore-drill
+  namespace: veridex-auth
+spec:
+  endpointSelector:
+    matchLabels:
+      veridex.io/restore-drill: "true"
+    matchExpressions:
+      - key: cnpg.io/cluster
+        operator: Exists
+      - key: cnpg.io/cluster
+        operator: NotIn
+        values: [auth]
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cnpg-system
+            app.kubernetes.io/name: cloudnative-pg
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+    - fromEntities: [host, remote-node, health, world]
+      toPorts:
+        - ports: [{port: "8000", protocol: TCP}]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports: [{port: "6443", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+          rules:
+            dns:
+              - matchName: s3.us-east-005.backblazeb2.com
+              - matchPattern: "**.svc.cluster.local"
+    - toFQDNs:
+        - matchName: s3.us-east-005.backblazeb2.com
+      toPorts:
+        - ports: [{port: "443", protocol: TCP}]

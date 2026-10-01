@@ -75,7 +75,12 @@ type clusterState struct {
 }
 
 func (h *harness) readCluster(ctx context.Context, name string) (clusterState, error) {
-	u, err := h.k.dyn.Resource(gvrCluster).Namespace(nsDatabase).Get(ctx, name, metav1.GetOptions{})
+	return h.readClusterIn(ctx, nsDatabase, name)
+}
+
+// readClusterIn is readCluster for a Cluster in namespace ns.
+func (h *harness) readClusterIn(ctx context.Context, ns, name string) (clusterState, error) {
+	u, err := h.k.dyn.Resource(gvrCluster).Namespace(ns).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return clusterState{}, err
 	}
@@ -104,12 +109,17 @@ func (h *harness) psql(ctx context.Context, r *report, pod string, sql ...string
 
 // psqlDB is psql against database db.
 func (h *harness) psqlDB(ctx context.Context, r *report, pod, db string, sql ...string) ([]string, error) {
+	return h.psqlIn(ctx, r, nsDatabase, pod, db, sql...)
+}
+
+// psqlIn is psqlDB for a pod in namespace ns.
+func (h *harness) psqlIn(ctx context.Context, r *report, ns, pod, db string, sql ...string) ([]string, error) {
 	cmd := []string{"psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-d", db}
 	for _, s := range sql {
 		cmd = append(cmd, "-c", s)
 	}
-	out, errOut, err := h.k.exec(ctx, nsDatabase, pod, "postgres", cmd)
-	r.raw(fmt.Sprintf("exec %s/%s %s: %s", nsDatabase, pod, db, strings.Join(sql, "; ")), "stdout:\n"+out+"\nstderr:\n"+errOut)
+	out, errOut, err := h.k.exec(ctx, ns, pod, "postgres", cmd)
+	r.raw(fmt.Sprintf("exec %s/%s %s: %s", ns, pod, db, strings.Join(sql, "; ")), "stdout:\n"+out+"\nstderr:\n"+errOut)
 	if err != nil {
 		return nil, fmt.Errorf("exec psql on %s: %w", pod, err)
 	}
@@ -129,9 +139,9 @@ type archiver struct {
 
 // switchWAL calls pg_switch_wal() on the primary and returns
 // pg_stat_archiver.failed_count read in the same session (F0).
-func (h *harness) switchWAL(ctx context.Context, r *report, primary string) (time.Time, int64, error) {
+func (h *harness) switchWAL(ctx context.Context, r *report, ns, primary string) (time.Time, int64, error) {
 	at := h.now()
-	lines, err := h.psql(ctx, r, primary, "SELECT pg_switch_wal()", "SELECT failed_count FROM pg_stat_archiver")
+	lines, err := h.psqlIn(ctx, r, ns, primary, "postgres", "SELECT pg_switch_wal()", "SELECT failed_count FROM pg_stat_archiver")
 	if err != nil {
 		return at, 0, err
 	}
@@ -142,8 +152,8 @@ func (h *harness) switchWAL(ctx context.Context, r *report, primary string) (tim
 	return at, f0, err
 }
 
-func (h *harness) readArchiver(ctx context.Context, r *report, primary string) (archiver, error) {
-	lines, err := h.psql(ctx, r, primary, "SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver")
+func (h *harness) readArchiver(ctx context.Context, r *report, ns, primary string) (archiver, error) {
+	lines, err := h.psqlIn(ctx, r, ns, primary, "postgres", "SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver")
 	if err != nil {
 		return archiver{}, err
 	}
@@ -208,7 +218,12 @@ func (h *harness) mainPreconditions(ctx context.Context, r *report) (clusterStat
 // clusterPreconditions is mainPreconditions for any 3-instance Cluster
 // whose WAL is archived under walBase in the layout keyRE matches.
 func (h *harness) clusterPreconditions(ctx context.Context, r *report, cluster, walBase string, keyRE *regexp.Regexp) (clusterState, bool) {
-	st, err := h.readCluster(ctx, cluster)
+	return h.clusterPreconditionsIn(ctx, r, nsDatabase, cluster, walBase, keyRE)
+}
+
+// clusterPreconditionsIn is clusterPreconditions for a Cluster in ns.
+func (h *harness) clusterPreconditionsIn(ctx context.Context, r *report, ns, cluster, walBase string, keyRE *regexp.Regexp) (clusterState, bool) {
+	st, err := h.readClusterIn(ctx, ns, cluster)
 	if err != nil {
 		r.block("read Cluster %s: %v", cluster, err)
 		return st, false
@@ -255,11 +270,16 @@ func (h *harness) archiveAndCheck(ctx context.Context, r *report, primary, label
 // archiveAndCheckIn is archiveAndCheck for the cluster whose WAL is
 // archived under walBase.
 func (h *harness) archiveAndCheckIn(ctx context.Context, r *report, walBase, primary, label, w string) bool {
+	return h.archiveAndCheckNS(ctx, r, nsDatabase, walBase, primary, label, w)
+}
+
+// archiveAndCheckNS is archiveAndCheckIn for a primary in namespace ns.
+func (h *harness) archiveAndCheckNS(ctx context.Context, r *report, ns, walBase, primary, label, w string) bool {
 	if !walNameRE.MatchString(w) {
 		r.fail("%s: WAL file name %q is not a segment name", label, w)
 		return false
 	}
-	at, f0, err := h.switchWAL(ctx, r, primary)
+	at, f0, err := h.switchWAL(ctx, r, ns, primary)
 	if err != nil {
 		r.fail("%s: pg_switch_wal: %v", label, err)
 		return false
@@ -276,7 +296,7 @@ func (h *harness) archiveAndCheckIn(ctx context.Context, r *report, walBase, pri
 	// bookkeeping; give it the rest of the 300 s window.
 	var a archiver
 	for {
-		if a, err = h.readArchiver(ctx, r, primary); err != nil {
+		if a, err = h.readArchiver(ctx, r, ns, primary); err != nil {
 			r.fail("%s: read pg_stat_archiver: %v", label, err)
 			return false
 		}
@@ -391,7 +411,12 @@ func (h *harness) runC2(ctx context.Context, r *report) {
 // latestBackup returns the stoppedAt of the latest completed Backup of
 // `cluster` taken after the cluster was created.
 func (h *harness) latestBackup(ctx context.Context, r *report, cluster string, created time.Time) (time.Time, bool) {
-	list, err := h.k.dyn.Resource(gvrBackup).Namespace(nsDatabase).List(ctx, metav1.ListOptions{})
+	return h.latestBackupIn(ctx, r, nsDatabase, cluster, created)
+}
+
+// latestBackupIn is latestBackup for a Cluster in namespace ns.
+func (h *harness) latestBackupIn(ctx context.Context, r *report, ns, cluster string, created time.Time) (time.Time, bool) {
+	list, err := h.k.dyn.Resource(gvrBackup).Namespace(ns).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		r.block("list Backups: %v", err)
 		return time.Time{}, false
@@ -438,7 +463,7 @@ func (h *harness) restoreAndVerify(ctx context.Context, r *report, src clusterSt
 	}
 	labels := map[string]string{"veridex.io/check": "G14-C2", "veridex.io/run-nonce": h.nonce}
 
-	defer h.cleanupRestore(context.WithoutCancel(ctx), r, name, store, secret)
+	defer h.cleanupRestore(context.WithoutCancel(ctx), r, nsDatabase, name, store, secret)
 
 	sec := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: secret, Namespace: nsDatabase, Labels: labels},
@@ -451,7 +476,7 @@ func (h *harness) restoreAndVerify(ctx context.Context, r *report, src clusterSt
 	}
 	r.logf("created Secret %s/%s holding the read-only restore key (values not recorded)", nsDatabase, secret)
 
-	if _, err := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Create(ctx, restoreObjectStore(store, secret, b2DestPath, labels), metav1.CreateOptions{}); err != nil {
+	if _, err := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Create(ctx, restoreObjectStore(nsDatabase, store, secret, b2DestPath, labels), metav1.CreateOptions{}); err != nil {
 		r.fail("create restore ObjectStore: %v", err)
 		return
 	}
@@ -504,16 +529,16 @@ func (h *harness) restoreAndVerify(ctx context.Context, r *report, src clusterSt
 	r.assert("marker B absent", !v.BPresent, "marker %s-B present=%t", h.nonce, v.BPresent)
 	r.assert("restored g14_markers count = source rows committed at or before T", v.Fingerprint.TableExists && v.Fingerprint.Count == pt.SourceCountAtT,
 		"restored=%d source_at_T=%d", v.Fingerprint.Count, pt.SourceCountAtT)
-	h.assertRestoreKeyOnly(ctx, r, name, store, secret)
+	h.assertRestoreKeyOnly(ctx, r, nsDatabase, name, store, secret)
 }
 
 // assertRestoreKeyOnly reads the live restore Cluster and ObjectStore back:
 // the Cluster's only recovery source is our ObjectStore, it archives
 // nowhere, and both of that store's credentials name our restore-key
 // Secret.
-func (h *harness) assertRestoreKeyOnly(ctx context.Context, r *report, name, store, secret string) {
-	cl, err1 := h.k.dyn.Resource(gvrCluster).Namespace(nsDatabase).Get(ctx, name, metav1.GetOptions{})
-	obs, err2 := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Get(ctx, store, metav1.GetOptions{})
+func (h *harness) assertRestoreKeyOnly(ctx context.Context, r *report, ns, name, store, secret string) {
+	cl, err1 := h.k.dyn.Resource(gvrCluster).Namespace(ns).Get(ctx, name, metav1.GetOptions{})
+	obs, err2 := h.k.dyn.Resource(gvrObjectStore).Namespace(ns).Get(ctx, store, metav1.GetOptions{})
 	if err1 != nil || err2 != nil {
 		r.fail("read back restore Cluster/ObjectStore: %v %v", err1, err2)
 		return
@@ -533,11 +558,11 @@ func (h *harness) assertRestoreKeyOnly(ctx context.Context, r *report, name, sto
 		"externalClusters barmanObjectName=%v, plugins (WAL archiver)=%d, ObjectStore %s credentials -> %s/%s", stores, len(plugins), store, idRef, keyRef)
 }
 
-func restoreObjectStore(name, secret, destPath string, labels map[string]string) *unstructured.Unstructured {
+func restoreObjectStore(ns, name, secret, destPath string, labels map[string]string) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "barmancloud.cnpg.io/v1",
 		"kind":       "ObjectStore",
-		"metadata":   map[string]any{"name": name, "namespace": nsDatabase, "labels": toAny(labels)},
+		"metadata":   map[string]any{"name": name, "namespace": ns, "labels": toAny(labels)},
 		"spec": map[string]any{
 			"configuration": map[string]any{
 				"destinationPath": destPath,
@@ -559,25 +584,31 @@ func restoreObjectStore(name, secret, destPath string, labels map[string]string)
 	}}
 }
 
-// restoreSource is what differs between restoring `main` (C2) and
-// `temporal` (TR): the source server, the owner database and its Secret,
-// and the volume sizes, each copied from that Cluster's manifest.
+// restoreSource is what differs between restoring `main` (C2), `temporal`
+// (TR) and `auth` (AR): the namespace, the source server, the owner
+// database and its Secret, and the volume sizes, each copied from that
+// Cluster's manifest. podLabels, when set, go to spec.inheritedMetadata so
+// that the recovery Job's pod and the instance pod carry them (CloudNativePG
+// v1.30.0 inheritJobMetadata and instance metadata, VERIFIED in its source);
+// in an enforced namespace they select the restore-drill network policy.
 type restoreSource struct {
+	ns                                  string
 	serverName, database, owner, secret string
 	dataSize, walSize                   string
+	podLabels                           map[string]string
 }
 
-var mainRestore = restoreSource{serverName: mainCluster, database: "gate14", owner: "gate14", secret: "main-gate14-credentials", dataSize: "20Gi", walSize: "5Gi"}
+var mainRestore = restoreSource{ns: nsDatabase, serverName: mainCluster, database: "gate14", owner: "gate14", secret: "main-gate14-credentials", dataSize: "20Gi", walSize: "5Gi"}
 
 // restoreCluster is a one-instance Cluster bootstrapped by point-in-time
 // recovery from the source's archive. It has no `plugins`, so it archives
 // WAL nowhere, and it gets new PVCs: no existing CNPG PVC is touched by a
 // second mechanism (CLAUDE.md §9). Connection rules match the source's.
 func restoreCluster(name, store, image, target string, labels map[string]string, src restoreSource) *unstructured.Unstructured {
-	return &unstructured.Unstructured{Object: map[string]any{
+	u := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "postgresql.cnpg.io/v1",
 		"kind":       "Cluster",
-		"metadata":   map[string]any{"name": name, "namespace": nsDatabase, "labels": toAny(labels)},
+		"metadata":   map[string]any{"name": name, "namespace": src.ns, "labels": toAny(labels)},
 		"spec": map[string]any{
 			"instances":             int64(1),
 			"imageName":             image,
@@ -614,6 +645,10 @@ func restoreCluster(name, store, image, target string, labels map[string]string,
 			},
 		},
 	}}
+	if len(src.podLabels) > 0 {
+		unstructured.SetNestedMap(u.Object, map[string]any{"labels": toAny(src.podLabels)}, "spec", "inheritedMetadata")
+	}
+	return u
 }
 
 func toAny(m map[string]string) map[string]any {
@@ -629,7 +664,7 @@ func toAny(m map[string]string) map[string]any {
 // volumes, then the ObjectStore and the restore-key Secret. Every PV and
 // volume is matched to a PVC of THIS restore Cluster before it is deleted;
 // nothing else is ever deleted here.
-func (h *harness) cleanupRestore(ctx context.Context, r *report, name, store, secret string) {
+func (h *harness) cleanupRestore(ctx context.Context, r *report, ns, name, store, secret string) {
 	if h.keepRestore {
 		r.logf("cleanup skipped (-keep-restore): Cluster %s, ObjectStore %s, Secret %s remain", name, store, secret)
 		r.limit("restore Cluster left in place by -keep-restore; its removal is not in this evidence")
@@ -638,7 +673,7 @@ func (h *harness) cleanupRestore(ctx context.Context, r *report, name, store, se
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	sel := "cnpg.io/cluster=" + name
-	pvcs, err := h.k.cs.CoreV1().PersistentVolumeClaims(nsDatabase).List(ctx, metav1.ListOptions{LabelSelector: sel})
+	pvcs, err := h.k.cs.CoreV1().PersistentVolumeClaims(ns).List(ctx, metav1.ListOptions{LabelSelector: sel})
 	if err != nil {
 		r.logf("cleanup: list PVCs: %v", err)
 	}
@@ -655,14 +690,14 @@ func (h *harness) cleanupRestore(ctx context.Context, r *report, name, store, se
 	sort.Slice(claims, func(i, j int) bool { return claims[i].pvc < claims[j].pvc })
 	r.logf("cleanup: restore PVCs %v", claims)
 
-	if err := h.k.dyn.Resource(gvrCluster).Namespace(nsDatabase).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+	if err := h.k.dyn.Resource(gvrCluster).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 		r.logf("cleanup: delete Cluster %s: %v", name, err)
 	} else {
 		r.logf("cleanup: Cluster %s deleted", name)
 	}
 	// The Cluster owns its PVCs; wait for garbage collection.
 	for {
-		left, err := h.k.cs.CoreV1().PersistentVolumeClaims(nsDatabase).List(ctx, metav1.ListOptions{LabelSelector: sel})
+		left, err := h.k.cs.CoreV1().PersistentVolumeClaims(ns).List(ctx, metav1.ListOptions{LabelSelector: sel})
 		if err == nil && len(left.Items) == 0 {
 			r.logf("cleanup: restore PVCs gone")
 			break
@@ -684,8 +719,8 @@ func (h *harness) cleanupRestore(ctx context.Context, r *report, name, store, se
 			r.logf("cleanup: get PV %s: %v", c.pv, err)
 			r.limit("cleanup incomplete: PV %s", c.pv)
 			continue
-		} else if pv.Spec.ClaimRef == nil || pv.Spec.ClaimRef.Namespace != nsDatabase || pv.Spec.ClaimRef.Name != c.pvc {
-			r.logf("cleanup: PV %s is not bound to %s/%s; left alone", c.pv, nsDatabase, c.pvc)
+		} else if pv.Spec.ClaimRef == nil || pv.Spec.ClaimRef.Namespace != ns || pv.Spec.ClaimRef.Name != c.pvc {
+			r.logf("cleanup: PV %s is not bound to %s/%s; left alone", c.pv, ns, c.pvc)
 			r.limit("cleanup incomplete: PV %s not matched", c.pv)
 			continue
 		} else if err := h.k.cs.CoreV1().PersistentVolumes().Delete(ctx, c.pv, metav1.DeleteOptions{}); err != nil {
@@ -693,7 +728,7 @@ func (h *harness) cleanupRestore(ctx context.Context, r *report, name, store, se
 			r.limit("cleanup incomplete: PV %s", c.pv)
 			continue
 		} else {
-			r.logf("cleanup: PV %s (claim %s/%s) deleted", c.pv, nsDatabase, c.pvc)
+			r.logf("cleanup: PV %s (claim %s/%s) deleted", c.pv, ns, c.pvc)
 		}
 		vol, err := h.k.dyn.Resource(gvrLHVolume).Namespace("longhorn-system").Get(ctx, c.pv, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
@@ -706,8 +741,8 @@ func (h *harness) cleanupRestore(ctx context.Context, r *report, name, store, se
 		}
 		ns, _, _ := unstructured.NestedString(vol.Object, "status", "kubernetesStatus", "namespace")
 		pvc, _, _ := unstructured.NestedString(vol.Object, "status", "kubernetesStatus", "pvcName")
-		if ns != nsDatabase || pvc != c.pvc {
-			r.logf("cleanup: Longhorn volume %s records claim %s/%s, not %s/%s; left alone", c.pv, ns, pvc, nsDatabase, c.pvc)
+		if ns != ns || pvc != c.pvc {
+			r.logf("cleanup: Longhorn volume %s records claim %s/%s, not %s/%s; left alone", c.pv, ns, pvc, ns, c.pvc)
 			r.limit("cleanup incomplete: Longhorn volume %s not matched", c.pv)
 			continue
 		}
@@ -718,13 +753,13 @@ func (h *harness) cleanupRestore(ctx context.Context, r *report, name, store, se
 			r.logf("cleanup: Longhorn volume longhorn-system/%s deleted", c.pv)
 		}
 	}
-	if err := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Delete(ctx, store, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+	if err := h.k.dyn.Resource(gvrObjectStore).Namespace(ns).Delete(ctx, store, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 		r.logf("cleanup: delete ObjectStore %s: %v", store, err)
 		r.limit("cleanup incomplete: ObjectStore %s", store)
 	} else {
 		r.logf("cleanup: ObjectStore %s deleted", store)
 	}
-	if err := h.k.cs.CoreV1().Secrets(nsDatabase).Delete(ctx, secret, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+	if err := h.k.cs.CoreV1().Secrets(ns).Delete(ctx, secret, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 		r.logf("cleanup: delete Secret %s: %v", secret, err)
 		r.limit("cleanup incomplete: restore-key Secret %s still in the cluster", secret)
 	} else {
