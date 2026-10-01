@@ -186,7 +186,8 @@ heartbeat (T0); it is not tolerable once workflows act on tenants.
 
 The reference publishes everything into one stream, `docintel-events`
 (`file-manager/internal/config/config.go`). This scope splits it into six
-streams by event area, plus dead-letter, so each area gets its own
+streams by event area, plus dead-letter and a store for JetStream's
+delivery-failure advisories, so each area gets its own
 retention, size cap and permissions. Publishers, aggregate types and
 consumers below are VERIFIED from every outbox write (`INSERT INTO outbox`,
 `AggregateType:`), direct publish and subscription in the reference:
@@ -200,6 +201,7 @@ consumers below are VERIFIED from every outbox write (`INSERT INTO outbox`,
 | `AUTHZ` | `processing_authorization_mode`, `processing-authorization-policy`, `processing-authorization-decision` | processing-authorization | hitl-service (`processing-authorization-decision`), processing-authorization (mode cache invalidation), notification-service | T3 |
 | `NOTIFICATION` | `email_provider_event` | notification-service (direct publish from its own table, not the outbox) | UNKNOWN: no consumer found in the reference | with notification-service |
 | `DEADLETTER` | `veridex.deadletter.>` | the dead-letter mover only | operators | T2 |
+| `ADVISORIES` | `$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.>`, `$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.>` | the NATS server | the dead-letter mover | T2 |
 
 Notes on the table:
 
@@ -241,7 +243,7 @@ NATS user as well.
 Storage budget: every stream has 3 replicas, so **each server stores a copy
 of every stream**. The sum of all `max_bytes` must stay under the 8 GiB
 per-server store: 5 × 1 GiB + 512 MiB `NOTIFICATION` + 512 MiB dead-letter
-= 6 GiB, leaving 2 GiB headroom. Adding a stream later means shrinking another or growing the
++ 64 MiB `ADVISORIES` = 6.0625 GiB, leaving about 1.94 GiB headroom. Adding a stream later means shrinking another or growing the
 store. Event volume per area is UNKNOWN until services run, so the 1 GiB caps
 are starting values, checked against the 80% alert.
 Alert at 80% of each stream's `max_bytes`, because `discard: old` evicts
@@ -265,9 +267,11 @@ than the backoff total would dead-letter every valid decision.
 Dead-lettering is not automatic in JetStream (DOCUMENTED, NATS docs). When a
 message hits `max_deliver`, or a handler terminates it, NATS publishes an
 advisory (`$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.<stream>.<consumer>` or
-`…MSG_TERMINATED…`) carrying the stream sequence. A small **dead-letter
-mover** consumes those advisories, reads the original message by sequence and
-copies it to `DEADLETTER`. It must run before the original ages out or is
+`…MSG_TERMINATED…`) carrying the stream sequence. NATS sends an advisory
+only to subscribers connected at that moment, so the `ADVISORIES` stream
+stores them (7 days, 64 MiB); a mover that was down catches up from it. A
+small **dead-letter mover** consumes that stream, reads the original message
+by sequence and copies it to `DEADLETTER`. It must run before the original ages out or is
 evicted, which is why the 80% alert above matters.
 
 ### 2.5 Where things run
@@ -634,6 +638,12 @@ Pass 5 stopped at the agreed limit with its own fixes unreviewed.
 | 54 | Example 4 invented the workflow ID format. The reference uses `docproc-<UUIDv5>`, copied in two services that must agree for signals to arrive. | One shared ID function with a pinned test (Example 4) |
 | 55 | `deliver_policy: all` on every consumer would replay 7 days whenever a consumer is added. | `all` required for the bridge only; others choose (§2.4) |
 | 56 | Governance queue named `-audit` although it also runs lifecycle transitions. | `governance-service-workflows` (§2.2) |
+
+### Owner decision — 2026-10-01
+
+| # | Finding | Fix |
+|---|---|---|
+| 59 | Advisories are not stored by NATS: a dead-letter mover that is down misses them, and those messages are never dead-lettered. Raised while building the declarations (`services/nats-jetstream/declarations`). | `ADVISORIES` stream added (§2.4 table and budget); kept by owner decision 2026-10-01 |
 
 ### Pass 8 — adversarial read of the Pass 7 revision
 

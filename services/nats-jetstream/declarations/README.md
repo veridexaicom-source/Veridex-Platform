@@ -5,12 +5,13 @@ Status: declarations only. No reconciler, mover or NATS users exist yet; nothing
 One file per stream, in the NATS server API's JSON form (durations in nanoseconds), from
 the Temporal/NATS scope §2.4
 ([temporal-nats-worker-scope.md](../../../docs/Engineering%20Documents/temporal-nats-worker-scope.md)).
-Two changes from that scope:
+`ADVISORIES` (64 MiB) stores JetStream's max-deliveries and terminated advisories, which
+NATS sends only to subscribers connected at that moment, so a dead-letter mover that was
+down can catch up. It was added here and kept by owner decision 2026-10-01 (scope §2.4,
+change-log row 59).
 
-- `ADVISORIES` (64 MiB, new): JetStream publishes max-deliveries and terminated advisories
-  only to subscribers connected at that moment. A dead-letter mover that is down would miss
-  them, and those messages would never be dead-lettered. Storing the advisories lets the
-  mover catch up.
+One change from the scope, not yet decided:
+
 - `DEADLETTER` keeps 30 days (the scope set no age).
 
 Budget: 5 x 1 GiB + 2 x 512 MiB + 64 MiB = 6.06 GiB of the 8 GiB `max_file_store` per server
