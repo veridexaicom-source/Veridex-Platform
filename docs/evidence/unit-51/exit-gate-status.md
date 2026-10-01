@@ -2,8 +2,9 @@
 
 **Captured:** 2026-09-29T21:13Z, read-only identity (`veridex-operator`), no cluster writes.
 **Source revision:** `origin/main` `c2c9f556b93b04b5166efc1ccedc5ed3de213411`.
+**Last updated:** 2026-10-01 (items 8, 9, 10 and §2 from the 2026-10-01 runs). Items 2–7 still show the 2026-09-29 capture, taken before image `4e524fd0` (#338) was deployed. Re-capture them against the current image before closure.
 **Gate definition:** `docs/Engineering Documents/sequential-service-build-plan.md` §3 (standard exit gate) and unit 51 (line 129).
-**Verdict:** **NOT PASSED.** 7 of 13 standard items have evidence. The permission-cache defect found here (§3) was fixed and deployed on 2026-09-29, but its in-cluster test and the other open items remain.
+**Verdict:** **NOT PASSED.** Of 13 standard items, 6 are met as captured (items 2–5 and 7 need re-capture, see above), 4 are partial (6, 9, 10, 11) and 3 are open (1, 12, 13). The permission-cache defect found here (§3) was fixed, deployed and passed its in-cluster test (T5a/T5b, 2026-10-01).
 
 This file records status only. It is not a closure.
 
@@ -12,15 +13,15 @@ This file records status only. It is not a closure.
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | Rendered-manifest validation and policy results | Open | Not captured in this run. |
-| 2 | Commit SHA and immutable digests | **Met** | Deployment `auth-service` init `migrate` and container `auth-service` both `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:81d4e6c1ca66819f166a5020acdbaafb9852e7910f68009dbb5f8b37db7f940b`; running pods report the same `imageID`. Gap: the binary logs `version: dev`, `build_time: unknown` (build is not stamped; the digest still identifies it). |
-| 3 | Argo revision, Synced, Healthy | **Met** | `auth-service`, `auth-cnpg`, `auth-redis`, `auth-safeguards`: all `rev=c2c9f55…`, `Synced`, `Healthy`, last operation `Succeeded`. Path `kubernetes/applications/auth-service`, reconciled 2026-09-29T21:11:54Z. |
+| 2 | Commit SHA and immutable digests | **Met (2026-09-29; re-capture needed)** | Deployment `auth-service` init `migrate` and container `auth-service` both `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:81d4e6c1ca66819f166a5020acdbaafb9852e7910f68009dbb5f8b37db7f940b`; running pods report the same `imageID`. Superseded: Git now pins `sha256:4e524fd0874f44bf69e9c8f51bfb3c0cf258d5c66941f66476ee0fa4f539cbe8` (#338) in `deployment.yaml` and `audit-worm-cronjobs.yaml`; the running pods' `imageID` has not been re-captured. Gap: the binary logs `version: dev`, `build_time: unknown` (build is not stamped; the digest still identifies it). |
+| 3 | Argo revision, Synced, Healthy | **Met (2026-09-29; re-capture needed)** | `auth-service`, `auth-cnpg`, `auth-redis`, `auth-safeguards`: all `rev=c2c9f55…`, `Synced`, `Healthy`, last operation `Succeeded`. Path `kubernetes/applications/auth-service`, reconciled 2026-09-29T21:11:54Z. |
 | 4 | Rollout, replicas, readiness, restarts | **Met** | spec 2 / ready 2 / available 2 / updated 2, generation 10 = observed 10. Pods `…-5wx6l` (veridex-agent-1) and `…-vpcxz` (veridex-agent-2), ready, 0 restarts. HPA 2–5 at 2% CPU. PDB `auth-service` minAvailable 1. |
 | 5 | Ready EndpointSlices | **Met** | `auth-service` 8080 (2 endpoints), `auth-service-metrics` 8080 (2), `auth-rw` (1), `auth-ro` (2), `auth-r` (3), `auth-redis` (1), `auth-metrics` (3). |
 | 6 | In-cluster readiness, dependency and negative-connectivity tests | Partial | Startup probe 200 in both pod logs; migrations applied. Default-deny plus 5 valid CiliumNetworkPolicies present. No negative-connectivity test run (needs a probe pod: a cluster write). |
 | 7 | Structured-log check | **Met (current pods)** | 0 `error`/`warn`/`fatal`/`panic` lines in either `auth-service` container since start (2026-09-29T14:06Z); `migrate`: "migrations applied successfully". Loki (earlier pods) not queried: needs Grafana admin. |
 | 8 | VictoriaMetrics scrape and loaded alert rules | **Met** | Scrape: `up` = 1 for both auth-service targets and all 3 CNPG exporters. Rules: audit-chain groups (`auth-audit`, `auth-audit-capture`, `auth-audit-anchor`) plus the `auth-service` group (#341, merged f6f5232). Read live 2026-10-01 from vmalert's own metrics: Argo `monitoring` Synced/Healthy at f6f5232, config reload successful, all 5 auth-service rules loaded with 0 evaluation errors and none firing (AuthServiceDown, AuthServiceReplicaDown, AuthRevocationCheckFailingOpen, AuthServiceServerErrors, AuthDatabaseUnscopedQuery). |
-| 9 | Unit-specific happy/failure/retry/restart/duplicate tests | Open | See §2. |
-| 10 | Tenant-isolation and authorization tests | Partial | CI integration tests only (§2). Not run in-cluster. |
+| 9 | Unit-specific happy/failure/retry/restart/duplicate tests | Partial | In-cluster: JWT/JWKS, expiry, JTI revocation, cache invalidation and tenant isolation met (§2, 11/11 on 2026-10-01). Open: WebAuthn/SAML in-cluster; no separate retry, restart or duplicate test recorded. |
+| 10 | Tenant-isolation and authorization tests | Partial | In-cluster: T6a and T6b (cross-tenant refusal, incl. `/v1/rbac/check`) passed 2026-10-01 (§2). Deny-wins RBAC is covered by CI integration tests only, not exercised in-cluster. |
 | 11 | Persistence and restore evidence | Partial | CNPG `auth`: `ContinuousArchiving=True`, `LastBackupSucceeded=True`; nightly backups completed 2026-09-27, 28, 29. No restore test for `auth` recorded. |
 | 12 | Second-sync no-diff | Open | Needs an Argo sync (write). |
 | 13 | Rollback or roll-forward rehearsal | Open | Needs a write. |
@@ -56,7 +57,7 @@ CI: workflow `auth-service` on `main` succeeded for the live commit (run 3660382
 - Schema, by break-glass read-only query (`psql -d authdb` in `auth-1`), run by the owner in their own terminal on 2026-09-29. It returned `schema_migrations` = `39|f`, `rbac_generation.generation` = `1` (no RBAC write since the migration), and 14 `rbac_generation%` triggers (12 bump + 2 guard).
 - Still open: the in-cluster revocation test. No RBAC traffic exists yet (`rbac_cache_*` counters at 0).
 
-## 5. Break-glass log
+## 4. Break-glass log
 
 | When (UTC) | Who | Credential | Action | Scope | Result |
 |---|---|---|---|---|---|
@@ -70,8 +71,10 @@ CI: workflow `auth-service` on `main` succeeded for the live commit (run 3660382
 
 An earlier paste wrapped the same command in `Bash( … )`. PowerShell ran the query, then passed its output to WSL bash as a command, which failed (`39: No such file or directory`). No state changed.
 
-## 4. Open items that need the owner
+## 5. Open items that need the owner
 
-- In-cluster functional tests need a tenant, users and tokens (credentials) and a probe pod: cluster writes.
+- Re-capture items 2–7 against image `4e524fd0` (read-only).
+- Remaining in-cluster tests: WebAuthn/SAML and negative connectivity (item 6). Each run needs a probe pod: a cluster write.
+- Fixture cleanup for set 15352174 with the recorded check that ledger O20 condition 3 requires.
 - Second-sync and rollback rehearsal need Argo writes.
 - Loki history for replaced pods needs Grafana admin.
