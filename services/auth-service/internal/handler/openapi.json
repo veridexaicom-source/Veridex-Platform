@@ -2069,11 +2069,31 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Role created, with its permissions attached"
           },
           "400": {
-            "description": "Validation error",
+            "description": "Validation error (missing name, or more than 100 permissions)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Role could not be created (for example, the name is taken)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A permission is not a permission of the caller's tenant (type invalid-permission); missing and other tenants' permissions are indistinguishable",
             "content": {
               "application/problem+json": {
                 "schema": {
