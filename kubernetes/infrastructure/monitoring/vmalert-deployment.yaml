@@ -376,6 +376,14 @@ data:
           #      without it a full outage with a lagging drive view fired
           #      two P0 alerts, which Alertmanager (group_by namespace) sent
           #      as two separate pages (Gate 24 Tier 2 re-review, F1).
+          #      up == 1 alone does not prove kube-state-metrics has data:
+          #      at v2.20.0 its /readyz passes once its self-metrics exist,
+          #      before the first pod List lands (pkg/app/server.go), so a
+          #      restarted instance can be scraped Up with an empty pod
+          #      store -- for as long as the List fails, if the API server
+          #      is struggling. Branch 3 would read that as "every MinIO pod
+          #      gone" and page P0. It therefore also needs pod series from
+          #      another namespace: proof the pod store is loaded (F5).
           - alert: MinIOWriteQuorumLost
             expr: |
               max(minio_cluster_drive_online_total) < 3
@@ -383,6 +391,7 @@ data:
               or sum(
                 absent(kube_pod_status_ready{namespace="veridex-object", pod=~"minio-[0-9]+", condition="true"})
                 and on() (up{job="kube-state-metrics"} == 1)
+                and on() (count(kube_pod_status_ready{namespace!="veridex-object", condition="true"}) > 0)
               )
             for: 1m
             labels:

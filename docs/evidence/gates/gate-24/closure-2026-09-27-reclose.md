@@ -356,3 +356,29 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
      - Still open: F5 (UNVERIFIED gap right after a kube-state-metrics
        restart). A vmagent or vmsingle outage now fires KubeStateMetricsDown
        as well as AlertEvaluationPathDown: two P0 pages for one fault.
+
+   **F5 fixed, 2026-09-30, at the owner's request (separate PR, after
+   #327).**
+     - Confirmed in the kube-state-metrics v2.20.0 source (pinned image):
+       /readyz passes once KSM's self-metrics exist (pkg/app/server.go,
+       buildTelemetryServer), not when the pod store has loaded, and
+       MetricsStore.Replace clears then refills without a lock across the
+       loop (pkg/metrics_store/metrics_store.go). So vmagent can scrape KSM
+       Up with an empty pod store -- briefly after a restart, or for as
+       long as the pod List fails.
+     - Reproduced on the pinned vmalert-tool: with KSM Up, no pod series
+       anywhere and all drives online, the rule on main fired P0.
+     - Fix: branch 3 also requires a pod-ready series from another
+       namespace (`count(kube_pod_status_ready{namespace!="veridex-object",
+       condition="true"}) > 0`), which proves the pod store is loaded.
+       Case 12 added; cases 9 and 10 gain another namespace's pod series so
+       they keep testing what they claim. All 12 cases pass; the old rule
+       and eight mutants fail. One equivalent mutant (`>= 0`) survives, as
+       expected, since count() never returns 0.
+     - Not changed (same class, outside F5's scope): AuditChainVerificationStale
+       (P0) gates its absent() branch on up == 1 alone, so an empty
+       CronJob store can page it falsely too.
+     - A partial pod store mid-Replace can make branch 2 read low for one
+       scrape; for: 1m absorbs it unless it repeats for a minute. Not
+       reproduced; UNVERIFIED.
+     - Verifier independence for this fix: Tier 1 at best.

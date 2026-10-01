@@ -98,3 +98,25 @@ FIX FOR F3 AND F4 (2026-09-30, owner request, same PR)
   F4: documentation only (StatefulSet comment + runbook section "Planned
   MinIO full restart", IRM maintenance window before the restart).
   Verifier independence for the fixes: Tier 1 at best.
+
+FIX FOR F5 (2026-09-30, owner request, PR after #327)
+  Source check, kube-state-metrics v2.20.0 (git tag, the pinned image's
+  version): /readyz = GatherAndCount(self-metrics registry) > 0, so ready
+  before the first pod List; MetricsStore.Replace = Clear() then Add() per
+  object. An Up scrape can therefore return an empty pod store.
+  Reproduction (case 12: KSM up=1, no kube_pod_status_ready anywhere,
+  drives 4): rule on origin/main -> FAILED (P0 fired); fixed rule -> quiet.
+  Fix: branch 3 adds
+    and on() (count(kube_pod_status_ready{namespace!="veridex-object", condition="true"}) > 0)
+  Mutation run, pinned tool, 12-case file:
+    fixed rule                         -> SUCCESS
+    old rule (origin/main)             -> FAILED (case 12)
+    F5 gate dropped                    -> FAILED (case 12)
+    F5 gate on namespace="veridex-object" -> FAILED (case 8)
+    no "== 1" / no job selector        -> FAILED (case 10)
+    pod regex minio-.*                 -> FAILED (case 11)
+    no sum() / branch 3 dropped        -> FAILED (cases 8, 9 / 8)
+    "> 0" -> ">= 0"                    -> SUCCESS (equivalent: count() never 0)
+  First run: the up-gate mutants survived, because the new gate alone kept
+  case 10 quiet; case 10 now keeps another namespace's pod series visible.
+  Verifier independence for the fix: Tier 1 at best.
