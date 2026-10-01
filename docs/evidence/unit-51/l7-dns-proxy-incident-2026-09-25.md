@@ -7,6 +7,7 @@ target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465 
 captured_by: agent, default read-only identity system:serviceaccount:veridex-access:veridex-operator; break-glass exec as recorded below
 proof_class: live
 result: INCIDENT, ROOT CAUSE FOUND, FIX PENDING ROLLOUT
+status_update: 2026-10-01 -- both fixes merged (#240, #237); live closure checks still open (see "Status update, 2026-10-01")
 ```
 
 # Post-deploy incident, 2026-09-25: Cilium DNS proxy redirects silently dropped
@@ -67,3 +68,18 @@ A second defect was fixed before deploy in #234: `matchPattern: "*.svc.cluster.l
 - The firewall PR is merged and rolled out; #237 is merged.
 - `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` > 0.
 - Cluster `auth` is 3/3; `ContinuousArchiving=True`; the first WAL and a base backup are completed under `auth/`.
+
+## Status update, 2026-10-01
+
+The header above is the record as captured on 2026-09-25/26 and is left unchanged. Since then:
+
+| Item from "Open until closed" | State | Label |
+|---|---|---|
+| Firewall PR merged | #240 merged 2026-09-26 (`7a2f359`); `firewall_cilium_to_proxy_mark: "0x00000200"` is in `ansible/roles/firewall/defaults/main.yml` | `VERIFIED` in git |
+| Firewall rolled out to the hosts | No rollout evidence (`prepare-hosts.yml` run) is committed | `UNKNOWN` |
+| #237 merged | Merged 2026-09-26 (`db1cb0b`); `rules.dns` with `**.svc.cluster.local` is back in `kubernetes/cluster/auth-safeguards/30-netpol-auth-cnpg.yaml` | `VERIFIED` in git |
+| `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` > 0 | No capture committed | `UNKNOWN` |
+| Cluster `auth` 3/3, `ContinuousArchiving=True`, first WAL and a base backup under `auth/` | #243 (unit 51 stage 2b) merged 2026-09-26 (`96720b2`), which ledger decision O16 allowed only once archiving and a base backup were verified; no capture for Cluster `auth` is committed | `DOCUMENTED` (implied by O16 and the merge), not `VERIFIED` |
+| Gate 14 `*.svc.cluster.local` pattern | Still present in `kubernetes/cluster/network-policy/declared/veridex-database/10-main-cnpg.yaml:73` and `20-temporal-cnpg.yaml:69`; reported, not changed (O15 condition 5) | `VERIFIED` in git |
+
+The incident stays open until the three live checks above are captured from the cluster.
