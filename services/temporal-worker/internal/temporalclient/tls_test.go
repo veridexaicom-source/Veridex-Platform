@@ -8,8 +8,8 @@ import (
 )
 
 func TestTLSConfig(t *testing.T) {
-	if c, err := TLSConfig("", ""); c != nil || err != nil {
-		t.Fatalf("empty CA: %v %v", c, err)
+	if c, err := TLSConfig("", ""); c != nil || err == nil {
+		t.Fatalf("empty CA must be refused, got %v %v", c, err)
 	}
 	dir := t.TempDir()
 	notPEM := filepath.Join(dir, "x")

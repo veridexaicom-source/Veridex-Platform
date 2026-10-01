@@ -53,9 +53,6 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if tc == nil {
-		log.Warn("connecting to Temporal WITHOUT TLS (TEMPORAL_ALLOW_PLAINTEXT=true)")
-	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

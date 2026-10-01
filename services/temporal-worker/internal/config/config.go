@@ -5,7 +5,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/heartbeat"
@@ -17,13 +16,11 @@ type Config struct {
 	Address string
 	// Namespace is the Temporal namespace (scope §2.2: "veridex").
 	Namespace string
-	// CAFile is the PEM CA the frontend certificate must chain to. Empty only
-	// with AllowPlaintext.
+	// CAFile is the PEM CA the frontend certificate must chain to. Required:
+	// the worker never connects without TLS (gate ledger O21, condition 4).
 	CAFile string
 	// ServerName overrides the name checked on the frontend certificate.
 	ServerName string
-	// AllowPlaintext is the explicit, logged opt-in to connect without TLS.
-	AllowPlaintext bool
 	// HTTPAddr serves /healthz, /readyz and /metrics.
 	HTTPAddr string
 	// HeartbeatInterval is the interval a newly started HeartbeatWorkflow
@@ -53,10 +50,12 @@ func Load(getenv func(string) string) (Config, error) {
 		ServerName: getenv("TEMPORAL_TLS_SERVER_NAME"),
 		HTTPAddr:   or(getenv("HTTP_ADDR"), DefaultHTTPAddr),
 	}
-	var err error
-	if cfg.AllowPlaintext, err = parseBool(getenv, "TEMPORAL_ALLOW_PLAINTEXT"); err != nil {
-		return cfg, err
+	// The plaintext opt-in was removed (O21 condition 4). A manifest that still
+	// sets it is refused, so it cannot be mistaken for a working opt-out.
+	if v := getenv("TEMPORAL_ALLOW_PLAINTEXT"); v != "" {
+		return cfg, fmt.Errorf("TEMPORAL_ALLOW_PLAINTEXT=%q is not supported: the worker always uses TLS", v)
 	}
+	var err error
 	if cfg.HeartbeatInterval, err = parseDuration(getenv, "HEARTBEAT_INTERVAL", DefaultHeartbeatInterval); err != nil {
 		return cfg, err
 	}
@@ -64,12 +63,8 @@ func Load(getenv func(string) string) (Config, error) {
 		return cfg, err
 	}
 	switch {
-	case cfg.CAFile == "" && !cfg.AllowPlaintext:
-		return cfg, errors.New("TEMPORAL_TLS_CA_FILE is unset; set TEMPORAL_ALLOW_PLAINTEXT=true to connect without TLS")
-	case cfg.CAFile != "" && cfg.AllowPlaintext:
-		return cfg, errors.New("TEMPORAL_ALLOW_PLAINTEXT=true conflicts with TEMPORAL_TLS_CA_FILE")
-	case cfg.ServerName != "" && cfg.CAFile == "":
-		return cfg, errors.New("TEMPORAL_TLS_SERVER_NAME is set without TEMPORAL_TLS_CA_FILE")
+	case cfg.CAFile == "":
+		return cfg, errors.New("TEMPORAL_TLS_CA_FILE is required: the worker always uses TLS")
 	case cfg.StopTimeout <= 0:
 		return cfg, errors.New("WORKER_STOP_TIMEOUT must be positive")
 	case cfg.HeartbeatInterval < heartbeat.MinInterval || cfg.HeartbeatInterval > heartbeat.MaxInterval:
@@ -85,18 +80,6 @@ func or(v, def string) string {
 		return def
 	}
 	return v
-}
-
-func parseBool(getenv func(string) string, key string) (bool, error) {
-	v := getenv(key)
-	if v == "" {
-		return false, nil
-	}
-	b, err := strconv.ParseBool(v)
-	if err != nil {
-		return false, fmt.Errorf("%s=%q: %w", key, v, err)
-	}
-	return b, nil
 }
 
 func parseDuration(getenv func(string) string, key string, def time.Duration) (time.Duration, error) {
