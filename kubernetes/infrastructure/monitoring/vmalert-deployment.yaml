@@ -685,6 +685,75 @@ data:
               class: backup
             annotations:
               summary: "Fewer than 9 CloudNativePG instances (3 main + 3 temporal + 3 auth) are being scraped -- WAL-archiving and backup state is partly unobserved"
+      # auth-service availability and enforcement (unit 51 exit gate: "loaded
+      # alert rules"). Severities follow observability-catalogue.md section
+      # 7: "authentication or revocation enforcement unavailable" and "a
+      # required service down" are named P1 examples. The audit chain has its
+      # own groups (auth-audit, auth-audit-capture, auth-audit-anchor).
+      # Baselines read live 2026-10-01: ~1.3 req/s (mostly probes), zero
+      # revocation Redis errors and no unscoped checkout outside "other" and
+      # "resolver" in 24h, status codes as numeric strings.
+      - name: auth-service
+        interval: 60s
+        rules:
+          # No auth-service target is up, or none is being scraped at all
+          # (absent: the Deployment is gone, or discovery lost it). Every
+          # login, ForwardAuth decision and permission check fails.
+          - alert: AuthServiceDown
+            expr: (sum(up{job="auth-service"}) == 0) or absent(up{job="auth-service"})
+            for: 3m
+            labels:
+              severity: P1
+              class: availability
+            annotations:
+              summary: "auth-service is down: no instance is up -- logins, ForwardAuth and permission checks all fail"
+          # One of the replicas has been down for 10m while another serves:
+          # no outage yet, but the PodDisruptionBudget's spare is gone.
+          - alert: AuthServiceReplicaDown
+            expr: (count(up{job="auth-service"} == 0) > 0) and on() (sum(up{job="auth-service"}) > 0)
+            for: 10m
+            labels:
+              severity: P2
+              class: availability
+            annotations:
+              summary: "an auth-service replica has been down for 10m; the service runs without a spare"
+          # ForwardAuth checks token revocation in Redis and, on a Redis
+          # error, lets the request through (fail-open, forward_auth.go). Each
+          # error is a request admitted without the revocation check, so a
+          # revoked or cut-off token may have worked. No hold: one is enough.
+          - alert: AuthRevocationCheckFailingOpen
+            expr: sum(increase(forward_auth_revocation_redis_errors_total{job="auth-service"}[5m])) > 0
+            labels:
+              severity: P1
+              class: security
+            annotations:
+              summary: "ForwardAuth could not check token revocation (auth Redis errors) and admitted requests unchecked -- revoked tokens may be accepted; restore auth-redis"
+          # More than 5% of requests answered 5xx over 10m, with enough
+          # traffic for the ratio to mean something.
+          - alert: AuthServiceServerErrors
+            expr: >-
+              (sum(rate(auth_requests_total{job="auth-service", status=~"5.."}[10m]))
+              / sum(rate(auth_requests_total{job="auth-service"}[10m])) > 0.05)
+              and on() (sum(rate(auth_requests_total{job="auth-service"}[10m])) > 0.1)
+            for: 10m
+            labels:
+              severity: P2
+              class: availability
+            annotations:
+              summary: "auth-service is answering more than 5% of requests with 5xx"
+          # A store method ran without a tenant or platform scope. Since RLS
+          # phase 3b such a query sees no tenant rows, so this is a scoping bug
+          # (wrong answers, possibly denials), not an expected path. "other"
+          # (probes, transaction BEGINs) and "resolver" (tenant lookup by
+          # design) are excluded, as auth_db_unscoped_checkouts_total itself
+          # documents (store/db.go recordUnscoped).
+          - alert: AuthDatabaseUnscopedQuery
+            expr: sum by (method) (increase(auth_db_unscoped_checkouts_total{job="auth-service", method!~"other|resolver"}[15m])) > 0
+            labels:
+              severity: P2
+              class: security
+            annotations:
+              summary: "auth-service store method {{ $labels.method }} queried without a tenant or platform scope (RLS scoping bug)"
       # auth-service audit hash chain. The audit-chain-verify CronJob
       # (kubernetes/applications/auth-service) re-verifies a 48h window hourly
       # and fails its Job when the chain is broken. A failed Job alone reaches
