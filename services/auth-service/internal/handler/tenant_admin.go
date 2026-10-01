@@ -314,13 +314,59 @@ func (h *TenantAdminHandler) CreateRole(w http.ResponseWriter, r *http.Request) 
 		middleware.WriteRFC7807(w, http.StatusBadRequest, "invalid-request", "name is required")
 		return
 	}
+	// Permissions were silently dropped here, so a tenant could create
+	// permissions and roles but never connect them: no API path gave a
+	// tenant user a tenant permission (found by unit 51's in-cluster test,
+	// 2026-10-01). Every one is checked before anything is written: it must
+	// exist in the caller's own tenant. Not-found and another tenant's
+	// permission get the same answer, so ids from other tenants cannot be
+	// probed.
+	permIDs, ok := h.tenantPermissionIDs(w, r, tenantID, req.Permissions)
+	if !ok {
+		return
+	}
 	role, err := h.roleStore.Create(r.Context(), tenantID, &req)
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusConflict, "create-failed", err.Error())
 		return
 	}
+	for _, permID := range permIDs {
+		if err := h.roleStore.AddPermission(r.Context(), role.ID, permID); err != nil {
+			// Never leave a role holding only some of what was asked for.
+			_ = h.roleStore.Delete(r.Context(), role.ID)
+			middleware.WriteRFC7807(w, http.StatusInternalServerError, "create-failed", "could not attach the role's permissions")
+			return
+		}
+	}
 	h.audit(r, tenantID, "tenant_admin.role_created", "role", role.ID.String())
 	writeJSON(w, http.StatusCreated, role)
+}
+
+// maxRolePermissions bounds one create request.
+const maxRolePermissions = 100
+
+// tenantPermissionIDs returns ids de-duplicated, after checking that each is
+// a permission of tenantID; otherwise it writes the error and returns false.
+func (h *TenantAdminHandler) tenantPermissionIDs(w http.ResponseWriter, r *http.Request, tenantID uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, bool) {
+	if len(ids) > maxRolePermissions {
+		middleware.WriteRFC7807(w, http.StatusBadRequest, "too-many-permissions", "a role can be created with at most 100 permissions")
+		return nil, false
+	}
+	seen := make(map[uuid.UUID]bool, len(ids))
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		p, err := h.permStore.Get(r.Context(), id)
+		if err != nil || p.TenantID != tenantID {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "invalid-permission", "permission "+id.String()+" is not a permission of your tenant")
+			return nil, false
+		}
+		out = append(out, id)
+	}
+	return out, true
 }
 
 // roleInTenant loads a role, confirms tenant ownership, and rejects system
