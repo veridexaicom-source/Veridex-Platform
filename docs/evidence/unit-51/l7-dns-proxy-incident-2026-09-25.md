@@ -7,7 +7,7 @@ target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465 
 captured_by: agent, default read-only identity system:serviceaccount:veridex-access:veridex-operator; break-glass exec as recorded below
 proof_class: live
 result: INCIDENT, ROOT CAUSE FOUND, FIX PENDING ROLLOUT
-status_update: 2026-10-01 -- both fixes merged (#240, #237); live closure checks still open (see "Status update, 2026-10-01")
+status_update: 2026-10-01 -- the result line above is as captured on 2026-09-26; both fixes have since merged (#240, #237), live closure checks still open (see "Status update, 2026-10-01")
 ```
 
 # Post-deploy incident, 2026-09-25: Cilium DNS proxy redirects silently dropped
@@ -79,7 +79,9 @@ The header above is the record as captured on 2026-09-25/26 and is left unchange
 | Firewall rolled out to the hosts | No rollout evidence (`prepare-hosts.yml` run) is committed | `UNKNOWN` |
 | #237 merged | Merged 2026-09-26 (`db1cb0b`); `rules.dns` with `**.svc.cluster.local` is back in `kubernetes/cluster/auth-safeguards/30-netpol-auth-cnpg.yaml` | `VERIFIED` in git |
 | `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` > 0 | No capture committed | `UNKNOWN` |
-| Cluster `auth` 3/3, `ContinuousArchiving=True`, first WAL and a base backup under `auth/` | #243 (unit 51 stage 2b) merged 2026-09-26 (`96720b2`), which ledger decision O16 allowed only once archiving and a base backup were verified; no capture for Cluster `auth` is committed | `DOCUMENTED` (implied by O16 and the merge), not `VERIFIED` |
+| Cluster `auth` 3/3, `ContinuousArchiving=True`, first WAL and a base backup under `auth/` | Ledger decision O16 made #243 (unit 51 stage 2b) conditional on archiving and a base backup being verified, and #243 merged 2026-09-26 (`96720b2`). No record shows that check was done, O16 does not cover 3/3, and no capture for Cluster `auth` is committed | `UNKNOWN` |
 | Gate 14 `*.svc.cluster.local` pattern | Still present in `kubernetes/cluster/network-policy/declared/veridex-database/10-main-cnpg.yaml:73` and `20-temporal-cnpg.yaml:69`; reported, not changed (O15 condition 5) | `VERIFIED` in git |
 
-The incident stays open until the three live checks above are captured from the cluster.
+**Ordering risk.** The fix above says to restore the L7 DNS rule only after the firewall rollout. #237 merged (and Argo CD applies it automatically) while the rollout is still `UNKNOWN`. If the hosts never got the firewall change, the DNS-proxy drop this record describes may be live again for auth CNPG. That is an inference from this record's own ordering, not an observed fault.
+
+The incident stays open until the repository owner, from the operator workstation: confirms the firewall rollout (`prepare-hosts.yml`, rule present in the live ruleset), captures `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` > 0, and captures Cluster `auth` conditions (3/3, `ContinuousArchiving=True`, a completed base backup).
