@@ -7,9 +7,9 @@ plan_sha256: b40c8f2362aa7b0e3bc11b099853d898e6b570e1b396e176c97d6e70ff6e11c4
 target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443 -- operator-captured in a follow-up paste (addendum below); matches the recorded Gate 24 identity in runtime/g24-c9.txt
 captured_by: operator-captured
 command: python scripts/gate24-capacity-checks.py C9 (preconditions below)
-exit_status: NOT CAPTURED -- the script printed "checks failed: 0"; the process exit code was not printed; pending an addendum
+exit_status: 0 (operator-captured in addendum 2: two further C9 runs at the same commit, both "checks failed: 0", $LASTEXITCODE 0)
 proof_class: live
-result: BLOCKED -- every C9 assertion printed ok (49 of 49, "checks failed: 0") and the target identity matches, but exit_status is still missing, so this file cannot record PASS under skill Sec.5 until it lands
+result: PASS -- 49 of 49 C9 assertions ok, "checks failed: 0", exit 0, target identity matches the recorded Gate 24 cluster
 limitations: Run by the owner on the operator workstation in PowerShell, in a git worktree at origin/main (e5de32b); output pasted into the agent session and transcribed by the agent (C9 block verbatim; preconditions verbatim below). The read-only identity is DOCUMENTED by the script and kubectl-access.md, not shown in this output. Boundary tests pin the metric on either side of the threshold over live series; they prove operator, threshold and joins, not that the real metric moves in a real fault. KubeStateMetricsDown is shown loaded and evaluating to no samples only; its firing paths are covered by unit tests. The F5 empty-pod-store case is covered only by unit test case 12.
 
 Preconditions (verbatim, as pasted)
@@ -118,3 +118,19 @@ https://127.0.0.1:16443
 Both match the identity recorded for Gate 24 (runtime/g24-c9.txt). The C9
 exit code was requested in the same paste but its output was not included;
 exit_status stays pending.
+
+Addendum 2, 2026-10-01 (operator-captured, same worktree, pasted verbatim;
+the full C9 output of the second run is omitted here because every line
+matched the main capture above: 49 "assert ...: ok" lines, then
+"checks failed: 0")
+
+PS C:\Users\Daniel\Documents\Veridex-main> python scripts/gate24-capacity-checks.py C9 | Select-Object -Last 1; "exit=$LASTEXITCODE"
+checks failed: 0
+exit=0
+PS C:\Users\Daniel\Documents\Veridex-main> python scripts/gate24-capacity-checks.py C9
+[... 76 lines, identical to the C9 block above ...]
+checks failed: 0
+PS C:\Users\Daniel\Documents\Veridex-main> $LASTEXITCODE
+0
+
+All skill Sec.5 required fields are now present. Result: PASS.
