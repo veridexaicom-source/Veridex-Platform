@@ -356,6 +356,16 @@ function Assert-VxProductionCluster {
     }
 }
 
+function Invoke-VxKubectl {
+    <# kubectl against the pinned cluster and context. With -Write, the
+       cluster identity is re-checked first. #>
+    param([Parameter(Mandatory)][string[]]$Arguments, [Parameter(Mandatory)][string]$FailureMessage, [string]$StdIn, [switch]$Write)
+    if (-not $script:VxKubeArgs) { throw 'No cluster pinned; call Connect-VxProductionCluster first.' }
+    if ($Write) { Assert-VxProductionCluster }
+    if ($PSBoundParameters.ContainsKey('StdIn')) { return Invoke-VxNative 'kubectl' ($script:VxKubeArgs + $Arguments) $FailureMessage -StdIn $StdIn }
+    return Invoke-VxNative 'kubectl' ($script:VxKubeArgs + $Arguments) $FailureMessage
+}
+
 function Get-VxAuthPrimaryPod {
     $pod = Invoke-VxNative 'kubectl' ($script:VxKubeArgs + @('-n', $script:AuthNamespace, 'get', 'cluster.postgresql.cnpg.io', 'auth', '-o', 'jsonpath={.status.currentPrimary}')) 'Could not read the auth CNPG primary.'
     if ($pod -notmatch '^auth-[0-9]+\z') { throw "Unexpected auth CNPG primary '$pod'." }
@@ -544,7 +554,7 @@ function Connect-VxAuth {
     return $token
 }
 
-Export-ModuleMember -Function Get-VxJwtClaims, Set-VxField, Get-VxSuperadminCreateSql, Get-VxSuperadminResetSql, Get-VxField, Get-VxRecoveryCodes, Get-VxRecoveryCodeBlock, Set-VxRecoveryCodeBlock,
+Export-ModuleMember -Function Invoke-VxKubectl, Get-VxJwtClaims, Set-VxField, Get-VxSuperadminCreateSql, Get-VxSuperadminResetSql, Get-VxField, Get-VxRecoveryCodes, Get-VxRecoveryCodeBlock, Set-VxRecoveryCodeBlock,
     Test-VxRecoveryCodesCurrent, Get-VxEnrolledStamp, New-VxPassword, Test-VxEmail, ConvertFrom-VxBase32, Get-VxTotpCode, Get-VxTotpSecretFromUri,
     Wait-VxNextTotpStep, Invoke-VxNative, Open-VxBitwarden, Close-VxBitwarden, ConvertTo-VxBwEncoded, Get-VxBwFolderId,
     Get-VxBwLoginItem, New-VxBwLoginItem, Set-VxBwItem, Connect-VxProductionCluster, Assert-VxProductionCluster,

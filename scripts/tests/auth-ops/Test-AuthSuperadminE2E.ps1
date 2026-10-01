@@ -353,6 +353,17 @@ try {
     $fxSecrets = @(FixtureItems | ForEach-Object { $_.login.password })
     Check "FX7: none of $($fxSecrets.Count) fixture passwords appears in any bw/kubectl argument" (-not ($fxSecrets | Where-Object { $argLog.Contains($_) }))
 
+
+    # ---- Unit-51 in-cluster tests (Invoke-Unit51InClusterTests.ps1) against the fixtures above.
+    $itOut = (& (Join-Path $scripts 'Invoke-Unit51InClusterTests.ps1') -Kubeconfig $kubeconfig -LocalPort (FreePort) -Confirm:$false *>&1 | Out-String)
+    Write-Host ($itOut -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|SKIP) ' } | Out-String)
+    foreach ($id in 'T1a', 'T1b', 'T2', 'T3', 'T4', 'T5a', 'T5b', 'T6a', 'T6b', 'T7') {
+        Check "IT: $id passes against the real local auth-service" ($itOut -match "(?m)^PASS $([regex]::Escape($id))\s")
+    }
+    Check 'IT: the T5 test role was deleted at the end' ((Psql "SELECT count(*) FROM roles WHERE name LIKE 'unit51probe-%'") -eq '0')
+    $itSecrets = @(FixtureItems | ForEach-Object { $_.login.password })
+    Check 'IT: no fixture password in the test output' (-not ($itSecrets | Where-Object { $itOut.Contains($_) }))
+
     # F6: no port-forward or its logs left behind.
     Check 'F6: no port-forward process left running' (-not (Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' }))
 }
