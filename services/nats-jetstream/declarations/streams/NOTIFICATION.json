@@ -1,0 +1,13 @@
+{
+  "name": "NOTIFICATION",
+  "subjects": [
+    "veridex.email_provider_event.>"
+  ],
+  "retention": "limits",
+  "storage": "file",
+  "num_replicas": 3,
+  "max_age": 604800000000000,
+  "max_bytes": 536870912,
+  "duplicate_window": 120000000000,
+  "discard": "old"
+}

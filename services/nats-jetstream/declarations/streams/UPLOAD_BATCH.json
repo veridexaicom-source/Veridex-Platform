@@ -1,0 +1,13 @@
+{
+  "name": "UPLOAD_BATCH",
+  "subjects": [
+    "veridex.upload_batch.>"
+  ],
+  "retention": "limits",
+  "storage": "file",
+  "num_replicas": 3,
+  "max_age": 604800000000000,
+  "max_bytes": 1073741824,
+  "duplicate_window": 120000000000,
+  "discard": "old"
+}

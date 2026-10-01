@@ -1,0 +1,14 @@
+{
+  "name": "ADVISORIES",
+  "subjects": [
+    "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.>",
+    "$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.>"
+  ],
+  "retention": "limits",
+  "storage": "file",
+  "num_replicas": 3,
+  "max_age": 604800000000000,
+  "max_bytes": 67108864,
+  "duplicate_window": 120000000000,
+  "discard": "old"
+}
