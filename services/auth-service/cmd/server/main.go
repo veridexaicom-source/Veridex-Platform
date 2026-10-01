@@ -267,7 +267,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	forwardAuthHandler := handler.NewForwardAuthHandler(jwtSvc, rbacCache, auditSvc, revocationChecker)
 	tokenHandler := handler.NewTokenHandler(tokenSvc).WithIntrospection(jwtSvc, revocationChecker)
 	userHandler := handler.NewUserHandler(userSvc, sessionStore, tokenStore)
-	rbacHandler := handler.NewRBACHandler(rbacSvc)
+	rbacHandler := handler.NewRBACHandler(rbacSvc, userStore)
 	tenantEntitlementHandler := handler.NewTenantEntitlementHandler(quotaStore)
 	adminUserHandler := handler.NewAdminUserHandler(userSvc, auditSvc, roleStore, lifecycleSvc)
 	adminTenantHandler := handler.NewAdminTenantHandler(tenantSvc, auditSvc, cfg.TemporalTaskQueue)

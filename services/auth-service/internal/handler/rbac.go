@@ -9,14 +9,16 @@ import (
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 type RBACHandler struct {
 	rbacService *service.RBACService
+	userStore   *store.UserStore
 }
 
-func NewRBACHandler(svc *service.RBACService) *RBACHandler {
-	return &RBACHandler{rbacService: svc}
+func NewRBACHandler(svc *service.RBACService, userStore *store.UserStore) *RBACHandler {
+	return &RBACHandler{rbacService: svc, userStore: userStore}
 }
 
 func (h *RBACHandler) Check(w http.ResponseWriter, r *http.Request) {
@@ -30,6 +32,10 @@ func (h *RBACHandler) Check(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.mayCheck(w, r, req.UserID) {
+		return
+	}
+
 	resp, err := h.rbacService.Check(r.Context(), &req)
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "check-failed", err.Error())
@@ -38,6 +44,45 @@ func (h *RBACHandler) Check(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+// mayCheck decides whose permissions the caller may ask about. The target
+// user_id came from the request body and was trusted as-is, so any user
+// could read any other user's permissions -- across tenants too, because
+// the permission cache was keyed by user alone (found by unit 51's
+// in-cluster test T6b against production, 2026-10-01). Now:
+//   - anyone may check themselves;
+//   - a tenant admin may check a user of their own tenant;
+//   - nobody else may check another user (service tokens included: they
+//     read permissions from ForwardAuth's X-Roles instead).
+// A target that does not exist and one in another tenant get the same 404,
+// so user ids cannot be probed. The lookup runs on the request's
+// tenant-scoped context, so RLS hides other tenants' users as well.
+func (h *RBACHandler) mayCheck(w http.ResponseWriter, r *http.Request, target uuid.UUID) bool {
+	claims := middleware.GetUserClaims(r.Context())
+	if claims == nil {
+		middleware.WriteRFC7807(w, http.StatusUnauthorized, "unauthorized", "user claims not found")
+		return false
+	}
+	if claims.UserID == target.String() {
+		return true
+	}
+	isTenantAdmin := false
+	for _, role := range claims.Roles {
+		if role == middleware.TenantAdminRole {
+			isTenantAdmin = true
+		}
+	}
+	if !isTenantAdmin {
+		middleware.WriteRFC7807(w, http.StatusForbidden, "forbidden", "you may only check your own permissions")
+		return false
+	}
+	u, err := h.userStore.Get(r.Context(), target)
+	if err != nil || u.TenantID.String() != claims.TenantID {
+		middleware.WriteRFC7807(w, http.StatusNotFound, "user-not-found", "user not found")
+		return false
+	}
+	return true
 }
 
 func (h *RBACHandler) ListRoles(w http.ResponseWriter, r *http.Request) {

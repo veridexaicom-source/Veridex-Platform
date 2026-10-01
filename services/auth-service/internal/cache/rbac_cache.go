@@ -69,7 +69,10 @@ func (c *RBACCache) GetPermissions(ctx context.Context, userID uuid.UUID) ([]mod
 	if err != nil {
 		return nil, fmt.Errorf("get rbac generation: %w", err)
 	}
-	key := fmt.Sprintf("rbac:g%d:%s", gen, userID.String())
+	// The scope is part of the key: the same user read under another
+	// tenant's RLS scope yields no rows, and caching that under the bare
+	// user id let one tenant's lookup be served to, or poison, another's.
+	key := fmt.Sprintf("rbac:g%d:%s:%s", gen, store.ScopeKey(ctx), userID.String())
 
 	data, err := c.client.Do(ctx, c.client.B().Get().Key(key).Build()).AsBytes()
 	if err == nil {
