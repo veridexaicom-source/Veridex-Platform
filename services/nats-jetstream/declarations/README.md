@@ -3,7 +3,9 @@
 Status: declarations only. No reconciler, mover or NATS users exist yet; nothing is applied.
 
 One file per stream, in the NATS server API's JSON form (durations in nanoseconds), from
-the Temporal/NATS scope §2.4. Two changes from that scope:
+the Temporal/NATS scope §2.4
+([temporal-nats-worker-scope.md](../../../docs/Engineering%20Documents/temporal-nats-worker-scope.md)).
+Two changes from that scope:
 
 - `ADVISORIES` (64 MiB, new): JetStream publishes max-deliveries and terminated advisories
   only to subscribers connected at that moment. A dead-letter mover that is down would miss

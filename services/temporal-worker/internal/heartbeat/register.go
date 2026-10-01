@@ -3,6 +3,7 @@ package heartbeat
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	enumspb "go.temporal.io/api/enums/v1"
@@ -25,7 +26,8 @@ func Register(w worker.Registry, r *Recorder, p *Publisher) {
 //
 //   - One chain per namespace: the workflow ID is fixed.
 //   - USE_EXISTING: a start while the chain runs returns the running chain,
-//     so every replica can call EnsureRunning at start-up.
+//     so every replica can call EnsureRunning, at start-up and periodically
+//     (KeepRunning).
 //   - ALLOW_DUPLICATE_FAILED_ONLY: a chain that failed, timed out or was
 //     terminated can be started again under the same ID.
 func StartOptions() client.StartWorkflowOptions {
@@ -49,4 +51,34 @@ func EnsureRunning(ctx context.Context, c client.Client, interval time.Duration)
 		return "", fmt.Errorf("start %s: %w", WorkflowID, err)
 	}
 	return run.GetRunID(), nil
+}
+
+// KeepRunning keeps the heartbeat chain running until ctx ends: it calls
+// EnsureRunning now and then every recheck, so a chain that ended
+// (terminated, failed) is restarted by any running replica. A running chain
+// is reused, so every replica can run it. To stop the chain for good, stop
+// the workers first.
+func KeepRunning(ctx context.Context, c client.Client, interval, recheck time.Duration, log *slog.Logger) {
+	var current string
+	for {
+		wait := recheck
+		runID, err := EnsureRunning(ctx, c, interval)
+		switch {
+		case ctx.Err() != nil:
+			return // shutting down: not an error
+		case err != nil:
+			log.Error("heartbeat chain not running; retrying", "error", err)
+			wait = min(recheck, 10*time.Second)
+		case runID != current:
+			// Also logged at each Continue-As-New: a restart and a new run
+			// of the same chain look the same here.
+			log.Info("heartbeat chain running", "workflow_id", WorkflowID, "run_id", runID)
+			current = runID
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
 }

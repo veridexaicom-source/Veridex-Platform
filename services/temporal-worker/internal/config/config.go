@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/heartbeat"
 )
 
 // Config is the worker's whole configuration.
@@ -70,6 +72,10 @@ func Load(getenv func(string) string) (Config, error) {
 		return cfg, errors.New("TEMPORAL_TLS_SERVER_NAME is set without TEMPORAL_TLS_CA_FILE")
 	case cfg.StopTimeout <= 0:
 		return cfg, errors.New("WORKER_STOP_TIMEOUT must be positive")
+	case cfg.HeartbeatInterval < heartbeat.MinInterval || cfg.HeartbeatInterval > heartbeat.MaxInterval:
+		// The workflow rejects it too, but only after the worker reports
+		// ready; refuse here so a bad value stops the pod instead.
+		return cfg, fmt.Errorf("HEARTBEAT_INTERVAL=%s is outside %s to %s", cfg.HeartbeatInterval, heartbeat.MinInterval, heartbeat.MaxInterval)
 	}
 	return cfg, nil
 }

@@ -5,12 +5,17 @@
 //
 // Configuration is read from the environment (internal/config). On SIGTERM
 // it stops polling and lets running activities finish for up to
-// WORKER_STOP_TIMEOUT before exiting.
+// WORKER_STOP_TIMEOUT before exiting. If the worker hits a fatal error (it
+// can no longer poll), the process exits non-zero.
+//
+// "scope" in this module means docs/Engineering Documents/temporal-nats-worker-scope.md;
+// "worker plan" means docs/Engineering Documents/temporal-worker-service-plan.md.
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -80,45 +85,62 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	w := worker.New(c, queues.Liveness, worker.Options{WorkerStopTimeout: cfg.StopTimeout})
+	// The SDK calls OnFatalError at most once, then stops the worker itself.
+	// Its Stop is not safe to call concurrently, so on that path run must
+	// not call w.Stop again.
+	fatal := make(chan error, 1)
+	w := worker.New(c, queues.Liveness, worker.Options{
+		WorkerStopTimeout: cfg.StopTimeout,
+		OnFatalError:      func(err error) { fatal <- err },
+	})
 	heartbeat.Register(w, heartbeat.NewRecorder(log), pub)
 	if err := w.Start(); err != nil {
 		return err
 	}
-	defer w.Stop() // waits up to StopTimeout for running activities
 	ready.Store(true)
 	log.Info("worker started", "address", cfg.Address, "namespace", cfg.Namespace, "task_queue", queues.Liveness)
 
-	go ensureHeartbeat(ctx, c, cfg.HeartbeatInterval, log)
+	go heartbeat.KeepRunning(ctx, c, cfg.HeartbeatInterval, heartbeatRecheck, log)
 
+	return serve(ctx, log, &ready, w, srvErr, fatal)
+}
+
+// heartbeatRecheck is how often each replica checks that the heartbeat chain
+// is still running, and restarts it if it ended (terminated or failed).
+const heartbeatRecheck = 5 * time.Minute
+
+// serve waits for a stop signal, an HTTP server error or a fatal worker
+// error, then marks the process not ready and stops the worker.
+//
+// After a fatal error the SDK stops the worker itself, and its Stop is not
+// safe to call concurrently, so serve then does not call w.Stop. A fatal
+// error that lands while serve is already in w.Stop can still race the SDK's
+// Stop, and the loser panics ("close of closed channel", exit 2) during an
+// exit that was already under way; the check just before w.Stop makes that
+// window small, not zero.
+func serve(ctx context.Context, log *slog.Logger, ready *atomic.Bool, w interface{ Stop() }, srvErr, fatal <-chan error) error {
+	var err error
 	select {
 	case <-ctx.Done():
 		log.Info("stopping: signal received")
-	case err := <-srvErr:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
+	case e := <-srvErr:
+		if !errors.Is(e, http.ErrServerClosed) {
+			err = e
 		}
+	case e := <-fatal:
+		// The worker no longer polls: exit so the pod restarts, instead of
+		// staying ready while doing nothing.
+		ready.Store(false)
+		return fmt.Errorf("temporal worker stopped: %w", e)
 	}
 	ready.Store(false)
-	return nil
-}
-
-// ensureHeartbeat starts the heartbeat chain, retrying until it succeeds or
-// the process stops. Every replica runs it; a running chain is reused.
-func ensureHeartbeat(ctx context.Context, c client.Client, interval time.Duration, log *slog.Logger) {
-	for {
-		runID, err := heartbeat.EnsureRunning(ctx, c, interval)
-		if err == nil {
-			log.Info("heartbeat chain running", "workflow_id", heartbeat.WorkflowID, "run_id", runID)
-			return
-		}
-		log.Error("heartbeat chain not started; retrying", "error", err)
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(10 * time.Second):
-		}
+	select {
+	case e := <-fatal:
+		return errors.Join(err, fmt.Errorf("temporal worker stopped: %w", e))
+	default:
 	}
+	w.Stop() // waits up to StopTimeout for running activities
+	return err
 }
 
 func handler(ready *atomic.Bool) http.Handler {

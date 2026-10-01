@@ -12,6 +12,7 @@ import (
 	"errors"
 	"time"
 
+	sdklog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -29,14 +30,22 @@ const (
 const (
 	// ChangePublishMetric (v2) adds ActivityPublishHeartbeatMetric per tick.
 	ChangePublishMetric = "publish-heartbeat-metric"
+	// ChangeBoundedSignalWait (v3) stops signals from postponing ticks or
+	// growing a run's history without bound (waitBounded).
+	ChangeBoundedSignalWait = "bounded-signal-wait"
 )
 
 // Bounds on the tick interval and on the ticks run before Continue-As-New.
 const (
 	MinInterval        = time.Second
 	MaxInterval        = time.Hour
-	DefaultTicksPerRun = 200 // about 2,200 history events per run
+	DefaultTicksPerRun = 200 // about 3,500 history events per run on v2 (about 17 per tick)
 	MaxTicksPerRun     = 1000
+	// MaxSignalsPerRun (v3) ends a run early, through Continue-As-New, once
+	// it has received this many signals of any kind. It bounds the history a
+	// signal flood adds to one run by count, not by size; signals that arrive
+	// while an activity is still running are counted when it ends.
+	MaxSignalsPerRun = 500
 )
 
 // Input is the workflow's input, and the state carried across
@@ -92,8 +101,10 @@ func validInterval(d time.Duration) bool { return d >= MinInterval && d <= MaxIn
 
 // Workflow ticks every Interval, recording each tick once through
 // RecordHeartbeat, and continues as new after TicksPerRun ticks (or when the
-// server suggests it). The SignalInterval signal changes the interval of the
-// running chain; the new interval starts counting when the signal arrives.
+// server suggests it, or, from v3, after MaxSignalsPerRun signals). The
+// SignalInterval signal changes the interval of the
+// running chain. From v3 (waitBounded) the next tick is due at last tick +
+// the new interval; v1 and v2 runs count the new interval from the signal.
 func Workflow(ctx workflow.Context, in Input) error {
 	in, err := in.Validate()
 	if err != nil {
@@ -125,8 +136,11 @@ func Workflow(ctx workflow.Context, in Input) error {
 
 	// v2 publishes each tick as a metric. Decided once per run: a run that
 	// started on v1 (no marker in its history) stays on v1 to its end, and
-	// its Continue-As-New successor takes v2.
+	// its Continue-As-New successor takes the newest version.
 	publish := workflow.GetVersion(ctx, ChangePublishMetric, workflow.DefaultVersion, 1) >= 1
+	// v3 bounds what signals can do to the wait; decided once per run too.
+	bounded := workflow.GetVersion(ctx, ChangeBoundedSignalWait, workflow.DefaultVersion, 1) >= 1
+	received := 0
 
 	for i := 0; i < in.TicksPerRun; i++ {
 		tick := Tick{Chain: chain, Generation: in.Generation, Seq: in.NextSeq, At: workflow.Now(ctx)}
@@ -140,30 +154,36 @@ func Workflow(ctx workflow.Context, in Input) error {
 		}
 		in.NextSeq++
 
-		// Wait one interval. A valid signal restarts the wait with the new
-		// interval; an invalid one leaves the running timer alone.
-		for waiting := true; waiting; {
-			timerCtx, cancel := workflow.WithCancel(ctx)
-			timer := workflow.NewTimer(timerCtx, in.Interval)
-			for {
-				var r Reconfigure
-				fired, restart := false, false
-				workflow.NewSelector(ctx).
-					AddFuture(timer, func(workflow.Future) { fired = true }).
-					AddReceive(signals, func(c workflow.ReceiveChannel, _ bool) {
-						c.Receive(ctx, &r)
-						restart = apply(r)
-					}).
-					Select(ctx)
-				if fired {
-					waiting = false
-					break
-				}
-				if restart {
-					break
-				}
+		if bounded {
+			if waitBounded(ctx, signals, &in, tick.At, &received, log) {
+				break
 			}
-			cancel()
+		} else {
+			// Wait one interval. A valid signal restarts the wait with the new
+			// interval; an invalid one leaves the running timer alone.
+			for waiting := true; waiting; {
+				timerCtx, cancel := workflow.WithCancel(ctx)
+				timer := workflow.NewTimer(timerCtx, in.Interval)
+				for {
+					var r Reconfigure
+					fired, restart := false, false
+					workflow.NewSelector(ctx).
+						AddFuture(timer, func(workflow.Future) { fired = true }).
+						AddReceive(signals, func(c workflow.ReceiveChannel, _ bool) {
+							c.Receive(ctx, &r)
+							restart = apply(r)
+						}).
+						Select(ctx)
+					if fired {
+						waiting = false
+						break
+					}
+					if restart {
+						break
+					}
+				}
+				cancel()
+			}
 		}
 
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
@@ -181,4 +201,70 @@ func Workflow(ctx workflow.Context, in Input) error {
 	}
 	in.Generation++
 	return workflow.NewContinueAsNewError(ctx, WorkflowName, in)
+}
+
+// waitBounded is the v3 wait: it returns at lastTick + Interval. A valid
+// signal sets the interval and restarts the timer, but the deadline is still
+// counted from the last tick, so signals cannot postpone ticks; an invalid
+// or undecodable signal changes nothing. It returns true when the run should
+// continue as new before its next tick: it has received MaxSignalsPerRun
+// signals, or the server suggests it.
+//
+// Signals that arrived while the tick's activities ran are taken first, so
+// they count and apply even when the wait is already over.
+func waitBounded(ctx workflow.Context, signals workflow.ReceiveChannel, in *Input, lastTick time.Time, received *int, log sdklog.Logger) bool {
+	// take receives buffered signals until one decodes (or none are left),
+	// counts every signal it consumed, and reports whether the interval
+	// changed. ReceiveAsync never blocks and decodes with the worker's data
+	// converter; the SDK drops (and logs) a payload that does not decode, so
+	// the length difference counts those too.
+	take := func() bool {
+		before := signals.Len()
+		var r Reconfigure
+		ok := signals.ReceiveAsync(&r)
+		*received += before - signals.Len()
+		switch {
+		case !ok:
+			return false
+		case !validInterval(r.Interval):
+			log.Warn("ignoring reconfigure signal: interval out of range", "interval", r.Interval)
+			return false
+		}
+		in.Interval = r.Interval
+		log.Info("interval reconfigured", "interval", r.Interval)
+		return true
+	}
+	full := func() bool {
+		return *received >= MaxSignalsPerRun || workflow.GetInfo(ctx).GetContinueAsNewSuggested()
+	}
+	for {
+		for signals.Len() > 0 {
+			take()
+		}
+		if full() {
+			return true
+		}
+		d := lastTick.Add(in.Interval).Sub(workflow.Now(ctx))
+		if d <= 0 {
+			return false
+		}
+		timerCtx, cancel := workflow.WithCancel(ctx)
+		timer := workflow.NewTimer(timerCtx, d)
+		for changed := false; !changed; {
+			fired := false
+			workflow.NewSelector(ctx).
+				AddFuture(timer, func(workflow.Future) { fired = true }).
+				AddReceive(signals, func(workflow.ReceiveChannel, bool) { changed = take() }).
+				Select(ctx)
+			if fired {
+				cancel()
+				return false
+			}
+			if full() {
+				cancel()
+				return true
+			}
+		}
+		cancel()
+	}
 }

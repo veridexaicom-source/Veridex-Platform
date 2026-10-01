@@ -56,6 +56,19 @@ jobs:
             echo "Released workflow histories were modified or removed:"; echo "$changed"; exit 1
           fi
       - run: go test -race -count=1 ./...
+      # The dev server CLI is pinned by version and sha256 (the value in the
+      # release's checksums.txt), instead of the SDK's unchecked download.
+      # Keep the version in step with devServerCLIVersion in integration_test.go.
+      - name: Download the pinned Temporal CLI
+        env:
+          CLI_VERSION: "1.9.1"
+          CLI_SHA256: 09a0326a51db84d02735e53542b9ebd8c4758daf47482a9ab0abce15844e60d5
+        run: |
+          archive="temporal_cli_${CLI_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/temporalio/cli/releases/download/v${CLI_VERSION}/$archive"
+          echo "$CLI_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" temporal
+          echo "TEMPORAL_DEV_SERVER=$RUNNER_TEMP/temporal" >> "$GITHUB_ENV"
       - run: go test -race -tags integration -run Integration -count=1 -timeout 10m ./...
 
   image:

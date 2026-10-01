@@ -10,9 +10,12 @@ import (
 const ActivityRecordHeartbeat = "RecordHeartbeat"
 
 // Recorder holds the activity's effect: the newest tick this process has
-// recorded. Recording is monotonic, so applying a tick twice (a retry after
-// a lost completion, or Temporal redelivering to another worker) leaves the
-// same state as applying it once.
+// recorded. Recording is monotonic, so a retry that lands on the same process
+// (after a lost completion) leaves the same state as applying the tick once.
+// The state is per process: a retry on another replica records (logs) the
+// tick there too. That is harmless here, because the only effects are a log
+// line and the monotonic gauge; an activity with a durable effect needs a
+// durable idempotency key instead.
 type Recorder struct {
 	log *slog.Logger
 
@@ -25,7 +28,9 @@ func NewRecorder(log *slog.Logger) *Recorder { return &Recorder{log: log} }
 
 // RecordHeartbeat records tick unless this process has already recorded it
 // or a later tick of the same chain. A tick of a different chain replaces the
-// state: a new chain starts only after the old one failed.
+// state: a new chain starts only after the old one ended. Chains have no
+// order, so a late retry from an ended chain also replaces it, until the
+// current chain's next tick.
 func (r *Recorder) RecordHeartbeat(_ context.Context, tick Tick) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

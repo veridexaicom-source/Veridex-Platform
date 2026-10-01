@@ -20,6 +20,8 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -42,7 +44,7 @@ import (
 const devServerCLIVersion = "v1.9.1"
 
 // revision names the workflow revision this code is; see UPDATE_HISTORY.
-const revision = "v2"
+const revision = "v3"
 
 // effects records every tick an activity applied, across workers.
 type effects struct {
@@ -96,7 +98,21 @@ func waitFor(t *testing.T, what string, limit time.Duration, ok func() bool) {
 func TestIntegrationHeartbeatChain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
+	// CI passes a CLI it downloaded and checked against a pinned sha256
+	// (TEMPORAL_DEV_SERVER); locally the SDK downloads it unchecked.
+	existing := os.Getenv("TEMPORAL_DEV_SERVER")
+	if existing == "" && os.Getenv("CI") != "" {
+		t.Fatal("TEMPORAL_DEV_SERVER is unset: CI must use the checksum-verified CLI")
+	}
+	if existing != "" {
+		// The CI pin and devServerCLIVersion must name the same release.
+		out, err := exec.Command(existing, "--version").CombinedOutput()
+		if want := strings.TrimPrefix(devServerCLIVersion, "v"); err != nil || !strings.Contains(string(out), "version "+want+" ") {
+			t.Fatalf("TEMPORAL_DEV_SERVER is %q (err %v), want CLI %s", strings.TrimSpace(string(out)), err, want)
+		}
+	}
 	srv, err := testsuite.StartDevServer(ctx, testsuite.DevServerOptions{
+		ExistingPath:   existing,
 		CachedDownload: testsuite.CachedDownload{Version: devServerCLIVersion},
 		ClientOptions:  &client.Options{Namespace: "veridex"},
 		LogLevel:       "error",
@@ -162,8 +178,22 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 	}, pub)
 	defer w2.Stop()
 
-	// Change the interval mid-chain; it must survive Continue-As-New.
+	// Change the interval mid-chain while a timer is running, so the signal
+	// cancels it; it must survive Continue-As-New. The wait after seq 4 is
+	// overdue (seq 4 was retried), so wait for seq 5 and then for its timer
+	// to start, as the history shows; a signal that lands during an activity
+	// is taken before the wait instead and cancels nothing.
+	waitFor(t, "seq 5", 2*time.Minute, func() bool { last, _ := eff.rec.Last(); return last.Seq >= 5 })
+	waitFor(t, "the timer after seq 5", 30*time.Second, func() bool {
+		h := readHistory(ctx, t, c, "")
+		return h[len(h)-1].GetEventType() == enumspb.EVENT_TYPE_TIMER_STARTED
+	})
 	if err := c.SignalWorkflow(ctx, WorkflowID, "", SignalInterval, Reconfigure{Interval: 2 * time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	// A payload that is not a Reconfigure (an operator typo) is ignored; the
+	// ticks below would stop if it blocked the wait.
+	if err := c.SignalWorkflow(ctx, WorkflowID, "", SignalInterval, `{"Interval":"1m"}`); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "seq 9", 2*time.Minute, func() bool { last, _ := eff.rec.Last(); return last.Seq >= 9 })
@@ -220,7 +250,7 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 		}
 	}
 	replay(t, hist2)
-	if os.Getenv("UPDATE_HISTORY") == "1" {
+	if os.Getenv("UPDATE_HISTORY") == "1" && !t.Failed() {
 		writeHistory(t, "testdata/heartbeat-"+revision+"-history.json", hist)
 		writeHistory(t, "testdata/heartbeat-"+revision+"-signal-retry-history.json", hist2)
 	}
@@ -235,18 +265,26 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 		t.Fatalf("current run %s status %s", cur.GetExecution().GetRunId(), cur.GetStatus())
 	}
 
-	// A terminated chain can be started again, as a new chain.
+	// KeepRunning, as every replica runs it, restarts a terminated chain as
+	// a new chain without any other call.
+	keepCtx, stopKeeping := context.WithCancel(ctx)
+	defer stopKeeping()
+	go KeepRunning(keepCtx, c, time.Second, time.Second, quiet)
+	time.Sleep(2 * time.Second) // at least one check sees the running chain
 	if err := c.TerminateWorkflow(ctx, WorkflowID, "", "integration test"); err != nil {
 		t.Fatal(err)
 	}
-	restarted, err := EnsureRunning(ctx, c, time.Second)
-	if err != nil {
-		t.Fatalf("restart after terminate: %v", err)
-	}
-	waitFor(t, "a tick of the new chain", time.Minute, func() bool {
+	waitFor(t, "a tick of a new chain", time.Minute, func() bool {
 		last, _ := eff.rec.Last()
-		return last.Chain == restarted && last.Seq == 0
+		return last.Chain != chain && last.Seq == 0
 	})
+	desc, err = c.DescribeWorkflowExecution(ctx, WorkflowID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := desc.GetWorkflowExecutionInfo().GetStatus(); st != enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING {
+		t.Errorf("restarted chain status %s", st)
+	}
 }
 
 func readHistory(ctx context.Context, t *testing.T, c client.Client, runID string) []*historypb.HistoryEvent {
@@ -294,7 +332,13 @@ func writeHistory(t *testing.T, path string, events []*historypb.HistoryEvent) {
 	if bytes.Contains(b, []byte("@")) {
 		t.Fatalf("%s would contain a process identity (pid@host); set a fixed Identity", path)
 	}
-	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+	// Never overwrite a recorded history: bump revision instead.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		t.Fatalf("%v (recorded histories are append-only; bump revision)", err)
+	}
+	defer f.Close()
+	if _, err := f.Write(append(b, '\n')); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("wrote %s (%d events)", path, len(events))
