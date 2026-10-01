@@ -400,6 +400,9 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
        kube-system namespace UID, the API server URL or the process exit
        code, so the target cluster cannot be matched to the ledger's
        recorded identity. An addendum with those three values closes it.
+     - Addendum 1 (same day): kube-system UID d7d8a462-... and API
+       https://127.0.0.1:16443 captured; both match the recorded identity.
+       Only the C9 exit code is still missing.
      - Evidence: runtime/g24-c9-2026-10-01.txt (operator-captured; C9 block
        and preconditions as pasted). runtime/g24-c9.txt (2026-09-27) is
        kept unchanged.
