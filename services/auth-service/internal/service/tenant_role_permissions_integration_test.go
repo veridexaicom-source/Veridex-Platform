@@ -165,3 +165,34 @@ func TestTenantCreateRole_BoundsAndBackwardCompatibility(t *testing.T) {
 		t.Fatalf("no permissions: CreateRole = %d %s, want 201", rec.Code, rec.Body.String())
 	}
 }
+
+// A deny permission (granted = false) is attached like any other, and a user
+// holding the role gets an explicit deny, not merely "no matching permission".
+func TestTenantCreateRole_AttachedDenyPermissionIsAnExplicitDeny(t *testing.T) {
+	e := newTenantRoleEnv(t)
+	resource := "trp-deny-" + uuid.NewString()[:8]
+	p := e.permission(t, e.ctx, e.tenantID, resource)
+	// No API sets granted = false; the seed (superuser) connection does it here.
+	if _, err := e.seed.Exec(context.Background(), `UPDATE permissions SET granted = false WHERE id = $1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.createRole(t, resource+"-role", []uuid.UUID{p.ID})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateRole = %d %s, want 201", rec.Code, rec.Body.String())
+	}
+	var role model.Role
+	if err := json.Unmarshal(rec.Body.Bytes(), &role); err != nil {
+		t.Fatal(err)
+	}
+	userID := e.user(t)
+	if err := e.roles.AssignToUser(e.ctx, userID, role.ID); err != nil {
+		t.Fatalf("assign role: %v", err)
+	}
+	resp, err := e.rbac.Check(e.ctx, &model.RBACCheckRequest{UserID: userID, ResourceType: resource, Action: "read"})
+	if err != nil {
+		t.Fatalf("rbac check: %v", err)
+	}
+	if resp.Allowed || resp.Reason != "explicit deny for "+resource+":read" {
+		t.Fatalf("check = allowed %v, reason %q; want an explicit deny", resp.Allowed, resp.Reason)
+	}
+}

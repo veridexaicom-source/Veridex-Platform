@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -333,7 +334,11 @@ func (h *TenantAdminHandler) CreateRole(w http.ResponseWriter, r *http.Request) 
 	for _, permID := range permIDs {
 		if err := h.roleStore.AddPermission(r.Context(), role.ID, permID); err != nil {
 			// Never leave a role holding only some of what was asked for.
-			_ = h.roleStore.Delete(r.Context(), role.ID)
+			// If even that fails, say which role is left, for an operator.
+			if delErr := h.roleStore.Delete(r.Context(), role.ID); delErr != nil {
+				slog.Error("tenant role create: attaching permissions failed and the partial role could not be deleted",
+					"tenant_id", tenantID, "role_id", role.ID, "attach_error", err, "delete_error", delErr)
+			}
 			middleware.WriteRFC7807(w, http.StatusInternalServerError, "create-failed", "could not attach the role's permissions")
 			return
 		}
