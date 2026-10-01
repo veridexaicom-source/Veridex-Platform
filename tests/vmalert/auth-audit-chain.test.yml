@@ -181,3 +181,27 @@ tests:
         groupname: auth-audit
         alertname: AuditChainVerificationStale
         exp_alerts: []
+
+  # The CronJob exists (its kube_cronjob_info proves the store is loaded) but
+  # has never succeeded, and no other CronJob exists -> MUST page. The
+  # store-loaded gate counts this CronJob's own info series; excluding it
+  # would have suppressed a real page here.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="ksm:8080"}'
+        values: '1x30'
+      - series: 'kube_cronjob_info{job="kube-state-metrics",instance="ksm:8080",namespace="veridex-auth",cronjob="audit-chain-verify"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: auth-audit
+        alertname: AuditChainVerificationStale
+        exp_alerts:
+          - exp_labels:
+              alertname: AuditChainVerificationStale
+              severity: P0
+              class: audit
+              namespace: veridex-auth
+              cronjob: audit-chain-verify
+            exp_annotations:
+              summary: "auth-service audit hash-chain verification has not succeeded in over 2 hours, or the audit-chain-verify CronJob is missing -- tampering would go undetected"
