@@ -25,6 +25,17 @@
          The admin gets the platform's tenant-admin role. Every account's
          stored password must log in.
 
+    Every account is then checked from the token the service issues at its
+    login: right tenant, exactly the expected roles (admin: tenant-admin +
+    user; member: user; 'user' is the default every new user gets), and no
+    admin:* scope.
+
+    Login budget: each run logs in about 7 times (the superadmin once, each
+    fixture once). auth-service counts every login, success or failure,
+    against a per-account budget (LOGIN_ACCOUNT_MAX_ATTEMPTS, default 100 per
+    15 min) that is never reset early, and the superadmin's budget is shared
+    with every other operator script. Do not loop re-runs.
+
     Safe to re-run. It refuses rather than guess when the vault and the
     service disagree: an account whose Bitwarden item is missing, or whose
     stored password no longer logs in, cannot be repaired here (the API has
@@ -110,12 +121,16 @@ try {
         $tenant = $tenants[$letter]
         $listed = Api GET "/v1/admin/users?tenant_id=$($tenant.id)&limit=100"
         if (-not (Test-Ok $listed 200)) { throw "Could not list users of $($tenant.slug): $(Get-VxProblem $listed)" }
+        if (Get-VxField (Get-VxField $listed.Json 'pagination') 'has_more') {
+            throw "$($tenant.slug) has more than 100 users, which a fixture tenant never should; inspect it before re-running."
+        }
         $tenantUsers = @(Get-VxField $listed.Json 'data') | ForEach-Object { $_ } | Where-Object { $_ }
 
         foreach ($role in $roles) {
             $email = "unit51-$letter-$role-$fixtureId@example.com"
             $itemName = "unit51-test $letter $role ($fixtureId)"
             $user = @($tenantUsers | Where-Object { (Get-VxField $_ 'email') -eq $email })
+            if ($user.Count -gt 1) { throw "$email appears $($user.Count) times in $($tenant.slug); resolve it with the cleanup." }
             $item = Get-VxBwLoginItem -Name $itemName -Bw $Bw
 
             if ($user.Count -eq 1 -and -not $item) {
@@ -144,6 +159,16 @@ try {
             $login = Invoke-VxApi -Port $LocalPort -Method POST -Path '/v1/token/create' -Body @{ email = $email; password = $item.login.password }
             if (-not (Test-Ok $login 200) -or -not (Get-VxField $login.Json 'access_token')) {
                 throw "$email does not log in with its Bitwarden password: $(Get-VxProblem $login). Remove it with the unit-51 cleanup, then re-run."
+            }
+            # Read back what the service granted: a reused account must be as
+            # complete as a new one (a create can leave a user without its
+            # default role), and no fixture may carry platform authority.
+            $claims = Get-VxJwtClaims $login.Json.access_token
+            $gotRoles = (@(Get-VxField $claims 'roles') | ForEach-Object { $_ } | Sort-Object) -join ','
+            $wantRoles = if ($role -eq 'admin') { 'tenant-admin,user' } else { 'user' }
+            $adminScopes = @(@(Get-VxField $claims 'scopes') | ForEach-Object { $_ } | Where-Object { $_ -like 'admin:*' })
+            if ((Get-VxField $claims 'tenant_id') -ne $tenant.id -or $gotRoles -ne $wantRoles -or $adminScopes.Count -gt 0) {
+                throw "$email has tenant '$(Get-VxField $claims 'tenant_id')', roles '$gotRoles' and admin scopes '$($adminScopes -join ',')'; expected tenant $($tenant.id), roles '$wantRoles', none. Remove it with the unit-51 cleanup, then re-run."
             }
             [pscustomobject]@{ Tenant = $tenant.slug; Role = $role; Email = $email; User = $userId; Account = $action }
         }

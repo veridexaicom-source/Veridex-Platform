@@ -124,6 +124,13 @@ Check 'cluster guard: a context name with a quote is refused' {
     Set-Content $kc "apiVersion: v1`nkind: Config`ncurrent-context: 'bad`"ctx'`ncontexts: []`nclusters: []`nusers: []"
     try { try { [void](Connect-VxProductionCluster $kc); $false } catch { $_.Exception.Message -match 'quote' } } finally { Remove-Item $kc -Force }
 }
+Check 'jwt claims: payload decoded (base64url, unpadded), roles and scopes read back' {
+    $payload = '{"sub":"u1","tenant_id":"t1","roles":["tenant-admin","user"],"scopes":["user:*"]}'
+    $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($payload)).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+    $c = Get-VxJwtClaims "eyJhbGciOiJSUzI1NiJ9.$b64.sig"
+    $c.tenant_id -eq 't1' -and ($c.roles -join ',') -eq 'tenant-admin,user' -and ($c.scopes -join ',') -eq 'user:*'
+}
+Check 'jwt claims: a non-JWT is refused' { Throws { Get-VxJwtClaims 'not-a-token' } }
 Check 'native: a failing command throws the given message, never its stdin' {
     try { [void](Invoke-VxNative 'pwsh' @('-NoProfile', '-Command', '$input | Out-Null; exit 3') 'expected failure' -StdIn 'SECRET-VALUE'); $false }
     catch { $_.Exception.Message -eq 'expected failure (exit 3)' -and $_.Exception.Message -notmatch 'SECRET' }

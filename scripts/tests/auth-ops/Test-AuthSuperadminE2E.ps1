@@ -334,6 +334,20 @@ try {
     Check 'FX6: a second fixture set is refused' $refused
     Psql "DELETE FROM tenants WHERE slug = 'unit51-test-a-deadbeef'" | Out-Null
 
+    # FX8: tenant A's admin has no authority in tenant B, nor on the platform admin API.
+    $tenantB = Psql "SELECT id FROM tenants WHERE slug = 'unit51-test-b-$fx'"
+    $adminTok = (Direct POST '/v1/token/create' (& $cred 'admin')).Json.access_token
+    Check 'FX8: tenant A''s admin is refused on tenant B (403) and on /v1/admin (403)' (
+        (Direct GET '/v1/tenant/users' $null $adminTok $tenantB).Status -eq 403 -and (Direct GET '/v1/admin/users' $null $adminTok).Status -eq 403)
+
+    # FX9: a reused account missing its default role is refused, not reported healthy.
+    $m2 = "unit51-b-member2-$fx@example.com"
+    $userRole = Psql "SELECT ur.role_id FROM user_roles ur JOIN users u ON u.id = ur.user_id JOIN roles r ON r.id = ur.role_id WHERE u.email = '$m2' AND r.name = 'user'"
+    Psql "DELETE FROM user_roles WHERE role_id = '$userRole' AND user_id = (SELECT id FROM users WHERE email = '$m2')" | Out-Null
+    $refused = try { & $fixtures; $false } catch { $_.Exception.Message -match [regex]::Escape($m2) -and $_.Exception.Message -match "roles ''" }
+    Check 'FX9: a fixture account missing its default role is refused on re-run' $refused
+    Psql "INSERT INTO user_roles (user_id, role_id) SELECT id, '$userRole' FROM users WHERE email = '$m2'" | Out-Null
+
     # No fixture password in any process argument.
     $argLog = Get-Content -Raw $env:FAKE_ARGLOG
     $fxSecrets = @(FixtureItems | ForEach-Object { $_.login.password })
