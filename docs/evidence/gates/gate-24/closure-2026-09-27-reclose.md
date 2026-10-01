@@ -382,3 +382,20 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
        scrape; for: 1m absorbs it unless it repeats for a minute. Not
        reproduced; UNVERIFIED.
      - Verifier independence for this fix: Tier 1 at best.
+
+   **Live re-capture, 2026-10-01: PASS.** The open "re-run G24-C9 after
+   merge and sync" item above is closed.
+     - Argo CD Application monitoring: Synced Healthy at e5de32b (main,
+       contains #327 and #330; rules identical to 9f6b486).
+     - vmalert has KubeStateMetricsDown (group kube-state-metrics) and
+       MinIOWriteQuorumLost (group minio) loaded, neither firing.
+     - G24-C9: 49 assertions ok, 0 failed, including "MinIOWriteQuorumLost
+       live rule exact" against the F1+F5 expression and "fires when every
+       MinIO pod-ready series is gone but monitoring is up" with the F5
+       gate in place.
+     - Evidence: runtime/g24-c9-2026-10-01.txt. Run by the owner on the
+       operator workstation, read-only identity, output transcribed
+       verbatim. runtime/g24-c9.txt (2026-09-27) is kept unchanged.
+     - Status (CLAUDE.md Sec.10): merged -> reconciled -> workload healthy
+       -> behavior verified by live boundary tests. Not recovery-verified;
+       no real fault injected.
