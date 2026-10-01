@@ -39,6 +39,14 @@ if ($a -match 'get namespace kube-system') {
     exit 0
 }
 if ($a -match 'get cluster\.postgresql\.cnpg\.io auth') { 'auth-1'; exit 0 }
+# Probe pod (Invoke-Unit51InClusterTests T7). There is no real network here,
+# so the pod behaves like a blocked curl: phase Failed, exit 28, code 000.
+# This proves the plumbing only; the policy itself is proven in-cluster.
+if ($a -match ' apply -f -') { [void][Console]::In.ReadToEnd(); 'pod/unit51-probe configured'; exit 0 }
+if ($a -match 'get pod unit51-probe-\S+ -o jsonpath=\{\.status\.phase\}') { 'Failed'; exit 0 }
+if ($a -match 'get pod unit51-probe-\S+ -o jsonpath=\{\.status\.containerStatuses') { '28'; exit 0 }
+if ($a -match ' logs unit51-probe-') { '000'; exit 0 }
+if ($a -match ' delete pod unit51-probe-') { 'pod deleted'; exit 0 }
 if ($a -match ' exec -i .* -- psql ') {
     $sql = [Console]::In.ReadToEnd()
     $sql | docker exec -i $env:FAKE_PG_CONTAINER psql -U postgres -d $env:FAKE_PG_DB -X -q -t -A -v ON_ERROR_STOP=1
