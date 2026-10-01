@@ -128,7 +128,7 @@ PS C:\Users\Daniel\Documents\Veridex-main> python scripts/gate24-capacity-checks
 checks failed: 0
 exit=0
 PS C:\Users\Daniel\Documents\Veridex-main> python scripts/gate24-capacity-checks.py C9
-[... 76 lines, identical to the C9 block above ...]
+[... first 75 of 76 lines, identical to the C9 block above ...]
 checks failed: 0
 PS C:\Users\Daniel\Documents\Veridex-main> $LASTEXITCODE
 0
