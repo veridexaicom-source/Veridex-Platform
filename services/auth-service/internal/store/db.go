@@ -74,6 +74,20 @@ func tenantSetting(ctx context.Context) string {
 	return ""
 }
 
+// ScopeKey names the RLS scope ctx runs in -- "t:<tenant>", "platform" or
+// "unscoped" -- for callers that cache results read under that scope: the
+// same query returns different rows in different scopes, so a cache keyed
+// without it serves one tenant's answer to another.
+func ScopeKey(ctx context.Context) string {
+	if t := tenantSetting(ctx); t != "" {
+		return "t:" + t
+	}
+	if platformSetting(ctx) != "" {
+		return "platform"
+	}
+	return "unscoped"
+}
+
 // platformSetting is the app.platform_scope value ctx calls for.
 func platformSetting(ctx context.Context) string {
 	if on, _ := ctx.Value(platformKey{}).(bool); on {
