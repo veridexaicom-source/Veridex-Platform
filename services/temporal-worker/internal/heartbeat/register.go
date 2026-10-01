@@ -15,9 +15,10 @@ import (
 )
 
 // Register adds the workflow and its activities to w under fixed names.
-func Register(w worker.Registry, r *Recorder) {
+func Register(w worker.Registry, r *Recorder, p *Publisher) {
 	w.RegisterWorkflowWithOptions(Workflow, workflow.RegisterOptions{Name: WorkflowName})
 	w.RegisterActivityWithOptions(r.RecordHeartbeat, activity.RegisterOptions{Name: ActivityRecordHeartbeat})
+	w.RegisterActivityWithOptions(p.PublishHeartbeatMetric, activity.RegisterOptions{Name: ActivityPublishHeartbeatMetric})
 }
 
 // StartOptions are the options every start of the heartbeat chain uses.

@@ -1,0 +1,67 @@
+name: temporal-worker
+
+# Tests services/temporal-worker on every change to it: gofmt, vet, unit
+# tests (including replay of every recorded workflow history), the
+# integration test on a pinned Temporal dev server, and an image build.
+#
+# It does NOT publish an image. Publishing (worker plan D9), the GHCR
+# visibility decision and any deployment need their own authorization.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/temporal-worker/**"
+      - ".github/workflows/temporal-worker.yml"
+  pull_request:
+    paths:
+      - "services/temporal-worker/**"
+      - ".github/workflows/temporal-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporal-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/temporal-worker
+
+jobs:
+  test:
+    name: Test worker (unit, replay, dev-server integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/temporal-worker/go.mod
+          cache-dependency-path: services/temporal-worker/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./... && go vet -tags integration ./...
+      # Recorded histories are the replay proof for running chains. A change
+      # may add one; it may never edit or delete one that is already on main.
+      - name: Recorded histories are append-only
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only --diff-filter=MDR "origin/${{ github.base_ref }}...HEAD" -- internal/heartbeat/testdata)
+          if [ -n "$changed" ]; then
+            echo "Released workflow histories were modified or removed:"; echo "$changed"; exit 1
+          fi
+      - run: go test -race -count=1 ./...
+      - run: go test -race -tags integration -run Integration -count=1 -timeout 10m ./...
+
+  image:
+    name: Build image (no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t temporal-worker:ci .

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
@@ -30,11 +31,33 @@ func (t *ticks) record(_ context.Context, tick Tick) error {
 
 func newEnv(t *testing.T, rec func(context.Context, Tick) error) *testsuite.TestWorkflowEnvironment {
 	t.Helper()
+	return newEnvWithPublish(t, rec, func(context.Context, Tick) error { return nil })
+}
+
+func newEnvWithPublish(t *testing.T, rec, pub func(context.Context, Tick) error) *testsuite.TestWorkflowEnvironment {
+	t.Helper()
 	var s testsuite.WorkflowTestSuite
 	env := s.NewTestWorkflowEnvironment()
 	env.RegisterWorkflowWithOptions(Workflow, workflow.RegisterOptions{Name: WorkflowName})
 	env.RegisterActivityWithOptions(rec, activityOpts())
+	env.RegisterActivityWithOptions(pub, activity.RegisterOptions{Name: ActivityPublishHeartbeatMetric})
 	return env
+}
+
+// A run started on v2 publishes every tick it records, after recording it.
+func TestV2PublishesEveryTick(t *testing.T) {
+	var recorded, published ticks
+	env := newEnvWithPublish(t, recorded.record, published.record)
+	env.ExecuteWorkflow(Workflow, Input{Interval: time.Minute, TicksPerRun: 4})
+	continuedAs(t, env)
+	if len(published.all) != 4 || len(recorded.all) != 4 {
+		t.Fatalf("recorded %d, published %d; want 4 and 4", len(recorded.all), len(published.all))
+	}
+	for i := range published.all {
+		if published.all[i] != recorded.all[i] {
+			t.Errorf("tick %d: published %+v, recorded %+v", i, published.all[i], recorded.all[i])
+		}
+	}
 }
 
 // continuedAs returns the input the run continued as new with.

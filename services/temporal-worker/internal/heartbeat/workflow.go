@@ -24,6 +24,13 @@ const (
 	SignalInterval = "reconfigure-interval"
 )
 
+// Change IDs for workflow.GetVersion. Never reuse or remove one while a run
+// that recorded it can still replay.
+const (
+	// ChangePublishMetric (v2) adds ActivityPublishHeartbeatMetric per tick.
+	ChangePublishMetric = "publish-heartbeat-metric"
+)
+
 // Bounds on the tick interval and on the ticks run before Continue-As-New.
 const (
 	MinInterval        = time.Second
@@ -116,10 +123,20 @@ func Workflow(ctx workflow.Context, in Input) error {
 		return true
 	}
 
+	// v2 publishes each tick as a metric. Decided once per run: a run that
+	// started on v1 (no marker in its history) stays on v1 to its end, and
+	// its Continue-As-New successor takes v2.
+	publish := workflow.GetVersion(ctx, ChangePublishMetric, workflow.DefaultVersion, 1) >= 1
+
 	for i := 0; i < in.TicksPerRun; i++ {
 		tick := Tick{Chain: chain, Generation: in.Generation, Seq: in.NextSeq, At: workflow.Now(ctx)}
 		if err := workflow.ExecuteActivity(ctx, ActivityRecordHeartbeat, tick).Get(ctx, nil); err != nil {
 			return err
+		}
+		if publish {
+			if err := workflow.ExecuteActivity(ctx, ActivityPublishHeartbeatMetric, tick).Get(ctx, nil); err != nil {
+				return err
+			}
 		}
 		in.NextSeq++
 

@@ -6,9 +6,9 @@
 //
 //	go test -tags integration -run Integration -count=1 -timeout 10m ./internal/heartbeat
 //
-// With UPDATE_HISTORY=1 it also rewrites testdata/heartbeat-v1-history.json,
-// the recorded history replay_test.go replays. Only do that while the
-// workflow is still at the revision the file names.
+// With UPDATE_HISTORY=1 it also writes testdata/heartbeat-<revision>-*.json,
+// the recorded histories replay_test.go replays. Bump revision with every
+// GetVersion change, and never overwrite an earlier revision's files.
 //
 // This is not cluster evidence: no TLS, no network policy, one process.
 package heartbeat
@@ -25,6 +25,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/sdk/activity"
@@ -38,6 +40,9 @@ import (
 )
 
 const devServerCLIVersion = "v1.9.1"
+
+// revision names the workflow revision this code is; see UPDATE_HISTORY.
+const revision = "v2"
 
 // effects records every tick an activity applied, across workers.
 type effects struct {
@@ -65,11 +70,12 @@ func (e *effects) snapshot() []Tick {
 	return append([]Tick(nil), e.applied...)
 }
 
-func startWorker(t *testing.T, c client.Client, act func(context.Context, Tick) error) worker.Worker {
+func startWorker(t *testing.T, c client.Client, act func(context.Context, Tick) error, pub *Publisher) worker.Worker {
 	t.Helper()
 	w := worker.New(c, queues.Liveness, worker.Options{WorkerStopTimeout: time.Second, Identity: "integration-test-worker"})
 	w.RegisterWorkflowWithOptions(Workflow, workflow.RegisterOptions{Name: WorkflowName})
 	w.RegisterActivityWithOptions(act, activity.RegisterOptions{Name: ActivityRecordHeartbeat})
+	w.RegisterActivityWithOptions(pub.PublishHeartbeatMetric, activity.RegisterOptions{Name: ActivityPublishHeartbeatMetric})
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +113,10 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 	defer c.Close()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	eff := &effects{rec: NewRecorder(quiet)}
+	pub, err := NewPublisher(prometheus.NewRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	// Worker 1 hangs on seq 4 as if its process died mid-activity: the effect
 	// is not applied and the completion never arrives.
@@ -119,7 +129,7 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 			return errors.New("worker 1 is gone")
 		}
 		return eff.record(ctx, tick)
-	})
+	}, pub)
 
 	first, err := c.ExecuteWorkflow(ctx, StartOptions(), WorkflowName, Input{Interval: time.Second, TicksPerRun: 3})
 	if err != nil {
@@ -149,7 +159,7 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 			seq4Attempt.Store(activity.GetInfo(ctx).Attempt)
 		}
 		return eff.record(ctx, tick)
-	})
+	}, pub)
 	defer w2.Stop()
 
 	// Change the interval mid-chain; it must survive Continue-As-New.
@@ -158,6 +168,10 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 	}
 	waitFor(t, "seq 9", 2*time.Minute, func() bool { last, _ := eff.rec.Last(); return last.Seq >= 9 })
 
+	// v2: every run records its version marker and publishes the newest tick.
+	if last, _ := eff.rec.Last(); testutil.ToFloat64(pub.gauge) < float64(last.At.Add(-5*time.Second).Unix()) {
+		t.Errorf("gauge %f lags the newest tick %s", testutil.ToFloat64(pub.gauge), last.At)
+	}
 	if seq4Attempt.Load() < 2 {
 		t.Errorf("seq 4 ran on worker 2 as attempt %d; want a retry (>= 2) after worker 1 was lost", seq4Attempt.Load())
 	}
@@ -176,6 +190,9 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 	hist := readHistory(ctx, t, c, first.GetRunID())
 	if last := hist[len(hist)-1]; last.GetEventType() != enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_CONTINUED_AS_NEW {
 		t.Errorf("first run ended with %s", last.GetEventType())
+	}
+	if !hasEvent(hist, enumspb.EVENT_TYPE_MARKER_RECORDED) {
+		t.Error("first run recorded no version marker")
 	}
 	replay(t, hist)
 	// The second run holds the lost activity's timeout and retry, the signal
@@ -204,8 +221,8 @@ func TestIntegrationHeartbeatChain(t *testing.T) {
 	}
 	replay(t, hist2)
 	if os.Getenv("UPDATE_HISTORY") == "1" {
-		writeHistory(t, "testdata/heartbeat-v1-history.json", hist)
-		writeHistory(t, "testdata/heartbeat-v1-signal-retry-history.json", hist2)
+		writeHistory(t, "testdata/heartbeat-"+revision+"-history.json", hist)
+		writeHistory(t, "testdata/heartbeat-"+revision+"-signal-retry-history.json", hist2)
 	}
 
 	// The current run carries the signalled interval.

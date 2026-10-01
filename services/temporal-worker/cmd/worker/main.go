@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.temporal.io/sdk/client"
 	sdklog "go.temporal.io/sdk/log"
@@ -75,8 +76,12 @@ func run(log *slog.Logger) error {
 	}
 	defer c.Close()
 
+	pub, err := heartbeat.NewPublisher(prometheus.DefaultRegisterer)
+	if err != nil {
+		return err
+	}
 	w := worker.New(c, queues.Liveness, worker.Options{WorkerStopTimeout: cfg.StopTimeout})
-	heartbeat.Register(w, heartbeat.NewRecorder(log))
+	heartbeat.Register(w, heartbeat.NewRecorder(log), pub)
 	if err := w.Start(); err != nil {
 		return err
 	}
