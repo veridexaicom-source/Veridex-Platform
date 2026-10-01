@@ -32,13 +32,15 @@ authdb.**
    B2, DNS and the API server out; the operator and probes in on 8000. They
    have no path to the live `auth` instances or to auth-service.
 8. **Judge.** The restored instance must be:
+
    - promoted;
    - equal to F1 for every table;
-   - stopped by its newest timeline history at "before <time>", where T < time ≤ the read after step 4. This proves recovery stopped at the target, not at the end of the archive.
+   - stopped, per its newest timeline history, "before" a commit time t with T < t ≤ the read after step 4. This proves recovery stopped at the target, not at the end of the archive.
 9. **Clean up.** The Cluster, its PVCs, PVs and Longhorn volumes, the
    ObjectStore and the key Secret are deleted, each matched to this run first.
 
 Tables compared:
+
 - `api_keys`, `group_members`, `group_roles`, `groups`, `permissions`
 - `rbac_generation`, `role_permissions`, `roles`, `schema_migrations`
 - `tenants`, `user_mfa`, `user_permissions`, `user_roles`, `users`
@@ -47,13 +49,14 @@ Tables compared:
 ## Running it
 
 The owner runs it in their own terminal. It needs:
+
 - the break-glass kubeconfig;
 - the `test-write` and `create` classes;
 - the read-only B2 restore key in `G14_B2_RESTORE_KEY_ID` and `G14_B2_RESTORE_KEY`, set the same way as for C1/C2. Never print it.
 
 From `tools/gate14-data-harness` (its own Go module):
 
-```
+```text
 go run . -kubeconfig ~/.kube/veridex-netcup-breakglass.yaml -checks ar \
   -out ../../docs/evidence/unit-51 -repo-commit <merged main commit> -allow-test-write -allow-create
 ```
