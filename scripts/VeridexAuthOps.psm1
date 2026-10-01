@@ -502,6 +502,19 @@ function Get-VxProblem {
     return "HTTP $($Response.Status) $t $d".Trim()
 }
 
+function Get-VxJwtClaims {
+    <# The payload of a JWT, decoded but NOT verified. Use it only to read back
+       what auth-service put in a token it just issued over the proved
+       port-forward (a self-check of roles and scopes), never to trust a
+       token from anywhere else. #>
+    param([Parameter(Mandatory)][string]$Token)
+    $parts = $Token.Split('.')
+    if ($parts.Count -ne 3) { throw 'Not a JWT.' }
+    $b64 = $parts[1].Replace('-', '+').Replace('_', '/')
+    $b64 = $b64.PadRight($b64.Length + (4 - $b64.Length % 4) % 4, '=')
+    return [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) | ConvertFrom-Json
+}
+
 function Connect-VxAuth {
     <# Logs in, answering an MFA challenge from $TotpSecret. Returns the
        access token, or throws. #>
@@ -531,7 +544,7 @@ function Connect-VxAuth {
     return $token
 }
 
-Export-ModuleMember -Function Set-VxField, Get-VxSuperadminCreateSql, Get-VxSuperadminResetSql, Get-VxField, Get-VxRecoveryCodes, Get-VxRecoveryCodeBlock, Set-VxRecoveryCodeBlock,
+Export-ModuleMember -Function Get-VxJwtClaims, Set-VxField, Get-VxSuperadminCreateSql, Get-VxSuperadminResetSql, Get-VxField, Get-VxRecoveryCodes, Get-VxRecoveryCodeBlock, Set-VxRecoveryCodeBlock,
     Test-VxRecoveryCodesCurrent, Get-VxEnrolledStamp, New-VxPassword, Test-VxEmail, ConvertFrom-VxBase32, Get-VxTotpCode, Get-VxTotpSecretFromUri,
     Wait-VxNextTotpStep, Invoke-VxNative, Open-VxBitwarden, Close-VxBitwarden, ConvertTo-VxBwEncoded, Get-VxBwFolderId,
     Get-VxBwLoginItem, New-VxBwLoginItem, Set-VxBwItem, Connect-VxProductionCluster, Assert-VxProductionCluster,
