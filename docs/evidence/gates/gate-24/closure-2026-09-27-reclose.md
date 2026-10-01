@@ -382,3 +382,36 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
        scrape; for: 1m absorbs it unless it repeats for a minute. Not
        reproduced; UNVERIFIED.
      - Verifier independence for this fix: Tier 1 at best.
+
+   **Live re-capture, 2026-10-01: PASS (49 of 49 assertions ok, exit 0,
+   identity matches).** First recorded BLOCKED because the initial paste
+   lacked the identity and exit code; addenda 1 and 2 below supplied them.
+     - Argo CD Application monitoring: Synced Healthy at e5de32b (main,
+       contains #327 and #330; rules identical to 9f6b486).
+     - vmalert has KubeStateMetricsDown (group kube-state-metrics) and
+       MinIOWriteQuorumLost (group minio) loaded, each evaluating to no
+       samples (not firing).
+     - G24-C9: 49 assertions ok, "checks failed: 0", including
+       "MinIOWriteQuorumLost live rule exact" against the F1+F5
+       expression and "fires when every MinIO pod-ready series is gone but
+       monitoring is up" with the F5 gate in place.
+     - Why BLOCKED, not PASS: skill Sec.5 accepts operator-pasted output
+       only with every required field. This run did not print the
+       kube-system namespace UID, the API server URL or the process exit
+       code, so the target cluster cannot be matched to the ledger's
+       recorded identity. An addendum with those three values closes it.
+     - Addendum 1 (same day): kube-system UID d7d8a462-... and API
+       https://127.0.0.1:16443 captured; both match the recorded identity.
+       Only the C9 exit code is still missing.
+     - Addendum 2 (same day): two further C9 runs, both "checks failed: 0"
+       and exit code 0. All Sec.5 fields present; the evidence file now
+       records PASS, and the "re-run G24-C9 after merge and sync" item is
+       closed.
+     - Evidence: runtime/g24-c9-2026-10-01.txt (operator-captured; C9 block
+       and preconditions as pasted). runtime/g24-c9.txt (2026-09-27) is
+       kept unchanged.
+     - Status (CLAUDE.md Sec.10): merged ->
+       reconciled (Argo Synced) -> workload healthy (Argo Healthy; vmalert
+       reload ok; 4/4 MinIO and kube-state-metrics scrapes up; no pod or
+       probe listing captured) -> behavior verified by live boundary
+       tests. Not recovery-verified; no real fault injected.
