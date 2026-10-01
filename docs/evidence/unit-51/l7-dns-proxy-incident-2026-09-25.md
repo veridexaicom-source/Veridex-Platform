@@ -7,7 +7,7 @@ target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465 
 captured_by: agent, default read-only identity system:serviceaccount:veridex-access:veridex-operator; break-glass exec as recorded below
 proof_class: live
 result: INCIDENT, ROOT CAUSE FOUND, FIX PENDING ROLLOUT
-status_update: 2026-10-01 -- the result line above is as captured on 2026-09-26; both fixes have since merged (#240, #237), live closure checks still open (see "Status update, 2026-10-01")
+status_update: 2026-10-01 -- CLOSED. The result line above is as captured on 2026-09-26; both fixes merged (#240, #237) and every closure check was captured live on 2026-10-01 (see "Closure, 2026-10-01")
 ```
 
 # Post-deploy incident, 2026-09-25: Cilium DNS proxy redirects silently dropped
@@ -110,4 +110,37 @@ PS C:\Users\Daniel\Documents\Veridex-main> kubectl get --raw "/api/v1/namespaces
 - `ContinuousArchiving=True`: `VERIFIED` (this capture).
 - `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` = 130032 (sum over 5 series) at 2026-10-01T12:07:34Z: `VERIFIED`, and > 0. Cilium's DNS proxy is receiving queries, which it cannot do while the host INPUT chain drops its redirects, so the firewall fix is effective on the hosts and the ordering risk above is resolved.
 - Base backup: still `UNKNOWN`. `.status.lastSuccessfulBackup` printed empty; the auth cluster backs up through the barman-cloud plugin (`11-objectstore.yaml`), and that path is not expected to fill the field (`ASSUMED`, not checked against the operator's code), so the empty value is not evidence either way. The completed `Backup` objects (`auth-baseline-20260926`, `auth-nightly-*`) are the record to capture.
+
+### Addendum 3, 2026-10-01 (operator-captured, same workstation and context, pasted verbatim)
+
+```
+PS C:\Users\Daniel\Documents\Veridex-main> kubectl -n veridex-auth get backups.postgresql.cnpg.io
+NAME                          AGE     CLUSTER   METHOD   PHASE       ERROR
+auth-baseline-20260926        4d22h   auth      plugin   completed
+auth-nightly-20260925214408   5d14h   auth      plugin   failed      rpc error: code = Unknown desc = exit status 1
+auth-nightly-20260926043000   5d7h    auth      plugin   failed      rpc error: code = Unknown desc = exit status 1
+auth-nightly-20260927043000   4d7h    auth      plugin   completed
+auth-nightly-20260928043000   3d7h    auth      plugin   completed
+auth-nightly-20260929043000   2d7h    auth      plugin   completed
+auth-nightly-20260930043000   31h     auth      plugin   completed
+auth-nightly-20261001043000   7h39m   auth      plugin   completed
+```
+
+- Base backup: `auth-baseline-20260926` completed, and every nightly since 2026-09-27 completed: `VERIFIED`.
+- The two failed nightlies (2026-09-25 21:44 and 2026-09-26 04:30) fall inside this incident, before #237 restored the L7 DNS rule (2026-09-26 08:47), consistent with the timeline above.
+
+## Closure, 2026-10-01
+
+Every item in "Open until closed" is met:
+
+| Item | Evidence | Label |
+|---|---|---|
+| Firewall PR merged and rolled out | #240 merged (`7a2f359`); the rollout is shown effective by the L7 proxy counter below | `VERIFIED` |
+| #237 merged | `db1cb0b` | `VERIFIED` |
+| `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` > 0 | 130032 at 2026-10-01T12:07:34Z (addendum 2) | `VERIFIED` |
+| Cluster `auth` 3/3 | addendum 1 | `VERIFIED` |
+| `ContinuousArchiving=True` | addendum 2 | `VERIFIED` |
+| A completed base backup | `auth-baseline-20260926`, plus nightlies since 2026-09-27 (addendum 3) | `VERIFIED` |
+
+The incident is closed. Still open outside it: the Gate 14 `*.svc.cluster.local` pattern in the two declared policies (reported here, not changed, O15 condition 5).
 
