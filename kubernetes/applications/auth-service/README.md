@@ -46,9 +46,10 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:e700fd1a7bee96989028467e999e957f4f50dcf32476591a71acfab184b4a886`
-   (from `main` c142980: tenant role creation attaches its permissions,
-   own tenant only, no new migration; earlier 039 RBAC cache generation,
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:4e524fd0874f44bf69e9c8f51bfb3c0cf258d5c66941f66476ee0fa4f539cbe8`
+   (from `main` e3d3c16: /v1/rbac/check bound to the caller and the RBAC
+   cache keyed by RLS scope, no new migration; earlier c142980 tenant role
+   permissions, 039 RBAC cache generation,
    036 RLS enforcement, 037 audit intake and partitions, 038 audit
    checkpoints; also `/app/auditworm` for the audit WORM CronJobs), pinned on both the `migrate` init container and the
    `auth-service` container (and the two audit WORM CronJobs), pulled with the `ghcr-pull`
