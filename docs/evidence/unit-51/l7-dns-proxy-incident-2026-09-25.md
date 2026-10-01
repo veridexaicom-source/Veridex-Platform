@@ -85,3 +85,16 @@ The header above is the record as captured on 2026-09-25/26 and is left unchange
 **Ordering risk.** The fix above says to restore the L7 DNS rule only after the firewall rollout. #237 merged (and Argo CD applies it automatically) while the rollout is still `UNKNOWN`. If the hosts never got the firewall change, the DNS-proxy drop this record describes may be live again for auth CNPG. That is an inference from this record's own ordering, not an observed fault.
 
 The incident stays open until the repository owner, from the operator workstation: confirms the firewall rollout (`prepare-hosts.yml`, rule present in the live ruleset), captures `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` > 0, and captures Cluster `auth` conditions (3/3, `ContinuousArchiving=True`, a completed base backup).
+
+### Addendum, 2026-10-01 (operator-captured, owner's workstation, default read-only context, pasted verbatim)
+
+```
+PS C:\Users\Daniel\Documents\Veridex-main> kubectl -n veridex-auth get cluster auth
+NAME   AGE     INSTANCES   READY   STATUS                     PRIMARY
+auth   5d14h   3           3       Cluster in healthy state   auth-1
+```
+
+- Cluster `auth` 3/3, healthy: `VERIFIED` (this capture). This closes the 3/3 part of the third check.
+- `ContinuousArchiving=True` and a completed base backup: still `UNKNOWN`. This output does not show conditions.
+- Ordering risk: less likely, not ruled out. A healthy 3/3 cluster with the L7 DNS rule in force suggests replica DNS works, but the replicas joined on 2026-09-26 before #237 restored the rule, and this does not prove a fresh lookup through the DNS proxy succeeds. The L7 counter capture is what settles it.
+
