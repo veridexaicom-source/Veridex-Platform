@@ -98,3 +98,16 @@ auth   5d14h   3           3       Cluster in healthy state   auth-1
 - `ContinuousArchiving=True` and a completed base backup: still `UNKNOWN`. This output does not show conditions.
 - Ordering risk: less likely, not ruled out. A healthy 3/3 cluster with the L7 DNS rule in force suggests replica DNS works, but the replicas joined on 2026-09-26 before #237 restored the rule, and this does not prove a fresh lookup through the DNS proxy succeeds. The L7 counter capture is what settles it.
 
+### Addendum 2, 2026-10-01 (operator-captured, same workstation and context, pasted verbatim)
+
+```
+PS C:\Users\Daniel\Documents\Veridex-main> kubectl -n veridex-auth get cluster auth -o jsonpath="{.status.conditions[?(@.type=='ContinuousArchiving')].status} {.status.lastSuccessfulBackup}"
+True
+PS C:\Users\Daniel\Documents\Veridex-main> kubectl get --raw "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=sum%28cilium_policy_l7_total%7Bproxy_type%3D%22fqdn%22%2Crule%3D%22received%22%7D%29"
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1790856454,"130032"]}]},"stats":{"seriesFetched": "5","executionTimeMsec":6}}
+```
+
+- `ContinuousArchiving=True`: `VERIFIED` (this capture).
+- `cilium_policy_l7_total{proxy_type="fqdn",rule="received"}` = 130032 (sum over 5 series) at 2026-10-01T12:07:34Z: `VERIFIED`, and > 0. Cilium's DNS proxy is receiving queries, which it cannot do while the host INPUT chain drops its redirects, so the firewall fix is effective on the hosts and the ordering risk above is resolved.
+- Base backup: still `UNKNOWN`. `.status.lastSuccessfulBackup` printed empty; the auth cluster backs up through the barman-cloud plugin (`11-objectstore.yaml`), and that path is not expected to fill the field (`ASSUMED`, not checked against the operator's code), so the empty value is not evidence either way. The completed `Backup` objects (`auth-baseline-20260926`, `auth-nightly-*`) are the record to capture.
+
