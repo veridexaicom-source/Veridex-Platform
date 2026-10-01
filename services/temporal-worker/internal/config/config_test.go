@@ -1,0 +1,39 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func env(kv map[string]string) func(string) string { return func(k string) string { return kv[k] } }
+
+func TestDefaultsNeedTLSOrExplicitPlaintext(t *testing.T) {
+	if _, err := Load(env(nil)); err == nil || !strings.Contains(err.Error(), "TEMPORAL_TLS_CA_FILE") {
+		t.Fatalf("want refusal without CA or opt-in, got %v", err)
+	}
+	cfg, err := Load(env(map[string]string{"TEMPORAL_TLS_CA_FILE": "/ca.crt"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Address != DefaultAddress || cfg.Namespace != "veridex" || cfg.HeartbeatInterval != time.Minute ||
+		cfg.StopTimeout != 30*time.Second || cfg.HTTPAddr != ":9090" || cfg.AllowPlaintext {
+		t.Errorf("defaults %+v", cfg)
+	}
+}
+
+func TestRejectsInconsistentOrMalformedSettings(t *testing.T) {
+	for name, kv := range map[string]map[string]string{
+		"plaintext and CA":         {"TEMPORAL_TLS_CA_FILE": "/ca", "TEMPORAL_ALLOW_PLAINTEXT": "true"},
+		"server name without CA":   {"TEMPORAL_ALLOW_PLAINTEXT": "true", "TEMPORAL_TLS_SERVER_NAME": "x"},
+		"plaintext not a bool":     {"TEMPORAL_ALLOW_PLAINTEXT": "yes please"},
+		"plaintext explicit false": {"TEMPORAL_ALLOW_PLAINTEXT": "false"},
+		"bad interval":             {"TEMPORAL_TLS_CA_FILE": "/ca", "HEARTBEAT_INTERVAL": "60"},
+		"zero stop timeout":        {"TEMPORAL_TLS_CA_FILE": "/ca", "WORKER_STOP_TIMEOUT": "0s"},
+		"negative stop timeout":    {"TEMPORAL_TLS_CA_FILE": "/ca", "WORKER_STOP_TIMEOUT": "-5s"},
+	} {
+		if _, err := Load(env(kv)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
