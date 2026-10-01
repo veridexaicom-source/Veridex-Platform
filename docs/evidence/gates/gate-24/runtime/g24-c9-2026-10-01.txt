@@ -1,26 +1,33 @@
 gate: 24
 check: G24-C9 (re-capture after PRs #327 and #330)
-captured_utc: 2026-10-01T04:26:40Z (vmalert sample timestamp in the rules-loaded query below)
+captured_utc: 2026-10-01T04:26:40Z (vmalert sample timestamp in the rules-loaded query below; the C9 run followed it, exact time not printed)
 repo_commit: e5de32b8e619c46d73fb249945454d401df09453 (main; contains f0329f6 = #327 and 9f6b486 = #330; monitoring rules, rule tests and gate24-capacity-checks.py identical to 9f6b486)
 plan_commit: 3059e184e8c09bdcccaad4163c984ca74355a9b7
 plan_sha256: b40c8f2362aa7b0e3bc11b099853d898e6b570e1b396e176c97d6e70ff6e11c4
-target_identity: not re-captured in this run (owner's default context veridex-netcup through the API tunnel; the kube-system UID was not printed)
-captured_by: owner, on the operator workstation (PowerShell, clean git worktree at origin/main), default read-only identity; output pasted verbatim into the agent session and transcribed here by the agent
-command: python scripts/gate24-capacity-checks.py C9 (plus the two preconditions below)
-exit_status: not printed; the script printed "checks failed: 0"
+target_identity: NOT CAPTURED -- the kube-system namespace UID and the API server URL were not printed in this run (skill Sec.5 requires both); pending an addendum
+captured_by: operator-captured
+command: python scripts/gate24-capacity-checks.py C9 (preconditions below)
+exit_status: NOT CAPTURED -- the script printed "checks failed: 0"; the process exit code was not printed; pending an addendum
 proof_class: live
-result: PASS
-limitations: Same as runtime/g24-c9.txt: boundary tests pin the metric on either side of the threshold over live series; they prove operator, threshold and joins, not that the real metric moves in a real fault. KubeStateMetricsDown is proven loaded and quiet only; its firing paths are covered by unit tests, not live. The F5 empty-pod-store case cannot be exercised live without disrupting kube-state-metrics; it is covered by unit test case 12 only.
+result: BLOCKED -- every C9 assertion printed ok (49 of 49, "checks failed: 0"), but target_identity and exit_status are missing, so this file cannot record PASS under skill Sec.5 until the addendum lands
+limitations: Run by the owner on the operator workstation in PowerShell, in a git worktree at origin/main (e5de32b); output pasted into the agent session and transcribed by the agent (C9 block verbatim; preconditions verbatim below). The read-only identity is DOCUMENTED by the script and kubectl-access.md, not shown in this output. Boundary tests pin the metric on either side of the threshold over live series; they prove operator, threshold and joins, not that the real metric moves in a real fault. KubeStateMetricsDown is shown loaded and evaluating to no samples only; its firing paths are covered by unit tests. The F5 empty-pod-store case is covered only by unit test case 12.
 
-Preconditions
+Preconditions (verbatim, as pasted)
 
-> kubectl -n argocd get application monitoring -o jsonpath="{.status.sync.status} {.status.health.status} {.status.sync.revision}"
+PS C:\Users\Daniel\Documents\Veridex-Platform> git fetch origin
+From https://github.com/veridexaicom-source/Veridex-Platform
+   a2f7118..03fbc50  feat/unit51-fixtures -> origin/feat/unit51-fixtures
+PS C:\Users\Daniel\Documents\Veridex-Platform> git worktree add ..\Veridex-main origin/main
+Preparing worktree (detached HEAD e5de32b)
+Updating files: 100% (1592/1592), done.
+HEAD is now at e5de32b Merge pull request #329 from veridexaicom-source/feat/unit51-fixtures
+PS C:\Users\Daniel\Documents\Veridex-Platform> cd ..\Veridex-main
+PS C:\Users\Daniel\Documents\Veridex-main> git log -1 --format=%h
+e5de32b
+PS C:\Users\Daniel\Documents\Veridex-main> kubectl -n argocd get application monitoring -o jsonpath="{.status.sync.status} {.status.health.status} {.status.sync.revision}"
 Synced Healthy e5de32b8e619c46d73fb249945454d401df09453
-
-> kubectl get --raw ".../api/v1/query?query=vmalert_alerting_rules_last_evaluation_samples{alertname=~"MinIOWriteQuorumLost|KubeStateMetricsDown"}"
-KubeStateMetricsDown  group=kube-state-metrics  value=0  ts=1790828800
-MinIOWriteQuorumLost  group=minio               value=0  ts=1790828800
-(both rules loaded by vmalert; both currently evaluate to 0 samples, i.e. not firing)
+PS C:\Users\Daniel\Documents\Veridex-main> kubectl get --raw "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy/api/v1/query?query=vmalert_alerting_rules_last_evaluation_samples%7Balertname%3D~%22MinIOWriteQuorumLost%7CKubeStateMetricsDown%22%7D"
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"vmalert_alerting_rules_last_evaluation_samples","alertname":"KubeStateMetricsDown","file":"/etc/vmalert/rules.yml","group":"kube-state-metrics","id":"3100766926927313111","instance":"vmalert.monitoring.svc:8880","job":"vmalert"},"value":[1790828800,"0"]},{"metric":{"__name__":"vmalert_alerting_rules_last_evaluation_samples","alertname":"MinIOWriteQuorumLost","file":"/etc/vmalert/rules.yml","group":"minio","id":"3111143297105718538","instance":"vmalert.monitoring.svc:8880","job":"vmalert"},"value":[1790828800,"0"]}]},"stats":{"seriesFetched": "2","executionTimeMsec":4}}
 
 Output of python scripts/gate24-capacity-checks.py C9 (verbatim)
 
