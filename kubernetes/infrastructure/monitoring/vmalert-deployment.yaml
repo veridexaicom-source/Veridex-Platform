@@ -719,13 +719,20 @@ data:
           # No success in 2h: covers a suspended, deleted or never-scheduled
           # CronJob, which the rule above cannot see (no new schedule time).
           # The absent() branch is gated on kube-state-metrics being up, so a
-          # monitoring outage does not page as an audit incident.
+          # monitoring outage does not page as an audit incident. Up alone
+          # does not prove KSM has data: at v2.20.0 its /readyz passes
+          # before the first List lands, so a restarted instance can be
+          # scraped Up with an empty CronJob store -- for as long as the
+          # List fails. The branch therefore also needs another CronJob's
+          # kube_cronjob_info series (any namespace): proof the CronJob
+          # store is loaded. Same fix as MinIOWriteQuorumLost F5 (Gate 24).
           - alert: AuditChainVerificationStale
             expr: |
               (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-chain-verify"}) > 7200)
               or (
                 absent(kube_cronjob_status_last_successful_time{namespace="veridex-auth", cronjob="audit-chain-verify"})
                 and on() (up{job="kube-state-metrics"} == 1)
+                and on() (count(kube_cronjob_info{cronjob!="audit-chain-verify"}) > 0)
               )
             for: 5m
             labels:
