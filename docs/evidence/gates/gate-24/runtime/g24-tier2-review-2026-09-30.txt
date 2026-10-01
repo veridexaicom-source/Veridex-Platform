@@ -62,7 +62,9 @@ ATTACKS THAT FOUND NOTHING (reviewer)
   fires. Single-instance restart with one server exporting 2 drives: quiet.
   Duplicated KSM series: handled by max by (pod). Whole set unready: fires.
   Threshold 3 correct for 4 drives, one erasure set, EC:2 (EC:2 DOCUMENTED in
-  the closure record, not checked live). Dropping condition="true": caught.
+  the closure record, not checked live). Dropping condition="true": caught
+  (correction 2026-10-01, N2: true for the readiness branch only; in
+  branch 3 the same mutant survives, see below).
   Detection latency about 2-3 min: acceptable.
 
 FIX FOR F1 AND F2 (2026-09-30, owner request, same PR)
@@ -76,6 +78,9 @@ FIX FOR F1 AND F2 (2026-09-30, owner request, same PR)
     no "== 1" on the KSM gate         -> FAILED (case 10)
     KSM gate without job selector     -> FAILED (case 10)
     pod regex minio-.* (both places)  -> FAILED (case 11)
+      (correction 2026-10-01, N1: only the both-places mutant was run;
+       widening the absent() selector alone passed all 11 cases. Pinned
+       by case 13 since 2026-10-01; see below.)
     sum() removed from branch 3       -> FAILED (cases 8, 9)
     branch 3 dropped                  -> FAILED (case 8)
   Verifier independence for the fix: Tier 1 at best (authoring session's
@@ -120,3 +125,51 @@ FIX FOR F5 (2026-09-30, owner request, PR after #327)
   First run: the up-gate mutants survived, because the new gate alone kept
   case 10 quiet; case 10 now keeps another namespace's pod series visible.
   Verifier independence for the fix: Tier 1 at best.
+
+TIER 2 REVIEW OF THE F1-F5 FIXES (2026-10-01, owner request)
+  reviewer: Claude Sonnet 5.5, separate subagent, clean context, told to
+    change nothing in the repo
+  reviewed: PR #327 (F1-F4) and PR #330 (F5) as merged on main; authors
+    Claude Opus 5.5 sessions
+  target_identity: repository only (no cluster access used)
+  captured_by: agent
+  tool: vmalert-tool v1.152.0, pinned digest as above
+  result: NO BLOCKING FINDING; 6 NON-BLOCKING (N1-N6); N1 and N4 reproduced
+    by the session
+  verifier independence: Tier 2 for the F1-F5 fixes (different model).
+    Not Tier 3: same machine, same operator.
+
+  N1 (reproduced). The absent() selector's pod regex is not pinned. Session
+     run: rules extracted from the ConfigMap; mutant changes only the
+     absent() selector to pod=~"minio-.*".
+       real rule, cases 1-12 + new case -> SUCCESS / SUCCESS
+       mutant,    cases 1-12            -> SUCCESS  (survives)
+       mutant,    new case              -> FAILED   (killed)
+     Fixed: case 13 in tests/vmalert/minio-write-quorum.test.yml (full
+     outage, only an unready minio-bucket-policy-* CronJob pod series left
+     in veridex-object, KSM up, a grafana pod series elsewhere -> one P0).
+  N2 (reviewer). Mostly equivalent mutants survive in branch 3: for: 1m ->
+     2m; condition="true" dropped from the absent() selector or from the
+     count gate; namespace!= dropped from the count gate; absent() regex
+     widened to veridex-.*. Not pinned; recorded, no test added.
+  N3 (reviewer). KubeStateMetricsDown is P0 while LokiDown, a comparable
+     scrape-target rule, is P1; each page counts against the budget of at
+     most 5 pages per on-call per week (alert-notification-matrix.md).
+     Recorded in the closure record; rule unchanged.
+  N4 (reproduced by reading code). The F3/F4 note "a vmagent or vmsingle
+     outage fires both" is wrong for vmsingle: vmalert queries vmsingle, so
+     the query fails instead of returning 0 (vmalert-deployment.yaml,
+     comment on AlertEvaluationPathDown). Only a vmagent outage double-
+     pages. Corrected in the closure record.
+  N5 (reviewer). KubeStateMetricsDown for: 5m is reasonable but pinned only
+     from below (case 4 kills for: 2m); about 4.5-7m would pass. If the up
+     series switches between absent and 0, the label set changes and the
+     hold restarts. Recorded; no test added.
+  N6 (reviewer). Runbook "Planned MinIO full restart" did not say the IRM
+     maintenance-window procedure is unproven
+     (alert-notification-implementation-status.md: "Live evidence
+     required"), did not check the Watchdog heartbeat on the same
+     integration, and did not require authorization. Fixed in
+     docs/runbooks/alert-notifications.md.
+
+  Follow-up PR scope: tests and docs only; vmalert-deployment.yaml unchanged.
