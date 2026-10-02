@@ -42,10 +42,24 @@ The set then has no write quorum for longer than `MinIOWriteQuorumLost`'s
 (`MinIODrivesOffline`, `MinIOPodCountLow`) may also fire. How long the set
 takes to re-form has not been measured.
 
+This procedure is **unproven**: no restart under an IRM maintenance window has
+been run and recorded yet (`docs/operations/alert-notification-implementation-status.md`,
+"Durable IRM maintenance-window restart proof: Live evidence required"). The
+first real run is that proof; record it as evidence.
+
+Deleting every pod of a stateful set is a high-risk operation (CLAUDE.md
+Section 12). Get explicit authorization from the owner before step 2, and
+record who gave it with the change.
+
 1. Before deleting any pod, open an IRM maintenance window on the
    `veridex-alertmanager` integration. Keep it short (30 minutes at most) and
    state the reason. It mutes **every** P0 page from Alertmanager while it is
-   open, so watch Alertmanager yourself until it closes.
+   open, so watch Alertmanager yourself until it closes. The Watchdog
+   heartbeat uses the same integration: in IRM, open `veridex-alertmanager` →
+   Heartbeat and confirm it is still receiving pings while the window is
+   open. Whether a maintenance window also mutes a missed-heartbeat alert has
+   not been checked; until it has, treat the alert path as dark for the
+   window.
 2. Delete the pods:
    `kubectl delete pod minio-0 minio-1 minio-2 minio-3 -n veridex-object`.
 3. Wait until all four pods are Ready and `MinIOWriteQuorumLost` has resolved

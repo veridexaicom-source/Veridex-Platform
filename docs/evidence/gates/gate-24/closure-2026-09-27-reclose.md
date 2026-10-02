@@ -328,7 +328,10 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
      - Mutation run on the pinned vmalert-tool v1.152.0 (runtime/
        g24-tier2-review-2026-09-30.txt): the fixed rule passes all 11
        cases; the old rule and five mutants each fail (no "== 1", no job
-       selector, pod regex minio-.*, no sum(), branch 3 dropped).
+       selector, pod regex minio-.* in both selectors at once, no sum(),
+       branch 3 dropped). Correction, 2026-10-01 (N1): case 11 pins the
+       regex in the readiness branch only; widening just the absent()
+       selector passed every case until case 13 was added.
      - scripts/gate24-capacity-checks.py QUORUM_EXPR updated to the new
        text, so G24-C9's "live rule exact" keeps comparing verbatim.
      - Verifier independence for this fix: Tier 1 at best (unit and
@@ -344,7 +347,11 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
        kube-state-metrics is down every kube_* series is gone, which blinds
        MinIOWriteQuorumLost's readiness and full-outage branches and 12
        other rules, 4 of them P0. P0 follows the notification-fabric
-       precedent (P1 reaches only the in-cluster sink). Tests:
+       precedent (P1 reaches only the in-cluster sink). Note (N3,
+       2026-10-01): this departs from LokiDown, a comparable scrape-target
+       rule at P1, and each KubeStateMetricsDown page counts against the
+       budget of at most 5 pages per on-call per week
+       (docs/operations/alert-notification-matrix.md). Tests:
        tests/vmalert/kube-state-metrics.test.yml, 5 cases; four mutants
        (no absent branch, no `== 0`, no job selector, `for: 2m`) each fail.
      - F4: documented, not suppressed. The StatefulSet comment now warns
@@ -354,8 +361,13 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
        Alertmanager silence (silences live in an emptyDir).
      - Verifier independence for these fixes: Tier 1 at best.
      - Still open: F5 (UNVERIFIED gap right after a kube-state-metrics
-       restart). A vmagent or vmsingle outage now fires KubeStateMetricsDown
-       as well as AlertEvaluationPathDown: two P0 pages for one fault.
+       restart). A vmagent outage now fires KubeStateMetricsDown as well
+       as AlertEvaluationPathDown: two P0 pages for one fault. Correction,
+       2026-10-01 (N4): this was first written as "a vmagent or vmsingle
+       outage". A vmsingle outage pages neither rule: vmalert queries
+       vmsingle, so the query fails instead of returning 0
+       (vmalert-deployment.yaml, comment on AlertEvaluationPathDown). Only
+       the external Watchdog heartbeat catches it.
 
    **F5 fixed, 2026-09-30, at the owner's request (separate PR, after
    #327).**
@@ -415,3 +427,33 @@ Verifier independence: **Correction, 2026-09-28 (see Sec.9): Tier 1, not Tier 2 
        reload ok; 4/4 MinIO and kube-state-metrics scrapes up; no pod or
        probe listing captured) -> behavior verified by live boundary
        tests. Not recovery-verified; no real fault injected.
+
+   **Tier 2 review of the F1-F5 fixes, 2026-10-01.** A Claude Sonnet 5.5
+   subagent (clean context, told to change nothing) reviewed #327 and #330
+   on main. No blocking finding; six non-blocking (N1-N6). N1 and N4 were
+   reproduced by the session. Evidence: runtime/g24-tier2-review-2026-09-30.txt,
+   section "TIER 2 REVIEW OF THE F1-F5 FIXES". This raises the F1-F5 fixes
+   from Tier 1 to Tier 2 (Opus 5.5 author, Sonnet 5.5 reviewer). Follow-up
+   PR, tests and docs only, no rule change:
+     - N1: case 13 added (full outage, only a CronJob pod's series left in
+       veridex-object). The real rule passes all 13 cases; the absent-only
+       minio-.* mutant fails case 13 and passed cases 1-12.
+     - N2: "Dropping condition="true": caught" (2026-09-30 review) holds
+       for the readiness branch only. In branch 3 these mutants still
+       survive, judged mostly equivalent: for: 1m -> 2m; condition="true"
+       dropped from the absent() selector or the count gate; namespace!=
+       dropped from the count gate; the absent() regex widened to
+       veridex-.*. Reviewer's mutation run, not reproduced by the
+       session. Not pinned.
+     - N3: KubeStateMetricsDown P0 vs LokiDown P1 and the paging budget,
+       noted in the F3 bullet above.
+     - N4: vmsingle double-page claim corrected in the F3/F4 block above.
+     - N5: KubeStateMetricsDown's for: 5m is reasonable, but the tests pin
+       it only from below (case 4 kills for: 2m); a hold of about 4.5-7m
+       would pass (reviewer, not reproduced). Edge case: if the up series is absent and then returns
+       at 0 (or the reverse), the label set changes, the alert restarts its
+       hold, and a page can take up to twice the hold. Not tested.
+     - N6: docs/runbooks/alert-notifications.md "Planned MinIO full
+       restart" now says the procedure is unproven, checks the Watchdog
+       heartbeat during the window, and requires explicit authorization
+       (CLAUDE.md Sec.12) before the pods are deleted.

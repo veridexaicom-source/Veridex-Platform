@@ -21,6 +21,11 @@
 # or widening the pod regex to minio-.*, passed every case above.
 # Case 12 is F5: kube-state-metrics scraped Up with an empty pod store (its
 # /readyz passes before the first pod List) must not page as a MinIO outage.
+# Case 13 is N1 from the Tier 2 review of the F1-F5 fixes, 2026-10-01: a
+# full outage where only a CronJob pod's series is left in veridex-object
+# must still page. Case 11 pins the regex in the readiness branch only;
+# widening just the absent() selector to minio-.* passed cases 1-12, and the
+# CronJob pod's series would then make absent() empty and hide the outage.
 rule_files:
   - /cfg/rules.yml
 evaluation_interval: 30s
@@ -347,3 +352,26 @@ tests:
         groupname: minio
         alertname: MinIOWriteQuorumLost
         exp_alerts: []
+
+  # 13. N1: full outage, every MinIO pod-ready series gone; only a CronJob
+  #     pod's series (unready) is left in veridex-object, monitoring up ->
+  #     must fire. Pins pod=~"minio-[0-9]+" in the absent() selector.
+  - interval: 30s
+    input_series:
+      - series: 'up{job="kube-state-metrics",instance="kube-state-metrics.monitoring.svc:8080"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="monitoring",pod="grafana-0",condition="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{namespace="veridex-object",pod="minio-bucket-policy-29321460-x7k2p",condition="true"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: minio
+        alertname: MinIOWriteQuorumLost
+        exp_alerts:
+          - exp_labels:
+              alertname: MinIOWriteQuorumLost
+              severity: P0
+              class: storage
+            exp_annotations:
+              summary: "MinIO is below write quorum (1): no server sees 3 of 4 drives online, or fewer than 3 pods pass the cluster-health readiness check -- the set is read-only or unavailable"
