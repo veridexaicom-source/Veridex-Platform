@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/veridexaicom-source/Veridex-Platform/schemas/ingestion/classification/v1/label-change.schema.json",
+  "title": "Ingestion classification v1: label change record",
+  "description": "D97. One append-only history record per label, owner, list, or review change. Not expressible here and enforced in code (D100): approved_by differs from requested_by and from the owner; raised means a higher level and lowered a lower one; a Top Secret list change has a second approver.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "change_id",
+    "document_id",
+    "tenant_id",
+    "change_type",
+    "requested_by",
+    "occurred_at",
+    "label_version"
+  ],
+  "properties": {
+    "change_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "document_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "tenant_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "change_type": {
+      "enum": ["assigned", "raised", "lowered", "owner_reassigned", "eyes_only_changed", "review_recorded"]
+    },
+    "from_level": { "$ref": "common.schema.json#/$defs/classificationLevel" },
+    "to_level": { "$ref": "common.schema.json#/$defs/classificationLevel" },
+    "requested_by": { "$ref": "common.schema.json#/$defs/uuid" },
+    "approved_by": { "$ref": "common.schema.json#/$defs/uuid" },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "review_decision": { "enum": ["keep", "raise", "lower"] },
+    "occurred_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "label_version": { "type": "integer", "minimum": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "change_type": { "const": "assigned" } }, "required": ["change_type"] },
+      "then": { "required": ["to_level"], "not": { "required": ["from_level"] } }
+    },
+    {
+      "if": { "properties": { "change_type": { "const": "raised" } }, "required": ["change_type"] },
+      "then": { "required": ["from_level", "to_level"] }
+    },
+    {
+      "if": { "properties": { "change_type": { "const": "lowered" } }, "required": ["change_type"] },
+      "then": { "required": ["from_level", "to_level", "approved_by", "reason"] }
+    },
+    {
+      "if": { "properties": { "change_type": { "const": "owner_reassigned" } }, "required": ["change_type"] },
+      "then": { "required": ["reason"] }
+    },
+    {
+      "if": { "properties": { "change_type": { "const": "review_recorded" } }, "required": ["change_type"] },
+      "then": { "required": ["review_decision"] }
+    }
+  ]
+}

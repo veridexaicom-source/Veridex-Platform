@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/veridexaicom-source/Veridex-Platform/schemas/ingestion/classification/v1/label.schema.json",
+  "title": "Ingestion classification v1: document label",
+  "description": "D97. The authoritative label stored for a document. The server sets it; a client can only propose one (see label-management). The eyes-only list itself is never part of the label, only a reference to it. Not expressible here and enforced in code (D100): the owner belongs to the department, and a lower level never replaces a higher one without a recorded second approver.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_id",
+    "tenant_id",
+    "classification_level",
+    "department_id",
+    "owner_id",
+    "label_version"
+  ],
+  "properties": {
+    "document_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "tenant_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "classification_level": { "$ref": "common.schema.json#/$defs/classificationLevel" },
+    "department_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "owner_id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "eyes_only_ref": {
+      "description": "Reference to the named eyes-only list. Allowed at restricted, required at top_secret, forbidden below restricted.",
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "review_date": {
+      "description": "Next label review. Required at confidential and above.",
+      "$ref": "common.schema.json#/$defs/date"
+    },
+    "label_version": { "type": "integer", "minimum": 1 }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "classification_level": { "enum": ["confidential", "restricted", "top_secret"] } },
+        "required": ["classification_level"]
+      },
+      "then": { "required": ["review_date"] }
+    },
+    {
+      "if": {
+        "properties": { "classification_level": { "const": "top_secret" } },
+        "required": ["classification_level"]
+      },
+      "then": { "required": ["eyes_only_ref"] }
+    },
+    {
+      "if": {
+        "properties": { "classification_level": { "enum": ["public", "internal", "confidential"] } },
+        "required": ["classification_level"]
+      },
+      "then": { "not": { "required": ["eyes_only_ref"] } }
+    }
+  ]
+}
