@@ -44,7 +44,7 @@ import (
 const devServerCLIVersion = "v1.9.1"
 
 // revision names the workflow revision this code is; see UPDATE_HISTORY.
-const revision = "v3"
+const revision = "v4"
 
 // effects records every tick an activity applied, across workers.
 type effects struct {

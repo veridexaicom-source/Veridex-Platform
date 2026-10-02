@@ -33,7 +33,20 @@ const (
 	// ChangeBoundedSignalWait (v3) stops signals from postponing ticks or
 	// growing a run's history without bound (waitBounded).
 	ChangeBoundedSignalWait = "bounded-signal-wait"
+	// ChangeTickInterval (v4) puts the interval in effect into each Tick.
+	// It is COMMAND-NEUTRAL: it changes an activity input only, never which
+	// commands the workflow issues, so a build without it (the v3 image) can
+	// replay a v4 run -- the SDK skips a version marker the code does not
+	// ask for, and does not compare activity inputs. That is what makes a
+	// rollback to the v3 image safe (worker plan EG12; registry doc,
+	// "Rollback rule"). TestRollbackBuildReplaysV4Histories keeps it true.
+	ChangeTickInterval = "tick-interval"
 )
+
+// includeTickInterval is false only in tests, to build the v3 workflow
+// exactly (no ChangeTickInterval GetVersion call) and replay v4 histories
+// with it, as a rollback to the v3 image would.
+var includeTickInterval = true
 
 // Bounds on the tick interval and on the ticks run before Continue-As-New.
 const (
@@ -76,6 +89,9 @@ type Tick struct {
 	Seq        int64
 	// At is the workflow time of the tick (deterministic).
 	At time.Time
+	// Interval is the tick interval in effect (v4, ChangeTickInterval).
+	// Zero, and omitted, in ticks from v1-v3 runs.
+	Interval time.Duration `json:",omitempty"`
 }
 
 // ErrInvalidInput is the non-retryable error type for a bad Input.
@@ -140,10 +156,15 @@ func Workflow(ctx workflow.Context, in Input) error {
 	publish := workflow.GetVersion(ctx, ChangePublishMetric, workflow.DefaultVersion, 1) >= 1
 	// v3 bounds what signals can do to the wait; decided once per run too.
 	bounded := workflow.GetVersion(ctx, ChangeBoundedSignalWait, workflow.DefaultVersion, 1) >= 1
+	// v4 puts the interval into each tick; decided once per run too.
+	withInterval := includeTickInterval && workflow.GetVersion(ctx, ChangeTickInterval, workflow.DefaultVersion, 1) >= 1
 	received := 0
 
 	for i := 0; i < in.TicksPerRun; i++ {
 		tick := Tick{Chain: chain, Generation: in.Generation, Seq: in.NextSeq, At: workflow.Now(ctx)}
+		if withInterval {
+			tick.Interval = in.Interval
+		}
 		if err := workflow.ExecuteActivity(ctx, ActivityRecordHeartbeat, tick).Get(ctx, nil); err != nil {
 			return err
 		}
