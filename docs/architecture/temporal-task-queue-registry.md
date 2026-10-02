@@ -11,7 +11,7 @@ Naming rule: `<owning-service>-<purpose>` (Temporal/NATS scope §2.2,
 
 | Queue | Owner | Workflows | Started by | Revision |
 |---|---|---|---|---|
-| `temporal-worker-liveness` | temporal-worker | `HeartbeatWorkflow` (ID `temporal-worker-heartbeat`, one chain per namespace) | every worker replica, at start-up and every 5 min (`KeepRunning`); a running chain is reused, an ended one restarted | v3 |
+| `temporal-worker-liveness` | temporal-worker | `HeartbeatWorkflow` (ID `temporal-worker-heartbeat`, one chain per namespace) | every worker replica, at start-up and every 5 min (`KeepRunning`); a running chain is reused, an ended one restarted | v4 |
 
 Later queues (scope §2.3) are added here, and to `internal/queues`, only when
 a workflow that runs on them is built.
@@ -43,6 +43,7 @@ a workflow that runs on them is built.
 | v1 | — | ticks, signal, Continue-As-New |
 | v2 | `publish-heartbeat-metric` | adds `PublishHeartbeatMetric` per tick; decided once per run, so a v1 run stays v1 and its successor takes v2 |
 | v3 | `bounded-signal-wait` | the wait counts from the last tick, and a run continues as new after `MaxSignalsPerRun` (500) signals; decided once per run |
+| v4 | `tick-interval` | each tick carries the interval in effect (logged by `RecordHeartbeat`); **command-neutral** (an activity input only), so the v3 image can still run a v4 chain; decided once per run |
 
 Every revision's histories, recorded on a real dev server, are in
 `internal/heartbeat/testdata` and replayed by `TestReplayRecordedHistories`.
@@ -50,6 +51,28 @@ CI (`.github/workflows/temporal-worker.yml`; worker plan D9 calls it
 `temporal-worker-service.yml`) refuses a change that edits or deletes one, and
 the recording test refuses to overwrite one. Change IDs are never reused
 or removed while a run that recorded one can still replay.
+
+### Rollback rule
+
+Rolling back the worker image is safe for a chain that has already run a
+newer version only if that version is **command-neutral**: it changes
+activity inputs or local logic, but never which commands (activities,
+timers, child workflows, signals sent) the workflow issues, or their order.
+The Go SDK (v1.49) skips a version marker that the older code never asks for
+and does not compare activity inputs, but it fails any replay whose commands
+differ (`TMPRL1100`). That leaves the chain stuck until a compatible worker
+returns. This was checked by experiment on 2026-10-02: replaying v3
+histories without the v3 `GetVersion` call passes, and replaying a
+command-changing v4 with the v3 build fails.
+
+- **Command-neutral version** (v4): roll back to the previous image directly.
+  `TestRollbackBuildReplaysV4Histories` keeps this true in CI by replaying
+  every v4 history with the v3 build.
+- **Command-changing version**: the rollback target must be a build that
+  already contains the new `GetVersion` branch. Ship that branch switched off
+  for new runs first, then switch it on in a later release, and roll back to
+  the first release only. Never roll back to an image older than the newest
+  command-changing version a live run has recorded.
 
 ## Detection if it silently stops
 
