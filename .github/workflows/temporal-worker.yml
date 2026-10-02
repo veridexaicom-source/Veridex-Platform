@@ -3,9 +3,20 @@ name: temporal-worker
 # Tests services/temporal-worker on every change to it: gofmt, vet, unit
 # tests (including replay of every recorded workflow history), the
 # integration test on a pinned Temporal dev server, and an image build.
+# Once the change is on main, it publishes the image to GHCR BY DIGEST
+# (worker plan D9; gate ledger O21 condition 6). There is no `latest` tag:
+# kubernetes/applications/temporal-workers/ pins the digest the run summary
+# prints.
 #
-# It does NOT publish an image. Publishing (worker plan D9), the GHCR
-# visibility decision and any deployment need their own authorization.
+# Only the runner's own docker CLI touches the registry: no third-party
+# action holds packages:write.
+#
+# Visibility: PRIVATE. Owner decision 2026-10-02 ("private"), in line with
+# the standing 2026-09-26 decision that our GHCR packages stay private
+# (scripts/new-ghcr-pull-secret.py); it replaces the worker plan's "public"
+# in D9. GHCR creates a package private on first publish, so nothing is
+# changed by hand. The cluster pulls it with the `ghcr-pull` Secret on the
+# temporal-worker ServiceAccount only, never a node-level credential.
 
 on:
   push:
@@ -78,3 +89,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t temporal-worker:ci .
+
+  publish:
+    name: Publish image
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/veridex-temporal-worker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          docker build \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE:sha-${{ github.sha }}" .
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:sha-${{ github.sha }}"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:sha-${{ github.sha }}")
+          echo "Published \`$ref\` (tag sha-${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
