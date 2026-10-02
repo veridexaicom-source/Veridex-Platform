@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/veridexaicom-source/Veridex-Platform/schemas/ingestion/auth-claims/v1/revocation.schema.json",
+  "title": "Ingestion auth claims v1: revocation event",
+  "description": "D98. Published by the Auth Service when clearance, department membership, or eyes-only membership shrinks, or a subject is disabled. Consumers apply it on the next read; nothing waits for token expiry.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "tenant_id", "subject_id", "kind", "effective_at", "revocation_epoch"],
+  "properties": {
+    "event_id": { "$ref": "../../classification/v1/common.schema.json#/$defs/uuid" },
+    "tenant_id": { "$ref": "../../classification/v1/common.schema.json#/$defs/uuid" },
+    "subject_id": { "$ref": "../../classification/v1/common.schema.json#/$defs/uuid" },
+    "kind": {
+      "enum": ["clearance_lowered", "department_removed", "eyes_only_removed", "subject_disabled"]
+    },
+    "effective_at": { "$ref": "../../classification/v1/common.schema.json#/$defs/timestamp" },
+    "revocation_epoch": { "type": "integer", "minimum": 0 }
+  }
+}

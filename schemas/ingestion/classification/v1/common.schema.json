@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/veridexaicom-source/Veridex-Platform/schemas/ingestion/classification/v1/common.schema.json",
+  "title": "Ingestion classification v1: shared definitions",
+  "description": "D97. The single source of the five classification levels and the shared scalar types. Every other ingestion contract references these definitions instead of redefining them.",
+  "$defs": {
+    "classificationLevel": {
+      "description": "Ordered lowest to highest: public, internal, confidential, restricted, top_secret.",
+      "enum": ["public", "internal", "confidential", "restricted", "top_secret"]
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "timestamp": {
+      "description": "RFC 3339 UTC instant.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/veridexaicom-source/Veridex-Platform/schemas/ingestion/classification/v1/event-label.schema.json",
+  "title": "Ingestion classification v1: label fields allowed in events",
+  "description": "D97. The only label fields an event may carry (invariant 18): the level and department_id. owner_id, eyes-only members, filenames, and content are rejected because additional properties are forbidden.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["classification_level", "department_id"],
+  "properties": {
+    "classification_level": { "$ref": "common.schema.json#/$defs/classificationLevel" },
+    "department_id": { "$ref": "common.schema.json#/$defs/uuid" }
+  }
+}

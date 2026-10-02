@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/veridexaicom-source/Veridex-Platform/schemas/ingestion/classification/v1/label-management.schema.json",
+  "title": "Ingestion classification v1: label and list management requests",
+  "description": "D97. Client requests. A client proposes; the server decides from verified claims. Tenant identity, the approver, and the authoritative label are never accepted from the client, so those fields are rejected as additional properties. The list size bound of 50 is ASSUMED and recorded in the access-control mapping.",
+  "oneOf": [
+    { "$ref": "#/$defs/labelProposal" },
+    { "$ref": "#/$defs/labelLowerRequest" },
+    { "$ref": "#/$defs/labelChangeApproval" },
+    { "$ref": "#/$defs/eyesOnlyChange" },
+    { "$ref": "#/$defs/ownerReassign" }
+  ],
+  "$defs": {
+    "memberList": {
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/uuid" },
+      "uniqueItems": true,
+      "maxItems": 50
+    },
+    "labelProposal": {
+      "description": "Sent with an upload, session, or batch. For resumable and bulk uploads it is read once at creation and ignored at finalization.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "proposed_level", "department_id"],
+      "properties": {
+        "kind": { "const": "label_proposal" },
+        "proposed_level": { "$ref": "common.schema.json#/$defs/classificationLevel" },
+        "department_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "owner_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "eyes_only_members": { "$ref": "#/$defs/memberList" }
+      }
+    },
+    "labelLowerRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "document_id", "to_level", "reason"],
+      "properties": {
+        "kind": { "const": "label_lower_request" },
+        "document_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "to_level": { "$ref": "common.schema.json#/$defs/classificationLevel" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+      }
+    },
+    "labelChangeApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "change_id", "decision"],
+      "properties": {
+        "kind": { "const": "label_change_approval" },
+        "change_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "decision": { "enum": ["approve", "reject"] }
+      }
+    },
+    "eyesOnlyChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "document_id"],
+      "properties": {
+        "kind": { "const": "eyes_only_change" },
+        "document_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "add": { "$ref": "#/$defs/memberList" },
+        "remove": { "$ref": "#/$defs/memberList" }
+      },
+      "anyOf": [
+        { "required": ["add"], "properties": { "add": { "minItems": 1 } } },
+        { "required": ["remove"], "properties": { "remove": { "minItems": 1 } } }
+      ]
+    },
+    "ownerReassign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "document_id", "new_owner_id", "reason"],
+      "properties": {
+        "kind": { "const": "owner_reassign" },
+        "document_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "new_owner_id": { "$ref": "common.schema.json#/$defs/uuid" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+      }
+    }
+  }
+}
