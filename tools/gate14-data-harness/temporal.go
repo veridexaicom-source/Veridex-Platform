@@ -49,7 +49,7 @@ var temporalWALKeyRE = regexp.MustCompile(`^temporal/temporal/wals/[0-9A-F]{16}/
 
 // The restore copies the temporal Cluster's bootstrap owner and its volume
 // sizes (10-cluster.yaml).
-var temporalRestore = restoreSource{serverName: temporalCluster, database: temporalDB, owner: "temporal", secret: "temporal-credentials", dataSize: "10Gi", walSize: "2Gi"}
+var temporalRestore = restoreSource{ns: nsDatabase, serverName: temporalCluster, database: temporalDB, owner: "temporal", secret: "temporal-credentials", dataSize: "10Gi", walSize: "2Gi"}
 
 var markerIDRE = regexp.MustCompile(`^g14-tr-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}-[AB]$`)
 
@@ -119,8 +119,8 @@ type walPosition struct {
 
 // walPosition reads the primary's current WAL segment and clock together.
 // Everything committed before the call is in that segment or an earlier one.
-func (h *harness) walPosition(ctx context.Context, r *report, primary string) (walPosition, error) {
-	lines, err := h.psql(ctx, r, primary, `SELECT pg_walfile_name(pg_current_wal_lsn()) || '|' || to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`)
+func (h *harness) walPosition(ctx context.Context, r *report, ns, primary string) (walPosition, error) {
+	lines, err := h.psqlIn(ctx, r, ns, primary, "postgres", `SELECT pg_walfile_name(pg_current_wal_lsn()) || '|' || to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`)
 	if err != nil {
 		return walPosition{}, err
 	}
@@ -136,10 +136,10 @@ func (h *harness) walPosition(ctx context.Context, r *report, primary string) (w
 }
 
 // clockPast waits until the primary's now() is after t.
-func (h *harness) clockPast(ctx context.Context, r *report, primary string, t time.Time) bool {
+func (h *harness) clockPast(ctx context.Context, r *report, ns, primary string, t time.Time) bool {
 	start := h.now()
 	for {
-		lines, err := h.psql(ctx, r, primary, fmt.Sprintf("SELECT now() > '%s'::timestamptz", t.UTC().Format(time.RFC3339)))
+		lines, err := h.psqlIn(ctx, r, ns, primary, "postgres", fmt.Sprintf("SELECT now() > '%s'::timestamptz", t.UTC().Format(time.RFC3339)))
 		if err == nil && len(lines) == 1 && lines[0] == "t" {
 			return true
 		}
@@ -205,7 +205,7 @@ func (h *harness) runTR(ctx context.Context, r *report) {
 	if !h.startMarker(ctx, r, st.Primary, "A") {
 		return
 	}
-	posA, err := h.walPosition(ctx, r, st.Primary)
+	posA, err := h.walPosition(ctx, r, nsDatabase, st.Primary)
 	if err != nil {
 		r.fail("step 3: read WAL position after marker A: %v", err)
 		return
@@ -225,7 +225,7 @@ func (h *harness) runTR(ctx context.Context, r *report) {
 	if T.Before(posA.Now.Add(3 * time.Second)) {
 		T = T.Add(time.Second)
 	}
-	if !h.clockPast(ctx, r, st.Primary, T) {
+	if !h.clockPast(ctx, r, nsDatabase, st.Primary, T) {
 		r.fail("step 4: the primary's clock did not pass T=%s within %s", T.Format(time.RFC3339), clockWait)
 		return
 	}
@@ -233,7 +233,7 @@ func (h *harness) runTR(ctx context.Context, r *report) {
 	if !h.startMarker(ctx, r, st.Primary, "B") {
 		return
 	}
-	posB, err := h.walPosition(ctx, r, st.Primary)
+	posB, err := h.walPosition(ctx, r, nsDatabase, st.Primary)
 	if err != nil {
 		r.fail("step 4: read WAL position after marker B: %v", err)
 		return
@@ -265,7 +265,7 @@ func (h *harness) restoreTemporal(ctx context.Context, r *report, src clusterSta
 	}
 	labels := map[string]string{"veridex.io/check": "G14-TR", "veridex.io/run-nonce": h.nonce}
 
-	defer h.cleanupRestore(context.WithoutCancel(ctx), r, name, store, secret)
+	defer h.cleanupRestore(context.WithoutCancel(ctx), r, nsDatabase, name, store, secret)
 
 	sec := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: secret, Namespace: nsDatabase, Labels: labels},
@@ -277,7 +277,7 @@ func (h *harness) restoreTemporal(ctx context.Context, r *report, src clusterSta
 		return
 	}
 	r.logf("created Secret %s/%s holding the read-only restore key (values not recorded)", nsDatabase, secret)
-	if _, err := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Create(ctx, restoreObjectStore(store, secret, temporalDestPath, labels), metav1.CreateOptions{}); err != nil {
+	if _, err := h.k.dyn.Resource(gvrObjectStore).Namespace(nsDatabase).Create(ctx, restoreObjectStore(nsDatabase, store, secret, temporalDestPath, labels), metav1.CreateOptions{}); err != nil {
 		r.fail("create restore ObjectStore: %v", err)
 		return
 	}
@@ -338,5 +338,5 @@ func (h *harness) restoreTemporal(ctx context.Context, r *report, src clusterSta
 	for _, db := range []string{temporalDB, temporalVisibilityDB} {
 		r.assert("restored "+db+" at the source's schema version", got[db] != "" && got[db] == srcVersions[db], "restored=%q source=%q", got[db], srcVersions[db])
 	}
-	h.assertRestoreKeyOnly(ctx, r, name, store, secret)
+	h.assertRestoreKeyOnly(ctx, r, nsDatabase, name, store, secret)
 }

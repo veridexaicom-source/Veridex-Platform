@@ -94,6 +94,9 @@ var checkClasses = map[string][]string{
 	"e5": {"test-write", "create", "disrupt"},
 	// Marker workflows are test data; the restore Cluster is created.
 	"tr": {"test-write", "create"},
+	// pg_switch_wal and one empty transaction on auth are test-write (no
+	// row is written); the restore Cluster is created.
+	"ar": {"test-write", "create"},
 	// O10 bound checks, classes as the acceptance spec gives them. B6 and
 	// B7 are "read": they write nothing (B7's worker Job only lists).
 	"b3": {"test-write"},
@@ -110,6 +113,7 @@ var checkTitles = map[string]string{
 	"c4": "Redis loss causes no durable loss",
 	"e5": "recovery tests",
 	"tr": "Temporal database restore",
+	"ar": "auth database restore",
 	"b3": "PostgreSQL: plaintext, wrong password refused; verified TLS 1.3 works",
 	"b4": "NATS: no credentials, plaintext, wrong password refused; TLS publish and HTTPS monitoring work",
 	"b5": "Redis: plaintext, no auth, default user and TLS 1.2 refused; gate14 over TLS 1.3 works",
@@ -183,7 +187,7 @@ func worse(a, b int) int {
 
 func needsB2(checks []string) bool {
 	for _, c := range checks {
-		if c == "c1" || c == "c2" || c == "tr" {
+		if c == "c1" || c == "c2" || c == "tr" || c == "ar" {
 			return true
 		}
 	}
@@ -201,7 +205,7 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 		want["c1"] = true
 	}
 	var order []string
-	for _, c := range []string{"c1", "c2", "c3", "c4", "e5", "tr", "b3", "b4", "b5", "b6", "b7"} {
+	for _, c := range []string{"c1", "c2", "c3", "c4", "e5", "tr", "ar", "b3", "b4", "b5", "b6", "b7"} {
 		if want[c] {
 			order = append(order, c)
 		}
@@ -246,6 +250,8 @@ func (h *harness) runAll(ctx context.Context, checks []string, allow map[string]
 			h.runE5(ctx, r)
 		case "tr":
 			h.runTR(ctx, r)
+		case "ar":
+			h.runAR(ctx, r)
 		case "b3":
 			h.runB3(ctx, r)
 		case "b4":
@@ -294,21 +300,21 @@ func parseFlags(args []string) (config, error) {
 	fs := flag.NewFlagSet("gate14-data-harness", flag.ContinueOnError)
 	fs.StringVar(&cfg.kubeconfig, "kubeconfig", "", "kubeconfig able to create Jobs/Clusters, exec and delete pods (required; the default read-only one cannot run this)")
 	fs.StringVar(&cfg.context, "context", "", "kubeconfig context (default: current-context)")
-	fs.StringVar(&cfg.image, "image", "", "worker image by digest, ghcr.io/…/gate14-data-worker@sha256:… (required unless -checks is only tr and/or b6)")
+	fs.StringVar(&cfg.image, "image", "", "worker image by digest, ghcr.io/…/gate14-data-worker@sha256:… (required unless -checks is only tr, ar and/or b6)")
 	fs.StringVar(&cfg.temporalImage, "temporal-image", "", "Temporal worker image by digest, ghcr.io/…/gate14-temporal-worker@sha256:… (required for tr)")
 	fs.StringVar(&cfg.outDir, "out", "", "directory for the evidence files (required)")
 	fs.StringVar(&cfg.repoCommit, "repo-commit", "", "commit the tested state was built from (required)")
 	fs.StringVar(&cfg.planCommit, "plan-commit", "", "plan commit, recorded in the evidence")
 	fs.StringVar(&cfg.planSHA256, "plan-sha256", "", "plan sha256, recorded in the evidence")
 	fs.StringVar(&cfg.capturedBy, "captured-by", "agent", "agent or operator-captured")
-	fs.StringVar(&checks, "checks", "", "comma-separated subset of c1,c2,c3,c4,e5,tr,b3,b4,b5,b6,b7 (required)")
+	fs.StringVar(&checks, "checks", "", "comma-separated subset of c1,c2,c3,c4,e5,tr,ar,b3,b4,b5,b6,b7 (required)")
 	fs.BoolVar(&tw, "allow-test-write", false, "the owner authorized THIS run to write test data (markers, pg_switch_wal, stream, keys)")
-	fs.BoolVar(&cr, "allow-create", false, "the owner authorized THIS run to create (and afterwards delete) a restore Cluster, its ObjectStore, Secret, PVCs, PVs and Longhorn volumes (c2, tr)")
+	fs.BoolVar(&cr, "allow-create", false, "the owner authorized THIS run to create (and afterwards delete) a restore Cluster, its ObjectStore, Secret, PVCs, PVs and Longhorn volumes (c2, tr, ar)")
 	fs.BoolVar(&ds, "allow-disrupt", false, "the owner authorized THIS run to delete the Redis pod (c4) and the NATS stream leader's pod (e5)")
 	fs.StringVar(&c2ev, "c2-evidence", "", "G14-C2 evidence file (required for e5)")
 	fs.StringVar(&c4ev, "c4-evidence", "", "G14-C4 evidence file (required for e5)")
 	fs.StringVar(&c5ev, "c5-evidence", "", "G14-C5 evidence file (required for e5)")
-	fs.BoolVar(&cfg.keepRestore, "keep-restore", false, "leave the restore Cluster (c2, tr) in place for inspection (then delete it by hand)")
+	fs.BoolVar(&cfg.keepRestore, "keep-restore", false, "leave the restore Cluster (c2, tr, ar) in place for inspection (then delete it by hand)")
 	if err := fs.Parse(args); err != nil {
 		return cfg, err
 	}
@@ -336,10 +342,10 @@ func parseFlags(args []string) (config, error) {
 			seen[c] = true
 		}
 	}
-	// tr uses its own worker image and b6 runs no worker at all.
+	// tr uses its own worker image; ar and b6 run no worker at all.
 	needsImage := false
 	for _, c := range cfg.checks {
-		if c != "tr" && c != "b6" {
+		if c != "tr" && c != "ar" && c != "b6" {
 			needsImage = true
 		}
 	}
