@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Check that a numbered plan's deliverables, gates, and phases agree.
+
+Applies only to plans that carry a deliverable table (rows starting `| D1 |`).
+Checks ID continuity, dependency validity and order, gate evidence, phase
+ownership, invariant numbering, and dangling references in prose.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+PROOF_CLASSES = {"static", "unit", "integration", "isolated_runtime", "live_runtime"}
+ID_RE = re.compile(r"\b(EG|D)(\d+)(?:\s*-\s*(?:EG|D)(\d+))?\b")
+D_ROW_RE = re.compile(r"^\|\s*D(\d+)\s*\|")
+EG_ROW_RE = re.compile(r"^\|\s*EG(\d+)\s*\|")
+PHASE_RE = re.compile(r"(?m)^# Phase IS-(\d+)\b")
+
+
+def cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def expand(cell: str, kind: str, errors: list[str], where: str) -> set[int]:
+    found: set[int] = set()
+    for match in ID_RE.finditer(cell):
+        if match.group(1) != kind:
+            continue
+        start = int(match.group(2))
+        end = int(match.group(3)) if match.group(3) else start
+        if end < start:
+            errors.append(f"{where}: reversed range {match.group(0)}")
+            continue
+        found.update(range(start, end + 1))
+    return found
+
+
+def section_body(block: str, heading: str) -> str:
+    match = re.search(rf"(?ms)^## \d+\. {re.escape(heading)}\s*$(.*?)(?=^## |\Z)", block)
+    return match.group(1) if match else ""
+
+
+def check_text(text: str) -> list[str]:
+    errors: list[str] = []
+    lines = text.splitlines()
+
+    deliverables: dict[int, set[int]] = {}
+    for line in lines:
+        match = D_ROW_RE.match(line)
+        if not match:
+            continue
+        number = int(match.group(1))
+        row = cells(line)
+        if number in deliverables:
+            errors.append(f"D{number}: duplicate deliverable row")
+        if len(row) != 6:
+            errors.append(f"D{number}: expected 6 columns, found {len(row)}")
+            continue
+        deliverables[number] = expand(row[5], "D", errors, f"D{number} depends-on")
+    if not deliverables:
+        return []
+
+    gates: dict[int, tuple[str, set[int]]] = {}
+    for line in lines:
+        match = EG_ROW_RE.match(line)
+        if not match:
+            continue
+        number = int(match.group(1))
+        row = cells(line)
+        if number in gates:
+            errors.append(f"EG{number}: duplicate gate row")
+        if len(row) != 6:
+            errors.append(f"EG{number}: expected 6 columns, found {len(row)}")
+            continue
+        proof = row[3]
+        if proof not in PROOF_CLASSES:
+            errors.append(f"EG{number}: proof class '{proof}' is not one of {sorted(PROOF_CLASSES)}")
+        gates[number] = (proof, expand(row[5], "D", errors, f"EG{number} evidence"))
+
+    max_d, max_eg = max(deliverables), max(gates, default=0)
+    for number in range(1, max_d + 1):
+        if number not in deliverables:
+            errors.append(f"D{number}: missing; deliverable IDs must be contiguous")
+    for number in range(1, max_eg + 1):
+        if number not in gates:
+            errors.append(f"EG{number}: missing; gate IDs must be contiguous")
+
+    for number, deps in deliverables.items():
+        for dep in sorted(deps):
+            if dep == number:
+                errors.append(f"D{number}: depends on itself")
+            elif dep not in deliverables:
+                errors.append(f"D{number}: depends on undefined D{dep}")
+    for number, (_, evidence) in gates.items():
+        for ref in sorted(evidence):
+            if ref not in deliverables:
+                errors.append(f"EG{number}: evidence cites undefined D{ref}")
+
+    # Cycles.
+    state: dict[int, int] = {}
+
+    def visit(node: int, trail: list[int]) -> None:
+        if state.get(node) == 2:
+            return
+        if state.get(node) == 1:
+            errors.append("dependency cycle: " + " -> ".join(f"D{n}" for n in trail + [node]))
+            return
+        state[node] = 1
+        for dep in sorted(deliverables.get(node, ())):
+            if dep in deliverables and dep != node:
+                visit(dep, trail + [node])
+        state[node] = 2
+
+    for number in sorted(deliverables):
+        visit(number, [])
+
+    # Phase ownership.
+    starts = list(PHASE_RE.finditer(text))
+    d_phase: dict[int, int] = {}
+    eg_phase: dict[int, int] = {}
+    for index, start in enumerate(starts):
+        phase = int(start.group(1))
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
+        block = text[start.start():end]
+        scope = re.search(r"(?m)^In:\s*(.*?)\.\s+Out:", section_body(block, "Scope") + " ", re.S)
+        if scope:
+            declared = expand(scope.group(1), "D", errors, f"Phase IS-{phase} scope")
+            listed = expand(section_body(block, "Deliverables"), "D", [], "")
+            if declared != listed:
+                errors.append(
+                    f"Phase IS-{phase}: scope 'In:' and Deliverables disagree on "
+                    + ", ".join(f"D{n}" for n in sorted(declared ^ listed))
+                )
+        for ref in expand(section_body(block, "Deliverables"), "D", errors, f"Phase IS-{phase} deliverables"):
+            if ref in d_phase:
+                errors.append(f"D{ref}: listed in both Phase IS-{d_phase[ref]} and IS-{phase}")
+            d_phase[ref] = phase
+        for ref in expand(section_body(block, "Exit Gates"), "EG", errors, f"Phase IS-{phase} gates"):
+            if ref in eg_phase:
+                errors.append(f"EG{ref}: listed in both Phase IS-{eg_phase[ref]} and IS-{phase}")
+            eg_phase[ref] = phase
+    if not starts:
+        errors.append("no '# Phase IS-n' sections found")
+    for number in deliverables:
+        if number not in d_phase:
+            errors.append(f"D{number}: not assigned to any phase")
+    for number in gates:
+        if number not in eg_phase:
+            errors.append(f"EG{number}: not assigned to any phase")
+
+    # Dependencies may only point at the same or an earlier phase.
+    for number, deps in deliverables.items():
+        for dep in deps:
+            if number in d_phase and dep in d_phase and d_phase[dep] > d_phase[number]:
+                errors.append(
+                    f"D{number} (IS-{d_phase[number]}) depends on D{dep} (IS-{d_phase[dep]}), a later phase"
+                )
+
+    # Gate evidence must come from the gate's phase or earlier, and touch its own phase.
+    covered: set[int] = set()
+    for number, (_, evidence) in gates.items():
+        covered |= evidence
+        if number not in eg_phase:
+            continue
+        phases = {d_phase[ref] for ref in evidence if ref in d_phase}
+        if any(p > eg_phase[number] for p in phases):
+            errors.append(f"EG{number} (IS-{eg_phase[number]}) cites evidence from a later phase")
+        if phases and eg_phase[number] not in phases:
+            errors.append(f"EG{number} (IS-{eg_phase[number]}) cites no deliverable from its own phase")
+    for number in deliverables:
+        if number not in covered:
+            errors.append(f"D{number}: not cited as evidence by any exit gate")
+
+    # Invariants.
+    invariants = section_body(text.split("# Phase IS-0", 1)[0], "Invariants")
+    numbers = [int(n) for n in re.findall(r"(?m)^(\d+)\. ", invariants)]
+    if numbers != list(range(1, len(numbers) + 1)):
+        errors.append(f"invariants are not numbered 1..N in order: {numbers}")
+
+    # Dangling references anywhere in prose.
+    for match in ID_RE.finditer(text):
+        kind, first, last = match.group(1), int(match.group(2)), match.group(3)
+        limit = max_d if kind == "D" else max_eg
+        for value in (first, int(last) if last else first):
+            if value > limit or value < 1:
+                errors.append(f"reference {match.group(0)} points outside {kind}1-{kind}{limit}")
+                break
+
+    return sorted(set(errors))
+
+
+def master_for(path: Path) -> Path:
+    """Map a phase file inside `<plan>-phases/` back to its master plan."""
+    if path.parent.name.endswith("-phases"):
+        candidate = path.parent.with_name(path.parent.name[: -len("-phases")] + ".md")
+        if candidate.is_file():
+            return candidate
+    return path
+
+
+def load_plan(path: Path) -> str:
+    """Return the master plan text followed by its `<plan>-phases/is-*.md` files."""
+    text = path.read_text(encoding="utf-8")
+    phases = path.with_name(path.stem + "-phases")
+    if phases.is_dir():
+        files = sorted(
+            phases.glob("is-*.md"),
+            key=lambda f: int(re.search(r"(\d+)", f.stem).group(1)),  # type: ignore[union-attr]
+        )
+        for file in files:
+            text += "\n\n---\n\n" + file.read_text(encoding="utf-8")
+    return text
+
+
+def check(path: Path) -> list[str]:
+    try:
+        text = load_plan(master_for(path))
+    except (OSError, UnicodeError) as exc:
+        return [f"cannot read UTF-8 document: {exc}"]
+    return check_text(text)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("paths", nargs="*", help="Plan files to inspect")
+    args = parser.parse_args()
+
+    failures: dict[Path, list[str]] = {}
+    seen: set[Path] = set()
+    for raw in args.paths:
+        path = master_for(Path(raw))
+        if not path.is_file() or path.resolve() in seen:
+            continue
+        seen.add(path.resolve())
+        errors = check(path)
+        if errors:
+            failures[path] = errors
+
+    if not failures:
+        print("Plan integrity check passed.")
+        return 0
+    print("Plan integrity check failed:", file=sys.stderr)
+    for path, errors in failures.items():
+        print(f"- {path}", file=sys.stderr)
+        for error in errors:
+            print(f"  - {error}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
