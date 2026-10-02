@@ -1,0 +1,106 @@
+# vmalert-tool unittest for the temporal-worker group (vmalert-deployment.yaml).
+# Run by scripts/validate-monitoring-configs.py with the vmalert-tool build
+# matching the pinned vmalert; /cfg/rules.yml is the extracted ConfigMap.
+# Each case is its own test group because the cases share metric names.
+# The gauge holds the Unix time of the newest tick. vmalert-tool's clock
+# starts at 2000-01-01T00:00:00Z (946684800), so time() at eval_time T is
+# 946684800 + T, and a gauge of 946684800 + 60*N means "ticked at minute N".
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 1m
+tests:
+  # Healthy: two replicas up; the tick runs on either replica, so one gauge
+  # advances every minute and the other lags. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-worker",instance="a:9090"}'
+        values: '1x30'
+      - series: 'up{job="temporal-worker",instance="b:9090"}'
+        values: '1x30'
+      - series: 'veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds{job="temporal-worker",instance="a:9090"}'
+        values: '946684800+60x30'
+      - series: 'veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds{job="temporal-worker",instance="b:9090"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 25m, groupname: temporal-worker, alertname: TemporalWorkerDown, exp_alerts: []}
+      - {eval_time: 25m, groupname: temporal-worker, alertname: TemporalWorkerHeartbeatStale, exp_alerts: []}
+
+  # Ticks stop at minute 5 while both workers stay up: quiet until the gap
+  # passes 180s plus the 2m hold, then firing. TemporalWorkerDown stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-worker",instance="a:9090"}'
+        values: '1x30'
+      - series: 'up{job="temporal-worker",instance="b:9090"}'
+        values: '1x30'
+      - series: 'veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds{job="temporal-worker",instance="a:9090"}'
+        values: '946684800+60x5 946685100x25'
+    alert_rule_test:
+      - {eval_time: 9m, groupname: temporal-worker, alertname: TemporalWorkerHeartbeatStale, exp_alerts: []}
+      - eval_time: 12m
+        groupname: temporal-worker
+        alertname: TemporalWorkerHeartbeatStale
+        exp_alerts:
+          - exp_labels: {severity: P2, class: availability}
+            exp_annotations: {summary: "HeartbeatWorkflow has not ticked for over 3 minutes -- see docs/runbooks/temporal-worker-service.md"}
+      - {eval_time: 12m, groupname: temporal-worker, alertname: TemporalWorkerDown, exp_alerts: []}
+
+  # Workers up but the gauge was never exported: the absent() branch fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-worker",instance="a:9090"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        groupname: temporal-worker
+        alertname: TemporalWorkerHeartbeatStale
+        exp_alerts:
+          - exp_labels: {severity: P2, class: availability, job: temporal-worker}
+            exp_annotations: {summary: "HeartbeatWorkflow has not ticked for over 3 minutes -- see docs/runbooks/temporal-worker-service.md"}
+      - {eval_time: 5m, groupname: temporal-worker, alertname: TemporalWorkerDown, exp_alerts: []}
+
+  # Both replicas down from minute 5: quiet inside the 5m hold, firing after.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-worker",instance="a:9090"}'
+        values: '1x4 0x25'
+      - series: 'up{job="temporal-worker",instance="b:9090"}'
+        values: '1x4 0x25'
+    alert_rule_test:
+      - {eval_time: 8m, groupname: temporal-worker, alertname: TemporalWorkerDown, exp_alerts: []}
+      - eval_time: 12m
+        groupname: temporal-worker
+        alertname: TemporalWorkerDown
+        exp_alerts:
+          - exp_labels: {severity: P2, class: availability}
+            exp_annotations: {summary: "temporal-worker is down: no replica is up or none is scraped -- the worker polls no Temporal task queue"}
+
+  # Network probe: both attempts failed and none succeeded -> fires after 5m.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_phase{namespace="veridex-workers",pod="temporal-worker-netprobe-aaaaa",phase="Failed"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{namespace="veridex-workers",pod="temporal-worker-netprobe-bbbbb",phase="Failed"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{namespace="veridex-workers",pod="temporal-worker-netprobe-aaaaa",phase="Succeeded"}'
+        values: '0x20'
+    alert_rule_test:
+      - {eval_time: 3m, groupname: temporal-worker, alertname: TemporalWorkerNetprobeFailed, exp_alerts: []}
+      - eval_time: 10m
+        groupname: temporal-worker
+        alertname: TemporalWorkerNetprobeFailed
+        exp_alerts:
+          - exp_labels: {severity: P2, class: security}
+            exp_annotations: {summary: "temporal-worker network probe failed -- read job/temporal-worker-netprobe logs; a REACHABLE deny target is a policy regression (docs/runbooks/temporal-worker-service.md)"}
+
+  # One flaky attempt, then a pass: quiet. A pod from another Job: ignored.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_phase{namespace="veridex-workers",pod="temporal-worker-netprobe-aaaaa",phase="Failed"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{namespace="veridex-workers",pod="temporal-worker-netprobe-bbbbb",phase="Succeeded"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{namespace="veridex-workers",pod="temporal-namespace-init-ccccc",phase="Failed"}'
+        values: '1x20'
+    alert_rule_test:
+      - {eval_time: 10m, groupname: temporal-worker, alertname: TemporalWorkerNetprobeFailed, exp_alerts: []}

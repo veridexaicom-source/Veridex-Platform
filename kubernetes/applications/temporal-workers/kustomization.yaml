@@ -15,8 +15,23 @@ resources:
   - namespace-job.yaml
   - deployment.yaml
   - pdb.yaml
+  - metrics-service.yaml
+  - netprobe-job.yaml
 generators:
   - ksops-generator.yaml
+# The ksops-generated ghcr-pull Secret joins the ServiceAccounts at wave -2,
+# so it exists before the worker pods pull the private image (Tier 2 review
+# of PR #350, finding 1). The encrypted file itself is not edited: its SOPS
+# MAC covers the metadata too.
+patches:
+  # Strategic merge: adds the key and keeps any annotation ksops sets.
+  - patch: |-
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: ghcr-pull
+        annotations:
+          argocd.argoproj.io/sync-wave: "-2"
 labels:
   - pairs:
       app.kubernetes.io/part-of: veridex

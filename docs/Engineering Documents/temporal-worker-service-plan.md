@@ -21,10 +21,12 @@ Service) ahead of Gate 15 closing. See §1 "Ordering" below.
   rendered at `kubernetes/platform/workflow/temporal/temporal.yaml`), persisting to a dedicated
   CloudNativePG Cluster `temporal` in `veridex-database` under ordering decision **O12**
   (`docs/evidence/gate-ledger.md`). This is Gate 14 ("Data services"), **closed 2026-09-28**.
-- The Temporal frontend serves **plaintext only, no authentication**, as of this build
-  (`kubernetes/platform/workflow/temporal/application.yaml` comment: "Temporal's frontend has no
-  TLS or authentication in this build... enabling mTLS and an authorizer is an open decision
-  before Gate 15"). This plan does not close that gap — see §5 Residual Risks.
+- The Temporal frontend serves **TLS** (cert-manager CA in `veridex-messaging`,
+  `kubernetes/platform/workflow/temporal/02-frontend-tls.yaml`) but does **not require client
+  certificates** (`requireClientAuth: false`) and has no authorizer. *(Corrected 2026-10-02: this
+  bullet previously said "plaintext only, no authentication", repeating an out-of-date comment in
+  `gitops/platform/temporal/application.yaml`.)* Client mTLS and an authorizer are a T1a
+  prerequisite (`temporal-nats-worker-scope.md` §2.3), not closed by this plan — see §5.
 - The only Temporal namespace that exists today is `gate14`, a 3-day-retention **test** namespace
   created by a PreSync Job for the Gate 14 acceptance harness. No production Temporal namespace
   exists.
@@ -57,10 +59,10 @@ Service) ahead of Gate 15 closing. See §1 "Ordering" below.
   ingress and authentication path"; Stop condition "Readiness-only evidence, bypassed ingress/auth,
   missing audit record, or unbounded resource regression"; and a note that **Gate 35
   (tenant-to-namespace model) must be decided no later than Gate 15** — it is not yet decided.
-- **Gate 15 has not been built.** Gates 0–12, 22, 23, 24, 13, 14, and 32 are closed; Gate 15 is
-  not. O10 explicitly states "Gate 15 cannot close while O10 is active", and O10 expires
-  2026-10-31 unless renewed. Only unit 51 (Auth Service) has an ordering decision (**O15**)
-  letting it build ahead of Gate 15's closure; no equivalent decision exists yet for unit 66.
+- **Gate 15 has not closed.** As written (2026-09-28) Gates 0–12, 22, 23, 24, 13, 14 and 32 were
+  closed. *(Updated 2026-10-02: Gate 33 has since closed, which ended O10 (ledger rows 33, O19),
+  so "Gate 15 cannot close while O10 is active" no longer applies; and ordering decision **O21**
+  now lets unit 66's phase T0 — this plan's TW-1/TW-2 — build ahead of units 51–65.)*
 - Application-layer services (Gate 15 scope) are declared under `gitops/applications/` (e.g.
   `gitops/applications/auth-service.yaml`), distinct from `gitops/platform/` (infra components
   like `gitops/platform/temporal/`). A Temporal worker service follows the `gitops/applications/`
@@ -150,8 +152,8 @@ OD-4); Temporal frontend mTLS (§2).
   process: Temporal SDK client connection (config via env vars, not flags — this is a long-running
   service, not a one-shot check), graceful shutdown on SIGTERM that lets in-flight activities
   finish before the process exits, structured JSON logging. TLS handling mirrors
-  `tools/gate14-temporal-worker`'s discipline (verify against a named CA file when one is
-  configured; explicit, logged opt-in for plaintext) so that when Temporal frontend mTLS lands
+  `tools/gate14-temporal-worker`'s discipline (verify against a named CA file; *changed
+  2026-10-02: there is no plaintext opt-in — the CA file is required, per O21 condition 4, PR #348*) so that when Temporal frontend mTLS lands
   (§2, out of scope here) this service needs a config change, not new code.
 - **D5** A real Temporal namespace (e.g. `veridex-workers`, distinct from the test `gate14`
   namespace) registered the same way the `gate14` namespace is today — a PreSync Job against the
@@ -172,9 +174,11 @@ OD-4); Temporal frontend mTLS (§2).
   manifests).
 - **D9** `.github/workflows/temporal-worker-service.yml` — build and publish the worker image,
   digest-pinned, distroless nonroot base (mirrors `tools/gate14-temporal-worker/Dockerfile`).
-  Publish visibility set **explicitly to public** and verified, given the 2026-09-25
+  Publish visibility set **explicitly** and verified, given the 2026-09-25
   transfer-related GHCR visibility incident recorded in the Gate 14 closure record
-  (`docs/evidence/gates/gate-14/closure.md` Sec.8).
+  (`docs/evidence/gates/gate-14/closure.md` Sec.8). *(Changed 2026-10-02 by owner decision: the
+  package is **private**, not public as first written, matching the standing 2026-09-26 rule that
+  our GHCR packages stay private; the worker pulls it with a `ghcr-pull` Secret. PR #349.)*
 - **D10** `docs/runbooks/temporal-worker-service.md` — deployment, the task-queue registry, and
   on-call triage pointers to the `temporal-worker-health` and `temporal-stuck-workflows` skills.
 
@@ -287,7 +291,7 @@ revert. No Temporal namespace or PVC deletion is part of this rollback.
 
 | Risk | Mitigation |
 |---|---|
-| Temporal frontend has no TLS/auth (§0); a worker service is a new, unaudited client of it | D4's client code is written to add CA verification without a rewrite; the mTLS/authorizer decision itself stays explicitly out of scope and tracked as inherited from Gate 14 |
+| Temporal frontend has no client authentication (§0; it serves TLS but requires no client certificate); a worker service is a new, unaudited client of it | D4's client code verifies the frontend against its CA and is written to add a client certificate without a rewrite; the mTLS/authorizer decision itself stays explicitly out of scope and tracked as inherited from Gate 14 |
 | `veridex-workers` NetworkPolicy is enforced (not O10-deferred), so a misconfigured egress rule can silently strand the worker | EG2 proves live enforcement against both an allowed and a denied destination before declaring the phase done |
 | Continue-As-New state-carry bug causes duplicate or skipped heartbeats across the boundary | EG8's explicit both-sides-of-the-boundary history check |
 | A workflow-versioning mistake breaks in-flight v1 runs when v2 deploys | EG9's live proof against a genuinely open v1 run, not a fresh-start test |
@@ -297,7 +301,8 @@ revert. No Temporal namespace or PVC deletion is part of this rollback.
 
 - Temporal frontend mTLS/authorizer — open since Gate 14; a worker service increases the number of
   clients depending on that gap being closed eventually, but does not itself require it be closed
-  first (transport stays plaintext, matching current cluster state).
+  first (transport is TLS with server verification only, no client certificate; corrected
+  2026-10-02 — this previously said "plaintext").
 - Gate 35 (tenant-to-namespace model) — undecided; this plan's reference workflow carries no
   tenant identity, so it does not block on Gate 35, but any future real workflow will.
 - Unit 54 (Outbox Relay ownership) — undecided; not made by this plan.

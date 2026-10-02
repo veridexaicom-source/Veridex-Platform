@@ -754,6 +754,60 @@ data:
               class: security
             annotations:
               summary: "auth-service store method {{ $labels.method }} queried without a tenant or platform scope (RLS scoping bug)"
+      # Temporal worker host, phase T0 (build plan unit 66, O21; worker plan
+      # D14, the dead-man's switch). HeartbeatWorkflow ticks every 60s and
+      # each tick sets veridex_temporal_worker_heartbeat_last_tick_timestamp_
+      # seconds on the replica that ran it; the other replica exports 0, so
+      # the rule takes max. 3 x the interval, held 2m, so one slow or retried
+      # tick does not page (registry doc, "Detection if it silently stops").
+      # P2: T0 runs no business workflow yet, so a stop is a same-day
+      # reliability risk (observability-catalogue.md section 7).
+      - name: temporal-worker
+        interval: 60s
+        rules:
+          # No worker target is up, or none is scraped at all.
+          - alert: TemporalWorkerDown
+            expr: (sum(up{job="temporal-worker"}) == 0) or absent(up{job="temporal-worker"})
+            for: 5m
+            labels:
+              severity: P2
+              class: availability
+            annotations:
+              summary: "temporal-worker is down: no replica is up or none is scraped -- the worker polls no Temporal task queue"
+          # Workers are up but the heartbeat chain is not ticking: the chain
+          # ended and was not restarted, a workflow task is stuck (e.g. a
+          # non-determinism error), or the activity keeps failing. absent():
+          # max() over no series is empty, not old, so a missing gauge would
+          # otherwise never fire.
+          - alert: TemporalWorkerHeartbeatStale
+            expr: >-
+              ((time() - max(veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds{job="temporal-worker"})) > 180)
+              or absent(veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds{job="temporal-worker"})
+            for: 2m
+            labels:
+              severity: P2
+              class: availability
+            annotations:
+              summary: "HeartbeatWorkflow has not ticked for over 3 minutes -- see docs/runbooks/temporal-worker-service.md"
+          # The PostSync network probe (EG2, netprobe-job.yaml) failed: the
+          # worker cannot reach Temporal, or a target T0 must not reach is
+          # reachable. A failed hook fails only the sync operation -- the
+          # Application stays Synced/Healthy, so the Argo rules never see it.
+          # kube_job_* is not collected here (--resources has no jobs), so
+          # this reads pod phase: a Failed probe pod and no Succeeded one
+          # (backoffLimit 1, so one flaky attempt followed by a pass is quiet).
+          # Pods persist until the next sync replaces the Job.
+          - alert: TemporalWorkerNetprobeFailed
+            expr: >-
+              (count(kube_pod_status_phase{namespace="veridex-workers", pod=~"temporal-worker-netprobe-.+", phase="Failed"} == 1) > 0)
+              unless on() (count(kube_pod_status_phase{namespace="veridex-workers", pod=~"temporal-worker-netprobe-.+", phase="Succeeded"} == 1) > 0)
+            for: 5m
+            labels:
+              severity: P2
+              class: security
+            annotations:
+              summary: "temporal-worker network probe failed -- read job/temporal-worker-netprobe logs; a REACHABLE deny target is a policy regression (docs/runbooks/temporal-worker-service.md)"
+
       # auth-service audit hash chain. The audit-chain-verify CronJob
       # (kubernetes/applications/auth-service) re-verifies a 48h window hourly
       # and fails its Job when the chain is broken. A failed Job alone reaches

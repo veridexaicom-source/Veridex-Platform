@@ -313,6 +313,17 @@ data:
         relabel_configs:
           - target_label: namespace
             replacement: veridex-auth
+      # Temporal worker host (build plan unit 66, phase T0, O21; worker plan
+      # D14). Per-pod discovery through the headless temporal-worker-metrics
+      # Service; the worker's CiliumNetworkPolicy admits vmagent on 9090.
+      - job_name: temporal-worker
+        dns_sd_configs:
+          - names: ["temporal-worker-metrics.veridex-workers.svc.cluster.local"]
+            type: A
+            port: 9090
+        relabel_configs:
+          - target_label: namespace
+            replacement: veridex-workers
       - job_name: etcd
         kubernetes_sd_configs:
           - role: node
