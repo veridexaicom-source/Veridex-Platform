@@ -149,10 +149,11 @@ as an approver or second approver.
 | 12 | An orphaned owner passes to a department role |
 | 13 | Clearance and department source is the Auth Service, set by tenant admins |
 | 14 | Provisional: maximum revocation lag 5 minutes; label review period 12 months for Confidential and above |
+| 15 | Provisional retention per level and data class, set to best practice by Daniel Gessel's delegation on 2026-10-02 (see `ingestion-service-slos.md`); counsel or the product owner confirms before real classified admission |
 
 **Still open (EG63 cannot pass yet).**
 - The NIST SP 800-53 and ISO/IEC 27001 control mapping is not written.
 - The D97 and D98 schemas do not exist.
 - The per-level key mechanism is `UNKNOWN` until D101.
-- Retention per level is `UNKNOWN`; it needs a product or legal decision (D6).
+- Retention per level is provisional (decision 15) and needs counsel or product confirmation before real classified admission.
 - Top Secret has no named compliance reviewer.
