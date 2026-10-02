@@ -50,10 +50,10 @@ spec:
               app.kubernetes.io/name: temporal-worker
       containers:
         - name: worker
-          # Published by .github/workflows/temporal-worker.yml from main.
-          # DIGEST_PENDING: replaced with the published digest before this
-          # leaves draft (the publish PR must merge first).
-          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:DIGEST_PENDING
+          # Published by .github/workflows/temporal-worker.yml from main
+          # d46b3cc (tag sha-d46b3cc50c4015a870272f94568f5e3cfccc9ac7, run
+          # 37007502398). Private package: pulled with ghcr-pull.
+          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:6541188368305514e591c24a09901dc29ef188abe4bb03886a174594a0c60ea5
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
