@@ -25,6 +25,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install test dependencies
+        run: python -m pip install --disable-pip-version-check pytest==8.3.4
+
       - name: Unit-test the plan linters
         run: python -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py
 
