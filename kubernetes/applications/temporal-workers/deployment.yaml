@@ -16,7 +16,10 @@ metadata:
     app.kubernetes.io/name: temporal-worker
     app.kubernetes.io/component: worker
 spec:
-  replicas: 2
+  # TEMPORARY -- worker plan EG11 drill, authorized by the owner 2026-10-02:
+  # zero replicas so TemporalWorkerDown and TemporalWorkerHeartbeatStale
+  # must fire. The follow-up PR restores replicas: 2 and closes the window.
+  replicas: 0
   revisionHistoryLimit: 2
   strategy:
     type: RollingUpdate
