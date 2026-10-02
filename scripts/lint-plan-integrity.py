@@ -216,6 +216,8 @@ def load_plan(path: Path) -> str:
 
 
 def check(path: Path) -> list[str]:
+    if "templates" in path.parts:
+        return []  # Templates hold placeholder IDs, not a real plan.
     try:
         text = load_plan(master_for(path))
     except (OSError, UnicodeError) as exc:

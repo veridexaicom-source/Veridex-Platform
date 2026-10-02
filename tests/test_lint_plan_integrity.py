@@ -113,3 +113,10 @@ def test_missing_phase_file_fails(tmp_path: Path) -> None:
     (master.with_name(master.stem + "-phases") / "is-4.md").unlink()
     errors = lint_plan_integrity.check(master)
     assert any("D42: not assigned to any phase" in e for e in errors)
+
+
+def test_template_placeholders_are_ignored() -> None:
+    template = Path("docs/templates/plan-and-phase-template.md")
+    if not template.is_file():
+        pytest.skip("plan template not present")
+    assert lint_plan_integrity.check(template) == []
