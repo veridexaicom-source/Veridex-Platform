@@ -62,7 +62,7 @@ Operations support both versions through the rollout/rollback window.
 
 ## 13. Exit Gates
 
-EG42-EG48.
+EG42-EG48, EG71.
 
 ## 14. Rollback
 

@@ -58,6 +58,7 @@ All rollout decisions use D65-D75 signals and retained timestamps.
 ## 11. Security and Privacy
 
 No tenant data before isolation, backup, network, secret, and canary evidence passes.
+Content is synthetic until Phase IS-8 closes.
 
 ## 12. Migration and Compatibility
 

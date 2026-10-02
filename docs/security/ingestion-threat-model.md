@@ -15,6 +15,7 @@ the control, and one status:
 
 - `SPECIFIED`: a control is designed and a named gate will test it.
 - `ACCEPTED`: the risk is kept on purpose, with an owner and an expiry.
+- `OPEN`: no control is designed yet. An `OPEN` threat blocks EG3.
 - `REJECTED`: out of scope, with a reason.
 
 A threat leaves `SPECIFIED` only when its gate passes with retained evidence.
@@ -27,7 +28,7 @@ This document does not claim any control works.
 | Raw object (uploaded bytes) | Inherits the document level; also untrusted until scanned | Raw zone only; deletion per the D6 retention table |
 | Quarantined bytes | Inherits the document level; treated as hostile | Separate credentials, never readable by ordinary paths |
 | Trusted object | Inherits the document level | Written only after a clean verdict and promotion |
-| Document metadata (filename, owner, department) | Classified | Not in events, logs, metrics, or traces |
+| Document metadata (filename, owner, department) | Classified | Not in logs, metrics, or traces. Events may carry `department_id` only |
 | Label history and approvals | Confidential or above | Append-only; owner and approver IDs stay inside the service |
 | Eyes-only list | Restricted or above | Visible only to the owner and approvers; never leaves the service |
 | Events | Level, department, and document ID only | Never owner, list members, filename, or content |
@@ -99,10 +100,10 @@ Boundaries that matter:
 | C4 | Archive bomb: expansion ratio, entry count, nesting | Bounded parser with CPU, time, and memory limits (D33) | EG22 | `SPECIFIED` |
 | C5 | Path traversal, zip-slip, or symlink inside an archive | Archives are inspected in memory, never extracted by entry path; traversal entries are rejected | EG22 | `SPECIFIED` |
 | C6 | Encrypted archive hides a payload | Encrypted archives are rejected or quarantined by policy | EG22 | `SPECIFIED` |
-| C7 | Malware is uploaded | Quarantine; nothing unscanned or infected reaches trusted storage (invariant 4) | EG21, EG28 | `SPECIFIED` |
+| C7 | Malware is uploaded | Quarantine; nothing unscanned or infected reaches trusted storage (invariant 4) | EG23, EG28, EG69 | `SPECIFIED` |
 | C8 | A scanner error or timeout is read as clean or as malware | Four-way mapping: OK, FOUND, ERROR, unknown (D35) | EG23 | `SPECIFIED` |
 | C9 | Stale signatures or a scanner outage fail open | Fail closed with retained evidence (D36) | EG24 | `SPECIFIED` |
-| C10 | A scanner exploit reaches data or the cluster | Sandboxed, no egress except the signature mirror, per-level credentials, no cluster credentials | EG45 | `SPECIFIED` |
+| C10 | A scanner exploit reaches data or the cluster | Needs a sandbox design: no egress except the signature mirror, per-level credentials, no cluster credentials (D37, D38). Not yet designed. | EG72 | `OPEN` |
 | C11 | Bytes change between the scan and promotion | Verdict is bound to an immutable object version and checksum (invariant 5) | EG28, EG29 | `SPECIFIED` |
 | C12 | Verdict spoofed, or a rescan recorded without scanning | Rescan reads retained bytes, scans, and records after the outcome (invariant 11) | EG25 | `SPECIFIED` |
 | C13 | Scan bypassed through the bulk, resumable, or internal path | One inspection library wired into every path (D30) | EG21 on each path | `SPECIFIED` |
@@ -115,7 +116,7 @@ Boundaries that matter:
 | --- | --- | --- | --- | --- |
 | S1 | Forged or replayed token | Verify signature, expiry, and audience; short lifetime | EG12 | `SPECIFIED` |
 | S2 | A failed service-token mint downgrades to the caller's token (the old service does this) | No fallback; fail closed and retryable (D16) | EG12 | `SPECIFIED` |
-| S3 | A static shared key leaks or is compared in variable time | Constant-time compare, interim only, SOPS, rotation (D70) | EG45 | `SPECIFIED` |
+| S3 | A static shared key leaks or is compared in variable time | Constant-time compare, interim only, SOPS, rotation (D70) | D16 unit test; EG45 | `SPECIFIED` |
 | S4 | East-west impersonation inside the cluster | Deny-first network policy and authenticated transport (D69); the mTLS mechanism is undecided | EG45 | `ACCEPTED` (expires before IS-7) |
 | S5 | Signing-key endpoint poisoned or down | Pinned issuer, bounded key cache, fail closed | EG12 | `SPECIFIED` |
 | S6 | An agent credential is stolen | Per-agent identity, short-lived tokens, no ambient credentials | EG45 | `SPECIFIED` |
@@ -152,7 +153,7 @@ Boundaries that matter:
 | --- | --- | --- | --- | --- |
 | G1 | Secrets, PII, or content in logs, metrics, traces, or errors | Redaction and telemetry review (invariant 12, D17) | EG13 | `SPECIFIED` |
 | G2 | The tenant as a metric label (the old service does this) discloses tenants and inflates cardinality | Review and replace in D17 | EG13 | `SPECIFIED` |
-| G3 | Classified content sent to an external model service | Nothing above Internal leaves (invariant 20, D103) | EG67 | `SPECIFIED` |
+| G3 | Classified content sent to an external model service | Nothing above Internal leaves (invariant 20, D103). The enforcement mechanism for agents is not yet designed. | EG70 | `OPEN` |
 | G4 | Temporal histories or the web UI expose payloads | Payload encryption and visibility rules for Restricted and above (D103) | EG67 | `SPECIFIED` |
 | G5 | Backups expose classified data | Per-level keys and encrypted backups (D70, D71) | EG46 | `SPECIFIED` |
 | G6 | Quarantine bytes readable through ordinary paths | Separate credentials, deny by default (D38) | EG26 | `SPECIFIED` |
@@ -164,13 +165,13 @@ Boundaries that matter:
 | ID | Threat | Control | Test | Status |
 | --- | --- | --- | --- | --- |
 | H1 | A restore overlaps a volume restore with point-in-time recovery | One restore mechanism per dataset (repository rule) | EG46 | `SPECIFIED` |
-| H2 | A restore resurrects erased or expired data | Erasure and retention are re-applied after a restore; tombstones survive | EG46, EG57 | `SPECIFIED` |
+| H2 | A restore resurrects erased or expired data | Erasure and retention are re-applied after a restore; tombstones survive | EG71 | `SPECIFIED` |
 | H3 | Raw bytes restored without database rows, or the reverse | Reconciler matches identity and checksum (D25) | EG18, EG46 | `SPECIFIED` |
 | H4 | Replay duplicates effects | Idempotent effects | EG32, EG57 | `SPECIFIED` |
 | H5 | Rollback widens access or lowers labels | Rollback never lowers a label; the old version enforces labels or admission stays off (plan Section 14) | EG53 | `SPECIFIED` |
 | H6 | Mixed versions disagree on labels | Expand and contract migrations; compatibility tests | EG53 | `SPECIFIED` |
 | H7 | Key loss makes data unreadable | Key backup and loss procedure (D70) | EG46 | `SPECIFIED` |
-| H8 | A legal hold is bypassed by a purge or a restore | A hold suspends deletion and survives restores (D6) | EG47 | `SPECIFIED` |
+| H8 | A legal hold is bypassed by a purge or a restore | A hold suspends deletion and survives restores (D6) | EG71 | `SPECIFIED` |
 
 ### I. Supply chain and ported code
 
@@ -195,7 +196,7 @@ Boundaries that matter:
 | ID | Threat | Control | Test | Status |
 | --- | --- | --- | --- | --- |
 | K1 | File Manager, search, embeddings, or workflows do not enforce labels | No dispatch of Restricted or above until enforcement is proven (D103) | EG67 | `SPECIFIED` |
-| K2 | `AVAILABLE` is inferred without a completion event | Only the completion event sets it (plan Section 8.2) | EG30, EG33 | `SPECIFIED` |
+| K2 | `AVAILABLE` is inferred without a completion event | Only the completion event sets it (plan Section 8.2, D1) | EG68 | `SPECIFIED` |
 
 ## Rejected as out of scope
 
@@ -222,13 +223,13 @@ Boundaries that matter:
 
 ## Counts
 
-86 threats in the register: 82 `SPECIFIED`, 4 `ACCEPTED`. 5 further threats are `REJECTED` as out of scope (X1 to X5).
+86 threats in the register: 80 `SPECIFIED`, 4 `ACCEPTED`, 2 `OPEN`. 5 further threats are `REJECTED` as out of scope (X1 to X5).
 
 ## Accepted risks
 
 | Risk | Owner | Expiry |
 | --- | --- | --- |
-| B14: department ID visible in events | Daniel Gessel | Review with D97 changes |
+| B14: department ID visible in events | Daniel Gessel | 2027-04-02 (proposed, six months) |
 | S4: mTLS mechanism undecided | Daniel Gessel | Before Phase IS-7 |
 | J1, J3: sole operator | Daniel Gessel | Before any real Confidential-or-above admission |
 
@@ -236,7 +237,16 @@ Boundaries that matter:
 
 - This model needs approval. EG3 passes only when every threat is controlled
   or explicitly rejected and the review is approved.
-- The scanner sandbox design (C10) is not yet specified in D37 and D38.
+- C10 (scanner sandbox) and G3 (classified content to external models) are `OPEN`. EG3
+  cannot pass until each has a designed control.
 - The workload identity mechanism (S4) is undecided.
 - A private or contracted model option for classified content (G3) is undecided.
 - No threat here has been tested. Each moves to `VERIFIED` only through its gate.
+
+## Review history
+
+- 2026-10-02: advisory LLM review by a fresh-context general-purpose subagent
+  (Sonnet 5.5), kept as evidence and not an approval. It reported 15 findings
+  against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
+  same day. This revision applies them. The document stays `PROPOSED` until
+  Daniel Gessel approves it.
