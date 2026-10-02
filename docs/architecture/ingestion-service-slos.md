@@ -73,7 +73,7 @@ Approved as provisional by Daniel Gessel on 2026-10-02. They come from the
 observability section of the plan, are not measured, and are re-baselined at
 EG43 and confirmed at EG59.
 
-| SLI | Proposed target |
+| SLI | Provisional target |
 | --- | --- |
 | Durable admission availability | 99.9% |
 | Admission latency | p95 <= 5s excluding client transfer |
