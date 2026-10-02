@@ -2,13 +2,15 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED` |
+| Status | `DECISIONS APPROVED 2026-10-02`; D96 open items remain (see Approval record) |
+| Approver | Daniel Gessel (`gesseld`), sole approver under the sole-operator exception |
 | Deliverable | D96 of the Enterprise Ingestion Service plan |
-| Source | Moved verbatim from plan Section 8.6 |
+| Source | Originally moved from plan Section 8.6; maintained here |
 
 ### 8.6 Classification and Access Control
 
-The values below are proposed. They become binding when D96 is approved.
+The decisions in the Approval record at the end of this document are approved
+and binding. Anything marked proposed or `UNKNOWN` remains open.
 
 **Levels.** Five ordered levels. Names are fixed; the harm wording is proposed.
 
@@ -37,7 +39,7 @@ gets the not-found response.
 lowered below Restricted until the list is removed through the same approved
 change, so a list never silently disappears.
 
-**Named eyes-only list.** Proposed: allowed at Restricted, required at Top
+**Named eyes-only list.** Approved: allowed at Restricted, required at Top
 Secret, not allowed below Restricted. Members are user IDs resolved through the
 Auth Service. The list size is bounded. A change is made by the owner and
 recorded. At Top Secret a change also needs a second approver. The list is
@@ -55,8 +57,9 @@ append-only history and is never copied into events, logs, metrics, or traces.
 **Assignment and change.**
 - The client proposes a level. The server validates it against the uploader's
   authority from verified claims (D98). Missing or invalid labels are rejected.
-- Raising a level needs an authorized actor. Lowering needs a second approver
-  (role named in D96), a reason, and a custody record.
+- Raising a level needs an authorized actor. Lowering is prohibited until a
+  second human approver is named. After that it needs that approver, a reason,
+  and a custody record.
 - In resumable and bulk uploads the label is fixed when the session or batch is
   created. Finalization ignores any client-supplied label.
 - Derived artifacts inherit the source label. A collection takes the highest
@@ -80,8 +83,8 @@ is logged with the document ID, object version, and level, and scanner
 credentials are scoped per level. Operators see state and metadata only.
 Reading content needs the D105 break-glass step: approved, time-boxed, logged.
 
-**Lifecycle and edge cases.** Proposed; finalized in D96 and built in the
-deliverables named here.
+**Lifecycle and edge cases.** Approved on 2026-10-02 as recorded below; built in
+the deliverables named here.
 - **Moving between levels (D101).** Changing a level moves the object
   between per-level storage through a durable workflow with a custody record.
   Until the move completes, the stricter of the old and new labels applies. An
@@ -89,7 +92,10 @@ deliverables named here.
   readable at the lower level.
 - **Separation of duties (D100, D105).** The second approver on a downgrade or
   a Top Secret list change is never the owner or requester. Break-glass at Top
-  Secret needs two approvers, has a maximum duration, and always alerts.
+  Secret needs two approvers, has a maximum duration, and always alerts. Until
+  a second human is named, Top Secret cannot be admitted, and break-glass at
+  Restricted has a single approver with a mandatory alert, a maximum duration,
+  and a tamper-evident log.
 - **Orphans (D100).** If the owner leaves, ownership passes to a named
   department role, not to the uploader by default. If a list member is removed,
   access ends on the next read. An empty list on a Top Secret document blocks
@@ -107,3 +113,48 @@ deliverables named here.
 - **Control mapping (D96).** D96 maps each rule to NIST SP 800-53 and ISO/IEC
   27001 controls, and records the compliance reviewer for any regime that
   applies to Top Secret.
+
+**Agents and external model services.**
+- Each agent is its own identity with its own clearance. Credentials are never
+  shared, and an agent never approves its own output.
+- Content at Confidential and above is never sent to an external model service.
+  Only Public and Internal content may be, until a private or contracted option
+  is decided.
+
+## Approval record
+
+Approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "approve"
+in the planning session. No agent review is recorded for this approval.
+
+**Sole-operator exception.** Daniel Gessel is the only human and holds every
+role. The exception ends when a second human approver is named, and must end
+before any real Confidential-or-above content is admitted. Agents are advisors
+only: their reviews are kept as evidence (agent, model, date) and never count
+as an approver or second approver.
+
+| # | Approved decision |
+| --- | --- |
+| A | Daniel Gessel is the approver for D1, D6, and D96 under the exception above |
+| 1 | Agents are advisors, never approvers or second approvers |
+| 2 | Downgrades are prohibited until a second human exists; raising is allowed |
+| 3 | Top Secret is defined but cannot be admitted until a second human exists |
+| 4 | Restricted break-glass has one approver, a mandatory alert, a maximum duration, and a tamper-evident log; accepted risk with the same expiry |
+| 5 | Each agent is its own identity with its own clearance; none approves its own output |
+| 6 | No Confidential-or-above content goes to an external model service |
+| 7 | Five levels and harm wording as written |
+| 8 | Department check from Confidential up; Public and Internal are tenant-wide |
+| 9 | Eyes-only allowed at Restricted, required at Top Secret, not allowed below; owner changes it |
+| 10 | One label per batch |
+| 11 | Separate storage and keys for Confidential and above; key mechanism decided in D101 |
+| 12 | An orphaned owner passes to a department role |
+| 13 | Clearance and department source is the Auth Service, set by tenant admins |
+| 14 | Provisional: maximum revocation lag 5 minutes; label review period 12 months for Confidential and above |
+| 15 | Provisional retention per level and data class, set to best practice by Daniel Gessel's delegation on 2026-10-02 (see `ingestion-service-slos.md`); counsel or the product owner confirms before real classified admission |
+| 16 | The SLO targets in `ingestion-service-slos.md` are approved as provisional, unmeasured values |
+
+**Still open (EG63 cannot pass yet).**
+- The NIST SP 800-53 and ISO/IEC 27001 control mapping is not written.
+- The D97 and D98 schemas do not exist.
+- The per-level key mechanism is `UNKNOWN` until D101.
+- Retention per level is provisional (decision 15) and needs counsel or product confirmation before real classified admission.
+- Top Secret has no named compliance reviewer.
