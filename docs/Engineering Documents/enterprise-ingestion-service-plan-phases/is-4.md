@@ -64,7 +64,7 @@ Version event names; provide compatibility fixtures for every migrated consumer.
 
 ## 13. Exit Gates
 
-EG28-EG34, EG67.
+EG28-EG34, EG67, EG68, EG70.
 
 ## 14. Rollback
 
