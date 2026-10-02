@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D4 of the Enterprise Ingestion Service plan; evidence for EG3 |
 | Proof class | static (adversarial review) |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". EG3 stays open: C10 and G3 are `OPEN` and need designed controls. |
 | Depends on | D1 architecture, D96 access model |
 | Evidence label | Analysis of the plan plus the D2 and D3 source findings. Statuses are `SPECIFIED`, not `VERIFIED`: nothing here has run. |
 

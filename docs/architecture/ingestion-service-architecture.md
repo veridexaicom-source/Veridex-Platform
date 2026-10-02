@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED` |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". The advisory review in Review history is evidence, not the approval. |
 | Deliverable | D1 of the Enterprise Ingestion Service plan |
 | Source | Originally moved from plan Sections 8.1 and 8.2; maintained here |
 

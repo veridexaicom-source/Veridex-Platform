@@ -86,12 +86,16 @@ EG43 and confirmed at EG59.
 ## Capacity model (provisional)
 
 The approach was approved on 2026-10-02: a conservative provisional model from
-the measured idle platform, re-baselined at EG43. The numbers below are
-`PROPOSED`. They take effect when Daniel Gessel confirms them.
+measured data, re-baselined at EG43. The numbers below are `PROPOSED` and take
+effect when Daniel Gessel confirms them.
 
-Measured baseline (`VERIFIED` 2026-09-15 in `docs/architecture/capacity-budget.md`):
-5 nodes, 24 vCPU, about 50 GiB allocatable memory, and 900m CPU and 446Mi
-memory requested across the cluster.
+Measured inputs:
+
+- Nodes (`VERIFIED` 2026-09-15, `docs/architecture/capacity-budget.md`): two
+  workers with 7.5 vCPU and about 15.6 GiB each, three control planes with 3 vCPU
+  and 6.7 GiB each; 900m CPU and 446Mi memory requested across the cluster.
+- Object store (`VERIFIED`, gate 13 evidence): four 150 GiB volumes with EC:2,
+  so about 300 GiB usable, shared by every service.
 
 | Component | Replicas | CPU request / limit | Memory request / limit |
 | --- | --- | --- | --- |
@@ -99,22 +103,49 @@ memory requested across the cluster.
 | Scanner worker with ClamAV | 2 | 500m / 2 | 2Gi / 3Gi |
 | Promotion worker, relay, reconciler (each) | 1 | 100m / 500m | 128Mi / 256Mi |
 
-Requests total about 1.8 CPU and 4.9 GiB, roughly 7.5% of CPU and 10% of memory.
-The scanner figure is `ASSUMED`: ClamAV loads its signature database into memory.
+Requests total about 1.8 CPU and 4.9 GiB. That is about 7.5% of cluster CPU and
+10% of memory, or about 12% and 16% of the two workers alone. The scanner figure
+is `ASSUMED`: ClamAV loads its signature database into memory. Spread replicas
+across both workers (D68).
 
 | Limit | Provisional value (`ASSUMED`) |
 | --- | --- |
 | Maximum file size | 100 MiB |
+| Resumable session size | 1 GiB |
+| Bulk batch | 100 files and 1 GiB |
 | Concurrent uploads | 4 per tenant, 2 per user |
 | Admission byte rate | 10 MiB/s per tenant |
 | Concurrent admissions, global | 16 |
 | Concurrent scans, global | 4 |
-| Raw bytes outstanding | 10 GiB per tenant |
-| Raw zone hard cap | 10% of usable object-store capacity (the value is `UNKNOWN` until read from the storage budget) |
+| Raw bytes outstanding | 5 GiB per tenant |
+| Raw zone hard cap | 30 GiB, 10% of usable object capacity |
+| Quarantine zone hard cap | 15 GiB, 5% of usable object capacity |
 | Queue-age backpressure | 10 minutes, five times the provisional scan latency target |
+
+The raw cap leaves the other 90% for trusted documents and every other service.
+The existing object-store write-stop threshold (gate 24) stays the final guard.
+
+## State-age thresholds (proposed)
+
+These define a stuck record for the "zero stuck records" target and bound the
+retry and reconciliation paths. They are `ASSUMED`, about ten times the
+provisional latency targets, and take effect when Daniel Gessel confirms them.
+
+| State or flag | Stuck after |
+| --- | --- |
+| `RAW_STORED`, `SCAN_PENDING`, `RESCAN_PENDING` | 15 minutes |
+| `SCANNING`, `RESCANNING` | 15 minutes |
+| `PROMOTION_PENDING` | 10 minutes |
+| `PROMOTED` before the workflow starts | 5 minutes |
+| `PROCESSING` | 1 hour (the workflow duration is out of scope here) |
+| `PROCESSING_FAILED` automatic restarts | 3, then page |
+| `FINALIZING` | 5 minutes |
+| `label_move_pending` | 15 minutes |
+| `deleting` | 1 hour |
+| `retry_wait` | 24 hours, then `reconciliation_required` |
+| `reconciliation_required` | Page at 1 hour; the default is retain, deny access, page |
 
 ## Open
 
-- Capacity numbers above await Daniel Gessel's confirmation.
+- The capacity numbers and the state-age thresholds above await Daniel Gessel's confirmation.
 - Backup retention schedule: `UNKNOWN` until D71.
-- State-age thresholds that define a stuck non-terminal record are `UNKNOWN`; set them before Phase IS-2.
