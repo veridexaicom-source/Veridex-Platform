@@ -1,0 +1,102 @@
+---
+# TEMPORARY -- worker plan EG7 + EG8 drill, authorized by the owner
+# 2026-10-02. Removed by the follow-up PR once its log is captured.
+#
+# EG8: lists the heartbeat chain's runs and decodes, from Temporal history,
+# the boundary between the first run and its Continue-As-New successor (last
+# ticks and continue-as-new input of run 0, start input and first ticks of
+# run 1). EG7: sends reconfigure-interval = 90s to the running run, waits
+# 330s (the tick spacing is read from the worker logs), restores 60s, and
+# fails unless the run ID is unchanged. 90s stays within the 180s stale-alert
+# threshold. Only the HeartbeatWorkflow is touched; T0 has no tenant data.
+#
+# It reuses the namespace Job's pod label and ServiceAccount, so the existing
+# temporal-namespace-init CiliumNetworkPolicy gives it Temporal :7233 and
+# nothing else; no policy changes. Same pinned admin-tools image and TLS
+# settings as namespace-job.yaml. A plain resource, not a hook: it runs once.
+# Script tested 2026-10-02 against this image's own dev server.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: temporal-drill-eg7-eg8
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-namespace-init
+    app.kubernetes.io/component: drill
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal-namespace-init
+        app.kubernetes.io/component: drill
+    spec:
+      serviceAccountName: temporal-namespace-init
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: drill
+          image: temporalio/admin-tools:1.31.2@sha256:dbc5fcd6ee8f0f4d808bf765af9a87dea9d8a283abfdcfbd2fc148496ba66107
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -u
+              W=temporal-worker-heartbeat; WAIT=330
+              dec() { awk '/"eventId"/{gsub(/[",]/,"",$2); id=$2} /"eventType"/{gsub(/[",]/,"",$2); et=$2} /"data":/{gsub(/[",]/,"",$2); print id" "et" "$2}' \
+                | while read -r id et d; do printf '%s %s %s\n' "$id" "${et#EVENT_TYPE_}" "$(printf %s "$d" | base64 -d 2>/dev/null)"; done; }
+              runid() { temporal workflow describe -w "$W" --output json | grep -m1 -E '"runId"' | sed -E 's/.*"runId": "([^"]+)".*/\1/'; }
+              first=$(temporal workflow describe -w "$W" --output json | grep -m1 -E '"firstRunId"' | sed -E 's/.*"firstRunId": "([^"]+)".*/\1/')
+              cur=$(runid)
+              echo "== $(date -u +%H:%M:%SZ) runs of $W (first=$first current=$cur)"
+              temporal workflow list --query "WorkflowId=\"$W\""
+              echo "== EG8 boundary: run $first (last 4 decoded events)"
+              temporal workflow show -w "$W" -r "$first" --output json | dec | grep -E 'ACTIVITY_TASK_SCHEDULED|CONTINUED_AS_NEW' | tail -4
+              echo "== EG8 boundary: run $cur (first 3 decoded events)"
+              temporal workflow show -w "$W" -r "$cur" --output json | dec | grep -E 'WORKFLOW_EXECUTION_STARTED|ACTIVITY_TASK_SCHEDULED' | head -3
+              echo "== EG7 $(date -u +%H:%M:%SZ) signal Interval=90s to run $cur"
+              temporal workflow signal -w "$W" --name reconfigure-interval --input '{"Interval":90000000000}'
+              sleep "$WAIT"
+              echo "== EG7 $(date -u +%H:%M:%SZ) signal Interval=60s (restore)"
+              temporal workflow signal -w "$W" --name reconfigure-interval --input '{"Interval":60000000000}'
+              after=$(runid)
+              echo "== EG7 run before=$cur after=$after same=$([ "$cur" = "$after" ] && echo yes || echo NO)"
+              echo "== EG7 signals in history of $after"
+              temporal workflow show -w "$W" -r "$after" --output json | dec | grep SIGNALED
+              [ "$cur" = "$after" ] && echo "RESULT PASS" || { echo "RESULT FAIL"; exit 1; }
+          env:
+            - name: TEMPORAL_ADDRESS
+              value: temporal-frontend.veridex-messaging.svc:7233
+            - name: TEMPORAL_NAMESPACE
+              value: veridex
+            - name: TEMPORAL_TLS_SERVER_CA_CERT_PATH
+              value: /etc/temporal-ca/ca.crt
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: temporal-ca
+              mountPath: /etc/temporal-ca
+              readOnly: true
+      volumes:
+        - name: temporal-ca
+          configMap:
+            name: temporal-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
