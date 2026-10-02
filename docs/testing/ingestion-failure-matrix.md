@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D7 of the Enterprise Ingestion Service plan; evidence for EG6 |
 | Proof class | static (review) |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Convergence bounds stay `UNKNOWN` until the D6 state-age thresholds are confirmed. |
 | Depends on | D1 architecture, D4 threat model |
 | Used by | D72 chaos and failure-injection harness; the gates named in each row |
 | Evidence label | Design analysis. No injection has run; every row is a test to be built. |

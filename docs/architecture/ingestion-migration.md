@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D8 of the Enterprise Ingestion Service plan; evidence for EG7 |
 | Proof class | static (failure review) |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Approval covers the decisions, the 30-day rollback window, the shadow method, and the abort pre-authorization. |
 | Depends on | D2 reuse matrix, D3 provenance, D4 threat model, D5 contracts, D6 SLOs, D7 failure matrix |
 | Evidence label | Design decisions. Items marked `VERIFIED` were read in this repository; the rest are proposals. |
 
@@ -25,13 +25,13 @@ that means.
 
 | # | Decision | Status |
 | --- | --- | --- |
-| M1 | No data migration from K3s-HA by default. Compatibility is behavioral: upload and session identifiers, RFC 7807 error shape, and an additive status resource. If K3s-HA holds tenant documents that must move, a separate migration plan is required first (open decision O1). | Proposed <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
-| M2 | There is no transitional service that carries both the synchronous saga and the new design. The saga is never ported (D2 row R2). D86 therefore means: show that the synchronous path is absent from the shipped image and from the routing configuration. | Proposed |
-| M3 | Shadow comparison (D83) runs the golden corpus against the new service and against the pinned K3s-HA source built in an isolated environment, then diffs the outcomes. It never sends traffic to the live K3s-HA cluster, which stays read-only. | Proposed <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
-| M4 | Database changes are expand, migrate, contract. The first release is all expand: new tables only, nothing existing is touched. Contract steps wait for the rollback window. | Proposed |
+| M1 | No data migration from K3s-HA by default. Compatibility is behavioral: upload and session identifiers, RFC 7807 error shape, and an additive status resource. If K3s-HA holds tenant documents that must move, a separate migration plan is required first (open decision O1). | Approved 2026-10-02 <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
+| M2 | There is no transitional service that carries both the synchronous saga and the new design. The saga is never ported (D2 row R2). D86 therefore means: show that the synchronous path is absent from the shipped image and from the routing configuration. | Approved 2026-10-02 |
+| M3 | Shadow comparison (D83) runs the golden corpus against the new service and against the pinned K3s-HA source built in an isolated environment, then diffs the outcomes. It never sends traffic to the live K3s-HA cluster, which stays read-only. | Approved 2026-10-02 <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
+| M4 | Database changes are expand, migrate, contract. The first release is all expand: new tables only, nothing existing is touched. Contract steps wait for the rollback window. | Approved 2026-10-02 |
 | M5 | Rollout is tenant-cohort based, one cohort at a time, with zero-tolerance and SLO-based abort triggers. Until Phase IS-8 closes only synthetic content is admitted (plan Section 2); real-tenant cohorts start after closure is authorized. | Approved 2026-10-02 |
-| M6 | Before the first cohort there is no prior admission path. Rolling back then means admission off with status reads kept. | Proposed |
-| M7 | The rollback window is 30 days after the last real-tenant cohort is enabled. It matches the 30-day quarantine, soft-delete, and session-record retention. States with no 30-day bound (reconciliation flags, trusted documents) are covered by the mixed-version rules, not by the window. `ASSUMED`; needs approval. | Proposed |
+| M6 | Before the first cohort there is no prior admission path. Rolling back then means admission off with status reads kept. | Approved 2026-10-02 |
+| M7 | The rollback window is 30 days after the last real-tenant cohort is enabled. It matches the 30-day quarantine, soft-delete, and session-record retention. States with no 30-day bound (reconciliation flags, trusted documents) are covered by the mixed-version rules, not by the window. `ASSUMED`; needs approval. | Approved 2026-10-02 |
 | M8 | Rollback never lowers a label or widens access. The previous version must enforce labels, or admission stays off. | From plan Section 14 |
 | M9 | Rolling back traffic, an image, or a configuration never deletes data. Destructive actions need their own explicit authorization from Daniel Gessel. | From plan Section 14 |
 | M10 | After a database restore, the orphan deleter stays disabled until reconciliation finishes (D1 restore rule). | Approved 2026-10-02 |
@@ -99,8 +99,7 @@ Each hard trigger needs a detector. These are added to the D66 alert list.
 
 ### Authority and pre-authorization
 
-Daniel Gessel authorizes traffic rollbacks. Proposed: when this record is
-approved it also records a standing authorization for the abort automation to
+Daniel Gessel authorizes traffic rollbacks. Approved on 2026-10-02: this record also records a standing authorization for the abort automation to
 set admission to zero through the version-controlled control. Applying it is a
 Git change made by the automation identity, so the "reviewed in Git" guard
 holds. The mechanism is open decision O6. Restoring admission always needs a
@@ -186,9 +185,9 @@ the rollout drill (EG53) and the restore drill (EG57).
 
 | # | Decision | Needed before |
 | --- | --- | --- |
-| O1 | Does K3s-HA hold tenant documents that must move? If so, a migration plan is needed. | S7 <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
-| O2 | Approve the 30-day rollback window (M7). | S9 |
-| O3 | Approve the shadow method (M3). | S7 |
+| O1 | Resolved 2026-10-02: Daniel Gessel stated the cluster is new and still being built, so no tenant documents exist to move. No migration plan is needed and M1 stands. | none |
+| O2 | Resolved 2026-10-02: the 30-day rollback window (M7) is approved with this record. | none |
+| O3 | Resolved 2026-10-02: the shadow method (M3) is approved with this record. | none |
 | O4 | Name the real tenants for cohort C2 and later. | S9 |
 | O5 | Set the abort-threshold numbers in D84 from the D6 thresholds. | S8 |
 | O6 | Choose the version-controlled mechanism that sets admission to zero (routing weight or feature control). | S5 |
