@@ -1,0 +1,26 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: veridex-workers
+  annotations:
+    veridex.io/owner: platform-applications
+    veridex.io/purpose: Temporal and NATS clients, reconcilers and workers
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    # Ordering decision O21: veridex-workers is NOT an O10 namespace, so its
+    # network policies are enforced from promotion
+    # (kubernetes/cluster/workers-safeguards/), as the namespace-map
+    # promotion invariant requires.
+    veridex.io/network-enforcement: enforced-O21
+  labels:
+    veridex.io/wave: "5"
+    veridex.io/role: workers
+    veridex.io/lifecycle: active
+    veridex.io/recovery-class: redeploy
+    veridex.io/data-classification: confidential
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36

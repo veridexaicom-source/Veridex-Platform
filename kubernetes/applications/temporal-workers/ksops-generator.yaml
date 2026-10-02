@@ -1,0 +1,16 @@
+---
+# Decrypts the worker's Secrets at manifest-generation time in the
+# argocd-repo-server KSOPS sidecar. Rendered by Application temporal-workers
+# (gitops/applications/temporal-workers.yaml).
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: temporal-workers-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  # Pull credential for the private image (scripts/new-ghcr-pull-secret.py;
+  # owner decision 2026-10-02: the worker image is private).
+  - ./ghcr-pull.enc.yaml

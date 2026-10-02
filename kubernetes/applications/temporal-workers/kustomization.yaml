@@ -1,0 +1,23 @@
+# temporal-workers -- deployed by Application temporal-workers
+# (gitops/applications/temporal-workers.yaml; ordering decision O21, phase
+# T0). The worker host from services/temporal-worker and the Job that
+# registers its Temporal namespace `veridex` (scope section 2.2).
+#
+# Sync order inside this Application: ServiceAccounts and the temporal-ca
+# ConfigMap (wave -2), the namespace Job as a Sync hook (wave -1, Argo CD
+# waits for it to complete), then the worker Deployment and its PDB (0).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: veridex-workers
+resources:
+  - serviceaccount.yaml
+  - temporal-ca-configmap.yaml
+  - namespace-job.yaml
+  - deployment.yaml
+  - pdb.yaml
+generators:
+  - ksops-generator.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: veridex
+    includeSelectors: false

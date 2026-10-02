@@ -1,0 +1,102 @@
+---
+# The Temporal worker host (services/temporal-worker; worker plan D4, D7).
+# Polls temporal-worker-liveness in the `veridex` namespace and keeps the
+# HeartbeatWorkflow chain running. Carries no tenant data (O21 condition 3).
+#
+# Two replicas: either one keeps the chain going, and EG4 (restart one
+# mid-activity) needs a second to take the task. terminationGracePeriodSeconds
+# (45s) exceeds WORKER_STOP_TIMEOUT (30s, the default), so a deploy lets
+# running activities finish (scope Example 6).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: temporal-worker
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-worker
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: temporal-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal-worker
+        app.kubernetes.io/component: worker
+    spec:
+      serviceAccountName: temporal-worker
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: temporal-worker
+      containers:
+        - name: worker
+          # Published by .github/workflows/temporal-worker.yml from main.
+          # DIGEST_PENDING: replaced with the published digest before this
+          # leaves draft (the publish PR must merge first).
+          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:DIGEST_PENDING
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 9090
+              protocol: TCP
+          env:
+            # O21 condition 4: TLS, verified against the Temporal CA copy.
+            # TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE (veridex) and the
+            # heartbeat interval (60s) keep their code defaults.
+            - name: TEMPORAL_TLS_CA_FILE
+              value: /etc/temporal-ca/ca.crt
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: temporal-ca
+              mountPath: /etc/temporal-ca
+              readOnly: true
+      volumes:
+        - name: temporal-ca
+          configMap:
+            name: temporal-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
