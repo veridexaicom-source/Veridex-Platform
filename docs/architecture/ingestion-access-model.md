@@ -6,6 +6,7 @@
 | Approver | Daniel Gessel (`gesseld`), sole approver under the sole-operator exception |
 | Deliverable | D96 of the Enterprise Ingestion Service plan |
 | Source | Originally moved from plan Section 8.6; maintained here |
+| Related | [Control mapping](ingestion-access-control-mapping.md) (D96); schemas in `schemas/ingestion/` (D97, D98) |
 
 ### 8.6 Classification and Access Control
 
@@ -153,8 +154,9 @@ as an approver or second approver.
 | 16 | The SLO targets in `ingestion-service-slos.md` are approved as provisional, unmeasured values |
 
 **Still open (EG63 cannot pass yet).**
-- The NIST SP 800-53 and ISO/IEC 27001 control mapping is not written.
-- The D97 and D98 schemas do not exist.
+- The control mapping is written, but its control IDs are `ASSUMED` and must be
+  checked against the published catalogs.
+- The D97 and D98 schemas exist and pass their tests.
 - The per-level key mechanism is `UNKNOWN` until D101.
 - Retention per level is provisional (decision 15) and needs counsel or product confirmation before real classified admission.
 - Top Secret has no named compliance reviewer.
