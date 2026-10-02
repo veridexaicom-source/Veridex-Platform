@@ -50,14 +50,14 @@ spec:
               app.kubernetes.io/name: temporal-worker
       containers:
         - name: worker
-          # Workflow revision v4 (tick-interval, command-neutral; worker plan
-          # EG9 drill, owner-authorized 2026-10-02). Published by
-          # .github/workflows/temporal-worker.yml from main b721624 (tag
-          # sha-b721624471fba796008f54725bf93ea813b371c3, run 37054200205).
-          # Previous: v3, sha256:6541188368305514e591c24a09901dc29ef188abe4bb03886a174594a0c60ea5
-          # from d46b3cc -- a safe rollback target for v4 (registry doc,
-          # "Rollback rule"). Private package: pulled with ghcr-pull.
-          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:3622dba77aa6562fb42de3fbe8c0e143a0cc8957367a0870721ef13c60c33413
+          # Workflow revision v3 -- ROLLBACK (worker plan EG12 drill,
+          # owner-authorized 2026-10-02) from v4 sha256:3622dba77aa6562fb42de3fbe8c0e143a0cc8957367a0870721ef13c60c33413
+          # (b721624) while a v4 run (generation 2) is live. Safe because v4 is
+          # command-neutral (registry doc, "Rollback rule";
+          # TestRollbackBuildReplaysV4Histories). Published from main d46b3cc
+          # (tag sha-d46b3cc50c4015a870272f94568f5e3cfccc9ac7, run 37007502398).
+          # Private package: pulled with ghcr-pull.
+          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:6541188368305514e591c24a09901dc29ef188abe4bb03886a174594a0c60ea5
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
