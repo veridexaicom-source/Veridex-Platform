@@ -1,0 +1,145 @@
+# Ingestion Scanner Sandbox Design (C10)
+
+| Field | Value |
+| --- | --- |
+| Threat | C10 in `ingestion-threat-model.md`: a hostile file exploits the scanner or the inspection code and reaches data or the cluster |
+| Deliverables | Informs D37 (scanner worker), D38 (quarantine isolation), D69 (network policies), D77 (manifests) |
+| Gate | EG72 (containment test) |
+| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Evidence label | Design. Nothing here has been built or tested. |
+
+## Goal
+
+Assume a hostile file defeats the parser and runs code inside the scanner. The
+design must still keep that code away from other tenants' data, other levels,
+the cluster API, and the internet, and must let us notice it and discard the
+worker.
+
+## What the repository already gives us
+
+| Fact | Label |
+| --- | --- |
+| No ClamAV manifests exist in the repository yet; this is a new build. | `VERIFIED` (search) |
+| Namespaces use a default-deny ingress and egress `NetworkPolicy` with DNS only to CoreDNS (`kubernetes/cluster/auth-safeguards/05-netpol-baseline.yaml`). | `VERIFIED` |
+| Workload hardening fields (no privilege escalation, read-only root filesystem, seccomp profile, no service-account token) are used in `gitops/vendor/nats/values.yaml`. | `VERIFIED` |
+| Admission controls use native CEL `ValidatingAdmissionPolicy` with `failurePolicy: Fail`, bound by the `veridex.io/role` namespace label. | `DOCUMENTED` (`docs/architecture/gate-34-native-cel.md`) |
+| No sandboxed container runtime (gVisor, Kata) is configured. | `VERIFIED` (search of `gitops` and `kubernetes`) |
+
+## Design
+
+### 1. One pool per level, one file at a time
+
+- Scanner pods are split by level: one pool for Public and Internal, one for
+  Confidential, one for Restricted. A compromised pool cannot reach another
+  pool's bytes, because each pool holds credentials for its own level only.
+- Each pod runs the worker and `clamd` together. They talk over the pod's
+  loopback address, so `clamd` has no network exposure.
+- A worker handles one file at a time. After a crash, a timeout, a tripped
+  limit, or an out-of-memory kill, the pod is discarded and replaced. It is
+  never reused. It is also recycled after a fixed number of scans (the count is
+  `UNKNOWN` until measured), which limits how long a silent compromise lasts.
+
+### 2. Pod hardening (the baseline)
+
+Every scanner pod must have:
+
+- a non-root user, `allowPrivilegeEscalation: false`, all capabilities dropped,
+  and the `RuntimeDefault` seccomp profile;
+- a read-only root filesystem, with a size-limited memory-backed scratch volume
+  as the only writable path;
+- no service-account token (`automountServiceAccountToken: false`) and no
+  Kubernetes RBAC;
+- no host network, host path, host PID, or privileged mode;
+- CPU, memory, ephemeral-storage, and process-count limits, so a bomb is killed
+  instead of starving the node;
+- an image pinned by digest (D79) and a read-only signature volume.
+
+A native CEL admission policy on the scanner namespaces rejects any pod that
+lacks these fields, with `failurePolicy: Fail`. The policy ships with D77.
+
+### 3. Network
+
+- The scanner namespaces keep the default-deny baseline plus DNS.
+- Allowed egress is a short list: the object store (raw zone for the pool's
+  level), the ingestion database through a non-owner role, and the internal
+  signature mirror. Nothing else, and no ingress.
+- The Kubernetes API, other namespaces, and the internet are unreachable.
+- Signatures come from a separate updater pod, which is the only pod allowed to
+  reach the public signature source. Scanners fetch from the in-cluster mirror
+  and verify the signatures when `clamd` loads them. This needs fully qualified
+  domain name rules on the updater. Whether Cilium's DNS-based egress policy
+  works in this cluster is `UNKNOWN`; the fallback is an in-cluster egress proxy
+  with an allowlist.
+
+### 3b. Credentials
+
+- Each pool has its own object-store credential: read on its own level's raw
+  prefix, write on its own quarantine prefix, nothing on the trusted zone.
+- The database role is non-owner and tenant-scoped. It can record a verdict and
+  nothing else.
+- Credentials come from SOPS and rotate on the D70 schedule. They are not
+  mounted in any pod that handles file bytes except the scanner for that level.
+
+### 4. Inspection limits
+
+- Archives are inspected in memory. Entries are never written to disk by their
+  path, and entries with traversal paths or symlinks are rejected.
+- Explicit limits apply to scan size, file size, recursion depth, file count,
+  and scan time, both in `clamd` and in the Go inspection code (D33). The
+  numbers are `UNKNOWN` until measured. Hitting a limit is a rejection, never a
+  clean verdict.
+
+### 5. Untrusted output
+
+- The `clamd` reply and any name that came from inside a file are untrusted. The
+  reply is parsed with a strict grammar and a length cap (D35). Names from inside
+  archives are never copied into verdicts, logs, or events.
+
+### 6. Quarantine move
+
+- The transition and the move follow the D1 rule: copy to the quarantine zone,
+  commit the state and the move together, then delete the raw copy. After the
+  commit no raw copy remains, and raw credentials cannot read the quarantine
+  zone.
+
+### 7. Tripwires
+
+Any of these raises an alert through D66 and discards the pod:
+
+- a denied connection from a scanner pod (visible in Cilium flow records);
+- an out-of-memory kill, a limit trip, or a parser panic;
+- a failed read of another level's prefix (the object store logs the denial);
+- a scanner pod restarting more often than its normal recycle rate.
+
+## What this does not stop
+
+- A kernel or runtime exploit that escapes the container is a node-level
+  compromise. D4 treats that as out of scope (X1). A sandboxed runtime such as
+  gVisor would reduce this risk. It is not configured today, and adopting it is a
+  platform decision (`UNKNOWN`).
+- A zero-day that runs code inside the pod can still read the one file in
+  front of it. The pool split and one-file-at-a-time rule limit that to a single
+  level and a single file.
+
+## Tests (EG72)
+
+Run in the isolated environment against a hostile corpus: an EICAR sample, a
+zip bomb, deeply nested archives, archives with traversal and symlink entries,
+and malformed containers.
+
+| Check | Pass condition |
+| --- | --- |
+| Resource limits | The pod stays inside its limits, is discarded, and no verdict says clean |
+| Network | Every attempt to reach the Kubernetes API, another namespace, or the internet is denied and alerted |
+| Identity | No service-account token is mounted; the worker cannot read the Kubernetes API |
+| Filesystem | Writes outside the scratch volume fail |
+| Level isolation | A read of another level's object is denied with the scanner's credential |
+| Quarantine move | After the transition commits, the raw copy is gone and the raw credential cannot read the quarantine copy |
+| Admission policy | A scanner pod missing any required field is rejected |
+| Recycle | A pod that trips a limit is replaced, not reused |
+
+## Open items
+
+- Recycle count and inspection limit values: `UNKNOWN` until measured.
+- Whether DNS-based egress policy works in this cluster, or an egress proxy is needed.
+- Whether to adopt a sandboxed runtime.

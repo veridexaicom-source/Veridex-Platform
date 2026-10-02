@@ -238,6 +238,20 @@ def test_an_agent_can_never_hold_an_approver_role(role: str) -> None:
     assert valid("claims", claims(actor_type="user", roles=[role]))
 
 
+def test_external_model_agent_is_capped_at_internal() -> None:
+    assert valid("claims", claims(actor_type="agent", model_locality="external", clearance_level="internal"))
+    assert valid("claims", claims(actor_type="agent", model_locality="external", clearance_level="public"))
+    for level in ("confidential", "restricted", "top_secret"):
+        assert not valid("claims", claims(actor_type="agent", model_locality="external", clearance_level=level))
+    assert valid("claims", claims(actor_type="agent", model_locality="in_cluster", clearance_level="confidential"))
+
+
+def test_model_locality_is_only_for_agents_and_known_values() -> None:
+    assert not valid("claims", claims(actor_type="user", model_locality="in_cluster"))
+    assert not valid("claims", claims(actor_type="service", model_locality="external", clearance_level="internal"))
+    assert not valid("claims", claims(actor_type="agent", model_locality="cloud"))
+
+
 def test_revocation_event() -> None:
     event = {"event_id": U, "tenant_id": V, "subject_id": W, "kind": "clearance_lowered", "effective_at": NOW, "revocation_epoch": 3}
     assert valid("revocation", event)
