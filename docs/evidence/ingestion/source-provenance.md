@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D3 of the Enterprise Ingestion Service plan; evidence for EG1 |
 | Proof class | static |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D2 and D3"; no agent review recorded. Authorship of the source stays `ASSUMED` until confirmed in writing. |
 | Depends on | D2 (`reuse-matrix.md`) |
 
 ## Pinned source
@@ -151,5 +151,6 @@ the behavior row in `reuse-matrix.md`.
 ## Result
 
 All 74 files at the pin are classified; none is unclassified. No code has been
-imported. EG1 needs approval of D2 and this document, and the open license
-audit does not block the approval but does block the import.
+imported. D2 and this document were approved on 2026-10-02, which meets EG1. The open
+license audit and the unconfirmed authorship do not block the approval but do
+block the import.

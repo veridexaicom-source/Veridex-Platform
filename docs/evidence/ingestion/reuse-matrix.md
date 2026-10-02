@@ -6,7 +6,7 @@
 | Proof class | static |
 | Source | `services/ingestion-service` in the sibling K3s-HA repository, pinned in `source-provenance.md` (D3) <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
 | Pinned commit | `2f269e8a5edc5853827a071a7cc40a6f71b36a6b` |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D2 and D3"; no agent review recorded. Authorship of the source stays `ASSUMED` until confirmed in writing. |
 | Method | Read the pinned tree with read-only `git show`, `git grep`, and `git ls-tree`. Nothing in the source repository was changed. |
 
 ## How to read this
@@ -61,5 +61,5 @@ File-level decisions are in `source-provenance.md`. At the pin, the service has
 
 EG1 requires a retrievable pinned commit and every imported behavior classified.
 The commit is verified retrievable (see D3), and all 74 files carry a decision.
-EG1 is met for this matrix once Daniel Gessel approves it. No code may be
+EG1 is met for this matrix: it was approved on 2026-10-02. No code may be
 imported until D3's import preconditions are met.
