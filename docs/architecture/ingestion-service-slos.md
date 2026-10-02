@@ -14,6 +14,7 @@
 | Maximum revocation lag | 5 minutes | `ASSUMED`; not yet measured |
 | Label review period | 12 months for Confidential and above | `ASSUMED`; not yet measured |
 | Retention per level and per data class | Tables below | `DOCUMENTED` common practice; not checked against any jurisdiction |
+| SLO targets | Table below | `ASSUMED`; from the plan, not measured |
 
 ## Retention
 
@@ -66,9 +67,11 @@ access model).
 - Nothing deletes a document's only durable copy before promotion is confirmed
   (invariant 13).
 
-## Proposed, not yet approved
+## SLO targets
 
-These come from the observability section of the plan and remain proposals.
+Approved as provisional by Daniel Gessel on 2026-10-02. They come from the
+observability section of the plan, are not measured, and are re-baselined at
+EG43 and confirmed at EG59.
 
 | SLI | Proposed target |
 | --- | --- |
@@ -84,4 +87,4 @@ These come from the observability section of the plan and remain proposals.
 
 - Capacity model and per-tenant quotas: `UNKNOWN` until measured.
 - Backup retention schedule: `UNKNOWN` until D71.
-- SLO targets above are not approved.
+- State-age thresholds that define a stuck non-terminal record are `UNKNOWN`; set them before Phase IS-2.

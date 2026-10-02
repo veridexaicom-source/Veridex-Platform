@@ -150,6 +150,7 @@ as an approver or second approver.
 | 13 | Clearance and department source is the Auth Service, set by tenant admins |
 | 14 | Provisional: maximum revocation lag 5 minutes; label review period 12 months for Confidential and above |
 | 15 | Provisional retention per level and data class, set to best practice by Daniel Gessel's delegation on 2026-10-02 (see `ingestion-service-slos.md`); counsel or the product owner confirms before real classified admission |
+| 16 | The SLO targets in `ingestion-service-slos.md` are approved as provisional, unmeasured values |
 
 **Still open (EG63 cannot pass yet).**
 - The NIST SP 800-53 and ISO/IEC 27001 control mapping is not written.
