@@ -5,13 +5,13 @@
 | Field | Value |
 | --- | --- |
 | Status | `PROPOSED` |
-| Revision | v0.3 |
+| Revision | v0.4 |
 | Owner | Platform Engineering and Document Intelligence |
-| Approvers | `UNKNOWN`: no approver is named yet. Names are required in D1 before EG2, EG5, and EG63 can pass. |
+| Approvers | Daniel Gessel (`gesseld`) is the sole approver for D1, D6, and D96, under the sole-operator exception recorded in `docs/architecture/ingestion-access-model.md`. Agents are advisors only. The D96 decisions were approved 2026-10-02; D1 and the D6 capacity model are not yet approved. The D6 SLO targets and retention are approved as provisional. |
 | Created | 2026-10-02 |
 | Last revised | 2026-10-02 |
-| Revision history | v0.2 adds the five-level classification and named eyes-only access model (D96-D105, EG63-EG67, invariants 14-19, Section 8.6). It also repairs the IS-0 maturity contradiction, the EG2/risk-table conflict, circular SLO gates, and the incomplete state machine. Existing D/EG IDs are unchanged; new IDs are appended. v0.3 renames the "restricted" storage zone to "raw zone" (it collided with the Restricted level), lets eyes-only list members skip the department check but never the clearance check, allows `department_id` but never `owner_id` in events, and adds lifecycle, separation-of-duties, key, Temporal, side-channel, and tamper-evidence requirements to D96 and its dependent deliverables. |
-| Parts | Phases in `enterprise-ingestion-service-plan-phases/`; architecture (D1) and access model (D96) in `docs/architecture/` |
+| Revision history | v0.2 adds the five-level classification and named eyes-only access model (D96-D105, EG63-EG67, invariants 14-19, Section 8.6). It also repairs the IS-0 maturity contradiction, the EG2/risk-table conflict, circular SLO gates, and the incomplete state machine. Existing D/EG IDs are unchanged; new IDs are appended. v0.3 renames the "restricted" storage zone to "raw zone" (it collided with the Restricted level), lets eyes-only list members skip the department check but never the clearance check, allows `department_id` but never `owner_id` in events, and adds lifecycle, separation-of-duties, key, Temporal, side-channel, and tamper-evidence requirements to D96 and its dependent deliverables. v0.4 records the approver, the sole-operator rules, and invariant 20. |
+| Parts | Phases in `enterprise-ingestion-service-plan-phases/`; architecture (D1), SLOs (D6), and access model (D96) in `docs/architecture/` |
 | Target | Veridex Platform production architecture; implementation begins in non-production namespaces |
 | Governing decisions | Approved stack and ordering decisions in `docs/evidence/gate-ledger.md`; repository contract in `.claude/CLAUDE.md` |
 | Source implementation | Sibling `K3s-HA/services/ingestion-service`, pinned by commit in D3 before reuse <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
@@ -171,6 +171,9 @@ synchronous in-request scan-and-forward saga.
 19. Derived artifacts (thumbnails, extracted text, embeddings, index entries)
     inherit the source label. A document is never dispatched to a consumer that
     does not enforce its level.
+20. Content at Confidential and above is never sent to an external model
+    service. An agent is its own identity with its own clearance, and no
+    agent can approve a change or act as a second approver.
 
 ## 6. Deliverables
 
@@ -398,7 +401,7 @@ Moved verbatim to [ingestion-service-architecture.md](../architecture/ingestion-
 
 ### 8.6 Classification and Access Control
 
-Moved verbatim to [ingestion-access-model.md](../architecture/ingestion-access-model.md) (deliverable D96). Summary: five levels (Public, Internal, Confidential, Restricted, Top Secret), a department, an owner, and an optional named eyes-only list; the read rule is invariant 15.
+Maintained in [ingestion-access-model.md](../architecture/ingestion-access-model.md) (deliverable D96). Summary: five levels (Public, Internal, Confidential, Restricted, Top Secret), a department, an owner, and an optional named eyes-only list; the read rule is invariant 15.
 
 ## 9. Failure Model
 
@@ -602,11 +605,12 @@ rollback leaves no unauthorized drift.
 | Final SLO values lack workload measurements | Medium | D6 approved as provisional; re-baseline at EG43 and EG59 | Product/platform | Phase IS-6 | IS-6 |
 | Source commit/licensing not yet pinned | High | No K3s-HA code import before D3 | Ingestion lead | Phase IS-0 | IS-0 <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
 | Relay ownership awaits unit-54 decision | High | Do not deploy a second relay; decision required to pass EG2 | Architecture | Phase IS-0 | IS-0 |
-| Clearance and department data source and owner not decided | High | No classified admission before D98 | Security + Auth | Phase IS-0 | IS-0 |
-| Downgrade approver role not named | Medium | No downgrade permitted until D96 names the role | Security | Phase IS-0 | IS-0 |
-| Regulatory regime for Top Secret handling unknown | Medium | Compliance owner reviews D96 before approval | Security/legal | Phase IS-0 | IS-0 |
+| Clearance and department source is the Auth Service (decided 2026-10-02); the D98 claims contract is not written | High | No classified admission before D98 | Daniel Gessel | Phase IS-0 | IS-0 |
+| Sole operator: no second human approver | High | Downgrades prohibited; Top Secret not admittable; Restricted break-glass has one approver with alert and tamper-evident log; agents advisory only | Daniel Gessel | Before any real Confidential-or-above admission | IS-8 |
+| Regulatory regime for Top Secret handling unknown | Medium | Top Secret defined but not admittable until a second human and a compliance reviewer are named | Daniel Gessel | Before any Top Secret admission | IS-8 |
+| External model services could receive classified content | Medium | Confidential and above never leave; only Public and Internal may, until a private or contracted option is decided | Daniel Gessel | Before any agent processes classified content | IS-4 |
 | Downstream consumers (File Manager, search, embeddings) may not enforce labels | High | No dispatch of Restricted or Top Secret documents until D103 gate passes | Architecture | Before IS-4 | IS-4 |
-| Revocation lag, per-level retention, and review period undecided | Medium | Provisional values in D6; no classified admission before they are set | Security | Phase IS-0 | IS-0 |
+| Retention values are best-practice defaults, not confirmed by counsel; capacity model not approved and state-age thresholds undefined; SLO targets, revocation lag (5 min), and review period (12 months) are provisional | Medium | EG5 cannot pass until the capacity model is approved; no real classified admission before counsel or product confirms retention | Daniel Gessel | Before any real Confidential-or-above admission | IS-8 |
 | Per-level key mechanism undecided | High | No Confidential-and-above data before D101 | Object storage | Phase IS-2 | IS-2 |
 | Workload mTLS mechanism may require a platform decision | High | Deny-first policies and TLS; no production data | Security | Before IS-7 | IS-6/IS-7 |
 | Production-scale corpus is not yet available | Medium | Synthetic/adversarial corpus plus staged limits | Security/performance | Before IS-8 | IS-8 |
