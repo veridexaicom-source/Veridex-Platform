@@ -17,8 +17,6 @@ resources:
   - pdb.yaml
   - metrics-service.yaml
   - netprobe-job.yaml
-  # TEMPORARY: EG7 + EG8 drill (removed by the follow-up PR).
-  - drill-eg7-eg8-job.yaml
 generators:
   - ksops-generator.yaml
 labels:
