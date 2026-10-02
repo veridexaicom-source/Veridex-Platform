@@ -1,7 +1,8 @@
 # Temporal task-queue registry
 
-Status: code only. Nothing here is deployed; the `veridex` Temporal
-namespace and the `veridex-workers` namespace do not exist yet.
+Status: deployed 2026-10-02 (PR #350, merge `444994f`; ordering decision
+O21, phase T0). The `veridex` Temporal namespace exists with 30-day
+retention, and two worker replicas run in `veridex-workers`.
 
 Source of truth for names: `services/temporal-worker/internal/queues`.
 Naming rule: `<owning-service>-<purpose>` (Temporal/NATS scope §2.2,
@@ -53,8 +54,15 @@ or removed while a run that recorded one can still replay.
 ## Detection if it silently stops
 
 `veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds` (per
-replica; take `max`). Proposed alert, not yet in the alert rules:
-`time() - max(veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds) > 3 * interval`,
-plus an absent-series alert, so a worker that never started also pages.
-Worker plan D14 says "longer than its declared interval"; 3 × is proposed
-instead so that one slow or retried tick does not page.
+replica; take `max`), scraped by vmagent job `temporal-worker`. Alert
+rules (group `temporal-worker` in
+`kubernetes/infrastructure/monitoring/vmalert-deployment.yaml`, tested in
+`tests/vmalert/temporal-worker.test.yml`):
+
+- `TemporalWorkerHeartbeatStale` (P2): `time() - max(...) > 180` held 2m,
+  or the gauge is absent, so a worker that never published also pages.
+- `TemporalWorkerDown` (P2): no `up` target, or none scraped, for 5m.
+
+Worker plan D14 says "longer than its declared interval"; 3 × the 60s
+interval is used instead, so that one slow or retried tick does not page.
+Triage: `docs/runbooks/temporal-worker-service.md`.

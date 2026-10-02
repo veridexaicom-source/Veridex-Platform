@@ -323,3 +323,8 @@ spec:
       name: temporal-namespace-init
       namespace: veridex-workers
       path: kubernetes/applications/temporal-workers/namespace-job.yaml
+    - workload: temporal-workers
+      kind: Job
+      name: temporal-worker-netprobe
+      namespace: veridex-workers
+      path: kubernetes/applications/temporal-workers/netprobe-job.yaml

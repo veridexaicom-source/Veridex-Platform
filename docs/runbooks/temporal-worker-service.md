@@ -1,0 +1,100 @@
+# Temporal worker service (veridex-workers)
+
+Worker plan D10. Build plan unit 66, phase T0, ordering decision O21.
+
+## What runs
+
+| Object | Where | Purpose |
+|---|---|---|
+| Deployment `temporal-worker` (2 replicas) | `veridex-workers` | Polls task queue `temporal-worker-liveness` in Temporal namespace `veridex`; keeps `HeartbeatWorkflow` (ID `temporal-worker-heartbeat`) ticking every 60s |
+| Sync-hook Job `temporal-namespace-init` | `veridex-workers` | Creates Temporal namespace `veridex` (30d retention) if missing, on every sync |
+| PostSync Job `temporal-worker-netprobe` | `veridex-workers` | Proves the worker's network policy: Temporal :7233 reachable, everything else denied (EG2) |
+| Application `workers-safeguards` (wave 1) | `argocd` | Quota, limits, RBAC, enforced default deny and egress |
+| Application `temporal-workers` (wave 5) | `argocd` | Everything above |
+
+Manifests: `kubernetes/applications/temporal-workers/`,
+`kubernetes/cluster/workers-safeguards/`. Code: `services/temporal-worker/`.
+Queues and versions: `docs/architecture/temporal-task-queue-registry.md`.
+T0 carries no tenant data.
+
+## Health checks (read-only kubectl)
+
+```sh
+kubectl get applications -n argocd workers-safeguards temporal-workers
+kubectl get deploy,pods,jobs -n veridex-workers
+kubectl logs -n veridex-workers job/temporal-worker-netprobe      # ends "RESULT PASS"
+kubectl logs -n veridex-workers deploy/temporal-worker --tail=20  # "heartbeat" lines, seq rising
+```
+
+Metric: `veridex_temporal_worker_heartbeat_last_tick_timestamp_seconds`
+(take `max`; the replica that did not run the tick exports 0).
+
+## Alerts
+
+**TemporalWorkerDown (P2)**: no replica up or scraped for 5m.
+
+1. `kubectl get pods -n veridex-workers`. Look for `ImagePullBackOff`
+   (the `ghcr-pull` token expired: see below) or `CrashLoopBackOff`.
+2. CrashLoop: read the log. `TEMPORAL_TLS_CA_FILE is required` or an x509
+   error means the CA copy is wrong or stale (see below). `dial` or
+   `connection refused` means Temporal is down: check the `temporal`
+   Application in `veridex-messaging`.
+3. Running but not scraped: check the `temporal-worker-metrics` Service has
+   endpoints and the vmagent target list.
+
+**TemporalWorkerHeartbeatStale (P2)**: workers up, but no tick for over 3
+minutes (or the gauge is missing).
+
+1. Worker logs: `heartbeat chain not running; retrying` means the start
+   fails (read its error). Each replica re-starts an ended chain every 5 min.
+2. Temporal Web (`temporal-web`), namespace `veridex`, workflow
+   `temporal-worker-heartbeat`: a workflow task failing with a
+   non-determinism error means a deployed code change broke replay. Roll the
+   image back (below); never edit history.
+3. Activity failures are retried without limit; their errors are in the
+   worker log.
+
+## Procedures
+
+**Re-copy the Temporal CA** (cert-manager reissued it; workers and the Job
+fail TLS verification). Needs Secret read in `veridex-messaging`
+(break-glass), then a normal PR updating
+`kubernetes/applications/temporal-workers/temporal-ca-configmap.yaml`:
+
+```sh
+kubectl --kubeconfig ~/.kube/veridex-netcup-breakglass.yaml get secret temporal-frontend-tls \
+  -n veridex-messaging -o jsonpath='{.data.ca\.crt}' | base64 -d
+```
+
+**Rotate the pull credential** (token `Veridex-GHCR-pull` expires
+2026-12-25). In WSL, from a checkout of the branch:
+
+```sh
+python3 scripts/new-ghcr-pull-secret.py --token-file ~/.config/veridex/ghcr-pull-token \
+  --only veridex-workers --rotate --sops /mnt/c/Users/Daniel/bin/sops.exe
+```
+
+**Ship a new image**: merge the change to `services/temporal-worker/` (CI
+publishes `sha-<commit>` and prints the digest), then a PR that pins the new
+digest in `deployment.yaml`. Workflow changes go behind
+`workflow.GetVersion` with a recorded replay history (registry doc).
+
+**Stop the heartbeat for good**: scale the Deployment to 0 through Git
+first; otherwise any replica restarts the chain within 5 min.
+
+**Rollback**: revert the change in Git; Argo CD reconciles. The Namespace
+is kept (`Prune=false,Delete=false`), and the Temporal namespace `veridex`
+and its workflow history are never deleted as part of a rollback.
+
+## Netprobe failures
+
+**TemporalWorkerNetprobeFailed (P2, security)** fires when the probe failed
+and did not pass on its retry. `temporal-worker-netprobe` fails the sync
+when a result is wrong:
+
+- `FAIL allow ... NOT reachable`: the worker's own path is broken (policy,
+  Temporal down, DNS).
+- `FAIL deny ... REACHABLE`: the policy no longer blocks that target. Treat
+  it as a security regression: find which change widened egress.
+- `name does not resolve (inconclusive)`: a target Service was renamed or
+  removed; update the probe's target list.
