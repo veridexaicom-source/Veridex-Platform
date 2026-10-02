@@ -487,3 +487,43 @@ func TestActivityRetryRecordsTickOnce(t *testing.T) {
 		t.Errorf("last recorded %+v", last)
 	}
 }
+
+// v4: each tick carries the interval in effect, and a signal changes it
+// from the next tick on.
+func TestV4TickCarriesInterval(t *testing.T) {
+	var got ticks
+	env := newEnv(t, got.record)
+	env.RegisterDelayedCallback(func() {
+		env.SignalWorkflow(SignalInterval, Reconfigure{Interval: 2 * time.Minute})
+	}, 90*time.Second)
+	env.ExecuteWorkflow(Workflow, Input{Interval: time.Minute, TicksPerRun: 4})
+	continuedAs(t, env)
+	want := []time.Duration{time.Minute, time.Minute, 2 * time.Minute, 2 * time.Minute}
+	if len(got.all) != len(want) {
+		t.Fatalf("%d ticks, want %d", len(got.all), len(want))
+	}
+	for i, tk := range got.all {
+		if tk.Interval != want[i] {
+			t.Errorf("tick %d interval %s, want %s", i, tk.Interval, want[i])
+		}
+	}
+}
+
+// The v3 build (no ChangeTickInterval call) still issues exactly the same
+// commands and leaves Interval zero: v4 changes an activity input only.
+func TestV3BuildLeavesIntervalZero(t *testing.T) {
+	includeTickInterval = false
+	defer func() { includeTickInterval = true }()
+	var got ticks
+	env := newEnv(t, got.record)
+	env.ExecuteWorkflow(Workflow, Input{Interval: time.Minute, TicksPerRun: 3})
+	continuedAs(t, env)
+	if len(got.all) != 3 {
+		t.Fatalf("%d ticks, want 3", len(got.all))
+	}
+	for i, tk := range got.all {
+		if tk.Interval != 0 {
+			t.Errorf("tick %d interval %s on the v3 build, want 0", i, tk.Interval)
+		}
+	}
+}

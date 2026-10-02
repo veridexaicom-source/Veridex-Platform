@@ -78,6 +78,8 @@ python3 scripts/new-ghcr-pull-secret.py --token-file ~/.config/veridex/ghcr-pull
 publishes `sha-<commit>` and prints the digest), then a PR that pins the new
 digest in `deployment.yaml`. Workflow changes go behind
 `workflow.GetVersion` with a recorded replay history (registry doc).
+Before rolling an image back, check the registry doc's **Rollback rule**: an
+older image is safe only if every newer version is command-neutral.
 
 **Stop the heartbeat for good**: scale the Deployment to 0 through Git
 first; otherwise any replica restarts the chain within 5 min.

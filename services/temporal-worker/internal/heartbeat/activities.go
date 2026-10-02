@@ -40,7 +40,11 @@ func (r *Recorder) RecordHeartbeat(_ context.Context, tick Tick) error {
 	}
 	t := tick
 	r.last = &t
-	r.log.Info("heartbeat", "chain", tick.Chain, "generation", tick.Generation, "seq", tick.Seq, "at", tick.At)
+	attrs := []any{"chain", tick.Chain, "generation", tick.Generation, "seq", tick.Seq, "at", tick.At}
+	if tick.Interval > 0 { // v4 runs only
+		attrs = append(attrs, "interval", tick.Interval.String())
+	}
+	r.log.Info("heartbeat", attrs...)
 	return nil
 }
 
