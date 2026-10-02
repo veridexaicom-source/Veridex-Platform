@@ -1,0 +1,60 @@
+# ENFORCED (O21). Phase T0: the Temporal worker and the namespace Job reach
+# the Temporal frontend on 7233 and nothing else (O21 condition 1: "Egress is
+# the Temporal frontend on 7233 and cluster DNS only; T0 has no NATS
+# egress"). DNS comes from 05-netpol-baseline.yaml. The frontend's labels
+# match the temporal-frontend Service selector (VERIFIED live 2026-10-02).
+#
+# Ingress to the worker: :9090 (/healthz, /readyz, /metrics) from vmagent and
+# from kubelet probes. Probes are admitted from host, remote-node, health AND
+# world, limited to the probe port, for the reason recorded in
+# kubernetes/cluster/auth-safeguards/10-netpol-auth-service.yaml (Cilium
+# intermittently classifies the kubelet's probe source as `world`). Pod IPs
+# are not routable from outside the cluster, and 9090 serves no data.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: temporal-worker
+  namespace: veridex-workers
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal-worker
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: vmagent
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+    - fromEntities: [host, remote-node, health, world]
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-messaging
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: frontend
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]
+---
+# The namespace Job (kubernetes/applications/temporal-workers/
+# namespace-job.yaml): Temporal frontend only. No ingress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: temporal-namespace-init
+  namespace: veridex-workers
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal-namespace-init
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-messaging
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: frontend
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]

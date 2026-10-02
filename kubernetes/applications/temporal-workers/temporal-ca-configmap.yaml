@@ -1,0 +1,44 @@
+---
+# Ordering decision O21, phase T0. The CA that signs the Temporal frontend's
+# certificate, published into veridex-workers so the worker and the
+# namespace Job can VERIFY the frontend (O21 condition 4) -- a pod cannot
+# mount the temporal-frontend-tls Secret across namespaces.
+#
+# A CA certificate is public material; only its private key is secret, and
+# that stays in the temporal-ca Secret in veridex-messaging, which
+# cert-manager owns (kubernetes/platform/workflow/temporal/02-frontend-tls.yaml).
+# Hence a ConfigMap, not a Secret -- the monitoring/minio-ca precedent
+# (kubernetes/infrastructure/monitoring/minio-ca-configmap.yaml).
+#
+# COUPLING: this is a COPY of CN "veridex-messaging temporal internal CA",
+# notAfter 2036-09-20T21:55:45Z (matched against the live Certificate
+# temporal-ca on 2026-10-02). If cert-manager reissues that CA (renewBefore
+# 1 year, or a cluster rebuild), this file goes stale and the worker and the
+# Job fail TLS verification -- closed, visible as a Degraded Application, not
+# a silent gap. Re-copy it then (needs Secret read in veridex-messaging):
+#
+#   kubectl get secret temporal-frontend-tls -n veridex-messaging #     -o jsonpath='{.data.ca\.crt}' | base64 -d
+#
+# Sync wave -2: before the namespace Job (-1) and the worker (0).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: temporal-ca
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-ca
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBpzCCAUygAwIBAgIUHGmDjk7LuQWoGiwH/i7d/97wI2cwCgYIKoZIzj0EAwIw
+    MTEvMC0GA1UEAxMmdmVyaWRleC1tZXNzYWdpbmcgdGVtcG9yYWwgaW50ZXJuYWwg
+    Q0EwHhcNMjYwOTIzMjE1NTQ1WhcNMzYwOTIwMjE1NTQ1WjAxMS8wLQYDVQQDEyZ2
+    ZXJpZGV4LW1lc3NhZ2luZyB0ZW1wb3JhbCBpbnRlcm5hbCBDQTBZMBMGByqGSM49
+    AgEGCCqGSM49AwEHA0IABFpLQBDnlkC5p/jdgmis5wMrn0b/vKrm74LFTvIfbGIC
+    dIZAQr3SO1N2NWQazxxzID8vAkMoYvGa8Eqv361wle2jQjBAMA4GA1UdDwEB/wQE
+    AwICpDAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBSXkYFTTTCE//6Opttu3gyQ
+    7TIY5jAKBggqhkjOPQQDAgNJADBGAiEA6wKisDluUIQvl9DpynpeFv7pdAvpl+V9
+    kaXryFCPuLYCIQCOvh+MQAKhQM0DNY7hlpruQ04TtSc2gaC9ynGlfYmh9w==
+    -----END CERTIFICATE-----

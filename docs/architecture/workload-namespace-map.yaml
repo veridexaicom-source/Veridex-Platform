@@ -313,3 +313,13 @@ spec:
       name: auth-redis
       namespace: veridex-auth
       path: kubernetes/platform/cache/auth-redis/20-deployment.yaml
+    - workload: temporal-workers
+      kind: Deployment
+      name: temporal-worker
+      namespace: veridex-workers
+      path: kubernetes/applications/temporal-workers/deployment.yaml
+    - workload: temporal-workers
+      kind: Job
+      name: temporal-namespace-init
+      namespace: veridex-workers
+      path: kubernetes/applications/temporal-workers/namespace-job.yaml

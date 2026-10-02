@@ -1,0 +1,47 @@
+---
+# Build plan unit 66, phase T0, ordering decision O21
+# (docs/evidence/gate-ledger.md). The Temporal worker host and the Job that
+# registers the `veridex` Temporal namespace. Hand-authored manifests in
+# kubernetes/applications/temporal-workers/. Workload `temporal-workers`
+# in docs/architecture/workload-namespace-map.yaml (Gate 33: Temporal
+# clients live in veridex-workers, servers in veridex-messaging).
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. workers-safeguards (wave 1) is Healthy: quota, limits, RBAC and the
+#      enforced default-deny and Temporal-only egress exist before the pods.
+#   2. temporal (wave 4) is Healthy: the frontend serves TLS on 7233.
+#   3. The image digest in deployment.yaml was published by
+#      .github/workflows/temporal-worker.yml, the package is private, and
+#      ghcr-pull.enc.yaml holds a read:packages credential that pulls it.
+#
+# Merging this file IS the deployment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: temporal-workers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/applications/temporal-workers
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-workers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

@@ -1,0 +1,35 @@
+---
+# Ordering decision O21 (docs/evidence/gate-ledger.md): the promotion-invariant
+# bundle for veridex-workers -- ResourceQuota, LimitRange, a tokenless default
+# ServiceAccount, the Gate 34 Role/RoleBinding pair AND the enforced network
+# policies (default deny, CoreDNS-only DNS, Temporal-frontend-only egress).
+#
+# Sync wave 1: after cluster-namespaces (0) creates the namespace and before
+# any workload Application, so no worker pod can start before its quota,
+# limits, identity controls and deny policy exist. The auth-safeguards
+# pattern (gitops/infrastructure/auth-safeguards.yaml).
+#
+# prune true: these are declarative controls, and a control removed from Git
+# must disappear live.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: workers-safeguards
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/cluster/workers-safeguards
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false

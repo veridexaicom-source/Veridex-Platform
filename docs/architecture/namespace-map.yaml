@@ -86,7 +86,7 @@ spec:
       owner: platform-applications
       recoveryClass: redeploy
     - name: veridex-workers
-      lifecycle: planned
+      lifecycle: active
       wave: 5
       role: workers
       owner: platform-applications

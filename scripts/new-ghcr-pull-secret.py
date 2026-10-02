@@ -6,7 +6,8 @@ pods that run our images carry a pull credential (never the nodes: an
 expired node-level ghcr.io credential also blocks public ghcr.io images,
 VERIFIED on k3s v1.36.4+k3s1). The Secret is attached to the ServiceAccount
 of each pod that runs one of our images: `gate14-data-verify` in the three
-Gate 14 namespaces and `auth-service` in veridex-auth.
+Gate 14 namespaces, `auth-service` in veridex-auth and `temporal-worker`
+in veridex-workers.
 
     python3 scripts/new-ghcr-pull-secret.py --token-file ... --only monitoring   # one namespace
 
@@ -46,6 +47,9 @@ TARGETS = (
     # auth-service (build plan unit 51), private since the repository moved
     # to veridexaicom-source.
     ("kubernetes/applications/auth-service/ghcr-pull.enc.yaml", "veridex-auth"),
+    # Temporal worker (build plan unit 66, phase T0, O21); private by owner
+    # decision 2026-10-02.
+    ("kubernetes/applications/temporal-workers/ghcr-pull.enc.yaml", "veridex-workers"),
 )
 # G14-B6 covers these namespaces; only there does the Secret carry the O10
 # test-only credential class.
