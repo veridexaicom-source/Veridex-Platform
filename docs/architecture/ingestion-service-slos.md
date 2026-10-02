@@ -44,7 +44,7 @@ access model).
 | Data class | Retention |
 | --- | --- |
 | Raw bytes of an incomplete upload session | Aborted after 24 hours idle |
-| Orphan raw object with no database record | Deleted after a 24-hour reconciliation grace |
+| Orphan raw object with no database record | Deleted after a 24-hour reconciliation grace, except under a post-restore hold: then held until reconciliation finishes and the operator disposes of it |
 | Upload session records after completion | 30 days |
 | Idempotency keys | 7 days |
 | Outbox rows after the relay confirms publish | 7 days; unsent rows are never deleted |
@@ -83,8 +83,38 @@ EG43 and confirmed at EG59.
 | Stuck non-terminal records | Zero older than the state threshold |
 | Cross-tenant and access-control violations | Zero |
 
+## Capacity model (provisional)
+
+The approach was approved on 2026-10-02: a conservative provisional model from
+the measured idle platform, re-baselined at EG43. The numbers below are
+`PROPOSED`. They take effect when Daniel Gessel confirms them.
+
+Measured baseline (`VERIFIED` 2026-09-15 in `docs/architecture/capacity-budget.md`):
+5 nodes, 24 vCPU, about 50 GiB allocatable memory, and 900m CPU and 446Mi
+memory requested across the cluster.
+
+| Component | Replicas | CPU request / limit | Memory request / limit |
+| --- | --- | --- | --- |
+| Admission API | 2 | 250m / 1 | 256Mi / 512Mi |
+| Scanner worker with ClamAV | 2 | 500m / 2 | 2Gi / 3Gi |
+| Promotion worker, relay, reconciler (each) | 1 | 100m / 500m | 128Mi / 256Mi |
+
+Requests total about 1.8 CPU and 4.9 GiB, roughly 7.5% of CPU and 10% of memory.
+The scanner figure is `ASSUMED`: ClamAV loads its signature database into memory.
+
+| Limit | Provisional value (`ASSUMED`) |
+| --- | --- |
+| Maximum file size | 100 MiB |
+| Concurrent uploads | 4 per tenant, 2 per user |
+| Admission byte rate | 10 MiB/s per tenant |
+| Concurrent admissions, global | 16 |
+| Concurrent scans, global | 4 |
+| Raw bytes outstanding | 10 GiB per tenant |
+| Raw zone hard cap | 10% of usable object-store capacity (the value is `UNKNOWN` until read from the storage budget) |
+| Queue-age backpressure | 10 minutes, five times the provisional scan latency target |
+
 ## Open
 
-- Capacity model and per-tenant quotas: `UNKNOWN` until measured.
+- Capacity numbers above await Daniel Gessel's confirmation.
 - Backup retention schedule: `UNKNOWN` until D71.
 - State-age thresholds that define a stuck non-terminal record are `UNKNOWN`; set them before Phase IS-2.

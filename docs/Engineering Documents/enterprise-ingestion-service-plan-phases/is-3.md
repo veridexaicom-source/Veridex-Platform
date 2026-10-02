@@ -68,7 +68,7 @@ Replace K3s-HA metadata-only quarantine/rescan behavior; do not preserve its fal
 
 ## 13. Exit Gates
 
-EG21-EG27, EG66.
+EG21-EG27, EG66, EG69, EG72.
 
 ## 14. Rollback
 
