@@ -12,6 +12,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -73,6 +74,19 @@ type world struct {
 	trInRecovery    bool
 	trSchemaDiff    bool
 	walPositions    int
+
+	// AR
+	arSourceChanges bool          // the second source fingerprint differs
+	arRestoreDiff   string        // table whose restored fingerprint differs
+	arNoLabel       bool          // CloudNativePG did not pass the pod labels on
+	arStopVerb      string        // timeline history verb (default "before")
+	arStopOffset    time.Duration // stop time minus T (default 500ms)
+	arHistoryRaw    string        // replaces the whole history output
+	arT             time.Time     // the T clockPast was asked about
+	arSourceFPs     int
+	arQuotaPVCsUsed string // persistentvolumeclaims used (default "6", live 2026-10-01)
+	execNS          []string
+	execSQL         []string
 
 	switches     int
 	polls        map[string]int
@@ -147,6 +161,45 @@ func backupOf(cluster, name string) *unstructured.Unstructured {
 	}}
 }
 
+func authClusterObj() *unstructured.Unstructured {
+	u := mainClusterObj()
+	u.SetName("auth")
+	u.SetNamespace(nsAuth)
+	unstructured.SetNestedField(u.Object, "auth-1", "status", "currentPrimary")
+	return u
+}
+
+// authQuota is veridex-auth's auth-baseline quota with the hard limits of
+// 00-baseline.yaml and the usage read live on 2026-10-01 (read-only kubectl).
+func authQuota(pvcsUsed string) *corev1.ResourceQuota {
+	if pvcsUsed == "" {
+		pvcsUsed = "6"
+	}
+	rl := func(kv ...string) corev1.ResourceList {
+		l := corev1.ResourceList{}
+		for i := 0; i < len(kv); i += 2 {
+			l[corev1.ResourceName(kv[i])] = resource.MustParse(kv[i+1])
+		}
+		return l
+	}
+	lsl := "longhorn-strict-local.storageclass.storage.k8s.io/"
+	return &corev1.ResourceQuota{
+		ObjectMeta: metav1.ObjectMeta{Name: "auth-baseline", Namespace: nsAuth},
+		Status: corev1.ResourceQuotaStatus{
+			Hard: rl("count/pods", "16", "persistentvolumeclaims", "8", "requests.storage", "40Gi", lsl+"persistentvolumeclaims", "8",
+				lsl+"requests.storage", "40Gi", "requests.cpu", "2500m", "limits.cpu", "10", "requests.memory", "4Gi", "limits.memory", "7Gi"),
+			Used: rl("count/pods", "14", "persistentvolumeclaims", pvcsUsed, "requests.storage", "21Gi", lsl+"persistentvolumeclaims", pvcsUsed,
+				lsl+"requests.storage", "21Gi", "requests.cpu", "1150m", "limits.cpu", "5750m", "requests.memory", "2176Mi", "limits.memory", "3520Mi"),
+		},
+	}
+}
+
+func authBackupObj() *unstructured.Unstructured {
+	b := backupOf("auth", "auth-nightly-1")
+	b.SetNamespace(nsAuth)
+	return b
+}
+
 func temporalClusterObj() *unstructured.Unstructured {
 	u := mainClusterObj()
 	u.SetName("temporal")
@@ -162,6 +215,7 @@ func (w *world) build() *harness {
 		&appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "nats", Namespace: nsMessaging}, Spec: appsv1.StatefulSetSpec{Replicas: &three}, Status: appsv1.StatefulSetStatus{ReadyReplicas: 3}},
 		ready("main-1", nsDatabase, "veridex-agent-1", "u-main-1", nil),
 		ready("temporal-2", nsDatabase, "veridex-agent-2", "u-temporal-2", nil),
+		ready("auth-1", nsAuth, "veridex-agent-3", "u-auth-1", nil),
 		ready("redis-cache-a", nsDerived, "veridex-agent-1", "u-redis-a", map[string]string{"app.kubernetes.io/name": "redis-cache"}),
 	)
 	scheme := runtime.NewScheme()
@@ -173,9 +227,10 @@ func (w *world) build() *harness {
 		}
 		w.cs.Tracker().Add(p)
 	}
+	w.cs.Tracker().Add(authQuota(w.arQuotaPVCsUsed))
 	w.dyn = dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme, map[schema.GroupVersionResource]string{
 		gvrCluster: "ClusterList", gvrBackup: "BackupList", gvrObjectStore: "ObjectStoreList", gvrLHVolume: "VolumeList",
-	}, mainClusterObj(), backupObj(), temporalClusterObj(), backupOf("temporal", "temporal-nightly-1"))
+	}, mainClusterObj(), backupObj(), temporalClusterObj(), backupOf("temporal", "temporal-nightly-1"), authClusterObj(), authBackupObj())
 
 	// A Job "runs" at creation: it gets a pod and a Complete condition.
 	w.cs.PrependReactor("create", "jobs", func(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -227,27 +282,37 @@ func (w *world) build() *harness {
 	// Longhorn volumes, which its deletion garbage-collects (PVCs only).
 	w.dyn.PrependReactor("create", "clusters", func(a k8stesting.Action) (bool, runtime.Object, error) {
 		u := a.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)
-		name := u.GetName()
+		name, ns := u.GetName(), u.GetNamespace()
 		unstructured.SetNestedField(u.Object, int64(1), "status", "readyInstances")
 		unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Ready", "status": "True"}}, "status", "conditions")
 		for _, suffix := range []string{"1", "1-wal"} {
 			pvc := name + "-" + suffix
 			pv := "pvc-" + pvc
-			w.cs.Tracker().Add(&corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvc, Namespace: nsDatabase, Labels: map[string]string{"cnpg.io/cluster": name}}, Spec: corev1.PersistentVolumeClaimSpec{VolumeName: pv}})
-			w.cs.Tracker().Add(&corev1.PersistentVolume{ObjectMeta: metav1.ObjectMeta{Name: pv}, Spec: corev1.PersistentVolumeSpec{ClaimRef: &corev1.ObjectReference{Namespace: nsDatabase, Name: pvc}}})
+			w.cs.Tracker().Add(&corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: pvc, Namespace: ns, Labels: map[string]string{"cnpg.io/cluster": name}}, Spec: corev1.PersistentVolumeClaimSpec{VolumeName: pv}})
+			w.cs.Tracker().Add(&corev1.PersistentVolume{ObjectMeta: metav1.ObjectMeta{Name: pv}, Spec: corev1.PersistentVolumeSpec{ClaimRef: &corev1.ObjectReference{Namespace: ns, Name: pvc}}})
 			w.dyn.Tracker().Add(&unstructured.Unstructured{Object: map[string]any{
 				"apiVersion": "longhorn.io/v1beta2", "kind": "Volume",
 				"metadata": map[string]any{"name": pv, "namespace": "longhorn-system"},
-				"status":   map[string]any{"kubernetesStatus": map[string]any{"namespace": nsDatabase, "pvcName": pvc}},
+				"status":   map[string]any{"kubernetesStatus": map[string]any{"namespace": ns, "pvcName": pvc}},
 			}})
 		}
+		// The instance pod, carrying spec.inheritedMetadata.labels as
+		// CloudNativePG v1.30.0 does.
+		podLabels := map[string]string{"cnpg.io/cluster": name}
+		inherited, _, _ := unstructured.NestedStringMap(u.Object, "spec", "inheritedMetadata", "labels")
+		for k, v := range inherited {
+			if !w.arNoLabel {
+				podLabels[k] = v
+			}
+		}
+		w.cs.Tracker().Add(ready(name+"-1", ns, "veridex-agent-1", types.UID("u-"+name+"-1"), podLabels))
 		return false, nil, nil
 	})
 	w.dyn.PrependReactor("delete", "clusters", func(a k8stesting.Action) (bool, runtime.Object, error) {
-		name := a.(k8stesting.DeleteAction).GetName()
-		pvcs, _ := w.cs.CoreV1().PersistentVolumeClaims(nsDatabase).List(context.Background(), metav1.ListOptions{LabelSelector: "cnpg.io/cluster=" + name})
+		name, ns := a.(k8stesting.DeleteAction).GetName(), a.GetNamespace()
+		pvcs, _ := w.cs.CoreV1().PersistentVolumeClaims(ns).List(context.Background(), metav1.ListOptions{LabelSelector: "cnpg.io/cluster=" + name})
 		for _, p := range pvcs.Items {
-			w.cs.Tracker().Delete(corev1.SchemeGroupVersion.WithResource("persistentvolumeclaims"), nsDatabase, p.Name)
+			w.cs.Tracker().Delete(corev1.SchemeGroupVersion.WithResource("persistentvolumeclaims"), ns, p.Name)
 		}
 		return false, nil, nil
 	})
@@ -286,7 +351,40 @@ func (w *world) build() *harness {
 		sql := strings.Join(cmd, " ")
 		w.mu.Lock()
 		defer w.mu.Unlock()
+		w.execNS = append(w.execNS, ns)
+		w.execSQL = append(w.execSQL, sql)
 		switch {
+		case strings.Contains(sql, "string_agg(t::text"):
+			restored := strings.Contains(pod, "restore")
+			if !restored {
+				w.arSourceFPs++
+			}
+			var out []string
+			for _, tb := range authFingerprintTables {
+				if !strings.Contains(sql, "FROM "+tb+" t") {
+					continue
+				}
+				sum := fmt.Sprintf("%032x", len(tb))
+				if (restored && w.arRestoreDiff == tb) || (!restored && w.arSourceChanges && w.arSourceFPs > 1 && tb == "users") {
+					sum = strings.Repeat("f", 32)
+				}
+				out = append(out, fmt.Sprintf("%s=%d:%s", tb, len(tb), sum))
+			}
+			return strings.Join(out, "\n") + "\n", "", nil
+		case strings.Contains(sql, "pg_current_xact_id"):
+			return "777\n", "", nil
+		case strings.Contains(sql, "pg_ls_waldir"):
+			if w.arHistoryRaw != "" {
+				return w.arHistoryRaw, "", nil
+			}
+			verb, off := w.arStopVerb, w.arStopOffset
+			if verb == "" {
+				verb = "before"
+			}
+			if off == 0 {
+				off = 500 * time.Millisecond
+			}
+			return "1\t0/3000000\tno recovery target specified\n\n2\t0/9000000\t" + verb + " " + w.arT.Add(off).Format("2006-01-02 15:04:05.000000-07") + "\n", "", nil
 		case strings.Contains(sql, "pg_switch_wal"):
 			w.switches++
 			return "0/10000000\n0\n", "", nil
@@ -300,6 +398,14 @@ func (w *world) build() *harness {
 		case strings.Contains(sql, "now() >"):
 			if w.trClockStuck {
 				return "f\n", "", nil
+			}
+			if ns == nsAuth {
+				// The primary's clock is past T: move the world there.
+				rest := sql[strings.Index(sql, "now() > '")+len("now() > '"):]
+				w.arT, _ = time.Parse(time.RFC3339, rest[:strings.Index(rest, "'")])
+				if !w.clock.After(w.arT) {
+					w.clock = w.arT.Add(time.Second)
+				}
 			}
 			return "t\n", "", nil
 		case strings.Contains(sql, "current_executions"):
@@ -370,7 +476,7 @@ func (f *fakeB2) List(ctx context.Context, prefix string) ([]object, error) {
 	w := f.w
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if prefix == b2WALPrefix || prefix == temporalWALBase {
+	if prefix == b2WALPrefix || prefix == temporalWALBase || prefix == authWALBase {
 		return []object{{Key: prefix + "0000000100000000/000000010000000000000001.gz", Size: 1000}}, nil
 	}
 	w.polls[prefix]++
