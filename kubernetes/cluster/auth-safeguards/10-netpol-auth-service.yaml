@@ -8,8 +8,8 @@
 # outside world on 587 only, and the API server on 6443 to read the
 # service-account JWKS for Temporal workload tokens (TA-2 D8, gate ledger
 # O23; the kubernetes Service maps 443 to 6443, and Cilium matches the
-# translated port). Workers reach :8080 through the veridex.io/auth-client
-# rule below.
+# translated port). Workers, and the Temporal web UI's token proxy, reach
+# :8080 through the veridex.io/auth-client rules below.
 # Probes: kubelet probes are admitted from host, remote-node, health AND
 # world. `world` is deliberate and limited to the probe port: on this
 # cluster Cilium intermittently resolves the kubelet's probe source as
@@ -37,6 +37,13 @@ spec:
             veridex.io/auth-client: "true"
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: veridex-workers
+            veridex.io/auth-client: "true"
+        # The Temporal web UI's token proxy (client-auth plan TA-2, D11):
+        # the web pods only, not the Temporal server pods.
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-messaging
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: web
             veridex.io/auth-client: "true"
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: veridex-ai

@@ -97,7 +97,11 @@ One bug was found and fixed during this test. The first version parsed only
 encoder writes no spaces, so production would have worked, but the parse was
 fragile. It now accepts whitespace around the colon.
 
-## Finding 2, D11: the web UI cannot hold a refreshing token (blocked)
+## Finding 2, D11: the web UI cannot hold a refreshing token
+
+Update, same day: the owner chose a token proxy beside the UI. It is built
+and tested in `ta2-ui-token-proxy-2026-10-03.md`, which also confirms the
+UI calls `ListNamespaces` and `GetClusterInfo` on every page load.
 
 VERIFIED from the UI server source, `github.com/temporalio/ui-server/v2@v2.52.0`
 (the image is `temporalio/ui:2.52.0`):
@@ -118,8 +122,8 @@ Two more facts bear on that decision:
 
 - From the role check above: `veridex:read` is refused the cluster-scoped
   `ListNamespaces` and `GetClusterInfo`.
-- ASSUMED, not checked: the UI calls those on page load. If it does, a
-  `veridex:read`-only UI may need `system:read` or a fixed default namespace.
+- The UI calls those on every page load (VERIFIED later, in a browser), so
+  a `veridex:read`-only UI shows an error page once the authorizer is on.
 - The UI runs as ServiceAccount `temporal`, which every Temporal server pod
   shares. Allowlisting it would hand a token to all of them, so the UI needs
   its own ServiceAccount first.

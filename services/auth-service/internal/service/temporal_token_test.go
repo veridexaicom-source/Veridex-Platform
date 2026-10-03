@@ -58,7 +58,7 @@ func TestOnlyAllowlistedWorkloadsGetTemporalTokens(t *testing.T) {
 	svc, _ := newSigningTokenService(t)
 	for _, id := range []workloadidentity.Identity{
 		{Namespace: "veridex-workers", ServiceAccount: "default"},
-		{Namespace: "veridex-workers", ServiceAccount: "temporal-web"},              // the UI: not yet, D11
+		{Namespace: "veridex-workers", ServiceAccount: "temporal-web"},              // the UI's name, wrong namespace
 		{Namespace: "veridex-messaging", ServiceAccount: "temporal-namespace-init"}, // right name, wrong namespace
 		{Namespace: "veridex-auth", ServiceAccount: "temporal-worker"},              // right name, wrong namespace
 		{Namespace: "veridex-messaging", ServiceAccount: "temporal"},
@@ -91,11 +91,13 @@ func TestPermissionsAreCopiedNotShared(t *testing.T) {
 
 // The allowlist is exact: each workload holds one role, in `veridex` only.
 // `worker` would be refused polling by Temporal's default authorizer, so the
-// heartbeat worker holds `write`; only the namespace Job holds `admin`.
+// heartbeat worker holds `write`; only the namespace Job holds `admin`; the
+// web UI holds `read`.
 func TestTemporalAllowlistIsExact(t *testing.T) {
 	want := map[workloadidentity.Identity]string{
 		heartbeatWorker: "veridex:write",
 		{Namespace: "veridex-workers", ServiceAccount: "temporal-namespace-init"}: "veridex:admin",
+		{Namespace: "veridex-messaging", ServiceAccount: "temporal-web"}:          "veridex:read",
 	}
 	for id, role := range want {
 		p, ok := service.TemporalPermissionsFor(id)
