@@ -16,6 +16,8 @@ resources:
   - 02-frontend-tls.yaml
   - 03-public-route.yaml
   - 04-internode-tls.yaml
+  # TEMPORARY: internode mTLS test T4 (removed by the follow-up PR).
+  - 90-drill-internode-mtls-probe.yaml
   - temporal.yaml
   - db-credentials/
   - ui-basic-auth/
