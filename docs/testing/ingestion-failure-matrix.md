@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D7 of the Enterprise Ingestion Service plan; evidence for EG6 |
 | Proof class | static (review) |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Convergence bounds stay `UNKNOWN` until the D6 state-age thresholds are confirmed. |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Convergence bounds are the D6 state-age thresholds, confirmed as provisional on 2026-10-03. |
 | Depends on | D1 architecture, D4 threat model |
 | Used by | D72 chaos and failure-injection harness; the gates named in each row |
 | Evidence label | Design analysis. No injection has run; every row is a test to be built. |
@@ -19,9 +19,9 @@ sees, who recovers, and the gate that proves it.
 In the "Caller sees" column, "Pending" means what an authorized caller sees.
 Everyone else gets the not-found response (invariant 17).
 
-Convergence bounds are not set here. They come from the D6 state-age
-thresholds, which are `UNKNOWN` and must be set before Phase IS-2. Alerts come
-from D66. The rows below say what must converge, not how fast.
+Convergence bounds are the D6 state-age thresholds, confirmed as provisional on
+2026-10-03 and re-baselined at EG43. Alerts come from D66. The rows below say
+what must converge; D6 says how fast.
 
 ## Boundaries
 
@@ -237,8 +237,6 @@ deny access, and page the operator. Never delete and never promote.
 
 ## Open items
 
-- D6 state-age thresholds are `UNKNOWN`. Without them no row has a
-  convergence bound.
 - Rows that end with the operator (F-21, F-22, F-34, F-50, F-51, F-52, F-54, F-57)
   need an alert (D66) and a runbook (D54, D64, D71) before Phase IS-6.
 - Timing and size side-channel injection belongs to the D104 access suite, not

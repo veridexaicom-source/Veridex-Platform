@@ -154,8 +154,8 @@ as an approver or second approver.
 | 16 | The SLO targets in `ingestion-service-slos.md` are approved as provisional, unmeasured values |
 
 **Still open (EG63 cannot pass yet).**
-- The control mapping is written, but its control IDs are `ASSUMED` and must be
-  checked against the published catalogs.
+- The control mapping is written, and its IDs and titles were checked against public
+  catalog listings on 2026-10-03 (`DOCUMENTED`).
 - The D97 and D98 schemas exist and pass their tests.
 - The per-level key mechanism is `UNKNOWN` until D101.
 - Retention per level is provisional (decision 15) and needs counsel or product confirmation before real classified admission.

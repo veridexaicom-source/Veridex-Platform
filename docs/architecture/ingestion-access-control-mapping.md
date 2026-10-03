@@ -2,19 +2,28 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `PROPOSED`; control IDs and titles verified 2026-10-03 against public catalog listings |
 | Deliverable | D96 control mapping for the Enterprise Ingestion Service plan |
 | Source rules | Access model decisions and invariants 13 to 20 in the plan |
-| Evidence label | `ASSUMED` |
+| Evidence label | `DOCUMENTED`: IDs and titles match public listings; the fit of each control to each rule is judgment |
 
 ## Read this first
 
-The control IDs below were written from memory of the public NIST SP 800-53
-Rev. 5 and ISO/IEC 27001:2022 Annex A catalogs. They have not been checked
-against the catalog text in this repository, so they carry the `ASSUMED` label.
-Before anyone relies on this mapping for an audit, check each ID and title
-against the published catalogs and record the date here. The mapping shows
-intent and coverage. It is not a compliance claim.
+On 2026-10-03 every control ID below was checked against public listings of the
+NIST SP 800-53 Rev. 5 and ISO/IEC 27001:2022 Annex A catalogs. All 28 NIST IDs
+and all 18 ISO IDs exist, and their titles are in the tables at the end.
+
+Limits of that check:
+
+- NIST titles came from pages on `csf.tools`, a secondary site that mirrors the
+  NIST catalog (its pages carry Rev. 5.2.0 labels). The NIST machine-readable
+  catalog was too large for the fetch tool to read in full, so it was not used.
+- ISO titles came from the `dataguard.com` Annex A overview. The standard's own
+  text is paywalled and was not read.
+- The check confirms that each ID exists with the stated title. Whether a control
+  fits a rule is judgment. Rows with a weaker fit are listed under "Loose fits".
+
+The mapping shows intent and coverage. It is not a compliance claim.
 
 ## Mapping
 
@@ -36,7 +45,7 @@ intent and coverage. It is not a compliance claim.
 | R14 | Events carry only level and department, never owner or list members (invariant 18) | D97, D103 | AC-4, SC-4, PT-2 | A.5.34 |
 | R15 | Retention per level, legal hold, and tenant erasure | D6, D26 | SI-12, MP-6 | A.5.33, A.8.10, A.5.34 |
 | R16 | Label review date and recorded review decision | D99 | RA-2, CA-7 | A.5.12 |
-| R17 | Top Secret not admittable until a second human and a compliance reviewer exist | Access model | PM-2, AC-5 | A.5.31, A.5.3 |
+| R17 | Top Secret not admittable until a second human and a compliance reviewer exist | Access model | AC-5 | A.5.31, A.5.3 |
 
 ## Schema bounds
 
@@ -61,9 +70,80 @@ in the schema descriptions and must be enforced and tested in code:
 - A revocation event with a later `revocation_epoch` invalidates earlier claims
   (D102).
 
+## Loose fits
+
+These pairs are kept for a reviewer to accept or drop:
+
+- SC-4 and PT-2 for R14 (events carry no owner or list members): AC-4 and
+  ISO A.5.34 fit better.
+- CA-7 for R16 (label review): continuous monitoring is a stretch for a
+  periodic review.
+- SC-31 for R5 (timing and size side channels): covert channel analysis is the
+  nearest NIST control.
+- PM-2 was removed from R17. It is verified (Information Security Program
+  Leadership Role) but does not describe a compliance reviewer.
+
+## Verified titles
+
+### NIST SP 800-53 Rev. 5
+
+| ID | Title |
+| --- | --- |
+| AC-2 | Account Management |
+| AC-2(2) | Automated Temporary and Emergency Account Management |
+| AC-3 | Access Enforcement |
+| AC-3(3) | Mandatory Access Control |
+| AC-4 | Information Flow Enforcement |
+| AC-5 | Separation of Duties |
+| AC-6 | Least Privilege |
+| AC-16 | Security and Privacy Attributes |
+| AU-2 | Event Logging |
+| AU-3 | Content of Audit Records |
+| AU-9 | Protection of Audit Information |
+| AU-11 | Audit Record Retention |
+| AU-12 | Audit Record Generation |
+| CA-7 | Continuous Monitoring |
+| IA-2 | Identification and Authentication (Organizational Users) |
+| IA-5 | Authenticator Management |
+| MP-6 | Media Sanitization |
+| PM-2 | Information Security Program Leadership Role (not used) |
+| PT-2 | Authority to Process Personally Identifiable Information |
+| RA-2 | Security Categorization |
+| SA-9 | External System Services |
+| SC-4 | Information in Shared System Resources |
+| SC-7 | Boundary Protection |
+| SC-12 | Cryptographic Key Establishment and Management |
+| SC-13 | Cryptographic Protection |
+| SC-28 | Protection of Information at Rest |
+| SC-31 | Covert Channel Analysis |
+| SI-12 | Information Management and Retention |
+
+### ISO/IEC 27001:2022 Annex A
+
+| ID | Title |
+| --- | --- |
+| A.5.3 | Segregation of duties |
+| A.5.12 | Classification of information |
+| A.5.13 | Labelling of information |
+| A.5.15 | Access control |
+| A.5.16 | Identity management |
+| A.5.17 | Authentication information |
+| A.5.18 | Access rights |
+| A.5.19 | Information security in supplier relationships |
+| A.5.20 | Addressing information security within supplier agreements |
+| A.5.31 | Legal, statutory, regulatory and contractual requirements |
+| A.5.33 | Protection of records |
+| A.5.34 | Privacy and protection of PII |
+| A.8.2 | Privileged access rights |
+| A.8.3 | Information access restriction |
+| A.8.10 | Information deletion |
+| A.8.12 | Data leakage prevention |
+| A.8.15 | Logging |
+| A.8.24 | Use of cryptography |
+
 ## Open
 
-- Verify every control ID against the published catalogs (see above).
-- The compliance reviewer for Top Secret is not named.
-- This file is not yet linked from `ingestion-access-model.md` because that
-  file is being edited in another pull request. Link it once that merges.
+- The compliance reviewer for Top Secret is not named. Top Secret cannot be
+  admitted until one exists.
+- Replace the secondary sources with the NIST catalog and the ISO text if an
+  audit ever relies on this mapping.

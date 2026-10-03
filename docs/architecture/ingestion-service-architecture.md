@@ -103,7 +103,7 @@ names `RETRY_WAIT` and `RECONCILIATION_REQUIRED` in other documents mean the
   the versioned completion event from the ProcessDocument workflow owner
   (contract in D5). The ingestion service never infers it.
 - `PROCESSING_FAILED` is entered when the workflow fails terminally or
-  `PROCESSING` outlasts the D6 threshold (`UNKNOWN` until set). Automation
+  `PROCESSING` outlasts the D6 threshold (1 hour, provisional). Automation
   restarts the workflow a bounded number of times. After that the document stays
   `PROCESSING_FAILED`, access is denied, and the operator is paged.
 - Every return path from `retry_wait` and `reconciliation_required` is bounded
