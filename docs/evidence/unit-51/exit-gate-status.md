@@ -2,9 +2,9 @@
 
 **Captured:** 2026-09-29T21:13Z, read-only identity (`veridex-operator`), no cluster writes.
 **Source revision:** `origin/main` `c2c9f556b93b04b5166efc1ccedc5ed3de213411`. Argo revision at the 2026-10-03 re-capture: `fff798763c27dbc60d24f8b48d11f2fd505da333`.
-**Last updated:** 2026-10-03T16:29Z. Items 1 to 8 were re-captured on 2026-10-03 against image `4e524fd0` (deployed 2026-10-01T13:02Z); items 9 to 13 are unchanged from 2026-10-01.
+**Last updated:** 2026-10-03T16:29Z. Items 2 to 8 were re-captured on 2026-10-03, and item 1 was met by CI on 2026-10-03 against image `4e524fd0` (deployed 2026-10-01T13:02Z); items 9 to 13 are unchanged from 2026-10-01.
 **Gate definition:** `docs/Engineering Documents/sequential-service-build-plan.md` §3 (standard exit gate) and unit 51 (line 129).
-**Verdict:** **NOT PASSED.** Of 13 standard items, 6 are met (items 2, 3, 4, 5, 7, 8, re-captured 2026-10-03), 5 are partial (1, 6, 9, 10, 11) and 2 are open (12, 13). Closing needs the items in section 6 that only the owner can run.
+**Verdict:** **NOT PASSED.** Of 13 standard items, 7 are met (items 1, 2, 3, 4, 5, 7, 8; items 2 to 5, 7, and 8 re-captured 2026-10-03, item 1 from CI), 4 are partial (6, 9, 10, 11) and 2 are open (12, 13). Closing needs the items in section 6 that only the owner can run.
 
 This file records status only. It is not a closure.
 
@@ -12,7 +12,7 @@ This file records status only. It is not a closure.
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
-| 1 | Rendered-manifest validation and policy results | Partial | Re-captured 2026-10-03. CI on `main` `ab59518` (13:42Z): workflow `auth-service` succeeded. Argo renders the kustomization with ksops and reports `Synced`. Five `ValidatingAdmissionPolicy` objects with bindings are in force (`veridex-deny-hostport`, `-nodeport`, `-privileged-rolebindings`, `-wildcard-roles`, `-restrict-pv-host-paths`). No rendered-manifest artifact or per-policy result for this unit is retained. |
+| 1 | Rendered-manifest validation and policy results | **Met (isolated-cluster result, 2026-10-03)** | CI job `Auth Service rendered manifests and admission (isolated k3s)` (PR #393, merge `6ff3464`), run 37138703104 on commit `eac5f2d1`: 57 of 57 checks pass. It renders the unit without its SOPS secrets, checks names, namespace, and digest-pinned images, and admits every object and pod template against a throwaway k3s carrying the committed namespace, admission policies, and safeguards baseline. Four negative controls were each refused by the named mechanism. Retained as the artifact `auth-service-admission-eac5f2d1ba899beb311d958a1a2ee10594a6ea55` (rendered manifests, `report.md`, `report.json`) until 2027-01-01. It does not cover the encrypted secrets, Cilium network policy, or runtime behavior. |
 | 2 | Commit SHA and immutable digests | **Met (re-captured 2026-10-03)** | Init `migrate` and container `auth-service` both run `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:4e524fd0874f44bf69e9c8f51bfb3c0cf258d5c66941f66476ee0fa4f539cbe8`. Deployment generation 13 = observed 13. Same image as the 2026-10-01 in-cluster runs. |
 | 3 | Argo revision, Synced, Healthy | **Met (re-captured 2026-10-03T16:29Z)** | `auth-service`, `auth-cnpg`, `auth-redis`, `auth-safeguards`: all `Synced`, `Healthy` at `fff798763c27…`. `main` was already at `ab59518` when captured, so Argo had not yet moved to the newest `main`. |
 | 4 | Rollout, replicas, readiness, restarts | **Met (re-captured 2026-10-03); placement finding** | spec 2 / ready 2 / available 2 / updated 2. Pods `auth-service-7958466964-jmvbk` and `-zjbwl` are ready with 0 restarts, created 2026-10-01T13:02Z. **Finding:** both pods run on `veridex-agent-1`. The topology spread is `maxSkew 1` with `ScheduleAnyway`, a soft rule, so a drain or loss of that node removes both replicas. |
@@ -94,8 +94,8 @@ took counts only.
 3. Argo is at `fff7987` while `main` has moved on. Check the sync policy for this
    Application before the second-sync check, so the check runs against the commit
    you intend.
-4. Item 1 stays partial because no rendered-manifest and policy report is retained
-   for this unit. A CI step that stores one would close it without any cluster write.
+4. Item 1 is now met: the CI job added in PR #393 stores the rendered manifests and the
+   admission results as an artifact on every run that touches the unit.
 
 **What I cannot close.** Closing needs the items below. Each needs a cluster write or
 the owner's break-glass credential, and the default identity is read-only.
@@ -108,6 +108,5 @@ the owner's break-glass credential, and the default identity is read-only.
 | 6 | Negative-connectivity probes from a probe pod | Owner, probe pod |
 | 9 | WebAuthn and SAML in-cluster tests | Owner, probe pod |
 | 10 | Deny-wins RBAC in the cluster (today CI only) | Owner, probe pod |
-| 1 | A retained rendered-manifest and policy report | CI change, no write |
 
 This file records status only. It is not a closure.
