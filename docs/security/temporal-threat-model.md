@@ -1,0 +1,90 @@
+# Temporal Control Plane Threat Model (D4)
+
+| Field | Value |
+| --- | --- |
+| Deliverable | D4 of `docs/Engineering Documents/temporal-client-auth-plan.md`; evidence for EG1 |
+| Proof class | static (adversarial review) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve and merge 385". EG1 is met as a design review: the decisions D1-D3 are recorded (gate ledger O22) and no threat is `OPEN`. No control has run. |
+| Depends on | Owner decisions D1-D3 (gate ledger O22, 2026-10-03) |
+| Evidence label | Facts are `VERIFIED` (repository or live cluster, 2026-10-03) or `DOCUMENTED` (Temporal docs) as marked. Every control is `SPECIFIED`: nothing in this document has run. |
+
+## How to read this
+
+Each threat has a control that the client-auth phases name, a test that
+will prove the control, and one status:
+
+- `SPECIFIED`: a control is designed and a named gate will test it.
+- `ACCEPTED`: the risk is kept on purpose, with an owner and an expiry.
+- `OPEN`: no control is designed yet. An `OPEN` threat blocks EG1.
+- `REJECTED`: out of scope, with a reason.
+
+A threat leaves `SPECIFIED` only when its gate passes with retained evidence.
+
+## Starting point (2026-10-03)
+
+| Fact | Label | Source |
+| --- | --- | --- |
+| No authorizer is configured, so Temporal uses `noopAuthorizer` and allows every API call | VERIFIED (no `authorization` block) / DOCUMENTED (behavior) | `gitops/vendor/temporal/values.yaml`; Temporal self-hosted security docs |
+| Frontend TLS is server-only (`requireClientAuth: false`); internode traffic is plaintext | VERIFIED | same values file |
+| `veridex-messaging` admits port 7233 from **every** pod in `veridex-workers` (namespace-wide), from the web UI, from the Gate 14 test worker, and from `world`; and 7234/7235 from `world` | VERIFIED | `kubernetes/cluster/wave6-safeguards/veridex-messaging-netpol-20-temporal.yaml` |
+| auth-service serves JWKS at `/.well-known/jwks.json` over plain HTTP on 8080 (no TLS listener) | VERIFIED | Service `auth-service` ports; auth-service source |
+| The web UI is published through Traefik behind basic auth, and talks to the frontend with full API rights | VERIFIED | `kubernetes/platform/workflow/temporal/03-public-route.yaml`; values file |
+| The only workload calling Temporal today is the T0 heartbeat worker; no tenant data is held | VERIFIED | unit 66 evidence; O21 condition 3 |
+
+## Assets and handling
+
+| Asset | Handling class | Rule |
+| --- | --- | --- |
+| Workflow histories and payloads | Inherits the workflow's data level. T0: none. Later phases: confidential or above. | Readable only by roles with `read` or above on the namespace |
+| Temporal APIs (start, signal, terminate, reset, namespace admin) | Control plane | Only the role that needs each API may call it |
+| JWT signing key (auth-service) | Secret | SOPS only; rotation with an overlap window |
+| JWKS (public keys) | Public, but integrity-critical | Must reach Temporal unmodified |
+| Workload credential used to request tokens | Secret | Short-lived, per workload, never logged |
+| Temporal tokens | Secret, short-lived | Never logged; minutes-long lifetime |
+| `temporal-ca` private key | Secret | Stays in `veridex-messaging`; never copied (O22, D3) |
+| Web UI basic-auth credential | Secret | SOPS only |
+
+## Actors and trust boundaries
+
+- **Temporal services** (frontend, history, matching, worker, internal
+  frontend) in `veridex-messaging`. Trusted with each other once
+  internode mTLS is on.
+- **Clients:** the T0 worker and the admin Jobs in `veridex-workers`; later,
+  application services. Trusted only as far as their token allows.
+- **Web UI** in `veridex-messaging`, reachable from the internet through
+  Traefik. A human behind basic auth.
+- **auth-service** in `veridex-auth`: the token issuer and JWKS source.
+- **Other in-cluster pods:** untrusted. Network policy keeps them away from
+  7233; a pod whose Cilium identity fails to resolve appears as `world`.
+- **Cluster operators** with break-glass access: trusted, and audited.
+
+## Threats
+
+| ID | Threat | Today | Control | Test (gate) | Status |
+| --- | --- | --- | --- | --- | --- |
+| TM-1 | A reachable caller uses any API, including terminate, reset and namespace admin, without credentials | **Exposed** (noop authorizer). Network policy limits callers to `veridex-workers`, the UI, the test worker and `world` | Default authorizer with JWT permissions | No token, expired token, wrong audience, wrong namespace and wrong role are all refused (EG4) | `SPECIFIED` |
+| TM-2 | Any pod in `veridex-workers`, not just the worker, can reach 7233 (the ingress rule is namespace-wide) | Exposed, but limited to one namespace | TM-1's token check: a pod without a credential gets no token. Also narrow the ingress rule to labelled clients when the second client arrives | An unlabelled pod in `veridex-workers` with no credential is refused (EG4) | `SPECIFIED` |
+| TM-3 | Traffic classified as `world` reaches 7233, 7234 or 7235 | Admitted on purpose (decision "A") so that misclassified kubelet probes are not dropped | 7233: tokens (TM-1). 7234/7235: internode mTLS refuses a peer without a `temporal-ca` certificate, then `world` is removed from them | A non-Temporal peer cannot complete a TLS handshake on 7234/7235 (EG2); 0 probe drops after removal (EG5) | `SPECIFIED` |
+| TM-4 | Plaintext internode gRPC is read or forged inside the cluster | Exposed | Internode mTLS from `temporal-ca` | Plaintext connections refused; heartbeat unbroken (EG2) | `SPECIFIED` |
+| TM-5 | A stolen Temporal token is replayed | Not applicable today | Lifetime of minutes; audience `temporal-frontend`; TLS on 7233; tokens never logged | An expired token is refused (EG4); a log and evidence scan finds no token (closure) | `SPECIFIED` |
+| TM-6 | A stolen workload credential is used to mint tokens | Today one shared API key gates all service-token minting | Per-workload credential (O22, D1): a projected ServiceAccount token, audience-bound and short-lived, checked by auth-service with TokenReview; a token maps to exactly one role | Another ServiceAccount's token, or a wrong audience, gets no Temporal token (EG3) | `SPECIFIED` |
+| TM-7 | A client obtains more permission than it needs, for example the worker gets `admin` | Every caller has all rights today | auth-service maps each ServiceAccount to one role: the worker `veridex:worker`, the UI `veridex:read`, the namespace Job `veridex:admin`, nothing else | The worker is refused an admin call; the UI is refused a signal (EG4). The exact API set of the OSS `worker` role is **UNKNOWN** and is established in TA-2 | `SPECIFIED` |
+| TM-8 | A client calls the internal frontend, which bypasses authorization | Not applicable (it is not enabled) | Network policy admits the internal frontend's port only from Temporal service pods. Its port is **UNKNOWN** and is read from the rendered chart in TA-3 | From `veridex-workers` and the UI, the internal-frontend port is refused (EG4) | `SPECIFIED` |
+| TM-9 | JWKS is fetched over plain HTTP, so a party in the network path substitutes keys and forges tokens | Not applicable (no authorizer) | Egress from Temporal to auth-service only, on the JWKS port; and TLS on the JWKS endpoint, or a JWKS copy delivered through GitOps, decided in TA-3 | No other path to the JWKS host; a forged token signed by an unknown key is refused (EG4) | `SPECIFIED` |
+| TM-10 | The web UI exposes histories or actions to anyone holding the basic-auth credential | Full API rights today | Read-only token (O22, D2); basic auth stays; OIDC is revisited when a provider exists | A UI-originated signal or terminate is refused (EG4) | `SPECIFIED` |
+| TM-11 | auth-service is down, so no new tokens are issued and clients stall | Not applicable | Clients refresh well before expiry; alert on refresh failure | Stopping auth-service for less than a token lifetime does not stop the heartbeat (EG4) | `SPECIFIED` |
+| TM-12 | A signing-key rotation without overlap invalidates all tokens at once | Not applicable | Publish old and new keys together; Temporal refreshes keys every minute | A rotation rehearsal with no heartbeat gap (closure) | `SPECIFIED` |
+| TM-13 | A token-mint or API flood exhausts auth-service or the frontend | Partly: network policy limits callers | Rate limits on the token endpoint; frontend rate limits per namespace | Limits documented and exercised (closure) | `ACCEPTED` until T1a: one client, no tenant data. Owner: Platform. Expiry: before T1a starts. |
+| TM-14 | The `temporal-ca` key leaks, so internode certificates can be forged | Key in one namespaced Secret | It never leaves `veridex-messaging` (O22, D3); Secret read is break-glass only | Access review (closure) | `SPECIFIED` |
+| TM-15 | Workflow payloads carry tenant data readable by anyone with `read` | Not applicable (T0 has none) | Payload encryption (a data converter) is a separate decision before any tenant data | Not in this scope | `REJECTED`: out of scope here. Owner: tenant-data phases (T1a and later) |
+
+## What blocks EG1
+
+Nothing is `OPEN`. Three items carry `UNKNOWN` facts, each with a phase that
+must resolve it before its gate can pass:
+
+- **TM-7:** the exact API set of the OSS `worker` role (TA-2).
+- **TM-8:** the internal frontend's port (TA-3).
+- **TM-9:** TLS on the JWKS endpoint or a GitOps-delivered JWKS copy (TA-3).
+
+EG1 closed on 2026-10-03 with the owner's approval of this document.
