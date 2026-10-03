@@ -143,7 +143,8 @@ These pairs are kept for a reviewer to accept or drop:
 
 ## Open
 
-- The compliance reviewer for Top Secret is not named. Top Secret cannot be
-  admitted until one exists.
+- The compliance reviewer for Top Secret is "Top Secret reviewer #1" for now (named 2026-10-03). "Top Secret reviewer #2" is the
+  named slot for the second human approver, with no holder recorded.
+  Top Secret still cannot be admitted until a second human approver exists.
 - Replace the secondary sources with the NIST catalog and the ISO text if an
   audit ever relies on this mapping.
