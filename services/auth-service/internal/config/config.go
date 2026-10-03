@@ -186,6 +186,28 @@ type Config struct {
 	// values are the platform default, not a hard cluster-wide cap.
 	QuotaWindowSize          time.Duration `envconfig:"QUOTA_WINDOW_SIZE" default:"1m"`
 	QuotaDefaultAPICallLimit int64         `envconfig:"QUOTA_DEFAULT_API_CALL_LIMIT" default:"1000"`
+
+	// WorkloadIdentity* and TemporalTokenAudience (Temporal client-auth plan
+	// TA-2, D8): POST /v1/workload/temporal-token. Off unless
+	// WORKLOAD_IDENTITY_JWKS_URL is set; when off the route is not
+	// registered at all. When on, a workload presents its projected
+	// ServiceAccount token (audience WORKLOAD_IDENTITY_AUDIENCE), verified
+	// offline against the cluster JWKS (gate ledger O23). TokenFile/CAFile are auth-service's own projected token and the
+	// cluster CA, used only to read the JWKS.
+	WorkloadIdentityJWKSURL   string `envconfig:"WORKLOAD_IDENTITY_JWKS_URL" default:""`
+	WorkloadIdentityIssuer    string `envconfig:"WORKLOAD_IDENTITY_ISSUER" default:"https://kubernetes.default.svc.cluster.local"`
+	WorkloadIdentityAudience  string `envconfig:"WORKLOAD_IDENTITY_AUDIENCE" default:"veridex-auth"`
+	WorkloadIdentityTokenFile string `envconfig:"WORKLOAD_IDENTITY_TOKEN_FILE" default:"/var/run/secrets/workload-identity/token"`
+	WorkloadIdentityCAFile    string `envconfig:"WORKLOAD_IDENTITY_CA_FILE" default:"/var/run/secrets/workload-identity/ca.crt"`
+	// TemporalTokenAudience must differ from AUDIENCE: that separation is
+	// what stops a user token being replayed against Temporal and a Temporal
+	// token being accepted here.
+	TemporalTokenAudience string `envconfig:"TEMPORAL_TOKEN_AUDIENCE" default:"temporal-frontend"`
+}
+
+// WorkloadIdentityEnabled reports whether the Temporal token endpoint is on.
+func (c *Config) WorkloadIdentityEnabled() bool {
+	return strings.TrimSpace(c.WorkloadIdentityJWKSURL) != ""
 }
 
 func Load() (*Config, error) {
@@ -238,6 +260,18 @@ func Load() (*Config, error) {
 	}
 	if cfg.ReauthAttemptWindow < time.Second {
 		return nil, fmt.Errorf("REAUTH_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.ReauthAttemptWindow)
+	}
+	if cfg.WorkloadIdentityEnabled() {
+		if !strings.HasPrefix(cfg.WorkloadIdentityJWKSURL, "https://") {
+			return nil, fmt.Errorf("WORKLOAD_IDENTITY_JWKS_URL must be https")
+		}
+		aud := strings.TrimSpace(cfg.TemporalTokenAudience)
+		if aud == "" || aud == strings.TrimSpace(cfg.Audience) || aud == strings.TrimSpace(cfg.WorkloadIdentityAudience) {
+			return nil, fmt.Errorf("TEMPORAL_TOKEN_AUDIENCE must be set and differ from AUDIENCE and WORKLOAD_IDENTITY_AUDIENCE")
+		}
+		if wa := strings.TrimSpace(cfg.WorkloadIdentityAudience); wa == "" || wa == strings.TrimSpace(cfg.Audience) {
+			return nil, fmt.Errorf("WORKLOAD_IDENTITY_AUDIENCE must be set and differ from AUDIENCE")
+		}
 	}
 	cfg.TrustedProxies, err = ParseCIDRs(cfg.TrustedProxyCIDRs)
 	if err != nil {

@@ -44,6 +44,7 @@ type Dependencies struct {
 	InternalService              *handler.InternalServiceHandler
 	InternalGate                 *handler.InternalGateHandler
 	ServiceToken                 *handler.ServiceTokenHandler
+	WorkloadTemporalToken        *handler.WorkloadTemporalTokenHandler // nil: workload identity off, route not served
 	TenantAdmin                  *handler.TenantAdminHandler
 	InternalTenantOffboarding    *handler.InternalTenantOffboardingHandler
 	AdminSSO                     *handler.AdminSSOHandler
@@ -190,6 +191,19 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 		r.Post("/token/refresh", deps.Token.Refresh)
 		r.Post("/token/revoke", deps.Token.Revoke)
 		r.Post("/token/enrich", deps.Token.Enrich)
+
+		// Temporal tokens for in-cluster workloads (Temporal client-auth plan
+		// TA-2, D8). The caller's projected ServiceAccount token is the only
+		// credential, so this sits outside /internal/v1 (no shared API key).
+		// Registered only when workload identity is configured; rate limited
+		// like service-tokens, and each verification is local (the JWKS is
+		// cached), so a flood cannot reach the API server.
+		if deps.WorkloadTemporalToken != nil {
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.SharedRateLimiter(deps.Redis, "workload-temporal-token", 8, 50))
+				r.Post("/workload/temporal-token", deps.WorkloadTemporalToken.Mint)
+			})
+		}
 
 		// Password reset — public, no auth (that's the point). Per-IP rate
 		// limited to blunt email-spam/token-guessing abuse; the service layer
