@@ -50,6 +50,9 @@ func servedRoutes(t *testing.T) map[string]bool {
 		QuotaCheck:                   pass,
 		SSOEntitlementCheck:          pass,
 		MetricsHandler:               http.NotFoundHandler(),
+		// Optional route (served only when workload identity is on): include
+		// it so the spec entry is checked too.
+		WorkloadTemporalToken: &handler.WorkloadTemporalTokenHandler{},
 		Middleware: &MiddlewareGroup{
 			JWTValidation: pass, AdminGuard: pass, TenantGuard: pass,
 			TenantAdminGuard: pass, TenantScope: pass,

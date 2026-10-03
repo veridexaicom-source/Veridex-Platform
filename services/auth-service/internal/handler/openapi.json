@@ -24,6 +24,12 @@
         "in": "header",
         "name": "X-Internal-API-Key",
         "description": "Shared service key for the in-cluster /internal/v1/* surface (middleware.ServiceAPIKey). Not an end-user JWT; never exposed at the Traefik edge. A missing or wrong key returns 401."
+      },
+      "workloadIdentity": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "The calling workload's own Kubernetes projected ServiceAccount token (audience veridex-auth), verified offline against the cluster JWKS. Not an end-user JWT and not the internal API key. Temporal client-auth plan TA-2."
       }
     },
     "schemas": {
@@ -966,6 +972,42 @@
           },
           "401": {
             "description": "Missing or invalid internal service API key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workload/temporal-token": {
+      "post": {
+        "summary": "Exchange a workload's projected ServiceAccount token for a short-lived Temporal token",
+        "description": "Only registered when WORKLOAD_IDENTITY_JWKS_URL is set. No request body. Returns access_token (audience temporal-frontend, 5 minutes), token_type, expires_in and permissions.",
+        "security": [
+          {
+            "workloadIdentity": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing, malformed, forged, expired or wrong-audience workload token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A genuine workload that holds no Temporal permissions",
             "content": {
               "application/problem+json": {
                 "schema": {

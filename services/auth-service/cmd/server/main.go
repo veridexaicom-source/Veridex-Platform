@@ -29,6 +29,7 @@ import (
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/router"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/workloadidentity"
 )
 
 var (
@@ -296,6 +297,24 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	internalGateHandler := handler.NewInternalGateHandler(mfaSvc, webAuthnSvc, mfaChallengeStore, auditSvc).
 		WithAttemptLimiter(mfaAttemptLimiter)
 	serviceTokenHandler := handler.NewServiceTokenHandler(tokenSvc)
+	// Temporal client-auth plan TA-2 (D8): off unless the JWKS URL is set.
+	// When set, a verifier that cannot be built (missing CA, bad URL) stops
+	// the boot rather than silently leaving the endpoint unserved.
+	var workloadTemporalTokenHandler *handler.WorkloadTemporalTokenHandler
+	if cfg.WorkloadIdentityEnabled() {
+		verifier, err := workloadidentity.New(workloadidentity.Config{
+			Issuer:    cfg.WorkloadIdentityIssuer,
+			Audience:  cfg.WorkloadIdentityAudience,
+			JWKSURL:   cfg.WorkloadIdentityJWKSURL,
+			TokenFile: cfg.WorkloadIdentityTokenFile,
+			CAFile:    cfg.WorkloadIdentityCAFile,
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("workload identity: %w", err)
+		}
+		workloadTemporalTokenHandler = handler.NewWorkloadTemporalTokenHandler(verifier, tokenSvc, cfg.TemporalTokenAudience)
+		slog.Info("workload temporal-token endpoint enabled", "issuer", cfg.WorkloadIdentityIssuer, "audience", cfg.WorkloadIdentityAudience, "temporal_audience", cfg.TemporalTokenAudience)
+	}
 	tenantAdminHandler := handler.NewTenantAdminHandler(userSvc, roleStore, groupStore, permStore, auditStore, tenantSettingsStore, auditSvc, lifecycleSvc)
 	internalTenantOffboardingHandler := handler.NewInternalTenantOffboardingHandler(tenantStateSvc, tenantOffboardingSvc)
 	adminImpersonationHandler := handler.NewAdminImpersonationHandler(impersonationSvc)
@@ -353,6 +372,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		InternalService:           internalServiceHandler,
 		InternalGate:              internalGateHandler,
 		ServiceToken:              serviceTokenHandler,
+		WorkloadTemporalToken:     workloadTemporalTokenHandler,
 		TenantAdmin:               tenantAdminHandler,
 		InternalTenantOffboarding: internalTenantOffboardingHandler,
 		AdminImpersonation:        adminImpersonationHandler,
