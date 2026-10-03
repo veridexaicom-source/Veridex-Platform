@@ -126,11 +126,12 @@ across both workers (D68).
 The raw cap leaves the other 90% for trusted documents and every other service.
 The existing object-store write-stop threshold (gate 24) stays the final guard.
 
-## State-age thresholds (proposed)
+## State-age thresholds (confirmed as provisional)
 
 These define a stuck record for the "zero stuck records" target and bound the
 retry and reconciliation paths. They are `ASSUMED`, about ten times the
-provisional latency targets, and take effect when Daniel Gessel confirms them.
+provisional latency targets. Daniel Gessel confirmed them as provisional values on
+2026-10-03 (reply "Confirm thresholds"). They are re-baselined at EG43.
 
 | State or flag | Stuck after |
 | --- | --- |
@@ -148,6 +149,4 @@ provisional latency targets, and take effect when Daniel Gessel confirms them.
 
 ## Open
 
-- The state-age thresholds above await Daniel Gessel's confirmation. The confirmation of
-  2026-10-02 named only the capacity numbers.
 - Backup retention schedule: `UNKNOWN` until D71.

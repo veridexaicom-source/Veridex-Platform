@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D4 of the Enterprise Ingestion Service plan; evidence for EG3 |
 | Proof class | static (adversarial review) |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". EG3 stays open until the proposed C10 and G3 designs are approved. |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". EG3 is met as a design review: the C10 and G3 designs were approved on 2026-10-03 and no threat is `OPEN`. No control has run. |
 | Depends on | D1 architecture, D96 access model |
 | Evidence label | Analysis of the plan plus the D2 and D3 source findings. Statuses are `SPECIFIED`, not `VERIFIED`: nothing here has run. |
 
@@ -237,8 +237,8 @@ Boundaries that matter:
 
 - This model needs approval. EG3 passes only when every threat is controlled
   or explicitly rejected and the review is approved.
-- C10 and G3 now have proposed designs (`ingestion-scanner-sandbox-design.md`,
-  `ingestion-model-egress-design.md`). EG3 passes when Daniel Gessel approves them.
+- C10 and G3 have designs (`ingestion-scanner-sandbox-design.md`,
+  `ingestion-model-egress-design.md`), approved on 2026-10-03.
 - The workload identity mechanism (S4) is undecided.
 - A private or contracted model option for classified content (G3) is undecided.
 - No threat here has been tested. Each moves to `VERIFIED` only through its gate.
