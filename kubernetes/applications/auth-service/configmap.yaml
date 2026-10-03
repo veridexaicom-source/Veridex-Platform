@@ -58,6 +58,18 @@ data:
   LOGIN_VERIFY_CONCURRENCY: "2"
   LOGIN_VERIFY_WAIT: "2s"
 
+  # Temporal workload tokens (Temporal client-auth plan TA-2, D8; gate
+  # ledger O23). Setting the JWKS URL turns POST /v1/workload/temporal-token
+  # on. The URL is the API server through its Service name (certificate SAN
+  # kubernetes.default.svc), never a node address. The issuer is the live
+  # cluster's (/.well-known/openid-configuration, read 2026-10-03). The two
+  # audiences must differ from AUDIENCE and from each other (the service
+  # refuses to start otherwise).
+  WORKLOAD_IDENTITY_JWKS_URL: "https://kubernetes.default.svc/openid/v1/jwks"
+  WORKLOAD_IDENTITY_ISSUER: "https://kubernetes.default.svc.cluster.local"
+  WORKLOAD_IDENTITY_AUDIENCE: "veridex-auth"
+  TEMPORAL_TOKEN_AUDIENCE: "temporal-frontend"
+
   # Password re-checks per user on MFA disable / recovery-code regeneration.
   REAUTH_MAX_ATTEMPTS: "5"
   REAUTH_ATTEMPT_WINDOW: "15m"

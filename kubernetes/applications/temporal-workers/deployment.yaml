@@ -31,6 +31,9 @@ spec:
       labels:
         app.kubernetes.io/name: temporal-worker
         app.kubernetes.io/component: worker
+        # Admitted to auth-service :8080 for the Temporal token exchange
+        # (kubernetes/cluster/auth-safeguards/10-netpol-auth-service.yaml).
+        veridex.io/auth-client: "true"
     spec:
       serviceAccountName: temporal-worker
       automountServiceAccountToken: false
@@ -50,14 +53,13 @@ spec:
               app.kubernetes.io/name: temporal-worker
       containers:
         - name: worker
-          # Workflow revision v4 (tick-interval, command-neutral; worker plan
-          # EG9 drill, owner-authorized 2026-10-02). Published by
-          # .github/workflows/temporal-worker.yml from main b721624 (tag
-          # sha-b721624471fba796008f54725bf93ea813b371c3, run 37054200205).
-          # Previous: v3, sha256:6541188368305514e591c24a09901dc29ef188abe4bb03886a174594a0c60ea5
-          # from d46b3cc -- a safe rollback target for v4 (registry doc,
-          # "Rollback rule"). Private package: pulled with ghcr-pull.
-          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:3622dba77aa6562fb42de3fbe8c0e143a0cc8957367a0870721ef13c60c33413
+          # Workflow revision v4 unchanged, plus the Temporal token provider
+          # (TA-2 D9). Published by .github/workflows/temporal-worker.yml from
+          # main a284134 (tag sha-a2841349805382c9ffb71b74adef2e9afdab9bfa,
+          # run 37148575874). Previous: sha256:3622dba77aa6562fb42de3fbe8c0e143a0cc8957367a0870721ef13c60c33413
+          # from b721624 (same workflow code, no provider) -- the rollback
+          # target. Private package: pulled with ghcr-pull.
+          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:bb08cd2f50792d8182224ed6690077715fe2e511f501489e8b118fb61590be25
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -69,6 +71,13 @@ spec:
             # heartbeat interval (60s) keep their code defaults.
             - name: TEMPORAL_TLS_CA_FILE
               value: /etc/temporal-ca/ca.crt
+            # TA-2 D9: every Temporal call carries a token from auth-service
+            # (TEMPORAL_AUTH_SA_TOKEN_FILE keeps its default,
+            # /var/run/secrets/veridex-auth/token). Temporal ignores it until
+            # its authorizer is on (TA-3). In-cluster plain HTTP: auth-service
+            # serves no TLS yet (threat model TM-9).
+            - name: TEMPORAL_AUTH_TOKEN_URL
+              value: http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token
           readinessProbe:
             httpGet:
               path: /readyz
@@ -97,6 +106,9 @@ spec:
             - name: temporal-ca
               mountPath: /etc/temporal-ca
               readOnly: true
+            - name: veridex-auth-token
+              mountPath: /var/run/secrets/veridex-auth
+              readOnly: true
       volumes:
         - name: temporal-ca
           configMap:
@@ -104,3 +116,15 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
+        # The worker's identity for auth-service (TA-2 D9): a projected
+        # ServiceAccount token bound to audience veridex-auth, so it is
+        # useless against the API server, and to this pod. 600s is the
+        # Kubernetes minimum; the kubelet rotates it at 80% of that. Short,
+        # because offline verification cannot see a deleted pod (TM-6).
+        - name: veridex-auth-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: veridex-auth
+                  expirationSeconds: 600
+                  path: token

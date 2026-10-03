@@ -1,7 +1,9 @@
 # ENFORCED (O21). Phase T0: the Temporal worker and the namespace Job reach
-# the Temporal frontend on 7233 and nothing else (O21 condition 1: "Egress is
-# the Temporal frontend on 7233 and cluster DNS only; T0 has no NATS
-# egress"). DNS comes from 05-netpol-baseline.yaml. The frontend's labels
+# the Temporal frontend on 7233 (O21 condition 1: "Egress is the Temporal
+# frontend on 7233 and cluster DNS only; T0 has no NATS egress"). The worker
+# also reaches auth-service on 8080 for its Temporal token (TA-2 D9; gate
+# ledger O24 amends condition 1 for this one destination). DNS comes from
+# 05-netpol-baseline.yaml. The frontend's labels
 # match the temporal-frontend Service selector (VERIFIED live 2026-10-02).
 #
 # Ingress to the worker: :9090 (/healthz, /readyz, /metrics) from vmagent and
@@ -38,6 +40,12 @@ spec:
             app.kubernetes.io/component: frontend
       toPorts:
         - ports: [{port: "7233", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-auth
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
 ---
 # The namespace Job (kubernetes/applications/temporal-workers/
 # namespace-job.yaml): Temporal frontend only. No ingress.
