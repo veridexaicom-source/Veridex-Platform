@@ -30,8 +30,8 @@ func TestTemporalTokenCarriesExactlyWhatTemporalReads(t *testing.T) {
 	}
 	got, _ := tok.Get("permissions")
 	list, _ := got.([]any)
-	if len(list) != 1 || list[0] != "veridex:worker" || len(perms) != 1 || perms[0] != "veridex:worker" {
-		t.Errorf("permissions claim %v, returned %v; want exactly [veridex:worker]", got, perms)
+	if len(list) != 1 || list[0] != "veridex:write" || len(perms) != 1 || perms[0] != "veridex:write" {
+		t.Errorf("permissions claim %v, returned %v; want exactly [veridex:write]", got, perms)
 	}
 	if ttl := time.Until(tok.Expiration()); ttl <= 0 || ttl > 5*time.Minute+time.Second || expiresIn != 300 {
 		t.Errorf("lifetime %s / expires_in %d, want at most 5m / 300", ttl, expiresIn)
@@ -58,8 +58,9 @@ func TestOnlyAllowlistedWorkloadsGetTemporalTokens(t *testing.T) {
 	svc, _ := newSigningTokenService(t)
 	for _, id := range []workloadidentity.Identity{
 		{Namespace: "veridex-workers", ServiceAccount: "default"},
-		{Namespace: "veridex-workers", ServiceAccount: "temporal-namespace-init"}, // not yet: added with its own deliverable
-		{Namespace: "veridex-auth", ServiceAccount: "temporal-worker"},            // right name, wrong namespace
+		{Namespace: "veridex-workers", ServiceAccount: "temporal-web"},              // the UI: not yet, D11
+		{Namespace: "veridex-messaging", ServiceAccount: "temporal-namespace-init"}, // right name, wrong namespace
+		{Namespace: "veridex-auth", ServiceAccount: "temporal-worker"},              // right name, wrong namespace
 		{Namespace: "veridex-messaging", ServiceAccount: "temporal"},
 	} {
 		if _, _, _, _, err := svc.MintTemporalToken(id, temporalAudience); err == nil {
@@ -83,7 +84,23 @@ func TestPermissionsAreCopiedNotShared(t *testing.T) {
 		t.Fatal("heartbeat worker not allowlisted")
 	}
 	p[0] = "veridex:admin"
-	if again, _ := service.TemporalPermissionsFor(heartbeatWorker); again[0] != "veridex:worker" {
+	if again, _ := service.TemporalPermissionsFor(heartbeatWorker); again[0] != "veridex:write" {
 		t.Error("caller mutation leaked into the allowlist")
+	}
+}
+
+// The allowlist is exact: each workload holds one role, in `veridex` only.
+// `worker` would be refused polling by Temporal's default authorizer, so the
+// heartbeat worker holds `write`; only the namespace Job holds `admin`.
+func TestTemporalAllowlistIsExact(t *testing.T) {
+	want := map[workloadidentity.Identity]string{
+		heartbeatWorker: "veridex:write",
+		{Namespace: "veridex-workers", ServiceAccount: "temporal-namespace-init"}: "veridex:admin",
+	}
+	for id, role := range want {
+		p, ok := service.TemporalPermissionsFor(id)
+		if !ok || len(p) != 1 || p[0] != role {
+			t.Errorf("%s holds %v, want exactly [%s]", id.Key(), p, role)
+		}
 	}
 }
