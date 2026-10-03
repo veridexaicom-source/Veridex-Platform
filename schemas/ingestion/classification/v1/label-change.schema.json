@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/veridexaicom-source/Veridex-Platform/schemas/ingestion/classification/v1/label-change.schema.json",
   "title": "Ingestion classification v1: label change record",
-  "description": "D97. One append-only history record per label, owner, list, or review change. Not expressible here and enforced in code (D100): approved_by differs from requested_by and from the owner; raised means a higher level and lowered a lower one; a Top Secret list change has a second approver.",
+  "description": "D97. One append-only history record per label, owner, list, or review change. Not expressible here and enforced in code (D100): approved_by differs from requested_by and from the owner; raised means a higher level and lowered a lower one; a Executive Only list change has a second approver.",
   "type": "object",
   "additionalProperties": false,
   "required": [

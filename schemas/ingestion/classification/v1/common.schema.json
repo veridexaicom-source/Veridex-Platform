@@ -5,8 +5,8 @@
   "description": "D97. The single source of the five classification levels and the shared scalar types. Every other ingestion contract references these definitions instead of redefining them.",
   "$defs": {
     "classificationLevel": {
-      "description": "Ordered lowest to highest: public, internal, confidential, restricted, top_secret.",
-      "enum": ["public", "internal", "confidential", "restricted", "top_secret"]
+      "description": "Ordered lowest to highest: public, internal, confidential, restricted, executive_only. The fifth value was named top_secret until 2026-10-03; v1 was unreleased, so it was renamed in place.",
+      "enum": ["public", "internal", "confidential", "restricted", "executive_only"]
     },
     "uuid": {
       "type": "string",

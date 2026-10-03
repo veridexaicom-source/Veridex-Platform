@@ -49,7 +49,7 @@ claim from a registered provider list, not from the agent's own request.
   highest label of any item in it, including text carried over from earlier
   workflow steps. The gateway refuses to send a context labeled Confidential or
   above to an `external` provider, and treats a missing or unknown label as
-  Top Secret.
+  Executive Only.
 - The gateway logs each call: document ID, level, provider, locality, and size.
   It never logs content or recipient names.
 

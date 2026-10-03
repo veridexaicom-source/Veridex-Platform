@@ -30,7 +30,7 @@ worker.
 ### 1. One pool per level, one file at a time
 
 - Scanner pods are split by level: one pool for Public and Internal, one for
-  Confidential, one for Restricted, and one for Top Secret. A compromised pool cannot reach another
+  Confidential, one for Restricted, and one for Executive Only. A compromised pool cannot reach another
   pool's bytes, because each pool holds credentials for its own level only.
 - Each pod runs the worker and `clamd` together. They talk over the pod's
   loopback address, so `clamd` has no network exposure.

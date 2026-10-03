@@ -31,11 +31,11 @@ expiry as the sole-operator exception.
 
 ### By classification level
 
-Top Secret values are defined but the level cannot be admitted yet (see the
-access model). Top Secret means executive-only, and board records often need longer
-retention than these values, so counsel confirms them first.
+Executive Only values are defined but the level cannot be admitted yet (see the
+access model). Executive Only is for C-level and board content, and board records often need
+longer retention than these values, so counsel confirms them first.
 
-| Data class | Public, Internal | Confidential | Restricted | Top Secret |
+| Data class | Public, Internal | Confidential | Restricted | Executive Only |
 | --- | --- | --- | --- | --- |
 | Raw copy after registry-confirmed promotion | 7 days | 72 hours | 24 hours | 24 hours |
 | Quarantined bytes (infected or rejected) | 30 days | 30 days | 14 days | 14 days |
