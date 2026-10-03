@@ -404,6 +404,51 @@ def assert_internode(docs, config):
             sys.exit(f"{name} must mount {INTERNODE_SECRET} at {INTERNODE_DIR} without subPath")
 
 
+DYNAMIC_CM = "temporal-dynamic-config"
+DYNAMIC_ANNOTATION = "checksum/dynamic-config"
+
+
+def dynamic_config_checksum(docs):
+    """Stamp every pod that mounts the dynamic config with its checksum.
+
+    The chart's own checksum/config covers server-configmap.yaml only, so a
+    dynamic-config change would not restart anything -- and settings read at
+    start-up (system.enableRingpopTLS) would silently never apply. Targeted by
+    mount, not by name, so a future service is covered too.
+    """
+    cms = [d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == DYNAMIC_CM]
+    if len(cms) != 1:
+        sys.exit(f"expected exactly one ConfigMap {DYNAMIC_CM}, found {len(cms)}")
+    digest = hashlib.sha256(yaml.safe_dump(cms[0].get("data") or {}, sort_keys=True).encode()).hexdigest()
+    for d in docs:
+        if d["kind"] != "Deployment":
+            continue
+        template = d["spec"]["template"]
+        mounts_it = any((v.get("configMap") or {}).get("name") == DYNAMIC_CM for v in template["spec"].get("volumes") or [])
+        if mounts_it:
+            template["metadata"].setdefault("annotations", {})[DYNAMIC_ANNOTATION] = digest
+    return digest
+
+
+def assert_dynamic_config(docs, digest):
+    """Ringpop TLS is on, and every pod mounting the dynamic config carries its checksum."""
+    cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == DYNAMIC_CM)
+    dyn = yaml.safe_load((cm.get("data") or {}).get("dynamic_config.yaml") or "") or {}
+    if dyn.get("system.enableRingpopTLS") != [{"value": True}]:
+        sys.exit("dynamic config must set system.enableRingpopTLS to [{value: true}] (client-auth plan TA-1)")
+    stamped = 0
+    for d in docs:
+        if d["kind"] != "Deployment":
+            continue
+        template = d["spec"]["template"]
+        if any((v.get("configMap") or {}).get("name") == DYNAMIC_CM for v in template["spec"].get("volumes") or []):
+            if (template["metadata"].get("annotations") or {}).get(DYNAMIC_ANNOTATION) != digest:
+                sys.exit(f"Deployment/{d['metadata']['name']} mounts {DYNAMIC_CM} without its {DYNAMIC_ANNOTATION}")
+            stamped += 1
+    if stamped < 4:
+        sys.exit(f"only {stamped} Deployments mount {DYNAMIC_CM}; expected the four server roles")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -417,7 +462,9 @@ def main():
         d["metadata"]["namespace"] = NAMESPACE
     schema_as_ordinary_resource(docs)
     namespace_job_tls(docs)
+    digest = dynamic_config_checksum(docs)
     assert_shape(docs)
+    assert_dynamic_config(docs, digest)
     text = HEADER + yaml.safe_dump_all(docs, sort_keys=False, explicit_start=True, width=4096)
     if args.check:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:

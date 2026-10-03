@@ -18,6 +18,17 @@ server:
   podLabels:
     veridex.io/db-client: temporal
 
+  # Dynamic config (rendered into the temporal-dynamic-config ConfigMap).
+  # system.enableRingpopTLS: ringpop membership (6933-6939) uses TLS with the
+  # same internode config as the gRPC ports (client-auth plan TA-1). Default
+  # false: in v1.31.2 common/membership/ringpop/factory.go opens a plain TCP
+  # listener unless this is set, whatever the internode TLS block says.
+  # Read ONCE at service start, so render.py stamps every server pod with a
+  # checksum of this ConfigMap: changing it restarts the services.
+  dynamicConfig:
+    system.enableRingpopTLS:
+      - value: true
+
   # Pod Security `restricted` (veridex-messaging enforces it).
   securityContext:
     runAsNonRoot: true
