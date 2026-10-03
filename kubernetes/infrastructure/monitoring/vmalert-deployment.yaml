@@ -789,6 +789,23 @@ data:
               class: availability
             annotations:
               summary: "HeartbeatWorkflow has not ticked for over 3 minutes -- see docs/runbooks/temporal-worker-service.md"
+          # TA-2 D9 / threat model TM-11: a replica's Temporal token is close
+          # to expiry, so its refreshes are failing (it refreshes at half the
+          # 300s life, so a healthy replica always has 150-300s left; the
+          # gauge is 0 until the first token, which also fires). Below 90s
+          # the replica has about a minute before its calls fail; the
+          # failures counter, temporal_worker_token_refresh_failures_total,
+          # and the worker log say why. Only replicas that export the gauge
+          # (the provider is on) are evaluated.
+          - alert: TemporalWorkerTokenExpiring
+            expr: >-
+              (min by (instance) (temporal_worker_token_expiry_timestamp_seconds{job="temporal-worker"}) - time()) < 90
+            for: 1m
+            labels:
+              severity: P2
+              class: availability
+            annotations:
+              summary: "temporal-worker {{ $labels.instance }} cannot refresh its Temporal token (under 90s left) -- check auth-service and the worker log (docs/runbooks/temporal-worker-service.md)"
           # The PostSync network probe (EG2, netprobe-job.yaml) failed: the
           # worker cannot reach Temporal, or a target T0 must not reach is
           # reachable. A failed hook fails only the sync operation -- the

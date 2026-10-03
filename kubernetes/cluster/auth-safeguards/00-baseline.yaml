@@ -69,9 +69,12 @@ metadata:
 automountServiceAccountToken: false
 ---
 # Gate 34 pair: a Role with no rules, bound to this namespace's workload
-# ServiceAccounts. Nothing here needs Kubernetes API access (auth-service,
-# the audit verifier and auth-redis mount no token); CNPG's own `auth`
-# ServiceAccount gets what it needs from the operator.
+# ServiceAccounts. Nothing here needs a Kubernetes API grant: the audit
+# verifier and auth-redis mount no token, and auth-service's one API call
+# (reading /openid/v1/jwks for workload tokens, TA-2 D8) is granted to every
+# ServiceAccount by the built-in system:service-account-issuer-discovery
+# binding. CNPG's own `auth` ServiceAccount gets what it needs from the
+# operator.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

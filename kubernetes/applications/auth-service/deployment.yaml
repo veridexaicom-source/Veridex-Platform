@@ -50,11 +50,14 @@ spec:
         # Concurrent runs from several replicas are safe: golang-migrate's
         # postgres driver serializes them with pg_advisory_lock.
         - name: migrate
-          # Published by .github/workflows/auth-service.yml from main 7970b0d
-          # (tag sha-7970b0de9b32cbbd35d114ac97fe470676d0ccdd). Must equal the
-          # auth-service container's digest -- migrations and the server ship
-          # in the same image; a contract test enforces it.
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:4e524fd0874f44bf69e9c8f51bfb3c0cf258d5c66941f66476ee0fa4f539cbe8
+          # Published by .github/workflows/auth-service.yml from main cc89c6d
+          # (tag sha-cc89c6dddf84bddd7ad0621c03114865afba83d4, run
+          # 37145341946): e3d3c16 plus the Temporal workload-token endpoint
+          # (TA-2 D8), no new migration. Previous: sha256:4e524fd0874f44bf69e9c8f51bfb3c0cf258d5c66941f66476ee0fa4f539cbe8
+          # (e3d3c16), the rollback target. Must equal the auth-service
+          # container's digest -- migrations and the server ship in the same
+          # image; a contract test enforces it.
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:40a471b6ef711564ac23f693b38dc6945ca2cbc9f8fd7f0378be13a7a0cb508a
           imagePullPolicy: IfNotPresent
           command: ["/app/migrate", "-up"]
           workingDir: /app
@@ -83,7 +86,7 @@ spec:
               readOnly: true
       containers:
         - name: auth-service
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:4e524fd0874f44bf69e9c8f51bfb3c0cf258d5c66941f66476ee0fa4f539cbe8
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:40a471b6ef711564ac23f693b38dc6945ca2cbc9f8fd7f0378be13a7a0cb508a
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -217,6 +220,9 @@ spec:
             - name: redis-ca
               mountPath: /etc/redis-ca
               readOnly: true
+            - name: workload-identity
+              mountPath: /var/run/secrets/workload-identity
+              readOnly: true
       volumes:
         # CloudNativePG's cluster CA, so DATABASE_URL can use
         # sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt (the
@@ -238,3 +244,22 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
+        # Temporal client-auth TA-2 (D8, gate ledger O23): auth-service reads
+        # the cluster's service-account JWKS to verify workload tokens.
+        # `token` is its own projected token (default API-server audience,
+        # rotated by the kubelet), used only as the bearer for that read; the
+        # built-in system:service-account-issuer-discovery binding already
+        # lets every ServiceAccount read /openid/v1/jwks, so no Role is
+        # added. `ca.crt` is the cluster CA (kube-root-ca.crt, CN
+        # k3s-server-ca), the only root trusted for that call.
+        - name: workload-identity
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

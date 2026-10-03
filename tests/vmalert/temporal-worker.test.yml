@@ -104,3 +104,34 @@ tests:
         values: '1x20'
     alert_rule_test:
       - {eval_time: 10m, groupname: temporal-worker, alertname: TemporalWorkerNetprobeFailed, exp_alerts: []}
+
+  # TA-2 D9 token expiry. A healthy replica refreshes at half life, so its
+  # expiry gauge stays 150-300s ahead of time(): quiet. Replica b's refreshes
+  # stop at minute 5 (its gauge freezes at minute 5 + 300s): under 90s left
+  # from minute 9, firing after the 1m hold; replica a stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'temporal_worker_token_expiry_timestamp_seconds{job="temporal-worker",instance="a:9090"}'
+        values: '946685040+60x20'
+      - series: 'temporal_worker_token_expiry_timestamp_seconds{job="temporal-worker",instance="b:9090"}'
+        values: '946685040+60x5 946685400x15'
+    alert_rule_test:
+      - {eval_time: 4m, groupname: temporal-worker, alertname: TemporalWorkerTokenExpiring, exp_alerts: []}
+      # b has 600-60N seconds left at minute N: 60s at minute 9 (pending),
+      # firing from minute 10. These two points pin the 90s threshold and
+      # the 1m hold: 30s or 150s would move them.
+      - {eval_time: 9m, groupname: temporal-worker, alertname: TemporalWorkerTokenExpiring, exp_alerts: []}
+      - eval_time: 10m
+        groupname: temporal-worker
+        alertname: TemporalWorkerTokenExpiring
+        exp_alerts:
+          - exp_labels: {severity: P2, class: availability, instance: "b:9090"}
+            exp_annotations: {summary: "temporal-worker b:9090 cannot refresh its Temporal token (under 90s left) -- check auth-service and the worker log (docs/runbooks/temporal-worker-service.md)"}
+
+  # Provider off (no gauge exported): nothing to evaluate, quiet.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-worker",instance="a:9090"}'
+        values: '1x10'
+    alert_rule_test:
+      - {eval_time: 8m, groupname: temporal-worker, alertname: TemporalWorkerTokenExpiring, exp_alerts: []}
