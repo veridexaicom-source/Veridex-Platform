@@ -46,9 +46,34 @@ func TestRejectsInconsistentOrMalformedSettings(t *testing.T) {
 		"negative interval":        {"TEMPORAL_TLS_CA_FILE": "/ca", "HEARTBEAT_INTERVAL": "-1m"},
 		"zero stop timeout":        {"TEMPORAL_TLS_CA_FILE": "/ca", "WORKER_STOP_TIMEOUT": "0s"},
 		"negative stop timeout":    {"TEMPORAL_TLS_CA_FILE": "/ca", "WORKER_STOP_TIMEOUT": "-5s"},
+		// TA-2 D9: the projected token never leaves the cluster unencrypted.
+		"token url plain http off-cluster": {"TEMPORAL_TLS_CA_FILE": "/ca", "TEMPORAL_AUTH_TOKEN_URL": "http://auth.example.com/v1/workload/temporal-token"},
+		"token url svc lookalike":          {"TEMPORAL_TLS_CA_FILE": "/ca", "TEMPORAL_AUTH_TOKEN_URL": "http://auth-service.veridex-auth.svc.evil.com/v1/workload/temporal-token"},
+		"token url no scheme":              {"TEMPORAL_TLS_CA_FILE": "/ca", "TEMPORAL_AUTH_TOKEN_URL": "auth-service.veridex-auth.svc:8080/v1/workload/temporal-token"},
+		"token url with userinfo":          {"TEMPORAL_TLS_CA_FILE": "/ca", "TEMPORAL_AUTH_TOKEN_URL": "https://u:p@auth.example.com/x"},
+		"token url ftp":                    {"TEMPORAL_TLS_CA_FILE": "/ca", "TEMPORAL_AUTH_TOKEN_URL": "ftp://auth-service.veridex-auth.svc/x"},
 	} {
 		if _, err := Load(env(kv)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestTokenProviderOffByDefault(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"TEMPORAL_TLS_CA_FILE": "/ca"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AuthTokenURL != "" {
+		t.Errorf("token provider on by default: %q", cfg.AuthTokenURL)
+	}
+	for _, u := range []string{
+		"http://auth-service.veridex-auth.svc:8080/v1/workload/temporal-token",
+		"http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token",
+		"https://auth.example.com/v1/workload/temporal-token",
+	} {
+		if _, err := Load(env(map[string]string{"TEMPORAL_TLS_CA_FILE": "/ca", "TEMPORAL_AUTH_TOKEN_URL": u})); err != nil {
+			t.Errorf("%s refused: %v", u, err)
 		}
 	}
 }
