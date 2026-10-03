@@ -59,6 +59,11 @@ Asserted on the output, so an upstream change of shape stops here:
     whole directory (no subPath, so renewals arrive); the namespace Job
     mounts only its ca.crt and has the CLI's CA variable; nothing mounts the
     temporal-ca Secret (the CA private key).
+  - internode mTLS (client-auth plan TA-1): the server config requires client
+    certificates internode and names the internode certificate, key, CA and
+    serverName; every server Deployment mounts the whole
+    temporal-internode-tls Secret at /etc/temporal/tls/internode (no
+    subPath); the schema Job and the web UI never reference it.
 """
 
 import argparse
@@ -101,6 +106,8 @@ SCHEMA_JOB = "temporal-schema"
 SCHEMA_WAVE = -1
 NAMESPACE_JOB_PREFIX = "temporal-namespace-"
 TLS_SECRET = "temporal-frontend-tls"
+INTERNODE_SECRET = "temporal-internode-tls"
+INTERNODE_DIR = "/etc/temporal/tls/internode"
 CA_SECRET = "temporal-ca"
 CA_VOLUME = "frontend-ca"
 CLI_CA_ENV = "TEMPORAL_TLS_SERVER_CA_CERT_PATH"
@@ -294,6 +301,7 @@ def assert_shape(docs):
     if not any(n.startswith(NAMESPACE_JOB_PREFIX) for n in jobs):
         sys.exit("namespace-creation Job missing (the gate14 Temporal namespace)")
     assert_tls(docs, config)
+    assert_internode(docs, config)
     assert_web(docs)
 
 
@@ -367,6 +375,33 @@ def assert_tls(docs, config):
                 env = {e["name"]: e.get("value") for e in c.get("env") or []}
                 if env.get(CLI_CA_ENV) != "/etc/temporal/tls/ca/ca.crt":
                     sys.exit(f"{name}/{c['name']} lacks {CLI_CA_ENV}")
+
+
+def assert_internode(docs, config):
+    """Internode mTLS: see the docstring's internode assertion."""
+    for needle in (
+        f"certFile: {INTERNODE_DIR}/tls.crt",
+        f"keyFile: {INTERNODE_DIR}/tls.key",
+        "requireClientAuth: true",
+        f"- {INTERNODE_DIR}/ca.crt",
+        "serverName: temporal-internode.veridex-messaging.svc",
+    ):
+        if needle not in config:
+            sys.exit(f"rendered server config lacks internode TLS setting {needle!r}")
+    for name, template in pod_specs(docs):
+        spec = template["spec"]
+        refs = [v for v in spec.get("volumes") or [] if (v.get("secret") or {}).get("secretName") == INTERNODE_SECRET]
+        if name in ("Job/" + SCHEMA_JOB, "Deployment/" + WEB):
+            if refs:
+                sys.exit(f"{name} mounts {INTERNODE_SECRET}; only the server roles may")
+            continue
+        if not name.startswith("Deployment/"):
+            continue
+        if len(refs) != 1 or refs[0]["secret"].get("items"):
+            sys.exit(f"{name} must mount the whole {INTERNODE_SECRET} Secret exactly once")
+        mounts = [m for c in spec.get("containers", []) for m in c.get("volumeMounts") or [] if m["name"] == refs[0]["name"]]
+        if not mounts or any(m.get("subPath") or m["mountPath"] != INTERNODE_DIR for m in mounts):
+            sys.exit(f"{name} must mount {INTERNODE_SECRET} at {INTERNODE_DIR} without subPath")
 
 
 def main():
