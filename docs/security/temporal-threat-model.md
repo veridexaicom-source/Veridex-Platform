@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D4 of `docs/Engineering Documents/temporal-client-auth-plan.md`; evidence for EG1 |
 | Proof class | static (adversarial review) |
-| Status | `PROPOSED`. Awaiting owner approval; EG1 closes on approval with no `OPEN` threat. |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve and merge 385". EG1 is met as a design review: the decisions D1-D3 are recorded (gate ledger O22) and no threat is `OPEN`. No control has run. |
 | Depends on | Owner decisions D1-D3 (gate ledger O22, 2026-10-03) |
 | Evidence label | Facts are `VERIFIED` (repository or live cluster, 2026-10-03) or `DOCUMENTED` (Temporal docs) as marked. Every control is `SPECIFIED`: nothing in this document has run. |
 
@@ -87,4 +87,4 @@ must resolve it before its gate can pass:
 - **TM-8:** the internal frontend's port (TA-3).
 - **TM-9:** TLS on the JWKS endpoint or a GitOps-delivered JWKS copy (TA-3).
 
-EG1 closes when the owner approves this document.
+EG1 closed on 2026-10-03 with the owner's approval of this document.
