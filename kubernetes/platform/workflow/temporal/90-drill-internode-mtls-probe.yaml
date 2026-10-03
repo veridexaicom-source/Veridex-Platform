@@ -1,7 +1,12 @@
 ---
-# TEMPORARY -- test T4 of docs/data-plane/temporal-internode-mtls.md
-# (internode mTLS, PR #387, live 2026-10-03). Removed by the follow-up PR once
-# its log is captured.
+# TEMPORARY -- test T4 of docs/data-plane/temporal-internode-mtls.md, re-run
+# for ringpop TLS (system.enableRingpopTLS). The first run (#389) proved
+# gRPC 7234/7235 require client certificates; membership 6934 answered no
+# TLS, and the v1.31.2 source showed why (plain TCP unless the setting is
+# on). Removed by the follow-up PR once its log is captured.
+#
+# A PostSync hook: Argo CD runs it only after the restarted server
+# Deployments are Healthy, so it tests the NEW pods, never the old ones.
 #
 # Classifies the TLS handshake on each Temporal port with curl (OpenSSL 3.5),
 # using the classifier rehearsed locally against `openssl s_server -Verify 1`
@@ -9,7 +14,9 @@
 #   history 7234, matching 7235: MTLS_REQUIRED without a client certificate,
 #                                TLS_OK with the internode certificate
 #   frontend 7233:               TLS_OK without one (server-only by design, O22 D3)
-#   membership 6934 (ringpop):   recorded as found -- resolves the UNKNOWN
+#   membership 6933/6934/6935:   MTLS_REQUIRED without, TLS_OK with the
+#                                internode certificate (ringpop TLS uses the
+#                                same internode config)
 #
 # Labelled as a Temporal component so the enforced temporal-server policy lets
 # it reach the internal ports; it mounts the internode certificate only to test
@@ -17,8 +24,11 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: drill-temporal-internode-mtls
+  name: drill-temporal-internode-mtls-2
   namespace: veridex-messaging
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
   labels:
     app.kubernetes.io/name: temporal
     app.kubernetes.io/component: tls-probe
@@ -72,7 +82,10 @@ spec:
               expect "matching 7235 without cert" "$(classify $I $M 7235)" MTLS_REQUIRED
               expect "matching 7235 with cert"    "$(classify $I $M 7235 --cert $C/tls.crt --key $C/tls.key)" TLS_OK
               expect "frontend 7233 without cert" "$(classify $F $FE 7233)" TLS_OK
-              echo "INFO membership history 6934: $(classify $I $H 6934)"
+              expect "membership frontend 6933 without cert" "$(classify $I $FE 6933)" MTLS_REQUIRED
+              expect "membership history 6934 without cert"  "$(classify $I $H 6934)" MTLS_REQUIRED
+              expect "membership history 6934 with cert"     "$(classify $I $H 6934 --cert $C/tls.crt --key $C/tls.key)" TLS_OK
+              expect "membership matching 6935 without cert" "$(classify $I $M 6935)" MTLS_REQUIRED
               if [ "$fail" -eq 0 ]; then echo "RESULT PASS"; else echo "RESULT FAIL"; fi
               exit "$fail"
           resources:

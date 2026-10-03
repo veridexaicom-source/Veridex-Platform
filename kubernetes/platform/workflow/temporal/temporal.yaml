@@ -30,7 +30,9 @@ metadata:
     app.kubernetes.io/part-of: temporal
   namespace: veridex-messaging
 data:
-  dynamic_config.yaml: ''
+  dynamic_config.yaml: 'system.enableRingpopTLS:
+
+    - value: true'
 ---
 apiVersion: v1
 kind: Service
@@ -298,6 +300,7 @@ spec:
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
         prometheus.io/port: '9090'
+        checksum/dynamic-config: e91b590e88f18646689413e85a72827dc88c0329fd43a4a3fc60dae4ff93e68a
       labels:
         app.kubernetes.io/component: frontend
         app.kubernetes.io/name: temporal
@@ -442,6 +445,7 @@ spec:
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
         prometheus.io/port: '9090'
+        checksum/dynamic-config: e91b590e88f18646689413e85a72827dc88c0329fd43a4a3fc60dae4ff93e68a
       labels:
         app.kubernetes.io/component: history
         app.kubernetes.io/name: temporal
@@ -583,6 +587,7 @@ spec:
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
         prometheus.io/port: '9090'
+        checksum/dynamic-config: e91b590e88f18646689413e85a72827dc88c0329fd43a4a3fc60dae4ff93e68a
       labels:
         app.kubernetes.io/component: matching
         app.kubernetes.io/name: temporal
@@ -724,6 +729,7 @@ spec:
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
         prometheus.io/port: '9090'
+        checksum/dynamic-config: e91b590e88f18646689413e85a72827dc88c0329fd43a4a3fc60dae4ff93e68a
       labels:
         app.kubernetes.io/component: worker
         app.kubernetes.io/name: temporal

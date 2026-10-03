@@ -330,6 +330,6 @@ spec:
       path: kubernetes/applications/temporal-workers/netprobe-job.yaml
     - workload: temporal-server
       kind: Job
-      name: drill-temporal-internode-mtls
+      name: drill-temporal-internode-mtls-2
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/90-drill-internode-mtls-probe.yaml
