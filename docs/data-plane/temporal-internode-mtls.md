@@ -27,8 +27,18 @@ section 12 (networking, auth and secrets): **merging it is the change.**
   serverAuth and clientAuth, and be on every role.
 - **VERIFIED** (render, 2026-10-03): the rendered config and pod specs are as
   in the table above, and every `render.py` assertion passes.
-- **UNKNOWN until the live test:** whether ringpop membership (6933-6939)
-  is covered by this TLS. Membership is not gRPC; test T4 measures it.
+- **VERIFIED** (Temporal v1.31.2 source and the live probe, 2026-10-03):
+  ringpop membership (6933-6939) is **not** covered by the internode block.
+  - `common/membership/ringpop/factory.go` opens a plain TCP listener unless
+    the dynamic-config setting `system.enableRingpopTLS` is true. Its default
+    is `false` (`common/dynamicconfig/constants.go`), and our dynamic config
+    was empty.
+  - The first T4 run agreed: 6934 never answered a TLS ClientHello.
+- **The follow-up change** sets `system.enableRingpopTLS: true`, which uses
+  the same internode TLS config. The setting is read once at start-up, and
+  the chart's pod checksum covers only the main config. So `render.py` now
+  also stamps every server pod with `checksum/dynamic-config`, and a
+  dynamic-config change restarts the services.
 
 ## Current state (2026-10-03)
 
@@ -57,7 +67,7 @@ is not touched.
 | T1 | Certificate | `temporal-internode-tls` Ready. Its Secret holds a certificate with serverAuth, clientAuth and the SAN, signed by `temporal-ca`. |
 | T2 | Services healthy | Frontend, history, matching and worker Ready, and restarts settle to 0 new, for 30 minutes |
 | T3 | Workflows continue | The heartbeat resumes after the restart with no seq gap or duplicate; no TemporalWorker alert fires |
-| T4 | mTLS enforced | A one-off probe Job, curl 8.16.0 pinned by digest, classifies each port's TLS handshake as follows. The classifier was rehearsed locally on 2026-10-03 against `openssl s_server -Verify 1`. **History 7234 and matching 7235:** without a client certificate `MTLS_REQUIRED`; with the internode certificate `TLS_OK`. **Frontend 7233:** without a client certificate `TLS_OK` (server-only by design). **Membership 6934:** recorded as found, to resolve the UNKNOWN. |
+| T4 | mTLS enforced (re-run as a PostSync hook after ringpop TLS, so it tests the restarted pods) | A one-off probe Job, curl 8.16.0 pinned by digest, classifies each port's TLS handshake as follows. The classifier was rehearsed locally on 2026-10-03 against `openssl s_server -Verify 1`. **History 7234 and matching 7235:** without a client certificate `MTLS_REQUIRED`; with the internode certificate `TLS_OK`. **Frontend 7233:** without a client certificate `TLS_OK` (server-only by design). **Membership 6933/6934/6935:** without a client certificate `MTLS_REQUIRED`; 6934 with the internode certificate `TLS_OK`. |
 
 ## Rollback
 

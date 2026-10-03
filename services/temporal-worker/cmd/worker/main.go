@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -33,6 +34,7 @@ import (
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/config"
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/heartbeat"
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/queues"
+	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/temporalauth"
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/temporalclient"
 )
 
@@ -67,12 +69,11 @@ func run(log *slog.Logger) error {
 		_ = srv.Shutdown(sctx)
 	}()
 
-	c, err := client.DialContext(ctx, client.Options{
-		HostPort:          cfg.Address,
-		Namespace:         cfg.Namespace,
-		ConnectionOptions: client.ConnectionOptions{TLS: tc},
-		Logger:            sdklog.NewStructuredLogger(log),
-	})
+	opts, err := clientOptions(cfg, tc, log, prometheus.DefaultRegisterer)
+	if err != nil {
+		return err
+	}
+	c, err := client.DialContext(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -100,6 +101,28 @@ func run(log *slog.Logger) error {
 	go heartbeat.KeepRunning(ctx, c, cfg.HeartbeatInterval, heartbeatRecheck, log)
 
 	return serve(ctx, log, &ready, w, srvErr, fatal)
+}
+
+// clientOptions builds the Temporal client options. With
+// TEMPORAL_AUTH_TOKEN_URL set, every call carries a Temporal token from
+// auth-service (Temporal client-auth plan TA-2, D9); without it, none does.
+func clientOptions(cfg config.Config, tc *tls.Config, log *slog.Logger, reg prometheus.Registerer) (client.Options, error) {
+	opts := client.Options{
+		HostPort:          cfg.Address,
+		Namespace:         cfg.Namespace,
+		ConnectionOptions: client.ConnectionOptions{TLS: tc},
+		Logger:            sdklog.NewStructuredLogger(log),
+	}
+	if cfg.AuthTokenURL == "" {
+		return opts, nil
+	}
+	p, err := temporalauth.New(temporalauth.Config{URL: cfg.AuthTokenURL, TokenFile: cfg.AuthSATokenFile}, reg)
+	if err != nil {
+		return opts, err
+	}
+	opts.HeadersProvider = p
+	log.Info("temporal token provider enabled", "token_url", cfg.AuthTokenURL)
+	return opts, nil
 }
 
 // heartbeatRecheck is how often each replica checks that the heartbeat chain

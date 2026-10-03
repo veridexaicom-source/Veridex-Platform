@@ -1,0 +1,8 @@
+{
+  "baseline_period": "2026-10",
+  "organization": "veridexaicom-source",
+  "repository": "veridexaicom-source/Veridex-Platform",
+  "review_threshold_percent": 10.0,
+  "review_threshold_usd": 5.0
+}
+
