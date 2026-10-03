@@ -328,8 +328,3 @@ spec:
       name: temporal-worker-netprobe
       namespace: veridex-workers
       path: kubernetes/applications/temporal-workers/netprobe-job.yaml
-    - workload: monitoring-stack
-      kind: Job
-      name: drill-messaging-ingress-probe
-      namespace: monitoring
-      path: kubernetes/infrastructure/monitoring/drill-messaging-ingress-probe-job.yaml
