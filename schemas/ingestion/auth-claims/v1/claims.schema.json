@@ -36,9 +36,23 @@
     },
     "iat": { "type": "integer", "minimum": 0 },
     "exp": { "type": "integer", "minimum": 0 },
-    "revocation_epoch": { "type": "integer", "minimum": 0 }
+    "revocation_epoch": { "type": "integer", "minimum": 0 },
+    "model_locality": {
+      "description": "Agents only: where the agent's model runs. An external model caps the agent at internal clearance (invariant 20, G3).",
+      "enum": ["in_cluster", "external"]
+    }
   },
   "allOf": [
+    {
+      "description": "An agent backed by an external model can hold at most internal clearance.",
+      "if": { "properties": { "model_locality": { "const": "external" } }, "required": ["model_locality"] },
+      "then": { "properties": { "clearance_level": { "enum": ["public", "internal"] } } }
+    },
+    {
+      "description": "model_locality is meaningful only for agents.",
+      "if": { "required": ["model_locality"] },
+      "then": { "properties": { "actor_type": { "const": "agent" } } }
+    },
     {
       "description": "An agent is never an approver (invariant 20, access-model decision 1).",
       "if": { "properties": { "actor_type": { "const": "agent" } }, "required": ["actor_type"] },

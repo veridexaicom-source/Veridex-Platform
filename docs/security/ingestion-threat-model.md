@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D4 of the Enterprise Ingestion Service plan; evidence for EG3 |
 | Proof class | static (adversarial review) |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". EG3 stays open: C10 and G3 are `OPEN` and need designed controls. |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". EG3 stays open until the proposed C10 and G3 designs are approved. |
 | Depends on | D1 architecture, D96 access model |
 | Evidence label | Analysis of the plan plus the D2 and D3 source findings. Statuses are `SPECIFIED`, not `VERIFIED`: nothing here has run. |
 
@@ -103,7 +103,7 @@ Boundaries that matter:
 | C7 | Malware is uploaded | Quarantine; nothing unscanned or infected reaches trusted storage (invariant 4) | EG23, EG28, EG69 | `SPECIFIED` |
 | C8 | A scanner error or timeout is read as clean or as malware | Four-way mapping: OK, FOUND, ERROR, unknown (D35) | EG23 | `SPECIFIED` |
 | C9 | Stale signatures or a scanner outage fail open | Fail closed with retained evidence (D36) | EG24 | `SPECIFIED` |
-| C10 | A scanner exploit reaches data or the cluster | Needs a sandbox design: no egress except the signature mirror, per-level credentials, no cluster credentials (D37, D38). Not yet designed. | EG72 | `OPEN` |
+| C10 | A scanner exploit reaches data or the cluster | Per-level scanner pools, hardened pods, deny-first network, scoped credentials, inspection limits, and tripwires (design: `ingestion-scanner-sandbox-design.md`; D37, D38) | EG72 | `SPECIFIED` |
 | C11 | Bytes change between the scan and promotion | Verdict is bound to an immutable object version and checksum (invariant 5) | EG28, EG29 | `SPECIFIED` |
 | C12 | Verdict spoofed, or a rescan recorded without scanning | Rescan reads retained bytes, scans, and records after the outcome (invariant 11) | EG25 | `SPECIFIED` |
 | C13 | Scan bypassed through the bulk, resumable, or internal path | One inspection library wired into every path (D30) | EG21 on each path | `SPECIFIED` |
@@ -153,7 +153,7 @@ Boundaries that matter:
 | --- | --- | --- | --- | --- |
 | G1 | Secrets, PII, or content in logs, metrics, traces, or errors | Redaction and telemetry review (invariant 12, D17) | EG13 | `SPECIFIED` |
 | G2 | The tenant as a metric label (the old service does this) discloses tenants and inflates cardinality | Review and replace in D17 | EG13 | `SPECIFIED` |
-| G3 | Classified content sent to an external model service | Nothing above Internal leaves (invariant 20, D103). The enforcement mechanism for agents is not yet designed. | EG70 | `OPEN` |
+| G3 | Classified content sent to an external model service | Agent clearance cap, a model gateway, deny-first egress, and label propagation (design: `ingestion-model-egress-design.md`; invariant 20, D98, D103) | EG70, EG64 | `SPECIFIED` |
 | G4 | Temporal histories or the web UI expose payloads | Payload encryption and visibility rules for Restricted and above (D103) | EG67 | `SPECIFIED` |
 | G5 | Backups expose classified data | Per-level keys and encrypted backups (D70, D71) | EG46 | `SPECIFIED` |
 | G6 | Quarantine bytes readable through ordinary paths | Separate credentials, deny by default (D38) | EG26 | `SPECIFIED` |
@@ -223,7 +223,7 @@ Boundaries that matter:
 
 ## Counts
 
-86 threats in the register: 80 `SPECIFIED`, 4 `ACCEPTED`, 2 `OPEN`. 5 further threats are `REJECTED` as out of scope (X1 to X5).
+86 threats in the register: 82 `SPECIFIED`, 4 `ACCEPTED`, 0 `OPEN`. 5 further threats are `REJECTED` as out of scope (X1 to X5).
 
 ## Accepted risks
 
@@ -237,8 +237,8 @@ Boundaries that matter:
 
 - This model needs approval. EG3 passes only when every threat is controlled
   or explicitly rejected and the review is approved.
-- C10 (scanner sandbox) and G3 (classified content to external models) are `OPEN`. EG3
-  cannot pass until each has a designed control.
+- C10 and G3 now have proposed designs (`ingestion-scanner-sandbox-design.md`,
+  `ingestion-model-egress-design.md`). EG3 passes when Daniel Gessel approves them.
 - The workload identity mechanism (S4) is undecided.
 - A private or contracted model option for classified content (G3) is undecided.
 - No threat here has been tested. Each moves to `VERIFIED` only through its gate.
