@@ -48,7 +48,8 @@ spec:
         - ports: [{port: "8080", protocol: TCP}]
 ---
 # The namespace Job (kubernetes/applications/temporal-workers/
-# namespace-job.yaml): Temporal frontend only. No ingress.
+# namespace-job.yaml): the Temporal frontend, and auth-service on 8080 for its
+# Temporal token (client-auth plan TA-2, D10). No ingress.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -66,3 +67,9 @@ spec:
             app.kubernetes.io/component: frontend
       toPorts:
         - ports: [{port: "7233", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-auth
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]

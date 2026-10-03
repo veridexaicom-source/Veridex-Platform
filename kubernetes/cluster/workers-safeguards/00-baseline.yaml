@@ -61,7 +61,8 @@ automountServiceAccountToken: false
 ---
 # Gate 34 pair: a Role with no rules, bound to this namespace's workload
 # ServiceAccounts. Nothing here calls the Kubernetes API: the worker and the
-# namespace Job talk only to the Temporal frontend, and mount no token.
+# namespace Job talk only to the Temporal frontend and auth-service, and
+# mount no API token (their projected tokens have audience veridex-auth).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -84,4 +85,7 @@ subjects:
     namespace: veridex-workers
   - kind: ServiceAccount
     name: temporal-namespace-init
+    namespace: veridex-workers
+  - kind: ServiceAccount
+    name: temporal-worker-netprobe
     namespace: veridex-workers
