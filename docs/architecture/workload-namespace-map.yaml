@@ -65,11 +65,6 @@ spec:
   # StatefulSet, DaemonSet, Job and CronJob manifests and requires a one-to-one
   # match here. `workload` binds each resource back to the architectural map.
   deployedResources:
-    - workload: monitoring-stack
-      kind: Job
-      name: drill-messaging-ingress-probe
-      namespace: monitoring
-      path: kubernetes/infrastructure/monitoring/drill-messaging-ingress-probe-job.yaml
     - workload: public-site
       kind: Deployment
       name: site
@@ -333,3 +328,8 @@ spec:
       name: temporal-worker-netprobe
       namespace: veridex-workers
       path: kubernetes/applications/temporal-workers/netprobe-job.yaml
+    - workload: monitoring-stack
+      kind: Job
+      name: drill-messaging-ingress-probe
+      namespace: monitoring
+      path: kubernetes/infrastructure/monitoring/drill-messaging-ingress-probe-job.yaml
