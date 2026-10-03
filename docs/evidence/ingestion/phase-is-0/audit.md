@@ -83,8 +83,8 @@ an unresolved open decision, and a lost inventory row) were each caught.
 | Condition | Status |
 | --- | --- |
 | IS-0 Verified | Met by this audit |
-| A production-equivalent PostgreSQL test role is available | `UNKNOWN` |
-| The Auth Service and its identity contract are Verified (plan Section 2) | `UNKNOWN`; to be checked |
+| A production-equivalent PostgreSQL test role is available | Partly met; checked 2026-10-03 in `phase-is-1/entry-conditions.md` |
+| The Auth Service and its identity contract are Verified (plan Section 2) | **Not met**; checked 2026-10-03 in `phase-is-1/entry-conditions.md` |
 | D3 import preconditions: authorship confirmed, dependency licenses audited, module path rewritten, provider strings removed | Open |
 | No real tenant content before Phase IS-8 closes | In force |
 

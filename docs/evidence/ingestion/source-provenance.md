@@ -35,7 +35,7 @@ The blob prefixes below are the first 12 characters of each blob SHA.
 | Finding | Label |
 | --- | --- |
 | Commits touching the service: 24 by `caribrefresh-source <caribrefresh@gmail.com>`, 10 by CI bots (`ci-bot@entrepeai.com`, `ci@entrepeai.com`) (`git shortlog -sne`). No other human author. | `VERIFIED` <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
-| The service code is therefore authored by the repository owner, who is also the Veridex owner. | `ASSUMED`; confirm authorship in writing |
+| The service code is therefore authored by the repository owner, who is also the Veridex owner. The commit email matches the owner's account, and many commits carry `Co-Authored-By: Claude` trailers (see `phase-is-1/entry-conditions.md`, section 4). | `ASSUMED`; the owner still has to confirm authorship and reuse rights in writing |
 | The repository's `LICENSE.txt` is a Business Source License text naming Terraform as the Licensed Work. It does not describe a license for the service code. | `VERIFIED` (first 15 lines read) |
 | The service carries no license file of its own. | `VERIFIED` (tree listing) |
 | Licenses of third-party Go dependencies (17 direct, listed below) have not been audited. | `UNKNOWN` |
