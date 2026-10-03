@@ -21,7 +21,7 @@ and binding. Anything marked proposed or `UNKNOWN` remains open.
 | 1 | Internal | Minor operational or reputational harm |
 | 2 | Confidential | Material financial, legal, or contractual harm |
 | 3 | Restricted | Serious harm, such as regulated personal data or legal privilege |
-| 4 | Top Secret | Severe or irreversible harm; named recipients only |
+| 4 | Top Secret | Severe or irreversible harm; named recipients only. In this platform it means executive-only (decision 20) |
 
 **Read rule (invariant 15).** On every read: tenant must match and reader
 clearance must be at or above the document level. At Public and Internal that
@@ -156,6 +156,7 @@ as an approver or second approver.
 | 17 | The Top Secret compliance reviewer for now is named "Top Secret reviewer #1" (2026-10-03, reply "Change Name to Top Secret reviewer #1"). Naming one slot does not create a second human approver, so Top Secret stays not admittable |
 | 18 | The second reviewer slot is named "Top Secret reviewer #2" (2026-10-03, reply "Name second reviewer as Top Secret reviewer #2"). It is the named slot for the second human approver that decisions 2, 3, and 4 require. The holder is not recorded. The requirement is met only when a human other than the holder of "Top Secret reviewer #1", the owner, and the requester holds it, so Top Secret stays not admittable and downgrades stay prohibited until then |
 | 19 | Daniel Gessel stated on 2026-10-03 (reply "yes") that a real person other than the holder of "Top Secret reviewer #1" will hold "Top Secret reviewer #2". The holder's name is kept in a private record outside the repository. Top Secret stays not admittable until the onboarding conditions below are met |
+| 20 | In this platform "Top Secret" means executive-only: C-level officers and board directors named on the document's eyes-only list (2026-10-03, reply "instead of top secret we mean C-level or Board of Directors only eyes"). It does not mean government-classified information, and no government accreditation applies. The level name is unchanged for now; renaming it to a clearer name before the first release is proposed |
 
 **Still open (EG63 cannot pass yet).**
 - The control mapping is written, and its IDs and titles were checked against public
@@ -186,3 +187,25 @@ prohibited, and the sole-operator exception stays in force.
 Meeting these conditions ends the sole-operator exception for the second-approver
 rules. Top Secret still needs the other conditions: counsel's confirmation of
 retention, the per-level key mechanism (D101), and downstream enforcement (D103).
+
+## Top Secret operationalization checklist
+
+Top Secret is executive-only (decision 20). It can be admitted only when every
+item below is done, with its evidence retained.
+
+| # | Item | Status | Owner |
+| --- | --- | --- | --- |
+| 1 | A second human approver, onboarded (the conditions above) | Open: person identified, not onboarded | Daniel Gessel and that person |
+| 2 | An independent compliance reviewer with legal standing, such as outside counsel. Reviewer #1 is held by the only human today, which is not independent | Open | Daniel Gessel |
+| 3 | The meaning of the tier | Done: decision 20 | Daniel Gessel |
+| 4 | Counsel confirms retention and corporate-law needs: privilege, material non-public information, and board-record retention, which is often longer than the values in `ingestion-service-slos.md` | Open | Daniel Gessel and counsel |
+| 5 | The per-level key mechanism (D101). Recommended for this tier: keys held per tenant, so a platform operator cannot read content without the tenant's cooperation | Open | Platform |
+| 6 | Downstream enforcement (D103): File Manager, search, embeddings, and workflows enforce the label before any dispatch | Open | Platform |
+| 7 | A scanner pool for Top Secret | Done in the scanner sandbox design | Done |
+| 8 | The code: required and bounded eyes-only list, label history, two-approver break-glass, hash-chained audit, event partitioning (D99 to D105) | Open: Phases IS-1 to IS-4 | Build |
+| 9 | Proof: access tests EG64 to EG67, containment EG69 to EG72, restore drill EG46 and EG57 | Open | Build |
+| 10 | Independent security review (EG58), with accepted risks J1 and J3 closed | Open | Independent reviewer |
+| 11 | Phase IS-8 closed. No real tenant content before then | Open | Plan owner |
+| 12 | No external model path (the model egress design) | Designed | Platform |
+| 13 | Handling procedures for people: which devices may open Top Secret, who may see the audit log, how a break-glass event is reviewed | Open | Daniel Gessel |
+| 14 | Approver roles split by side. Each tenant names its own two approvers for list changes and downgrades. The platform side handles break-glass, and for this tier break-glass should be disabled unless the tenant releases the key | Open: decision needed | Daniel Gessel |

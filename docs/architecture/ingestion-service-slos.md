@@ -32,7 +32,8 @@ expiry as the sole-operator exception.
 ### By classification level
 
 Top Secret values are defined but the level cannot be admitted yet (see the
-access model).
+access model). Top Secret means executive-only, and board records often need longer
+retention than these values, so counsel confirms them first.
 
 | Data class | Public, Internal | Confidential | Restricted | Top Secret |
 | --- | --- | --- | --- | --- |
