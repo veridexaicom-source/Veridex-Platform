@@ -21,7 +21,7 @@ and binding. Anything marked proposed or `UNKNOWN` remains open.
 | 1 | Internal | Minor operational or reputational harm |
 | 2 | Confidential | Material financial, legal, or contractual harm |
 | 3 | Restricted | Serious harm, such as regulated personal data or legal privilege |
-| 4 | Top Secret | Severe or irreversible harm; named recipients only |
+| 4 | Executive Only (formerly Top Secret) | Severe or irreversible harm; named C-level and board recipients only (decisions 20 and 21) |
 
 **Read rule (invariant 15).** On every read: tenant must match and reader
 clearance must be at or above the document level. At Public and Internal that
@@ -43,7 +43,7 @@ change, so a list never silently disappears.
 **Named eyes-only list.** Approved: allowed at Restricted, required at Top
 Secret, not allowed below Restricted. Members are user IDs resolved through the
 Auth Service. The list size is bounded. A change is made by the owner and
-recorded. At Top Secret a change also needs a second approver. The list is
+recorded. At Executive Only a change also needs a second approver. The list is
 append-only history and is never copied into events, logs, metrics, or traces.
 
 **Owner, uploader, department.**
@@ -69,7 +69,7 @@ append-only history and is never copied into events, logs, metrics, or traces.
 **Enforcement layers.**
 - Database: RLS on level and department, plus a join table for eyes-only. The
   runtime role cannot bypass either (D99).
-- Object storage: Confidential, Restricted, and Top Secret use separate raw,
+- Object storage: Confidential, Restricted, and Executive Only use separate raw,
   quarantine, and trusted locations, credentials, and keys. Public and Internal
   may share. The key mechanism is `UNKNOWN` until D101 decides it within the
   approved stack. Backups inherit the same separation.
@@ -92,14 +92,14 @@ the deliverables named here.
   interrupted move reconciles forward or rolls back; it never leaves the object
   readable at the lower level.
 - **Separation of duties (D100, D105).** The second approver on a downgrade or
-  a Top Secret list change is never the owner or requester. Break-glass at Top
+  a Executive Only list change is never the owner or requester. Break-glass at Top
   Secret needs two approvers, has a maximum duration, and always alerts. Until
-  a second human is named, Top Secret cannot be admitted, and break-glass at
+  a second human is named, Executive Only cannot be admitted, and break-glass at
   Restricted has a single approver with a mandatory alert, a maximum duration,
   and a tamper-evident log.
 - **Orphans (D100).** If the owner leaves, ownership passes to a named
   department role, not to the uploader by default. If a list member is removed,
-  access ends on the next read. An empty list on a Top Secret document blocks
+  access ends on the next read. An empty list on a Executive Only document blocks
   all reads until the owner or the department role repairs it. Only owners and
   approvers can see list membership.
 - **Time limits (D6, D99).** D6 sets a maximum revocation lag, retention per
@@ -113,7 +113,7 @@ the deliverables named here.
   and hash-chained, so deletion or edits are detectable.
 - **Control mapping (D96).** D96 maps each rule to NIST SP 800-53 and ISO/IEC
   27001 controls, and records the compliance reviewer for any regime that
-  applies to Top Secret.
+  applies to Executive Only.
 
 **Agents and external model services.**
 - Each agent is its own identity with its own clearance. Credentials are never
@@ -128,7 +128,8 @@ Approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "approve"
 in the planning session. No agent review is recorded for this approval.
 
 **Sole-operator exception.** Daniel Gessel is the only human and holds every
-role. The exception ends when a second human approver is named, and must end
+role. The exception ends when a second human approver is onboarded (see "Onboarding
+conditions for reviewer #2"), and must end
 before any real Confidential-or-above content is admitted. Agents are advisors
 only: their reviews are kept as evidence (agent, model, date) and never count
 as an approver or second approver.
@@ -138,13 +139,13 @@ as an approver or second approver.
 | A | Daniel Gessel is the approver for D1, D6, and D96 under the exception above |
 | 1 | Agents are advisors, never approvers or second approvers |
 | 2 | Downgrades are prohibited until a second human exists; raising is allowed |
-| 3 | Top Secret is defined but cannot be admitted until a second human exists |
+| 3 | Executive Only is defined but cannot be admitted until a second human exists |
 | 4 | Restricted break-glass has one approver, a mandatory alert, a maximum duration, and a tamper-evident log; accepted risk with the same expiry |
 | 5 | Each agent is its own identity with its own clearance; none approves its own output |
 | 6 | No Confidential-or-above content goes to an external model service |
 | 7 | Five levels and harm wording as written |
 | 8 | Department check from Confidential up; Public and Internal are tenant-wide |
-| 9 | Eyes-only allowed at Restricted, required at Top Secret, not allowed below; owner changes it |
+| 9 | Eyes-only allowed at Restricted, required at Executive Only, not allowed below; owner changes it |
 | 10 | One label per batch |
 | 11 | Separate storage and keys for Confidential and above; key mechanism decided in D101 |
 | 12 | An orphaned owner passes to a department role |
@@ -152,8 +153,11 @@ as an approver or second approver.
 | 14 | Provisional: maximum revocation lag 5 minutes; label review period 12 months for Confidential and above |
 | 15 | Provisional retention per level and data class, set to best practice by Daniel Gessel's delegation on 2026-10-02 (see `ingestion-service-slos.md`); counsel or the product owner confirms before real classified admission |
 | 16 | The SLO targets in `ingestion-service-slos.md` are approved as provisional, unmeasured values |
-| 17 | The Top Secret compliance reviewer for now is named "Top Secret reviewer #1" (2026-10-03, reply "Change Name to Top Secret reviewer #1"). Naming one slot does not create a second human approver, so Top Secret stays not admittable |
-| 18 | The second reviewer slot is named "Top Secret reviewer #2" (2026-10-03, reply "Name second reviewer as Top Secret reviewer #2"). It is the named slot for the second human approver that decisions 2, 3, and 4 require. The holder is not recorded. The requirement is met only when a human other than the holder of "Top Secret reviewer #1", the owner, and the requester holds it, so Top Secret stays not admittable and downgrades stay prohibited until then |
+| 17 | The Executive Only compliance reviewer for now is named "Executive Only reviewer #1" (2026-10-03, reply "Change Name to Top Secret reviewer #1"). Naming one slot does not create a second human approver, so Executive Only stays not admittable |
+| 18 | The second reviewer slot is named "Executive Only reviewer #2" (2026-10-03, reply "Name second reviewer as Top Secret reviewer #2"). It is the named slot for the second human approver that decisions 2, 3, and 4 require. The holder is not recorded. The requirement is met only when a human other than the holder of "Executive Only reviewer #1", the owner, and the requester holds it, so Executive Only stays not admittable and downgrades stay prohibited until then |
+| 19 | Daniel Gessel stated on 2026-10-03 (reply "yes") that a real person other than the holder of "Executive Only reviewer #1" will hold "Executive Only reviewer #2". The holder's name is kept in a private record outside the repository. Executive Only stays not admittable until the onboarding conditions below are met |
+| 20 | The top level is for executives only: C-level officers and board directors named on the document's eyes-only list (2026-10-03, reply "instead of top secret we mean C-level or Board of Directors only eyes"). It does not mean government-classified information, and no government accreditation applies |
+| 21 | The fifth level, called Top Secret until now, is renamed Executive Only (schema value `executive_only`, was `top_secret`) on 2026-10-03 (reply "you can rename top secret but we rather implement it now rather than later"). The v1 schemas were unreleased, so the value is renamed in place. The reviewer slots become "Executive Only reviewer #1" and "Executive Only reviewer #2". Executive Only stays not admittable under the same conditions |
 
 **Still open (EG63 cannot pass yet).**
 - The control mapping is written, and its IDs and titles were checked against public
@@ -161,6 +165,48 @@ as an approver or second approver.
 - The D97 and D98 schemas exist and pass their tests.
 - The per-level key mechanism is `UNKNOWN` until D101.
 - Retention per level is provisional (decision 15) and needs counsel or product confirmation before real classified admission.
-- Top Secret's compliance reviewer is "Top Secret reviewer #1" for now (decision 17). "Top Secret reviewer #2" is the named slot
+- Executive Only's compliance reviewer is "Executive Only reviewer #1" for now (decision 17). "Executive Only reviewer #2" is the named slot
   for the second human approver (decision 18), with no holder recorded. A second human
-  approver is still required before Top Secret can be admitted.
+  approver is still required before Executive Only can be admitted.
+
+## Onboarding conditions for reviewer #2
+
+A second human has been identified (decision 19), but not onboarded. Each
+condition below needs retained evidence, and none can be met by a placeholder
+name or an agent. Until all hold, Executive Only stays not admittable, downgrades stay
+prohibited, and the sole-operator exception stays in force.
+
+| # | Condition | Evidence to keep |
+| --- | --- | --- |
+| 1 | The person has their own Auth Service identity and multi-factor authentication. No credential, device, or password vault is shared with the holder of "Executive Only reviewer #1". | Identity ID and the date MFA was enrolled, with no secret in the record |
+| 2 | The Auth Service issues the `classification-approver` role, and `break-glass-approver` if the holder is to approve break-glass, to that identity only. | A claims capture that validates against the D98 schema |
+| 3 | The person has accepted the reviewer duties in writing. | The acceptance, kept privately |
+| 4 | The holder's real name and contact are recorded outside the repository. | The location of the private record |
+| 5 | A separation test with the real accounts shows that the second approver can approve, and that neither the owner, the requester, nor the holder of "Executive Only reviewer #1" can approve their own change. | The test output, dated |
+| 6 | Reviewer #2 is recorded in custody as the second approver of record. | The custody entry |
+
+Meeting these conditions ends the sole-operator exception for the second-approver
+rules. Executive Only still needs the other conditions: counsel's confirmation of
+retention, the per-level key mechanism (D101), and downstream enforcement (D103).
+
+## Executive Only operationalization checklist
+
+Executive Only is for C-level officers and board directors (decision 20). It can be admitted only when every
+item below is done, with its evidence retained.
+
+| # | Item | Status | Owner |
+| --- | --- | --- | --- |
+| 1 | A second human approver, onboarded (the conditions above) | Open: person identified, not onboarded | Daniel Gessel and that person |
+| 2 | An independent compliance reviewer with legal standing, such as outside counsel. Reviewer #1 is held by the only human today, which is not independent | Open | Daniel Gessel |
+| 3 | The meaning of the tier | Done: decision 20 | Daniel Gessel |
+| 4 | Counsel confirms retention and corporate-law needs: privilege, material non-public information, and board-record retention, which is often longer than the values in `ingestion-service-slos.md` | Open | Daniel Gessel and counsel |
+| 5 | The per-level key mechanism (D101). Recommended for this tier: keys held per tenant, so a platform operator cannot read content without the tenant's cooperation | Open | Platform |
+| 6 | Downstream enforcement (D103): File Manager, search, embeddings, and workflows enforce the label before any dispatch | Open | Platform |
+| 7 | A scanner pool for Executive Only | Done in the scanner sandbox design | Done |
+| 8 | The code: required and bounded eyes-only list, label history, two-approver break-glass, hash-chained audit, event partitioning (D99 to D105) | Open: Phases IS-1 to IS-4 | Build |
+| 9 | Proof: access tests EG64 to EG67, containment EG69 to EG72, restore drill EG46 and EG57 | Open | Build |
+| 10 | Independent security review (EG58), with accepted risks J1 and J3 closed | Open | Independent reviewer |
+| 11 | Phase IS-8 closed. No real tenant content before then | Open | Plan owner |
+| 12 | No external model path (the model egress design) | Designed | Platform |
+| 13 | Handling procedures for people: which devices may open Executive Only, who may see the audit log, how a break-glass event is reviewed | Open | Daniel Gessel |
+| 14 | Approver roles split by side. Each tenant names its own two approvers for list changes and downgrades. The platform side handles break-glass, and for this tier break-glass should be disabled unless the tenant releases the key | Open: decision needed | Daniel Gessel |

@@ -45,7 +45,7 @@ The mapping shows intent and coverage. It is not a compliance claim.
 | R14 | Events carry only level and department, never owner or list members (invariant 18) | D97, D103 | AC-4, SC-4, PT-2 | A.5.34 |
 | R15 | Retention per level, legal hold, and tenant erasure | D6, D26 | SI-12, MP-6 | A.5.33, A.8.10, A.5.34 |
 | R16 | Label review date and recorded review decision | D99 | RA-2, CA-7 | A.5.12 |
-| R17 | Top Secret not admittable until a second human and a compliance reviewer exist | Access model | AC-5 | A.5.31, A.5.3 |
+| R17 | Executive Only not admittable until a second human and a compliance reviewer exist | Access model | AC-5 | A.5.31, A.5.3 |
 
 ## Schema bounds
 
@@ -143,8 +143,8 @@ These pairs are kept for a reviewer to accept or drop:
 
 ## Open
 
-- The compliance reviewer for Top Secret is "Top Secret reviewer #1" for now (named 2026-10-03). "Top Secret reviewer #2" is the
+- The compliance reviewer for Executive Only is "Executive Only reviewer #1" for now (named 2026-10-03). "Executive Only reviewer #2" is the
   named slot for the second human approver, with no holder recorded.
-  Top Secret still cannot be admitted until a second human approver exists.
+  Executive Only still cannot be admitted until a second human approver exists.
 - Replace the secondary sources with the NIST catalog and the ISO text if an
   audit ever relies on this mapping.

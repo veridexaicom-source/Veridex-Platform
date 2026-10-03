@@ -27,7 +27,7 @@ REGISTRY = Registry().with_resources(
     (schema["$id"], Resource.from_contents(schema)) for schema in LOADED.values()
 )
 
-LEVELS = ["public", "internal", "confidential", "restricted", "top_secret"]
+LEVELS = ["public", "internal", "confidential", "restricted", "executive_only"]
 U = "11111111-1111-4111-8111-111111111111"
 V = "22222222-2222-4222-8222-222222222222"
 W = "33333333-3333-4333-8333-333333333333"
@@ -47,9 +47,9 @@ def label(level: str, **extra) -> dict:
         "document_id": U, "tenant_id": V, "classification_level": level,
         "department_id": W, "owner_id": U, "label_version": 1,
     }
-    if level in ("confidential", "restricted", "top_secret"):
+    if level in ("confidential", "restricted", "executive_only"):
         base["review_date"] = "2027-10-02"
-    if level == "top_secret":
+    if level == "executive_only":
         base["eyes_only_ref"] = V
     base.update(extra)
     return base
@@ -96,13 +96,13 @@ def test_eyes_only_list_is_forbidden_below_restricted(level: str) -> None:
     assert not valid("label", label(level, eyes_only_ref=V))
 
 
-def test_top_secret_requires_an_eyes_only_list() -> None:
-    bad = label("top_secret")
+def test_executive_only_requires_an_eyes_only_list() -> None:
+    bad = label("executive_only")
     del bad["eyes_only_ref"]
     assert not valid("label", bad)
 
 
-@pytest.mark.parametrize("level", ["confidential", "restricted", "top_secret"])
+@pytest.mark.parametrize("level", ["confidential", "restricted", "executive_only"])
 def test_review_date_required_from_confidential_up(level: str) -> None:
     bad = label(level)
     del bad["review_date"]
@@ -116,7 +116,7 @@ def test_label_requires_core_fields(missing: str) -> None:
     assert not valid("label", bad)
 
 
-@pytest.mark.parametrize("bad_level", ["secret", "TOP_SECRET", "", None, 3])
+@pytest.mark.parametrize("bad_level", ["secret", "top_secret", "EXECUTIVE_ONLY", "", None, 3])
 def test_label_rejects_unknown_levels(bad_level) -> None:
     assert not valid("label", label("internal", classification_level=bad_level))
 
@@ -241,7 +241,7 @@ def test_an_agent_can_never_hold_an_approver_role(role: str) -> None:
 def test_external_model_agent_is_capped_at_internal() -> None:
     assert valid("claims", claims(actor_type="agent", model_locality="external", clearance_level="internal"))
     assert valid("claims", claims(actor_type="agent", model_locality="external", clearance_level="public"))
-    for level in ("confidential", "restricted", "top_secret"):
+    for level in ("confidential", "restricted", "executive_only"):
         assert not valid("claims", claims(actor_type="agent", model_locality="external", clearance_level=level))
     assert valid("claims", claims(actor_type="agent", model_locality="in_cluster", clearance_level="confidential"))
 

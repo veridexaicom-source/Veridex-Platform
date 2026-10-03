@@ -2,7 +2,7 @@
 set -euo pipefail
 
 output=${GITHUB_OUTPUT:-/dev/stdout}
-keys=(all site namespace monitoring argocd vm_route rbac yaml ansible minio object declared)
+keys=(all site plan namespace monitoring argocd vm_route rbac yaml ansible minio object declared)
 for key in "${keys[@]}"; do printf '%s=false\n' "$key" >> "$output"; done
 
 if [[ ${EVENT_NAME:-} == workflow_dispatch ]]; then
@@ -21,6 +21,7 @@ declare -A hit
 while IFS= read -r path; do
   [[ "$path" == .github/workflows/ci.yml || "$path" == .github/scripts/classify-ci-changes.sh ]] && hit[all]=1
   [[ "$path" == apps/site/* ]] && hit[site]=1
+  [[ "$path" == docs/*.md || "$path" == docs/**/*.md || "$path" == scripts/lint-plan-template.py || "$path" == tests/test_lint_plan_template.py || "$path" == scripts/lint-plan-integrity.py || "$path" == tests/test_lint_plan_integrity.py || "$path" == schemas/ingestion/* || "$path" == tests/test_ingestion_classification_schemas.py || "$path" == scripts/requirements-lint.txt || "$path" == scripts/requirements-plan-tests.txt ]] && hit[plan]=1
   [[ "$path" == kubernetes/* || "$path" == gitops/* || "$path" == docs/architecture/* || "$path" == scripts/lint-namespace* || "$path" == scripts/lint-appproject-* || "$path" == scripts/lint-wave6-* || "$path" == scripts/lint-network-policy-* || "$path" == tests/test_namespace* || "$path" == tests/test_appproject* || "$path" == tests/test_wave6_* || "$path" == tests/test_network_policy_* || "$path" == scripts/check-wave5-wave6-* || "$path" == "docs/Engineering Documents/Initial Stages Plan.txt" || "$path" == tests/test_check_wave5_wave6_* ]] && hit[namespace]=1
   [[ "$path" == kubernetes/infrastructure/monitoring/* || "$path" == scripts/lint-monitoring-* || "$path" == scripts/validate-monitoring-* || "$path" == scripts/irm-bootstrap.py || "$path" == scripts/check-alert-delivery.py || "$path" == tests/test_check_alert_delivery.py || "$path" == scripts/lint-kustomization-* || "$path" == tests/test_monitoring_* || "$path" == tests/test_irm_bootstrap.py || "$path" == tests/test_kustomization_complete.py ]] && hit[monitoring]=1
   [[ "$path" == ansible/roles/argocd-bootstrap/* || "$path" == scripts/test-argocd-app-health.py ]] && hit[argocd]=1

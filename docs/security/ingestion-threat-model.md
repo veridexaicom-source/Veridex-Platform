@@ -187,7 +187,7 @@ Boundaries that matter:
 
 | ID | Threat | Control | Test | Status |
 | --- | --- | --- | --- | --- |
-| J1 | One human holds every role | Downgrades prohibited; Top Secret not admittable; alerts and a tamper-evident log | EG64, EG66 | `ACCEPTED` (expires before any real Confidential-or-above admission) |
+| J1 | One human holds every role | Downgrades prohibited; Executive Only not admittable; alerts and a tamper-evident log | EG64, EG66 | `ACCEPTED` (expires before any real Confidential-or-above admission) |
 | J2 | An agent acts beyond its task or leaks content | Agents are advisors with their own identity and clearance; no classified content to external models; reviews kept as evidence | EG64, EG67 | `SPECIFIED` |
 | J3 | Break-glass at Restricted has one approver | Alert, maximum duration, tamper-evident log | EG66 | `ACCEPTED` (same expiry as J1) |
 

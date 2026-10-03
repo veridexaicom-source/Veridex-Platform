@@ -20,7 +20,7 @@
     "department_id": { "$ref": "common.schema.json#/$defs/uuid" },
     "owner_id": { "$ref": "common.schema.json#/$defs/uuid" },
     "eyes_only_ref": {
-      "description": "Reference to the named eyes-only list. Allowed at restricted, required at top_secret, forbidden below restricted.",
+      "description": "Reference to the named eyes-only list. Allowed at restricted, required at executive_only, forbidden below restricted.",
       "$ref": "common.schema.json#/$defs/uuid"
     },
     "review_date": {
@@ -32,14 +32,14 @@
   "allOf": [
     {
       "if": {
-        "properties": { "classification_level": { "enum": ["confidential", "restricted", "top_secret"] } },
+        "properties": { "classification_level": { "enum": ["confidential", "restricted", "executive_only"] } },
         "required": ["classification_level"]
       },
       "then": { "required": ["review_date"] }
     },
     {
       "if": {
-        "properties": { "classification_level": { "const": "top_secret" } },
+        "properties": { "classification_level": { "const": "executive_only" } },
         "required": ["classification_level"]
       },
       "then": { "required": ["eyes_only_ref"] }

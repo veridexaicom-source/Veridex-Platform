@@ -64,7 +64,7 @@ hand except a recorded, expiring emergency mutation.
 | C1 | The platform owner's own tenant, after Phase IS-8 closes | Public and Internal |
 | C2 and later | Real tenants, named one at a time, after Phase IS-8 closes (`UNKNOWN`: none are named yet) | Up to the highest level the exception allows |
 
-Top Secret is not admitted in any cohort until a second human approver and a
+Executive Only is not admitted in any cohort until a second human approver and a
 compliance reviewer exist (access model decision 3).
 
 ## Abort triggers and authority
