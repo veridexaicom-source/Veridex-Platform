@@ -1,0 +1,296 @@
+gate: 14
+check: G14-AR
+captured_utc: 2026-10-03T20:27:45Z
+repo_commit: a284134
+plan_commit: UNKNOWN
+plan_sha256: UNKNOWN
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -checks ar -out C:\Users\Daniel\Documents\Veridex-Platform-main\docs\evidence\unit-51 -repo-commit a284134 -allow-test-write -allow-create
+exit_status: 0
+proof_class: live
+result: PASS
+limitations: authdb is restored and read with SQL over the restored pod's local socket as postgres; auth-service was not pointed at the restore, so this does not prove logins work on it. The fingerprint covers api_keys, group_members, group_roles, groups, permissions, rbac_generation, role_permissions, roles, schema_migrations, tenants, user_mfa, user_permissions, user_roles, users, webauthn_credentials; session, token, idempotency, job and audit tables are not compared. Does not prove a restore to a rebuilt cluster (Gate 16/29) or the DR runbook order (not written). The source received two WAL switches and one empty transaction; no row was written to production authdb
+run_nonce: 20261003T200637Z-d173f1ac
+authorization_classes: test-write, create
+
+auth database restore
+
+--- PASS clauses ---
+PASS  AR post-T commit archived: segment W listed with the read-only key within 300 s  (W=0000000100000004000000E4 key=auth/auth/wals/0000000100000004/0000000100000004000000E4.gz after=12s)
+PASS  AR post-T commit archived: segment size > 0  (size=27408)
+PASS  AR post-T commit archived: pg_stat_archiver.last_archived_wal >= W  (last_archived_wal=0000000100000004000000E4 W=0000000100000004000000E4)
+PASS  AR post-T commit archived: pg_stat_archiver.failed_count = F0  (failed_count=106 F0=106)
+PASS  restore Cluster Ready within 30 min  (took 20m24s, phase "Cluster in healthy state")
+PASS  restored instance pod carries the restore-drill label  (veridex.io/restore-drill="true")
+PASS  restored instance promoted (not in recovery)  (pg_is_in_recovery=[f])
+PASS  restored api_keys equals the source at T  (restored=0:- source=0:-)
+PASS  restored group_members equals the source at T  (restored=0:- source=0:-)
+PASS  restored group_roles equals the source at T  (restored=0:- source=0:-)
+PASS  restored groups equals the source at T  (restored=0:- source=0:-)
+PASS  restored permissions equals the source at T  (restored=32:61a4ba71f476857b4f91319189b8a410 source=32:61a4ba71f476857b4f91319189b8a410)
+PASS  restored rbac_generation equals the source at T  (restored=1:b7e5885c7848f97b65312a71c7d2aeb0 source=1:b7e5885c7848f97b65312a71c7d2aeb0)
+PASS  restored role_permissions equals the source at T  (restored=54:e99d62ea61901a303932121f39115146 source=54:e99d62ea61901a303932121f39115146)
+PASS  restored roles equals the source at T  (restored=9:486b77ca65fcc50d66cb9536311dfecd source=9:486b77ca65fcc50d66cb9536311dfecd)
+PASS  restored schema_migrations equals the source at T  (restored=1:7af6792e2c2dfb9b732dc3ec3d83e75b source=1:7af6792e2c2dfb9b732dc3ec3d83e75b)
+PASS  restored tenants equals the source at T  (restored=5:0b1c521345591d0f57de09fa42b48f22 source=5:0b1c521345591d0f57de09fa42b48f22)
+PASS  restored user_mfa equals the source at T  (restored=1:b784b288105f4f3e090bd1952392cb3e source=1:b784b288105f4f3e090bd1952392cb3e)
+PASS  restored user_permissions equals the source at T  (restored=0:- source=0:-)
+PASS  restored user_roles equals the source at T  (restored=12:34835b0d7c195713e6ac6261d99b8097 source=12:34835b0d7c195713e6ac6261d99b8097)
+PASS  restored users equals the source at T  (restored=9:f1f9165080aff655bab35b4849ece7fd source=9:f1f9165080aff655bab35b4849ece7fd)
+PASS  restored webauthn_credentials equals the source at T  (restored=0:- source=0:-)
+PASS  recovery stopped at the target time, not at the end of the archive  (history: before 2026-10-03T20:06:48.751775Z; want before a commit in (T=2026-10-03T20:06:47Z, 2026-10-03T20:06:50.494327Z])
+PASS  restore Cluster used only the restore key  (externalClusters barmanObjectName=[auth-restore-20261003t200637z-d173f1ac-source], plugins (WAL archiver)=0, ObjectStore auth-restore-20261003t200637z-d173f1ac-source credentials -> auth-restore-20261003t200637z-d173f1ac-b2/auth-restore-20261003t200637z-d173f1ac-b2)
+
+--- harness ---
+20:06:38.311Z authorization classes enabled by the operator for this run: test-write, create
+20:06:38.647Z Cluster auth: instances=3 ready=3 primary=auth-1 phase="Cluster in healthy state" conditions=map[ConsistentSystemID:True ContinuousArchiving:True Initialized:True LastBackupSucceeded:True Ready:True]
+20:06:39.562Z B2 (restore key): 1253 objects under auth/auth/wals/, 1251 in the <16 hex>/<24 hex>[.gz] layout
+20:06:39.906Z precondition: latest completed base backup auth-nightly-20261003043000 stoppedAt 2026-10-03T04:30:09Z
+20:06:40.241Z precondition: quota veridex-auth/auth-baseline has room for one restore instance
+20:06:41.261Z step 2: F1 on auth-1: map[api_keys:0:- group_members:0:- group_roles:0:- groups:0:- permissions:32:61a4ba71f476857b4f91319189b8a410 rbac_generation:1:b7e5885c7848f97b65312a71c7d2aeb0 role_permissions:54:e99d62ea61901a303932121f39115146 roles:9:486b77ca65fcc50d66cb9536311dfecd schema_migrations:1:7af6792e2c2dfb9b732dc3ec3d83e75b tenants:5:0b1c521345591d0f57de09fa42b48f22 user_mfa:1:b784b288105f4f3e090bd1952392cb3e user_permissions:0:- user_roles:12:34835b0d7c195713e6ac6261d99b8097 users:9:f1f9165080aff655bab35b4849ece7fd webauthn_credentials:0:-]
+20:06:46.923Z step 3: T=2026-10-03T20:06:47Z; the primary's clock is past T
+20:06:47.817Z step 4: empty transaction 150414 committed after T (no row written)
+20:06:48.704Z step 5: F2 equals F1; no fingerprinted table changed across T
+20:06:50.462Z AR post-T commit archived: pg_switch_wal() on auth-1 at 2026-10-03T20:06:49.5783168Z; W=0000000100000004000000E4 F0=106
+20:07:01.085Z B2 (restore key): auth/auth/wals/0000000100000004/0000000100000004000000E4.gz size 27408, 11.508s after the switch
+20:07:01.086Z assert PASS: AR post-T commit archived: segment W listed with the read-only key within 300 s (W=0000000100000004000000E4 key=auth/auth/wals/0000000100000004/0000000100000004000000E4.gz after=12s)
+20:07:01.086Z assert PASS: AR post-T commit archived: segment size > 0 (size=27408)
+20:07:01.789Z assert PASS: AR post-T commit archived: pg_stat_archiver.last_archived_wal >= W (last_archived_wal=0000000100000004000000E4 W=0000000100000004000000E4)
+20:07:01.789Z assert PASS: AR post-T commit archived: pg_stat_archiver.failed_count = F0 (failed_count=106 F0=106)
+20:07:02.159Z created Secret veridex-auth/auth-restore-20261003t200637z-d173f1ac-b2 holding the read-only restore key (values not recorded)
+20:07:02.327Z created ObjectStore veridex-auth/auth-restore-20261003t200637z-d173f1ac-source -> s3://veridex-cnpg-backup/auth (restore key only)
+20:07:02.526Z created Cluster veridex-auth/auth-restore-20261003t200637z-d173f1ac: bootstrap.recovery from auth-restore-20261003t200637z-d173f1ac-source, serverName auth, targetTime 2026-10-03T20:06:47Z, pods labelled veridex.io/restore-drill=true
+20:07:02.891Z restore Cluster: ready=0 phase=""
+20:07:18.083Z restore Cluster: ready=0 phase="Setting up primary"
+20:07:33.406Z restore Cluster: ready=0 phase="Setting up primary"
+20:07:48.726Z restore Cluster: ready=0 phase="Setting up primary"
+20:08:03.891Z restore Cluster: ready=0 phase="Setting up primary"
+20:08:19.054Z restore Cluster: ready=0 phase="Setting up primary"
+20:08:34.378Z restore Cluster: ready=0 phase="Setting up primary"
+20:08:49.699Z restore Cluster: ready=0 phase="Setting up primary"
+20:09:05.040Z restore Cluster: ready=0 phase="Setting up primary"
+20:09:20.206Z restore Cluster: ready=0 phase="Setting up primary"
+20:09:35.530Z restore Cluster: ready=0 phase="Setting up primary"
+20:09:50.851Z restore Cluster: ready=0 phase="Setting up primary"
+20:10:06.174Z restore Cluster: ready=0 phase="Setting up primary"
+20:10:21.509Z restore Cluster: ready=0 phase="Setting up primary"
+20:10:36.835Z restore Cluster: ready=0 phase="Setting up primary"
+20:10:52.161Z restore Cluster: ready=0 phase="Setting up primary"
+20:11:07.487Z restore Cluster: ready=0 phase="Setting up primary"
+20:11:22.807Z restore Cluster: ready=0 phase="Setting up primary"
+20:11:38.129Z restore Cluster: ready=0 phase="Setting up primary"
+20:11:53.464Z restore Cluster: ready=0 phase="Setting up primary"
+20:12:08.811Z restore Cluster: ready=0 phase="Setting up primary"
+20:12:23.979Z restore Cluster: ready=0 phase="Setting up primary"
+20:12:39.300Z restore Cluster: ready=0 phase="Setting up primary"
+20:12:54.467Z restore Cluster: ready=0 phase="Setting up primary"
+20:13:09.636Z restore Cluster: ready=0 phase="Setting up primary"
+20:13:24.987Z restore Cluster: ready=0 phase="Setting up primary"
+20:13:40.154Z restore Cluster: ready=0 phase="Setting up primary"
+20:13:55.476Z restore Cluster: ready=0 phase="Setting up primary"
+20:14:10.798Z restore Cluster: ready=0 phase="Setting up primary"
+20:14:25.972Z restore Cluster: ready=0 phase="Setting up primary"
+20:14:41.299Z restore Cluster: ready=0 phase="Setting up primary"
+20:14:56.464Z restore Cluster: ready=0 phase="Setting up primary"
+20:15:11.814Z restore Cluster: ready=0 phase="Setting up primary"
+20:15:26.981Z restore Cluster: ready=0 phase="Setting up primary"
+20:15:42.305Z restore Cluster: ready=0 phase="Setting up primary"
+20:15:57.623Z restore Cluster: ready=0 phase="Setting up primary"
+20:16:12.949Z restore Cluster: ready=0 phase="Setting up primary"
+20:16:28.295Z restore Cluster: ready=0 phase="Setting up primary"
+20:16:43.615Z restore Cluster: ready=0 phase="Setting up primary"
+20:16:58.783Z restore Cluster: ready=0 phase="Setting up primary"
+20:17:13.951Z restore Cluster: ready=0 phase="Setting up primary"
+20:17:29.270Z restore Cluster: ready=0 phase="Setting up primary"
+20:17:44.619Z restore Cluster: ready=0 phase="Setting up primary"
+20:17:59.939Z restore Cluster: ready=0 phase="Setting up primary"
+20:18:15.272Z restore Cluster: ready=0 phase="Setting up primary"
+20:18:30.600Z restore Cluster: ready=0 phase="Setting up primary"
+20:18:45.884Z restore Cluster: ready=0 phase="Setting up primary"
+20:19:01.208Z restore Cluster: ready=0 phase="Setting up primary"
+20:19:16.527Z restore Cluster: ready=0 phase="Setting up primary"
+20:19:31.847Z restore Cluster: ready=0 phase="Setting up primary"
+20:19:47.170Z restore Cluster: ready=0 phase="Setting up primary"
+20:20:02.504Z restore Cluster: ready=0 phase="Setting up primary"
+20:20:17.840Z restore Cluster: ready=0 phase="Setting up primary"
+20:20:33.164Z restore Cluster: ready=0 phase="Setting up primary"
+20:20:48.486Z restore Cluster: ready=0 phase="Setting up primary"
+20:21:03.804Z restore Cluster: ready=0 phase="Setting up primary"
+20:21:19.127Z restore Cluster: ready=0 phase="Setting up primary"
+20:21:34.294Z restore Cluster: ready=0 phase="Setting up primary"
+20:21:49.616Z restore Cluster: ready=0 phase="Setting up primary"
+20:22:05.007Z restore Cluster: ready=0 phase="Setting up primary"
+20:22:20.289Z restore Cluster: ready=0 phase="Setting up primary"
+20:22:35.634Z restore Cluster: ready=0 phase="Setting up primary"
+20:22:50.954Z restore Cluster: ready=0 phase="Setting up primary"
+20:23:06.122Z restore Cluster: ready=0 phase="Setting up primary"
+20:23:21.443Z restore Cluster: ready=0 phase="Setting up primary"
+20:23:36.667Z restore Cluster: ready=0 phase="Setting up primary"
+20:23:51.985Z restore Cluster: ready=0 phase="Setting up primary"
+20:24:07.304Z restore Cluster: ready=0 phase="Setting up primary"
+20:24:22.628Z restore Cluster: ready=0 phase="Setting up primary"
+20:24:37.964Z restore Cluster: ready=0 phase="Setting up primary"
+20:24:53.282Z restore Cluster: ready=0 phase="Setting up primary"
+20:25:08.605Z restore Cluster: ready=0 phase="Setting up primary"
+20:25:23.950Z restore Cluster: ready=0 phase="Setting up primary"
+20:25:39.275Z restore Cluster: ready=0 phase="Setting up primary"
+20:25:54.446Z restore Cluster: ready=0 phase="Setting up primary"
+20:26:09.612Z restore Cluster: ready=0 phase="Setting up primary"
+20:26:24.935Z restore Cluster: ready=0 phase="Setting up primary"
+20:26:40.259Z restore Cluster: ready=0 phase="Setting up primary"
+20:26:55.594Z restore Cluster: ready=0 phase="Waiting for the instances to become active"
+20:27:10.801Z restore Cluster: ready=0 phase="Primary instance is being restarted without a switchover"
+20:27:26.126Z measurement: Cluster auth-restore-20261003t200637z-d173f1ac creation to Ready: 20m24s
+20:27:26.150Z assert PASS: restore Cluster Ready within 30 min (took 20m24s, phase "Cluster in healthy state")
+20:27:26.462Z assert PASS: restored instance pod carries the restore-drill label (veridex.io/restore-drill="true")
+20:27:27.511Z assert PASS: restored instance promoted (not in recovery) (pg_is_in_recovery=[f])
+20:27:28.515Z assert PASS: restored api_keys equals the source at T (restored=0:- source=0:-)
+20:27:28.515Z assert PASS: restored group_members equals the source at T (restored=0:- source=0:-)
+20:27:28.515Z assert PASS: restored group_roles equals the source at T (restored=0:- source=0:-)
+20:27:28.515Z assert PASS: restored groups equals the source at T (restored=0:- source=0:-)
+20:27:28.515Z assert PASS: restored permissions equals the source at T (restored=32:61a4ba71f476857b4f91319189b8a410 source=32:61a4ba71f476857b4f91319189b8a410)
+20:27:28.515Z assert PASS: restored rbac_generation equals the source at T (restored=1:b7e5885c7848f97b65312a71c7d2aeb0 source=1:b7e5885c7848f97b65312a71c7d2aeb0)
+20:27:28.515Z assert PASS: restored role_permissions equals the source at T (restored=54:e99d62ea61901a303932121f39115146 source=54:e99d62ea61901a303932121f39115146)
+20:27:28.515Z assert PASS: restored roles equals the source at T (restored=9:486b77ca65fcc50d66cb9536311dfecd source=9:486b77ca65fcc50d66cb9536311dfecd)
+20:27:28.515Z assert PASS: restored schema_migrations equals the source at T (restored=1:7af6792e2c2dfb9b732dc3ec3d83e75b source=1:7af6792e2c2dfb9b732dc3ec3d83e75b)
+20:27:28.515Z assert PASS: restored tenants equals the source at T (restored=5:0b1c521345591d0f57de09fa42b48f22 source=5:0b1c521345591d0f57de09fa42b48f22)
+20:27:28.515Z assert PASS: restored user_mfa equals the source at T (restored=1:b784b288105f4f3e090bd1952392cb3e source=1:b784b288105f4f3e090bd1952392cb3e)
+20:27:28.515Z assert PASS: restored user_permissions equals the source at T (restored=0:- source=0:-)
+20:27:28.515Z assert PASS: restored user_roles equals the source at T (restored=12:34835b0d7c195713e6ac6261d99b8097 source=12:34835b0d7c195713e6ac6261d99b8097)
+20:27:28.515Z assert PASS: restored users equals the source at T (restored=9:f1f9165080aff655bab35b4849ece7fd source=9:f1f9165080aff655bab35b4849ece7fd)
+20:27:28.515Z assert PASS: restored webauthn_credentials equals the source at T (restored=0:- source=0:-)
+20:27:29.432Z assert PASS: recovery stopped at the target time, not at the end of the archive (history: before 2026-10-03T20:06:48.751775Z; want before a commit in (T=2026-10-03T20:06:47Z, 2026-10-03T20:06:50.494327Z])
+20:27:30.099Z assert PASS: restore Cluster used only the restore key (externalClusters barmanObjectName=[auth-restore-20261003t200637z-d173f1ac-source], plugins (WAL archiver)=0, ObjectStore auth-restore-20261003t200637z-d173f1ac-source credentials -> auth-restore-20261003t200637z-d173f1ac-b2/auth-restore-20261003t200637z-d173f1ac-b2)
+20:27:30.447Z cleanup: restore PVCs [{auth-restore-20261003t200637z-d173f1ac-1 pvc-195b0afc-6aa3-4c99-aa46-0166099e47a8} {auth-restore-20261003t200637z-d173f1ac-1-wal pvc-3261572a-bcd5-4923-91e6-702918c17cdb}]
+20:27:30.791Z cleanup: Cluster auth-restore-20261003t200637z-d173f1ac deleted
+20:27:41.621Z cleanup: restore PVCs gone
+20:27:42.319Z cleanup: PV pvc-195b0afc-6aa3-4c99-aa46-0166099e47a8 (claim veridex-auth/auth-restore-20261003t200637z-d173f1ac-1) deleted
+20:27:43.067Z cleanup: Longhorn volume longhorn-system/pvc-195b0afc-6aa3-4c99-aa46-0166099e47a8 deleted
+20:27:43.758Z cleanup: PV pvc-3261572a-bcd5-4923-91e6-702918c17cdb (claim veridex-auth/auth-restore-20261003t200637z-d173f1ac-1-wal) deleted
+20:27:44.422Z cleanup: Longhorn volume longhorn-system/pvc-3261572a-bcd5-4923-91e6-702918c17cdb deleted
+20:27:44.796Z cleanup: ObjectStore auth-restore-20261003t200637z-d173f1ac-source deleted
+20:27:45.140Z cleanup: Secret auth-restore-20261003t200637z-d173f1ac-b2 deleted
+
+--- exec veridex-auth/auth-1 authdb: SELECT 'api_keys=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM api_keys t; SELECT 'group_members=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM group_members t; SELECT 'group_roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM group_roles t; SELECT 'groups=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM groups t; SELECT 'permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM permissions t; SELECT 'rbac_generation=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM rbac_generation t; SELECT 'role_permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM role_permissions t; SELECT 'roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM roles t; SELECT 'schema_migrations=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM schema_migrations t; SELECT 'tenants=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM tenants t; SELECT 'user_mfa=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_mfa t; SELECT 'user_permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_permissions t; SELECT 'user_roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_roles t; SELECT 'users=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM users t; SELECT 'webauthn_credentials=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM webauthn_credentials t ---
+stdout:
+api_keys=0:-
+group_members=0:-
+group_roles=0:-
+groups=0:-
+permissions=32:61a4ba71f476857b4f91319189b8a410
+rbac_generation=1:b7e5885c7848f97b65312a71c7d2aeb0
+role_permissions=54:e99d62ea61901a303932121f39115146
+roles=9:486b77ca65fcc50d66cb9536311dfecd
+schema_migrations=1:7af6792e2c2dfb9b732dc3ec3d83e75b
+tenants=5:0b1c521345591d0f57de09fa42b48f22
+user_mfa=1:b784b288105f4f3e090bd1952392cb3e
+user_permissions=0:-
+user_roles=12:34835b0d7c195713e6ac6261d99b8097
+users=9:f1f9165080aff655bab35b4849ece7fd
+webauthn_credentials=0:-
+
+stderr:
+
+--- exec veridex-auth/auth-1 postgres: SELECT pg_walfile_name(pg_current_wal_lsn()) || '|' || to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') ---
+stdout:
+0000000100000004000000E4|2026-10-03T20:06:43.081455Z
+
+stderr:
+
+--- exec veridex-auth/auth-1 postgres: SELECT now() > '2026-10-03T20:06:47Z'::timestamptz ---
+stdout:
+f
+
+stderr:
+
+--- exec veridex-auth/auth-1 postgres: SELECT now() > '2026-10-03T20:06:47Z'::timestamptz ---
+stdout:
+f
+
+stderr:
+
+--- exec veridex-auth/auth-1 postgres: SELECT now() > '2026-10-03T20:06:47Z'::timestamptz ---
+stdout:
+t
+
+stderr:
+
+--- exec veridex-auth/auth-1 authdb: SELECT pg_current_xact_id() ---
+stdout:
+150414
+
+stderr:
+
+--- exec veridex-auth/auth-1 authdb: SELECT 'api_keys=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM api_keys t; SELECT 'group_members=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM group_members t; SELECT 'group_roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM group_roles t; SELECT 'groups=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM groups t; SELECT 'permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM permissions t; SELECT 'rbac_generation=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM rbac_generation t; SELECT 'role_permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM role_permissions t; SELECT 'roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM roles t; SELECT 'schema_migrations=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM schema_migrations t; SELECT 'tenants=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM tenants t; SELECT 'user_mfa=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_mfa t; SELECT 'user_permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_permissions t; SELECT 'user_roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_roles t; SELECT 'users=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM users t; SELECT 'webauthn_credentials=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM webauthn_credentials t ---
+stdout:
+api_keys=0:-
+group_members=0:-
+group_roles=0:-
+groups=0:-
+permissions=32:61a4ba71f476857b4f91319189b8a410
+rbac_generation=1:b7e5885c7848f97b65312a71c7d2aeb0
+role_permissions=54:e99d62ea61901a303932121f39115146
+roles=9:486b77ca65fcc50d66cb9536311dfecd
+schema_migrations=1:7af6792e2c2dfb9b732dc3ec3d83e75b
+tenants=5:0b1c521345591d0f57de09fa42b48f22
+user_mfa=1:b784b288105f4f3e090bd1952392cb3e
+user_permissions=0:-
+user_roles=12:34835b0d7c195713e6ac6261d99b8097
+users=9:f1f9165080aff655bab35b4849ece7fd
+webauthn_credentials=0:-
+
+stderr:
+
+--- exec veridex-auth/auth-1 postgres: SELECT pg_walfile_name(pg_current_wal_lsn()) || '|' || to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') ---
+stdout:
+0000000100000004000000E4|2026-10-03T20:06:50.494327Z
+
+stderr:
+
+--- exec veridex-auth/auth-1 postgres: SELECT pg_switch_wal(); SELECT failed_count FROM pg_stat_archiver ---
+stdout:
+4/E400BBD0
+106
+
+stderr:
+
+--- exec veridex-auth/auth-1 postgres: SELECT coalesce(last_archived_wal, '') || '|' || failed_count FROM pg_stat_archiver ---
+stdout:
+0000000100000004000000E4|106
+
+stderr:
+
+--- exec veridex-auth/auth-restore-20261003t200637z-d173f1ac-1 postgres: SELECT pg_is_in_recovery() ---
+stdout:
+f
+
+stderr:
+
+--- exec veridex-auth/auth-restore-20261003t200637z-d173f1ac-1 authdb: SELECT 'api_keys=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM api_keys t; SELECT 'group_members=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM group_members t; SELECT 'group_roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM group_roles t; SELECT 'groups=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM groups t; SELECT 'permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM permissions t; SELECT 'rbac_generation=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM rbac_generation t; SELECT 'role_permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM role_permissions t; SELECT 'roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM roles t; SELECT 'schema_migrations=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM schema_migrations t; SELECT 'tenants=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM tenants t; SELECT 'user_mfa=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_mfa t; SELECT 'user_permissions=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_permissions t; SELECT 'user_roles=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM user_roles t; SELECT 'users=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM users t; SELECT 'webauthn_credentials=' || count(*) || ':' || coalesce(md5(string_agg(t::text, E'\n' ORDER BY t::text)), '-') FROM webauthn_credentials t ---
+stdout:
+api_keys=0:-
+group_members=0:-
+group_roles=0:-
+groups=0:-
+permissions=32:61a4ba71f476857b4f91319189b8a410
+rbac_generation=1:b7e5885c7848f97b65312a71c7d2aeb0
+role_permissions=54:e99d62ea61901a303932121f39115146
+roles=9:486b77ca65fcc50d66cb9536311dfecd
+schema_migrations=1:7af6792e2c2dfb9b732dc3ec3d83e75b
+tenants=5:0b1c521345591d0f57de09fa42b48f22
+user_mfa=1:b784b288105f4f3e090bd1952392cb3e
+user_permissions=0:-
+user_roles=12:34835b0d7c195713e6ac6261d99b8097
+users=9:f1f9165080aff655bab35b4849ece7fd
+webauthn_credentials=0:-
+
+stderr:
+
+--- exec veridex-auth/auth-restore-20261003t200637z-d173f1ac-1 postgres: SELECT pg_read_file('pg_wal/' || name) FROM pg_ls_waldir() WHERE name ~ '^[0-9A-F]{8}\.history$' ORDER BY name DESC LIMIT 1 ---
+stdout:
+1	4/E400B988	before 2026-10-03 20:06:48.751775+00
+
+
+
+stderr:
