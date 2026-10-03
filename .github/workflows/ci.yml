@@ -27,6 +27,7 @@ jobs:
       rbac: ${{ steps.filter.outputs.rbac }}
       object: ${{ steps.filter.outputs.object }}
       declared: ${{ steps.filter.outputs.declared }}
+      auth: ${{ steps.filter.outputs.auth }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
     steps:
@@ -398,3 +399,46 @@ jobs:
       # authorizes enforcing it. Schema only: this k3s has no Cilium.
       - name: Validate declared policies server-side
         run: python3 scripts/test-declared-network-policies.py
+
+  auth-service-admission:
+    name: Auth Service rendered manifests and admission (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.auth == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
+
+      - name: Install pinned lint dependencies
+        run: pip install --disable-pip-version-check -r scripts/requirements-lint.txt
+
+      # Unit 51 exit-gate item 1: rendered-manifest validation and policy
+      # results. Renders the unit without its SOPS secrets, then admits every
+      # object and pod template against a throwaway k3s that carries the
+      # committed admission policies. Four negative controls must be refused
+      # by the named mechanism, so a green result cannot be vacuous.
+      - name: Render the Auth Service and run admission
+        run: python3 scripts/test-auth-service-admission.py --out build/auth-service-admission
+
+      - name: Add the report to the job summary
+        if: always()
+        run: |
+          if [ -f build/auth-service-admission/report.md ]; then
+            cat build/auth-service-admission/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the rendered manifests and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth-service-admission-${{ github.sha }}
+          path: build/auth-service-admission/
+          retention-days: 90
+          if-no-files-found: warn
