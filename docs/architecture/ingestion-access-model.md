@@ -128,7 +128,8 @@ Approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "approve"
 in the planning session. No agent review is recorded for this approval.
 
 **Sole-operator exception.** Daniel Gessel is the only human and holds every
-role. The exception ends when a second human approver is named, and must end
+role. The exception ends when a second human approver is onboarded (see "Onboarding
+conditions for reviewer #2"), and must end
 before any real Confidential-or-above content is admitted. Agents are advisors
 only: their reviews are kept as evidence (agent, model, date) and never count
 as an approver or second approver.
@@ -154,6 +155,7 @@ as an approver or second approver.
 | 16 | The SLO targets in `ingestion-service-slos.md` are approved as provisional, unmeasured values |
 | 17 | The Top Secret compliance reviewer for now is named "Top Secret reviewer #1" (2026-10-03, reply "Change Name to Top Secret reviewer #1"). Naming one slot does not create a second human approver, so Top Secret stays not admittable |
 | 18 | The second reviewer slot is named "Top Secret reviewer #2" (2026-10-03, reply "Name second reviewer as Top Secret reviewer #2"). It is the named slot for the second human approver that decisions 2, 3, and 4 require. The holder is not recorded. The requirement is met only when a human other than the holder of "Top Secret reviewer #1", the owner, and the requester holds it, so Top Secret stays not admittable and downgrades stay prohibited until then |
+| 19 | Daniel Gessel stated on 2026-10-03 (reply "yes") that a real person other than the holder of "Top Secret reviewer #1" will hold "Top Secret reviewer #2". The holder's name is kept in a private record outside the repository. Top Secret stays not admittable until the onboarding conditions below are met |
 
 **Still open (EG63 cannot pass yet).**
 - The control mapping is written, and its IDs and titles were checked against public
@@ -164,3 +166,23 @@ as an approver or second approver.
 - Top Secret's compliance reviewer is "Top Secret reviewer #1" for now (decision 17). "Top Secret reviewer #2" is the named slot
   for the second human approver (decision 18), with no holder recorded. A second human
   approver is still required before Top Secret can be admitted.
+
+## Onboarding conditions for reviewer #2
+
+A second human has been identified (decision 19), but not onboarded. Each
+condition below needs retained evidence, and none can be met by a placeholder
+name or an agent. Until all hold, Top Secret stays not admittable, downgrades stay
+prohibited, and the sole-operator exception stays in force.
+
+| # | Condition | Evidence to keep |
+| --- | --- | --- |
+| 1 | The person has their own Auth Service identity and multi-factor authentication. No credential, device, or password vault is shared with the holder of "Top Secret reviewer #1". | Identity ID and the date MFA was enrolled, with no secret in the record |
+| 2 | The Auth Service issues the `classification-approver` role, and `break-glass-approver` if the holder is to approve break-glass, to that identity only. | A claims capture that validates against the D98 schema |
+| 3 | The person has accepted the reviewer duties in writing. | The acceptance, kept privately |
+| 4 | The holder's real name and contact are recorded outside the repository. | The location of the private record |
+| 5 | A separation test with the real accounts shows that the second approver can approve, and that neither the owner, the requester, nor the holder of "Top Secret reviewer #1" can approve their own change. | The test output, dated |
+| 6 | Reviewer #2 is recorded in custody as the second approver of record. | The custody entry |
+
+Meeting these conditions ends the sole-operator exception for the second-approver
+rules. Top Secret still needs the other conditions: counsel's confirmation of
+retention, the per-level key mechanism (D101), and downstream enforcement (D103).
