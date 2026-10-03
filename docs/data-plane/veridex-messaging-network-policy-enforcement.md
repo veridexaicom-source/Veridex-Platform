@@ -1,4 +1,4 @@
-# veridex-messaging — network policy enforcement: test plan and rollback
+# veridex-messaging — network policy enforcement: test procedure and rollback
 
 This is the second Wave 6 namespace to be enforced after O10 was
 decommissioned (ledger O19); `veridex-derived` was first. The policies move
