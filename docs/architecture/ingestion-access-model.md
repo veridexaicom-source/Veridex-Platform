@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DECISIONS APPROVED 2026-10-02`; D96 open items remain (see Approval record) |
+| Status | `DECISIONS APPROVED` 2026-10-02 to 2026-10-03; one open item, the per-level key mechanism (D101), is deferred |
 | Approver | Daniel Gessel (`gesseld`), sole approver under the sole-operator exception |
 | Deliverable | D96 of the Enterprise Ingestion Service plan |
 | Source | Originally moved from plan Section 8.6; maintained here |

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED`; control IDs and titles verified 2026-10-03 against public catalog listings |
+| Status | `ACCEPTED` for EG63 by Daniel Gessel on 2026-10-03 (reply "treat EG63 as passed with the key mechanism deferred"); IDs and titles verified against public listings |
 | Deliverable | D96 control mapping for the Enterprise Ingestion Service plan |
 | Source rules | Access model decisions and invariants 13 to 20 in the plan |
 | Evidence label | `DOCUMENTED`: IDs and titles match public listings; the fit of each control to each rule is judgment |
