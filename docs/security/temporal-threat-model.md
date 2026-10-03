@@ -68,7 +68,7 @@ A threat leaves `SPECIFIED` only when its gate passes with retained evidence.
 | TM-4 | Plaintext internode gRPC is read or forged inside the cluster | Exposed | Internode mTLS from `temporal-ca` | Plaintext connections refused; heartbeat unbroken (EG2) | `SPECIFIED` |
 | TM-5 | A stolen Temporal token is replayed | Not applicable today | Lifetime of minutes; audience `temporal-frontend`; TLS on 7233; tokens never logged | An expired token is refused (EG4); a log and evidence scan finds no token (closure) | `SPECIFIED` |
 | TM-6 | A stolen workload credential is used to mint tokens | Today one shared API key gates all service-token minting | Per-workload credential (O22, D1): a projected ServiceAccount token, audience-bound and short-lived, checked by auth-service offline against the cluster JWKS (gate ledger O23, which replaces the TokenReview proposal); a token maps to exactly one role. Accepted limitation: a stolen projected token stays valid until it expires, even after its pod is deleted, so its lifetime is kept short | Another ServiceAccount's token, or a wrong audience, gets no Temporal token (EG3) | `SPECIFIED` |
-| TM-7 | A client obtains more permission than it needs, for example the worker gets `admin` | Every caller has all rights today | auth-service maps each ServiceAccount to one role: the worker `veridex:worker`, the UI `veridex:read`, the namespace Job `veridex:admin`, nothing else | The worker is refused an admin call; the UI is refused a signal (EG4). The exact API set of the OSS `worker` role is **UNKNOWN** and is established in TA-2 | `SPECIFIED` |
+| TM-7 | A client obtains more permission than it needs, for example the worker gets `admin` | Every caller has all rights today | auth-service maps each ServiceAccount to one role: the worker `veridex:write`, the UI `veridex:read`, the namespace Job `veridex:admin`, nothing else. The OSS `worker` role grants no namespace API at all (it ranks below `read`; VERIFIED against server v1.31.2, `docs/evidence/temporal-auth/ta2-permissions-2026-10-03.md`), so `write` is the lowest role that can poll. Accepted: `write` also allows terminate, reset and signal in `veridex`; the default authorizer has no narrower role | The worker is refused an admin call; the UI is refused a signal (EG4) | `SPECIFIED` |
 | TM-8 | A client calls the internal frontend, which bypasses authorization | Not applicable (it is not enabled) | Network policy admits the internal frontend's port only from Temporal service pods. Its port is **UNKNOWN** and is read from the rendered chart in TA-3 | From `veridex-workers` and the UI, the internal-frontend port is refused (EG4) | `SPECIFIED` |
 | TM-9 | JWKS is fetched over plain HTTP, so a party in the network path substitutes keys and forges tokens | Not applicable (no authorizer) | Egress from Temporal to auth-service only, on the JWKS port; and TLS on the JWKS endpoint, or a JWKS copy delivered through GitOps, decided in TA-3 | No other path to the JWKS host; a forged token signed by an unknown key is refused (EG4) | `SPECIFIED` |
 | TM-10 | The web UI exposes histories or actions to anyone holding the basic-auth credential | Full API rights today | Read-only token (O22, D2); basic auth stays; OIDC is revisited when a provider exists | A UI-originated signal or terminate is refused (EG4) | `SPECIFIED` |
@@ -80,10 +80,10 @@ A threat leaves `SPECIFIED` only when its gate passes with retained evidence.
 
 ## What blocks EG1
 
-Nothing is `OPEN`. Three items carry `UNKNOWN` facts, each with a phase that
-must resolve it before its gate can pass:
+Nothing is `OPEN`. Two items carry `UNKNOWN` facts, each with a phase that
+must resolve it before its gate can pass. (TM-7's, the API set of the OSS
+`worker` role, was resolved in TA-2: it grants none.)
 
-- **TM-7:** the exact API set of the OSS `worker` role (TA-2).
 - **TM-8:** the internal frontend's port (TA-3).
 - **TM-9:** TLS on the JWKS endpoint or a GitOps-delivered JWKS copy (TA-3).
 
