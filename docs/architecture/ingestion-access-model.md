@@ -152,7 +152,7 @@ as an approver or second approver.
 | 14 | Provisional: maximum revocation lag 5 minutes; label review period 12 months for Confidential and above |
 | 15 | Provisional retention per level and data class, set to best practice by Daniel Gessel's delegation on 2026-10-02 (see `ingestion-service-slos.md`); counsel or the product owner confirms before real classified admission |
 | 16 | The SLO targets in `ingestion-service-slos.md` are approved as provisional, unmeasured values |
-| 17 | Daniel Gessel is the Top Secret compliance reviewer for now (named 2026-10-03, reply "name gessel Daniel for now"). It does not meet the second-human requirement, so Top Secret stays not admittable |
+| 17 | The Top Secret compliance reviewer for now is named "Top Secret reviewer #1" (2026-10-03, reply "Change Name to Top Secret reviewer #1"). Naming one slot does not create a second human approver, so Top Secret stays not admittable |
 
 **Still open (EG63 cannot pass yet).**
 - The control mapping is written, and its IDs and titles were checked against public
@@ -160,5 +160,5 @@ as an approver or second approver.
 - The D97 and D98 schemas exist and pass their tests.
 - The per-level key mechanism is `UNKNOWN` until D101.
 - Retention per level is provisional (decision 15) and needs counsel or product confirmation before real classified admission.
-- Top Secret's compliance reviewer is Daniel Gessel for now (decision 17). A second human
+- Top Secret's compliance reviewer is "Top Secret reviewer #1" for now (decision 17). A second human
   approver is still required before Top Secret can be admitted.
