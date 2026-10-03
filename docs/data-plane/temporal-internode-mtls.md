@@ -1,0 +1,66 @@
+# Temporal internode mTLS — test procedure and rollback
+
+Phase TA-1 of `docs/Engineering Documents/temporal-client-auth-plan.md`
+(deliverables D5-D7, gate EG2). It is a high-risk change under CLAUDE.md
+section 12 (networking, auth and secrets): **merging it is the change.**
+
+## What changes
+
+| Object | Change |
+| --- | --- |
+| `kubernetes/platform/workflow/temporal/04-internode-tls.yaml` | **New** Certificate `temporal-internode-tls` from the existing `temporal-ca` Issuer. Usages serverAuth and clientAuth. SAN `temporal-internode.veridex-messaging.svc`. 90-day lifetime, renewed 30 days before expiry. Sync-wave -2. |
+| `gitops/vendor/temporal/values.yaml` | `global.tls.internode`: server `requireClientAuth: true` with the internode CA; client `serverName` and the same CA. The internode Secret is mounted whole into every server pod. |
+| `kubernetes/platform/workflow/temporal/temporal.yaml` | Re-rendered by `render.py`. The config gains the `internode` block, and the 4 server Deployments gain the mount and a new config checksum, so **all four restart**. The web UI, the schema Job and the namespace Job are unchanged. |
+| `gitops/vendor/temporal/render.py` | New assertion: the rendered config requires internode client certificates; every server Deployment mounts the whole internode Secret at `/etc/temporal/tls/internode`; the schema Job and web UI never reference it. |
+
+**Unchanged:**
+- Frontend TLS stays server-only (gate ledger O22, D3: tokens, not client
+  certificates).
+- No new CA, and `temporal-ca`'s key stays in `veridex-messaging`.
+- The network policies already admit all ports between Temporal pods.
+
+## Facts relied on
+
+- **DOCUMENTED** (Temporal configuration reference, `tls`): with internode
+  client authentication, the internode server certificate is also the
+  client certificate between services. It must therefore carry both
+  serverAuth and clientAuth, and be on every role.
+- **VERIFIED** (render, 2026-10-03): the rendered config and pod specs are as
+  in the table above, and every `render.py` assertion passes.
+- **UNKNOWN until the live test:** whether ringpop membership (6933-6939)
+  is covered by this TLS. Membership is not gRPC; test T4 measures it.
+
+## Current state (2026-10-03)
+
+- Temporal 1.31.2: frontend, history, matching and worker, 1 replica each.
+- Internode traffic is plaintext.
+- `veridex-messaging` is enforced, and admits `world` on 7234/7235 (decision
+  "A").
+- The heartbeat worker (generation 6) is the only client.
+
+## Failure modes
+
+| Failure | Symptom | Response |
+| --- | --- | --- |
+| Pods on old and new config overlap during the restart | Brief internal RPC errors; heartbeat ticks delayed by up to a few minutes | Expected. It converges once all four run the new config. |
+| Certificate not issued | Argo CD waits at wave -2 (Certificate not Ready); Temporal is untouched | Fix the Certificate; nothing else changed |
+| Certificate missing a usage, or wrong SAN | Services cannot reach each other; workflows stall; `TemporalWorkerHeartbeatStale` | Revert |
+| A service config error | A pod crash-loops | Revert |
+
+**Blast radius:** Temporal Server only. Workflow history is in PostgreSQL and
+is not touched.
+
+## Live test (after `temporal` is Synced at the merge commit)
+
+| # | Test | Pass condition |
+| --- | --- | --- |
+| T1 | Certificate | `temporal-internode-tls` Ready. Its Secret holds a certificate with serverAuth, clientAuth and the SAN, signed by `temporal-ca`. |
+| T2 | Services healthy | Frontend, history, matching and worker Ready, and restarts settle to 0 new, for 30 minutes |
+| T3 | Workflows continue | The heartbeat resumes after the restart with no seq gap or duplicate; no TemporalWorker alert fires |
+| T4 | mTLS enforced | A one-off probe Job, curl 8.16.0 pinned by digest, classifies each port's TLS handshake as follows. The classifier was rehearsed locally on 2026-10-03 against `openssl s_server -Verify 1`. **History 7234 and matching 7235:** without a client certificate `MTLS_REQUIRED`; with the internode certificate `TLS_OK`. **Frontend 7233:** without a client certificate `TLS_OK` (server-only by design). **Membership 6934:** recorded as found, to resolve the UNKNOWN. |
+
+## Rollback
+
+Revert the pull request. The four services restart without internode TLS,
+and the Certificate and its Secret are pruned. Workflow history is
+unaffected.

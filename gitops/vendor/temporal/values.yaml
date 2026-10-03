@@ -35,9 +35,17 @@ server:
     - name: frontend-tls
       secret:
         secretName: temporal-frontend-tls
+    # Internode mTLS (client-auth plan TA-1; 04-internode-tls.yaml). Every
+    # role serves and dials with it, so every server pod mounts it whole.
+    - name: internode-tls
+      secret:
+        secretName: temporal-internode-tls
   additionalVolumeMounts:
     - name: frontend-tls
       mountPath: /etc/temporal/tls/frontend
+      readOnly: true
+    - name: internode-tls
+      mountPath: /etc/temporal/tls/internode
       readOnly: true
 
   config:
@@ -53,6 +61,22 @@ server:
       # Re-read the certificate files hourly so a cert-manager renewal takes
       # effect without a restart.
       refreshInterval: 1h
+      # Internode mTLS (client-auth plan TA-1). History, matching, worker and
+      # frontend authenticate each other with temporal-internode-tls: it is
+      # the server certificate AND the client certificate between services,
+      # so it carries serverAuth and clientAuth. serverName is the fixed
+      # identity in that certificate (services dial each other by pod IP).
+      internode:
+        server:
+          certFile: /etc/temporal/tls/internode/tls.crt
+          keyFile: /etc/temporal/tls/internode/tls.key
+          requireClientAuth: true
+          clientCaFiles:
+            - /etc/temporal/tls/internode/ca.crt
+        client:
+          serverName: temporal-internode.veridex-messaging.svc
+          rootCaFiles:
+            - /etc/temporal/tls/internode/ca.crt
       frontend:
         server:
           certFile: /etc/temporal/tls/frontend/tls.crt

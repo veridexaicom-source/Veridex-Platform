@@ -1,0 +1,45 @@
+---
+# Temporal client-auth plan, Phase TA-1 (D5): the internode certificate.
+# Issued by the same Temporal-only CA as the frontend certificate
+# (02-frontend-tls.yaml), so no new CA and no CA key leaves this namespace
+# (gate ledger O22, D3).
+#
+# With internode `requireClientAuth: true`, Temporal uses this one
+# certificate both to SERVE internal RPCs (history, matching, worker) and as
+# the CLIENT certificate between services (Temporal docs, configuration
+# reference, tls). So it carries BOTH serverAuth and clientAuth, and every
+# server Deployment mounts it (gitops/vendor/temporal/values.yaml).
+#
+# Services dial each other by pod IP, so the identity checked is a fixed
+# name: `internode.client.serverName` = temporal-internode.veridex-messaging.svc.
+# That name is an identity, not a resolvable Service.
+#
+# Never mount the temporal-ca Secret anywhere: it holds the CA private key.
+# Sync-wave -2: the Secret must exist before the server Deployments (wave 0).
+# Renewal: whole-directory mounts plus the 1h tls.refreshInterval pick up a
+# renewed certificate without a restart.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: temporal-internode-tls
+  namespace: veridex-messaging
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  secretName: temporal-internode-tls
+  duration: 2160h
+  renewBefore: 720h
+  usages:
+    - server auth
+    - client auth
+    - digital signature
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - temporal-internode.veridex-messaging.svc
+  issuerRef:
+    name: temporal-ca
+    kind: Issuer
+    group: cert-manager.io

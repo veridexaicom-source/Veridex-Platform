@@ -15,6 +15,7 @@ resources:
   - 01-gate14-verification-serviceaccount.yaml
   - 02-frontend-tls.yaml
   - 03-public-route.yaml
+  - 04-internode-tls.yaml
   - temporal.yaml
   - db-credentials/
   - ui-basic-auth/

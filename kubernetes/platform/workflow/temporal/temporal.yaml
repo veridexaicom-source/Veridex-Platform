@@ -15,7 +15,7 @@ metadata:
     app.kubernetes.io/part-of: temporal
   namespace: veridex-messaging
 data:
-  config_template.yaml: "# enable-template\nlog:\n  stdout: true\n  level: \"info\"\n\npersistence:\n  datastores:\n    default:\n      sql:\n        connectAddr: temporal-rw.veridex-database.svc.cluster.local:5432\n        connectProtocol: tcp\n        databaseName: temporal\n        driverName: postgres12\n        maxConnLifetime: 1h\n        maxConns: 5\n        maxIdleConns: 5\n        password: {{ env \"TEMPORAL_DEFAULT_STORE_PASSWORD\" | quote }}\n        pluginName: postgres12\n        tls:\n          enableHostVerification: false\n          enabled: true\n        user: temporal\n    visibility:\n      sql:\n        connectAddr: temporal-rw.veridex-database.svc.cluster.local:5432\n        connectProtocol: tcp\n        databaseName: temporal_visibility\n        driverName: postgres12\n        maxConnLifetime: 1h\n        maxConns: 5\n        maxIdleConns: 5\n        password: {{ env \"TEMPORAL_VISIBILITY_STORE_PASSWORD\" | quote }}\n        pluginName: postgres12\n        tls:\n          enableHostVerification: false\n          enabled: true\n        user: temporal\n  defaultStore: default\n  numHistoryShards: 512\n  visibilityStore: visibility\n\nglobal:\n  membership:\n    name: temporal\n    maxJoinDuration: 30s\n    broadcastAddress: {{ env \"POD_IP\" | quote }}\n\n  pprof:\n    port: 7936\n\n  metrics:\n    tags:\n      type: {{ env \"TEMPORAL_SERVICES\" | quote }}\n    prometheus:\n      listenAddress: 0.0.0.0:9090\n      timerType: histogram\n  tls:\n      frontend:\n        client:\n          rootCaFiles:\n          - /etc/temporal/tls/frontend/ca.crt\n          serverName: temporal-frontend.veridex-messaging.svc\n        server:\n          certFile: /etc/temporal/tls/frontend/tls.crt\n          keyFile: /etc/temporal/tls/frontend/tls.key\n          requireClientAuth: false\n      refreshInterval: 1h\n\nservices:\n  frontend:\n    rpc:\n      grpcPort: 7233\n      httpPort: 7243\n      membershipPort: 6933\n      bindOnIP: \"0.0.0.0\"\n\n  history:\n    rpc:\n      grpcPort: 7234\n      membershipPort: 6934\n      bindOnIP: \"0.0.0.0\"\n\n  matching:\n    rpc:\n      grpcPort: 7235\n      membershipPort: 6935\n      bindOnIP: \"0.0.0.0\"\n\n  worker:\n    rpc:\n      membershipPort: 6939\n      bindOnIP: \"0.0.0.0\"\n\nclusterMetadata:\n  enableGlobalNamespace: false\n  failoverVersionIncrement: 10\n  masterClusterName: \"active\"\n  currentClusterName: \"active\"\n  clusterInformation:\n    active:\n      enabled: true\n      initialFailoverVersion: 1\n      rpcName: \"temporal-frontend\"\n      rpcAddress: \"127.0.0.1:7233\"\n      httpAddress: \"127.0.0.1:7243\"\n\ndcRedirectionPolicy:\n  policy: \"noop\"\n  toDC: \"\"\n\narchival:\n  status: \"disabled\"\npublicClient:\n  hostPort: \"temporal-frontend:7233\"\n\ndynamicConfigClient:\n  filepath: \"/etc/temporal/dynamic_config/dynamic_config.yaml\"\n  pollInterval: \"10s\""
+  config_template.yaml: "# enable-template\nlog:\n  stdout: true\n  level: \"info\"\n\npersistence:\n  datastores:\n    default:\n      sql:\n        connectAddr: temporal-rw.veridex-database.svc.cluster.local:5432\n        connectProtocol: tcp\n        databaseName: temporal\n        driverName: postgres12\n        maxConnLifetime: 1h\n        maxConns: 5\n        maxIdleConns: 5\n        password: {{ env \"TEMPORAL_DEFAULT_STORE_PASSWORD\" | quote }}\n        pluginName: postgres12\n        tls:\n          enableHostVerification: false\n          enabled: true\n        user: temporal\n    visibility:\n      sql:\n        connectAddr: temporal-rw.veridex-database.svc.cluster.local:5432\n        connectProtocol: tcp\n        databaseName: temporal_visibility\n        driverName: postgres12\n        maxConnLifetime: 1h\n        maxConns: 5\n        maxIdleConns: 5\n        password: {{ env \"TEMPORAL_VISIBILITY_STORE_PASSWORD\" | quote }}\n        pluginName: postgres12\n        tls:\n          enableHostVerification: false\n          enabled: true\n        user: temporal\n  defaultStore: default\n  numHistoryShards: 512\n  visibilityStore: visibility\n\nglobal:\n  membership:\n    name: temporal\n    maxJoinDuration: 30s\n    broadcastAddress: {{ env \"POD_IP\" | quote }}\n\n  pprof:\n    port: 7936\n\n  metrics:\n    tags:\n      type: {{ env \"TEMPORAL_SERVICES\" | quote }}\n    prometheus:\n      listenAddress: 0.0.0.0:9090\n      timerType: histogram\n  tls:\n      frontend:\n        client:\n          rootCaFiles:\n          - /etc/temporal/tls/frontend/ca.crt\n          serverName: temporal-frontend.veridex-messaging.svc\n        server:\n          certFile: /etc/temporal/tls/frontend/tls.crt\n          keyFile: /etc/temporal/tls/frontend/tls.key\n          requireClientAuth: false\n      internode:\n        client:\n          rootCaFiles:\n          - /etc/temporal/tls/internode/ca.crt\n          serverName: temporal-internode.veridex-messaging.svc\n        server:\n          certFile: /etc/temporal/tls/internode/tls.crt\n          clientCaFiles:\n          - /etc/temporal/tls/internode/ca.crt\n          keyFile: /etc/temporal/tls/internode/tls.key\n          requireClientAuth: true\n      refreshInterval: 1h\n\nservices:\n  frontend:\n    rpc:\n      grpcPort: 7233\n      httpPort: 7243\n      membershipPort: 6933\n      bindOnIP: \"0.0.0.0\"\n\n  history:\n    rpc:\n      grpcPort: 7234\n      membershipPort: 6934\n      bindOnIP: \"0.0.0.0\"\n\n  matching:\n    rpc:\n      grpcPort: 7235\n      membershipPort: 6935\n      bindOnIP: \"0.0.0.0\"\n\n  worker:\n    rpc:\n      membershipPort: 6939\n      bindOnIP: \"0.0.0.0\"\n\nclusterMetadata:\n  enableGlobalNamespace: false\n  failoverVersionIncrement: 10\n  masterClusterName: \"active\"\n  currentClusterName: \"active\"\n  clusterInformation:\n    active:\n      enabled: true\n      initialFailoverVersion: 1\n      rpcName: \"temporal-frontend\"\n      rpcAddress: \"127.0.0.1:7233\"\n      httpAddress: \"127.0.0.1:7243\"\n\ndcRedirectionPolicy:\n  policy: \"noop\"\n  toDC: \"\"\n\narchival:\n  status: \"disabled\"\npublicClient:\n  hostPort: \"temporal-frontend:7233\"\n\ndynamicConfigClient:\n  filepath: \"/etc/temporal/dynamic_config/dynamic_config.yaml\"\n  pollInterval: \"10s\""
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -293,7 +293,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 400035bce979ac808dc85252fd39c0e6bfb3a7d93bfbd615ae75a54dab8deb6b
+        checksum/config: 2cea094492fc522e83b1d992dd07d9ca886f7445fe23e211347ee68d7eb74adc
         prometheus.io/job: temporal-frontend
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
@@ -373,6 +373,9 @@ spec:
         - mountPath: /etc/temporal/tls/frontend
           name: frontend-tls
           readOnly: true
+        - mountPath: /etc/temporal/tls/internode
+          name: internode-tls
+          readOnly: true
         resources:
           limits:
             cpu: 500m
@@ -405,6 +408,9 @@ spec:
       - name: frontend-tls
         secret:
           secretName: temporal-frontend-tls
+      - name: internode-tls
+        secret:
+          secretName: temporal-internode-tls
       terminationGracePeriodSeconds: null
 ---
 apiVersion: apps/v1
@@ -431,7 +437,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 400035bce979ac808dc85252fd39c0e6bfb3a7d93bfbd615ae75a54dab8deb6b
+        checksum/config: 2cea094492fc522e83b1d992dd07d9ca886f7445fe23e211347ee68d7eb74adc
         prometheus.io/job: temporal-history
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
@@ -508,6 +514,9 @@ spec:
         - mountPath: /etc/temporal/tls/frontend
           name: frontend-tls
           readOnly: true
+        - mountPath: /etc/temporal/tls/internode
+          name: internode-tls
+          readOnly: true
         resources:
           limits:
             cpu: '1'
@@ -540,6 +549,9 @@ spec:
       - name: frontend-tls
         secret:
           secretName: temporal-frontend-tls
+      - name: internode-tls
+        secret:
+          secretName: temporal-internode-tls
       terminationGracePeriodSeconds: null
 ---
 apiVersion: apps/v1
@@ -566,7 +578,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 400035bce979ac808dc85252fd39c0e6bfb3a7d93bfbd615ae75a54dab8deb6b
+        checksum/config: 2cea094492fc522e83b1d992dd07d9ca886f7445fe23e211347ee68d7eb74adc
         prometheus.io/job: temporal-matching
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
@@ -643,6 +655,9 @@ spec:
         - mountPath: /etc/temporal/tls/frontend
           name: frontend-tls
           readOnly: true
+        - mountPath: /etc/temporal/tls/internode
+          name: internode-tls
+          readOnly: true
         resources:
           limits:
             cpu: 500m
@@ -675,6 +690,9 @@ spec:
       - name: frontend-tls
         secret:
           secretName: temporal-frontend-tls
+      - name: internode-tls
+        secret:
+          secretName: temporal-internode-tls
       terminationGracePeriodSeconds: null
 ---
 apiVersion: apps/v1
@@ -701,7 +719,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 400035bce979ac808dc85252fd39c0e6bfb3a7d93bfbd615ae75a54dab8deb6b
+        checksum/config: 2cea094492fc522e83b1d992dd07d9ca886f7445fe23e211347ee68d7eb74adc
         prometheus.io/job: temporal-worker
         prometheus.io/scrape: 'true'
         prometheus.io/scheme: http
@@ -768,6 +786,9 @@ spec:
         - mountPath: /etc/temporal/tls/frontend
           name: frontend-tls
           readOnly: true
+        - mountPath: /etc/temporal/tls/internode
+          name: internode-tls
+          readOnly: true
         resources:
           limits:
             cpu: 500m
@@ -800,6 +821,9 @@ spec:
       - name: frontend-tls
         secret:
           secretName: temporal-frontend-tls
+      - name: internode-tls
+        secret:
+          secretName: temporal-internode-tls
       terminationGracePeriodSeconds: null
 ---
 apiVersion: apps/v1
