@@ -63,7 +63,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AuthTokenURL:    getenv("TEMPORAL_AUTH_TOKEN_URL"),
 		AuthSATokenFile: or(getenv("TEMPORAL_AUTH_SA_TOKEN_FILE"), DefaultAuthSATokenFile),
 	}
-	if err := checkAuthTokenURL(cfg.AuthTokenURL); err != nil {
+	if err := CheckAuthTokenURL(cfg.AuthTokenURL); err != nil {
 		return cfg, err
 	}
 	// The plaintext opt-in was removed (O21 condition 4). A manifest that still
@@ -91,11 +91,11 @@ func Load(getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
-// checkAuthTokenURL allows https anywhere, and plain http only to an
+// CheckAuthTokenURL allows https anywhere, and plain http only to an
 // in-cluster Service name (auth-service serves plain HTTP on :8080 today,
 // threat model TM-9), so a typo cannot send the projected token off-cluster
 // unencrypted.
-func checkAuthTokenURL(raw string) error {
+func CheckAuthTokenURL(raw string) error {
 	if raw == "" {
 		return nil
 	}

@@ -21,13 +21,29 @@ const temporalTokenTTL = 5 * time.Minute
 // permissions, "<temporal-namespace>:<read|write|worker|admin>".
 //
 // Least privilege (threat model TM-7): add an entry only when the workload
-// exists and its exact need is known. The namespace Job and the web UI are
-// added with their own deliverables, once the permission each needs has
-// been established against Temporal itself.
+// exists and its exact need is known.
+//
+// Temporal's default authorizer (server v1.31.2, common/authorization)
+// ranks roles worker < read < write < admin and allows a call when the
+// caller's role is at least the API's required one. `worker` is below
+// `read`, so it is refused every namespace API, polling included: polling,
+// completing tasks and starting workflows need `write`. Namespace
+// registration needs `admin`. Checked against that code, not the docs
+// (docs/evidence/temporal-auth/ta2-permissions-2026-10-03.md).
 var temporalWorkloadPermissions = map[string][]string{
-	// The phase T0 heartbeat worker (unit 66): polls and completes tasks in
-	// the `veridex` namespace.
-	"veridex-workers/temporal-worker": {"veridex:worker"},
+	// The phase T0 heartbeat worker (unit 66): polls and completes tasks,
+	// and starts its own HeartbeatWorkflow chain, in `veridex`.
+	"veridex-workers/temporal-worker": {"veridex:write"},
+	// The Sync-hook Job that registers the `veridex` namespace (TA-2 D10):
+	// DescribeNamespace, then RegisterNamespace if missing.
+	"veridex-workers/temporal-namespace-init": {"veridex:admin"},
+	// The Temporal web UI's token proxy (D11), in the temporal-web pod: a
+	// dedicated read-only token (gate ledger O22 D2, amended by O25). The UI
+	// calls the cluster-scoped GetClusterInfo and ListNamespaces on every
+	// page load, which a namespace role is refused, so it holds Temporal's
+	// system read role: read in every namespace, no write and no admin
+	// (docs/evidence/temporal-auth/ta2-ui-token-proxy-2026-10-03.md).
+	"veridex-messaging/temporal-web": {"temporal-system:read"},
 }
 
 // TemporalPermissionsFor returns the permissions a workload may hold, and

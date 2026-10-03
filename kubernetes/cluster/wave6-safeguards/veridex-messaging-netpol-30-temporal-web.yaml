@@ -20,6 +20,11 @@
 # a probe Cilium misclassifies as `world` is dropped instead. Deliberately
 # NOT widened under decision "A": the UI has no login of its own, and a
 # dropped probe only restarts the UI (workflows are unaffected).
+#
+# Token proxy (client-auth plan TA-2, D11; render.py UI_PROXY_IMAGE): the
+# proxy serves 8080 and the UI moves to 8081 inside the pod. 8081 is admitted
+# to kubelet probes only, so nothing reaches the UI except through the
+# proxy. The proxy reaches auth-service on 8080 for the UI's token.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -39,7 +44,9 @@ spec:
         - ports: [{port: "8080", protocol: TCP}]
     - fromEntities: [host, remote-node, health]
       toPorts:
-        - ports: [{port: "8080", protocol: TCP}]
+        - ports:
+            - {port: "8080", protocol: TCP}
+            - {port: "8081", protocol: TCP}
   egress:
     - toEndpoints:
         - matchLabels:
@@ -47,6 +54,12 @@ spec:
             app.kubernetes.io/component: frontend
       toPorts:
         - ports: [{port: "7233", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-auth
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system
