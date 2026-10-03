@@ -29,7 +29,5 @@ resources:
   - vmalert-deployment.yaml
   - vmsingle-deployment.yaml
   - vmsingle-pvc.yaml
-  # TEMPORARY: veridex-messaging enforcement test T6 (removed by the follow-up PR).
-  - drill-messaging-ingress-probe-job.yaml
 generators:
   - ksops-generator.yaml
