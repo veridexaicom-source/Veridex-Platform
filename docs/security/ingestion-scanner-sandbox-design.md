@@ -5,7 +5,7 @@
 | Threat | C10 in `ingestion-threat-model.md`: a hostile file exploits the scanner or the inspection code and reaches data or the cluster |
 | Deliverables | Informs D37 (scanner worker), D38 (quarantine isolation), D69 (network policies), D77 (manifests) |
 | Gate | EG72 (containment test) |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve C10 and G3". Design only; nothing is built or tested. |
 | Evidence label | Design. Nothing here has been built or tested. |
 
 ## Goal

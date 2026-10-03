@@ -6,7 +6,7 @@
 | Rule | Invariant 20: Confidential and above never go to an external model service |
 | Deliverables | Informs D98 (claims), D103 (dispatch gate), D69 (network policies) |
 | Gates | EG70 (egress probes), EG64 (access tests) |
-| Status | `PROPOSED`; awaiting review by Daniel Gessel (`gesseld`) |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve C10 and G3". Design only; nothing is built or tested. |
 | Evidence label | Design. The claims rule is implemented and tested; the rest is not built. |
 
 ## Goal
