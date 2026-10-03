@@ -3,9 +3,11 @@
 # refusal test of POST /v1/workload/temporal-token. Removed by the follow-up
 # PR once its log is captured.
 #
-# Runs as ServiceAccount temporal-namespace-init, which is NOT on
-# auth-service's allowlist, with two projected tokens: one for audience
-# veridex-auth, one for the API server's default audience. Four calls, each
+# Runs as the namespace's `default` ServiceAccount, which no allowlist entry
+# will ever name (temporal-namespace-init joined the allowlist in TA-2 D10,
+# so it cannot be the refused identity), with two projected tokens: one for
+# audience veridex-auth, one for the API server's default audience. The
+# default ServiceAccount still mounts no token of its own. Four calls, each
 # checked on the status code AND the RFC 7807 title, so a refusal for the
 # wrong reason (a bad route, a network drop) fails the test:
 #   A  no credential                         -> 401 missing-workload-token
@@ -38,7 +40,7 @@ spec:
         app.kubernetes.io/component: eg3-probe
         veridex.io/auth-client: "true"
     spec:
-      serviceAccountName: temporal-namespace-init
+      serviceAccountName: default
       automountServiceAccountToken: false
       restartPolicy: Never
       securityContext:
