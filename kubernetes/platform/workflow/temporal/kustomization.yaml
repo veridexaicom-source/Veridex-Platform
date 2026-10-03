@@ -16,6 +16,7 @@ resources:
   - 02-frontend-tls.yaml
   - 03-public-route.yaml
   - 04-internode-tls.yaml
+  - 05-web-serviceaccount.yaml
   - temporal.yaml
   - db-credentials/
   - ui-basic-auth/

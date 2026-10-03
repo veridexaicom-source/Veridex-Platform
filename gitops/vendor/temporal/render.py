@@ -33,6 +33,10 @@ Values live in values.yaml next to this file. What this script adds:
      server. Unlike a hook, a plain Job cannot be replaced if its spec ever
      changes (Jobs are immutable); accepted for now since O10 is test data
      only, tracked as a limitation for the next chart bump.
+  6. When UI_PROXY_IMAGE is set: the web UI's Temporal token proxy
+     (client-auth plan TA-2, D11; web_token_proxy below). Off (None) until
+     the worker image that carries /ui-token-proxy is published, so the
+     render is unchanged until then.
 
 Asserted on the output, so an upstream change of shape stops here:
   - no NetworkPolicy of any kind (O10), no Secret (the database password comes
@@ -67,8 +71,10 @@ Asserted on the output, so an upstream change of shape stops here:
 """
 
 import argparse
+import copy
 import hashlib
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -112,6 +118,27 @@ CA_SECRET = "temporal-ca"
 CA_VOLUME = "frontend-ca"
 CLI_CA_ENV = "TEMPORAL_TLS_SERVER_CA_CERT_PATH"
 WEB = "temporal-web"
+# Client-auth plan TA-2, D11: the web UI's token proxy. The chart cannot add
+# a sidecar or give the UI its own ServiceAccount, so web_token_proxy does.
+# Set UI_PROXY_IMAGE to the veridex-temporal-worker digest published by
+# .github/workflows/temporal-worker.yml from a commit that contains
+# cmd/ui-token-proxy; None leaves the web UI exactly as the chart renders it.
+UI_PROXY_IMAGE = None
+UI_PROXY_CONTAINER = "ui-token-proxy"
+WEB_SA = "temporal-web"
+UI_PORT = 8081
+AUTH_CLIENT_LABEL = ("veridex.io/auth-client", "true")
+UI_TOKEN_URL = "http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token"
+UI_TOKEN_DIR = "/var/run/secrets/veridex-auth"
+UI_TOKEN_VOLUME = "veridex-auth-token"
+# With the proxy, the UI's token is read-only (temporal-system:read,
+# auth-service; ledger O25), so the UI hides write actions it could not use,
+# and opens on `veridex`.
+WEB_PROXY_ENV = {
+    "TEMPORAL_UI_PORT": str(UI_PORT),
+    "TEMPORAL_DEFAULT_NAMESPACE": "veridex",
+    "TEMPORAL_DISABLE_WRITE_ACTIONS": "true",
+}
 WEB_ENV = {
     "TEMPORAL_ADDRESS": "temporal-frontend.veridex-messaging.svc:7233",
     "TEMPORAL_TLS_CA": "/etc/temporal/tls/ca/ca.crt",
@@ -201,6 +228,73 @@ def namespace_job_tls(docs):
     job["spec"]["template"]["metadata"]["name"] = name
 
 
+def web_token_proxy(docs):
+    """Put ui-token-proxy in front of the web UI, in the same pod (D11).
+
+    The proxy takes the UI's port name `http` (8080), which the chart's
+    Service targets and the probes use; the UI moves to 8081, reachable only
+    inside the pod (the temporal-web network policy admits 8081 to kubelet
+    probes alone). The pod runs as its own ServiceAccount, temporal-web,
+    which auth-service maps to temporal-system:read (O25), and projects a token for
+    auth-service into the proxy container only.
+    """
+    if UI_PROXY_IMAGE is None:
+        return
+    web = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == WEB)
+    template = web["spec"]["template"]
+    spec = template["spec"]
+    if len(spec["containers"]) != 1:
+        sys.exit(f"Deployment/{WEB} no longer has exactly one container upstream; revisit web_token_proxy")
+    ui = spec["containers"][0]
+    if [p.get("name") for p in ui.get("ports") or []] != ["http"] or ui["ports"][0].get("containerPort") != 8080:
+        sys.exit(f"Deployment/{WEB}'s UI container no longer serves http on 8080 upstream; revisit web_token_proxy")
+    for probe in ("livenessProbe", "readinessProbe"):
+        body = ui.get(probe) or {}
+        target = body.get("tcpSocket") or body.get("httpGet") or {}
+        if target.get("port") != "http":
+            sys.exit(f"Deployment/{WEB}'s {probe} no longer targets port http upstream; revisit web_token_proxy")
+        target["port"] = "ui"
+    ui["ports"] = [{"name": "ui", "containerPort": UI_PORT, "protocol": "TCP"}]
+    env = [e for e in ui.get("env") or [] if e["name"] not in WEB_PROXY_ENV]
+    env += [{"name": k, "value": v} for k, v in WEB_PROXY_ENV.items()]
+    ui["env"] = env
+    spec["containers"].append({
+        "name": UI_PROXY_CONTAINER,
+        "image": UI_PROXY_IMAGE,
+        "imagePullPolicy": "IfNotPresent",
+        "command": ["/ui-token-proxy"],
+        "env": [
+            {"name": "UI_PROXY_LISTEN", "value": ":8080"},
+            {"name": "UI_PROXY_UPSTREAM", "value": f"http://127.0.0.1:{UI_PORT}"},
+            {"name": "TEMPORAL_AUTH_TOKEN_URL", "value": UI_TOKEN_URL},
+            {"name": "TEMPORAL_AUTH_SA_TOKEN_FILE", "value": f"{UI_TOKEN_DIR}/token"},
+        ],
+        "ports": [{"name": "http", "containerPort": 8080, "protocol": "TCP"}],
+        # Through the proxy to the UI's /healthz, so ready means both are up.
+        "readinessProbe": {"httpGet": {"path": "/healthz", "port": "http"}, "initialDelaySeconds": 5},
+        "livenessProbe": {"tcpSocket": {"port": "http"}, "initialDelaySeconds": 5},
+        # Fits the wave6-baseline quota with the UI (see values.yaml).
+        "resources": {"requests": {"cpu": "10m", "memory": "16Mi"}, "limits": {"cpu": "100m", "memory": "64Mi"}},
+        # A copy, not a reference: shared objects would be dumped as YAML
+        # anchors and aliases.
+        "securityContext": {
+            **copy.deepcopy(ui.get("securityContext") or {}),
+            "readOnlyRootFilesystem": True,
+        },
+        "volumeMounts": [{"name": UI_TOKEN_VOLUME, "mountPath": UI_TOKEN_DIR, "readOnly": True}],
+    })
+    # A projected token with audience veridex-auth: the API server refuses
+    # it; it proves the pod's identity to auth-service only. 600s is the
+    # Kubernetes minimum.
+    spec.setdefault("volumes", []).append({
+        "name": UI_TOKEN_VOLUME,
+        "projected": {"sources": [{"serviceAccountToken": {"audience": "veridex-auth", "expirationSeconds": 600, "path": "token"}}]},
+    })
+    spec["serviceAccountName"] = WEB_SA
+    spec["automountServiceAccountToken"] = False
+    template["metadata"].setdefault("labels", {})[AUTH_CLIENT_LABEL[0]] = AUTH_CLIENT_LABEL[1]
+
+
 def wave(obj):
     return int(((obj.get("metadata") or {}).get("annotations") or {}).get("argocd.argoproj.io/sync-wave", "0"))
 
@@ -256,9 +350,12 @@ def assert_shape(docs):
             sys.exit(f"Deployment/{d['metadata']['name']} pods lack {DB_LABEL[0]}={DB_LABEL[1]}")
     for name, template in pod_specs(docs):
         assert_restricted(name, template)
-        # O10: dedicated ServiceAccount, never `default`.
-        if template["spec"].get("serviceAccountName") != "temporal":
-            sys.exit(f"{name} runs as {template['spec'].get('serviceAccountName', 'default')!r}, not the dedicated temporal ServiceAccount")
+        # O10: dedicated ServiceAccount, never `default`. With the token
+        # proxy, the web UI has its own (D11): every other pod keeps
+        # `temporal`, which auth-service never maps to a Temporal token.
+        want = WEB_SA if (name == f"Deployment/{WEB}" and UI_PROXY_IMAGE) else "temporal"
+        if template["spec"].get("serviceAccountName") != want:
+            sys.exit(f"{name} runs as {template['spec'].get('serviceAccountName', 'default')!r}, not the dedicated {want} ServiceAccount")
     config = "\n".join(
         str(v) for d in docs if d["kind"] == "ConfigMap" for v in (d.get("data") or {}).values()
     )
@@ -315,7 +412,10 @@ def assert_web(docs):
         sys.exit(f"Service/{WEB} must exist exactly once, type ClusterIP")
     spec = webs[0]["spec"]["template"]["spec"]
     containers = spec.get("containers", []) + spec.get("initContainers", [])
-    if len(containers) != 1:
+    if UI_PROXY_IMAGE is not None:
+        assert_web_proxy(webs[0], containers)
+        containers = containers[:1]
+    elif len(containers) != 1:
         sys.exit(f"Deployment/{WEB} must run exactly one container")
     names = [e["name"] for e in containers[0].get("env") or []]
     dupes = sorted({n for n in names if names.count(n) > 1})
@@ -327,6 +427,41 @@ def assert_web(docs):
             sys.exit(f"Deployment/{WEB} needs {key}={value!r}, has {env.get(key)!r}")
     if containers[0].get("envFrom"):
         sys.exit(f"Deployment/{WEB} takes env from a Secret or ConfigMap; it could override the TLS settings")
+
+
+def assert_web_proxy(web, containers):
+    """D11: the UI is reachable only through the token proxy, and only the
+    proxy holds the pod's token for auth-service."""
+    template = web["spec"]["template"]
+    spec = template["spec"]
+    if [c["name"] for c in containers] != ["temporal-web", UI_PROXY_CONTAINER]:
+        sys.exit(f"Deployment/{WEB} must run the UI then {UI_PROXY_CONTAINER}, has {[c['name'] for c in containers]}")
+    ui, px = containers
+    if px["image"] != UI_PROXY_IMAGE or "@sha256:" not in px["image"]:
+        sys.exit(f"{UI_PROXY_CONTAINER} image must be UI_PROXY_IMAGE pinned by digest")
+    if [(p["name"], p["containerPort"]) for p in px["ports"]] != [("http", 8080)]:
+        sys.exit(f"{UI_PROXY_CONTAINER} must own port http (8080), the Service's target")
+    if [(p["name"], p["containerPort"]) for p in ui["ports"]] != [("ui", UI_PORT)]:
+        sys.exit(f"the UI container must serve only {UI_PORT}, never the Service's port")
+    uenv = {e["name"]: e.get("value") for e in ui.get("env") or []}
+    for k, v in WEB_PROXY_ENV.items():
+        if uenv.get(k) != v:
+            sys.exit(f"the UI container needs {k}={v!r}, has {uenv.get(k)!r}")
+    penv = {e["name"]: e.get("value") for e in px.get("env") or []}
+    if penv.get("UI_PROXY_UPSTREAM") != f"http://127.0.0.1:{UI_PORT}" or penv.get("TEMPORAL_AUTH_TOKEN_URL") != UI_TOKEN_URL:
+        sys.exit(f"{UI_PROXY_CONTAINER} must forward to the UI on loopback and fetch from auth-service")
+    if spec.get("serviceAccountName") != WEB_SA or spec.get("automountServiceAccountToken") is not False:
+        sys.exit(f"Deployment/{WEB} must run as {WEB_SA} with no API token mounted")
+    if (template["metadata"].get("labels") or {}).get(AUTH_CLIENT_LABEL[0]) != AUTH_CLIENT_LABEL[1]:
+        sys.exit(f"Deployment/{WEB} pods need {AUTH_CLIENT_LABEL[0]}={AUTH_CLIENT_LABEL[1]} for auth-service's ingress rule")
+    for c in containers:
+        mounted = {m["name"] for m in c.get("volumeMounts") or []}
+        if (UI_TOKEN_VOLUME in mounted) != (c is px):
+            sys.exit(f"only {UI_PROXY_CONTAINER} may mount {UI_TOKEN_VOLUME}")
+    vol = next((v for v in spec.get("volumes") or [] if v["name"] == UI_TOKEN_VOLUME), None)
+    sources = ((vol or {}).get("projected") or {}).get("sources") or []
+    if len(sources) != 1 or (sources[0].get("serviceAccountToken") or {}).get("audience") != "veridex-auth":
+        sys.exit(f"{UI_TOKEN_VOLUME} must be one projected token with audience veridex-auth")
 
 
 def assert_tls(docs, config):
@@ -462,10 +597,13 @@ def main():
         d["metadata"]["namespace"] = NAMESPACE
     schema_as_ordinary_resource(docs)
     namespace_job_tls(docs)
+    web_token_proxy(docs)
     digest = dynamic_config_checksum(docs)
     assert_shape(docs)
     assert_dynamic_config(docs, digest)
     text = HEADER + yaml.safe_dump_all(docs, sort_keys=False, explicit_start=True, width=4096)
+    if re.search(r"(?m)^\s*(- )?[\w.-]+: [&*]id\d+", text):
+        sys.exit("rendered YAML contains anchors or aliases; copy shared objects instead")
     if args.check:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
             print(f"DRIFT {OUT.relative_to(REPO)}")

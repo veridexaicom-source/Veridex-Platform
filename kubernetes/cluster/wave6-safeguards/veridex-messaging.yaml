@@ -102,6 +102,11 @@ subjects:
   - kind: ServiceAccount
     name: temporal
     namespace: veridex-messaging
+  # Client-auth plan TA-2, D11: the Temporal web UI
+  # (kubernetes/platform/workflow/temporal/05-web-serviceaccount.yaml).
+  - kind: ServiceAccount
+    name: temporal-web
+    namespace: veridex-messaging
   # Gate 14, G14-C5: the test worker Job
   # (kubernetes/platform/workflow/temporal/01-gate14-verification-serviceaccount.yaml).
   - kind: ServiceAccount
