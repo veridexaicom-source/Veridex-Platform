@@ -1,6 +1,8 @@
 ---
-# Declared, not enforced. O10 ended when Gate 33 closed (2026-09-28);
-# enforcing veridex-messaging is a separate, authorized P4 change.
+# ENFORCED 2026-10-03 (moved from kubernetes/cluster/network-policy/declared/
+# veridex-messaging/ into wave6-safeguards; owner decision "A": kubelet probe
+# ports admit `world`, see docs/data-plane/veridex-messaging-network-policy-
+# enforcement.md).
 #
 # Temporal Server (O12): frontend, history, matching and worker pods
 # (app.kubernetes.io/name=temporal). Ports are the temporal chart 1.6.0's:
@@ -26,10 +28,13 @@
 # none). On this cluster Cilium intermittently classifies the kubelet's probe
 # source as `world` instead of `host`, which dropped probes and crash-looped
 # Argo CD (kubernetes/cluster/policies/argocd-health-probes.yaml). `world` is
-# admitted ONLY on 7233, which is TLS (global.tls.frontend). 7234 and 7235
-# are plaintext internal gRPC, so they admit host, remote-node and health
-# only: a misclassified probe there is dropped. Watch for that in Hubble when
-# this namespace is enforced; widening it is a deliberate, recorded decision.
+# admitted on all three. 7233 is TLS. 7234 and 7235 are plaintext internal
+# gRPC: admitting `world` there is the recorded owner decision "A"
+# (2026-10-03), because a dropped probe restarts history or matching and
+# stalls every workflow. Exposure: only sources whose identity Cilium failed
+# to resolve, from inside the cluster -- pod IPs are not routable from
+# outside. Client mTLS (scope T1a) is the control that will authenticate
+# these paths; revisit this rule with it.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -64,7 +69,7 @@ spec:
     - fromEntities: [host, remote-node, health, world]
       toPorts:
         - ports: [{port: "7233", protocol: TCP}]
-    - fromEntities: [host, remote-node, health]
+    - fromEntities: [host, remote-node, health, world]
       toPorts:
         - ports:
             - {port: "7234", protocol: TCP}

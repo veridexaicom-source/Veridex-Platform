@@ -13,7 +13,7 @@
 # namespace is enforced by moving its declared policies
 # (kubernetes/cluster/network-policy/declared/<ns>/) into this path as
 # <ns>-netpol-*.yaml, one namespace per reviewed, authorized change.
-# Enforced so far: veridex-derived (2026-09-28).
+# Enforced so far: veridex-derived (2026-09-28), veridex-messaging (2026-10-03).
 #
 # prune true: these are declarative controls, and a control removed from Git
 # must disappear live. The StorageClass is safe to prune -- deleting a

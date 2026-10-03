@@ -1,9 +1,9 @@
 ---
 # Ordering decision O10 safeguards for veridex-messaging: the non-network controls that
-# must be live before any workload starts here. Network policies for this
-# namespace are declared in kubernetes/cluster/network-policy/declared/veridex-messaging/
-# and are deliberately NOT part of this Application or any other until Gate 33
-# authorizes enforcement (scripts/lint-wave6-network-deferral.py enforces it).
+# must be live before any workload starts here. Its network policies are
+# enforced from veridex-messaging-netpol-*.yaml in this same path (2026-10-03,
+# owner decision "A"; docs/data-plane/veridex-messaging-network-policy-
+# enforcement.md).
 #
 # Holds NATS JetStream (3 peers, O9) now and Temporal Server later. Only
 # NATS uses PVCs; storage may land only on longhorn-strict-local.

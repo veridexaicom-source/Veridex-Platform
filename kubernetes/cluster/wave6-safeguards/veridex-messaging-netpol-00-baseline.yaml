@@ -1,5 +1,8 @@
 ---
-# O10: declared only. Not rendered by any Application until Gate 33.
+# ENFORCED 2026-10-03 (moved from kubernetes/cluster/network-policy/declared/
+# veridex-messaging/ into wave6-safeguards; owner decision "A": kubelet probe
+# ports admit `world`, see docs/data-plane/veridex-messaging-network-policy-
+# enforcement.md).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
