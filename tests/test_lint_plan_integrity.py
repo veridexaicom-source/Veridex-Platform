@@ -120,3 +120,44 @@ def test_template_placeholders_are_ignored() -> None:
     if not template.is_file():
         pytest.skip("plan template not present")
     assert lint_plan_integrity.check(template) == []
+
+
+def as_prefix(text: str, prefix: str) -> str:
+    """The same plan with its phases renamed from IS-n to <prefix>-n."""
+    return text.replace("# Phase IS-", f"# Phase {prefix}-")
+
+
+def test_other_phase_prefix_is_accepted() -> None:
+    # A plan for another unit uses its own prefix (e.g. TA) and is held to
+    # every rule exactly as the ingestion plan is.
+    text = as_prefix(lint_plan_integrity.load_plan(PLAN), "TA")
+    assert "# Phase IS-" not in text
+    assert lint_plan_integrity.check_text(text) == []
+
+
+def test_rules_still_apply_under_another_prefix() -> None:
+    text = as_prefix(lint_plan_integrity.load_plan(PLAN), "TA")
+    anchor = "| ingestion service/store | D16, D99 |"
+    assert anchor in text
+    errors = lint_plan_integrity.check_text(text.replace(anchor, "| ingestion service/store | D16, D99, D60 |", 1))
+    assert any("later phase" in e and "(TA-" in e for e in errors)
+
+
+def test_mixed_phase_prefixes_fail() -> None:
+    text = lint_plan_integrity.load_plan(PLAN).replace("# Phase IS-1", "# Phase TA-1", 1)
+    errors = lint_plan_integrity.check_text(text)
+    assert any("more than one prefix: IS, TA" in e for e in errors)
+
+
+def test_phase_files_with_another_prefix_are_loaded(tmp_path: Path) -> None:
+    master = copy_plan(tmp_path)
+    phases = master.with_name(master.stem + "-phases")
+    for f in sorted(phases.glob("is-*.md")):
+        f.write_text(as_prefix(f.read_text(encoding="utf-8"), "TA"), encoding="utf-8")
+        f.rename(phases / f.name.replace("is-", "ta-", 1))
+    master.write_text(as_prefix(master.read_text(encoding="utf-8"), "TA"), encoding="utf-8")
+    assert not list(phases.glob("is-*.md"))
+    assert lint_plan_integrity.check(master) == []
+    # Removing a renamed phase file is still caught, so the files really are read.
+    (phases / "ta-4.md").unlink()
+    assert any("D42: not assigned to any phase" in e for e in lint_plan_integrity.check(master))
