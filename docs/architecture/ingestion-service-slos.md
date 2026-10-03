@@ -15,6 +15,7 @@
 | Label review period | 12 months for Confidential and above | `ASSUMED`; not yet measured |
 | Retention per level and per data class | Tables below | `DOCUMENTED` common practice; not checked against any jurisdiction |
 | SLO targets | Table below | `ASSUMED`; from the plan, not measured |
+| Capacity model | Table below | Measured inputs; limits `ASSUMED` |
 
 ## Retention
 
@@ -86,8 +87,8 @@ EG43 and confirmed at EG59.
 ## Capacity model (provisional)
 
 The approach was approved on 2026-10-02: a conservative provisional model from
-measured data, re-baselined at EG43. The numbers below are `PROPOSED` and take
-effect when Daniel Gessel confirms them.
+measured data, re-baselined at EG43. Daniel Gessel confirmed the capacity numbers
+below as provisional values on 2026-10-02 (reply "Confirm capacity numbers").
 
 Measured inputs:
 
@@ -147,5 +148,6 @@ provisional latency targets, and take effect when Daniel Gessel confirms them.
 
 ## Open
 
-- The capacity numbers and the state-age thresholds above await Daniel Gessel's confirmation.
+- The state-age thresholds above await Daniel Gessel's confirmation. The confirmation of
+  2026-10-02 named only the capacity numbers.
 - Backup retention schedule: `UNKNOWN` until D71.
