@@ -26,6 +26,7 @@ on:
       - "tools/gate14-c5-harness/**"
       - ".github/workflows/gate14-temporal-worker.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "tools/gate14-temporal-worker/**"
       - "tools/gate14-c5-harness/**"
@@ -46,6 +47,7 @@ defaults:
 jobs:
   test:
     name: Test (unit + dev-server integration)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -64,6 +66,7 @@ jobs:
 
   harness:
     name: Test operator-side harness
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

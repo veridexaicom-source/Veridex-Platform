@@ -25,6 +25,7 @@ on:
       - "services/temporal-worker/**"
       - ".github/workflows/temporal-worker.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "services/temporal-worker/**"
       - ".github/workflows/temporal-worker.yml"
@@ -44,6 +45,7 @@ defaults:
 jobs:
   test:
     name: Test worker (unit, replay, dev-server integration)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -84,6 +86,7 @@ jobs:
 
   image:
     name: Build image (no push)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
