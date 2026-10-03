@@ -105,4 +105,40 @@ func TestLoad_Defaults(t *testing.T) {
 	if len(cfg.TrustedProxies) != 0 {
 		t.Errorf("trusts proxies by default: %v", cfg.TrustedProxies)
 	}
+	if cfg.WorkloadIdentityEnabled() {
+		t.Error("the Temporal token endpoint is on by default")
+	}
+}
+
+// TA-2 D8: once enabled, the three audiences must be distinct and the JWKS
+// must be fetched over TLS.
+func TestLoad_WorkloadIdentityGuards(t *testing.T) {
+	cases := map[string]map[string]string{
+		"plain http jwks":                 {"WORKLOAD_IDENTITY_JWKS_URL": "http://10.2.1.10:6443/openid/v1/jwks"},
+		"temporal audience blank":         {"TEMPORAL_TOKEN_AUDIENCE": " "},
+		"temporal audience = AUDIENCE":    {"TEMPORAL_TOKEN_AUDIENCE": "a"},
+		"temporal audience = SA audience": {"TEMPORAL_TOKEN_AUDIENCE": "veridex-auth"},
+		"SA audience = AUDIENCE":          {"WORKLOAD_IDENTITY_AUDIENCE": "a"},
+		"SA audience blank":               {"WORKLOAD_IDENTITY_AUDIENCE": ""},
+	}
+	for name, env := range cases {
+		t.Run(name, func(t *testing.T) {
+			requiredEnv(t)
+			t.Setenv("WORKLOAD_IDENTITY_JWKS_URL", "https://kubernetes.default.svc/openid/v1/jwks")
+			for k, v := range env {
+				t.Setenv(k, v)
+			}
+			if _, err := Load(); err == nil {
+				t.Fatalf("started with %v", env)
+			}
+		})
+	}
+	t.Run("valid", func(t *testing.T) {
+		requiredEnv(t)
+		t.Setenv("WORKLOAD_IDENTITY_JWKS_URL", "https://kubernetes.default.svc/openid/v1/jwks")
+		cfg, err := Load()
+		if err != nil || !cfg.WorkloadIdentityEnabled() {
+			t.Fatalf("valid config refused: %v", err)
+		}
+	})
 }
