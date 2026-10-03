@@ -6,7 +6,8 @@ from the pinned image, with fake Temporal and auth-service.
 
 - **Plan:** `docs/Engineering Documents/temporal-client-auth-plan.md`, TA-2
   D11. Gate ledger O22 D2 recorded "a dedicated read-only token
-  (`veridex:read`)".
+  (`veridex:read`)". O25 (same day) widens it to `temporal-system:read`; see
+  the last section.
 - **Owner decision:** 2026-10-03 session, "As you recommend": a proxy beside
   the UI that fetches and refreshes a short-lived read-only token, with its
   own ServiceAccount.
@@ -32,7 +33,7 @@ VERIFIED from `github.com/temporalio/ui-server/v2@v2.52.0`, the version in
 | Token fetch and refresh: the worker's existing provider, reused | `internal/temporalauth` |
 | Sidecar, UI moved to 8081, own ServiceAccount, projected token, `veridex.io/auth-client` label, UI defaults to `veridex` with write actions hidden. Applied only when `UI_PROXY_IMAGE` is set (now `None`) | `gitops/vendor/temporal/render.py` |
 | ServiceAccount `temporal-web` (pulls with the existing `ghcr-pull` Secret) | `kubernetes/platform/workflow/temporal/05-web-serviceaccount.yaml` |
-| `veridex-messaging/temporal-web` → `veridex:read` | `services/auth-service/internal/service/temporal_token.go` |
+| `veridex-messaging/temporal-web` → `temporal-system:read` (O25) | `services/auth-service/internal/service/temporal_token.go` |
 | Web egress to auth-service 8080; 8081 open to kubelet probes only | `kubernetes/cluster/wave6-safeguards/veridex-messaging-netpol-30-temporal-web.yaml` |
 | auth-service admits the web pods only (not the Temporal server pods) | `kubernetes/cluster/auth-safeguards/10-netpol-auth-service.yaml` |
 
@@ -88,7 +89,7 @@ binary, run without Docker):
 - A same-origin POST without `X-CSRF-Token` got 403 from the proxy. With the
   header, it was forwarded to the UI.
 
-## Open: the UI needs cluster-wide read (decision needed before TA-3)
+## Resolved: the UI needs cluster-wide read (ledger O25)
 
 Same browser test, but with the fake frontend refusing `GetClusterInfo` and
 `ListNamespaces` the way Temporal's default authorizer refuses a
@@ -100,10 +101,24 @@ Same browser test, but with the fake frontend refusing `GetClusterInfo` and
   VERIFIED against server v1.31.2's authorizer.
 - Not yet checked against a real Temporal server with the authorizer on.
 
-So, with `veridex:read` as O22 D2 recorded, the UI works until TA-3, then
-fails. The fix is to grant `temporal-system:read`. That gives read on every
-namespace, including `gate14` and `temporal-system`, and no write. That
-changes a recorded decision, so it is the owner's call.
+So `veridex:read`, as O22 D2 recorded, would work until TA-3 and then fail.
+
+**Decision (owner, 2026-10-03, "Yes"; gate ledger O25).** The UI holds
+`temporal-system:read`. Checked against server v1.31.2's real claim mapper
+and authorizer, with a token in that shape:
+
+- Allowed: GetClusterInfo, ListNamespaces, GetSystemInfo, DescribeNamespace,
+  ListWorkflowExecutions, CountWorkflowExecutions,
+  GetWorkflowExecutionHistory, DescribeWorkflowExecution,
+  GetSearchAttributes and ListSchedules.
+- Refused: StartWorkflowExecution, SignalWorkflowExecution,
+  TerminateWorkflowExecution, ResetWorkflowExecution,
+  RequestCancelWorkflowExecution, RegisterNamespace, UpdateNamespace,
+  DeleteSchedule, PollWorkflowTaskQueue and StartBatchOperation.
+
+Accepted: the UI can read every namespace, `gate14` (test data) and
+`temporal-system` included. `TestTemporalAllowlistIsExact` pins the role;
+changing it to `temporal-system:write` fails the test.
 
 ## Deploy order
 

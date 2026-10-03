@@ -38,11 +38,12 @@ var temporalWorkloadPermissions = map[string][]string{
 	// DescribeNamespace, then RegisterNamespace if missing.
 	"veridex-workers/temporal-namespace-init": {"veridex:admin"},
 	// The Temporal web UI's token proxy (D11), in the temporal-web pod: a
-	// dedicated read-only token (gate ledger O22 D2). The UI also calls the
-	// cluster-scoped GetClusterInfo and ListNamespaces on every page load,
-	// which `veridex:read` is refused once the authorizer is on (TA-3); see
-	// docs/evidence/temporal-auth/ta2-ui-token-proxy-2026-10-03.md.
-	"veridex-messaging/temporal-web": {"veridex:read"},
+	// dedicated read-only token (gate ledger O22 D2, amended by O25). The UI
+	// calls the cluster-scoped GetClusterInfo and ListNamespaces on every
+	// page load, which a namespace role is refused, so it holds Temporal's
+	// system read role: read in every namespace, no write and no admin
+	// (docs/evidence/temporal-auth/ta2-ui-token-proxy-2026-10-03.md).
+	"veridex-messaging/temporal-web": {"temporal-system:read"},
 }
 
 // TemporalPermissionsFor returns the permissions a workload may hold, and

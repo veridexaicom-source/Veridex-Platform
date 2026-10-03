@@ -131,8 +131,9 @@ AUTH_CLIENT_LABEL = ("veridex.io/auth-client", "true")
 UI_TOKEN_URL = "http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token"
 UI_TOKEN_DIR = "/var/run/secrets/veridex-auth"
 UI_TOKEN_VOLUME = "veridex-auth-token"
-# With the proxy, the UI's token holds veridex:read only (auth-service), so
-# the UI opens on that namespace and hides write actions it could not use.
+# With the proxy, the UI's token is read-only (temporal-system:read,
+# auth-service; ledger O25), so the UI hides write actions it could not use,
+# and opens on `veridex`.
 WEB_PROXY_ENV = {
     "TEMPORAL_UI_PORT": str(UI_PORT),
     "TEMPORAL_DEFAULT_NAMESPACE": "veridex",
@@ -234,7 +235,7 @@ def web_token_proxy(docs):
     Service targets and the probes use; the UI moves to 8081, reachable only
     inside the pod (the temporal-web network policy admits 8081 to kubelet
     probes alone). The pod runs as its own ServiceAccount, temporal-web,
-    which auth-service maps to veridex:read, and projects a token for
+    which auth-service maps to temporal-system:read (O25), and projects a token for
     auth-service into the proxy container only.
     """
     if UI_PROXY_IMAGE is None:

@@ -89,15 +89,16 @@ func TestPermissionsAreCopiedNotShared(t *testing.T) {
 	}
 }
 
-// The allowlist is exact: each workload holds one role, in `veridex` only.
+// The allowlist is exact: each workload holds one role. Only the UI's is
+// system-wide, and it is read.
 // `worker` would be refused polling by Temporal's default authorizer, so the
 // heartbeat worker holds `write`; only the namespace Job holds `admin`; the
-// web UI holds `read`.
+// web UI holds system `read` (ledger O25) and nothing that writes.
 func TestTemporalAllowlistIsExact(t *testing.T) {
 	want := map[workloadidentity.Identity]string{
 		heartbeatWorker: "veridex:write",
 		{Namespace: "veridex-workers", ServiceAccount: "temporal-namespace-init"}: "veridex:admin",
-		{Namespace: "veridex-messaging", ServiceAccount: "temporal-web"}:          "veridex:read",
+		{Namespace: "veridex-messaging", ServiceAccount: "temporal-web"}:          "temporal-system:read",
 	}
 	for id, role := range want {
 		p, ok := service.TemporalPermissionsFor(id)
