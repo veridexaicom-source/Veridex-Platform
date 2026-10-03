@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +15,7 @@ concurrency:
 jobs:
   fast-validation:
     name: Fast validations
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # These checks are IO/setup-heavy and do not benefit from a second core.
     runs-on: ubuntu-slim
     timeout-minutes: 15
@@ -45,6 +47,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            scripts/requirements-lint.txt
+            scripts/requirements-plan-tests.txt
+            ansible/requirements-python.txt
 
       # This platform is rebuilt on netcup using the Hetzner K3s-HA cluster as
       # the reference. The reference is read constantly during migration, so
@@ -137,11 +144,33 @@ jobs:
           npm ci
           npm run verify
 
+      # Run plan checks in this already-running slim job instead of paying
+      # for a separately rounded runner minute on documentation updates.
+      - name: Install plan-test dependencies
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
+        run: python3 -m pip install --disable-pip-version-check -r scripts/requirements-plan-tests.txt
+
+      - name: Unit-test the plan linters and ingestion contracts
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
+        run: python3 -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_ingestion_classification_schemas.py
+
+      - name: Validate changed plans and phases
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          base=${BASE_SHA:-HEAD^}
+          mapfile -t changed < <(git diff --name-only --diff-filter=AM "$base" "$HEAD_SHA" -- 'docs/**/*.md')
+          python3 scripts/lint-plan-template.py "${changed[@]}"
+          python3 scripts/lint-plan-integrity.py "${changed[@]}"
+
   namespace-rules:
     name: Namespace declarations
     needs: fast-validation
     if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.namespace == 'true'
-    runs-on: ubuntu-latest
+    # Pure Python/git validation does not benefit from a second core.
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -154,9 +183,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
 
-      - name: Install PyYAML
-        run: pip install --disable-pip-version-check pyyaml
+      - name: Install pinned lint dependencies
+        run: pip install --disable-pip-version-check -r scripts/requirements-lint.txt
 
       # Catches a namespace referenced but never declared, declared twice, or
       # declared outside the one directory that owns it -- none of which fail
@@ -229,6 +260,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
 
       - name: Install pinned lint dependencies
         run: |
@@ -303,9 +336,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
 
-      - name: Install PyYAML
-        run: pip install --disable-pip-version-check pyyaml
+      - name: Install pinned lint dependencies
+        run: pip install --disable-pip-version-check -r scripts/requirements-lint.txt
 
       # Throwaway k3s at the cluster's pinned version. Empty Roles must be
       # admitted by every client path, `kubectl auth reconcile` (Argo CD's)
@@ -326,9 +361,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
 
-      - name: Install PyYAML
-        run: pip install --disable-pip-version-check pyyaml
+      - name: Install pinned lint dependencies
+        run: pip install --disable-pip-version-check -r scripts/requirements-lint.txt
 
       # Ordering decision O17. Throwaway k3s at the cluster's pinned version:
       # the committed MinIO workloads must be admitted under Pod Security
@@ -350,9 +387,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
 
-      - name: Install PyYAML
-        run: pip install --disable-pip-version-check pyyaml
+      - name: Install pinned lint dependencies
+        run: pip install --disable-pip-version-check -r scripts/requirements-lint.txt
 
       # Every declared (not yet enforced) policy must be admitted by the real
       # API server and the pinned Cilium CRD schema, strictly, before anyone

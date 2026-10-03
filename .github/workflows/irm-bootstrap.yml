@@ -49,7 +49,7 @@ env:
 jobs:
   converge:
     name: Converge IRM
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +76,8 @@ jobs:
         run: |
           curl -fsSL -o sops "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
           echo "${SOPS_SHA256}  sops" | sha256sum -c -
-          sudo install -m 0755 sops /usr/local/bin/sops
+          install -m 0755 sops "$RUNNER_TEMP/sops"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - name: Converge and encrypt the webhook Secret
         if: ${{ inputs.apply }}
