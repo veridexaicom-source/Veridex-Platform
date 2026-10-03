@@ -2,9 +2,9 @@
 
 **Captured:** 2026-09-29T21:13Z, read-only identity (`veridex-operator`), no cluster writes.
 **Source revision:** `origin/main` `c2c9f556b93b04b5166efc1ccedc5ed3de213411`. Argo revision at the 2026-10-03 re-capture: `fff798763c27dbc60d24f8b48d11f2fd505da333`.
-**Last updated:** 2026-10-03T16:29Z. Items 2 to 8 were re-captured on 2026-10-03, and item 1 was met by CI on 2026-10-03 against image `4e524fd0` (deployed 2026-10-01T13:02Z); items 9 to 13 are unchanged from 2026-10-01.
+**Last updated:** 2026-10-03. Items 2 to 8 were re-captured on 2026-10-03, item 1 was met by CI, and item 11 was met by a restore test run that evening by an owner-authorized agent session (section 4). Items 9, 10, 12, and 13 are unchanged.
 **Gate definition:** `docs/Engineering Documents/sequential-service-build-plan.md` §3 (standard exit gate) and unit 51 (line 129).
-**Verdict:** **NOT PASSED.** Of 13 standard items, 7 are met (items 1, 2, 3, 4, 5, 7, 8; items 2 to 5, 7, and 8 re-captured 2026-10-03, item 1 from CI), 4 are partial (6, 9, 10, 11) and 2 are open (12, 13). Closing needs the items in section 6 that only the owner can run.
+**Verdict:** **NOT PASSED.** Of 13 standard items, 8 are met (1, 2, 3, 4, 5, 7, 8, 11), 3 are partial (6, 9, 10) and 2 are open (12, 13). Closing needs the items in section 6.
 
 This file records status only. It is not a closure.
 
@@ -17,12 +17,12 @@ This file records status only. It is not a closure.
 | 3 | Argo revision, Synced, Healthy | **Met (re-captured 2026-10-03T16:29Z)** | `auth-service`, `auth-cnpg`, `auth-redis`, `auth-safeguards`: all `Synced`, `Healthy` at `fff798763c27…`. `main` was already at `ab59518` when captured, so Argo had not yet moved to the newest `main`. |
 | 4 | Rollout, replicas, readiness, restarts | **Met (re-captured 2026-10-03); placement finding** | spec 2 / ready 2 / available 2 / updated 2. Pods `auth-service-7958466964-jmvbk` and `-zjbwl` are ready with 0 restarts, created 2026-10-01T13:02Z. **Finding:** both pods run on `veridex-agent-1`. The topology spread is `maxSkew 1` with `ScheduleAnyway`, a soft rule, so a drain or loss of that node removes both replicas. |
 | 5 | Ready EndpointSlices | **Met (re-captured 2026-10-03)** | Seven slices, every endpoint ready: `auth-service` (2), `auth-service-metrics` (2), `auth-rw` (1), `auth-ro` (2), `auth-r` (3), `auth-redis` (1), `auth-metrics` (3). |
-| 6 | In-cluster readiness, dependency and negative-connectivity tests | Partial | Re-captured 2026-10-03. Both pods ready; migrations applied. `default-deny-ingress-egress` and `allow-coredns` NetworkPolicies, plus valid CiliumNetworkPolicies including `auth-service`, `auth-redis`, `auth-cnpg-instances`, `auth-cnpg-restore-drill`, `audit-chain-verify`, and `audit-worm-jobs`. Negative-connectivity probes are still not run: they need a probe pod, a cluster write. |
+| 6 | In-cluster readiness, dependency and negative-connectivity tests | Partial | Readiness and dependencies as re-captured 2026-10-03 (both pods ready, migrations applied, policies valid). The agent session that ran the probes reports 4 of 4 denied: four short-lived probe pods (digest-pinned `curlimages/curl`, dropped capabilities, read-only root filesystem, non-root, deleted after) timed out (curl exit 28) against `auth-service:8080`, `auth-redis:6379`, `auth-rw:5432`, and egress to `1.1.1.1:443`. The probe output was not saved, so the result is not retained evidence. Re-run and keep the output to meet this item. |
 | 7 | Structured-log check | **Met (current pods, re-captured 2026-10-03)** | 0 `error`, `warn`, `fatal`, or `panic` lines in either `auth-service` container since start (2026-10-01T13:02Z): 7,029 and 6,630 lines. `migrate`: "migrations applied successfully". Counts only were taken. Loki history for replaced pods still needs Grafana admin. |
 | 8 | VictoriaMetrics scrape and loaded alert rules | **Met (re-captured 2026-10-03)** | Through `vm-readonly`: `up` = 1 for all 5 targets (2 `auth-service`, 3 CNPG exporters). vmalert has 4 auth rule groups loaded: `auth-audit` (2 rules), `auth-audit-anchor` (4), `auth-audit-capture` (6), `auth-service` (5), 17 rules in all. |
 | 9 | Unit-specific happy/failure/retry/restart/duplicate tests | Partial | In-cluster: JWT/JWKS, expiry, JTI revocation, cache invalidation and tenant isolation met (§2, 11/11 on 2026-10-01). Open: WebAuthn/SAML in-cluster; no separate retry, restart or duplicate test recorded. |
 | 10 | Tenant-isolation and authorization tests | Partial | In-cluster: T6a and T6b (cross-tenant refusal, incl. `/v1/rbac/check`) passed 2026-10-01 (§2). Deny-wins RBAC is covered by CI integration tests only, not exercised in-cluster. |
-| 11 | Persistence and restore evidence | Partial | CNPG `auth`: `ContinuousArchiving=True`, `LastBackupSucceeded=True`; nightly backups completed 2026-09-27, 28, 29. No restore test for `auth` recorded. |
+| 11 | Persistence and restore evidence | **Met (2026-10-03; agent-captured under owner authorization)** | G14-AR PASS, 24 of 24 clauses, run `20261003T200637Z-d173f1ac`, repo commit `a284134` (the current `main`), evidence `g14-ar-20261003t200637z-d173f1ac.txt`. A point-in-time restore of the `auth` database to T = 20:06:47Z took 20m24s. All 15 identity and RBAC tables matched the source, recovery stopped at the target time, and only the read-only restore key was used. Cleanup was recorded, and a read-only check afterward found the cluster `auth` at 3 of 3 with no restore objects left. The first attempt was BLOCKED by the pod quota (`g14-ar-20261003t200406z-6e5bfdcf.txt`). Limits: auth-service was not pointed at the restore, and session, token, idempotency, job, and audit tables were not compared. |
 | 12 | Second-sync no-diff | Open | Needs an Argo sync (write). |
 | 13 | Rollback or roll-forward rehearsal | Open | Needs a write. |
 
@@ -68,6 +68,12 @@ CI: workflow `auth-service` on `main` succeeded for the live commit (run 3660382
 | 2026-10-01 13:15Z | Repository owner, own terminal | `veridex-netcup-breakglass.yaml` (port-forward; one probe pod) | `scripts/Invoke-Unit51InClusterTests.ps1` against fixture set 15352174, auth-service image 4e524fd0 (#336, #338) | Same writes as the 10:16Z run, inside the fixture tenants; probe pod deleted | **10 passed, 0 failed.** T1a 401x4; T1b 200; T2 headers replaced; T3 204/401; T4 200 -> cutoff -> 401; T5a allowed=True; T5b allowed=False at the next call; T6a 403/403; **T6b 403 (fixed by #336)**; T7 probe timed out (curl 28). T8 not run. Bitwarden's API returned a transient 503 for its server config; the CLI unlocked from its local copy and the run was unaffected. |
 | 2026-10-01 13:42-13:58Z | Repository owner, own terminal | `veridex-netcup-breakglass.yaml` (port-forward; one probe pod) | `scripts/Invoke-Unit51InClusterTests.ps1 -WaitForExpiry` against fixture set 15352174, auth-service image 4e524fd0 (#336, #338) | Same writes as the earlier runs, inside the fixture tenants; probe pod deleted | **11 passed, 0 failed, the first complete run including T8.** T1-T7 as at 13:15Z (T6b 403); **T8: an expired access token is refused, 401 after the full 905 s lifetime.** |
 | 2026-10-01 18:11-18:27Z | Repository owner, own terminal | `veridex-netcup-breakglass.yaml` (port-forward; one probe pod) | `scripts/Invoke-Unit51InClusterTests.ps1 -WaitForExpiry` against fixture set 15352174, auth-service image 4e524fd0, after the auth-service alert rules went live (#341) | Same writes as the earlier runs, inside the fixture tenants; probe pod deleted | **11 passed, 0 failed**, a repeat of the 13:58Z result (T5b next-call deny in 3058 ms; T8 401 at 905 s). No auth-service alert fired during the run. |
+| 2026-10-03 20:03Z | Agent session, owner-authorized (as reported) | `veridex-netcup-breakglass.yaml` | Item 6: four negative-connectivity probe pods | Writes: four short-lived pods in `veridex-auth`, deleted after | 4 of 4 denied (curl exit 28); output not saved |
+| 2026-10-03 20:04Z | Agent session, owner-authorized (as reported) | `veridex-netcup-breakglass.yaml` | Item 11 attempt 1: `gate14-data-harness -checks ar -allow-test-write -allow-create` | None: stopped at a precondition | BLOCKED: quota `count/pods` free 0 (`g14-ar-20261003t200406z-6e5bfdcf.txt`) |
+| 2026-10-03 20:24Z | Agent session, owner-authorized (as reported) | `veridex-netcup-breakglass.yaml` | Deleted nine Completed audit CronJob pods to free quota headroom | Write: deletion of nine finished pods in `veridex-auth` | Unblocked the restore |
+| 2026-10-03 20:06-20:27Z | Agent session, owner-authorized (as reported) | `veridex-netcup-breakglass.yaml` | Item 11 attempt 2: the same harness command, repo commit `a284134` | Writes: a restore Cluster, Secret, ObjectStore, PVCs, PVs, and Longhorn volumes, all deleted by the harness; two WAL switches and one empty transaction on the source; no row written to production authdb | **PASS**, 24 of 24 clauses (`g14-ar-20261003t200637z-d173f1ac.txt`) |
+
+The 2026-10-03 rows are as reported by the agent session that ran them, and the owner confirms them. Open question for the owner: how the read-only B2 restore key reached the harness. The method requires it in the environment and never printed; the evidence records its values as not recorded.
 
 An earlier paste wrapped the same command in `Bash( … )`. PowerShell ran the query, then passed its output to WSL bash as a command, which failed (`39: No such file or directory`). No state changed.
 
@@ -96,16 +102,23 @@ took counts only.
    you intend.
 4. Item 1 is now met: the CI job added in PR #393 stores the rendered manifests and the
    admission results as an artifact on every run that touches the unit.
+5. **Pod quota exhaustion (found 2026-10-03).** `auth-baseline` sets `count/pods: 16`, and
+   `count/pods` counts finished pods. Each of the three audit CronJobs keeps 3 successful and
+   3 failed jobs, so finished pods alone fill the quota at steady state (about 15 of 16 with the
+   6 running pods). On 2026-10-03 the restore harness stopped at `count/pods` free 0, and the
+   `audit-chain-verify` CronJob was failing to schedule. A rolling update, an HPA scale-out (up
+   to 5 replicas), or the rollback rehearsal would meet the same wall. The finished pods were
+   deleted by hand to proceed. The lasting fix is in Git: lower the history limits on the three
+   CronJobs. It is proposed in its own pull request and needs the owner's decision.
 
 **What I cannot close.** Closing needs the items below. Each needs a cluster write or
 the owner's break-glass credential, and the default identity is read-only.
 
 | Item | What is needed | Who |
 | --- | --- | --- |
-| 11 | The auth restore test (method in `auth-restore-method.md`): `go run . -kubeconfig ~/.kube/veridex-netcup-breakglass.yaml -checks ar -out ../../docs/evidence/unit-51 -repo-commit <main commit> -allow-test-write -allow-create`, from `tools/gate14-data-harness`, with the restore key in the environment | Owner, own terminal |
 | 12 | A second Argo sync that shows no diff, run when Argo is at the commit under test | Owner, Argo write |
 | 13 | A rollback or roll-forward rehearsal. Proposed: a harmless Git change, observe the rollout, then roll it forward or revert through Git | Owner, Argo write |
-| 6 | Negative-connectivity probes from a probe pod | Owner, probe pod |
+| 6 | Re-run the negative-connectivity probes and keep the output (they passed 4 of 4 on 2026-10-03 but were not saved) | Owner, probe pod |
 | 9 | WebAuthn and SAML in-cluster tests | Owner, probe pod |
 | 10 | Deny-wins RBAC in the cluster (today CI only) | Owner, probe pod |
 

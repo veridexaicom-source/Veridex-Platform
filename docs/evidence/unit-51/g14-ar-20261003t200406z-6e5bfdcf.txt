@@ -1,0 +1,27 @@
+gate: 14
+check: G14-AR
+captured_utc: 2026-10-03T20:04:08Z
+repo_commit: a284134
+plan_commit: UNKNOWN
+plan_sha256: UNKNOWN
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465; API https://127.0.0.1:16443
+captured_by: agent
+command: gate14-data-harness -kubeconfig <veridex-netcup-breakglass.yaml> -checks ar -out C:\Users\Daniel\Documents\Veridex-Platform-main\docs\evidence\unit-51 -repo-commit a284134 -allow-test-write -allow-create
+exit_status: 2
+proof_class: live
+result: BLOCKED
+limitations: none identified
+run_nonce: 20261003T200406Z-6e5bfdcf
+authorization_classes: test-write, create
+
+auth database restore
+reason: precondition: quota veridex-auth/auth-baseline has no room for the restore: count/pods (free 0, need 1)
+
+--- PASS clauses ---
+
+--- harness ---
+20:04:07.017Z authorization classes enabled by the operator for this run: test-write, create
+20:04:07.338Z Cluster auth: instances=3 ready=3 primary=auth-1 phase="Cluster in healthy state" conditions=map[ConsistentSystemID:True ContinuousArchiving:True Initialized:True LastBackupSucceeded:True Ready:True]
+20:04:08.291Z B2 (restore key): 1252 objects under auth/auth/wals/, 1250 in the <16 hex>/<24 hex>[.gz] layout
+20:04:08.529Z precondition: latest completed base backup auth-nightly-20261003043000 stoppedAt 2026-10-03T04:30:09Z
+20:04:08.837Z BLOCKED: precondition: quota veridex-auth/auth-baseline has no room for the restore: count/pods (free 0, need 1)
