@@ -46,9 +46,10 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:4e524fd0874f44bf69e9c8f51bfb3c0cf258d5c66941f66476ee0fa4f539cbe8`
-   (from `main` e3d3c16: /v1/rbac/check bound to the caller and the RBAC
-   cache keyed by RLS scope, no new migration; earlier c142980 tenant role
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:40a471b6ef711564ac23f693b38dc6945ca2cbc9f8fd7f0378be13a7a0cb508a`
+   (from `main` cc89c6d: the Temporal workload-token endpoint, TA-2 D8, no
+   new migration; earlier e3d3c16 /v1/rbac/check bound to the caller and the
+   RBAC cache keyed by RLS scope; earlier c142980 tenant role
    permissions, 039 RBAC cache generation,
    036 RLS enforcement, 037 audit intake and partitions, 038 audit
    checkpoints; also `/app/auditworm` for the audit WORM CronJobs), pinned on both the `migrate` init container and the
@@ -98,7 +99,9 @@ Enforced from promotion (O15), in `kubernetes/cluster/auth-safeguards/`:
 default deny, DNS to CoreDNS only, auth-service reachable only from Traefik
 and pods labelled `veridex.io/auth-client: "true"` in veridex-apps/-workers/-ai
 (plus the audit verifier and vmagent); auth-redis and auth CNPG locked to
-their peers. Probe ports also admit Cilium's `world` identity, because this
+their peers. auth-service may also reach the API server (Cilium entity
+`kube-apiserver`, 6443) to read the service-account JWKS for workload
+tokens (TA-2 D8). Probe ports also admit Cilium's `world` identity, because this
 cluster intermittently misclassifies kubelet probes as `world`
 (`kubernetes/cluster/policies/argocd-health-probes.yaml`). Enforcement narrows
 `TRUSTED_PROXY_CIDRS` trust to those peers.

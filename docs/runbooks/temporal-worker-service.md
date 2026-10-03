@@ -54,6 +54,23 @@ minutes (or the gauge is missing).
 3. Activity failures are retried without limit; their errors are in the
    worker log.
 
+**TemporalWorkerTokenExpiring (P2)**: a replica has under 90 seconds left on
+its Temporal token, so its refreshes are failing (TA-2, gate ledger O24). At
+expiry its Temporal calls fail with `Unavailable` and retry until a token is
+issued.
+
+1. Worker log: each failed exchange says why, for example `auth-service
+   answered 401 invalid-workload-token` (the projected token was refused),
+   `403 workload-not-permitted` (the ServiceAccount is not on auth-service's
+   allowlist), `503 workload-identity-unavailable` (auth-service cannot read
+   the cluster JWKS) or `auth-service unreachable` (network or pod down).
+2. auth-service: pods Ready, and its log lines `workload identity refused` or
+   `workload identity keys unavailable`.
+3. `temporal_worker_token_refresh_failures_total` shows how long it has been
+   failing. Until TA-3 turns Temporal's authorizer on, rolling the worker
+   back to the previous image (no token provider) restores it without
+   auth-service.
+
 ## Procedures
 
 **Re-copy the Temporal CA** (cert-manager reissued it; workers and the Job

@@ -1,6 +1,7 @@
 ---
 # Worker plan EG2, repeated on every sync of this Application: the worker's
-# enforced network policy allows the Temporal frontend on 7233 and denies
+# enforced network policy allows the Temporal frontend on 7233 and
+# auth-service on 8080 (the token exchange, gate ledger O24), and denies
 # everything else that phase T0 must not reach (O21 condition 1).
 #
 # The probe pod carries app.kubernetes.io/name: temporal-worker, so Cilium
@@ -35,6 +36,9 @@ spec:
       labels:
         app.kubernetes.io/name: temporal-worker
         app.kubernetes.io/component: netprobe
+        # The worker carries it too (auth-service admits it), so the probe
+        # tests the worker's real path to auth-service.
+        veridex.io/auth-client: "true"
     spec:
       serviceAccountName: temporal-namespace-init
       automountServiceAccountToken: false
@@ -70,7 +74,7 @@ spec:
               deny  temporal-frontend.veridex-messaging.svc.cluster.local 7243
               deny  temporal-web.veridex-messaging.svc.cluster.local 8080
               deny  nats.veridex-messaging.svc.cluster.local 4222
-              deny  auth-service.veridex-auth.svc.cluster.local 8080
+              allow auth-service.veridex-auth.svc.cluster.local 8080
               deny  kubernetes.default.svc.cluster.local 443
               deny  1.1.1.1 443
               if [ "$fail" -eq 0 ]; then echo "RESULT PASS"; else echo "RESULT FAIL"; fi
