@@ -17,7 +17,10 @@ PROOF_CLASSES = {"static", "unit", "integration", "isolated_runtime", "live_runt
 ID_RE = re.compile(r"\b(EG|D)(\d+)(?:\s*-\s*(?:EG|D)(\d+))?\b")
 D_ROW_RE = re.compile(r"^\|\s*D(\d+)\s*\|")
 EG_ROW_RE = re.compile(r"^\|\s*EG(\d+)\s*\|")
-PHASE_RE = re.compile(r"(?m)^# Phase IS-(\d+)\b")
+# A phase heading is `# Phase <PREFIX>-<n>`: the ingestion plan uses IS, other
+# plans their own short prefix. One plan uses one prefix.
+PHASE_RE = re.compile(r"(?m)^# Phase ([A-Z]{2,6})-(\d+)\b")
+PHASE_FILE_RE = re.compile(r"^[a-z]{2,6}-(\d+)$")
 
 
 def cells(line: str) -> list[str]:
@@ -119,31 +122,35 @@ def check_text(text: str) -> list[str]:
 
     # Phase ownership.
     starts = list(PHASE_RE.finditer(text))
+    prefixes = sorted({start.group(1) for start in starts})
+    if len(prefixes) > 1:
+        errors.append("phases use more than one prefix: " + ", ".join(prefixes))
+    prefix = prefixes[0] if prefixes else "IS"
     d_phase: dict[int, int] = {}
     eg_phase: dict[int, int] = {}
     for index, start in enumerate(starts):
-        phase = int(start.group(1))
+        phase = int(start.group(2))
         end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
         block = text[start.start():end]
         scope = re.search(r"(?m)^In:\s*(.*?)\.\s+Out:", section_body(block, "Scope") + " ", re.S)
         if scope:
-            declared = expand(scope.group(1), "D", errors, f"Phase IS-{phase} scope")
+            declared = expand(scope.group(1), "D", errors, f"Phase {prefix}-{phase} scope")
             listed = expand(section_body(block, "Deliverables"), "D", [], "")
             if declared != listed:
                 errors.append(
-                    f"Phase IS-{phase}: scope 'In:' and Deliverables disagree on "
+                    f"Phase {prefix}-{phase}: scope 'In:' and Deliverables disagree on "
                     + ", ".join(f"D{n}" for n in sorted(declared ^ listed))
                 )
-        for ref in expand(section_body(block, "Deliverables"), "D", errors, f"Phase IS-{phase} deliverables"):
+        for ref in expand(section_body(block, "Deliverables"), "D", errors, f"Phase {prefix}-{phase} deliverables"):
             if ref in d_phase:
-                errors.append(f"D{ref}: listed in both Phase IS-{d_phase[ref]} and IS-{phase}")
+                errors.append(f"D{ref}: listed in both Phase {prefix}-{d_phase[ref]} and {prefix}-{phase}")
             d_phase[ref] = phase
-        for ref in expand(section_body(block, "Exit Gates"), "EG", errors, f"Phase IS-{phase} gates"):
+        for ref in expand(section_body(block, "Exit Gates"), "EG", errors, f"Phase {prefix}-{phase} gates"):
             if ref in eg_phase:
-                errors.append(f"EG{ref}: listed in both Phase IS-{eg_phase[ref]} and IS-{phase}")
+                errors.append(f"EG{ref}: listed in both Phase {prefix}-{eg_phase[ref]} and {prefix}-{phase}")
             eg_phase[ref] = phase
     if not starts:
-        errors.append("no '# Phase IS-n' sections found")
+        errors.append("no '# Phase <PREFIX>-n' sections found (for example '# Phase IS-0')")
     for number in deliverables:
         if number not in d_phase:
             errors.append(f"D{number}: not assigned to any phase")
@@ -156,7 +163,7 @@ def check_text(text: str) -> list[str]:
         for dep in deps:
             if number in d_phase and dep in d_phase and d_phase[dep] > d_phase[number]:
                 errors.append(
-                    f"D{number} (IS-{d_phase[number]}) depends on D{dep} (IS-{d_phase[dep]}), a later phase"
+                    f"D{number} ({prefix}-{d_phase[number]}) depends on D{dep} ({prefix}-{d_phase[dep]}), a later phase"
                 )
 
     # Gate evidence must come from the gate's phase or earlier, and touch its own phase.
@@ -167,15 +174,16 @@ def check_text(text: str) -> list[str]:
             continue
         phases = {d_phase[ref] for ref in evidence if ref in d_phase}
         if any(p > eg_phase[number] for p in phases):
-            errors.append(f"EG{number} (IS-{eg_phase[number]}) cites evidence from a later phase")
+            errors.append(f"EG{number} ({prefix}-{eg_phase[number]}) cites evidence from a later phase")
         if phases and eg_phase[number] not in phases:
-            errors.append(f"EG{number} (IS-{eg_phase[number]}) cites no deliverable from its own phase")
+            errors.append(f"EG{number} ({prefix}-{eg_phase[number]}) cites no deliverable from its own phase")
     for number in deliverables:
         if number not in covered:
             errors.append(f"D{number}: not cited as evidence by any exit gate")
 
     # Invariants.
-    invariants = section_body(text.split("# Phase IS-0", 1)[0], "Invariants")
+    # The plan-wide invariants are the ones before the first phase heading.
+    invariants = section_body(text[: starts[0].start()] if starts else text, "Invariants")
     numbers = [int(n) for n in re.findall(r"(?m)^(\d+)\. ", invariants)]
     if numbers != list(range(1, len(numbers) + 1)):
         errors.append(f"invariants are not numbered 1..N in order: {numbers}")
@@ -202,13 +210,13 @@ def master_for(path: Path) -> Path:
 
 
 def load_plan(path: Path) -> str:
-    """Return the master plan text followed by its `<plan>-phases/is-*.md` files."""
+    """Return the master plan text followed by its `<plan>-phases/<prefix>-<n>.md` files."""
     text = path.read_text(encoding="utf-8")
     phases = path.with_name(path.stem + "-phases")
     if phases.is_dir():
         files = sorted(
-            phases.glob("is-*.md"),
-            key=lambda f: int(re.search(r"(\d+)", f.stem).group(1)),  # type: ignore[union-attr]
+            (f for f in phases.glob("*.md") if PHASE_FILE_RE.match(f.stem)),
+            key=lambda f: int(PHASE_FILE_RE.match(f.stem).group(1)),  # type: ignore[union-attr]
         )
         for file in files:
             text += "\n\n---\n\n" + file.read_text(encoding="utf-8")
