@@ -65,13 +65,14 @@ class Wave6DeferralTests(unittest.TestCase):
         # by cluster-policies, so the archived copy is put back there.
         shutil.copy(ROOT / "tests" / "fixtures" / "o10-guard-2026-09-28.yaml",
                     self.root / "kubernetes" / "cluster" / "policies" / "o10-network-policy-deferral.yaml")
-        # veridex-derived was enforced after O19 (2026-09-28) by moving its
-        # declared policies into wave6-safeguards; in the O10-era tree they
-        # were only declared.
-        declared = self.root / "kubernetes" / "cluster" / "network-policy" / "declared" / "veridex-derived"
-        declared.mkdir(parents=True, exist_ok=True)
-        for p in sorted((self.root / "kubernetes" / "cluster" / "wave6-safeguards").glob("veridex-derived-netpol-*.yaml")):
-            shutil.move(str(p), str(declared / p.name.replace("veridex-derived-netpol-", "")))
+        # veridex-derived (2026-09-28) and veridex-messaging (2026-10-03) were
+        # enforced after O19 by moving their declared policies into
+        # wave6-safeguards; in the O10-era tree they were only declared.
+        for ns in ("veridex-derived", "veridex-messaging"):
+            declared = self.root / "kubernetes" / "cluster" / "network-policy" / "declared" / ns
+            declared.mkdir(parents=True, exist_ok=True)
+            for p in sorted((self.root / "kubernetes" / "cluster" / "wave6-safeguards").glob(f"{ns}-netpol-*.yaml")):
+                shutil.move(str(p), str(declared / p.name.replace(f"{ns}-netpol-", "")))
         # O19 also removed the deferred-O10 annotation from the four O10
         # namespaces; the O10-era tree carried it.
         for ns in MODULE.COVERED:

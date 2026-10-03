@@ -1,5 +1,8 @@
 ---
-# Declared, not enforced (see ../README.md).
+# ENFORCED 2026-10-03 (moved from kubernetes/cluster/network-policy/declared/
+# veridex-messaging/ into wave6-safeguards; owner decision "A": kubelet probe
+# ports admit `world`, see docs/data-plane/veridex-messaging-network-policy-
+# enforcement.md).
 #
 # Temporal Web UI (temporal-web, app.kubernetes.io/component=web), 8080 HTTP.
 # The server's policy (20-temporal.yaml) excludes these pods and admits them
@@ -14,8 +17,9 @@
 # Kubelet probes (readiness HTTP /healthz, liveness TCP, both on 8080): host,
 # remote-node and health only, NOT `world`. 20-temporal.yaml admits `world`
 # on 7233 because that port is TLS; 8080 is plaintext and unauthenticated, so
-# a probe Cilium misclassifies as `world` is dropped instead. Watch for that
-# in Hubble when this namespace is enforced.
+# a probe Cilium misclassifies as `world` is dropped instead. Deliberately
+# NOT widened under decision "A": the UI has no login of its own, and a
+# dropped probe only restarts the UI (workflows are unaffected).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

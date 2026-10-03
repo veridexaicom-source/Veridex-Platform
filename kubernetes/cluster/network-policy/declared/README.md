@@ -14,7 +14,7 @@ default-deny, so a policy that exists live is enforced.
 |---|---|
 | `cnpg-system` | DECLARED, not ENFORCED |
 | `veridex-database` | DECLARED, not ENFORCED |
-| `veridex-messaging` | DECLARED, not ENFORCED |
+| `veridex-messaging` | ENFORCED 2026-10-03 — moved to `wave6-safeguards/veridex-messaging-netpol-*.yaml` |
 | `veridex-derived` | ENFORCED 2026-09-28 — moved to `wave6-safeguards/veridex-derived-netpol-*.yaml` |
 
 `veridex-object/` was never an O10 namespace; its policies are declared under
