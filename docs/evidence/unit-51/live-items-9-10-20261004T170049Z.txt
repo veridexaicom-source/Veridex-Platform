@@ -1,0 +1,25 @@
+gate: unit-51
+check: items 9 and 10 live checks (T9 to T15)
+captured_utc: 20261004T170049Z
+repo_commit: 69e294787f120a2b228e6fa5be530c556270c36a
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:52748b333236f92f92f0b17429a4017045cec8bafb46cb27e10210c3069c84bd
+fixture_set: 15352174
+captured_by: owner (break-glass), script scripts/Invoke-Unit51LiveChecks.ps1
+checks_run: T9,T10
+proof_class: live
+result: PASS
+limitations: no WebAuthn credential was registered (needs TOTP; only the superadmin has it), so a replayed WebAuthn challenge is proved in CI only; a replayed TOTP code is not tested; SAML providers were read for the system tenant and the two fixture tenants only; availability during T15 is judged from EndpointSlices, not HTTP requests.
+
+PASS  T9  WebAuthn: a registration for the wrong origin is refused for that reason and stores nothing  [go test exit 0]
+PASS  T10  WebAuthn: a registration for the wrong ceremony type is refused for that reason and stores nothing  [go test exit 0]
+
+
+--- go test output (T9, T10) ---
+=== RUN   TestLive_WebAuthn_WrongOriginIsRefused
+--- PASS: TestLive_WebAuthn_WrongOriginIsRefused (1.65s)
+=== RUN   TestLive_WebAuthn_WrongCeremonyTypeIsRefused
+--- PASS: TestLive_WebAuthn_WrongCeremonyTypeIsRefused (0.74s)
+PASS
+ok  	github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/livecheck	4.307s
+
