@@ -9,9 +9,8 @@
 # 7233 frontend gRPC, 7243 frontend HTTP, 7234 history, 7235 matching,
 # 7236 internal-frontend gRPC, 7246 internal-frontend HTTP, 7239 worker,
 # 6933-6939 membership (ringpop), 9090 metrics. The chart's
-# schema and namespace Jobs carry the same label, so this policy covers them:
-# the schema Job reaches the `temporal` CNPG Cluster, the namespace Job the
-# frontend.
+# schema Job carries the same label, so this policy covers it: it reaches the
+# `temporal` CNPG Cluster. (The chart's namespace Job is dropped, ledger O28.)
 #
 # The web UI's pods carry app.kubernetes.io/name=temporal too, so this policy
 # excludes app.kubernetes.io/component=web wherever it selects Temporal pods:

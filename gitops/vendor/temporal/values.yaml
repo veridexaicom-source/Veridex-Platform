@@ -149,12 +149,15 @@ server:
             tls:
               enabled: true
               enableHostVerification: false
+    # Gate ledger O28 (2026-10-04): the chart's namespace Job is dropped. It
+    # created the Gate 14 test namespace `gate14` (G14-C5, test data only,
+    # O10), which already exists in Temporal and is not deleted by this. With
+    # the internal frontend the chart points the Job at port 7236, which
+    # needs an internode client certificate it does not hold; from TA-3 PR 2
+    # the public frontend needs a token it does not hold either. render.py
+    # fails if the Job is rendered again.
     namespaces:
-      create: true
-      namespace:
-        # The Gate 14 test namespace (G14-C5). Test data only (O10).
-        - name: gate14
-          retention: 3d
+      create: false
 
   frontend:
     resources:
