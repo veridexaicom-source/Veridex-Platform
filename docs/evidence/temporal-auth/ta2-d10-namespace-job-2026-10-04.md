@@ -64,8 +64,12 @@ Repo checks on the branch, all passing: `lint-provider-drift`,
 `lint-appproject-resource-permissions`, `lint-appproject-capability-ordering`,
 `lint-secret-register`, `lint-ksops-overlay`, `check-wave5-wave6-resolution`,
 `test-declared-network-policies` (21/21), five unit-test modules, and
-`kubeconform -strict` on the five changed manifests. The RBAC-guard
-admission test (k3s in Docker) runs in CI.
+`kubeconform -strict` on the five changed manifests. The new
+`workload-baseline` RoleBinding subject was checked by reading
+`kubernetes/cluster/policies/rbac-guard.yaml`. It binds a Role, not a
+ClusterRole, and the ServiceAccount is in the binding's own namespace, so
+both rules allow it. CI's RBAC-guard test covers the policy itself, so it
+does not run for this PR.
 
 ## After merge (not yet done)
 
