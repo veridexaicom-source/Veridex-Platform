@@ -27,6 +27,9 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "8080"
         prometheus.io/path: /metrics
+        # Unit 51 item 13 rehearsal. Changing the pod template forces a real rolling
+        # update with no image change. Reverting this line is the rollback.
+        veridex.io/unit51-rollback-rehearsal: "2026-10-03"
     spec:
       serviceAccountName: auth-service
       automountServiceAccountToken: false
