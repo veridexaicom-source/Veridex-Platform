@@ -17,10 +17,6 @@ resources:
   - pdb.yaml
   - metrics-service.yaml
   - netprobe-job.yaml
-  # TEMPORARY: TA-2 EG3 refusal test and heartbeat history check; removed
-  # by the follow-up PR.
-  - 90-drill-eg3-refusals.yaml
-  - 91-drill-ta2-heartbeat-history.yaml
 generators:
   - ksops-generator.yaml
 labels:
