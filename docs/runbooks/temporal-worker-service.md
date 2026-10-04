@@ -17,6 +17,11 @@ Manifests: `kubernetes/applications/temporal-workers/`,
 Queues and versions: `docs/architecture/temporal-task-queue-registry.md`.
 T0 carries no tenant data.
 
+Placement: a required spread rule keeps the two replicas on different nodes.
+They may use a control-plane node when an agent is unavailable. If only one
+node can take a pod, the second replica stays `Pending` by design; the first
+keeps the heartbeat running. Check `kubectl get pods -n veridex-workers -o wide`.
+
 ## Health checks (read-only kubectl)
 
 ```sh
