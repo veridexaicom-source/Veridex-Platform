@@ -1,0 +1,29 @@
+gate: unit-51
+check: item 10 in-cluster tests (T1 to T8) and the deny-wins live check (T16)
+captured_utc: 20261004T223633Z
+repo_commit: 04fc1b77599c8cef53559cd900301681b9bb7ca5
+target_identity: netcup production cluster, context veridex-netcup-BREAKGLASS-admin, namespace veridex-auth
+image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:29af7a6250037c1cd85e32d2e5a4c1d4565021063baf549c39eb07321a14a48d
+fixture_set: 15352174
+captured_by: owner (break-glass), script scripts/Invoke-Unit51InClusterTests.ps1 -WaitForExpiry -AllowOwnerSqlWrite
+source: the terminal output below was pasted by the owner into the session; this script prints its results and writes no file. The agent confirmed afterwards, read only, that the probe pod was gone, two pods were ready on the digest above, and Argo showed auth-service Synced and Healthy.
+proof_class: live
+result: PASS (13 of 13)
+limitations: T16 flips one probe permission with raw SQL as the postgres superuser on the auth primary (two UPDATE statements), which bypasses the audit log; the flag was not read back from the database by the agent, T16b's allow after the restore and the clean exit are the evidence it was restored. T6b's "permissions endpoint: 200" is the caller's own permissions: the handler ignores the user_id query parameter (rbac.go, ListPermissions), so it is not a cross-tenant read; the cross-tenant proof is the /v1/rbac/check 403. T7 shows a timeout (curl exit 28), not which policy dropped the packets. Sessions and tokens of fixture users were created and revoked by design.
+
+PASS T1a  missing, malformed, tampered-signature and alg=none tokens are refused  [statuses 401,401,401,401]
+PASS T1b  a valid token is admitted with its own user and tenant  [status 200]
+PASS T2   spoofed X-User-ID / X-Tenant-ID / X-Roles are replaced by the token's own  [X-User-ID 7bd56363-6eda-4044-a35e-e9bd08fa7e21; X-Tenant-ID 523d24d2-15ba-4019-bc78-8a46763ef49c]
+PASS T3   a revoked refresh token cannot be refreshed  [revoke 204, refresh 401]
+PASS T4   after the admin token cutoff, an existing access token is refused  [before 200, cutoff 200, after 401]
+PASS T5a  a granted permission shows in ForwardAuth X-Roles and rbac/check  [grant 204, check allowed=True]
+PASS T5b  after the role is removed, both deny at the very next call (no cache wait)  [remove 204, check allowed=False, 3203 ms]
+PASS T6a  tenant A's admin is refused on tenant B and on the platform admin API  [tenant B 403, /v1/admin 403]
+PASS T6b  a tenant-B user cannot learn a tenant-A user's permissions through /v1/rbac/check  [status 403, allowed= (permissions endpoint: 200)]
+PASS T16a a permission flipped to deny is an explicit deny at the very next check  [before allowed=True; after allowed=False, reason 'explicit deny for unit51probe-288444:read']
+PASS T16b flipping it back restores the allow  [after the restore allowed=True]
+PASS T7   an unlabelled pod in veridex-auth cannot reach auth-service:8080  [pod Failed, curl exit 28, output 'curl: (28) Connection timed out after 8001 milliseconds 000']
+T8: waiting 906 s for the access token to expire...
+PASS T8   an expired access token is refused  [status 401 at 906 s]
+
+Unit-51 in-cluster tests: 13 passed, 0 failed (fixture set 15352174, 2026-10-04T22:36:33Z).
