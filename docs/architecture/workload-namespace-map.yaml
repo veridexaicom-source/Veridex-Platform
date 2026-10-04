@@ -328,8 +328,3 @@ spec:
       name: temporal-worker-netprobe
       namespace: veridex-workers
       path: kubernetes/applications/temporal-workers/netprobe-job.yaml
-    - workload: temporal-workers
-      kind: Job
-      name: drill-ta3-authz
-      namespace: veridex-workers
-      path: kubernetes/applications/temporal-workers/90-drill-ta3-authz.yaml
