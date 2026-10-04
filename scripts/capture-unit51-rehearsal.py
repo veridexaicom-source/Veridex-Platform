@@ -265,6 +265,11 @@ def cmd_watch(args) -> int:
     return 0 if passed else 1
 
 
+def sh_managed(kind: str, name: str) -> list:
+    obj = kget("get", kind.lower(), name, "-n", NS, "--show-managed-fields")
+    return obj["metadata"].get("managedFields", [])
+
+
 def managed_versions() -> dict:
     app = kget("get", "application", APP, "-n", "argocd")
     out = {}
@@ -276,8 +281,11 @@ def managed_versions() -> dict:
             obj = kget("get", kind.lower(), name, "-n", NS)
         except SystemExit:
             continue
+        argo = [f["time"] for f in sh_managed(kind, name) if f.get("manager") == "argocd-controller"
+                and not f.get("subresource")]
         out[f"{kind}/{name}"] = {"resourceVersion": obj["metadata"]["resourceVersion"],
-                                  "generation": obj["metadata"].get("generation", 0)}
+                                  "generation": obj["metadata"].get("generation", 0),
+                                  "argo_last_write": max(argo, default="")}
     return out
 
 
@@ -296,13 +304,16 @@ def cmd_second_sync(args) -> int:
     app = kget("get", "application", APP, "-n", "argocd")["status"]
     op = app.get("operationState", {})
     res = op.get("syncResult", {}).get("resources", [])
-    changed = sorted(k for k, v in here["managed"].items() if before["managed"].get(k) != v)
+    # resourceVersion also moves on controller status updates (CronJob schedule, HPA metrics),
+    # so the test is: no Argo CD write after the baseline, and no generation change.
+    changed = sorted(k for k, v in here["managed"].items()
+                     if v["argo_last_write"] > before["t"] or v["generation"] != before["managed"].get(k, v)["generation"])
     checks = [
         ("a new sync operation ran after the baseline", op.get("finishedAt", "") > before["op_finished"], op.get("finishedAt", "")),
         ("the operation Succeeded", op.get("phase") == "Succeeded", op.get("phase", "")),
         ("every synced resource reports Synced",
          bool(res) and all(r.get("status") == "Synced" for r in res), str(sorted({r.get("status") for r in res}))),
-        ("no resource version or generation changed", not changed, ", ".join(changed[:4])),
+        ("Argo CD wrote no managed resource after the baseline and no generation changed", not changed, ", ".join(changed[:4])),
         ("the Deployment generation is unchanged", here["generation"] == before["generation"], f"{before['generation']} to {here['generation']}"),
         ("the pod set is unchanged", here["pods"] == before["pods"], ""),
         ("the replica count is unchanged (the autoscaler owns it)", here["replicas"] == before["replicas"], f"{before['replicas']} to {here['replicas']}"),
