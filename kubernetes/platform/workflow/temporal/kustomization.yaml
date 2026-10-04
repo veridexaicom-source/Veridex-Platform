@@ -18,6 +18,8 @@ resources:
   - 04-internode-tls.yaml
   - 05-web-serviceaccount.yaml
   - temporal.yaml
+  # TEMPORARY: TA-3 PR 1 drill (removed by the follow-up PR).
+  - 90-drill-ta3-internal-frontend.yaml
   - db-credentials/
   - ui-basic-auth/
   - web-ghcr-pull/
