@@ -7,7 +7,8 @@
 # Temporal Server (O12): frontend, history, matching and worker pods
 # (app.kubernetes.io/name=temporal). Ports are the temporal chart 1.6.0's:
 # 7233 frontend gRPC, 7243 frontend HTTP, 7234 history, 7235 matching,
-# 7239 worker, 6933-6939 membership (ringpop), 9090 metrics. The chart's
+# 7236 internal-frontend gRPC, 7246 internal-frontend HTTP, 7239 worker,
+# 6933-6939 membership (ringpop), 9090 metrics. The chart's
 # schema and namespace Jobs carry the same label, so this policy covers them:
 # the schema Job reaches the `temporal` CNPG Cluster, the namespace Job the
 # frontend.
@@ -23,9 +24,9 @@
 # Egress: to the dedicated `temporal` CNPG Cluster on 5432 only (paired with
 # 20-temporal-cnpg.yaml in veridex-database), to each other, and to DNS.
 #
-# Kubelet probes: frontend, history and matching each have a TCP readiness and
-# liveness probe on their rpc port (7233, 7234, 7235; temporal-worker has
-# none). On this cluster Cilium intermittently classifies the kubelet's probe
+# Kubelet probes: frontend, history, matching and internal-frontend each have
+# a TCP readiness and liveness probe on their rpc port (7233, 7234, 7235,
+# 7236; temporal-worker has none). On this cluster Cilium intermittently classifies the kubelet's probe
 # source as `world` instead of `host`, which dropped probes and crash-looped
 # Argo CD (kubernetes/cluster/policies/argocd-health-probes.yaml). `world` is
 # admitted on all three. 7233 is TLS. 7234 and 7235 are plaintext internal
@@ -35,6 +36,16 @@
 # to resolve, from inside the cluster -- pod IPs are not routable from
 # outside. Client mTLS (scope T1a) is the control that will authenticate
 # these paths; revisit this rule with it.
+#
+# Internal frontend (client-auth plan TA-3 PR 1, ledger O28): it grants every
+# caller system admin by design, so only Temporal's own server pods may reach
+# it. 7236 is admitted to probe entities, like 7234/7235, and is internode
+# mTLS with requireClientAuth (a caller without the internode certificate
+# fails the handshake). 7246, its HTTP API, is served with the frontend TLS
+# settings (no client authentication), so it is admitted from Temporal's own
+# server pods only (the first ingress rule), never from probe entities or
+# clients. Those pods already hold the internode certificate, so 7246 adds no
+# reach they lack.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -74,6 +85,7 @@ spec:
         - ports:
             - {port: "7234", protocol: TCP}
             - {port: "7235", protocol: TCP}
+            - {port: "7236", protocol: TCP}
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: monitoring

@@ -182,6 +182,21 @@ server:
       requests: {cpu: 100m, memory: 256Mi}
       limits: {cpu: 500m, memory: 256Mi}
     containerSecurityContext: *csc
+  # Client-auth plan TA-3 PR 1 (D12): Temporal's own system worker reaches
+  # the frontend API through this internal frontend, so the public frontend
+  # can require tokens (PR 2) without locking it out. Verified against the
+  # 1.31.2 source: it serves gRPC with the internode mTLS settings (only pods
+  # holding the internode client certificate connect) and uses the internal
+  # claim mapper instead of JWTs; with it defined the chart drops
+  # publicClient and the system clients dial it with internode TLS. Sized
+  # from measurement: the frontend peaked at 51Mi and 0.015 cores over 7 days
+  # (2026-10-04); this one carries only system traffic.
+  internal-frontend:
+    enabled: true
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+    containerSecurityContext: *csc
 
 # Schema setup/update and namespace creation run as Helm hooks, which Argo CD
 # maps to its own sync hooks.
