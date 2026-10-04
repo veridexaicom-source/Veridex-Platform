@@ -61,6 +61,28 @@ server:
 
   config:
     logLevel: "info"
+    # Client-auth plan TA-3 PR 2 (D13): the public frontend authorizes every
+    # call from a JWT. Verified against the Temporal 1.31.2 source:
+    # - claimMapper `default` reads `<namespace>:<role>` from the
+    #   `permissions` claim; `audience` makes aud mandatory (only
+    #   auth-service's Temporal tokens carry temporal-frontend).
+    # - Keys come from keySourceURIs with a plain http.Get at start-up and
+    #   every refreshInterval; RS256/ES256 only, looked up by kid. A failed
+    #   fetch keeps the previous keys; a failed start-up fetch leaves none
+    #   until the next refresh, hence 1m.
+    # - The internal frontend (internal-frontend below) uses the internal
+    #   claim mapper instead, so Temporal's own services are unaffected.
+    # JWKS over in-cluster HTTP is gate ledger O28; frontend egress is pinned
+    # to auth-service (veridex-messaging-netpol-20-temporal.yaml).
+    authorization:
+      authorizer: default
+      claimMapper: default
+      permissionsClaimName: permissions
+      audience: temporal-frontend
+      jwtKeyProvider:
+        keySourceURIs:
+          - http://auth-service.veridex-auth.svc.cluster.local:8080/.well-known/jwks.json
+        refreshInterval: 1m
     # Frontend TLS (G14-C5; spec common rule: clients verify the server
     # certificate against the service's own CA). Rendered under global.tls.
     # Verified against the Temporal 1.31.2 source: without an internal-
