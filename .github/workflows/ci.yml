@@ -28,6 +28,7 @@ jobs:
       object: ${{ steps.filter.outputs.object }}
       declared: ${{ steps.filter.outputs.declared }}
       auth: ${{ steps.filter.outputs.auth }}
+      spread: ${{ steps.filter.outputs.spread }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
     steps:
@@ -442,3 +443,31 @@ jobs:
           path: build/auth-service-admission/
           retention-days: 90
           if-no-files-found: warn
+
+  temporal-worker-spread:
+    name: Temporal worker spread rule (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.spread == 'true'
+    runs-on: ubuntu-latest
+    # About 10 minutes: one check waits out the 300s not-ready eviction.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
+
+      - name: Install pinned lint dependencies
+        run: pip install --disable-pip-version-check -r scripts/requirements-lint.txt
+
+      # Throwaway 5-node k3s at the cluster's pinned version, shaped like
+      # production (3 PreferNoSchedule control-plane nodes, 2 agents). The
+      # committed worker placement rule must keep the two replicas on
+      # distinct nodes through rollouts, cordons and a node stop, and must
+      # leave the second replica Pending when only one node can take it.
+      - name: Exercise the temporal-worker spread rule
+        run: bash scripts/test-temporal-worker-spread.sh

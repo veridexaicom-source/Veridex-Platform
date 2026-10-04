@@ -4,26 +4,54 @@
 #
 # Builds a throwaway 5-node k3s in Docker shaped like production (3 nodes
 # with the control-plane PreferNoSchedule taint, 2 untainted agents, same
-# K3s version), derives a test Deployment from the real manifest (placement
-# fields kept, container swapped for pause), and tries to break the rule.
-# Needs only Docker and python3 with PyYAML. Touches no real cluster.
+# K3s version), renders the app with kubectl kustomize as Argo CD would
+# (minus the SOPS secrets), derives a test Deployment from the rendered one
+# (placement fields kept, container swapped for pause), and tries to break
+# the rule. Needs Docker, kubectl and python3 with PyYAML. Touches no real
+# cluster.
 # Exit 0 only if every check passes. Takes about 10 minutes (one check waits
 # out the default 300s not-ready eviction).
 #
 # Usage: scripts/test-temporal-worker-spread.sh [--keep]
 set -u
-K3S_IMAGE=rancher/k3s:v1.36.4-k3s1   # match the cluster: kubectl version
+K3S_IMAGE=rancher/k3s:v1.36.4-k3s1@sha256:edad48e12bf81c3a09ac1c05c0c0ffaaa22145980b989d6fae84543a76b83657  # k3s_version in group_vars/all.yml
 NET=spreadtest
 NODES="st-server-1 st-server-2 st-server-3 st-agent-1 st-agent-2"
 NS=veridex-workers
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-MANIFEST="$REPO/kubernetes/applications/temporal-workers/deployment.yaml"
+APP="$REPO/kubernetes/applications/temporal-workers"
 PY=$(command -v python3 || command -v python)
 KEEP=${1:-}
 
 k() { docker exec -i st-server-1 kubectl "$@"; }
 teardown() { docker rm -f $NODES >/dev/null 2>&1; docker network rm $NET >/dev/null 2>&1; }
-[ "$KEEP" = --keep ] || trap teardown EXIT
+
+# --- render ------------------------------------------------------------------
+# Test what Argo CD deploys, so a kustomize patch that overrides the rule is
+# caught too. The SOPS secrets and their ksops generator are left out (no
+# key here); they carry no placement.
+RENDER=$(mktemp -d)
+trap 'rm -rf "$RENDER"; [ "$KEEP" = --keep ] || teardown' EXIT
+cp "$APP"/*.yaml "$RENDER"/ && rm -f "$RENDER"/*.enc.yaml "$RENDER"/ksops-generator.yaml || exit 2
+"$PY" - "$RENDER/kustomization.yaml" <<'EOF' || exit 2
+import sys, yaml
+p = sys.argv[1]
+k = yaml.safe_load(open(p))
+k.pop("generators", None)
+open(p, "w").write(yaml.safe_dump(k, sort_keys=False))
+EOF
+kubectl kustomize "$RENDER" > "$RENDER/rendered.yaml" || { echo "kustomize render failed"; exit 2; }
+pick() {
+  "$PY" - "$RENDER/rendered.yaml" "$1" <<'EOF'
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1]))
+        if d and d.get("kind") == sys.argv[2] and d["metadata"]["name"] == "temporal-worker"]
+if len(docs) != 1:
+    sys.exit(f"rendered app has {len(docs)} {sys.argv[2]} temporal-worker, expected 1")
+print(yaml.safe_dump(docs[0], sort_keys=False))
+EOF
+}
+pick Deployment > "$RENDER/out-deployment.yaml" && pick PodDisruptionBudget > "$RENDER/out-pdb.yaml" || exit 2
 
 PASS=0; FAIL=0
 check() { if [ "$2" = 0 ]; then echo "  PASS $1"; PASS=$((PASS+1)); else echo "  FAIL $1"; FAIL=$((FAIL+1)); fi; }
@@ -63,7 +91,7 @@ restart() { k -n $NS rollout restart deploy/temporal-worker >/dev/null; settle $
 uncordon_all() { for n in $NODES; do k uncordon $n >/dev/null; done; }
 # Test Deployment from the real manifest; "old" restores the pre-fix rule.
 deploy() {
-  "$PY" - "$MANIFEST" "$1" <<'EOF' | k apply -f - >/dev/null
+  "$PY" - "$RENDER/out-deployment.yaml" "$1" <<'EOF' | k apply -f - >/dev/null
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
 t = d["spec"]["template"]["spec"]
@@ -73,7 +101,7 @@ if sys.argv[2] == "old":
     c = keep["topologySpreadConstraints"][0]
     c["whenUnsatisfiable"] = "ScheduleAnyway"
     c.pop("matchLabelKeys", None)
-keep["containers"] = [{"name": "worker", "image": "registry.k8s.io/pause:3.10",
+keep["containers"] = [{"name": "worker", "image": "registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a",
                        "resources": t["containers"][0]["resources"]}]
 d["spec"]["template"]["spec"] = keep
 d["metadata"].pop("annotations", None)
@@ -83,7 +111,7 @@ EOF
 }
 
 k create ns $NS >/dev/null
-k apply -f - >/dev/null < "$REPO/kubernetes/applications/temporal-workers/pdb.yaml"
+k apply -f - >/dev/null < "$RENDER/out-pdb.yaml"
 
 # --- checks ------------------------------------------------------------------
 echo "== Decoys: 3 completed Job pods with the worker name label, all on st-agent-1"
@@ -94,7 +122,7 @@ metadata: {name: decoy-$i, namespace: $NS}
 spec:
   template:
     metadata: {labels: {app.kubernetes.io/name: temporal-worker}}
-    spec: {nodeName: st-agent-1, restartPolicy: Never, containers: [{name: c, image: "busybox:1.36", command: ["true"]}]}
+    spec: {nodeName: st-agent-1, restartPolicy: Never, containers: [{name: c, image: "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0", command: ["true"]}]}
 EOF
 done
 k -n $NS wait --for=condition=complete job --all --timeout=120s >/dev/null; check "decoys completed" $?
