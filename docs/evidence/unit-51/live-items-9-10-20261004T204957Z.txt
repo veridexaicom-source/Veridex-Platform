@@ -1,0 +1,19 @@
+gate: unit-51
+check: items 9 and 10 live checks (T9 to T15)
+captured_utc: 20261004T204957Z
+repo_commit: 3ed80bfe033339f50b0fdde408956cc0e36f6baf
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:29af7a6250037c1cd85e32d2e5a4c1d4565021063baf549c39eb07321a14a48d
+fixture_set: 15352174
+captured_by: owner (break-glass), script scripts/Invoke-Unit51LiveChecks.ps1
+checks_run: T13
+proof_class: live
+result: PASS
+limitations: no WebAuthn credential was registered (needs TOTP; only the superadmin has it), so a replayed WebAuthn challenge is proved in CI only; a replayed TOTP code is not tested; SAML providers were read for the system tenant and the two fixture tenants only; availability during T15 is judged from EndpointSlices, not HTTP requests.
+
+PASS  T13a  a refresh token used twice: the first use works and the second is refused  [first 200, second 401]
+PASS  T13b  after the reuse is detected, the replacement token is refused too  [replacement 401]
+
+
+--- go test output (T9, T10) ---
+
