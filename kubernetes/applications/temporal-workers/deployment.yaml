@@ -44,13 +44,22 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      # Required, not preferred: the two replicas must not share a node, or
+      # one node loss stops both. ScheduleAnyway let both land on
+      # veridex-agent-1 (seen 2026-10-04). matchLabelKeys counts only this
+      # revision's pods, so neither the outgoing ReplicaSet during a rollout
+      # nor the netprobe/drill Job pods (same name label) skew placement.
+      # No node affinity, by owner decision 2026-10-04: if an agent is down
+      # the replica may run on a control-plane node (PreferNoSchedule there).
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: temporal-worker
+          matchLabelKeys:
+            - pod-template-hash
       containers:
         - name: worker
           # Workflow revision v4 unchanged, plus the Temporal token provider
