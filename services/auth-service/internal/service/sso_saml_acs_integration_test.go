@@ -76,7 +76,7 @@ func newSAMLEnv(t *testing.T) *samlEnv {
 func (e *samlEnv) addProvider(createdBy uuid.UUID, idp *samlidp.IdP, enabled bool) uuid.UUID {
 	cfg, _ := json.Marshal(model.SAMLConfig{EntityID: idp.EntityID, SSOURL: "https://idp.example.test/sso", X509Cert: idp.CertPEM})
 	p, err := e.svc.Create(context.Background(), &model.CreateSSOProviderRequest{
-		TenantID: e.tenantID, ProviderType: "saml", DisplayName: "Test IdP", Config: cfg, Enabled: enabled,
+		TenantID: e.tenantID, ProviderType: "saml", DisplayName: "Test IdP " + uuid.NewString()[:8], Config: cfg, Enabled: enabled,
 	}, createdBy)
 	if err != nil {
 		e.t.Fatalf("create provider: %v", err)
