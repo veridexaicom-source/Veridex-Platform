@@ -1,0 +1,15 @@
+gate: unit-51
+check: item 6 negative connectivity
+captured_utc: 20261004T070055Z
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+captured_by: owner (break-glass), script scripts/Invoke-Unit51NegativeConnectivity.ps1
+probe_image: curlimages/curl@sha256:8addc281f0ea517409209f76832b6ddc2cabc3264feb1ebbec2a2521ffad24e4
+proof_class: live
+
+PASS  unit51-probe-auth-service-c60093  http://auth-service.veridex-auth.svc:8080/healthz  curl exit 28 (want 28)  curl: (28) Connection timed out after 8002 milliseconds
+PASS  unit51-probe-auth-redis-7fa35b  telnet://auth-redis.veridex-auth.svc:6379  curl exit 28 (want 28)  curl: (28) Connection timed out after 8002 milliseconds
+PASS  unit51-probe-auth-rw-274c50  telnet://auth-rw.veridex-auth.svc:5432  curl exit 28 (want 28)  curl: (28) Connection timed out after 8002 milliseconds
+PASS  unit51-probe-egress-4be60f  https://1.1.1.1:443/  curl exit 28 (want 28)  curl: (28) Connection timed out after 8002 milliseconds
+
+result: PASS
+limitations: a timeout shows the packets were dropped; it does not name which policy dropped them.
