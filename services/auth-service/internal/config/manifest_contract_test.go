@@ -153,6 +153,49 @@ func TestDeploymentImagesPinnedAndIdentical(t *testing.T) {
 	}
 }
 
+// Two replicas must never share a node: one node loss would stop the service.
+// ScheduleAnyway only prefers it (both replicas shared a node, unit 51), so the
+// rule must be a hard one, keyed by node, counting only the current revision's
+// pods (matchLabelKeys) so a rollout's outgoing ReplicaSet cannot block it.
+func TestDeploymentNeverPlacesTwoReplicasOnOneNode(t *testing.T) {
+	var dep struct {
+		Spec struct {
+			Template struct {
+				Spec struct {
+					Spread []struct {
+						MaxSkew           int      `yaml:"maxSkew"`
+						TopologyKey       string   `yaml:"topologyKey"`
+						WhenUnsatisfiable string   `yaml:"whenUnsatisfiable"`
+						MatchLabelKeys    []string `yaml:"matchLabelKeys"`
+						LabelSelector     struct {
+							MatchLabels map[string]string `yaml:"matchLabels"`
+						} `yaml:"labelSelector"`
+					} `yaml:"topologySpreadConstraints"`
+				} `yaml:"spec"`
+			} `yaml:"template"`
+		} `yaml:"spec"`
+	}
+	readYAML(t, filepath.Join("..", "..", "..", "..", "kubernetes", "applications", "auth-service", "deployment.yaml"), &dep)
+
+	spread := dep.Spec.Template.Spec.Spread
+	if len(spread) != 1 {
+		t.Fatalf("want exactly one topologySpreadConstraint, got %d", len(spread))
+	}
+	c := spread[0]
+	if c.MaxSkew != 1 || c.TopologyKey != "kubernetes.io/hostname" {
+		t.Errorf("spread must be maxSkew 1 over kubernetes.io/hostname, got %d over %q", c.MaxSkew, c.TopologyKey)
+	}
+	if c.WhenUnsatisfiable != "DoNotSchedule" {
+		t.Errorf("whenUnsatisfiable is %q; a preference lets both replicas share a node, want DoNotSchedule", c.WhenUnsatisfiable)
+	}
+	if len(c.MatchLabelKeys) != 1 || c.MatchLabelKeys[0] != "pod-template-hash" {
+		t.Errorf("matchLabelKeys is %v; without pod-template-hash the outgoing ReplicaSet skews a rollout", c.MatchLabelKeys)
+	}
+	if c.LabelSelector.MatchLabels["app.kubernetes.io/name"] != "auth-service" {
+		t.Errorf("the spread selector does not match the auth-service pods: %v", c.LabelSelector.MatchLabels)
+	}
+}
+
 // The audit WORM jobs run cmd/auditworm from the auth-service image; they
 // must run the Deployment's exact build, or an image bump would leave them
 // anchoring or verifying with other code than the service's.
