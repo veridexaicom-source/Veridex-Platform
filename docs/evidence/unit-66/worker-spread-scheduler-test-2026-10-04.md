@@ -63,3 +63,26 @@ below 2 during a rollout.
   real image.
 - The live rollout. It is checked after merge: `temporal-workers`
   Synced/Healthy, 2/2 on two different nodes.
+
+## CI coverage and mutation tests (2026-10-04, later)
+
+CI job `Temporal worker spread rule (isolated k3s)` runs the harness when
+anything under `kubernetes/applications/temporal-workers/` or the harness
+itself changes. The harness now tests the app as rendered by
+`kubectl kustomize` (SOPS secrets and the ksops generator left out), and
+all three images are pinned by digest.
+
+To prove a green result is not vacuous, the harness was run against the
+real rule and four weakened ones:
+
+| Variant | Result |
+|---|---|
+| Real rule (twice) | 12/12 PASS |
+| M1: old rule (`ScheduleAnyway`, no `matchLabelKeys`) | 7 FAIL |
+| M2: `DoNotSchedule` without `matchLabelKeys` | 3 FAIL; in 4 of 6 rollouts a replica went to a control-plane node while agents were free |
+| M3: no spread rule | 7 FAIL |
+| M4: real rule in `deployment.yaml`, weakened by a kustomize patch in `kustomization.yaml` | 5 FAIL (co-located replicas); caught only because the rendered app is tested |
+
+The classifier routes a change to the job only for those paths; it was
+checked against past commits (#411's two commits: yes; an unrelated docs
+commit and a kustomization-only commit, before widening: no).
