@@ -37,15 +37,23 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
-      # One replica per node where possible, so a node loss never takes
-      # both default replicas.
+      # Never two replicas on one node, so one node loss cannot stop the
+      # service. ScheduleAnyway was only a preference and both replicas shared
+      # veridex-agent-1 (unit 51, 2026-10-04). matchLabelKeys counts only this
+      # revision's pods, so the outgoing ReplicaSet during a rollout does not
+      # skew placement. No node affinity, the same owner decision as the
+      # Temporal workers (2026-10-04): if an agent is down a replica may run on
+      # a control-plane node (PreferNoSchedule there). The HPA's 5 replicas
+      # need all 5 nodes; with one node out the 5th stays Pending.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: auth-service
+          matchLabelKeys:
+            - pod-template-hash
       initContainers:
         # Concurrent runs from several replicas are safe: golang-migrate's
         # postgres driver serializes them with pg_advisory_lock.
