@@ -839,6 +839,59 @@ data:
       # observability-catalogue.md section 7, and only P0 leaves the cluster.
       # A verification that silently stops running is treated the same way:
       # suspending or deleting the CronJob is how tampering would be hidden.
+
+      # Temporal's frontend authorizer (client-auth plan TA-3, D15). The
+      # temporal-server scrape keeps only the authorizer's series. Verified
+      # against the Temporal 1.31.2 source (common/authorization/
+      # interceptor.go): service_errors_unauthorized counts calls the
+      # authorizer DENIED (no token, or a role/namespace the token lacks);
+      # service_errors_authorize_failed counts authorizer ERRORS. A token that
+      # fails validation (bad signature, expired, keys not loaded) is refused
+      # before the authorizer and emits no metric: a key outage refuses the
+      # worker too, so it surfaces as TemporalWorkerHeartbeatStale. Steady
+      # state is zero denials: every client's token holds exactly the role
+      # its calls need (TestTemporalAllowlistIsExact, tests/temporal-authz).
+      - name: temporal-authz
+        interval: 60s
+        rules:
+          # The scrape behind the two rules below is gone: without it they
+          # could never fire.
+          - alert: TemporalServerMetricsDown
+            expr: (sum(up{job="temporal-server"}) == 0) or absent(up{job="temporal-server"})
+            for: 10m
+            labels:
+              severity: P2
+              class: observability
+            annotations:
+              summary: "Temporal Server metrics are not scraped -- the authorization alerts are blind (docs/runbooks/temporal-authorization.md)"
+          # Any denied call in 10 minutes: a client calling outside its role
+          # (a misconfigured or new client), or someone probing the frontend
+          # without a valid role. Not paging: the caller already got
+          # PermissionDenied; this says who to look at.
+          - alert: TemporalAuthorizationDenied
+            # The scrape sets namespace=veridex-messaging, so Temporal's own
+            # `namespace` tag (the Temporal namespace) arrives as
+            # exported_namespace (honor_labels false).
+            expr: >-
+              sum by (temporal_service, exported_namespace) (
+                increase({__name__=~"service_errors_unauthorized(_total)?", job="temporal-server"}[10m])
+              ) > 0
+            for: 0m
+            labels:
+              severity: P2
+              class: security
+            annotations:
+              summary: "Temporal refused {{ $value | printf \"%.0f\" }} call(s) in 10m (Temporal namespace {{ $labels.exported_namespace }}, service {{ $labels.temporal_service }}) -- a client outside its role or a probe; see docs/runbooks/temporal-authorization.md"
+          # The authorizer itself errored: every affected call is refused.
+          - alert: TemporalAuthorizerErrors
+            expr: >-
+              sum(increase({__name__=~"service_errors_authorize_failed(_total)?", job="temporal-server"}[10m])) > 0
+            for: 0m
+            labels:
+              severity: P1
+              class: availability
+            annotations:
+              summary: "Temporal's authorizer is erroring -- calls are refused; see docs/runbooks/temporal-authorization.md"
       - name: auth-audit
         interval: 60s
         rules:
