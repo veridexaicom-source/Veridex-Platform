@@ -300,6 +300,66 @@ def web_token_proxy(docs):
     template["metadata"].setdefault("labels", {})[AUTH_CLIENT_LABEL[0]] = AUTH_CLIENT_LABEL[1]
 
 
+# Client-auth plan TA-4 (owner decision "a", 2026-10-04): history, matching
+# and the internal frontend check their own rpc port over loopback, inside
+# the container, instead of the kubelet dialling the pod IP. On this cluster
+# Cilium intermittently resolves the kubelet's probe source as `world`
+# (kubernetes/cluster/policies/argocd-health-probes.yaml), which is the only
+# reason 7234/7235/7236 admit `world`; with no kubelet traffic to those ports
+# that admission can go (TA-4b). Same check as the chart's tcpSocket probe --
+# the port accepts a connection -- made with the image's BusyBox nc
+# (verified in temporalio/server:1.31.2 as uid 1000 on a read-only root: an
+# open port exits 0, a closed one 1). The frontend keeps its tcpSocket probes
+# (7233 keeps `world`, plan section 3.3 of TA-4).
+LOOPBACK_PROBED = ("temporal-history", "temporal-matching", "temporal-internal-frontend")
+NC = "/usr/bin/nc"
+
+
+def loopback_probe(port, initial_delay=None):
+    probe = {"exec": {"command": [NC, "-z", "-w", "2", "127.0.0.1", str(port)]}, "timeoutSeconds": 5}
+    if initial_delay is not None:
+        probe["initialDelaySeconds"] = initial_delay
+    return probe
+
+
+def loopback_probes(docs):
+    for name in LOOPBACK_PROBED:
+        dep = next((d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == name), None)
+        if dep is None:
+            sys.exit(f"Deployment/{name} not rendered; revisit loopback_probes")
+        spec = dep["spec"]["template"]["spec"]
+        if len(spec["containers"]) != 1:
+            sys.exit(f"Deployment/{name} no longer has one container upstream; revisit loopback_probes")
+        c = spec["containers"][0]
+        rpc = [p["containerPort"] for p in c.get("ports") or [] if p.get("name") == "rpc"]
+        if len(rpc) != 1:
+            sys.exit(f"Deployment/{name} has no single rpc port upstream; revisit loopback_probes")
+        for kind in ("livenessProbe", "readinessProbe"):
+            probe = c.get(kind) or {}
+            if (probe.get("tcpSocket") or {}).get("port") != "rpc" or set(probe) - {"tcpSocket", "initialDelaySeconds"}:
+                sys.exit(f"Deployment/{name} {kind} is no longer the chart's tcpSocket rpc probe upstream; revisit loopback_probes")
+            c[kind] = loopback_probe(rpc[0], probe.get("initialDelaySeconds"))
+
+
+def assert_loopback_probes(docs):
+    """No kubelet probe may dial history, matching or the internal frontend
+    over the network once TA-4b removes `world` from their ports."""
+    for name in LOOPBACK_PROBED:
+        dep = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == name)
+        c = dep["spec"]["template"]["spec"]["containers"][0]
+        rpc = next(p["containerPort"] for p in c["ports"] if p.get("name") == "rpc")
+        for kind in ("livenessProbe", "readinessProbe", "startupProbe"):
+            probe = c.get(kind)
+            if probe is None:
+                if kind == "startupProbe":
+                    continue
+                sys.exit(f"Deployment/{name} lost its {kind}")
+            if any(k in probe for k in ("tcpSocket", "httpGet", "grpc")):
+                sys.exit(f"Deployment/{name} {kind} dials the pod over the network; it must be the loopback exec probe")
+            if probe.get("exec", {}).get("command") != [NC, "-z", "-w", "2", "127.0.0.1", str(rpc)]:
+                sys.exit(f"Deployment/{name} {kind} is not the loopback check of its rpc port {rpc}")
+
+
 def assert_internal_frontend(docs, config):
     """TA-3 PR 1 (D12): Temporal's system clients use the internal frontend,
     never the public one, so PR 2 can require tokens on the public frontend
@@ -657,8 +717,10 @@ def main():
     schema_as_ordinary_resource(docs)
     namespace_job_tls(docs)
     web_token_proxy(docs)
+    loopback_probes(docs)
     digest = dynamic_config_checksum(docs)
     assert_shape(docs)
+    assert_loopback_probes(docs)
     assert_dynamic_config(docs, digest)
     text = HEADER + yaml.safe_dump_all(docs, sort_keys=False, explicit_start=True, width=4096)
     if re.search(r"(?m)^\s*(- )?[\w.-]+: [&*]id\d+", text):
