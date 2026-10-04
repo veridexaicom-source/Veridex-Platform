@@ -17,6 +17,8 @@ resources:
   - pdb.yaml
   - metrics-service.yaml
   - netprobe-job.yaml
+  # TEMPORARY: TA-3 PR 3a authorizer drill (removed by the follow-up PR).
+  - 90-drill-ta3-authz.yaml
 generators:
   - ksops-generator.yaml
 labels:
