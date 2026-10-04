@@ -40,7 +40,7 @@ spec:
         # tests the worker's real path to auth-service.
         veridex.io/auth-client: "true"
     spec:
-      serviceAccountName: temporal-namespace-init
+      serviceAccountName: temporal-worker-netprobe
       automountServiceAccountToken: false
       restartPolicy: Never
       securityContext:

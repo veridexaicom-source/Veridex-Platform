@@ -7,7 +7,7 @@ Worker plan D10. Build plan unit 66, phase T0, ordering decision O21.
 | Object | Where | Purpose |
 |---|---|---|
 | Deployment `temporal-worker` (2 replicas) | `veridex-workers` | Polls task queue `temporal-worker-liveness` in Temporal namespace `veridex`; keeps `HeartbeatWorkflow` (ID `temporal-worker-heartbeat`) ticking every 60s |
-| Sync-hook Job `temporal-namespace-init` | `veridex-workers` | Creates Temporal namespace `veridex` (30d retention) if missing, on every sync |
+| Sync-hook Job `temporal-namespace-init` | `veridex-workers` | Creates Temporal namespace `veridex` (30d retention) if missing, on every sync. Gets a `veridex:admin` Temporal token from auth-service first (TA-2 D10) |
 | PostSync Job `temporal-worker-netprobe` | `veridex-workers` | Proves the worker's network policy: Temporal :7233 reachable, everything else denied (EG2) |
 | Application `workers-safeguards` (wave 1) | `argocd` | Quota, limits, RBAC, enforced default deny and egress |
 | Application `temporal-workers` (wave 5) | `argocd` | Everything above |
@@ -109,6 +109,31 @@ first; otherwise any replica restarts the chain within 5 min.
 **Rollback**: revert the change in Git; Argo CD reconciles. The Namespace
 is kept (`Prune=false,Delete=false`), and the Temporal namespace `veridex`
 and its workflow history are never deleted as part of a rollback.
+
+## Namespace Job failures
+
+`temporal-namespace-init` is a Sync hook, so while it fails, Argo CD does not
+sync the rest of `temporal-workers`. It fails before calling Temporal when it
+cannot get a token (TA-2 D10):
+
+- `wget: server returned error: HTTP/1.1 401` or `403`: auth-service refused
+  the Job's projected token, or `veridex-workers/temporal-namespace-init` is
+  not on its allowlist. Its log says which (`workload identity refused` or
+  `temporal token refused`).
+- `wget: can't connect to remote host` or `bad address`: auth-service is down
+  or the Job's egress to it is missing.
+- `auth-service returned no Temporal token`: auth-service answered 200
+  without an `access_token`. Check its version.
+- `auth-service returned a malformed Temporal token`: the token held
+  characters a JWT never has. Treat auth-service as suspect.
+- `cat: can't open '/var/run/secrets/veridex-auth/token'` or `projected
+  ServiceAccount token is empty`: the kubelet did not project the Job's
+  identity token. Check the pod's volumes and events.
+
+Local test of all these paths: `tests/temporal-namespace-job-token/run.sh`.
+
+Fix auth-service, then re-sync. While Temporal's authorizer is off (until
+TA-3), the namespace already exists and the running worker is unaffected.
 
 ## Netprobe failures
 
