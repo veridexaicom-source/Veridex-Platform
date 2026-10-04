@@ -86,6 +86,7 @@ jobs:
           python3 scripts/lint-secret-register.py
           python3 scripts/lint-admin-ssh-keys.py --self-test
           python3 scripts/lint-admin-ssh-keys.py
+          python3 -m unittest tests/test_new_ghcr_pull_secret.py
 
       - name: Validate kustomization completeness
         run: |

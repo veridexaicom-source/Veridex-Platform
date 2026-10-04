@@ -864,8 +864,9 @@ spec:
         app.kubernetes.io/instance: temporal
         app.kubernetes.io/version: 1.31.2
         app.kubernetes.io/part-of: temporal
+        veridex.io/auth-client: 'true'
     spec:
-      serviceAccountName: temporal
+      serviceAccountName: temporal-web
       volumes:
       - name: frontend-ca
         secret:
@@ -873,6 +874,13 @@ spec:
           - key: ca.crt
             path: ca.crt
           secretName: temporal-frontend-tls
+      - name: veridex-auth-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: veridex-auth
+              expirationSeconds: 600
+              path: token
       containers:
       - name: temporal-web
         image: temporalio/ui:2.52.0@sha256:fc47cd8202c98ed868745fd9f2f011585232676d08da621b9a6d7bc4653c17aa
@@ -886,20 +894,24 @@ spec:
           value: temporal-frontend.veridex-messaging.svc
         - name: TEMPORAL_TLS_ENABLE_HOST_VERIFICATION
           value: 'true'
+        - name: TEMPORAL_UI_PORT
+          value: '8081'
         - name: TEMPORAL_DEFAULT_NAMESPACE
-          value: gate14
+          value: veridex
+        - name: TEMPORAL_DISABLE_WRITE_ACTIONS
+          value: 'true'
         livenessProbe:
           initialDelaySeconds: 10
           tcpSocket:
-            port: http
+            port: ui
         readinessProbe:
           httpGet:
             path: /healthz
-            port: http
+            port: ui
           initialDelaySeconds: 10
         ports:
-        - name: http
-          containerPort: 8080
+        - name: ui
+          containerPort: 8081
           protocol: TCP
         resources:
           limits:
@@ -920,6 +932,53 @@ spec:
         - mountPath: /etc/temporal/tls/ca
           name: frontend-ca
           readOnly: true
+      - name: ui-token-proxy
+        image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:3ba2793b82046aaaa7bddd244f91f768f1138f057126bbeb7c524582fd5a20c8
+        imagePullPolicy: IfNotPresent
+        command:
+        - /ui-token-proxy
+        env:
+        - name: UI_PROXY_LISTEN
+          value: :8080
+        - name: UI_PROXY_UPSTREAM
+          value: http://127.0.0.1:8081
+        - name: TEMPORAL_AUTH_TOKEN_URL
+          value: http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token
+        - name: TEMPORAL_AUTH_SA_TOKEN_FILE
+          value: /var/run/secrets/veridex-auth/token
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 5
+        livenessProbe:
+          tcpSocket:
+            port: http
+          initialDelaySeconds: 5
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: veridex-auth-token
+          mountPath: /var/run/secrets/veridex-auth
+          readOnly: true
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -927,6 +986,7 @@ spec:
         runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
+      automountServiceAccountToken: false
 ---
 apiVersion: batch/v1
 kind: Job

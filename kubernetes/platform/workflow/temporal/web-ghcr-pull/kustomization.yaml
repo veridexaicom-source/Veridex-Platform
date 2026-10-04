@@ -1,0 +1,12 @@
+---
+# The image pull Secret of the Temporal web UI's token proxy (client-auth
+# plan TA-2 D11; ../05-web-serviceaccount.yaml), as its own Kustomization in
+# the same shape as ../ui-basic-auth/. A production credential: not the NATS
+# test-only `ghcr-pull` in this namespace (owner decision 2026-10-04). No
+# sync-wave: until it exists the new web pod waits in ImagePullBackOff, and
+# the old pod keeps serving (one replica, maxUnavailable rounds down to 0).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: veridex-messaging
+generators:
+  - ksops-generator.yaml
