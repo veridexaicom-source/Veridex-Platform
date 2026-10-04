@@ -49,8 +49,21 @@ if ($a -match ' logs unit51-probe-') { '000'; exit 0 }
 if ($a -match ' delete pod unit51-probe-') { 'pod deleted'; exit 0 }
 if ($a -match ' exec -i .* -- psql ') {
     $sql = [Console]::In.ReadToEnd()
+    # Fault injection (T16 tests), counted per psql call in FAKE_PSQL_COUNTER:
+    #   FAKE_PSQL_SKIP_CALLS="2,3"  those calls fail WITHOUT running the SQL (the write never lands);
+    #   FAKE_PSQL_FAIL_CALLS="1"    those calls run the SQL and then report failure (the write lands
+    #                               and the client is told it failed, the worst case).
+    $n = 0
+    if ($env:FAKE_PSQL_COUNTER -and ($env:FAKE_PSQL_SKIP_CALLS -or $env:FAKE_PSQL_FAIL_CALLS)) {
+        $prev = 0; if (Test-Path $env:FAKE_PSQL_COUNTER) { $prev = [int](Get-Content -Raw $env:FAKE_PSQL_COUNTER) }
+        $n = $prev + 1
+        Set-Content -NoNewline -Path $env:FAKE_PSQL_COUNTER -Value $n
+        if (($env:FAKE_PSQL_SKIP_CALLS -split ',') -contains "$n") { exit 1 }
+    }
     $sql | docker exec -i $env:FAKE_PG_CONTAINER psql -U postgres -d $env:FAKE_PG_DB -X -q -t -A -v ON_ERROR_STOP=1
-    exit $LASTEXITCODE
+    $code = $LASTEXITCODE
+    if ($n -and ($env:FAKE_PSQL_FAIL_CALLS -split ',') -contains "$n") { $code = 1 }
+    exit $code
 }
 if ($a -match 'port-forward .* (\d+):8080') {
     $port = [int]$Matches[1]

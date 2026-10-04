@@ -23,12 +23,23 @@
       T7  Negative connectivity: a pod in veridex-auth without an allowed
           label cannot reach auth-service:8080.
       T8  (-WaitForExpiry) An access token is refused once it expires.
+      T16 (-AllowOwnerSqlWrite) Deny-wins, live. No API can create a deny, so one
+          owner-run SQL statement flips `granted` to false on the T5 probe permission
+          (tenant A, resource unit51probe-*): /v1/rbac/check must answer not allowed
+          with the reason 'explicit deny for <resource>:read'; flipping it back must
+          restore the allow. The statement is pinned to one row by id, tenant slug
+          (unit51-test-a-<hex>) and probe name, and fails unless it changes exactly one.
+          Plan: docs/Engineering Documents/unit-51-items-9-10-test-plan.md (Q2, EG7).
 
     Writes, all inside the O20 fixture tenants or as a short-lived probe pod:
     a test permission and role in tenant A (role deleted at the end); a role
     assignment on member1 (removed by T5); a token cutoff on member2 (T4);
-    one probe pod (deleted at the end). Logs in about 12 times in total; do
-    not loop re-runs (shared per-account login budget).
+    one probe pod (deleted at the end). With -AllowOwnerSqlWrite, T16 also runs
+    two psql UPDATEs as the postgres superuser on the auth primary (raw SQL, so
+    they bypass the audit log: record them in the break-glass log); the flag is
+    restored in the same run, and if that fails the script says so, prints the
+    statement to run by hand, and exits non-zero. Logs in about 12 times in
+    total; do not loop re-runs (shared per-account login budget).
 
 .EXAMPLE
     .\scripts\Invoke-Unit51InClusterTests.ps1
@@ -38,6 +49,7 @@ param(
     [string]$Kubeconfig = (Join-Path $HOME '.kube/veridex-netcup-breakglass.yaml'),
     [ValidateRange(1024, 65535)][int]$LocalPort = 18080,
     [switch]$WaitForExpiry,
+    [switch]$AllowOwnerSqlWrite,
     [string]$ProbeImage = 'curlimages/curl@sha256:8addc281f0ea517409209f76832b6ddc2cabc3264feb1ebbec2a2521ffad24e4',
     [string]$Bw = 'bw'
 )
@@ -65,6 +77,25 @@ function Call([string]$Method, [string]$Path, $Body, [string]$Token, [string]$Te
     $json = $null; if ($text) { try { $json = $text | ConvertFrom-Json } catch { } }
     return [pscustomobject]@{ Status = [int]$r.StatusCode; Json = $json; Headers = $r.Headers }
 }
+function Set-ProbeGranted([string]$PermissionId, [string]$TenantId, [ValidateSet('t', 'f')][string]$Granted) {
+    # The one owner write of T16. Every value is validated, passed as a psql variable
+    # (never pasted into SQL text), and the statement must change exactly one row.
+    $guid = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z'
+    if ($PermissionId -notmatch $guid -or $TenantId -notmatch $guid) { throw 'T16: refusing to run SQL with a malformed id.' }
+    $sql = @"
+\set pid '$PermissionId'
+\set tid '$TenantId'
+\set g '$Granted'
+WITH u AS (
+  UPDATE permissions SET granted = (:'g')::boolean
+  WHERE id = :'pid' AND tenant_id = :'tid' AND resource_type LIKE 'unit51probe-%'
+    AND tenant_id IN (SELECT id FROM tenants WHERE slug ~ '^unit51-test-a-[0-9a-f]{8}$')
+  RETURNING 1)
+SELECT count(*) FROM u;
+"@
+    $changed = (Invoke-VxAuthSql -Sql $sql).Trim()
+    if ($changed -ne '1') { throw "T16: the statement changed $changed rows; expected exactly 1 (probe permission $PermissionId)." }
+}
 function Header($Response, [string]$Name) { $v = $Response.Headers[$Name]; if ($v) { return [string]($v | Select-Object -First 1) } return '' }
 function Login([string]$Email, [string]$Password) {
     $r = Call POST '/v1/token/create' @{ email = $Email; password = $Password }
@@ -76,6 +107,8 @@ $previousSession = $env:BW_SESSION
 $unlocked = $false
 $probePod = $null
 $testRoleId = $null
+$permId = $null
+$denyFlipped = $false
 $adminA = $null
 $tenantA = $null
 try {
@@ -126,6 +159,8 @@ try {
     Check 'T3' 'a revoked refresh token cannot be refreshed' ($rv.Status -in 200, 204 -and $rf.Status -eq 401) "revoke $($rv.Status), refresh $($rf.Status)"
 
     # T4: the admin cutoff ends an existing, unexpired access token at ForwardAuth.
+    # T3's revoke wrote a user cutoff in whole seconds; a token minted in the same second counts as revoked.
+    Start-Sleep -Seconds 1
     $m2b = Login (Cred a member2).login.username (Cred a member2).login.password
     $before = (Call GET '/v1/auth/forward' $null $m2b.access_token).Status
     Start-Sleep -Seconds 1 # the cutoff compares whole seconds against the token's iat
@@ -164,6 +199,25 @@ try {
     [void](Call DELETE "/v1/admin/users/$m1Id/roles/$testRoleId" $null $saToken)
     Check 'T6b' 'a tenant-B user cannot learn a tenant-A user''s permissions through /v1/rbac/check' (
         $leak.Status -ne 200 -or (Get-VxField $leak.Json 'allowed') -ne $true) "status $($leak.Status), allowed=$(Get-VxField $leak.Json 'allowed') (permissions endpoint: $($perms.Status))"
+
+    # T16: deny-wins, live. Uses the T5 probe permission and role (all in tenant A).
+    if ($AllowOwnerSqlWrite) {
+        [void](Call POST "/v1/admin/users/$m1Id/roles" @{ role_id = $testRoleId } $saToken)
+        $d0 = Call POST '/v1/rbac/check' @{ user_id = $m1Id; resource_type = $res; action = 'read' } $m1.access_token $tenantA
+        $denyFlipped = $true # set before the write: the finally block restores it whatever happens next
+        Set-ProbeGranted $permId $tenantA 'f'
+        $d1 = Call POST '/v1/rbac/check' @{ user_id = $m1Id; resource_type = $res; action = 'read' } $m1.access_token $tenantA
+        Set-ProbeGranted $permId $tenantA 't'
+        $denyFlipped = $false
+        $d2 = Call POST '/v1/rbac/check' @{ user_id = $m1Id; resource_type = $res; action = 'read' } $m1.access_token $tenantA
+        [void](Call DELETE "/v1/admin/users/$m1Id/roles/$testRoleId" $null $saToken)
+        $reason = [string](Get-VxField $d1.Json 'reason')
+        Check 'T16a' 'a permission flipped to deny is an explicit deny at the very next check' (
+            (Get-VxField $d0.Json 'allowed') -eq $true -and $d1.Status -eq 200 -and (Get-VxField $d1.Json 'allowed') -eq $false -and $reason -eq "explicit deny for ${res}:read") "before allowed=$(Get-VxField $d0.Json 'allowed'); after allowed=$(Get-VxField $d1.Json 'allowed'), reason '$reason'"
+        Check 'T16b' 'flipping it back restores the allow' ($d2.Status -eq 200 -and (Get-VxField $d2.Json 'allowed') -eq $true) "after the restore allowed=$(Get-VxField $d2.Json 'allowed')"
+    } else {
+        Write-Host 'SKIP T16  deny-wins live (run with -AllowOwnerSqlWrite; it makes two owner SQL writes on the probe permission)'
+    }
 
     # T7: negative connectivity from an unlabelled pod in veridex-auth.
     $probePod = "unit51-probe-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
@@ -206,6 +260,13 @@ try {
     }
 }
 finally {
+    if ($denyFlipped -and $permId -and $tenantA) {
+        try { Set-ProbeGranted $permId $tenantA 't'; $denyFlipped = $false; Write-Host "T16 cleanup: probe permission $permId restored to granted = true." }
+        catch {
+            Write-Warning "T16 cleanup FAILED: the probe permission may still be a deny. Restore it as the auth owner: UPDATE permissions SET granted = true WHERE id = '$permId';"
+            Check 'T16c' 'the probe permission was restored to granted = true' $false "restore failed: $($_.Exception.Message)"
+        }
+    }
     if ($testRoleId -and $adminA -and $tenantA) {
         try { [void](Call DELETE "/v1/tenant/roles/$testRoleId" $null $adminA.access_token $tenantA) } catch { Write-Warning "Could not delete the T5 test role $testRoleId; the unit-51 cleanup removes it." }
     }
