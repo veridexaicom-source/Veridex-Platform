@@ -149,12 +149,15 @@ server:
             tls:
               enabled: true
               enableHostVerification: false
+    # Gate ledger O28 (2026-10-04): the chart's namespace Job is dropped. It
+    # created the Gate 14 test namespace `gate14` (G14-C5, test data only,
+    # O10), which already exists in Temporal and is not deleted by this. With
+    # the internal frontend the chart points the Job at port 7236, which
+    # needs an internode client certificate it does not hold; from TA-3 PR 2
+    # the public frontend needs a token it does not hold either. render.py
+    # fails if the Job is rendered again.
     namespaces:
-      create: true
-      namespace:
-        # The Gate 14 test namespace (G14-C5). Test data only (O10).
-        - name: gate14
-          retention: 3d
+      create: false
 
   frontend:
     resources:
@@ -180,6 +183,21 @@ server:
   worker:
     resources:
       requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+    containerSecurityContext: *csc
+  # Client-auth plan TA-3 PR 1 (D12): Temporal's own system worker reaches
+  # the frontend API through this internal frontend, so the public frontend
+  # can require tokens (PR 2) without locking it out. Verified against the
+  # 1.31.2 source: it serves gRPC with the internode mTLS settings (only pods
+  # holding the internode client certificate connect) and uses the internal
+  # claim mapper instead of JWTs; with it defined the chart drops
+  # publicClient and the system clients dial it with internode TLS. Sized
+  # from measurement: the frontend peaked at 51Mi and 0.015 cores over 7 days
+  # (2026-10-04); this one carries only system traffic.
+  internal-frontend:
+    enabled: true
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
       limits: {cpu: 500m, memory: 256Mi}
     containerSecurityContext: *csc
 

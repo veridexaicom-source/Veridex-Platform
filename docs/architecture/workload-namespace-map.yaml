@@ -279,8 +279,8 @@ spec:
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/temporal.yaml
     - workload: temporal-server
-      kind: Job
-      name: temporal-namespace-1-6-0-39ca949e
+      kind: Deployment
+      name: temporal-internal-frontend
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/temporal.yaml
     - workload: temporal-server

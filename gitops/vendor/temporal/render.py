@@ -118,6 +118,7 @@ CA_SECRET = "temporal-ca"
 CA_VOLUME = "frontend-ca"
 CLI_CA_ENV = "TEMPORAL_TLS_SERVER_CA_CERT_PATH"
 WEB = "temporal-web"
+IFE = "temporal-internal-frontend"
 # Client-auth plan TA-2, D11: the web UI's token proxy. The chart cannot add
 # a sidecar or give the UI its own ServiceAccount, so web_token_proxy does.
 # Set UI_PROXY_IMAGE to the veridex-temporal-worker digest published by
@@ -203,10 +204,13 @@ def schema_as_ordinary_resource(docs):
 
 def namespace_job_tls(docs):
     """Give the namespace Job the CA-only volume its mounts refer to, then
-    name it by content (see 5. above)."""
+    name it by content (see 5. above). Gate ledger O28 dropped the Job
+    (server.config.namespaces.create: false), so today there is none."""
     jobs = [d for d in docs if d["kind"] == "Job" and d["metadata"]["name"].startswith(NAMESPACE_JOB_PREFIX)]
+    if not jobs:
+        return
     if len(jobs) != 1:
-        sys.exit(f"expected one namespace Job, found {len(jobs)}")
+        sys.exit(f"expected at most one namespace Job, found {len(jobs)}")
     job = jobs[0]
     spec = job["spec"]["template"]["spec"]
     if spec.get("volumes"):
@@ -293,6 +297,20 @@ def web_token_proxy(docs):
     spec["serviceAccountName"] = WEB_SA
     spec["automountServiceAccountToken"] = False
     template["metadata"].setdefault("labels", {})[AUTH_CLIENT_LABEL[0]] = AUTH_CLIENT_LABEL[1]
+
+
+def assert_internal_frontend(docs, config):
+    """TA-3 PR 1 (D12): Temporal's system clients use the internal frontend,
+    never the public one, so PR 2 can require tokens on the public frontend
+    without locking them out. Verified against the 1.31.2 source: with an
+    internal-frontend service and no publicClient, they dial it with
+    internode TLS."""
+    if "internal-frontend:" not in config:
+        sys.exit("rendered server config lacks the internal-frontend service")
+    if "publicClient" in config:
+        sys.exit("rendered server config still sets publicClient; the system worker would bypass the internal frontend")
+    if not any(d["kind"] == "Deployment" and d["metadata"]["name"] == IFE for d in docs):
+        sys.exit(f"Deployment/{IFE} not rendered")
 
 
 def wave(obj):
@@ -395,8 +413,13 @@ def assert_shape(docs):
     # the server pods or the declared database policy would block it.
     if (schema["spec"]["template"]["metadata"].get("labels") or {}).get(DB_LABEL[0]) != DB_LABEL[1]:
         sys.exit(f"temporal-schema Job pods lack {DB_LABEL[0]}={DB_LABEL[1]}")
-    if not any(n.startswith(NAMESPACE_JOB_PREFIX) for n in jobs):
-        sys.exit("namespace-creation Job missing (the gate14 Temporal namespace)")
+    # Gate ledger O28: the chart's namespace Job is dropped. With the
+    # internal frontend the chart points it at port 7236, which needs the
+    # internode client certificate it does not hold, and from TA-3 PR 2 the
+    # public frontend needs a token it does not hold either.
+    if any(n.startswith(NAMESPACE_JOB_PREFIX) for n in jobs):
+        sys.exit("the chart's namespace Job is rendered again; gate ledger O28 dropped it")
+    assert_internal_frontend(docs, config)
     assert_tls(docs, config)
     assert_internode(docs, config)
     assert_web(docs)
