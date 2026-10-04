@@ -1,0 +1,35 @@
+gate: unit-51
+check: item 12 second sync, no diff
+captured_utc: 2026-10-04T06:24:47Z
+repo_commit: fdfeb78d0b5c
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+captured_by: agent (read-only identity; the owner merged the changes)
+command: capture-unit51-rehearsal.py second-sync before|after (the owner ran the refresh and the sync)
+proof_class: live
+result: FAIL
+limitations: Proves the sync wrote nothing to the managed resources. It does not show the encrypted secrets are unchanged beyond their resource versions.
+
+PASS  a new sync operation ran after the baseline  (2026-10-04T06:23:54Z)
+PASS  the operation Succeeded  (Succeeded)
+PASS  every synced resource reports Synced  (['Synced'])
+FAIL  no resource version or generation changed  (CronJob/audit-chain-verify, HorizontalPodAutoscaler/auth-service)
+PASS  the Deployment generation is unchanged  (17 to 17)
+PASS  the pod set is unchanged
+PASS  the replica count is unchanged (the autoscaler owns it)  (2 to 2)
+PASS  the revision is the same  (fdfeb78d0b5c to fdfeb78d0b5c)
+PASS  Argo CD is Synced and Healthy  (Synced/Healthy)
+
+--- managed resources compared ---
+ConfigMap/auth-config: {'resourceVersion': '14785241', 'generation': 0}
+CronJob/audit-chain-verify: {'resourceVersion': '15146083', 'generation': 2}
+CronJob/audit-worm-anchor: {'resourceVersion': '15120939', 'generation': 9}
+CronJob/audit-worm-verify: {'resourceVersion': '14964456', 'generation': 9}
+Deployment/auth-service: {'resourceVersion': '15126486', 'generation': 17}
+HorizontalPodAutoscaler/auth-service: {'resourceVersion': '15149020', 'generation': 0}
+PodDisruptionBudget/auth-service: {'resourceVersion': '15126491', 'generation': 1}
+Service/auth-service: {'resourceVersion': '8255325', 'generation': 0}
+Service/auth-service-metrics: {'resourceVersion': '9236563', 'generation': 0}
+ServiceAccount/audit-chain-verify: {'resourceVersion': '8255311', 'generation': 0}
+ServiceAccount/audit-worm-anchor: {'resourceVersion': '11083171', 'generation': 0}
+ServiceAccount/audit-worm-verify: {'resourceVersion': '11083170', 'generation': 0}
+ServiceAccount/auth-service: {'resourceVersion': '8515566', 'generation': 0}
