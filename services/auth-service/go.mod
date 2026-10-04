@@ -3,6 +3,7 @@ module github.com/veridexaicom-source/veridex-platform/services/auth-service
 go 1.26.0
 
 require (
+	github.com/beevik/etree v1.1.0
 	github.com/coreos/go-oidc/v3 v3.11.0
 	github.com/crewjam/saml v0.4.14
 	github.com/go-chi/chi/v5 v5.2.1
@@ -16,6 +17,7 @@ require (
 	github.com/pquerna/otp v1.5.0
 	github.com/prometheus/client_golang v1.20.5
 	github.com/redis/rueidis v1.0.54
+	github.com/russellhaering/goxmldsig v1.3.0
 	github.com/sony/gobreaker v1.0.0
 	go.temporal.io/sdk v1.47.0
 	golang.org/x/crypto v0.51.0
@@ -25,7 +27,6 @@ require (
 )
 
 require (
-	github.com/beevik/etree v1.1.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -65,7 +66,6 @@ require (
 	github.com/prometheus/common v0.55.0 // indirect
 	github.com/prometheus/procfs v0.15.1 // indirect
 	github.com/robfig/cron v1.2.0 // indirect
-	github.com/russellhaering/goxmldsig v1.3.0 // indirect
 	github.com/segmentio/asm v1.2.0 // indirect
 	github.com/stretchr/objx v0.5.2 // indirect
 	github.com/stretchr/testify v1.10.0 // indirect
