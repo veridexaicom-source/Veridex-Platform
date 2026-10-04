@@ -105,8 +105,8 @@ tests:
     alert_rule_test:
       - {eval_time: 10m, groupname: temporal-worker, alertname: TemporalWorkerNetprobeFailed, exp_alerts: []}
 
-  # TA-2 D9 token expiry. A healthy replica refreshes at half life, so its
-  # expiry gauge stays 150-300s ahead of time(): quiet. Replica b's refreshes
+  # TA-2 D9 token expiry. A healthy replica (modelled here as refreshing
+  # every minute) keeps its expiry gauge 240s ahead of time(): quiet. Replica b's refreshes
   # stop at minute 5 (its gauge freezes at minute 5 + 300s): under 90s left
   # from minute 9, firing after the 1m hold; replica a stays quiet.
   - interval: 1m
