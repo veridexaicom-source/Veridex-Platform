@@ -1,0 +1,169 @@
+---
+# TEMPORARY -- client-auth plan TA-3 PR 1 drill (internal frontend, #426,
+# live 2026-10-04). Removed by the follow-up PR once its logs are captured.
+# Plain Jobs, not Argo CD hooks, so the temporal Application prunes them.
+#
+# Job 1, drill-ta3-ife-tls: the TLS layer. Labelled as a Temporal component,
+# so the enforced temporal-server policy admits it to the internal ports, like
+# the TA-1 probe. Uses that probe's curl classifier (rehearsed against
+# `openssl s_server -Verify 1`):
+#   internal-frontend gRPC 7236: MTLS_REQUIRED without a client certificate,
+#                                TLS_OK with the internode certificate
+#   internal-frontend HTTP 7246: recorded as found (expected TLS_OK without a
+#                                certificate: frontend TLS settings, the
+#                                residual accepted in ledger O28)
+#
+# Job 2, drill-ta3-ife-client: the network layer, as a client. It carries the
+# web UI's labels, so the UI's own policy (30-temporal-web.yaml) and the
+# temporal-server policy apply to it exactly as to the UI:
+#   frontend 7233 (control):     reachable -- proves the probe works
+#   internal-frontend 7236/7246: BLOCKED (connection times out)
+# It mounts nothing and has no Temporal or auth-service credential.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: drill-ta3-ife-tls
+  namespace: veridex-messaging
+  labels:
+    app.kubernetes.io/name: temporal
+    app.kubernetes.io/component: tls-probe
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal
+        app.kubernetes.io/component: tls-probe
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 102
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: curlimages/curl:8.16.0@sha256:463eaf6072688fe96ac64fa623fe73e1dbe25d8ad6c34404a669ad3ce1f104b6
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              C=/etc/temporal/tls/internode
+              ip() { getent hosts "$1" | awk 'NR==1{print $1}'; }
+              classify() { # name ip port [curl args...]
+                n=$1; a=$2; p=$3; shift 3
+                out=$(curl -sv --max-time 5 --cacert "$CA" --resolve "$n:$p:$a" "$@" "https://$n:$p/" 2>&1 >/dev/null)
+                case "$out" in
+                  *"certificate required"*) echo MTLS_REQUIRED;;
+                  *"wrong version number"*|*"packet length too long"*) echo NOT_TLS;;
+                  *"SSL connection using"*) echo TLS_OK;;
+                  *) echo "OTHER($(printf '%s' "$out" | grep -iE 'error|alert|refused|timed out' | head -1))";;
+                esac; }
+              fail=0
+              expect() { # label got want
+                if [ "$2" = "$3" ]; then echo "PASS $1: $2"; else echo "FAIL $1: got $2, want $3"; fail=1; fi; }
+              I=temporal-internode.veridex-messaging.svc
+              F=temporal-frontend.veridex-messaging.svc
+              IFE=$(ip temporal-internal-frontend-headless.veridex-messaging.svc.cluster.local)
+              echo "internal-frontend=$IFE"
+              [ -n "$IFE" ] || { echo "FAIL the internal-frontend headless name did not resolve"; echo "RESULT FAIL"; exit 1; }
+              CA=$C/ca.crt
+              expect "internal-frontend 7236 without cert" "$(classify $I $IFE 7236)" MTLS_REQUIRED
+              expect "internal-frontend 7236 with cert"    "$(classify $I $IFE 7236 --cert $C/tls.crt --key $C/tls.key)" TLS_OK
+              CA=/etc/temporal/tls/frontend/ca.crt
+              echo "INFO internal-frontend HTTP 7246 without cert: $(classify $F $IFE 7246)"
+              if [ "$fail" -eq 0 ]; then echo "RESULT PASS"; else echo "RESULT FAIL"; fi
+              exit "$fail"
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: internode-tls
+              mountPath: /etc/temporal/tls/internode
+              readOnly: true
+            - name: frontend-ca
+              mountPath: /etc/temporal/tls/frontend
+              readOnly: true
+      volumes:
+        - name: internode-tls
+          secret:
+            secretName: temporal-internode-tls
+        - name: frontend-ca
+          secret:
+            secretName: temporal-frontend-tls
+            items:
+              - key: ca.crt
+                path: ca.crt
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: drill-ta3-ife-client
+  namespace: veridex-messaging
+  labels:
+    app.kubernetes.io/name: temporal
+    app.kubernetes.io/component: web
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal
+        app.kubernetes.io/component: web
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 102
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: curlimages/curl:8.16.0@sha256:463eaf6072688fe96ac64fa623fe73e1dbe25d8ad6c34404a669ad3ce1f104b6
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              ip() { getent hosts "$1" | awk 'NR==1{print $1}'; }
+              # From curl's own connect timer and exit code, not its wording
+              # (rehearsed in this image against open, closed and black-holed
+              # ports and a TLS server):
+              # REACHED: TCP connected (time_connect > 0), any TLS outcome after.
+              # BLOCKED: no connection within 4s (exit 28) -- Cilium drops.
+              # REFUSED: a reset (exit 7) -- the port is closed, not a policy drop.
+              reach() { # ip port
+                t=$(curl -sk --connect-timeout 4 --max-time 6 -o /dev/null -w '%{time_connect}' "https://$1:$2/" 2>/dev/null); rc=$?
+                if awk -v t="${t:-0}" 'BEGIN{exit !(t > 0)}'; then echo REACHED
+                elif [ "$rc" -eq 28 ]; then echo BLOCKED
+                elif [ "$rc" -eq 7 ]; then echo REFUSED
+                else echo "OTHER(exit $rc)"; fi; }
+              fail=0
+              expect() { if [ "$2" = "$3" ]; then echo "PASS $1: $2"; else echo "FAIL $1: got $2, want $3"; fail=1; fi; }
+              FE=$(ip temporal-frontend.veridex-messaging.svc.cluster.local)
+              IFE=$(ip temporal-internal-frontend-headless.veridex-messaging.svc.cluster.local)
+              echo "frontend=$FE internal-frontend=$IFE"
+              [ -n "$FE" ] && [ -n "$IFE" ] || { echo "FAIL a name did not resolve"; echo "RESULT FAIL"; exit 1; }
+              expect "control: frontend 7233"   "$(reach $FE 7233)" REACHED
+              expect "internal-frontend 7236"   "$(reach $IFE 7236)" BLOCKED
+              expect "internal-frontend 7246"   "$(reach $IFE 7246)" BLOCKED
+              if [ "$fail" -eq 0 ]; then echo "RESULT PASS"; else echo "RESULT FAIL"; fi
+              exit "$fail"
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
