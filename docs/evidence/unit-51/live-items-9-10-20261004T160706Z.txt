@@ -1,0 +1,37 @@
+gate: unit-51
+check: items 9 and 10 live checks (T9 to T15)
+captured_utc: 20261004T160706Z
+repo_commit: d61894743771bbc0c2694ad4dfd049a6f6380816
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:52748b333236f92f92f0b17429a4017045cec8bafb46cb27e10210c3069c84bd
+fixture_set: 15352174
+captured_by: owner (break-glass), script scripts/Invoke-Unit51LiveChecks.ps1
+proof_class: live
+result: FAIL
+limitations: no WebAuthn credential was registered (needs TOTP; only the superadmin has it), so a replayed WebAuthn challenge is proved in CI only; a replayed TOTP code is not tested; SAML providers were read for the system tenant and the two fixture tenants only; availability during T15 is judged from EndpointSlices, not HTTP requests.
+
+FAIL  T9  WebAuthn: a registration for the wrong origin is refused for that reason and stores nothing  [go test exit 1]
+FAIL  T10  WebAuthn: a registration for the wrong ceremony type is refused for that reason and stores nothing  [go test exit 1]
+PASS  T11  SAML: an unknown provider cannot start a login, and an unsigned response to its callback is refused with no internal detail  [login 400, callback 401]
+PASS  T12  SAML: the provider inventory is readable, and any enabled SAML provider refuses an unsigned response  [system: 0 provider(s); fixture A: 0 provider(s); fixture B: 0 provider(s)]
+PASS  T13a  a refresh token used twice: the first use works and the second is refused  [first 200, second 401]
+FAIL  T13b  after the reuse is detected, the replacement token is refused too  [replacement 200]
+PASS  T14  every current pod's init container `migrate` applied successfully and logged no error  [2 pod(s) read]
+PASS  T15a  an access token minted before the pod deletion is still accepted after it  [before 200, after 200]
+PASS  T15b  the Service never had zero ready endpoints and the Deployment converged  [minimum ready endpoints 1, converged True]
+PASS  T15c  no container restarted (the deleted pod was replaced, not restarted)  [restart count before 0, after 0]
+
+sso inventory (system tenant and both fixture tenants only; other tenants not read): system: 0 provider(s); fixture A: 0 provider(s); fixture B: 0 provider(s)
+T15 deleted pod: auth-service-cd84d646b-n8qtf; pods after: auth-service-cd84d646b-rbssd, auth-service-cd84d646b-s5fl6
+
+--- go test output (T9, T10) ---
+=== RUN   TestLive_WebAuthn_WrongOriginIsRefused
+    webauthn_live_test.go:152: list credentials: HTTP 403
+--- FAIL: TestLive_WebAuthn_WrongOriginIsRefused (0.96s)
+=== RUN   TestLive_WebAuthn_WrongCeremonyTypeIsRefused
+    webauthn_live_test.go:157: list credentials: HTTP 403
+--- FAIL: TestLive_WebAuthn_WrongCeremonyTypeIsRefused (0.18s)
+FAIL
+FAIL	github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/livecheck	3.183s
+FAIL
+
