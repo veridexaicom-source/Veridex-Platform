@@ -63,7 +63,7 @@ func TestRefreshReuse_LogoutRevokedTokenDoesNotRevokeOthers(t *testing.T) {
 	}
 }
 
-func TestRefreshReuse_ConcurrentUseOfOneTokenYieldsOneWinnerAndNoSurvivor(t *testing.T) {
+func TestRefreshReuse_ConcurrentUseOfOneTokenLeavesNoLiveToken(t *testing.T) {
 	s := newScopedServices(t)
 	ctx := context.Background()
 
@@ -73,7 +73,7 @@ func TestRefreshReuse_ConcurrentUseOfOneTokenYieldsOneWinnerAndNoSurvivor(t *tes
 	}
 	tok := res.TokenPair.RefreshToken
 
-	const n = 8
+	const n = 32
 	var wg sync.WaitGroup
 	refreshTokens := make(chan string, n)
 	for i := 0; i < n; i++ {
@@ -92,11 +92,16 @@ func TestRefreshReuse_ConcurrentUseOfOneTokenYieldsOneWinnerAndNoSurvivor(t *tes
 	for r := range refreshTokens {
 		issued = append(issued, r)
 	}
-	if len(issued) != 1 {
-		t.Fatalf("one token was used %d times at once and %d replacements were issued, want exactly 1", n, len(issued))
+	// Two uses of one token at once is a replay. At most one request may have
+	// been handed a replacement, and it must not stay usable: it was issued
+	// after, or revoked by, the replay's sweep.
+	if len(issued) > 1 {
+		t.Fatalf("one token was used %d times at once and %d replacements were issued, want at most 1", n, len(issued))
 	}
-	// Reuse was detected by every loser, so no replacement may survive.
-	if _, err := s.tokens.Refresh(ctx, issued[0], "ua", "203.0.113.44"); err == nil {
-		t.Fatal("a replacement survived a detected concurrent reuse")
+	// No replacement may survive the detected reuse, whichever request issued it.
+	for _, r := range issued {
+		if _, err := s.tokens.Refresh(ctx, r, "ua", "203.0.113.44"); err == nil {
+			t.Fatal("a replacement survived a detected concurrent reuse")
+		}
 	}
 }

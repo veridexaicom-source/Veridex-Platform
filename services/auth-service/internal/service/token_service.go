@@ -101,7 +101,7 @@ func (s *TokenService) Refresh(ctx context.Context, refreshToken, deviceInfo, ip
 	// replay check must come before the plain revoked check or it never runs.
 	// A token revoked by logout has usage_count 0 and is only refused.
 	if stored.UsageCount > 0 {
-		return nil, s.revokeOnRefreshReuse(ctx, stored.UserID)
+		return nil, s.revokeOnRefreshReuse(ctx, stored)
 	}
 
 	if stored.RevokedAt != nil {
@@ -115,7 +115,7 @@ func (s *TokenService) Refresh(ctx context.Context, refreshToken, deviceInfo, ip
 		return nil, fmt.Errorf("revoke old token: %w", err)
 	}
 	if !won {
-		return nil, s.revokeOnRefreshReuse(ctx, stored.UserID)
+		return nil, s.revokeOnRefreshReuse(ctx, stored)
 	}
 
 	// The old session row is tied to the just-revoked refresh token; remove it
@@ -129,12 +129,25 @@ func (s *TokenService) Refresh(ctx context.Context, refreshToken, deviceInfo, ip
 		return nil, err
 	}
 
+	// A replay that ran its revoke sweep before the line above inserted the
+	// replacement would have missed it. Every replay marks the token before it
+	// sweeps, so seeing a mark here means a sweep may have missed the new pair
+	// and a mark made after this check is followed by a sweep that sees it.
+	after, err := s.tokenStore.GetRefreshToken(ctx, tokenHash)
+	if err != nil || after.UsageCount > 1 {
+		return nil, s.revokeOnRefreshReuse(ctx, stored)
+	}
+
 	return pair, nil
 }
 
 // revokeOnRefreshReuse revokes every refresh token and session of the user and
 // cuts off their outstanding access tokens, then returns the refusal.
-func (s *TokenService) revokeOnRefreshReuse(ctx context.Context, userID uuid.UUID) error {
+func (s *TokenService) revokeOnRefreshReuse(ctx context.Context, stored *model.RefreshToken) error {
+	userID := stored.UserID
+	// Mark first, sweep second: see Refresh, which checks the mark after it
+	// has issued its replacement.
+	_ = s.tokenStore.MarkRefreshTokenReplayed(ctx, stored.ID)
 	_, _ = s.tokenStore.RevokeAllUserTokens(ctx, userID)
 	_ = s.tokenStore.RevokeAllUserSessions(ctx, userID)
 	// Replay detected: immediately invalidate outstanding access tokens for

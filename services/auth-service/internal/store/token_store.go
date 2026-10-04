@@ -79,6 +79,19 @@ func (s *TokenStore) ConsumeRefreshToken(ctx context.Context, id uuid.UUID) (boo
 	return tag.RowsAffected() == 1, nil
 }
 
+// MarkRefreshTokenReplayed records that an already-consumed token was presented
+// again. It is written before the revoke sweep, so the request that rotated the
+// token can see the replay after it has issued its replacement.
+func (s *TokenStore) MarkRefreshTokenReplayed(ctx context.Context, id uuid.UUID) error {
+	_, err := db(ctx, s.pool).Exec(ctx,
+		`UPDATE refresh_tokens SET usage_count = usage_count + 1 WHERE id = $1`, id,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to mark refresh token replayed: %w", err)
+	}
+	return nil
+}
+
 // RevokeRefreshTokenByHash revokes a refresh token by its hash directly,
 // without a separate lookup-then-revoke-by-id round trip. Used to cascade a
 // user_sessions revoke into the refresh_tokens row it's tied to.
