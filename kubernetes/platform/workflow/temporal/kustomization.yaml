@@ -20,3 +20,4 @@ resources:
   - temporal.yaml
   - db-credentials/
   - ui-basic-auth/
+  - web-ghcr-pull/

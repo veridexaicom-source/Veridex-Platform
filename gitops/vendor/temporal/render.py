@@ -123,7 +123,7 @@ WEB = "temporal-web"
 # Set UI_PROXY_IMAGE to the veridex-temporal-worker digest published by
 # .github/workflows/temporal-worker.yml from a commit that contains
 # cmd/ui-token-proxy; None leaves the web UI exactly as the chart renders it.
-UI_PROXY_IMAGE = None
+UI_PROXY_IMAGE = "ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:3ba2793b82046aaaa7bddd244f91f768f1138f057126bbeb7c524582fd5a20c8"
 UI_PROXY_CONTAINER = "ui-token-proxy"
 WEB_SA = "temporal-web"
 UI_PORT = 8081
