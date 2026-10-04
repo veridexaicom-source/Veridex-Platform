@@ -45,7 +45,9 @@ param(
     [string]$RpId = 'veridexeai.com',
     [string]$RpOrigin = 'https://app.veridexeai.com',
     [string]$EvidenceDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'docs/evidence/unit-51'),
-    [string]$Bw = 'bw'
+    [string]$Bw = 'bw',
+    # Run a subset, e.g. -Checks T9,T10, so a re-run does not repeat the pod deletion or spend logins.
+    [ValidateSet('T9', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15')][string[]]$Checks = @('T9', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,6 +65,7 @@ Write-Host "Target: netcup production cluster (context '$context'), namespace ve
 if (-not $PSCmdlet.ShouldProcess('auth-service in production, unit-51 fixture tenants and the platform superadmin', 'Run the live checks (fixture logins, one transient WebAuthn session, one pod deletion)')) { return }
 
 $results = [System.Collections.Generic.List[object]]::new()
+function Want([string]$Id) { return $Checks -contains $Id }
 function Check([string]$Id, [string]$Name, [bool]$Ok, [string]$Evidence) {
     $results.Add([pscustomobject]@{ Id = $Id; Result = $(if ($Ok) { 'PASS' } else { 'FAIL' }); Check = $Name; Evidence = $Evidence })
     Write-Host ("{0,-4} {1,-5} {2}  [{3}]" -f $(if ($Ok) { 'PASS' } else { 'FAIL' }), $Id, $Name, $Evidence)
@@ -122,89 +125,104 @@ try {
     $tenantB = (Get-VxJwtClaims (Login (Cred b member1).login.username (Cred b member1).login.password).access_token).tenant_id
     $systemTenant = Get-VxSystemTenantId
 
-    # T9, T10: WebAuthn refusals, driven by the Go live checks with the software authenticator.
-    $env:LIVE_BASE_URL = "http://127.0.0.1:$LocalPort"
-    $env:LIVE_TOKEN = $saToken
-    $env:LIVE_RP_ID = $RpId
-    $env:LIVE_RP_ORIGIN = $RpOrigin
-    Push-Location $goDir
-    try { $goOutput = (& go test -tags livecheck -count=1 -v ./internal/livecheck/ 2>&1 | Out-String); $goExit = $LASTEXITCODE }
-    finally { Pop-Location; Remove-Item Env:LIVE_TOKEN, Env:LIVE_BASE_URL, Env:LIVE_RP_ID, Env:LIVE_RP_ORIGIN -ErrorAction SilentlyContinue }
-    $t9 = $goOutput -match '--- PASS: TestLive_WebAuthn_WrongOriginIsRefused'
-    $t10 = $goOutput -match '--- PASS: TestLive_WebAuthn_WrongCeremonyTypeIsRefused'
-    Check 'T9' 'WebAuthn: a registration for the wrong origin is refused for that reason and stores nothing' ($t9 -and $goExit -eq 0) "go test exit $goExit"
-    Check 'T10' 'WebAuthn: a registration for the wrong ceremony type is refused for that reason and stores nothing' ($t10 -and $goExit -eq 0) "go test exit $goExit"
-
-    # T11: SAML, no write.
-    $unknown = [guid]::NewGuid().ToString()
-    $login = GetPlain "/v1/auth/sso/$unknown/login"
     $unsigned = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes('<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="_x" Version="2.0"/>'))
-    $cb = PostForm "/v1/auth/sso/$unknown/callback" @{ SAMLResponse = $unsigned; RelayState = 'never-issued' }
-    Check 'T11' 'SAML: an unknown provider cannot start a login, and an unsigned response to its callback is refused with no internal detail' (
-        $login.Status -ge 400 -and $login.Status -lt 500 -and $cb.Status -eq 401 -and $login.Text -notmatch $leakPattern -and $cb.Text -notmatch $leakPattern) "login $($login.Status), callback $($cb.Status)"
 
-    # T12: SAML provider inventory (read only) and, if one exists, a refusal against it.
-    $inventory = @()
-    $listOk = $true
-    foreach ($t in @(@('system', $systemTenant), @('fixture A', $tenantA), @('fixture B', $tenantB))) {
-        $r = Call GET "/v1/admin/sso/providers?tenant_id=$($t[1])" $null $saToken
-        if ($r.Status -ne 200) { $listOk = $false; $inventory += "$($t[0]): HTTP $($r.Status)"; continue }
-        $items = @($r.Json | Where-Object { $_ }) # an empty JSON array parses to $null
-        $inventory += "$($t[0]): $($items.Count) provider(s)" + $(if ($items.Count) { " ($((@($items | ForEach-Object { "$($_.provider_type)/$(if ($_.enabled) { 'enabled' } else { 'disabled' })" })) -join ', '))" } else { '' })
-        foreach ($p in $items) {
-            if ($p.provider_type -eq 'saml' -and $p.enabled) {
-                $against = PostForm "/v1/auth/sso/$($p.id)/callback" @{ SAMLResponse = $unsigned; RelayState = 'never-issued' }
-                if ($against.Status -ne 401) { $listOk = $false; $inventory += "  enabled SAML provider answered an unsigned response with HTTP $($against.Status), not 401" }
+    if ((Want 'T9') -or (Want 'T10')) {
+        # T9, T10: WebAuthn refusals, driven by the Go live checks with the software authenticator.
+        $env:LIVE_BASE_URL = "http://127.0.0.1:$LocalPort"
+        $env:LIVE_TOKEN = $saToken
+        $env:LIVE_RP_ID = $RpId
+        $env:LIVE_RP_ORIGIN = $RpOrigin
+        $env:LIVE_TENANT_ID = (Get-VxJwtClaims $saToken).tenant_id
+        Push-Location $goDir
+        try { $goOutput = (& go test -tags livecheck -count=1 -v -run '^TestLive_' ./internal/livecheck/ 2>&1 | Out-String); $goExit = $LASTEXITCODE }
+        finally { Pop-Location; Remove-Item Env:LIVE_TOKEN, Env:LIVE_BASE_URL, Env:LIVE_RP_ID, Env:LIVE_RP_ORIGIN, Env:LIVE_TENANT_ID -ErrorAction SilentlyContinue }
+        $t9 = $goOutput -match '--- PASS: TestLive_WebAuthn_WrongOriginIsRefused'
+        $t10 = $goOutput -match '--- PASS: TestLive_WebAuthn_WrongCeremonyTypeIsRefused'
+        Check 'T9' 'WebAuthn: a registration for the wrong origin is refused for that reason and stores nothing' ($t9 -and $goExit -eq 0) "go test exit $goExit"
+        Check 'T10' 'WebAuthn: a registration for the wrong ceremony type is refused for that reason and stores nothing' ($t10 -and $goExit -eq 0) "go test exit $goExit"
+
+    }
+
+    if (Want 'T11') {
+        # T11: SAML, no write.
+        $unknown = [guid]::NewGuid().ToString()
+        $login = GetPlain "/v1/auth/sso/$unknown/login"
+        $cb = PostForm "/v1/auth/sso/$unknown/callback" @{ SAMLResponse = $unsigned; RelayState = 'never-issued' }
+        Check 'T11' 'SAML: an unknown provider cannot start a login, and an unsigned response to its callback is refused with no internal detail' (
+            $login.Status -ge 400 -and $login.Status -lt 500 -and $cb.Status -eq 401 -and $login.Text -notmatch $leakPattern -and $cb.Text -notmatch $leakPattern) "login $($login.Status), callback $($cb.Status)"
+    }
+
+    if (Want 'T12') {
+        # T12: SAML provider inventory (read only) and, if one exists, a refusal against it.
+        $inventory = @()
+        $listOk = $true
+        foreach ($t in @(@('system', $systemTenant), @('fixture A', $tenantA), @('fixture B', $tenantB))) {
+            $r = Call GET "/v1/admin/sso/providers?tenant_id=$($t[1])" $null $saToken
+            if ($r.Status -ne 200) { $listOk = $false; $inventory += "$($t[0]): HTTP $($r.Status)"; continue }
+            $items = @($r.Json | Where-Object { $_ }) # an empty JSON array parses to $null
+            $inventory += "$($t[0]): $($items.Count) provider(s)" + $(if ($items.Count) { " ($((@($items | ForEach-Object { "$($_.provider_type)/$(if ($_.enabled) { 'enabled' } else { 'disabled' })" })) -join ', '))" } else { '' })
+            foreach ($p in $items) {
+                if ($p.provider_type -eq 'saml' -and $p.enabled) {
+                    $against = PostForm "/v1/auth/sso/$($p.id)/callback" @{ SAMLResponse = $unsigned; RelayState = 'never-issued' }
+                    if ($against.Status -ne 401) { $listOk = $false; $inventory += "  enabled SAML provider answered an unsigned response with HTTP $($against.Status), not 401" }
+                }
             }
         }
+        Check 'T12' 'SAML: the provider inventory is readable, and any enabled SAML provider refuses an unsigned response' $listOk ($inventory -join '; ')
+        $evidenceExtra.Add("sso inventory (system tenant and both fixture tenants only; other tenants not read): $($inventory -join '; ')")
     }
-    Check 'T12' 'SAML: the provider inventory is readable, and any enabled SAML provider refuses an unsigned response' $listOk ($inventory -join '; ')
-    $evidenceExtra.Add("sso inventory (system tenant and both fixture tenants only; other tenants not read): $($inventory -join '; ')")
 
-    # T13: refresh-token replay.
-    $m2 = Login (Cred a member2).login.username (Cred a member2).login.password
-    $first = Call POST '/v1/token/refresh' @{ refresh_token = $m2.refresh_token }
-    $newRefresh = Get-VxField $first.Json 'refresh_token'
-    $second = Call POST '/v1/token/refresh' @{ refresh_token = $m2.refresh_token }
-    $third = if ($newRefresh) { Call POST '/v1/token/refresh' @{ refresh_token = $newRefresh } } else { [pscustomobject]@{ Status = 0 } }
-    Check 'T13a' 'a refresh token used twice: the first use works and the second is refused' ($first.Status -eq 200 -and $newRefresh -and $second.Status -eq 401) "first $($first.Status), second $($second.Status)"
-    Check 'T13b' 'after the reuse is detected, the replacement token is refused too' ($third.Status -eq 401) "replacement $($third.Status)"
-
-    # T14: retry. The init container ran for every current pod and applied nothing wrong.
-    $pods = AuthPods
-    $bad = @()
-    foreach ($p in $pods) {
-        $log = Kube @('-n', 'veridex-auth', 'logs', $p.metadata.name, '-c', 'migrate') "Could not read the migrate log of $($p.metadata.name)."
-        if ($log -notmatch 'migrations applied successfully' -or $log -match '(?i)\b(error|fatal|failed)\b') { $bad += $p.metadata.name }
+    if (Want 'T13') {
+        # T13: refresh-token replay.
+        $m2 = Login (Cred a member2).login.username (Cred a member2).login.password
+        $first = Call POST '/v1/token/refresh' @{ refresh_token = $m2.refresh_token }
+        $newRefresh = Get-VxField $first.Json 'refresh_token'
+        $second = Call POST '/v1/token/refresh' @{ refresh_token = $m2.refresh_token }
+        $third = if ($newRefresh) { Call POST '/v1/token/refresh' @{ refresh_token = $newRefresh } } else { [pscustomobject]@{ Status = 0 } }
+        Check 'T13a' 'a refresh token used twice: the first use works and the second is refused' ($first.Status -eq 200 -and $newRefresh -and $second.Status -eq 401) "first $($first.Status), second $($second.Status)"
+        Check 'T13b' 'after the reuse is detected, the replacement token is refused too' ($third.Status -eq 401) "replacement $($third.Status)"
     }
-    Check 'T14' 'every current pod''s init container `migrate` applied successfully and logged no error' ($pods.Count -ge 1 -and -not $bad) "$($pods.Count) pod(s) read$(if ($bad) { "; problem in $($bad -join ', ')" })"
 
-    # T15: restart. The last check: it restarts the port-forward.
-    $m2b = Login (Cred a member2).login.username (Cred a member2).login.password
-    $beforeStatus = (Invoke-VxApi -Port $LocalPort -Method GET -Path '/v1/auth/forward' -AccessToken $m2b.access_token).Status
-    $podsBefore = AuthPods
-    $restartsBefore = ($podsBefore | ForEach-Object { $_.status.containerStatuses | ForEach-Object { $_.restartCount } } | Measure-Object -Sum).Sum
-    $victim = $podsBefore | Select-Object -First 1
-    Stop-VxAuthPortForward # the forward may be bound to the pod about to go
-    [void](Invoke-VxKubectl @('-n', 'veridex-auth', 'delete', 'pod', $victim.metadata.name, '--wait=false') "Could not delete pod $($victim.metadata.name)." -Write)
-    $minReady = [int]::MaxValue
-    $deadline = (Get-Date).AddSeconds(240)
-    $converged = $false
-    while ((Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 2
-        $minReady = [Math]::Min($minReady, (ReadyEndpoints))
-        $now = AuthPods
-        $ready = @($now | Where-Object { @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1 })
-        if ($now.Count -eq $podsBefore.Count -and $ready.Count -eq $podsBefore.Count -and -not ($now | Where-Object { $_.metadata.name -eq $victim.metadata.name })) { $converged = $true; break }
+    if (Want 'T14') {
+        # T14: retry. The init container ran for every current pod and applied nothing wrong.
+        $pods = AuthPods
+        $bad = @()
+        foreach ($p in $pods) {
+            $log = Kube @('-n', 'veridex-auth', 'logs', $p.metadata.name, '-c', 'migrate') "Could not read the migrate log of $($p.metadata.name)."
+            if ($log -notmatch 'migrations applied successfully' -or $log -match '(?i)\b(error|fatal|failed)\b') { $bad += $p.metadata.name }
+        }
+        Check 'T14' 'every current pod''s init container `migrate` applied successfully and logged no error' ($pods.Count -ge 1 -and -not $bad) "$($pods.Count) pod(s) read$(if ($bad) { "; problem in $($bad -join ', ')" })"
     }
-    Start-VxAuthPortForward -LocalPort $LocalPort
-    $afterStatus = (Invoke-VxApi -Port $LocalPort -Method GET -Path '/v1/auth/forward' -AccessToken $m2b.access_token).Status
-    $podsAfter = AuthPods
-    $restartsAfter = ($podsAfter | ForEach-Object { $_.status.containerStatuses | ForEach-Object { $_.restartCount } } | Measure-Object -Sum).Sum
-    Check 'T15a' 'an access token minted before the pod deletion is still accepted after it' ($beforeStatus -eq 200 -and $afterStatus -eq 200) "before $beforeStatus, after $afterStatus"
-    Check 'T15b' 'the Service never had zero ready endpoints and the Deployment converged' ($converged -and $minReady -ge 1) "minimum ready endpoints $minReady, converged $converged"
-    Check 'T15c' 'no container restarted (the deleted pod was replaced, not restarted)' ($restartsAfter -eq 0 -and $restartsBefore -eq 0) "restart count before $restartsBefore, after $restartsAfter"
-    $evidenceExtra.Add("T15 deleted pod: $($victim.metadata.name); pods after: $((@($podsAfter | ForEach-Object { $_.metadata.name })) -join ', ')")
+
+    if (Want 'T15') {
+        # T15: restart. The last check: it restarts the port-forward.
+        $m2b = Login (Cred a member2).login.username (Cred a member2).login.password
+        $beforeStatus = (Invoke-VxApi -Port $LocalPort -Method GET -Path '/v1/auth/forward' -AccessToken $m2b.access_token).Status
+        $podsBefore = AuthPods
+        $restartsBefore = ($podsBefore | ForEach-Object { $_.status.containerStatuses | ForEach-Object { $_.restartCount } } | Measure-Object -Sum).Sum
+        $victim = $podsBefore | Select-Object -First 1
+        Stop-VxAuthPortForward # the forward may be bound to the pod about to go
+        [void](Invoke-VxKubectl @('-n', 'veridex-auth', 'delete', 'pod', $victim.metadata.name, '--wait=false') "Could not delete pod $($victim.metadata.name)." -Write)
+        $minReady = [int]::MaxValue
+        $deadline = (Get-Date).AddSeconds(240)
+        $converged = $false
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            $minReady = [Math]::Min($minReady, (ReadyEndpoints))
+            $now = AuthPods
+            $ready = @($now | Where-Object { @($_.status.conditions | Where-Object { $_.type -eq 'Ready' -and $_.status -eq 'True' }).Count -eq 1 })
+            if ($now.Count -eq $podsBefore.Count -and $ready.Count -eq $podsBefore.Count -and -not ($now | Where-Object { $_.metadata.name -eq $victim.metadata.name })) { $converged = $true; break }
+        }
+        Start-VxAuthPortForward -LocalPort $LocalPort
+        $afterStatus = (Invoke-VxApi -Port $LocalPort -Method GET -Path '/v1/auth/forward' -AccessToken $m2b.access_token).Status
+        $podsAfter = AuthPods
+        $restartsAfter = ($podsAfter | ForEach-Object { $_.status.containerStatuses | ForEach-Object { $_.restartCount } } | Measure-Object -Sum).Sum
+        Check 'T15a' 'an access token minted before the pod deletion is still accepted after it' ($beforeStatus -eq 200 -and $afterStatus -eq 200) "before $beforeStatus, after $afterStatus"
+        Check 'T15b' 'the Service never had zero ready endpoints and the Deployment converged' ($converged -and $minReady -ge 1) "minimum ready endpoints $minReady, converged $converged"
+        Check 'T15c' 'no container restarted (the deleted pod was replaced, not restarted)' ($restartsAfter -eq 0 -and $restartsBefore -eq 0) "restart count before $restartsBefore, after $restartsAfter"
+        $evidenceExtra.Add("T15 deleted pod: $($victim.metadata.name); pods after: $((@($podsAfter | ForEach-Object { $_.metadata.name })) -join ', ')")
+    }
 
     # Evidence.
     $images = (Kube @('-n', 'veridex-auth', 'get', 'deploy', 'auth-service', '-o', 'jsonpath={range .spec.template.spec.containers[*]}{.image}{"\n"}{end}') 'Could not read the image.').Trim()
@@ -215,7 +233,7 @@ try {
         'gate: unit-51', 'check: items 9 and 10 live checks (T9 to T15)', "captured_utc: $stamp",
         "repo_commit: $((& git -C $repoRoot rev-parse HEAD).Trim())", "target_identity: kube-system namespace UID $uid",
         "image: $($images -replace '\s+', ' ')", "fixture_set: $fx",
-        'captured_by: owner (break-glass), script scripts/Invoke-Unit51LiveChecks.ps1', 'proof_class: live',
+        'captured_by: owner (break-glass), script scripts/Invoke-Unit51LiveChecks.ps1', "checks_run: $($Checks -join ',')", 'proof_class: live',
         "result: $(if ($failed.Count) { 'FAIL' } else { 'PASS' })",
         'limitations: no WebAuthn credential was registered (needs TOTP; only the superadmin has it), so a replayed WebAuthn challenge is proved in CI only; a replayed TOTP code is not tested; SAML providers were read for the system tenant and the two fixture tenants only; availability during T15 is judged from EndpointSlices, not HTTP requests.',
         ''
@@ -232,7 +250,7 @@ try {
     Write-Host "wrote $out"
 }
 finally {
-    Remove-Item Env:LIVE_TOKEN, Env:LIVE_BASE_URL, Env:LIVE_RP_ID, Env:LIVE_RP_ORIGIN -ErrorAction SilentlyContinue
+    Remove-Item Env:LIVE_TOKEN, Env:LIVE_BASE_URL, Env:LIVE_RP_ID, Env:LIVE_RP_ORIGIN, Env:LIVE_TENANT_ID -ErrorAction SilentlyContinue
     Stop-VxAuthPortForward
     if ($unlocked) { Close-VxBitwarden -Bw $Bw -PreviousSession $previousSession }
     Remove-Variable sa, fixtureItems, saToken, m2, m2b -ErrorAction SilentlyContinue
