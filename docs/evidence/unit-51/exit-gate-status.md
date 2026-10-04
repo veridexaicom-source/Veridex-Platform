@@ -2,9 +2,9 @@
 
 **Captured:** 2026-09-29T21:13Z, read-only identity (`veridex-operator`), no cluster writes.
 **Source revision:** `origin/main` `c2c9f556b93b04b5166efc1ccedc5ed3de213411`. Argo revision at the 2026-10-03 re-capture: `fff798763c27dbc60d24f8b48d11f2fd505da333`.
-**Last updated:** 2026-10-03T23:07Z. Items 2 to 5, 7, and 8 were re-captured on 2026-10-03 against image `40a471b6`, deployed at 20:44Z after Temporal workload-token work (TA-2). The in-cluster tests behind items 9 and 10 ran on the previous image `4e524fd0` and need re-running on `40a471b6`. Item 1 was met by CI, item 11 by the restore test on 2026-10-03.
+**Last updated:** 2026-10-04T05:55Z. Item 13 was met by the rehearsal on 2026-10-04. The baseline image since changed again (#405), so the item 2 to 5 captures above predate it. Items 2 to 5, 7, and 8 were re-captured on 2026-10-03 against image `40a471b6`, deployed at 20:44Z after Temporal workload-token work (TA-2). The in-cluster tests behind items 9 and 10 ran on the previous image `4e524fd0` and need re-running on `40a471b6`. Item 1 was met by CI, item 11 by the restore test on 2026-10-03.
 **Gate definition:** `docs/Engineering Documents/sequential-service-build-plan.md` §3 (standard exit gate) and unit 51 (line 129).
-**Verdict:** **NOT PASSED.** Of 13 standard items, 8 are met (1, 2, 3, 4, 5, 7, 8, 11), 3 are partial (6, 9, 10) and 2 are open (12, 13). Closing needs the items in section 6.
+**Verdict:** **NOT PASSED.** Of 13 standard items, 9 are met (1, 2, 3, 4, 5, 7, 8, 11, 13), 3 are partial (6, 9, 10) and 1 is open (12). Closing needs the items in section 6.
 
 This file records status only. It is not a closure.
 
@@ -24,7 +24,7 @@ This file records status only. It is not a closure.
 | 10 | Tenant-isolation and authorization tests | Partial | In-cluster: T6a and T6b (cross-tenant refusal, incl. `/v1/rbac/check`) passed 2026-10-01 (§2). Deny-wins RBAC is covered by CI integration tests only, not exercised in-cluster. |
 | 11 | Persistence and restore evidence | **Met (2026-10-03; agent-captured under owner authorization)** | G14-AR PASS, 24 of 24 clauses, run `20261003T200637Z-d173f1ac`, repo commit `a284134` (the current `main`), evidence `g14-ar-20261003t200637z-d173f1ac.txt`. A point-in-time restore of the `auth` database to T = 20:06:47Z took 20m24s. All 15 identity and RBAC tables matched the source, recovery stopped at the target time, and only the read-only restore key was used. Cleanup was recorded, and a read-only check afterward found the cluster `auth` at 3 of 3 with no restore objects left. The first attempt was BLOCKED by the pod quota (`g14-ar-20261003t200406z-6e5bfdcf.txt`). Limits: auth-service was not pointed at the restore, and session, token, idempotency, job, and audit tables were not compared. |
 | 12 | Second-sync no-diff | Open | Needs an Argo sync (write). |
-| 13 | Rollback or roll-forward rehearsal | Open | Needs a write. |
+| 13 | Rollback or roll-forward rehearsal | **Met (2026-10-04)** | Harmless pod-template annotation merged (#403, `e612659`), then reverted through Git (#407, `35a8a74`). Forward: hash `cd84d646b` to `664d445589`; revert: back to `cd84d646b`. Both runs: 7 of 7 criteria pass (never below 2 of 2 available, at least 2 ready endpoints, 0 restarts, quota peak 11 of 16, Synced/Healthy). Argo showed `Degraded` for about 30 s after the forward rollout with no unhealthy resource (autoscaler had no CPU metrics for new pods). Evidence: `rehearsal-forward-20261004T054102Z.txt`, `rehearsal-revert-20261004T054944Z.txt`. Availability judged from Deployment and EndpointSlice status, not HTTP requests. |
 
 Resource use (VictoriaMetrics, 24h): working set peak 11.7 MiB against 128Mi request / 512Mi limit; CPU throttling 0.
 

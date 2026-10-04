@@ -1,0 +1,36 @@
+gate: unit-51
+check: item 13 rollout (revert)
+captured_utc: 2026-10-04T05:49:43Z
+repo_commit: 35a8a74af5d5
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+captured_by: agent (read-only identity; the owner merged the changes)
+command: capture-unit51-rehearsal.py watch --label revert --expect-hash cd84d646b
+proof_class: live
+result: PASS
+limitations: Availability is judged from the Deployment status and the Service's EndpointSlices, not from live HTTP requests, which would need a probe pod (a cluster write). Reads only; the changes were made through Git.
+
+label: revert
+rollout detected: 2026-10-04T05:48:40+00:00
+samples: 35 every 2.0s
+revision: e61265968d8f -> 35a8a74af5d5
+pod-template hash: 664d445589 -> cd84d646b
+pods before: auth-service-664d445589-7m9sq@veridex-agent-1, auth-service-664d445589-g6fpj@veridex-agent-2
+pods after: auth-service-cd84d646b-n8qtf@veridex-agent-1, auth-service-cd84d646b-rbssd@veridex-agent-1
+
+--- criteria ---
+PASS  rollout completed within the timeout
+PASS  available replicas never fell below the desired count  (minimum 2 of 2)
+PASS  the Service always had at least one ready endpoint  (minimum 2)
+PASS  no container restarted  (delta 0)
+PASS  the pod quota never filled  (peak 11 of 16)
+PASS  Argo CD ended Synced and Healthy  (Synced/Healthy)
+PASS  the Deployment generation moved  (16 to 17)
+PASS  the pod-template hash is the baseline again  (cd84d646b (want cd84d646b))
+
+--- timeline (changes only) ---
+{"t": "2026-10-04T05:46:56+00:00", "argo_revision": "e61265968d8f4ae4e75557c3b8b57e0b40f49f11", "argo_sync": "Synced", "argo_health": "Healthy", "argo_operation": "Succeeded", "generation": 16, "observed": 16, "desired": 2, "updated": 2, "ready": 2, "available": 2, "ready_endpoints": 2, "restarts": 0, "template_hash": "664d445589", "quota_used": 9, "quota_hard": 16}
+{"t": "2026-10-04T05:48:40+00:00", "argo_revision": "35a8a74af5d5a53773dfca787fda139360aa65d5", "argo_sync": "Synced", "argo_health": "Progressing", "argo_operation": "Succeeded", "generation": 17, "observed": 17, "desired": 2, "updated": 1, "ready": 2, "available": 2, "ready_endpoints": 2, "restarts": 0, "template_hash": "664d445589", "quota_used": 10, "quota_hard": 16}
+{"t": "2026-10-04T05:48:45+00:00", "argo_revision": "35a8a74af5d5a53773dfca787fda139360aa65d5", "argo_sync": "Synced", "argo_health": "Healthy", "argo_operation": "Succeeded", "generation": 17, "observed": 17, "desired": 2, "updated": 2, "ready": 2, "available": 2, "ready_endpoints": 2, "restarts": 0, "template_hash": "664d445589", "quota_used": 11, "quota_hard": 16}
+{"t": "2026-10-04T05:48:50+00:00", "argo_revision": "35a8a74af5d5a53773dfca787fda139360aa65d5", "argo_sync": "Synced", "argo_health": "Healthy", "argo_operation": "Succeeded", "generation": 17, "observed": 17, "desired": 2, "updated": 2, "ready": 2, "available": 2, "ready_endpoints": 2, "restarts": 0, "template_hash": "cd84d646b", "quota_used": 9, "quota_hard": 16}
+{"t": "2026-10-04T05:48:55+00:00", "argo_revision": "35a8a74af5d5a53773dfca787fda139360aa65d5", "argo_sync": "Synced", "argo_health": "Degraded", "argo_operation": "Succeeded", "generation": 17, "observed": 17, "desired": 2, "updated": 2, "ready": 2, "available": 2, "ready_endpoints": 2, "restarts": 0, "template_hash": "cd84d646b", "quota_used": 9, "quota_hard": 16}
+{"t": "2026-10-04T05:49:09+00:00", "argo_revision": "35a8a74af5d5a53773dfca787fda139360aa65d5", "argo_sync": "Synced", "argo_health": "Healthy", "argo_operation": "Succeeded", "generation": 17, "observed": 17, "desired": 2, "updated": 2, "ready": 2, "available": 2, "ready_endpoints": 2, "restarts": 0, "template_hash": "cd84d646b", "quota_used": 9, "quota_hard": 16}
