@@ -1,8 +1,10 @@
 # Temporal client-auth TA-2 D10: namespace Job token — evidence (2026-10-04)
 
-**Result: built and tested locally, 14/14 cases pass. Not deployed.** Proof
-class: `integration` (real Job image and script, fake auth-service and fake
-Temporal frontend). Nothing here was checked against the live Temporal.
+**Result: deployed and verified live (PR #418, merge `e4cad65`, 13:52:11Z).**
+Local proof class `integration` (real Job image and script, fake
+auth-service and Temporal frontend, 14/14). Live proof class `live_runtime`:
+see "After merge". Temporal's authorizer is still off, so Temporal does not
+yet check the token.
 
 - **Plan:** `docs/Engineering Documents/temporal-client-auth-plan.md`, TA-2
   D10. Phase TA-3's precondition is that every client presents a token.
@@ -71,15 +73,23 @@ ClusterRole, and the ServiceAccount is in the binding's own namespace, so
 both rules allow it. CI's RBAC-guard test covers the policy itself, so it
 does not run for this PR.
 
-## After merge (not yet done)
+## After merge (verified 2026-10-04, read-only kubectl and `vm-readonly`)
 
-1. Argo CD syncs `workers-safeguards` (egress), then `temporal-workers`.
-2. The Sync hook `temporal-namespace-init` completes. Its log shows the
-   namespace description, and no token.
-3. The auth-service log shows a token issued to
-   `veridex-workers/temporal-namespace-init`.
-4. The PostSync netprobe passes as `temporal-worker-netprobe`.
-5. The heartbeat has no gap (`TemporalWorkerHeartbeatStale` silent).
+| # | Check | Result |
+| --- | --- | --- |
+| 1 | Argo CD sync | `temporal-workers` and `workers-safeguards` Synced/Healthy at `e4cad65` |
+| 2 | Namespace Job | First pod (13:56:13) failed, `wget: download timed out`; second pod (13:56:34) succeeded and printed the `veridex` namespace (Registered, 720h). Job 1/1. See finding below |
+| 3 | auth-service | 13:56:34 `temporal token minted`, workload `veridex-workers/temporal-namespace-init`, permissions `veridex:admin`, audience `temporal-frontend`, 300s |
+| 4 | No token in logs | 0 occurrences of `eyJ` in both Job pods' logs |
+| 5 | Netprobe | Runs as `temporal-worker-netprobe`; auth-service :8080 allowed; `RESULT PASS` |
+| 6 | Heartbeat | Last tick 21s old at 13:58:06; no Temporal alert firing; worker pods not restarted (started 07:04) |
+
+**Finding: the two apps synced out of order.** `temporal-workers` synced
+`e4cad65` about 20s before `workers-safeguards`, which carries the Job's
+new egress rule. The first pod could not reach auth-service and timed out;
+the Job's retry (backoff limit 6) succeeded once the rule landed. No harm,
+but a future change that adds egress and its use in one PR can expect the
+same first failure.
 
 **Rollback:** revert the PR. The Job goes back to calling Temporal without a
 token, which works while the authorizer is off. Workflow history is
