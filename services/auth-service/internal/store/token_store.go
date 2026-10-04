@@ -63,6 +63,22 @@ func (s *TokenStore) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
 	return nil
 }
 
+// ConsumeRefreshToken rotates a refresh token exactly once: it sets revoked_at
+// and bumps usage_count in one statement, and reports whether this call won.
+// A false result means the token was already revoked or consumed, including by
+// a concurrent request, so the caller must treat it as a replay.
+func (s *TokenStore) ConsumeRefreshToken(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := db(ctx, s.pool).Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at = NOW(), usage_count = usage_count + 1
+		 WHERE id = $1 AND revoked_at IS NULL`,
+		id,
+	)
+	if err != nil {
+		return false, fmt.Errorf("failed to consume refresh token: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 // RevokeRefreshTokenByHash revokes a refresh token by its hash directly,
 // without a separate lookup-then-revoke-by-id round trip. Used to cascade a
 // user_sessions revoke into the refresh_tokens row it's tied to.

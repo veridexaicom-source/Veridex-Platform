@@ -97,21 +97,25 @@ func (s *TokenService) Refresh(ctx context.Context, refreshToken, deviceInfo, ip
 		return nil, fmt.Errorf("refresh token expired")
 	}
 
+	// A token that was rotated has usage_count > 0 and is also revoked, so the
+	// replay check must come before the plain revoked check or it never runs.
+	// A token revoked by logout has usage_count 0 and is only refused.
+	if stored.UsageCount > 0 {
+		return nil, s.revokeOnRefreshReuse(ctx, stored.UserID)
+	}
+
 	if stored.RevokedAt != nil {
 		return nil, fmt.Errorf("refresh token revoked")
 	}
 
-	if stored.UsageCount > 0 {
-		_, _ = s.tokenStore.RevokeAllUserTokens(ctx, stored.UserID)
-		_ = s.tokenStore.RevokeAllUserSessions(ctx, stored.UserID)
-		// Replay detected: immediately invalidate outstanding access tokens for
-		// this user so ForwardAuth rejects them without waiting for TTL expiry.
-		s.writeUserRevocation(ctx, stored.UserID)
-		return nil, fmt.Errorf("refresh token reuse detected: all tokens revoked")
-	}
-
-	if err := s.tokenStore.RevokeRefreshToken(ctx, stored.ID); err != nil {
+	// Consume atomically: of two concurrent uses of one token, only one wins and
+	// the other is a replay.
+	won, err := s.tokenStore.ConsumeRefreshToken(ctx, stored.ID)
+	if err != nil {
 		return nil, fmt.Errorf("revoke old token: %w", err)
+	}
+	if !won {
+		return nil, s.revokeOnRefreshReuse(ctx, stored.UserID)
 	}
 
 	// The old session row is tied to the just-revoked refresh token; remove it
@@ -126,6 +130,17 @@ func (s *TokenService) Refresh(ctx context.Context, refreshToken, deviceInfo, ip
 	}
 
 	return pair, nil
+}
+
+// revokeOnRefreshReuse revokes every refresh token and session of the user and
+// cuts off their outstanding access tokens, then returns the refusal.
+func (s *TokenService) revokeOnRefreshReuse(ctx context.Context, userID uuid.UUID) error {
+	_, _ = s.tokenStore.RevokeAllUserTokens(ctx, userID)
+	_ = s.tokenStore.RevokeAllUserSessions(ctx, userID)
+	// Replay detected: immediately invalidate outstanding access tokens for
+	// this user so ForwardAuth rejects them without waiting for TTL expiry.
+	s.writeUserRevocation(ctx, userID)
+	return fmt.Errorf("refresh token reuse detected: all tokens revoked")
 }
 
 func (s *TokenService) Revoke(ctx context.Context, refreshToken string) error {
