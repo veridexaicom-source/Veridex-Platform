@@ -4,10 +4,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED` |
+| Status | `APPROVED` |
 | Owner | Daniel Gessel (`gesseld`) |
 | Created | 2026-10-04 |
-| Last revised | 2026-10-04 |
+| Last revised | 2026-10-04 (approved) |
 | Target | netcup production cluster, namespace `veridex-auth`; GitHub Actions for the CI proof |
 | Governing decisions | Sequential build plan unit 51 and standard exit gate (`sequential-service-build-plan.md` section 3); unit 51 ledger decisions O15, O16, O20; `docs/evidence/unit-51/exit-gate-status.md` |
 | Supersedes | None |
@@ -164,7 +164,10 @@ Findings that shape the plan (all `VERIFIED` by reading `origin/main` and
 5. **Whether any SAML provider is configured in production is `UNKNOWN`.** Reading
    it needs the database or the admin API. EG5 starts by finding out.
 
-Decisions needed from the owner (a recommendation for each):
+Owner decisions Q1 to Q3 were answered on 2026-10-04 by Daniel Gessel (`gesseld`), reply
+"approve the plan with my recommendations": each question takes the recommendation in its row.
+
+Decisions and the recommendation approved for each:
 
 | ID | Question | Recommendation |
 | --- | --- | --- |
