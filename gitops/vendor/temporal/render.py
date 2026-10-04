@@ -77,6 +77,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import textwrap
 import tempfile
 import urllib.request
 
@@ -313,6 +314,40 @@ def assert_internal_frontend(docs, config):
         sys.exit(f"Deployment/{IFE} not rendered")
 
 
+# TA-3 PR 2 (D13): the frontend authorizer, exactly as rendered under
+# global.authorization.
+AUTHORIZATION = {
+    "authorizer": "default",
+    "claimMapper": "default",
+    "permissionsClaimName": "permissions",
+    "audience": "temporal-frontend",
+    "jwtKeyProvider": {
+        "keySourceURIs": ["http://auth-service.veridex-auth.svc.cluster.local:8080/.well-known/jwks.json"],
+        "refreshInterval": "1m",
+    },
+}
+
+
+def assert_authorization(config):
+    """Any other value -- a missing audience, a second key source, another
+    claim mapper -- changes who Temporal lets in, so it must be a reviewed
+    change here as well as in values.yaml (client-auth plan TA-3 PR 2)."""
+    lines = config.splitlines()
+    heads = [i for i, l in enumerate(lines) if l.strip() == "authorization:"]
+    if len(heads) != 1:
+        sys.exit(f"rendered server config has {len(heads)} authorization blocks, expected 1 (TA-3 PR 2)")
+    head = heads[0]
+    indent = len(lines[head]) - len(lines[head].lstrip())
+    body = []
+    for l in lines[head + 1:]:
+        if l.strip() and len(l) - len(l.lstrip()) <= indent:
+            break
+        body.append(l)
+    got = yaml.safe_load(textwrap.dedent("\n".join(body)))
+    if got != AUTHORIZATION:
+        sys.exit(f"rendered authorization is {got!r}, expected {AUTHORIZATION!r}")
+
+
 def wave(obj):
     return int(((obj.get("metadata") or {}).get("annotations") or {}).get("argocd.argoproj.io/sync-wave", "0"))
 
@@ -420,6 +455,7 @@ def assert_shape(docs):
     if any(n.startswith(NAMESPACE_JOB_PREFIX) for n in jobs):
         sys.exit("the chart's namespace Job is rendered again; gate ledger O28 dropped it")
     assert_internal_frontend(docs, config)
+    assert_authorization(config)
     assert_tls(docs, config)
     assert_internode(docs, config)
     assert_web(docs)

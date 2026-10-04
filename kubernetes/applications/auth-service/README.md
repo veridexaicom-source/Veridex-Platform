@@ -46,8 +46,9 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:52748b333236f92f92f0b17429a4017045cec8bafb46cb27e10210c3069c84bd`
-   (from `main` cdf81d8: Temporal roles the default authorizer accepts --
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:29af7a6250037c1cd85e32d2e5a4c1d4565021063baf549c39eb07321a14a48d`
+   (from `main` d1fa96c: a replayed rotated refresh token revokes all of the
+   user's tokens, unit 51 finding 8, no migration; earlier cdf81d8: Temporal roles the default authorizer accepts --
    the worker `veridex:write`, the namespace Job `veridex:admin`, the web UI
    `temporal-system:read` (TA-2, ledger O25), no new migration; earlier
    cc89c6d the Temporal workload-token endpoint, TA-2 D8; earlier e3d3c16 /v1/rbac/check bound to the caller and the
