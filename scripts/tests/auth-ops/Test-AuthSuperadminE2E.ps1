@@ -364,6 +364,56 @@ try {
     $itSecrets = @(FixtureItems | ForEach-Object { $_.login.password })
     Check 'IT: no fixture password in the test output' (-not ($itSecrets | Where-Object { $itOut.Contains($_) }))
 
+    # ---- T16 (deny-wins, live): without the switch, with it, attacks on the one write, and failed writes.
+    function DeniedCount { [int](Psql "SELECT count(*) FROM permissions WHERE NOT granted") }
+    function RunIT([string[]]$Extra) {
+        # A child process, so a thrown error still yields the output and the real exit code.
+        $out = (& pwsh -NoProfile -File (Join-Path $scripts 'Invoke-Unit51InClusterTests.ps1') -Kubeconfig $kubeconfig -LocalPort (FreePort) '-Confirm:$false' @Extra 2>&1 | Out-String)
+        [pscustomobject]@{ Out = $out; Code = $LASTEXITCODE }
+    }
+    Check 'T16: without -AllowOwnerSqlWrite the check is skipped and no deny is written' ($itOut -match '(?m)^SKIP T16\s' -and (DeniedCount) -eq 0)
+
+    $t16 = RunIT @('-AllowOwnerSqlWrite')
+    Write-Host ($t16.Out -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|SKIP) T16' } | Out-String)
+    Check 'T16: T16a passes against the real local auth-service (explicit deny, exact reason)' ($t16.Out -match '(?m)^PASS T16a\s' -and $t16.Out -match 'explicit deny for unit51probe-[0-9a-f]{6}:read')
+    Check 'T16: T16b passes (flipping back restores the allow)' ($t16.Out -match '(?m)^PASS T16b\s')
+    Check 'T16: the whole run exits 0 and leaves no deny and no probe role' ($t16.Code -eq 0 -and (DeniedCount) -eq 0 -and (Psql "SELECT count(*) FROM roles WHERE name LIKE 'unit51probe-%'") -eq '0')
+
+    # Attack the one write: the function is taken from the script itself and run against the real database.
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $scripts 'Invoke-Unit51InClusterTests.ps1'), [ref]$null, [ref]$null)
+    . ([scriptblock]::Create(($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Set-ProbeGranted' }, $true) | Select-Object -First 1).Extent.Text))
+    [void](Connect-VxProductionCluster $kubeconfig)
+    $probeId = Psql "SELECT id FROM permissions WHERE resource_type LIKE 'unit51probe-%' ORDER BY created_at DESC LIMIT 1"
+    $tenantAId = Psql "SELECT tenant_id FROM permissions WHERE id = '$probeId'"
+    $tenantBId = Psql "SELECT id FROM tenants WHERE slug ~ '^unit51-test-b-[0-9a-f]{8}$'"
+    Psql "INSERT INTO permissions (tenant_id, resource_type, action, name) VALUES ('$tenantAId', 'not-a-probe', 'read', 'T16 attack: not a probe')" | Out-Null
+    $otherId = Psql "SELECT id FROM permissions WHERE resource_type = 'not-a-probe'"
+    function Refused([scriptblock]$Do, [string]$Pattern) { try { & $Do; $false } catch { $_.Exception.Message -match $Pattern } }
+    Check 'T16 attack: a probe permission id with the wrong tenant is refused (0 rows) and unchanged' ((Refused { Set-ProbeGranted $probeId $tenantBId 'f' } 'changed 0 rows') -and (DeniedCount) -eq 0)
+    Check 'T16 attack: a permission that is not a probe is refused (0 rows) and unchanged' ((Refused { Set-ProbeGranted $otherId $tenantAId 'f' } 'changed 0 rows') -and (DeniedCount) -eq 0)
+    Check 'T16 attack: a malformed id (SQL in the id) is refused before any SQL runs' ((Refused { Set-ProbeGranted "$probeId' OR true --" $tenantAId 'f' } 'malformed id') -and (DeniedCount) -eq 0)
+    Check 'T16 attack: a value other than t or f is refused' ((Refused { Set-ProbeGranted $probeId $tenantAId 'true' } 'ValidateSet|does not belong') -and (DeniedCount) -eq 0)
+    Psql "UPDATE tenants SET slug = 'attack-' || slug WHERE id = '$tenantAId'" | Out-Null
+    Check 'T16 attack: a tenant whose slug is not unit51-test-a-<hex> is refused (0 rows)' ((Refused { Set-ProbeGranted $probeId $tenantAId 'f' } 'changed 0 rows') -and (DeniedCount) -eq 0)
+    Psql "UPDATE tenants SET slug = substring(slug from 8) WHERE id = '$tenantAId'" | Out-Null
+    Psql "DELETE FROM permissions WHERE id = '$otherId'" | Out-Null
+
+    # A flip that lands but is reported as failed (call 1): the run fails, and the cleanup restores the allow.
+    $env:FAKE_PSQL_COUNTER = Join-Path $work 'psql-counter-x'; Remove-Item -ErrorAction SilentlyContinue $env:FAKE_PSQL_COUNTER; $env:FAKE_PSQL_FAIL_CALLS = '1'
+    $tx = RunIT @('-AllowOwnerSqlWrite')
+    Remove-Item env:FAKE_PSQL_FAIL_CALLS
+    Check 'T16 fault: a flip that landed but was reported failed fails the run, and the cleanup restores granted = true' ($tx.Code -ne 0 -and $tx.Out -match 'T16 cleanup: probe permission .* restored' -and (DeniedCount) -eq 0 -and (Psql "SELECT count(*) FROM roles WHERE name LIKE 'unit51probe-%'") -eq '0')
+
+    # A restore that never reaches the database (calls 2 and 3): the run fails loudly and names the statement.
+    $env:FAKE_PSQL_COUNTER = Join-Path $work 'psql-counter-y'; Remove-Item -ErrorAction SilentlyContinue $env:FAKE_PSQL_COUNTER; $env:FAKE_PSQL_SKIP_CALLS = '2,3'
+    $ty = RunIT @('-AllowOwnerSqlWrite')
+    Remove-Item env:FAKE_PSQL_SKIP_CALLS
+    $left = DeniedCount
+    Check 'T16 fault: a restore that cannot run fails the run, reports T16c FAIL and prints the exact statement' ($ty.Code -ne 0 -and $left -eq 1 -and $ty.Out -match '(?m)^FAIL T16c\s' -and $ty.Out -match "UPDATE permissions SET granted = true WHERE id = '[0-9a-f-]{36}'")
+    if ($ty.Out -match "(UPDATE permissions SET granted = true WHERE id = '[0-9a-f-]{36}';)") { Psql $Matches[1] | Out-Null }
+    Check 'T16 fault: the printed statement, run by hand, restores the allow' ((DeniedCount) -eq 0)
+    Remove-Item env:FAKE_PSQL_COUNTER
+
     # F6: no port-forward or its logs left behind.
     Check 'F6: no port-forward process left running' (-not (Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' }))
 }
@@ -373,7 +423,7 @@ finally {
     Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' } | Stop-Process -Force -ErrorAction SilentlyContinue
     docker rm -f $pg $redis *> $null
     Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*relay-serve*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    foreach ($v in 'FAKE_BW_STORE', 'FAKE_ARGLOG', 'FAKE_CLUSTER_UID', 'FAKE_PG_CONTAINER', 'FAKE_PG_DB', 'FAKE_AUTH_PORT', 'BW_SESSION', 'FAKE_PF_MODE', 'FAKE_SWITCH_KUBECONFIG', 'FAKE_BW_FAIL_EDIT_MATCH', 'FAKE_BW_FAIL_EDIT_FILE') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
+    foreach ($v in 'FAKE_BW_STORE', 'FAKE_ARGLOG', 'FAKE_CLUSTER_UID', 'FAKE_PG_CONTAINER', 'FAKE_PG_DB', 'FAKE_AUTH_PORT', 'BW_SESSION', 'FAKE_PF_MODE', 'FAKE_SWITCH_KUBECONFIG', 'FAKE_BW_FAIL_EDIT_MATCH', 'FAKE_BW_FAIL_EDIT_FILE', 'FAKE_PSQL_COUNTER', 'FAKE_PSQL_FAIL_CALLS', 'FAKE_PSQL_SKIP_CALLS') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 if ($failures) { Write-Host "$failures check(s) failed."; exit 1 }
