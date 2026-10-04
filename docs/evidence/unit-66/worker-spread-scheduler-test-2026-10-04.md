@@ -19,8 +19,11 @@ below 2 during a rollout.
   control-plane `PreferNoSchedule` taint and 2 untainted agents. It runs the
   real manifest's placement fields with a pause container, then deletes the
   cluster. It touches no real cluster.
-- **Runs:** two full runs on 2026-10-04 with the same results, from a
-  scratch copy and then from the committed script.
+- **Runs:** three full runs on 2026-10-04 with the same results: a scratch
+  copy, the first committed script, and the final script. In the final
+  script the throwaway server generates its own join token, so no
+  credential is consumed (CI's secret-register lint flagged the earlier
+  fixed token). The node-failure step took 356s, 354s and 354s.
 
 ## Results
 

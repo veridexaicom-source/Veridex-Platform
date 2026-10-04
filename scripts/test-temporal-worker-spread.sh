@@ -30,17 +30,21 @@ check() { if [ "$2" = 0 ]; then echo "  PASS $1"; PASS=$((PASS+1)); else echo " 
 
 # --- cluster -----------------------------------------------------------------
 teardown
-TOKEN=spreadtest-$RANDOM$RANDOM
 TAINT=node-role.kubernetes.io/control-plane=true:PreferNoSchedule
 docker network create $NET >/dev/null || exit 2
+# The throwaway server generates its own join token; agents read it from the
+# server container. No credential enters or leaves the test cluster. The path
+# sits inside sh -c so Git Bash on Windows does not rewrite it.
 docker run -d --name st-server-1 --hostname st-server-1 --network $NET --privileged \
-  -e K3S_TOKEN=$TOKEN $K3S_IMAGE server --disable traefik,servicelb,metrics-server,local-storage \
+  $K3S_IMAGE server --disable traefik,servicelb,metrics-server,local-storage \
   --node-taint $TAINT >/dev/null || exit 2
 for _ in $(seq 1 40); do k get nodes >/dev/null 2>&1 && break; sleep 3; done
 for n in st-server-2 st-server-3 st-agent-1 st-agent-2; do
   extra=""; case $n in st-server-*) extra="--node-taint $TAINT";; esac
-  docker run -d --name $n --hostname $n --network $NET --privileged -e K3S_TOKEN=$TOKEN \
-    -e K3S_URL=https://st-server-1:6443 $K3S_IMAGE agent $extra >/dev/null || exit 2
+  docker run -d --name $n --hostname $n --network $NET --privileged $K3S_IMAGE agent \
+    --server https://st-server-1:6443 \
+    --token "$(docker exec st-server-1 sh -c 'cat /var/lib/rancher/k3s/server/node-token')" \
+    $extra >/dev/null || exit 2
 done
 for _ in $(seq 1 60); do [ "$(k get nodes --no-headers 2>/dev/null | grep -c ' Ready')" = 5 ] && break; sleep 3; done
 [ "$(k get nodes --no-headers | grep -c ' Ready')" = 5 ] || { echo "cluster not ready"; exit 2; }
