@@ -63,14 +63,29 @@ spec:
           args:
             - |
               set -eu
-              resp=$(wget -q -T 10 -O - --post-data '' \
-                --header "Authorization: Bearer $(cat /var/run/secrets/veridex-auth/token)" \
+              # Read the identity first: a missing token file stops the Job
+              # here instead of sending an empty Bearer header.
+              sa_token=$(cat /var/run/secrets/veridex-auth/token)
+              if [ -z "$sa_token" ]; then
+                echo "projected ServiceAccount token is empty" >&2
+                exit 1
+              fi
+              # -Y off: a proxy variable can never reroute the identity token.
+              resp=$(wget -q -Y off -T 10 -O - --post-data '' \
+                --header "Authorization: Bearer $sa_token" \
                 "$TEMPORAL_AUTH_TOKEN_URL")
-              token=$(printf '%s' "$resp" | sed -n 's/.*"access_token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+              token=$(printf '%s' "$resp" | sed -n 's/.*"access_token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
               if [ -z "$token" ]; then
                 echo "auth-service returned no Temporal token" >&2
                 exit 1
               fi
+              # A JWT is base64url segments joined by dots; refuse anything else.
+              case "$token" in
+                *[!A-Za-z0-9._-]*)
+                  echo "auth-service returned a malformed Temporal token" >&2
+                  exit 1
+                  ;;
+              esac
               export TEMPORAL_API_KEY="$token"
               temporal operator namespace describe -n veridex || temporal operator namespace create -n veridex --retention 30d
           env:

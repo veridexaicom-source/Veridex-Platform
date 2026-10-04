@@ -124,6 +124,13 @@ cannot get a token (TA-2 D10):
   or the Job's egress to it is missing.
 - `auth-service returned no Temporal token`: auth-service answered 200
   without an `access_token`. Check its version.
+- `auth-service returned a malformed Temporal token`: the token held
+  characters a JWT never has. Treat auth-service as suspect.
+- `cat: can't open '/var/run/secrets/veridex-auth/token'` or `projected
+  ServiceAccount token is empty`: the kubelet did not project the Job's
+  identity token. Check the pod's volumes and events.
+
+Local test of all these paths: `tests/temporal-namespace-job-token/run.sh`.
 
 Fix auth-service, then re-sync. While Temporal's authorizer is off (until
 TA-3), the namespace already exists and the running worker is unaffected.
