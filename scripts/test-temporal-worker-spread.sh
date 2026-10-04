@@ -25,6 +25,15 @@ KEEP=${1:-}
 
 k() { docker exec -i st-server-1 kubectl "$@"; }
 teardown() { docker rm -f $NODES >/dev/null 2>&1; docker network rm $NET >/dev/null 2>&1; }
+# On a cluster start failure: container state, node view and each node's
+# last log lines, so a failed CI run can be diagnosed afterwards.
+diag() {
+  echo "--- diagnostics: containers"
+  docker ps -a --filter network=$NET --format '{{.Names}} {{.Status}}'
+  echo "--- diagnostics: nodes"
+  k get nodes -o wide 2>&1 | head -10
+  for n in $NODES; do echo "--- diagnostics: last log lines of $n"; docker logs --tail 25 $n 2>&1; done
+}
 
 # --- render ------------------------------------------------------------------
 # Test what Argo CD deploys, so a kustomize patch that overrides the rule is
@@ -65,17 +74,17 @@ docker network create $NET >/dev/null || exit 2
 # sits inside sh -c so Git Bash on Windows does not rewrite it.
 docker run -d --name st-server-1 --hostname st-server-1 --network $NET --privileged \
   $K3S_IMAGE server --disable traefik,servicelb,metrics-server,local-storage \
-  --node-taint $TAINT >/dev/null || exit 2
+  --node-taint $TAINT >/dev/null || { diag; exit 2; }
 for _ in $(seq 1 40); do k get nodes >/dev/null 2>&1 && break; sleep 3; done
 for n in st-server-2 st-server-3 st-agent-1 st-agent-2; do
   extra=""; case $n in st-server-*) extra="--node-taint $TAINT";; esac
   docker run -d --name $n --hostname $n --network $NET --privileged $K3S_IMAGE agent \
     --server https://st-server-1:6443 \
     --token "$(docker exec st-server-1 sh -c 'cat /var/lib/rancher/k3s/server/node-token')" \
-    $extra >/dev/null || exit 2
+    $extra >/dev/null || { diag; exit 2; }
 done
 for _ in $(seq 1 60); do [ "$(k get nodes --no-headers 2>/dev/null | grep -c ' Ready')" = 5 ] && break; sleep 3; done
-[ "$(k get nodes --no-headers | grep -c ' Ready')" = 5 ] || { echo "cluster not ready"; exit 2; }
+[ "$(k get nodes --no-headers | grep -c ' Ready')" = 5 ] || { echo "cluster not ready"; diag; exit 2; }
 k get nodes -o custom-columns=NAME:.metadata.name,TAINT:.spec.taints[*].effect,VERSION:.status.nodeInfo.kubeletVersion
 
 # --- helpers -----------------------------------------------------------------
