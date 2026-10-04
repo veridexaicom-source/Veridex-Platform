@@ -285,16 +285,6 @@ spec:
       path: kubernetes/platform/workflow/temporal/temporal.yaml
     - workload: temporal-server
       kind: Job
-      name: drill-ta3-ife-tls
-      namespace: veridex-messaging
-      path: kubernetes/platform/workflow/temporal/90-drill-ta3-internal-frontend.yaml
-    - workload: temporal-server
-      kind: Job
-      name: drill-ta3-ife-client
-      namespace: veridex-messaging
-      path: kubernetes/platform/workflow/temporal/90-drill-ta3-internal-frontend.yaml
-    - workload: temporal-server
-      kind: Job
       name: temporal-schema
       namespace: veridex-messaging
       path: kubernetes/platform/workflow/temporal/temporal.yaml
