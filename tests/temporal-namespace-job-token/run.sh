@@ -16,7 +16,7 @@ JOB_YAML="$ROOT/kubernetes/applications/temporal-workers/namespace-job.yaml"
 GOLANG=golang:1.25-alpine@sha256:1ae0735f00daffa3aaf1363a5184c0d2dc55c78e3db4ec70241cdac97bf84b59
 PYTHON=python:3.12-alpine@sha256:0687a6bc9716edc2a6ee0fbfb0f87e7ee358b262b67c9215de91bc9b2d38ba71
 ALPINE=alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
-TOKEN=eyJhbGciOiJSUzI1NiJ9.TEMPORALTOKEN.c2lnbmF0dXJl
+FAKE_JWT=eyJhbGciOiJSUzI1NiJ9.TEMPORALTOKEN.c2lnbmF0dXJl
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -70,7 +70,7 @@ run_case() {
 
   local fe auth fe_tok problems=""
   fe=$(lines "$L/log/calls.log")
-  fe_tok=$(grep -c $'\tBearer '"$TOKEN"'$' "$L/log/calls.log" 2>/dev/null || true)
+  fe_tok=$(grep -c $'\tBearer '"$FAKE_JWT"'$' "$L/log/calls.log" 2>/dev/null || true)
   auth=$(lines "$L/log/auth.log")
   [ "$rc" = "$want_rc" ] || problems+=" rc=$rc want $want_rc;"
   [ "$fe" = "$want_fe" ] || problems+=" frontend calls=$fe want $want_fe;"
