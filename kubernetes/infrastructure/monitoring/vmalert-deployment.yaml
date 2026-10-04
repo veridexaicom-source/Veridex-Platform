@@ -790,10 +790,13 @@ data:
             annotations:
               summary: "HeartbeatWorkflow has not ticked for over 3 minutes -- see docs/runbooks/temporal-worker-service.md"
           # TA-2 D9 / threat model TM-11: a replica's Temporal token is close
-          # to expiry, so its refreshes are failing (it refreshes at half the
-          # 300s life, so a healthy replica always has 150-300s left; the
-          # gauge is 0 until the first token, which also fires). Below 90s
-          # the replica has about a minute before its calls fail; the
+          # to expiry, so its refreshes are failing. The refresh is due at
+          # half the 300s life but starts on the next gRPC call, and a long
+          # poll can hold a call ~70s, so a healthy replica briefly dips to
+          # ~80s left (112s observed live, 2026-10-03) and recovers within
+          # seconds; the 1m hold absorbs that. The gauge is 0 until the first
+          # token, which also fires. Under 90s for a minute means the
+          # replica is about to lose its token; the
           # failures counter, temporal_worker_token_refresh_failures_total,
           # and the worker log say why. Only replicas that export the gauge
           # (the provider is on) are evaluated.
