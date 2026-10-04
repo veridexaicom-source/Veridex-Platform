@@ -161,7 +161,8 @@ Findings that shape the plan (all `VERIFIED` by reading `origin/main` and
    `granted = false` with a superuser seed connection and says "No API sets
    granted = false". Production data can therefore only reach a deny by a direct
    database write. Deny-wins is real code but is reached only through that path.
-5. **Whether any SAML provider is configured in production is `UNKNOWN`.** Reading
+5. **A live WebAuthn registration is not safe to run.** The registration endpoint requires TOTP to be enabled first (`webauthn.go`, `totp-required`). The fixture users have no TOTP and the only live account with TOTP is the platform superadmin; enrolling a second factor on it is a standing change to the most sensitive account. EG4 was therefore changed on 2026-10-04 from "wrong origin and a reused challenge" to "wrong origin and wrong ceremony type". A reused challenge needs one successful registration, so it is proved in CI by EG1 (`TestWebAuthnCeremony_RegistrationReplayRefused`) against the same code. This amendment needs the owner's approval; it narrows an approved gate.
+6. **Whether any SAML provider is configured in production is `UNKNOWN`.** Reading
    it needs the database or the admin API. EG5 starts by finding out.
 
 Owner decisions Q1 to Q3 were answered on 2026-10-04 by Daniel Gessel (`gesseld`), reply
@@ -263,7 +264,7 @@ Label material claims `VERIFIED`, `DOCUMENTED`, `ASSUMED`, or `UNKNOWN`.
 | EG1 | A full WebAuthn registration and login ceremony succeeds against the real service and database | D2 and D4: the Auth Service CI workflow | integration | Registration and login pass; counter increases | D1, D2, D4: CI run, 90-day artifact |
 | EG2 | Every SAML negative case in section 8.3 is refused and creates no session | D3 and D4: the Auth Service CI workflow | integration | All cases refused; zero sessions | D3, D4: CI run |
 | EG3 | Both tests fail when the control is removed | Mutation: disable the origin check, then the audience check | integration | Each mutation is caught | D1, D2, D3: CI log of the mutation runs |
-| EG4 | The live WebAuthn relying-party configuration refuses a wrong origin and a reused challenge | T9 and T10 | live_runtime | Both refused, credential deleted | D5: `docs/evidence/unit-51/` |
+| EG4 | The live WebAuthn relying-party configuration refuses a registration for the wrong origin and for the wrong ceremony type, for those reasons, and stores no credential | T9 and T10 | live_runtime | Both refused with the reason named; credential count unchanged | D5: `docs/evidence/unit-51/` |
 | EG5 | The live service refuses an unsigned and a malformed SAML response and a login for an unknown provider, with no session and no 5xx | T11 and T12, preceded by reading whether a provider exists | live_runtime | All refused; provider status recorded | D5: `docs/evidence/unit-51/` |
 | EG6 | A permission flipped to deny is an explicit deny and flipping back restores the allow | D7 CI test against the production-equivalent schema | integration | Reason is `explicit deny for <resource>:<action>`; restored | D7: CI run |
 | EG7 | The same deny-wins behavior holds in the live service (only if Q2 chooses it) | One recorded owner write on a fixture permission, then `/v1/rbac/check` | live_runtime | Explicit deny, then allow after the restore | D7: `docs/evidence/unit-51/` |
