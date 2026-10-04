@@ -16,6 +16,15 @@
 # TLS: the CLI verifies the frontend against the Temporal CA copy
 # (temporal-ca-configmap.yaml); the server name is the address's host, which
 # the frontend certificate names. No client certificate (O21 condition 4).
+#
+# Temporal token (client-auth plan TA-2, D10): before calling Temporal, the
+# Job trades its projected ServiceAccount token (audience veridex-auth) for a
+# 5-minute Temporal token from auth-service, which grants this ServiceAccount
+# `veridex:admin` (RegisterNamespace needs admin). The CLI sends it as a
+# Bearer token (TEMPORAL_API_KEY). The token is never printed. If
+# auth-service cannot issue one, the Job fails rather than call Temporal
+# without it, so a missing token shows up now, while the authorizer is still
+# off, not after TA-3 switches it on.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -34,6 +43,8 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: temporal-namespace-init
+        # auth-service admits pods with this label from veridex-workers.
+        veridex.io/auth-client: "true"
     spec:
       serviceAccountName: temporal-namespace-init
       automountServiceAccountToken: false
@@ -50,12 +61,40 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
-            - temporal operator namespace describe -n veridex || temporal operator namespace create -n veridex --retention 30d
+            - |
+              set -eu
+              # Read the identity first: a missing token file stops the Job
+              # here instead of sending an empty Bearer header.
+              sa_token=$(cat /var/run/secrets/veridex-auth/token)
+              if [ -z "$sa_token" ]; then
+                echo "projected ServiceAccount token is empty" >&2
+                exit 1
+              fi
+              # -Y off: a proxy variable can never reroute the identity token.
+              resp=$(wget -q -Y off -T 10 -O - --post-data '' \
+                --header "Authorization: Bearer $sa_token" \
+                "$TEMPORAL_AUTH_TOKEN_URL")
+              token=$(printf '%s' "$resp" | sed -n 's/.*"access_token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+              if [ -z "$token" ]; then
+                echo "auth-service returned no Temporal token" >&2
+                exit 1
+              fi
+              # A JWT is base64url segments joined by dots; refuse anything else.
+              case "$token" in
+                *[!A-Za-z0-9._-]*)
+                  echo "auth-service returned a malformed Temporal token" >&2
+                  exit 1
+                  ;;
+              esac
+              export TEMPORAL_API_KEY="$token"
+              temporal operator namespace describe -n veridex || temporal operator namespace create -n veridex --retention 30d
           env:
             - name: TEMPORAL_ADDRESS
               value: temporal-frontend.veridex-messaging.svc:7233
             - name: TEMPORAL_TLS_SERVER_CA_CERT_PATH
               value: /etc/temporal-ca/ca.crt
+            - name: TEMPORAL_AUTH_TOKEN_URL
+              value: http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token
           resources:
             requests:
               cpu: 100m
@@ -71,6 +110,9 @@ spec:
             - name: temporal-ca
               mountPath: /etc/temporal-ca
               readOnly: true
+            - name: veridex-auth-token
+              mountPath: /var/run/secrets/veridex-auth
+              readOnly: true
       volumes:
         - name: temporal-ca
           configMap:
@@ -78,3 +120,13 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
+        # The Job's identity for auth-service, as the worker's (deployment.yaml):
+        # audience veridex-auth, so the API server refuses it; 600s is the
+        # Kubernetes minimum.
+        - name: veridex-auth-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: veridex-auth
+                  expirationSeconds: 600
+                  path: token
