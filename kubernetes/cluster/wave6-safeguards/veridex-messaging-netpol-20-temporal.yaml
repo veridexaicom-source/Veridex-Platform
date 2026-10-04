@@ -112,6 +112,30 @@ spec:
             - {port: "53", protocol: UDP}
             - {port: "53", protocol: TCP}
 ---
+# The Temporal frontend fetches auth-service's JWKS to verify Temporal tokens
+# (client-auth plan TA-3 PR 2, gate ledger O28: in-cluster HTTP accepted,
+# egress pinned to auth-service). Frontend pods only: the internal frontend
+# uses the internal claim mapper and never reads keys. Paired with the
+# matching ingress rule in kubernetes/cluster/auth-safeguards/
+# 10-netpol-auth-service.yaml. Cilium WireGuard encrypts it between nodes.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: temporal-frontend-jwks
+  namespace: veridex-messaging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal
+      app.kubernetes.io/component: frontend
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-auth
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+---
 # The Gate 14 G14-C5 test worker: egress to the Temporal frontend only (DNS
 # comes from 00-baseline.yaml). No ingress rule, so the namespace default-deny
 # refuses all ingress. Without this, re-running G14-C5 after enforcement would
