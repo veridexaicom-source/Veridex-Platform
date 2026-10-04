@@ -324,6 +324,35 @@ data:
         relabel_configs:
           - target_label: namespace
             replacement: veridex-workers
+      # Temporal Server's own authorization metrics (client-auth plan TA-3,
+      # D15). Per-pod discovery through the chart's headless Services; the
+      # temporal-server CiliumNetworkPolicy admits vmagent on 9090. Only the
+      # authorizer's series are kept: Temporal exports thousands of series
+      # and nothing else here reads them. Tally reporter (no `framework` set):
+      # counters carry no _total suffix; the keep regex allows it anyway.
+      # Token-validation failures (bad signature, expired, keys unavailable)
+      # are refused before the authorizer and emit NO metric -- they surface
+      # as TemporalWorkerHeartbeatStale (docs/runbooks/temporal-authorization.md).
+      - job_name: temporal-server
+        dns_sd_configs:
+          - names:
+              - temporal-frontend-headless.veridex-messaging.svc.cluster.local
+              - temporal-internal-frontend-headless.veridex-messaging.svc.cluster.local
+              - temporal-history-headless.veridex-messaging.svc.cluster.local
+              - temporal-matching-headless.veridex-messaging.svc.cluster.local
+              - temporal-worker-headless.veridex-messaging.svc.cluster.local
+            type: A
+            port: 9090
+        relabel_configs:
+          - target_label: namespace
+            replacement: veridex-messaging
+          - source_labels: [__meta_dns_name]
+            regex: 'temporal-(.+)-headless\..*'
+            target_label: temporal_service
+        metric_relabel_configs:
+          - source_labels: [__name__]
+            regex: "service_errors_(unauthorized|authorize_failed)(_total)?|service_authorization_latency_(bucket|count|sum)"
+            action: keep
       - job_name: etcd
         kubernetes_sd_configs:
           - role: node

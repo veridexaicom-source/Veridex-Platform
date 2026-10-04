@@ -1,0 +1,92 @@
+# vmalert-tool unittest for the temporal-authz group (vmalert-deployment.yaml).
+# Run by scripts/validate-monitoring-configs.py with the vmalert-tool build
+# matching the pinned vmalert; /cfg/rules.yml is the extracted ConfigMap.
+# Each case is its own test group because the cases share metric names.
+# Series carry the labels the temporal-server scrape produces: job,
+# temporal_service, and Temporal's own namespace tag as exported_namespace.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 1m
+tests:
+  # Steady state: targets up, counters flat at zero. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-server",temporal_service="frontend"}'
+        values: '1x30'
+      - series: 'service_errors_unauthorized{job="temporal-server",temporal_service="frontend",exported_namespace="veridex"}'
+        values: '0x30'
+      - series: 'service_errors_authorize_failed{job="temporal-server",temporal_service="frontend",exported_namespace="veridex"}'
+        values: '0x30'
+    alert_rule_test:
+      - {eval_time: 25m, groupname: temporal-authz, alertname: TemporalServerMetricsDown, exp_alerts: []}
+      - {eval_time: 25m, groupname: temporal-authz, alertname: TemporalAuthorizationDenied, exp_alerts: []}
+      - {eval_time: 25m, groupname: temporal-authz, alertname: TemporalAuthorizerErrors, exp_alerts: []}
+
+  # Three denials in gate14 at minute 10: firing within the 10m window, quiet
+  # again once the window has passed. The labels name the Temporal namespace
+  # and the service.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-server",temporal_service="frontend"}'
+        values: '1x40'
+      - series: 'service_errors_unauthorized{job="temporal-server",temporal_service="frontend",exported_namespace="gate14"}'
+        values: '0x10 3x30'
+    alert_rule_test:
+      - {eval_time: 9m, groupname: temporal-authz, alertname: TemporalAuthorizationDenied, exp_alerts: []}
+      - eval_time: 12m
+        groupname: temporal-authz
+        alertname: TemporalAuthorizationDenied
+        exp_alerts:
+          - exp_labels: {severity: P2, class: security, temporal_service: frontend, exported_namespace: gate14}
+            exp_annotations:
+              summary: "Temporal refused 3 call(s) in 10m (Temporal namespace gate14, service frontend) -- a client outside its role or a probe; see docs/runbooks/temporal-authorization.md"
+      - {eval_time: 25m, groupname: temporal-authz, alertname: TemporalAuthorizationDenied, exp_alerts: []}
+
+  # The scrape disappears entirely: the absent() branch fires after 10m.
+  # absent() copies the selector's job label onto its result.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="some-other-job"}'
+        values: '1x30'
+    alert_rule_test:
+      - {eval_time: 8m, groupname: temporal-authz, alertname: TemporalServerMetricsDown, exp_alerts: []}
+      - eval_time: 12m
+        groupname: temporal-authz
+        alertname: TemporalServerMetricsDown
+        exp_alerts:
+          - exp_labels: {severity: P2, class: observability, job: temporal-server}
+            exp_annotations:
+              summary: "Temporal Server metrics are not scraped -- the authorization alerts are blind (docs/runbooks/temporal-authorization.md)"
+
+  # Every target down (up == 0): fires the same way.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-server",temporal_service="frontend"}'
+        values: '0x30'
+      - series: 'up{job="temporal-server",temporal_service="history"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 12m
+        groupname: temporal-authz
+        alertname: TemporalServerMetricsDown
+        exp_alerts:
+          - exp_labels: {severity: P2, class: observability}
+            exp_annotations:
+              summary: "Temporal Server metrics are not scraped -- the authorization alerts are blind (docs/runbooks/temporal-authorization.md)"
+
+  # An authorizer error: P1, fires immediately.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporal-server",temporal_service="frontend"}'
+        values: '1x20'
+      - series: 'service_errors_authorize_failed{job="temporal-server",temporal_service="frontend",exported_namespace="veridex"}'
+        values: '0x5 1x15'
+    alert_rule_test:
+      - {eval_time: 4m, groupname: temporal-authz, alertname: TemporalAuthorizerErrors, exp_alerts: []}
+      - eval_time: 7m
+        groupname: temporal-authz
+        alertname: TemporalAuthorizerErrors
+        exp_alerts:
+          - exp_labels: {severity: P1, class: availability}
+            exp_annotations:
+              summary: "Temporal's authorizer is erroring -- calls are refused; see docs/runbooks/temporal-authorization.md"
