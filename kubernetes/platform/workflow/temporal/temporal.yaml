@@ -583,12 +583,26 @@ spec:
           containerPort: 9090
           protocol: TCP
         livenessProbe:
+          exec:
+            command:
+            - /usr/bin/nc
+            - -z
+            - -w
+            - '2'
+            - 127.0.0.1
+            - '7236'
+          timeoutSeconds: 5
           initialDelaySeconds: 150
-          tcpSocket:
-            port: rpc
         readinessProbe:
-          tcpSocket:
-            port: rpc
+          exec:
+            command:
+            - /usr/bin/nc
+            - -z
+            - -w
+            - '2'
+            - 127.0.0.1
+            - '7236'
+          timeoutSeconds: 5
         volumeMounts:
         - name: config
           mountPath: /etc/temporal/config/config_template.yaml
@@ -727,12 +741,26 @@ spec:
           containerPort: 9090
           protocol: TCP
         livenessProbe:
+          exec:
+            command:
+            - /usr/bin/nc
+            - -z
+            - -w
+            - '2'
+            - 127.0.0.1
+            - '7234'
+          timeoutSeconds: 5
           initialDelaySeconds: 150
-          tcpSocket:
-            port: rpc
         readinessProbe:
-          tcpSocket:
-            port: rpc
+          exec:
+            command:
+            - /usr/bin/nc
+            - -z
+            - -w
+            - '2'
+            - 127.0.0.1
+            - '7234'
+          timeoutSeconds: 5
         volumeMounts:
         - name: config
           mountPath: /etc/temporal/config/config_template.yaml
@@ -871,12 +899,26 @@ spec:
           containerPort: 9090
           protocol: TCP
         livenessProbe:
+          exec:
+            command:
+            - /usr/bin/nc
+            - -z
+            - -w
+            - '2'
+            - 127.0.0.1
+            - '7235'
+          timeoutSeconds: 5
           initialDelaySeconds: 150
-          tcpSocket:
-            port: rpc
         readinessProbe:
-          tcpSocket:
-            port: rpc
+          exec:
+            command:
+            - /usr/bin/nc
+            - -z
+            - -w
+            - '2'
+            - 127.0.0.1
+            - '7235'
+          timeoutSeconds: 5
         volumeMounts:
         - name: config
           mountPath: /etc/temporal/config/config_template.yaml

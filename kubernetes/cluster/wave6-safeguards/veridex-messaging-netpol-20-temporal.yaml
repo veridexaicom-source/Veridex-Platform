@@ -2,7 +2,8 @@
 # ENFORCED 2026-10-03 (moved from kubernetes/cluster/network-policy/declared/
 # veridex-messaging/ into wave6-safeguards; owner decision "A": kubelet probe
 # ports admit `world`, see docs/data-plane/veridex-messaging-network-policy-
-# enforcement.md).
+# enforcement.md). Client-auth plan TA-4 (2026-10-04) removed `world` from
+# 7234/7235/7236; it stays on 7233 only.
 #
 # Temporal Server (O12): frontend, history, matching and worker pods
 # (app.kubernetes.io/name=temporal). Ports are the temporal chart 1.6.0's:
@@ -23,22 +24,21 @@
 # Egress: to the dedicated `temporal` CNPG Cluster on 5432 only (paired with
 # 20-temporal-cnpg.yaml in veridex-database), to each other, and to DNS.
 #
-# Kubelet probes: frontend, history, matching and internal-frontend each have
-# a TCP readiness and liveness probe on their rpc port (7233, 7234, 7235,
-# 7236; temporal-worker has none). On this cluster Cilium intermittently classifies the kubelet's probe
-# source as `world` instead of `host`, which dropped probes and crash-looped
-# Argo CD (kubernetes/cluster/policies/argocd-health-probes.yaml). `world` is
-# admitted on all three. 7233 is TLS. 7234 and 7235 are plaintext internal
-# gRPC: admitting `world` there is the recorded owner decision "A"
-# (2026-10-03), because a dropped probe restarts history or matching and
-# stalls every workflow. Exposure: only sources whose identity Cilium failed
-# to resolve, from inside the cluster -- pod IPs are not routable from
-# outside. Client mTLS (scope T1a) is the control that will authenticate
-# these paths; revisit this rule with it.
+# Kubelet probes: on this cluster Cilium intermittently classifies the
+# kubelet's probe source as `world` instead of `host`, which dropped probes
+# and crash-looped Argo CD (kubernetes/cluster/policies/argocd-health-
+# probes.yaml). The frontend's TCP readiness and liveness probes dial 7233,
+# so 7233 admits `world` (owner decision "A"; 7233 is TLS, and every call is
+# authorized from a JWT since TA-3). History, matching and the internal
+# frontend check their own rpc port over loopback inside the container
+# (TA-4a, gitops/vendor/temporal/render.py loopback_probes; temporal-worker
+# has no probe), so the kubelet never dials 7234/7235/7236 and `world` is not
+# admitted there (TA-4b, owner decision "a", 2026-10-04). Those ports are
+# internode mTLS (TA-1). host, remote-node and health stay admitted on them.
 #
 # Internal frontend (client-auth plan TA-3 PR 1, ledger O28): it grants every
 # caller system admin by design, so only Temporal's own server pods may reach
-# it. 7236 is admitted to probe entities, like 7234/7235, and is internode
+# it. 7236 is internode
 # mTLS with requireClientAuth (a caller without the internode certificate
 # fails the handshake). 7246, its HTTP API, is served with the frontend TLS
 # settings (no client authentication), so it is admitted from Temporal's own
@@ -79,7 +79,7 @@ spec:
     - fromEntities: [host, remote-node, health, world]
       toPorts:
         - ports: [{port: "7233", protocol: TCP}]
-    - fromEntities: [host, remote-node, health, world]
+    - fromEntities: [host, remote-node, health]
       toPorts:
         - ports:
             - {port: "7234", protocol: TCP}
