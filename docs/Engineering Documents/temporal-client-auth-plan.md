@@ -4,10 +4,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED` |
+| Status | `COMPLETE` 2026-10-04: phases TA-0 to TA-4 built and verified live (`docs/evidence/temporal-auth/closure.md`). Open before T1a: the TM-11 auth-service outage drill and the TM-12 key-rotation rehearsal (threat model, Results) |
 | Owner | Platform Engineering |
 | Created | 2026-10-03 |
-| Last revised | 2026-10-03 |
+| Last revised | 2026-10-04 (status, section 7, section 15, section 16; the phase text below keeps its design-time wording) |
 | Target | Temporal Server 1.31.2 in `veridex-messaging`; its clients in `veridex-workers` and, later, application namespaces |
 | Governing decisions | Gate ledger O12, O19 and O21; owner decision "A" (2026-10-03) on the `veridex-messaging` probe rules; repository contract `.claude/CLAUDE.md` |
 | Source facts | `gitops/vendor/temporal/values.yaml` (chart 1.6.0); `docs/Engineering Documents/temporal-nats-worker-scope.md` section 2.3; Temporal self-hosted security documentation |
@@ -143,11 +143,13 @@ Every phase and build verification uses these exact definitions:
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| Decisions and threat model | Yes | N/A | N/A | N/A | N/A | No | Verified | Phase TA-0 |
-| Internode mTLS | Yes | No | No | No | No | No | Verified | Phase TA-1 |
-| Token issuance and client use | Yes | No | No | No | No | No | Verified | Phase TA-2 |
-| Frontend authorization | Yes | No | No | No | No | No | Verified | Phase TA-3 |
-| Network tightening and closure | Yes | No | No | No | No | No | Verified | Phase TA-4 |
+| Decisions and threat model | Yes | N/A | N/A | N/A | N/A | Yes | Verified | Ledger O22, `docs/security/temporal-threat-model.md` |
+| Internode mTLS | Yes | Yes | Yes | Yes | Yes | Yes | Verified | `ta1-internode-mtls-2026-10-03.md` |
+| Token issuance and client use | Yes | Yes | Yes | Yes | Yes | Yes | Verified | `ta2-closure-eg3-2026-10-04.md` |
+| Frontend authorization | Yes | Yes | Yes | Yes | Yes | Yes | Verified | `ta3-closure-2026-10-04.md` |
+| Network tightening and closure | Yes | Yes | Yes | Yes | Yes | Yes | Verified | `closure.md` |
+
+Status as of 2026-10-04; all evidence paths are under `docs/evidence/temporal-auth/`.
 
 ## 8. Technical Detail
 
@@ -240,19 +242,24 @@ Workflow history is never deleted.
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| Plaintext 7234/7235 admit `world` | Medium | Enforced namespace policy; in-cluster only | Security | Phase TA-4 | TA-4 |
-| Any reachable client can call any Temporal API | High | Network policy limits callers to `veridex-workers` | Platform | Phase TA-3 | TA-3 |
-| Web UI sign-in path not designed | Medium | UI behind Traefik basic auth | Platform | Phase TA-2 | TA-2 |
+| Plaintext 7234/7235 admit `world` | Medium | Enforced namespace policy; in-cluster only | Security | Phase TA-4 | **Closed 2026-10-04:** mTLS (TA-1); `world` removed from 7234/7235/7236 (TA-4) |
+| Any reachable client can call any Temporal API | High | Network policy limits callers to `veridex-workers` | Platform | Phase TA-3 | **Closed 2026-10-04:** authorizer live (TA-3) |
+| Web UI sign-in path not designed | Medium | UI behind Traefik basic auth | Platform | Phase TA-2 | **Closed 2026-10-04:** token proxy with `temporal-system:read` (O25) |
+| JWKS over in-cluster HTTP (TM-9) | Medium | Frontend egress pinned to auth-service; WireGuard | Platform | Before tenant data in Temporal | Open (ledger O28) |
+| Internal-frontend HTTP 7246 has no client authentication | Low | Reachable only from Temporal's server pods | Platform | Client mTLS or a chart change | Open (ledger O28) |
+| Token-validation failures emit no metric | Low | Heartbeat alert; frontend log | Operations | Loki alerting | Open (runbook) |
+| `world` stays on 7233 (probe misclassification) | Low | Every call authorized by JWT | Security | Fresh probe evidence | Open (plan TA-4 section 3.3) |
+| TM-11 auth-service outage drill and TM-12 key-rotation rehearsal not run | Medium | Two rolling auth-service restarts observed without impact; the previous key is accepted in tests | Platform | Before T1a | Open |
 
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Proof class | Commit | Image digest | Target identity | UTC window | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Decision rows and threat model | D1-D4/EG1 | static | Pending | N/A | repository | Pending | Pending |
-| `docs/evidence/temporal-auth/` internode | D5-D7/EG2 | live_runtime | Pending | Pending | target cluster | Pending | Pending |
-| `docs/evidence/temporal-auth/` tokens | D8-D11/EG3 | live_runtime | Pending | Pending | target cluster | Pending | Pending |
-| `docs/evidence/temporal-auth/` authorizer | D12-D15/EG4 | live_runtime | Pending | Pending | target cluster | Pending | Pending |
-| `docs/evidence/temporal-auth/closure.md` | D16-D17/EG5 | live_runtime | Pending | Pending | target cluster | Pending | Pending |
+| Decision rows and threat model | D1-D4/EG1 | static | Ledger O22; threat model #385 | N/A | repository | 2026-10-03 | PASS |
+| `ta1-internode-mtls-2026-10-03.md` | D5-D7/EG2 | live_runtime | #387, #390 (`4c94ffa`) | `temporalio/server:1.31.2` | target cluster | 2026-10-03 14:28-17:01Z | PASS |
+| `ta2-closure-eg3-2026-10-04.md` (and `ta2-*`) | D8-D11/EG3 | live_runtime | #398, #418 (`e4cad65`), #422 (`48b1f9c`) | auth-service `52748b33…`; worker `bb08cd2f…`; UI proxy `3ba2793b…` | target cluster | 2026-10-03 to 2026-10-04 16:27Z | PASS |
+| `ta3-closure-2026-10-04.md` (and `ta3-*`) | D12-D15/EG4 | integration, live_runtime | #426, #430, #432 (`b862525`), #433, #438 (`9ec38fd`) | as above; auth-service `29af7a62…` from 20:32Z | target cluster | 2026-10-04 17:16-22:21Z | PASS |
+| `closure.md` | D16-D17/EG5 | live_runtime | #442 (`83b32a4`), #444 (`44c6cd4`) | as above | target cluster | 2026-10-04 22:50Z-2026-10-05 00:14Z | PASS |
 
 ---
 

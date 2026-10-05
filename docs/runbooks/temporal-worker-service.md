@@ -72,9 +72,10 @@ issued.
 2. auth-service: pods Ready, and its log lines `workload identity refused` or
    `workload identity keys unavailable`.
 3. `temporal_worker_token_refresh_failures_total` shows how long it has been
-   failing. Until TA-3 turns Temporal's authorizer on, rolling the worker
-   back to the previous image (no token provider) restores it without
-   auth-service.
+   failing. Temporal's authorizer is on (TA-3, 2026-10-04): a worker without
+   a valid token is refused, so rolling back to an image without the token
+   provider no longer helps. Restore auth-service or the worker's path to it
+   (`docs/runbooks/temporal-authorization.md`).
 
 ## Procedures
 
@@ -132,8 +133,9 @@ cannot get a token (TA-2 D10):
 
 Local test of all these paths: `tests/temporal-namespace-job-token/run.sh`.
 
-Fix auth-service, then re-sync. While Temporal's authorizer is off (until
-TA-3), the namespace already exists and the running worker is unaffected.
+Fix auth-service, then re-sync. The namespace already exists, so a failed
+Job does not stop the running worker. Temporal's authorizer is on (TA-3), so
+the Job needs a valid `veridex:admin` token to do anything.
 
 ## Netprobe failures
 
