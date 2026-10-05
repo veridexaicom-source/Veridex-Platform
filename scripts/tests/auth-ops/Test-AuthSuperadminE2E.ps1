@@ -414,6 +414,104 @@ try {
     Check 'T16 fault: the printed statement, run by hand, restores the allow' ((DeniedCount) -eq 0)
     Remove-Item env:FAKE_PSQL_COUNTER
 
+
+    # ---- Fixture cleanup (Remove-Unit51TestFixtures.ps1): attacks first, then the real run, then a rerun.
+    function CleanSnap { Psql "SELECT (SELECT count(*) FROM tenants) || '/' || (SELECT count(*) FROM users) || '/' || (SELECT count(*) FROM roles) || '/' || (SELECT count(*) FROM permissions) || '/' || (SELECT count(*) FROM user_roles) || '/' || (SELECT count(*) FROM departments) || '/' || (SELECT count(*) FROM refresh_tokens)" }
+    function BwStore { Get-Content -Raw $env:FAKE_BW_STORE | ConvertFrom-Json }
+    function BwFixtureCount { @((BwStore).items | Where-Object { $_.name -like 'unit51-test *' }).Count }
+    function RunCleanup([string[]]$Extra) {
+        $out = (& pwsh -NoProfile -File (Join-Path $scripts 'Remove-Unit51TestFixtures.ps1') -Kubeconfig $kubeconfig -EvidenceDir (Join-Path $work 'evidence') '-Confirm:$false' @Extra 2>&1 | Out-String)
+        [pscustomobject]@{ Out = $out; Code = $LASTEXITCODE }
+    }
+    $cleanSecrets = @(FixtureItems | ForEach-Object { $_.login.password })
+
+    # Control data that must survive: a real-looking customer tenant with a user, role, permission, department and group.
+    Psql "INSERT INTO tenants (id, name, slug) VALUES ('c0ffee00-0000-4000-8000-000000000001', 'Control Corp', 'control-corp-e2e')" | Out-Null
+    Psql "INSERT INTO users (id, tenant_id, email, password_hash, display_name) VALUES ('c0ffee00-0000-4000-8000-000000000002', 'c0ffee00-0000-4000-8000-000000000001', 'control@example.org', 'x', 'Control')" | Out-Null
+    Psql "INSERT INTO roles (id, tenant_id, name) VALUES ('c0ffee00-0000-4000-8000-000000000003', 'c0ffee00-0000-4000-8000-000000000001', 'control-role')" | Out-Null
+    Psql "INSERT INTO permissions (id, tenant_id, resource_type, action, name) VALUES ('c0ffee00-0000-4000-8000-000000000004', 'c0ffee00-0000-4000-8000-000000000001', 'control', 'read', 'control read')" | Out-Null
+    Psql "INSERT INTO departments (id, tenant_id, name) VALUES ('c0ffee00-0000-4000-8000-000000000005', 'c0ffee00-0000-4000-8000-000000000001', 'Control dept')" | Out-Null
+    Psql "INSERT INTO groups (id, tenant_id, name) VALUES ('c0ffee00-0000-4000-8000-000000000006', 'c0ffee00-0000-4000-8000-000000000001', 'Control group')" | Out-Null
+    Psql "INSERT INTO user_roles (user_id, role_id) VALUES ('c0ffee00-0000-4000-8000-000000000002', 'c0ffee00-0000-4000-8000-000000000003')" | Out-Null
+    function ControlRows { Psql "SELECT '' || (SELECT count(*) FROM tenants WHERE id = 'c0ffee00-0000-4000-8000-000000000001') || (SELECT count(*) FROM users WHERE id = 'c0ffee00-0000-4000-8000-000000000002') || (SELECT count(*) FROM roles WHERE id = 'c0ffee00-0000-4000-8000-000000000003') || (SELECT count(*) FROM permissions WHERE id = 'c0ffee00-0000-4000-8000-000000000004') || (SELECT count(*) FROM departments WHERE id = 'c0ffee00-0000-4000-8000-000000000005') || (SELECT count(*) FROM groups WHERE id = 'c0ffee00-0000-4000-8000-000000000006') || (SELECT count(*) FROM user_roles WHERE user_id = 'c0ffee00-0000-4000-8000-000000000002')" }
+    Check 'CL setup: the control tenant and its six rows exist' ((ControlRows) -eq '1111111')
+    $snap0 = CleanSnap; $auditBefore = Psql "SELECT count(*) FROM audit_logs"; $sysUsers = Psql "SELECT count(*) FROM users WHERE tenant_id = '$(Get-VxSystemTenantId)'"
+
+    # 1. Report only: shows the set, changes nothing.
+    $r1 = RunCleanup @('-ReportOnly', '-QuietMinutes', '0')
+    Check 'CL: -ReportOnly lists the set (2 tenants, 6 users) and changes nothing' ($r1.Code -eq 0 -and $r1.Out -match "Fixture set $fx" -and $r1.Out -match '(?m)^\s+tenants\s+2\s*$' -and $r1.Out -match '(?m)^\s+users\s+6\s*$' -and (CleanSnap) -eq $snap0 -and (BwFixtureCount) -eq 6)
+
+    # 2. The quiet period: the fixtures were active minutes ago, so the default refuses (Redis keys may still live).
+    $r2 = RunCleanup @()
+    Check 'CL attack: within the quiet period the run is refused and changes nothing' ($r2.Code -ne 0 -and $r2.Out -match 'minute\(s\) ago' -and (CleanSnap) -eq $snap0 -and (BwFixtureCount) -eq 6)
+
+    # 3. A real account hiding in a fixture tenant is never deleted.
+    $tenantA = Psql "SELECT id FROM tenants WHERE slug = 'unit51-test-a-$fx'"
+    Psql "INSERT INTO users (id, tenant_id, email, password_hash, display_name) VALUES ('c0ffee00-0000-4000-8000-0000000000a1', '$tenantA', 'real.person@example.org', 'x', 'Real')" | Out-Null
+    $snapX = CleanSnap
+    $r3 = RunCleanup @('-QuietMinutes', '0')
+    Check 'CL attack: a non-fixture user inside a fixture tenant aborts the run, nothing changes' ($r3.Code -ne 0 -and $r3.Out -match 'only 6 are fixture accounts' -and (CleanSnap) -eq $snapX -and (BwFixtureCount) -eq 6)
+    Psql "DELETE FROM users WHERE id = 'c0ffee00-0000-4000-8000-0000000000a1'" | Out-Null
+
+    # 4. A second fixture set (other nonce) is ambiguous: refuse.
+    Psql "INSERT INTO tenants (id, name, slug, type) VALUES ('c0ffee00-0000-4000-8000-0000000000b1', 'unit51-test-a-deadbeef', 'unit51-test-a-deadbeef', 'test')" | Out-Null
+    $snapY = CleanSnap
+    $r4 = RunCleanup @('-QuietMinutes', '0')
+    Check 'CL attack: a second fixture set aborts the run, nothing changes' ($r4.Code -ne 0 -and $r4.Out -match 'More than one fixture set' -and (CleanSnap) -eq $snapY -and (BwFixtureCount) -eq 6)
+    Psql "DELETE FROM tenants WHERE id = 'c0ffee00-0000-4000-8000-0000000000b1'" | Out-Null
+
+    # 5. A tenant that merely mentions unit51-test in its name is not a fixture by slug: refuse.
+    Psql "INSERT INTO tenants (id, name, slug) VALUES ('c0ffee00-0000-4000-8000-0000000000b2', 'unit51-test oddball', 'oddball-e2e')" | Out-Null
+    $snapZ = CleanSnap
+    $r5 = RunCleanup @('-QuietMinutes', '0')
+    Check 'CL attack: a tenant whose name mentions unit51-test but whose slug is not a fixture slug aborts the run' ($r5.Code -ne 0 -and $r5.Out -match 'not a fixture tenant by name' -and (CleanSnap) -eq $snapZ -and (BwFixtureCount) -eq 6)
+    Psql "DELETE FROM tenants WHERE id = 'c0ffee00-0000-4000-8000-0000000000b2'" | Out-Null
+
+    # 6. A fixture tenant that is not type test is never touched.
+    Psql "UPDATE tenants SET type = 'customer' WHERE id = '$tenantA'" | Out-Null
+    $r6 = RunCleanup @('-QuietMinutes', '0')
+    Check 'CL attack: a fixture-named tenant of type customer aborts the run, nothing changes' ($r6.Code -ne 0 -and $r6.Out -match "not 'test'" -and (CleanSnap) -eq $snap0 -and (BwFixtureCount) -eq 6)
+    Psql "UPDATE tenants SET type = 'test' WHERE id = '$tenantA'" | Out-Null
+
+    # 7. The vault and the database disagree about the set: refuse.
+    $store = BwStore; $victim = @($store.items | Where-Object { $_.name -like 'unit51-test *' })[0]; $origName = $victim.name
+    $victim.name = $origName -replace '\([0-9a-f]{8}\)', '(deadbeef)'
+    $store | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $env:FAKE_BW_STORE
+    $r7 = RunCleanup @('-QuietMinutes', '0')
+    Check 'CL attack: a Bitwarden item of another set aborts the run, nothing changes' ($r7.Code -ne 0 -and $r7.Out -match 'More than one fixture set' -and (CleanSnap) -eq $snap0)
+    $store = BwStore; @($store.items | Where-Object { $_.name -like '*(deadbeef)' })[0].name = $origName
+    $store | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $env:FAKE_BW_STORE
+    Check 'CL: the vault is back to six fixture items after the attack' ((BwFixtureCount) -eq 6)
+
+    # 8. A failure in the middle of the transaction rolls everything back (a trigger makes the last tenant delete fail).
+    Psql "CREATE FUNCTION cl_block() RETURNS trigger LANGUAGE plpgsql AS `$`$ BEGIN RAISE EXCEPTION 'cleanup attack: tenant delete blocked'; END `$`$; CREATE TRIGGER cl_block BEFORE DELETE ON tenants FOR EACH ROW WHEN (OLD.slug LIKE 'unit51-test-b-%') EXECUTE FUNCTION cl_block();" | Out-Null
+    $r8 = RunCleanup @('-QuietMinutes', '0')
+    Check 'CL attack: a failure at the last statement rolls the whole transaction back (users, roles, tenants all intact)' ($r8.Code -ne 0 -and (CleanSnap) -eq $snap0 -and (BwFixtureCount) -eq 6 -and (Psql "SELECT count(*) FROM tenants WHERE slug LIKE 'unit51-test-%-$fx'") -eq '2')
+    Psql "DROP TRIGGER cl_block ON tenants; DROP FUNCTION cl_block();" | Out-Null
+
+    # 9. The real run.
+    $r9 = RunCleanup @('-QuietMinutes', '0')
+    Write-Host ($r9.Out -split "`n" | Where-Object { $_ -match '^(PASS|FAIL|Database:|Bitwarden:|wrote)' } | Out-String)
+    $ev = @(Get-ChildItem (Join-Path $work 'evidence') -Filter 'fixture-cleanup-*.txt' -ErrorAction SilentlyContinue | Sort-Object Name)
+    $evText = if ($ev.Count) { Get-Content -Raw $ev[-1].FullName } else { '' }
+    Check 'CL: the run exits 0 and reports that nothing remains' ($r9.Code -eq 0 -and $r9.Out -match '(?m)^PASS  nothing remains')
+    Check 'CL: no fixture tenant, user, role, permission, department or token is left in the database' (
+        (Psql "SELECT count(*) FROM tenants WHERE slug LIKE '%unit51-test%'") -eq '0' -and
+        (Psql "SELECT count(*) FROM users WHERE email LIKE 'unit51-%'") -eq '0' -and
+        (Psql "SELECT count(*) FROM permissions WHERE resource_type LIKE 'unit51probe-%'") -eq '0' -and
+        (Psql "SELECT count(*) FROM roles WHERE name LIKE 'unit51probe-%'") -eq '0')
+    Check 'CL: the control tenant and its six rows are untouched' ((ControlRows) -eq '1111111')
+    Check 'CL: the System tenant''s users are untouched' ((Psql "SELECT count(*) FROM users WHERE tenant_id = '$(Get-VxSystemTenantId)'") -eq $sysUsers)
+    Check 'CL: the audit rows were not deleted (retained by design)' ([int](Psql "SELECT count(*) FROM audit_logs") -ge [int]$auditBefore)
+    Check 'CL: the six Bitwarden items are gone from the vault and sit in the trash' ((BwFixtureCount) -eq 0 -and @((BwStore).trash).Count -eq 6)
+    Check 'CL: the evidence file says PASS, names the set, and holds no fixture password' ($ev.Count -eq 1 -and $evText -match 'result: PASS' -and $evText -match "fixture_set: $fx" -and -not ($cleanSecrets | Where-Object { $evText.Contains($_) -or $r9.Out.Contains($_) }))
+    $argLog2 = Get-Content -Raw $env:FAKE_ARGLOG
+    Check 'CL: no fixture password in any bw/kubectl argument of the cleanup' (-not ($cleanSecrets | Where-Object { $argLog2.Contains($_) }))
+
+    # 10. A rerun with nothing left is a clean no-op with its own evidence.
+    $r10 = RunCleanup @('-QuietMinutes', '0')
+    Check 'CL: a rerun finds nothing to remove, exits 0 and checks again' ($r10.Code -eq 0 -and $r10.Out -match 'nothing to remove' -and $r10.Out -match '(?m)^PASS  nothing remains' -and (ControlRows) -eq '1111111')
+
     # F6: no port-forward or its logs left behind.
     Check 'F6: no port-forward process left running' (-not (Get-Process pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*fake-kubectl.ps1*port-forward*' }))
 }
