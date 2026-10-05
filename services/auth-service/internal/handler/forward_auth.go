@@ -33,12 +33,13 @@ type revocationChecker interface {
 
 // redisRevocationChecker checks Redis for token and user revocation entries.
 //
-// Key: revoked:jti:<jti>   — set by future per-token revocation (reserved for direct JTI revocation).
+// Key: revoked:jti:<jti>   — set by ImpersonationService.EndSession for the session's token.
 // Key: revoked:user:<id>   — Unix-seconds timestamp of the revocation event, set by
 //                            TokenService.Revoke / RevokeAllUserTokens on logout or replay.
 //
-// Fail-open: Redis errors skip the check and allow the request through. The Prometheus
-// counter fires an alert before degraded operation goes unnoticed.
+// Fail-closed (unit 52 D11, gate ledger O35): a Redis error, or a cutoff value
+// that does not parse, is returned as an error and Handle denies the request.
+// Each Redis error is also counted here.
 type redisRevocationChecker struct {
 	client      rueidis.Client
 	redisErrors prometheus.Counter
@@ -57,7 +58,7 @@ type redisRevocationChecker struct {
 func NewRedisRevocationChecker(client rueidis.Client) *redisRevocationChecker {
 	counter := prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "forward_auth_revocation_redis_errors_total",
-		Help: "Total Redis errors during jti revocation checks; triggers a Grafana Cloud IRM alert at threshold",
+		Help: "Total Redis errors during revocation checks; each one denied a ForwardAuth request (fail-closed)",
 	})
 	if err := prometheus.Register(counter); err != nil {
 		if are, ok := err.(prometheus.AlreadyRegisteredError); ok {
@@ -94,9 +95,10 @@ func (c *redisRevocationChecker) IsUserRevoked(ctx context.Context, userID strin
 	}
 	revokedAt, err := strconv.ParseInt(val, 10, 64)
 	if err != nil {
-		// Malformed value should never happen (we control what's written) --
-		// fail-open rather than lock the user out on a parse error.
-		return false, err
+		// We write only Unix seconds here, so a value that does not parse
+		// means the key was written by something else: deny rather than
+		// guess (Handle treats any error as "cannot tell").
+		return false, fmt.Errorf("revoked:user:%s holds a malformed cutoff: %w", userID, err)
 	}
 	return issuedAt <= revokedAt, nil
 }
@@ -135,7 +137,7 @@ var (
 	})
 	forwardAuthResults = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "forward_auth_results_total",
-		Help: "ForwardAuth outcomes labelled by result (ok, invalid_token, revoked, missing_token)",
+		Help: "ForwardAuth outcomes labelled by result (ok, invalid_token, revoked, missing_token, revocation_unavailable, rbac_cache_error)",
 	}, []string{"result"})
 )
 
@@ -182,11 +184,12 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check per-token JTI revocation (reserved for future direct-JTI revocation flows).
+	// Check per-token JTI revocation (written when an impersonation session ends).
 	if claims.JTI != "" {
 		revoked, err := h.revocationChecker.IsRevoked(r.Context(), claims.JTI)
 		if err != nil {
-			// Redis error: fail-open, already counted in redisRevocationChecker.
+			denyRevocationUnavailable(w, r, err)
+			return
 		}
 		if revoked {
 			forwardAuthResults.WithLabelValues("revoked").Inc()
@@ -203,7 +206,8 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	if claims.UserID != "" {
 		revoked, err := h.revocationChecker.IsUserRevoked(r.Context(), claims.UserID, claims.IssuedAt)
 		if err != nil {
-			// Redis error: fail-open, already counted in redisRevocationChecker.
+			denyRevocationUnavailable(w, r, err)
+			return
 		}
 		if revoked {
 			forwardAuthResults.WithLabelValues("revoked").Inc()
@@ -213,7 +217,7 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	requestID := r.Header.Get("X-Request-ID")
-	if requestID == "" {
+	if !validRequestID(requestID) {
 		requestID = uuid.New().String()
 	}
 
@@ -265,6 +269,31 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(headers)
+}
+
+// denyRevocationUnavailable answers a request whose revocation state could
+// not be read. 503, not 401: the token is not known to be bad, the check is
+// unavailable, and a 401 would send clients into refresh and sign-in loops
+// for the length of a Redis outage. Traefik passes any non-2xx back to the
+// client without calling the backend, so this still denies.
+func denyRevocationUnavailable(w http.ResponseWriter, r *http.Request, err error) {
+	forwardAuthResults.WithLabelValues("revocation_unavailable").Inc()
+	middleware.WriteProblemLogged(w, r, http.StatusServiceUnavailable, "revocation-unavailable", "token revocation could not be checked; retry shortly", err)
+}
+
+// validRequestID accepts a client-supplied X-Request-ID only if it is short
+// and plain, since it is copied into the audit row and onto the backend
+// request. Anything else is replaced with a generated ID.
+func validRequestID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func extractBearerToken(r *http.Request) string {
