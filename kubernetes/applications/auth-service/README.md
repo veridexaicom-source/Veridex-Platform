@@ -4,7 +4,8 @@ Build-plan unit 51 (`docs/Engineering Documents/sequential-service-build-plan.md
 Namespace `veridex-auth` (active; owner `platform-security`).
 
 **Status: verified, and unit 51 is closed (2026-10-05)**, on image
-`3f6e398a` (see "Image" below). Declared by Application `auth-service`
+`3f6e398a`. Now runs `a4f25883` (OIDC client secrets, migration 040; see
+"Image" below), whose live re-validation is pending. Declared by Application `auth-service`
 (`gitops/applications/auth-service.yaml`, sync wave 4, ordering decision O15).
 Its data tier is Applications `auth-cnpg` and `auth-redis` (wave 3), behind
 `auth-safeguards` (wave 1). All 13 exit-gate items are met, with the evidence
@@ -50,8 +51,16 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:3f6e398a7355308ab821bd12b6695dc52441ebf6059f794812d6351953c8df9d`
-   (from `main` b5b92a1: a WebAuthn counter that does not advance and a SAML
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:a4f25883ce057a145e5c26434f37e336db21b1158bb95c5892df6b885c15dee8`
+   (from `main` 54ece8c: OIDC client secrets sealed with `auth-sso-key`, #474,
+   **migration 040**; and the tenant checkout hook rewrites the session scope on
+   every checkout, #466, no migration. Not #478, which ships in its own bump.
+   **Rollback is not a digest revert alone:** the previous image's `migrate`
+   fails on schema 40 ("no migration found for version 40"). First, as the
+   owner role in one transaction, run `040_sso_client_secret.down.sql` and
+   `UPDATE schema_migrations SET version = 39 WHERE version = 40` (drops stored
+   OIDC secrets; an emergency mutation), then revert the digest. Never
+   `migrate -down`: it reverts every migration. Earlier 3f6e398a from b5b92a1: a WebAuthn counter that does not advance and a SAML
    assertion with no audience are refused, unit 51 findings 9 and 10, no migration;
    earlier d1fa96c: a replayed rotated refresh token revokes all of the
    user's tokens, unit 51 finding 8, no migration; earlier cdf81d8: Temporal roles the default authorizer accepts --
