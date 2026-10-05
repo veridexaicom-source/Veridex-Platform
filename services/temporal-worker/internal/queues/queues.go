@@ -6,3 +6,8 @@ package queues
 
 // Liveness carries HeartbeatWorkflow, the worker's own liveness proof (T0).
 const Liveness = "temporal-worker-liveness"
+
+// Lifecycle carries the tenant lifecycle workflows (T1a): TenantOffboarding
+// and TenantProvisioning, started by auth-service, and the hourly
+// TenantProvisioningReconcile, started by a Temporal Schedule.
+const Lifecycle = "temporal-worker-lifecycle"

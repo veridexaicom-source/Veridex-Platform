@@ -182,3 +182,99 @@ func TestD168_ConcurrentTransitions_NoWriteSkew(t *testing.T) {
 func setServiceClock(svc *service.TenantStateService, at time.Time) {
 	svc.SetClockForTesting(func() time.Time { return at })
 }
+
+// T1a plan section 8.4: EnsureState, the lifecycle workflow's transition, is
+// idempotent. A retry after a committed attempt, and an offboarding of a
+// tenant an admin already suspended, succeed without a second row; every
+// refusal Transition makes still holds.
+func TestT1a_EnsureStateIsIdempotent_LivePostgres(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+	tenant, err := store.NewTenantStore(pool).Create(ctx, &model.CreateTenantRequest{Name: "T1a Ensure", Slug: "t1a-ensure-" + uuid.NewString()})
+	if err != nil {
+		t.Fatalf("create tenant: %v", err)
+	}
+	actor, err := store.NewUserStore(pool).Create(ctx, &model.CreateUserRequest{
+		TenantID: tenant.ID, Email: "t1a-ensure-" + uuid.NewString() + "@example.com", Password: "x", DisplayName: "T1a",
+	})
+	if err != nil {
+		t.Fatalf("create actor: %v", err)
+	}
+	svc := service.NewTenantStateService(store.NewTenantStateStore(pool), 30*24*time.Hour)
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	ensure := func(to string, at time.Time) (*model.TenantStateTransition, bool, error) {
+		setServiceClock(svc, at)
+		return svc.EnsureState(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: to, Reason: "tenant offboarding"}, actor.ID)
+	}
+	rows := func() int {
+		h, err := svc.History(ctx, tenant.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(h)
+	}
+
+	// Already active, nothing recorded: a no-op, not an error.
+	if tr, changed, err := ensure("active", t0); err != nil || changed || tr != nil || rows() != 0 {
+		t.Fatalf("active on a fresh tenant: %v changed=%v rows=%d", err, changed, rows())
+	}
+	// Refusals are unchanged: no deprovision straight from active.
+	if _, _, err := ensure("deprovisioned", t0); err == nil {
+		t.Fatal("active -> deprovisioned was allowed")
+	}
+	first, changed, err := ensure("suspended", t0)
+	if err != nil || !changed || rows() != 1 {
+		t.Fatalf("suspend: %v changed=%v rows=%d", err, changed, rows())
+	}
+	// The retry (a day later): no new row, and the grace period is NOT
+	// extended -- it still ends 30 days after the first suspension.
+	again, changed, err := ensure("suspended", t0.Add(24*time.Hour))
+	if err != nil || changed || rows() != 1 || again.ID != first.ID || !again.GracePeriodEndsAt.Equal(*first.GracePeriodEndsAt) {
+		t.Fatalf("retried suspend: %v changed=%v rows=%d", err, changed, rows())
+	}
+	// Still no early deprovision.
+	if _, _, err := ensure("deprovisioned", t0.Add(29*24*time.Hour)); err == nil {
+		t.Fatal("deprovision before the grace period ended was allowed")
+	}
+	if _, changed, err := ensure("deprovisioned", t0.Add(30*24*time.Hour+time.Minute)); err != nil || !changed || rows() != 2 {
+		t.Fatalf("deprovision after grace: %v changed=%v rows=%d", err, changed, rows())
+	}
+	if _, changed, err := ensure("deprovisioned", t0.Add(31*24*time.Hour)); err != nil || changed || rows() != 2 {
+		t.Fatalf("retried deprovision: %v changed=%v rows=%d", err, changed, rows())
+	}
+	// Terminal stays terminal.
+	if _, _, err := ensure("active", t0.Add(32*24*time.Hour)); err == nil {
+		t.Fatal("deprovisioned -> active was allowed")
+	}
+}
+
+// An admin re-activates the tenant during its grace period: the workflow's
+// deprovision must be refused, so it never reaches the purge.
+func TestT1a_ReactivationCancelsTheDeprovision_LivePostgres(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := context.Background()
+	tenant, err := store.NewTenantStore(pool).Create(ctx, &model.CreateTenantRequest{Name: "T1a Cancel", Slug: "t1a-cancel-" + uuid.NewString()})
+	if err != nil {
+		t.Fatalf("create tenant: %v", err)
+	}
+	actor, err := store.NewUserStore(pool).Create(ctx, &model.CreateUserRequest{
+		TenantID: tenant.ID, Email: "t1a-cancel-" + uuid.NewString() + "@example.com", Password: "x", DisplayName: "T1a",
+	})
+	if err != nil {
+		t.Fatalf("create actor: %v", err)
+	}
+	svc := service.NewTenantStateService(store.NewTenantStateStore(pool), 30*24*time.Hour)
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	setServiceClock(svc, t0)
+	if _, _, err := svc.EnsureState(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "suspended"}, actor.ID); err != nil {
+		t.Fatal(err)
+	}
+	setServiceClock(svc, t0.Add(10*24*time.Hour))
+	if _, err := svc.Transition(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "active", Reason: "customer stayed"}, actor.ID); err != nil {
+		t.Fatal(err)
+	}
+	setServiceClock(svc, t0.Add(30*24*time.Hour+time.Minute))
+	if _, _, err := svc.EnsureState(ctx, tenant.ID, &model.TransitionTenantStateRequest{ToState: "deprovisioned"}, actor.ID); err == nil {
+		t.Fatal("a re-activated tenant was deprovisioned")
+	}
+}
