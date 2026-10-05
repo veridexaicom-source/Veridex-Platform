@@ -132,8 +132,9 @@ var _ = base64.StdEncoding
 // The verifier treats an assertion with no AudienceRestriction as valid for any
 // audience (crewjam/saml service_provider.go: the restriction check passes when
 // the list is empty). That is a property of the library, recorded here so a
-// change in it is noticed. Whether the service should refuse such assertions is
-// the owner's decision; it is not changed by this test.
+// change in it is noticed. The service does not rely on it: it refuses such an
+// assertion itself (sso_service.go requireAudienceRestriction; proved by the
+// "no audience restriction at all" case of TestSAMLACS_UnsafeResponses...).
 func TestAssertionWithoutAudienceRestrictionIsAcceptedByTheVerifier(t *testing.T) {
 	idp, _ := samlidp.New(idpEntity)
 	r := good()

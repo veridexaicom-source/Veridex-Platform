@@ -200,6 +200,7 @@ func TestSAMLACS_UnsafeResponsesAreRefusedForTheirOwnReasonAndLeaveNoTrace(t *te
 			r.Mutate = func(x string) string { return strings.Replace(x, "victim@example.test", e.adminEmail, 1) }
 		}, "cannot validate signature"},
 		{"wrong audience", func(_ *samlEnv, r *samlidp.Response) { r.Audience = "https://other.example.test/metadata" }, "AudienceRestriction"},
+		{"no audience restriction at all", func(_ *samlEnv, r *samlidp.Response) { r.NoAudience = true }, "no AudienceRestriction"},
 		{"expired", func(_ *samlEnv, r *samlidp.Response) {
 			past := time.Now().Add(-time.Hour)
 			r.NotBefore, r.NotOnOrAfter, r.IssueInstant = past.Add(-time.Minute), past, past
