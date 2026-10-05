@@ -56,6 +56,7 @@ spec:
     - {name: minio, namespace: veridex-object}
     - {name: b2-object-mirror, namespace: veridex-object}
     - {name: nats-jetstream, namespace: veridex-messaging}
+    - {name: nats-deadletter-mover, namespace: veridex-workers}
     - {name: temporal-server, namespace: veridex-messaging}
     - {name: qdrant, namespace: veridex-derived}
     - {name: meilisearch, namespace: veridex-derived}
@@ -239,6 +240,16 @@ spec:
       name: nats
       namespace: veridex-messaging
       path: kubernetes/platform/messaging/nats/nats.yaml
+    - workload: nats-jetstream
+      kind: CronJob
+      name: nats-jetstream-reconcile
+      namespace: veridex-messaging
+      path: kubernetes/applications/temporal-nats-workers/reconcile-cronjob.yaml
+    - workload: nats-deadletter-mover
+      kind: Deployment
+      name: nats-deadletter-mover
+      namespace: veridex-workers
+      path: kubernetes/applications/temporal-nats-workers/mover-deployment.yaml
     # Gate 14. The shared Redis cache: one replica, no persistence.
     - workload: shared-redis
       kind: Deployment

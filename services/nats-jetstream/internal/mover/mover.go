@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -25,26 +26,34 @@ const (
 	fetchBatch       = 32
 	redeliverBackoff = 30 * time.Second
 
-	// JetStream advisory type strings (DOCUMENTED, NATS advisory schema;
-	// VERIFIED against a real NATS 2.14 server by the integration test).
-	advisoryTypeMaxDeliveries = "io.nats.jetstream.advisory.v1.max_deliveries"
+	// JetStream advisory type strings (nats-server jetstream_events.go). The
+	// SUBJECT is plural ("CONSUMER.MAX_DELIVERIES"), but the TYPE is "max_deliver"
+	// (singular) and "terminated".
+	advisoryTypeMaxDeliveries = "io.nats.jetstream.advisory.v1.max_deliver"
 	advisoryTypeTerminated    = "io.nats.jetstream.advisory.v1.terminated"
 )
 
 // Mover consumes the ADVISORIES stream and copies dead-lettered messages to
-// DEADLETTER. It is idempotent: the DEADLETTER publish carries a Nats-Msg-Id
-// derived from (source stream, sequence), so the stream's duplicate window
-// drops a re-publish of the same message.
+// DEADLETTER. The copy is idempotent within the DEADLETTER stream's duplicate
+// window via a Nats-Msg-Id derived from (source stream, sequence).
 type Mover struct {
-	js  nats.JetStreamContext
-	log *slog.Logger
+	js      nats.JetStreamContext
+	log     *slog.Logger
+	allowed map[string]bool // declared stream names the mover may read originals from
 }
 
-func New(js nats.JetStreamContext, log *slog.Logger) *Mover {
+// New builds a Mover. allowedStreams is the set of declared stream names; the
+// mover refuses to read an original from any stream outside it, which defends
+// against a forged advisory naming an arbitrary stream.
+func New(js nats.JetStreamContext, log *slog.Logger, allowedStreams []string) *Mover {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Mover{js: js, log: log}
+	allowed := make(map[string]bool, len(allowedStreams))
+	for _, s := range allowedStreams {
+		allowed[s] = true
+	}
+	return &Mover{js: js, log: log, allowed: allowed}
 }
 
 // Run blocks until ctx is cancelled. It binds the durable consumer the
@@ -96,23 +105,24 @@ type advisory struct {
 func (m *Mover) handle(ctx context.Context, msg *nats.Msg) error {
 	var adv advisory
 	if err := json.Unmarshal(msg.Data, &adv); err != nil {
-		// Malformed advisory can never become valid: terminate, do not retry.
 		_ = msg.Term()
 		return fmt.Errorf("malformed advisory %s: %w", msg.Subject, err)
 	}
 	if adv.Type != advisoryTypeMaxDeliveries && adv.Type != advisoryTypeTerminated {
-		return nil // not a dead-lettering advisory; ack and ignore
+		return nil
 	}
-	if adv.Stream == "" || adv.StreamSeq == 0 {
+	if adv.Stream == "" || adv.Consumer == "" || adv.StreamSeq == 0 {
 		_ = msg.Term()
-		return fmt.Errorf("advisory missing stream or stream_seq")
+		return fmt.Errorf("advisory missing stream, consumer or stream_seq")
+	}
+	if !m.allowed[adv.Stream] {
+		_ = msg.Term()
+		return fmt.Errorf("advisory names undeclared stream %q; refusing", adv.Stream)
 	}
 
 	orig, err := m.js.GetMsg(adv.Stream, adv.StreamSeq, nats.Context(ctx))
 	if err != nil {
 		if errors.Is(err, nats.ErrMsgNotFound) {
-			// Original aged out or was evicted before the copy. Nothing to copy:
-			// ack so the advisory does not retry forever.
 			m.log.Error("original gone before copy", "stream", adv.Stream, "seq", adv.StreamSeq)
 			return nil
 		}
@@ -128,6 +138,9 @@ func (m *Mover) handle(ctx context.Context, msg *nats.Msg) error {
 		"X-Advisory-Reason":  {adv.Reason},
 	}
 	for k, vs := range orig.Header {
+		if strings.HasPrefix(k, "Nats-") {
+			continue
+		}
 		if _, exists := hdr[k]; !exists {
 			hdr[k] = vs
 		}

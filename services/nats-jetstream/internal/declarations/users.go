@@ -78,13 +78,30 @@ func GenerateUsers(streams []nats.StreamConfig, consumers []ConsumerDecl, declar
 			User:     d.User,
 			Password: "$NATS_" + strings.ToUpper(strings.ReplaceAll(d.User, "-", "_")) + "_PASSWORD",
 			Permissions: NATSPermissions{
-				Publish:   NATSAllow{Allow: d.Publish},
+				Publish:   NATSAllow{Allow: expandPublish(d.Publish, streams)},
 				Subscribe: NATSAllow{Allow: d.Subscribe},
 			},
 		})
 		keys = append(keys, d.User+"-password")
 	}
 	return users, keys, nil
+}
+
+// expandPublish expands a "$JS.API.STREAM.MSG.GET.>" intent into one exact
+// per-stream entry, so a user that needs to read originals by sequence is
+// never granted an arbitrary-stream read ("...MSG.GET.>").
+func expandPublish(publish []string, streams []nats.StreamConfig) []string {
+	out := make([]string, 0, len(publish)+len(streams))
+	for _, p := range publish {
+		if p == "$JS.API.STREAM.MSG.GET.>" {
+			for _, s := range streams {
+				out = append(out, "$JS.API.STREAM.MSG.GET."+s.Name)
+			}
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 func reconcilerUser(streams []nats.StreamConfig, consumers []ConsumerDecl) NATSUser {
@@ -97,9 +114,12 @@ func reconcilerUser(streams []nats.StreamConfig, consumers []ConsumerDecl) NATSU
 		)
 	}
 	for _, c := range consumers {
+		// nats.go sends consumer create/update to CONSUMER.CREATE.<stream>.<name>,
+		// appending ".<filter_subject>" when a filter is set; there is no
+		// CONSUMER.UPDATE endpoint.
 		allow = append(allow,
 			"$JS.API.CONSUMER.CREATE."+c.Stream+"."+c.Durable,
-			"$JS.API.CONSUMER.UPDATE."+c.Stream+"."+c.Durable,
+			"$JS.API.CONSUMER.CREATE."+c.Stream+"."+c.Durable+".>",
 			"$JS.API.CONSUMER.INFO."+c.Stream+"."+c.Durable,
 		)
 	}
@@ -114,7 +134,8 @@ func reconcilerUser(streams []nats.StreamConfig, consumers []ConsumerDecl) NATSU
 	}
 }
 
-// ValidateUsers checks the declared users against the stream set.
+// ValidateUsers checks the declared users against the stream set and rejects
+// any non-reconciler user holding stream/consumer management or advisory rights.
 func ValidateUsers(users []UserDecl, streams []nats.StreamConfig) error {
 	seen := make(map[string]bool, len(users))
 	for _, u := range users {
@@ -129,8 +150,17 @@ func ValidateUsers(users []UserDecl, streams []nats.StreamConfig) error {
 		}
 		seen[u.User] = true
 		for _, p := range u.Publish {
-			if strings.HasPrefix(p, "veridex.") && !subjectCoveredBy(p, streamSubjects(streams)) {
-				return fmt.Errorf("user %q publish subject %q is not covered by any stream", u.User, p)
+			switch {
+			case strings.HasPrefix(p, "veridex."):
+				if !subjectCoveredBy(p, streamSubjects(streams)) {
+					return fmt.Errorf("user %q publish subject %q is not covered by any stream", u.User, p)
+				}
+			case strings.HasPrefix(p, "$JS."):
+				if !allowedJSPublish(p) {
+					return fmt.Errorf("user %q publish subject %q is not a permitted JetStream API subject", u.User, p)
+				}
+			default:
+				return fmt.Errorf("user %q publish subject %q must be veridex.* or a permitted $JS.* subject", u.User, p)
 			}
 		}
 		for _, s := range u.Subscribe {
@@ -141,6 +171,25 @@ func ValidateUsers(users []UserDecl, streams []nats.StreamConfig) error {
 		}
 	}
 	return nil
+}
+
+// allowedJSPublish is the allow-list of JetStream API subjects a non-reconciler
+// user may publish. Anything else ($JS.API.>, STREAM.CREATE/DELETE/PURGE,
+// CONSUMER.CREATE/DELETE, $JS.EVENT.*, ...) is a management or advisory right
+// that only the reconciler (or the server) may hold.
+func allowedJSPublish(subject string) bool {
+	for _, prefix := range []string{
+		"$JS.API.INFO",
+		"$JS.API.STREAM.MSG.GET.",
+		"$JS.API.CONSUMER.INFO.",
+		"$JS.API.CONSUMER.MSG.NEXT.",
+		"$JS.ACK.",
+	} {
+		if strings.HasPrefix(subject, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func streamSubjects(streams []nats.StreamConfig) []string {

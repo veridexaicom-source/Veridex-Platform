@@ -92,6 +92,9 @@ func ValidateConsumers(consumers []ConsumerDecl, streams []nats.StreamConfig) er
 		if c.FilterSubject == "" {
 			continue // no filter: consumes the whole stream
 		}
+		if !isValidSubject(c.FilterSubject) {
+			return fmt.Errorf("consumer %q filter_subject %q is not a valid NATS subject", c.Durable, c.FilterSubject)
+		}
 		if !subjectCoveredBy(c.FilterSubject, st.Subjects) {
 			return fmt.Errorf("consumer %q filter %q is not covered by stream %q subjects", c.Durable, c.FilterSubject, c.Stream)
 		}
@@ -112,34 +115,22 @@ func subjectCoveredBy(needle string, haystack []string) bool {
 
 // patternSubset reports whether every concrete subject matching a also matches b.
 func patternSubset(a, b string) bool {
-	ta := strings.Split(a, ".")
-	tb := strings.Split(b, ".")
-	i, j := 0, 0
-	for i < len(ta) && j < len(tb) {
-		if tb[j] == ">" {
-			return true
-		}
-		if ta[i] == ">" {
+	pa, pb := parseSubjectPattern(a), parseSubjectPattern(b)
+	if !pa.exact && pb.exact {
+		return false // a is unbounded in length, b is bounded
+	}
+	if pa.exact && pb.exact && pa.minLen != pb.minLen {
+		return false
+	}
+	if pb.minLen > pa.minLen {
+		return false // b demands more tokens than a can supply
+	}
+	for k := 0; k < min(len(pa.toks), len(pb.toks)); k++ {
+		if pb.toks[k] != "*" && pa.toks[k] != pb.toks[k] {
 			return false
 		}
-		if ta[i] == "*" && tb[j] != "*" {
-			return false // a is broader than b at this token
-		}
-		if ta[i] != "*" && tb[j] == "*" {
-			i++
-			j++
-			continue // a is narrower here, still a subset
-		}
-		if ta[i] != tb[j] {
-			return false
-		}
-		i++
-		j++
 	}
-	if j < len(tb) && tb[j] == ">" {
-		return true // b's trailing ">" can match zero tokens
-	}
-	return i == len(ta) && j == len(tb)
+	return true
 }
 
 // isValidSubject performs a minimal NATS subject validation sufficient for our

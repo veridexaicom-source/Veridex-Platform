@@ -28,7 +28,7 @@ spec:
           containers:
             - name: reconcile
               # Digest is pinned by CI at publish time; never a mutable tag.
-              image: ghcr.io/veridexaicom-source/veridex-platform/nats-jetstream@sha256:REPLACE_WITH_DIGEST
+              image: ghcr.io/veridexaicom-source/nats-jetstream@sha256:REPLACE_WITH_DIGEST
               args: ["/reconcile"]
               env:
                 - name: NATS_URL

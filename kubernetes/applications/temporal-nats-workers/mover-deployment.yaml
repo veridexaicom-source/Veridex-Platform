@@ -20,7 +20,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: mover
-          image: ghcr.io/veridexaicom-source/veridex-platform/nats-jetstream@sha256:REPLACE_WITH_DIGEST
+          image: ghcr.io/veridexaicom-source/nats-jetstream@sha256:REPLACE_WITH_DIGEST
           args: ["/mover"]
           env:
             - name: NATS_URL
@@ -36,6 +36,8 @@ spec:
                   key: deadletter-mover-password
             - name: NATS_CA_FILE
               value: "/etc/nats-ca/ca.crt"
+            - name: DECLARATIONS_DIR
+              value: "/declarations"
           volumeMounts:
             - name: nats-ca
               mountPath: /etc/nats-ca

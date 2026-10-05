@@ -1,7 +1,7 @@
 // Package reconciler applies stream and consumer declarations to a NATS
 // JetStream cluster. It creates what is missing, updates editable fields that
-// drifted, and fails loudly without deleting when an un-editable field (such
-// as storage type) differs. It never deletes a stream or consumer.
+// drifted, and fails loudly without deleting when an un-editable or destructive
+// field (such as storage type or retention) differs. It never deletes.
 package reconciler
 
 import (
@@ -60,9 +60,15 @@ func (r *Reconciler) reconcileStream(ctx context.Context, want *nats.StreamConfi
 	if got.Config.Storage != want.Storage {
 		return fmt.Errorf("storage drift (%s -> %s): cannot edit in place, refusing", got.Config.Storage, want.Storage)
 	}
+	// retention change is destructive (limits -> interest silently deletes
+	// messages once consumers ack); refuse rather than apply it in place.
+	if got.Config.Retention != want.Retention {
+		return fmt.Errorf("retention drift (%s -> %s) is destructive, refusing", got.Config.Retention, want.Retention)
+	}
 	if streamDrifted(got.Config, *want) {
 		r.log.Info("updating stream", "stream", want.Name)
-		_, err := r.js.UpdateStream(want, nats.Context(ctx))
+		update := editableOverlay(got.Config, *want)
+		_, err := r.js.UpdateStream(&update, nats.Context(ctx))
 		return err
 	}
 	return nil
@@ -86,11 +92,25 @@ func (r *Reconciler) reconcileConsumer(ctx context.Context, want *declarations.C
 	return nil
 }
 
-// streamDrifted compares only the fields our declarations set. Read-only or
-// server-derived fields (first/last sequence, state) are ignored.
+// editableOverlay starts from the live config and overrides only the fields the
+// declaration owns, so server-managed or out-of-band fields (max_msgs,
+// deny_delete, allow_direct, ...) are preserved rather than reset to their zero
+// values by UpdateStream.
+func editableOverlay(got, want nats.StreamConfig) nats.StreamConfig {
+	got.Subjects = want.Subjects
+	got.MaxAge = want.MaxAge
+	got.MaxBytes = want.MaxBytes
+	got.Duplicates = want.Duplicates
+	got.Discard = want.Discard
+	got.Replicas = want.Replicas
+	return got
+}
+
+// streamDrifted compares only the fields our declarations set and that are safe
+// to edit. Storage and retention are guarded (fail-loudly) before this is
+// reached; read-only/server-derived fields are ignored.
 func streamDrifted(got, want nats.StreamConfig) bool {
 	return !stringSlicesEqual(got.Subjects, want.Subjects) ||
-		got.Retention != want.Retention ||
 		got.MaxAge != want.MaxAge ||
 		got.MaxBytes != want.MaxBytes ||
 		got.Duplicates != want.Duplicates ||
@@ -100,14 +120,23 @@ func streamDrifted(got, want nats.StreamConfig) bool {
 
 // consumerDrifted compares the declared consumer fields only.
 func consumerDrifted(got, want nats.ConsumerConfig) bool {
-	return got.DeliverPolicy != want.DeliverPolicy ||
+	if got.DeliverPolicy != want.DeliverPolicy ||
 		got.AckPolicy != want.AckPolicy ||
 		got.AckWait != want.AckWait ||
 		got.MaxDeliver != want.MaxDeliver ||
 		got.ReplayPolicy != want.ReplayPolicy ||
-		got.MaxAckPending != want.MaxAckPending ||
 		got.FilterSubject != want.FilterSubject ||
-		!durationSlicesEqual(got.BackOff, want.BackOff)
+		got.Description != want.Description ||
+		!durationSlicesEqual(got.BackOff, want.BackOff) {
+		return true
+	}
+	// MaxAckPending is managed only when the declaration sets it; the server
+	// defaults it to 1000 for explicit-ack consumers, so an unset value must not
+	// read as permanent drift.
+	if want.MaxAckPending != 0 && got.MaxAckPending != want.MaxAckPending {
+		return true
+	}
+	return false
 }
 
 func stringSlicesEqual(a, b []string) bool {

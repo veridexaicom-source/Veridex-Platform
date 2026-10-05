@@ -11,12 +11,15 @@ func TestSubjectsOverlap(t *testing.T) {
 		{"foo.bar", "foo.baz", false},
 		{"foo.*", "foo.bar", true},
 		{"foo.*", "foo.bar.baz", false},
-		{"foo.>", "foo", true},
+		// ">" matches ONE or more tokens, so foo.> does NOT match the bare foo.
+		{"foo.>", "foo", false},
+		{"foo", "foo.>", false},
 		{"foo.>", "foo.bar", true},
 		{"foo.>", "foo.bar.baz", true},
-		{"foo", "foo.>", true}, // symmetric
 		{"foo.*", "foo.>", true},
+		{"foo.*", "foo.*.*", false},
 		{">", "foo", true},
+		{">", ">", true},
 		{"foo.>", "bar.>", false},
 		{"foo.*", "bar.*", false},
 		{"$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.>", "$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.>", false},
@@ -42,12 +45,13 @@ func TestPatternSubset(t *testing.T) {
 		{"foo.>", "foo.bar", false},
 		{"foo.bar", "foo.*", true},
 		{"foo.*", "foo.bar", false},
-		{"foo", "foo.>", true},
+		// ">" needs one or more tokens: foo is NOT a subset of foo.>.
+		{"foo", "foo.>", false},
 		{"foo.>", "foo.>", true},
 		{"foo.bar", "foo.bar", true},
 		{"foo.bar", "foo.baz", false},
 		{"veridex.document.document.quarantined", "veridex.document.>", true},
-		{"veridex.document.>", "veridex.document.>", true},
+		{"veridex.document", "veridex.document.>", false},
 	}
 	for _, c := range cases {
 		if got := patternSubset(c.a, c.b); got != c.want {

@@ -1,9 +1,15 @@
 ---
-# Wave 5 veridex-workers app manifests. The deadletter-mover password Secret is
-# added here (ksops-generator) when the operator seals it; the mover references
-# secret nats-jetstream-credentials and the NATS CA (Reflector unit 16).
+# NATS JetStream infrastructure app manifests: the stream/consumer reconciler
+# (veridex-messaging) and the dead-letter mover (veridex-workers). NOT YET
+# DEPLOYED: there is no Application for this path yet. Activation prerequisites
+# (documented in each manifest): the reconciler/mover NATS users sealed into
+# nats-users + a veridex-workers Secret, the cross-namespace NATS CA reflected
+# into veridex-workers, veridex-workers promoted from planned/, and the image
+# digest pinned by the CI publish job.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  - reconciler-serviceaccount.yaml
+  - reconcile-cronjob.yaml
   - mover-serviceaccount.yaml
   - mover-deployment.yaml

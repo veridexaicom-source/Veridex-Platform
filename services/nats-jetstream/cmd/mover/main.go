@@ -10,12 +10,27 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/veridexaicom-source/veridex-platform/services/nats-jetstream/internal/declarations"
 	"github.com/veridexaicom-source/veridex-platform/services/nats-jetstream/internal/mover"
 	"github.com/veridexaicom-source/veridex-platform/services/nats-jetstream/internal/natsconnect"
 )
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
+	dir := os.Getenv("DECLARATIONS_DIR")
+	if dir == "" {
+		dir = "declarations"
+	}
+	streams, err := declarations.LoadStreams(dir + "/streams")
+	if err != nil {
+		log.Error("load streams", "error", err)
+		os.Exit(1)
+	}
+	names := make([]string, 0, len(streams))
+	for _, s := range streams {
+		names = append(names, s.Name)
+	}
 
 	nc, js, err := natsconnect.ConnectFromEnv()
 	if err != nil {
@@ -27,7 +42,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	m := mover.New(js, log)
+	m := mover.New(js, log, names)
 	if err := m.Run(ctx); err != nil && ctx.Err() == nil {
 		log.Error("mover stopped", "error", err)
 		os.Exit(1)

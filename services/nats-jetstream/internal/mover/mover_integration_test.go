@@ -70,7 +70,7 @@ func TestHandleCopiesToDeadletter(t *testing.T) {
 	}
 	msg := &nats.Msg{Subject: "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.SOURCE.c", Data: data}
 
-	m := New(js, nil)
+	m := New(js, nil, []string{"SOURCE", "DEADLETTER", "ADVISORIES"})
 	if err := m.handle(context.Background(), msg); err != nil {
 		t.Fatalf("handle: %v", err)
 	}

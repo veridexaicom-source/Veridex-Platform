@@ -6,5 +6,6 @@
   "ack_policy": "explicit",
   "ack_wait": 30000000000,
   "max_deliver": -1,
+  "max_ack_pending": 1000,
   "replay_policy": "instant"
 }
