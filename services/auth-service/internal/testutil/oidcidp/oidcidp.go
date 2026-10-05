@@ -32,6 +32,12 @@ type IdP struct {
 	ClientID     string
 	ClientSecret string
 
+	// Claims, when set, edits the ID token claims just before signing, so a
+	// test can send what a real IdP never would (no nonce, a wrong nonce,
+	// email_verified false). By default the token echoes the authorization
+	// request's nonce and asserts email_verified true.
+	Claims func(c map[string]any)
+
 	srv *httptest.Server
 	key *rsa.PrivateKey
 
@@ -44,6 +50,7 @@ type grant struct {
 	challenge string
 	email     string
 	audience  string
+	nonce     string
 }
 
 // New starts an IdP. Close it when done.
@@ -89,7 +96,7 @@ func (i *IdP) Authorize(authURL, email string) (code, state string, err error) {
 	}
 	code = randString()
 	i.mu.Lock()
-	i.codes[code] = grant{challenge: q.Get("code_challenge"), email: email, audience: i.ClientID}
+	i.codes[code] = grant{challenge: q.Get("code_challenge"), email: email, audience: i.ClientID, nonce: q.Get("nonce")}
 	i.mu.Unlock()
 	return code, q.Get("state"), nil
 }
@@ -153,10 +160,17 @@ func (i *IdP) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	idToken, err := i.sign(map[string]any{
+	claims := map[string]any{
 		"iss": i.srv.URL, "sub": "sub-" + g.email, "aud": g.audience, "email": g.email, "name": "OIDC Test User",
-		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
-	})
+		"email_verified": true, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
+	}
+	if g.nonce != "" {
+		claims["nonce"] = g.nonce
+	}
+	if i.Claims != nil {
+		i.Claims(claims)
+	}
+	idToken, err := i.sign(claims)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return

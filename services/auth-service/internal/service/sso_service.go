@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -206,6 +207,16 @@ func (s *SSOService) Update(ctx context.Context, tenantID, id uuid.UUID, req *mo
 	return s.ssoStore.Update(ctx, tenantID, id, req, secret, expectConfig)
 }
 
+// emailVerified accepts only the JSON boolean true, or the string "true"
+// that some IdPs send. Missing, false, null or anything else is unverified.
+func emailVerified(raw json.RawMessage) bool {
+	switch strings.TrimSpace(string(raw)) {
+	case "true", `"true"`:
+		return true
+	}
+	return false
+}
+
 // oidcEndpointChanged reports whether next names a different issuer or
 // client_id than prev. An unreadable prev counts as changed.
 func oidcEndpointChanged(prev, next json.RawMessage) bool {
@@ -339,12 +350,12 @@ func (s *SSOService) initiateOIDC(ctx context.Context, provider *model.SSOProvid
 	}
 
 	verifier := oauth2.GenerateVerifier()
-	state, err := s.stateStore.Create(ctx, provider.ID.String(), verifier)
+	state, nonce, err := s.stateStore.CreateOIDC(ctx, provider.ID.String(), verifier)
 	if err != nil {
 		return "", err
 	}
 
-	authURL := oauth2Cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
+	authURL := oauth2Cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce))
 	return authURL, nil
 }
 
@@ -452,15 +463,28 @@ func (s *SSOService) handleOIDCCallback(ctx context.Context, provider *model.SSO
 		return nil, fmt.Errorf("verify id_token: %w", err)
 	}
 
+	// go-oidc's verifier does not check the nonce. A state issued before
+	// nonces existed carries none and is refused, never waved through.
+	if st.Nonce == "" || subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(st.Nonce)) != 1 {
+		return nil, fmt.Errorf("id_token nonce does not match this login")
+	}
+
 	var claims struct {
-		Email string `json:"email"`
-		Name  string `json:"name"`
+		Email         string          `json:"email"`
+		EmailVerified json.RawMessage `json:"email_verified"`
+		Name          string          `json:"name"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return nil, fmt.Errorf("decode id_token claims: %w", err)
 	}
 	if claims.Email == "" {
 		return nil, fmt.Errorf("id_token has no email claim")
+	}
+	// The email selects (or creates) the account, so the IdP must vouch
+	// that the user controls it. Without this, anyone able to set an
+	// unverified email at the tenant's IdP signs in as that account.
+	if !emailVerified(claims.EmailVerified) {
+		return nil, fmt.Errorf("id_token email is not verified by the identity provider")
 	}
 
 	user, err := s.findOrProvisionUser(ctx, provider.TenantID, claims.Email, claims.Name)
