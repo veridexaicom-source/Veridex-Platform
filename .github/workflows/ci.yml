@@ -39,6 +39,7 @@ jobs:
       declared: ${{ steps.filter.outputs.declared }}
       auth: ${{ steps.filter.outputs.auth }}
       spread: ${{ steps.filter.outputs.spread }}
+      forwardauth: ${{ steps.filter.outputs.forwardauth }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
     steps:
@@ -341,6 +342,34 @@ jobs:
       # proves the refused delete endpoint is live. Proof class isolated.
       - name: Exercise the read-only query route
         run: python3 scripts/test-vm-readonly-route.py
+
+  forwardauth-isolated:
+    name: ForwardAuth binding on pinned Traefik (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.forwardauth == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # Unit 52 plan EG2-EG5 (and EG10 in isolation): Traefik at the digest
+      # and args of the production DaemonSet plus plan D6, the real CRDs,
+      # RBAC and namespace baseline, tests/forwardauth/ unchanged, and a stub
+      # auth-service. Bad tokens never reach the backend, client identity
+      # headers never do either, auth errors deny, and three mutants of the
+      # chain are each caught. A control proves the backend counter moves, so
+      # "not called" cannot be vacuous. Proof class isolated_runtime.
+      - name: Exercise the ForwardAuth binding
+        run: python3 scripts/test-forwardauth-isolated.py --report build/forwardauth-isolated/report.json
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forwardauth-isolated-${{ github.sha }}
+          path: build/forwardauth-isolated/
+          retention-days: 90
+          if-no-files-found: warn
 
   rbac-guard-admission:
     name: RBAC admission guard (isolated k3s)

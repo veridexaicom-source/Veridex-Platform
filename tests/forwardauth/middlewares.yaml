@@ -1,0 +1,55 @@
+# Unit 52 D3: the ForwardAuth binding contract (docs/architecture/
+# forwardauth-binding.md, "Middleware contract"). Every bound route lists
+# these two Middlewares, in this order, in its own namespace (Traefik's
+# allowCrossNamespace is off).
+#
+# These are harness fixtures: no Argo CD Application reconciles tests/. D7
+# copies them into kubernetes/cluster/policy-test/, and the binding lint
+# (D5) fails unless the deployed copies match these, apart from the lines it
+# lists.
+#
+# 1. Remove every identity header the client sent, including the underscore
+#    spellings (a Python WSGI backend reads X_User_ID as X-User-ID). Setting
+#    a request header to "" removes it.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-identity-headers
+  namespace: veridex-policy-test
+spec:
+  headers:
+    customRequestHeaders:
+      X-User-ID: ""
+      X-Tenant-ID: ""
+      X-Roles: ""
+      X-PII-Clearance: ""
+      X_User_ID: ""
+      X_Tenant_ID: ""
+      X_Roles: ""
+      X_PII_Clearance: ""
+---
+# 2. Ask auth-service. Only Authorization and X-Request-ID are sent to it
+#    (no cookies). On a 2xx, exactly these headers are copied from its answer
+#    onto the request; on anything else Traefik returns the answer and never
+#    calls the backend. The endpoint is GET only, so the method is not
+#    preserved; X-Forwarded-* from the client is not trusted.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: forwardauth
+  namespace: veridex-policy-test
+spec:
+  forwardAuth:
+    address: http://auth-service.veridex-auth.svc.cluster.local:8080/v1/auth/forward
+    trustForwardHeader: false
+    preserveRequestMethod: false
+    maxResponseBodySize: 4096
+    authRequestHeaders:
+      - Authorization
+      - X-Request-ID
+    authResponseHeaders:
+      - X-User-ID
+      - X-Tenant-ID
+      - X-Roles
+      - X-PII-Clearance
+      - X-Request-ID
