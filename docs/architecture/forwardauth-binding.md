@@ -137,13 +137,19 @@ case against itself directly.
   revocation check answers 503 `revocation-unavailable`.
 - **D12, heartbeat.** Every 15 s, `EXISTS` and `SET` (TTL 60 s) on
   `revoked:jti:hb:<pod name>`; per-pod last-success time and failures.
-- **D15, writes.** A failed revocation write fails the call (503) and is
-  counted.
+- **D15, writes (as built).** The database record is written first and its
+  failure fails the call. A failed Redis copy is counted and removes the
+  marker, so ForwardAuth denies until Redis is rebuilt; the call itself
+  succeeds, because a logout cannot be retried once its refresh token is
+  revoked.
 - **D16 and D17, durable record (Q4, O36).** Cutoffs go to the new
-  `access_token_cutoffs` table first, then Redis. A Redis marker
-  (`revoked:loaded`) says Redis holds the database's revocations; while it is
-  missing, ForwardAuth answers 503 until one replica rehydrates Redis from
-  the database (unexpired cutoffs and ended-session JTIs) and sets it.
+  `access_token_cutoffs` table (migration 041; 040 was taken) first, then
+  Redis. A Redis marker (`revoked:loaded`) says Redis holds the database's
+  revocations; ForwardAuth checks it last and answers 503 while it is
+  missing. Every 15 s each replica copies the unexpired cutoffs and
+  ended-session JTIs from the database into Redis, keeping the later cutoff,
+  and sets the marker if it was missing; an epoch key stops a copy that a
+  restart interrupted from marking the new instance.
 
 ## Assets and handling
 
@@ -181,7 +187,7 @@ case against itself directly.
 | FA-TM-4 | `Connection: X-User-ID` makes the proxy drop identity headers after ForwardAuth | Nothing is bound | A missing identity header means unauthenticated | EG3 | `SPECIFIED` |
 | FA-TM-5 | A backend is reached around Traefik | Not applicable | Probe ingress from Traefik only | EG10 | `SPECIFIED` |
 | FA-TM-6 | A revoked token is admitted during a Redis error | **Exposed** (fail-open) | D11 fail closed | EG15, EG20 | `SPECIFIED` |
-| FA-TM-7 | A revocation is lost because its Redis write failed | **Exposed** (errors discarded) | D15; D17 writes the database first | EG22, EG23 | `SPECIFIED` |
+| FA-TM-7 | A revocation is lost because its Redis write failed | **Exposed** (errors discarded) | D15: the database is written first and a failed copy removes the marker; D17's periodic copy repairs it within one tick | EG22, EG23 | `SPECIFIED` |
 | FA-TM-8 | Every revocation is lost on a Redis restart | **Exposed** (no persistence) | D16 and D17: database record, marker, fail closed until rehydrated | EG23, EG24 | `SPECIFIED` |
 | FA-TM-9 | A Redis failure goes unnoticed when no request arrives | **Exposed** (only a traffic-driven counter) | D12 heartbeat, D14 per-replica P1 alert | EG16, EG18, EG19, EG20 | `SPECIFIED` |
 | FA-TM-10 | auth-service is down or answers 5xx | Not applicable | Traefik denies on any non-2xx | EG4 (isolated only) | `SPECIFIED` |
@@ -215,3 +221,7 @@ Nothing is `OPEN`. Facts still to resolve, each before the named gate:
 - ForwardAuth latency baseline: `UNKNOWN` until FA-2.
 
 EG1 closed on 2026-10-05 with the owner's approval of this document.
+
+Updated after approval, 2026-10-05, with as-built details from #483 (the
+migration number and how D15 handles a failed Redis copy). No threat, control
+strength or status changed.
