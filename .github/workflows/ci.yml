@@ -3,6 +3,13 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Every merge is tested on main as well. Branch protection does not require
+  # a PR to be up to date with main (owner decision, 2026-10-05: parallel
+  # sessions made every merge re-run every open PR's CI), so this run is what
+  # catches two individually green PRs that break each other. A red run on
+  # main is fixed forward.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +17,10 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded PR runs are cancelled. Runs on main never are: each one tests
+  # only the paths its own push changed (classify-ci-changes.sh diffs against
+  # github.event.before), so cancelling one would leave that merge untested.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fast-validation:
