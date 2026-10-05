@@ -167,13 +167,18 @@ type Config struct {
 	// retention holds).
 	TenantSuspensionGracePeriod time.Duration `envconfig:"TENANT_SUSPENSION_GRACE_PERIOD" default:"720h"`
 
-	// Temporal* (D169, Phase 13a): starts TenantOffboardingWorkflow on
-	// temporal-workers. Optional -- TemporalHost empty means the offboard
-	// endpoint returns 503 rather than failing this service's own boot,
-	// matching data-consistency's erasure-endpoint precedent.
-	TemporalHost      string `envconfig:"TEMPORAL_HOST" default:""`
-	TemporalNamespace string `envconfig:"TEMPORAL_NAMESPACE" default:"dip"`
-	TemporalTaskQueue string `envconfig:"TEMPORAL_TASK_QUEUE" default:"standard_default"`
+	// Temporal* (D169, Phase 13a; T1a plan D2): starts TenantProvisioning
+	// and TenantOffboarding on the lifecycle worker. Optional -- TemporalHost
+	// empty means the offboard endpoint returns 503 and provisioning waits
+	// for the hourly reconcile, rather than failing this service's boot.
+	// When set, the connection is TLS to the frontend (TemporalCAFile, no
+	// plaintext mode) with a token auth-service mints for itself (audience
+	// TemporalTokenAudience). Names per the worker scope, section 2.2.
+	TemporalHost       string `envconfig:"TEMPORAL_HOST" default:""`
+	TemporalNamespace  string `envconfig:"TEMPORAL_NAMESPACE" default:"veridex"`
+	TemporalTaskQueue  string `envconfig:"TEMPORAL_TASK_QUEUE" default:"temporal-worker-lifecycle"`
+	TemporalCAFile     string `envconfig:"TEMPORAL_CA_FILE" default:""`
+	TemporalServerName string `envconfig:"TEMPORAL_SERVER_NAME" default:""`
 
 	// ImpersonationSessionTTL (D170, Phase 13a): hard cap on a break-glass
 	// impersonation session -- enforced at the JWT layer (exp claim), not
@@ -273,11 +278,36 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("WORKLOAD_IDENTITY_AUDIENCE must be set and differ from AUDIENCE")
 		}
 	}
+	if err := cfg.validateTemporalClient(); err != nil {
+		return nil, err
+	}
 	cfg.TrustedProxies, err = ParseCIDRs(cfg.TrustedProxyCIDRs)
 	if err != nil {
 		return nil, fmt.Errorf("TRUSTED_PROXY_CIDRS: %w", err)
 	}
 	return &cfg, nil
+}
+
+// validateTemporalClient fails the boot on a half-configured Temporal
+// client: with TEMPORAL_HOST set, every call needs TLS and a token the
+// frontend accepts, so a missing CA or a token audience that a user token
+// could also carry is a configuration error, not something to find on the
+// first offboard request.
+func (c *Config) validateTemporalClient() error {
+	if strings.TrimSpace(c.TemporalHost) == "" {
+		return nil
+	}
+	if strings.TrimSpace(c.TemporalCAFile) == "" {
+		return fmt.Errorf("TEMPORAL_CA_FILE must be set when TEMPORAL_HOST is set (no plaintext mode)")
+	}
+	if strings.TrimSpace(c.TemporalNamespace) == "" || strings.TrimSpace(c.TemporalTaskQueue) == "" {
+		return fmt.Errorf("TEMPORAL_NAMESPACE and TEMPORAL_TASK_QUEUE must be set when TEMPORAL_HOST is set")
+	}
+	aud := strings.TrimSpace(c.TemporalTokenAudience)
+	if aud == "" || aud == strings.TrimSpace(c.Audience) || aud == strings.TrimSpace(c.WorkloadIdentityAudience) {
+		return fmt.Errorf("TEMPORAL_TOKEN_AUDIENCE must be set and differ from AUDIENCE and WORKLOAD_IDENTITY_AUDIENCE")
+	}
+	return nil
 }
 
 // ParseCIDRs parses a comma-separated CIDR list. Any invalid entry is an

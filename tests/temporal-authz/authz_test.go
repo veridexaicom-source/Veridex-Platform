@@ -198,6 +198,23 @@ func cases(tok map[string]string) []tc {
 		{"UI cannot signal a workflow", tok["web"], wf + "SignalWorkflowExecution", &workflowservice.SignalWorkflowExecutionRequest{Namespace: "veridex"}, false},
 		{"UI cannot register a namespace", tok["web"], wf + "RegisterNamespace", &workflowservice.RegisterNamespaceRequest{Namespace: "x"}, false},
 		{"UI cannot poll tasks", tok["web"], wf + "PollWorkflowTaskQueue", &workflowservice.PollWorkflowTaskQueueRequest{Namespace: "veridex"}, false},
+		// The tenant lifecycle worker (T1a D1): veridex:write.
+		{"lifecycle polls workflow tasks in veridex", tok["lifecycle"], wf + "PollWorkflowTaskQueue", &workflowservice.PollWorkflowTaskQueueRequest{Namespace: "veridex"}, true},
+		{"lifecycle polls activity tasks in veridex", tok["lifecycle"], wf + "PollActivityTaskQueue", &workflowservice.PollActivityTaskQueueRequest{Namespace: "veridex"}, true},
+		{"lifecycle starts TenantProvisioning (reconcile)", tok["lifecycle"], wf + "StartWorkflowExecution", &workflowservice.StartWorkflowExecutionRequest{Namespace: "veridex"}, true},
+		{"lifecycle creates the reconcile Schedule", tok["lifecycle"], wf + "CreateSchedule", &workflowservice.CreateScheduleRequest{Namespace: "veridex"}, true},
+		{"lifecycle describes the reconcile Schedule", tok["lifecycle"], wf + "DescribeSchedule", &workflowservice.DescribeScheduleRequest{Namespace: "veridex"}, true},
+		{"lifecycle cannot register a namespace", tok["lifecycle"], wf + "RegisterNamespace", &workflowservice.RegisterNamespaceRequest{Namespace: "veridex"}, false},
+		{"lifecycle cannot update the namespace", tok["lifecycle"], wf + "UpdateNamespace", &workflowservice.UpdateNamespaceRequest{Namespace: "veridex"}, false},
+		{"lifecycle cannot touch gate14", tok["lifecycle"], wf + "StartWorkflowExecution", &workflowservice.StartWorkflowExecutionRequest{Namespace: "gate14"}, false},
+		{"lifecycle cannot add search attributes (operator)", tok["lifecycle"], op + "AddSearchAttributes", &operatorservice.AddSearchAttributesRequest{Namespace: "veridex"}, false},
+		// auth-service itself, minted in-process (T1a D1/D2): veridex:write.
+		{"auth-service starts a tenant workflow", tok["auth_service"], wf + "StartWorkflowExecution", &workflowservice.StartWorkflowExecutionRequest{Namespace: "veridex"}, true},
+		{"auth-service describes a workflow", tok["auth_service"], wf + "DescribeWorkflowExecution", &workflowservice.DescribeWorkflowExecutionRequest{Namespace: "veridex"}, true},
+		{"auth-service cannot register a namespace", tok["auth_service"], wf + "RegisterNamespace", &workflowservice.RegisterNamespaceRequest{Namespace: "veridex"}, false},
+		{"auth-service cannot update the namespace", tok["auth_service"], wf + "UpdateNamespace", &workflowservice.UpdateNamespaceRequest{Namespace: "veridex"}, false},
+		{"auth-service cannot touch gate14", tok["auth_service"], wf + "StartWorkflowExecution", &workflowservice.StartWorkflowExecutionRequest{Namespace: "gate14"}, false},
+		{"auth-service cannot list namespaces (cluster scope)", tok["auth_service"], wf + "ListNamespaces", &workflowservice.ListNamespacesRequest{}, false},
 		// Rotation overlap: a token signed by the previous, still published key.
 		{"previous published key accepted", tok["previous_key"], wf + "PollWorkflowTaskQueue", &workflowservice.PollWorkflowTaskQueueRequest{Namespace: "veridex"}, true},
 		// Refusals.

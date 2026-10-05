@@ -52,7 +52,8 @@ func WithTenant(ctx context.Context, tenantID uuid.UUID) context.Context {
 // store runs for it sees app.platform_scope = 'all', which migration 035's
 // platform_scope policies admit to every tenant's rows
 // (docs/architecture/auth-service-rls-design.md, phase 3a). Only the
-// superadmin (AdminGuard), internal-service (ServiceAPIKey) and named
+// superadmin (AdminGuard), internal-service (ServiceAPIKey), the
+// lifecycle worker's routes (RequireWorkload, T1a plan D3) and named
 // background-worker entry points may set it; phase 3b drops admin_bypass,
 // after which a context carrying neither this nor a tenant sees no rows.
 func WithPlatformScope(ctx context.Context) context.Context {

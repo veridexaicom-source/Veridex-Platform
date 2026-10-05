@@ -142,3 +142,47 @@ func TestLoad_WorkloadIdentityGuards(t *testing.T) {
 		}
 	})
 }
+
+// T1a plan D2: the Temporal client's names follow the worker scope, and a
+// half-configured client stops the boot instead of failing the first call.
+func TestLoad_TemporalClient(t *testing.T) {
+	requiredEnv(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TemporalHost != "" || cfg.TemporalNamespace != "veridex" || cfg.TemporalTaskQueue != "temporal-worker-lifecycle" {
+		t.Errorf("defaults host %q namespace %q queue %q", cfg.TemporalHost, cfg.TemporalNamespace, cfg.TemporalTaskQueue)
+	}
+	host := map[string]string{"TEMPORAL_HOST": "temporal-frontend.veridex-messaging.svc:7233", "TEMPORAL_CA_FILE": "/etc/temporal-ca/ca.crt"}
+	for name, env := range map[string]map[string]string{
+		"no CA (plaintext)":               {"TEMPORAL_CA_FILE": " "},
+		"blank namespace":                 {"TEMPORAL_NAMESPACE": " "},
+		"blank task queue":                {"TEMPORAL_TASK_QUEUE": ""},
+		"temporal audience = AUDIENCE":    {"TEMPORAL_TOKEN_AUDIENCE": "a"},
+		"temporal audience = SA audience": {"TEMPORAL_TOKEN_AUDIENCE": "veridex-auth"},
+		"temporal audience blank":         {"TEMPORAL_TOKEN_AUDIENCE": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requiredEnv(t)
+			for k, v := range host {
+				t.Setenv(k, v)
+			}
+			for k, v := range env {
+				t.Setenv(k, v)
+			}
+			if _, err := Load(); err == nil {
+				t.Fatalf("started with %v", env)
+			}
+		})
+	}
+	t.Run("valid", func(t *testing.T) {
+		requiredEnv(t)
+		for k, v := range host {
+			t.Setenv(k, v)
+		}
+		if _, err := Load(); err != nil {
+			t.Fatalf("valid config refused: %v", err)
+		}
+	})
+}

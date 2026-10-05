@@ -34,6 +34,10 @@ var temporalWorkloadPermissions = map[string][]string{
 	// The phase T0 heartbeat worker (unit 66): polls and completes tasks,
 	// and starts its own HeartbeatWorkflow chain, in `veridex`.
 	"veridex-workers/temporal-worker": {"veridex:write"},
+	// The tenant lifecycle worker (T1a plan D1, D6): polls
+	// temporal-worker-lifecycle, completes tasks, and its reconcile starts
+	// TenantProvisioning runs and keeps its hourly Schedule.
+	"veridex-workers/temporal-worker-lifecycle": {"veridex:write"},
 	// The Sync-hook Job that registers the `veridex` namespace (TA-2 D10):
 	// DescribeNamespace, then RegisterNamespace if missing.
 	"veridex-workers/temporal-namespace-init": {"veridex:admin"},
@@ -45,6 +49,30 @@ var temporalWorkloadPermissions = map[string][]string{
 	// (docs/evidence/temporal-auth/ta2-ui-token-proxy-2026-10-03.md).
 	"veridex-messaging/temporal-web": {"temporal-system:read"},
 }
+
+// TemporalAllowlist returns every allowlisted workload key, so a test can
+// pin the list exactly.
+func TemporalAllowlist() []string {
+	keys := make([]string, 0, len(temporalWorkloadPermissions))
+	for k := range temporalWorkloadPermissions {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// selfTemporalIdentity and selfTemporalPermissions are auth-service itself
+// as a Temporal client (T1a plan D2): it starts TenantProvisioning and
+// TenantOffboarding in `veridex`, which needs `write`.
+//
+// Deliberately NOT in temporalWorkloadPermissions: that map is what
+// POST /v1/workload/temporal-token serves, so an entry there would let any
+// holder of auth-service's projected ServiceAccount token obtain this role
+// over HTTP. auth-service mints this token in-process instead
+// (MintSelfTemporalToken), and the endpoint refuses this identity.
+var (
+	selfTemporalIdentity    = workloadidentity.Identity{Namespace: "veridex-auth", ServiceAccount: "auth-service"}
+	selfTemporalPermissions = []string{"veridex:write"}
+)
 
 // TemporalPermissionsFor returns the permissions a workload may hold, and
 // whether it may hold any.
@@ -73,7 +101,29 @@ func (s *TokenService) MintTemporalToken(id workloadidentity.Identity, audience 
 	if !ok {
 		return "", 0, "", nil, fmt.Errorf("workload %s holds no Temporal permissions", id.Key())
 	}
+	token, jti, err = s.signTemporalToken(id, perms, audience, time.Now())
+	if err != nil {
+		return "", 0, "", nil, err
+	}
+	return token, int(temporalTokenTTL.Seconds()), jti, perms, nil
+}
+
+// MintSelfTemporalToken issues auth-service's own Temporal token (see
+// selfTemporalIdentity): same claims, lifetime and key as a workload's, and
+// it returns the expiry so the caller can refresh before it.
+func (s *TokenService) MintSelfTemporalToken(audience string) (token string, expires time.Time, err error) {
+	if audience == "" || audience == s.audience {
+		return "", time.Time{}, fmt.Errorf("temporal token audience must be set and distinct from %q", s.audience)
+	}
 	now := time.Now()
+	token, _, err = s.signTemporalToken(selfTemporalIdentity, append([]string(nil), selfTemporalPermissions...), audience, now)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return token, now.Add(temporalTokenTTL), nil
+}
+
+func (s *TokenService) signTemporalToken(id workloadidentity.Identity, perms []string, audience string, now time.Time) (token, jti string, err error) {
 	jti = uuid.New().String()
 	tok, err := jwt.NewBuilder().
 		Subject(id.Subject()).
@@ -87,11 +137,11 @@ func (s *TokenService) MintTemporalToken(id workloadidentity.Identity, audience 
 		Claim("permissions", perms).
 		Build()
 	if err != nil {
-		return "", 0, "", nil, fmt.Errorf("build temporal jwt: %w", err)
+		return "", "", fmt.Errorf("build temporal jwt: %w", err)
 	}
 	signed, err := jwt.Sign(tok, jwt.WithKey(s.signingKey.Algorithm(), s.signingKey))
 	if err != nil {
-		return "", 0, "", nil, fmt.Errorf("sign temporal jwt: %w", err)
+		return "", "", fmt.Errorf("sign temporal jwt: %w", err)
 	}
-	return string(signed), int(temporalTokenTTL.Seconds()), jti, perms, nil
+	return string(signed), jti, nil
 }
