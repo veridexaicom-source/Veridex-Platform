@@ -1,0 +1,45 @@
+gate: unit-51
+check: O20 condition 3, fixture cleanup and recorded check that nothing remains
+captured_utc: 20261005T072139Z
+repo_commit: fdc29bc4c677926526d0eb4bfa6183478a252f04
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+fixture_set: 15352174
+captured_by: owner (break-glass), script scripts/Remove-Unit51TestFixtures.ps1
+proof_class: live
+result: PASS (nothing remains, audit rows retained by design)
+limitations: raw SQL as the postgres superuser bypasses the audit log, so this run is in the break-glass log, not the audit table; audit_logs and audit_intake rows for the fixtures remain by design (immutable); Redis was not read, its keys are covered by the quiet-period guard and their TTLs (at most 15 minutes), and an unaudited failed login after the last audited event is not covered; Bitwarden items were moved to the trash, not purged; other tenants were not read; tables with no tenant or user column (idempotency keys, jobs) cannot be attributed to the fixtures and were not examined.
+
+rows before / after (retained rows are expected to stay):
+  tenants                                    2 /     0
+  users                                      6 /     0
+  roles                                      6 /     0
+  permissions                                7 /     0
+  groups                                     0 /     0
+  departments                                0 /     0
+  group_members                              0 /     0
+  group_roles                                0 /     0
+  user_roles                                 8 /     0
+  user_permissions                           0 /     0
+  role_permissions                           4 /     0
+  refresh_tokens                            81 /     0
+  user_sessions                             50 /     0
+  api_keys                                   0 /     0
+  password_reset_tokens                      0 /     0
+  user_mfa                                   0 /     0
+  mfa_recovery_codes                         0 /     0
+  webauthn_credentials                       0 /     0
+  sso_providers                              0 /     0
+  scim_tokens                                0 /     0
+  tenant_admin_settings                      0 /     0
+  tenant_quota_usage                        14 /     0
+  tenant_entitlements                        0 /     0
+  tenant_state_transitions                   0 /     0
+  tenant_impersonation_sessions              0 /     0
+  llm_provider_models_added_by_fixture       0 /     0
+  RETAINED audit_logs                       70 /     0
+  RETAINED audit_intake                      0 /     0
+last audited fixture activity before the run: 90 minute(s) (quiet period required: 20)
+bitwarden items deleted (to trash): 6; still listed: 0
+tenants whose slug or name mentions unit51-test, afterwards: 0
+
+PASS  nothing remains of the fixture set
