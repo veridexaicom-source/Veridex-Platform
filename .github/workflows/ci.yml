@@ -88,6 +88,15 @@ jobs:
           python3 scripts/lint-admin-ssh-keys.py
           python3 -m unittest tests/test_new_ghcr_pull_secret.py
 
+      # Worker plan EG5 (policy half): every temporal-workers image pinned by
+      # digest, Pod Security restricted, no API token, resources set. Runs on
+      # every PR inside this required job; the schema half is the
+      # temporal-workers-schema job below.
+      - name: Lint the Temporal worker manifests (EG5)
+        run: |
+          python3 scripts/lint-temporal-workers-manifests.py
+          python3 -m unittest tests/test_lint_temporal_workers_manifests.py
+
       - name: Validate kustomization completeness
         run: |
           python3 -m unittest tests/test_kustomization_complete.py
@@ -444,6 +453,31 @@ jobs:
           path: build/auth-service-admission/
           retention-days: 90
           if-no-files-found: warn
+
+  # Worker plan EG5 (schema half): the real API server, at the cluster's
+  # pinned k3s version, validates every temporal-workers object with a strict
+  # server-side dry-run, and must refuse an unknown field and a wrong type.
+  temporal-workers-schema:
+    name: Temporal worker manifest schema (isolated k3s)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.spread == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/requirements-lint.txt
+
+      - name: Install pinned lint dependencies
+        run: pip install --disable-pip-version-check -r scripts/requirements-lint.txt
+
+      - name: Validate the temporal-workers manifests against the API server
+        run: bash scripts/test-temporal-workers-schema.sh
 
   temporal-worker-spread:
     name: Temporal worker spread rule (isolated k3s)
