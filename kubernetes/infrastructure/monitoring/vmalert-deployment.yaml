@@ -692,7 +692,9 @@ data:
       # own groups (auth-audit, auth-audit-capture, auth-audit-anchor).
       # Baselines read live 2026-10-01: ~1.3 req/s (mostly probes), zero
       # revocation Redis errors and no unscoped checkout outside "other" and
-      # "resolver" in 24h, status codes as numeric strings.
+      # "resolver" in 24h, status codes as numeric strings. The five
+      # pre-tenant lookups were added to the unscoped exclusions on 2026-10-05
+      # (ledger O33 condition 2).
       - name: auth-service
         interval: 60s
         rules:
@@ -743,12 +745,25 @@ data:
               summary: "auth-service is answering more than 5% of requests with 5xx"
           # A store method ran without a tenant or platform scope. Since RLS
           # phase 3b such a query sees no tenant rows, so this is a scoping bug
-          # (wrong answers, possibly denials), not an expected path. "other"
-          # (probes, transaction BEGINs) and "resolver" (tenant lookup by
-          # design) are excluded, as auth_db_unscoped_checkouts_total itself
-          # documents (store/db.go recordUnscoped).
+          # (wrong answers, possibly denials), not an expected path. Excluded,
+          # by exact label: "other" (probes, transaction BEGINs) and "resolver"
+          # (tenant lookup by design), as store/db.go recordUnscoped documents,
+          # and the five pre-tenant lookups the O16 requirements audit names
+          # (docs/evidence/unit-51/o16-requirements-audit-2026-10-05.md section
+          # 3): an identifier that matched no tenant leaves them unscoped by
+          # design. Each fired this rule in the 7 days to 2026-10-05. Ledger O33
+          # condition 2: any other method, a new unscoped call site, fires.
+          # Exact != matchers, not a regex: the labels carry ( * . and a new
+          # name that merely contains a listed one must still fire.
           - alert: AuthDatabaseUnscopedQuery
-            expr: sum by (method) (increase(auth_db_unscoped_checkouts_total{job="auth-service", method!~"other|resolver"}[15m])) > 0
+            expr: >-
+              sum by (method) (increase(auth_db_unscoped_checkouts_total{job="auth-service",
+              method!="other", method!="resolver",
+              method!="store.(*UserStore).GetByEmailGlobal",
+              method!="store.(*UserStore).GetActivatableByEmailGlobal",
+              method!="store.(*PasswordResetStore).IsUsable",
+              method!="store.(*SSOStore).GetByIDAnyTenant",
+              method!="store.(*TokenStore).GetRefreshToken"}[15m])) > 0
             labels:
               severity: P2
               class: security
