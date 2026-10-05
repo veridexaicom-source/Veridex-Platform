@@ -106,7 +106,13 @@ class Kid(unittest.TestCase):
 class Annotation(unittest.TestCase):
     def test_real_deployment_has_the_anchor_once(self):
         mod = load()
-        text = (ROOT / mod.DEPLOYMENT_FILE).read_text(encoding="utf-8")
+        # The committed file carries the annotation once a rotation has run;
+        # the script must handle both states, so test from the bare file.
+        real = (ROOT / mod.DEPLOYMENT_FILE).read_text(encoding="utf-8")
+        self.assertLessEqual(real.count(mod.ANNOTATION), 1)
+        text = mod.ANNOTATION_RE.sub("", real)
+        self.assertEqual(text.count(mod.ANCHOR), 1)
+        self.assertEqual(mod.set_annotation(real, "x").count(mod.ANNOTATION), 1)
         out = mod.set_annotation(text, "prepublish-abc")
         self.assertEqual(out.count(mod.ANNOTATION), 1)
         doc = yaml.safe_load(out)

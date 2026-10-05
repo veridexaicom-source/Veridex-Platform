@@ -27,6 +27,7 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "8080"
         prometheus.io/path: /metrics
+        veridex.io/jwt-key-rotation: "prepublish-ek_gYn4LTdUN"
     spec:
       serviceAccountName: auth-service
       automountServiceAccountToken: false
