@@ -7,7 +7,8 @@ rule_files:
 evaluation_interval: 1m
 tests:
   # Healthy: two replicas up, ~1 req/s of 200s, no revocation errors, only the
-  # excluded unscoped categories. Nothing fires, including after every hold.
+  # excluded unscoped categories (other, resolver and the five pre-tenant
+  # lookups of ledger O33). Nothing fires, including after every hold.
   - interval: 1m
     input_series:
       - series: 'up{job="auth-service",instance="a:8080"}'
@@ -21,6 +22,16 @@ tests:
       - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="other"}'
         values: '0+20x30'
       - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="resolver"}'
+        values: '0+1x30'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*UserStore).GetByEmailGlobal"}'
+        values: '0+1x30'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*UserStore).GetActivatableByEmailGlobal"}'
+        values: '0+1x30'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*PasswordResetStore).IsUsable"}'
+        values: '0+1x30'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*SSOStore).GetByIDAnyTenant"}'
+        values: '0+1x30'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*TokenStore).GetRefreshToken"}'
         values: '0+1x30'
     alert_rule_test:
       - {eval_time: 25m, groupname: auth-service, alertname: AuthServiceDown, exp_alerts: []}
@@ -138,3 +149,55 @@ tests:
           - exp_labels: {alertname: AuthDatabaseUnscopedQuery, method: "store.(*UserStore).Get", severity: P2, class: security}
             exp_annotations:
               summary: "auth-service store method store.(*UserStore).Get queried without a tenant or platform scope (RLS scoping bug)"
+
+  # Ledger O33 condition 2, adversarial: a new unscoped method fires even
+  # while all seven excluded categories keep counting, and only it fires.
+  # Each new name is a near miss of an excluded one -- a prefix, an
+  # extension, the short form the audit table prints, another receiver, a
+  # case change -- so a regex or substring exclusion would let it through.
+  - interval: 1m
+    input_series:
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="other"}'
+        values: '0+20x14'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="resolver"}'
+        values: '0+1x14'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*UserStore).GetByEmailGlobal"}'
+        values: '0+1x14'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*UserStore).GetActivatableByEmailGlobal"}'
+        values: '0+1x14'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*PasswordResetStore).IsUsable"}'
+        values: '0+1x14'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*SSOStore).GetByIDAnyTenant"}'
+        values: '0+1x14'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*TokenStore).GetRefreshToken"}'
+        values: '0+1x14'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="b:8080",method="store.(*UserStore).GetByEmail"}'
+        values: '0x4 1x10'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="b:8080",method="store.(*UserStore).GetByEmailGlobalV2"}'
+        values: '0x4 1x10'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="b:8080",method="UserStore.GetByEmailGlobal"}'
+        values: '0x4 1x10'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="b:8080",method="store.(*TokenStore).IsUsable"}'
+        values: '0x4 1x10'
+      - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="b:8080",method="Resolver"}'
+        values: '0x4 1x10'
+    alert_rule_test:
+      - eval_time: 8m
+        groupname: auth-service
+        alertname: AuthDatabaseUnscopedQuery
+        exp_alerts:
+          - exp_labels: {alertname: AuthDatabaseUnscopedQuery, method: "store.(*UserStore).GetByEmail", severity: P2, class: security}
+            exp_annotations:
+              summary: "auth-service store method store.(*UserStore).GetByEmail queried without a tenant or platform scope (RLS scoping bug)"
+          - exp_labels: {alertname: AuthDatabaseUnscopedQuery, method: "store.(*UserStore).GetByEmailGlobalV2", severity: P2, class: security}
+            exp_annotations:
+              summary: "auth-service store method store.(*UserStore).GetByEmailGlobalV2 queried without a tenant or platform scope (RLS scoping bug)"
+          - exp_labels: {alertname: AuthDatabaseUnscopedQuery, method: "UserStore.GetByEmailGlobal", severity: P2, class: security}
+            exp_annotations:
+              summary: "auth-service store method UserStore.GetByEmailGlobal queried without a tenant or platform scope (RLS scoping bug)"
+          - exp_labels: {alertname: AuthDatabaseUnscopedQuery, method: "store.(*TokenStore).IsUsable", severity: P2, class: security}
+            exp_annotations:
+              summary: "auth-service store method store.(*TokenStore).IsUsable queried without a tenant or platform scope (RLS scoping bug)"
+          - exp_labels: {alertname: AuthDatabaseUnscopedQuery, method: "Resolver", severity: P2, class: security}
+            exp_annotations:
+              summary: "auth-service store method Resolver queried without a tenant or platform scope (RLS scoping bug)"
