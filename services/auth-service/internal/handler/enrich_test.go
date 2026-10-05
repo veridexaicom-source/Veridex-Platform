@@ -27,6 +27,8 @@ func (f fakeRevocation) IsUserRevoked(_ context.Context, userID string, _ int64)
 	return userID == f.user, nil
 }
 
+func (f fakeRevocation) Loaded(context.Context) (bool, error) { return true, nil }
+
 func signingKeyPair(t *testing.T) (jwk.Key, jwk.Set) {
 	t.Helper()
 	raw, err := rsa.GenerateKey(rand.Reader, 2048)

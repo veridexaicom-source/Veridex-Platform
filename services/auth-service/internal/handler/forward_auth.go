@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/redis/rueidis"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 )
@@ -29,6 +31,10 @@ import (
 type revocationChecker interface {
 	IsRevoked(ctx context.Context, jti string) (bool, error)
 	IsUserRevoked(ctx context.Context, userID string, issuedAt int64) (bool, error)
+	// Loaded reports whether Redis holds the whole revocation record: false
+	// after a restart or flush until RevocationSync has copied the database
+	// back (unit 52 D17).
+	Loaded(ctx context.Context) (bool, error)
 }
 
 // redisRevocationChecker checks Redis for token and user revocation entries.
@@ -103,6 +109,15 @@ func (c *redisRevocationChecker) IsUserRevoked(ctx context.Context, userID strin
 	return issuedAt <= revokedAt, nil
 }
 
+func (c *redisRevocationChecker) Loaded(ctx context.Context) (bool, error) {
+	n, err := c.client.Do(ctx, c.client.B().Exists().Key(cache.RevocationMarkerKey).Build()).AsInt64()
+	if err != nil {
+		c.redisErrors.Inc()
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // noopRevocationChecker satisfies the interface when Redis is not configured.
 // Safe to use in tests and local development where Redis may be absent.
 type noopRevocationChecker struct{}
@@ -114,6 +129,8 @@ func (c *noopRevocationChecker) IsRevoked(_ context.Context, _ string) (bool, er
 func (c *noopRevocationChecker) IsUserRevoked(_ context.Context, _ string, _ int64) (bool, error) {
 	return false, nil
 }
+
+func (c *noopRevocationChecker) Loaded(context.Context) (bool, error) { return true, nil }
 
 // Interfaces below match the concrete implementations so the compiler enforces
 // wiring correctness when main.go passes real dependencies.
@@ -216,6 +233,18 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Checked last, after the reads above: if Redis restarted at any point
+	// before this, the marker is gone and the "not revoked" answers above may
+	// come from an empty instance, so deny (unit 52 D17).
+	loaded, err := h.revocationChecker.Loaded(r.Context())
+	if err == nil && !loaded {
+		err = errRevocationNotLoaded
+	}
+	if err != nil {
+		denyRevocationUnavailable(w, r, err)
+		return
+	}
+
 	requestID := r.Header.Get("X-Request-ID")
 	if !validRequestID(requestID) {
 		requestID = uuid.New().String()
@@ -270,6 +299,8 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(headers)
 }
+
+var errRevocationNotLoaded = errors.New("revocation record not loaded into Redis (marker missing)")
 
 // denyRevocationUnavailable answers a request whose revocation state could
 // not be read. 503, not 401: the token is not known to be bad, the check is

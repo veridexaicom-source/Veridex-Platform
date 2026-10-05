@@ -21,6 +21,12 @@ import (
 type stubRevocation struct {
 	jtiRevoked, userRevoked bool
 	jtiErr, userErr         error
+	notLoaded               bool
+	loadedErr               error
+}
+
+func (f *stubRevocation) Loaded(context.Context) (bool, error) {
+	return !f.notLoaded, f.loadedErr
 }
 
 func (f *stubRevocation) IsRevoked(context.Context, string) (bool, error) {
@@ -74,6 +80,9 @@ func TestForwardAuthFailsClosedWhenRevocationUnreadable(t *testing.T) {
 		"malformed cutoff": {userErr: errors.New(`strconv.ParseInt: parsing "x": invalid syntax`)},
 		// An error must deny even if the checker also (wrongly) says "not revoked".
 		"error with a false verdict": {jtiErr: redisDown, jtiRevoked: false},
+		// D17: Redis restarted or was flushed and has not been rebuilt.
+		"marker missing":      {notLoaded: true},
+		"marker check errors": {loadedErr: redisDown},
 	}
 	for name, rev := range cases {
 		t.Run(name, func(t *testing.T) {

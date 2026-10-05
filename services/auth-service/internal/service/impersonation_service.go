@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/redis/rueidis"
 
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
@@ -149,8 +151,17 @@ func (s *ImpersonationService) EndSession(ctx context.Context, id, jti uuid.UUID
 		if ttl <= 0 {
 			ttl = time.Second
 		}
-		key := "revoked:jti:" + jti.String()
-		_ = s.redisClient.Do(ctx, s.redisClient.B().Set().Key(key).Value("1").Ex(ttl).Build()).Error()
+		// ended_at above is the durable record; RevocationSync copies it back
+		// into Redis after a restart (unit 52 D17). If this copy fails, remove
+		// the marker so ForwardAuth denies until that rebuild (D15).
+		rc := cache.NewRevocationCache(s.redisClient)
+		if err := rc.WriteRevokedJTI(ctx, jti, ttl); err != nil {
+			revocationCacheWriteFailures.WithLabelValues("jti").Inc()
+			slog.Warn("impersonation end reached the database but not Redis; forcing a rebuild", "session_id", id, "error", err)
+			if derr := rc.InvalidateMarker(ctx); derr != nil {
+				slog.Warn("could not remove the revocation marker", "error", derr)
+			}
+		}
 	}
 	return nil
 }

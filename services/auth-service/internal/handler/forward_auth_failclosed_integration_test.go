@@ -12,6 +12,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/redis/rueidis"
+
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
 )
 
 // Unit 52 D11 (plan EG15) against a real Redis: the production
@@ -30,6 +32,11 @@ func realRedis(t *testing.T) rueidis.Client {
 		t.Fatalf("redis at %s: %v", addr, err)
 	}
 	t.Cleanup(client.Close)
+	// Unit 52 D17: ForwardAuth denies until the revocation copy is marked
+	// whole; these tests are about the checks, not the rebuild.
+	if err := client.Do(context.Background(), client.B().Set().Key(cache.RevocationMarkerKey).Value("test").Build()).Error(); err != nil {
+		t.Fatalf("set revocation marker: %v", err)
+	}
 	return client
 }
 
