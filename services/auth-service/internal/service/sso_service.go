@@ -332,6 +332,9 @@ func (s *SSOService) handleSAMLCallback(ctx context.Context, provider *model.SSO
 	if err != nil {
 		return nil, fmt.Errorf("parse/validate saml response: %w", err)
 	}
+	if err := requireAudienceRestriction(assertion, sp.EntityID); err != nil {
+		return nil, fmt.Errorf("parse/validate saml response: %w", err)
+	}
 	if assertion.Subject == nil || assertion.Subject.NameID == nil || assertion.Subject.NameID.Value == "" {
 		return nil, fmt.Errorf("saml assertion has no NameID")
 	}
@@ -434,6 +437,19 @@ func (s *SSOService) buildServiceProvider(provider *model.SSOProvider) (*saml.Se
 		IDPMetadata:       idpMetadata,
 		AuthnNameIDFormat: saml.EmailAddressNameIDFormat,
 	}, nil
+}
+
+// requireAudienceRestriction refuses an assertion that names no audience. The
+// SAML library checks the audience only when a restriction is present (an empty
+// list counts as valid), so an assertion with none would be accepted for any
+// service provider; this service accepts only assertions addressed to it
+// (unit 51 finding 10). The library has already checked that a present
+// restriction contains this service provider's entity ID.
+func requireAudienceRestriction(a *saml.Assertion, entityID string) error {
+	if a.Conditions == nil || len(a.Conditions.AudienceRestrictions) == 0 {
+		return &saml.InvalidResponseError{PrivateErr: fmt.Errorf("assertion Conditions has no AudienceRestriction naming %q", entityID)}
+	}
+	return nil
 }
 
 func decodeSAMLCert(pemStr string) (*x509.Certificate, error) {

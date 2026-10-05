@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -20,6 +21,11 @@ import (
 func credentialIDString(id []byte) string {
 	return base64.RawURLEncoding.EncodeToString(id)
 }
+
+// ErrWebAuthnCounterNotAdvanced means a login assertion carried a signature
+// counter that did not go up past the stored one. That is how a cloned
+// authenticator shows up, so the login is refused (unit 51 finding 9).
+var ErrWebAuthnCounterNotAdvanced = errors.New("webauthn signature counter did not advance: possible cloned authenticator")
 
 type WebAuthnService struct {
 	webAuthn     *gowebauthn.WebAuthn
@@ -168,7 +174,13 @@ func (s *WebAuthnService) BeginLogin(ctx context.Context, userID uuid.UUID, chal
 // FinishLogin validates the browser's assertion and persists the updated
 // signature counter — a stale/replayed counter is exactly how cloned
 // authenticators are detected, so skipping the persisted update would
-// silently disable that protection.
+// silently disable that protection. A counter that does not advance past the
+// stored one (and the stored one is not 0) is refused with
+// ErrWebAuthnCounterNotAdvanced: the library keeps the higher stored value and
+// raises CloneWarning, which is persisted and audited. An authenticator that
+// has no counter (always 0, as most synced passkeys) is unaffected. Only the
+// assertion that regresses is refused; a later assertion whose counter is
+// higher is accepted.
 func (s *WebAuthnService) FinishLogin(ctx context.Context, userID uuid.UUID, challengeID string, r *http.Request) error {
 	wu, err := s.loadUser(ctx, userID)
 	if err != nil {
@@ -188,9 +200,23 @@ func (s *WebAuthnService) FinishLogin(ctx context.Context, userID uuid.UUID, cha
 
 	for _, rec := range wu.credentials {
 		if rec.CredentialID == credentialIDString(credential.ID) {
+			stored := rec.Credential.Authenticator.SignCount
 			rec.Credential = *credential
 			if err := s.credStore.Touch(ctx, rec.ID, rec); err != nil {
 				return fmt.Errorf("update credential after login: %w", err)
+			}
+			if stored != 0 && credential.Authenticator.SignCount <= stored {
+				if user, err := s.userStore.Get(ctx, userID); err == nil {
+					s.auditSvc.Log(ctx, model.AuditEntry{
+						TenantID:     user.TenantID,
+						UserID:       &userID,
+						Action:       "mfa.webauthn.clone_suspected",
+						ResourceType: "user",
+						ResourceID:   userID.String(),
+						Metadata:     map[string]interface{}{"name": rec.Name, "stored_counter": stored},
+					})
+				}
+				return ErrWebAuthnCounterNotAdvanced
 			}
 			break
 		}

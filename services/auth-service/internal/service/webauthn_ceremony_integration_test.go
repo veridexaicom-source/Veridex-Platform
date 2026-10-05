@@ -5,6 +5,7 @@ package service_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
@@ -37,6 +39,8 @@ type ceremonyEnv struct {
 	creds  *store.WebAuthnStore
 	userID uuid.UUID
 	auth   *softauth.Authenticator
+	audit  *service.AuditService
+	pool   *pgxpool.Pool
 }
 
 func newCeremonyEnv(t *testing.T) *ceremonyEnv {
@@ -62,6 +66,8 @@ func newCeremonyEnv(t *testing.T) *ceremonyEnv {
 		creds:  credStore,
 		userID: userID,
 		auth:   a,
+		audit:  auditSvc,
+		pool:   pool,
 	}
 }
 
@@ -254,13 +260,12 @@ func TestWebAuthnCeremony_LoginRefusals(t *testing.T) {
 	})
 }
 
-// A counter that goes backwards is how a cloned authenticator shows up. The
-// library keeps the higher stored counter and raises CloneWarning. This test
-// records what the SERVICE does with that signal today: it accepts the login
-// and persists the warning (FinishLogin never reads CloneWarning). It is a
-// recorded finding for the unit 51 owner, not an endorsement. If the service
-// starts refusing a clone warning, this test must change with it.
-func TestWebAuthnCeremony_LowerCounterIsRecordedNotRefused(t *testing.T) {
+// A counter that does not advance is how a cloned authenticator shows up. The
+// library keeps the higher stored counter and raises CloneWarning; the service
+// refuses that login (unit 51 finding 9), persists the warning and audits it.
+// Only the regressing assertion is refused: the next one with a higher counter
+// is accepted, so a legitimate key is not locked out for good.
+func TestWebAuthnCeremony_CounterThatDoesNotAdvanceIsRefused(t *testing.T) {
 	e := newCeremonyEnv(t)
 	if err := e.register(t, softauth.Options{}); err != nil {
 		t.Fatal(err)
@@ -270,15 +275,60 @@ func TestWebAuthnCeremony_LowerCounterIsRecordedNotRefused(t *testing.T) {
 			t.Fatalf("login %d refused: %v", i+1, err)
 		}
 	}
-	low := uint32(1)
-	if _, _, err := e.login(t, softauth.Options{Counter: &low}); err != nil {
-		t.Fatalf("a lower-counter login now fails (%v): the service refuses a clone warning; update this test and the finding", err)
+	n0, warn0 := e.stored(t)
+	if n0 == 0 || warn0 {
+		t.Fatalf("setup: stored counter %d, warning %v; want a non-zero counter and no warning", n0, warn0)
 	}
-	n, warn := e.stored(t)
-	if !warn {
-		t.Fatal("the clone warning was not persisted")
+	for name, c := range map[string]uint32{"lower": n0 - 1, "equal (replayed)": n0, "zero after a non-zero counter": 0} {
+		c := c
+		_, _, err := e.login(t, softauth.Options{Counter: &c})
+		if !errors.Is(err, service.ErrWebAuthnCounterNotAdvanced) {
+			t.Fatalf("%s counter %d: want ErrWebAuthnCounterNotAdvanced, got %v", name, c, err)
+		}
+		n, warn := e.stored(t)
+		if n != n0 || !warn {
+			t.Fatalf("%s: stored counter %d (want %d unchanged) and warning %v (want persisted)", name, n, n0, warn)
+		}
 	}
-	if n != 2 {
-		t.Fatalf("the stored counter went to %d; it must stay at 2", n)
+	// The audit service flushes in the background, so wait for the rows.
+	e.audit.Stop()
+	var rows int
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if err := e.pool.QueryRow(context.Background(),
+			`SELECT count(*) FROM audit_logs WHERE action = 'mfa.webauthn.clone_suspected' AND resource_id = $1`, e.userID.String()).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		if rows >= 3 {
+			break
+		}
+	}
+	if rows != 3 {
+		t.Fatalf("clone-suspected audit rows: %d; want 3 (one per refused login)", rows)
+	}
+	// A later assertion with a higher counter is accepted: the credential is not locked out.
+	next := n0 + 5
+	if _, _, err := e.login(t, softauth.Options{Counter: &next}); err != nil {
+		t.Fatalf("a login with a higher counter was refused after the clone warning: %v", err)
+	}
+	if n, _ := e.stored(t); n != next {
+		t.Fatalf("stored counter %d after the good login, want %d", n, next)
+	}
+}
+
+// Most synced passkeys always report counter 0. They must keep working: a
+// stored 0 never makes a 0 assertion a regression.
+func TestWebAuthnCeremony_AuthenticatorWithoutACounterStillLogsIn(t *testing.T) {
+	e := newCeremonyEnv(t)
+	zero := uint32(0)
+	if err := e.register(t, softauth.Options{Counter: &zero}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, _, err := e.login(t, softauth.Options{Counter: &zero}); err != nil {
+			t.Fatalf("login %d of a counterless authenticator refused: %v", i+1, err)
+		}
+	}
+	if n, warn := e.stored(t); n != 0 || warn {
+		t.Fatalf("stored counter %d, warning %v; want 0 and no warning", n, warn)
 	}
 }
