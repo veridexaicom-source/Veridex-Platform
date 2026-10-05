@@ -141,7 +141,10 @@ trigger; fixing the worker plan's stale §0 (listed in §9).
    own decision.
 8. **Every workflow and every event carries the tenant ID.** One Temporal
    namespace for all tenants is recommended; Gate 35 must confirm it before
-   any phase that handles tenant data.
+   any phase that handles tenant data. **Confirmed 2026-10-05** (Gate 35 step
+   (a), ledger O30, `docs/architecture/tenant-isolation-model.md`): one
+   namespace, `veridex`. Workflow payloads carry tenant identifiers only until
+   payload encryption is decided.
 
 ### 2.2 Names
 
