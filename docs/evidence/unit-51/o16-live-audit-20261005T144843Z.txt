@@ -1,0 +1,24 @@
+gate: unit-51
+check: ledger O16, the catalog-level requirements (1, 3, 4, 5), read only
+captured_utc: 20261005T144843Z
+repo_commit: 1f4986e248159e0e4308f0036709d9e91dca9ba0
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+captured_by: owner (break-glass), script scripts/Test-AuthRlsLive.ps1 running scripts/auth-rls-live-audit.sql
+proof_class: live (read only: SELECTs in a READ ONLY transaction, rolled back)
+result: PASS (every check)
+limitations: R1c shows the connections open at that moment and that one of them is auth_app; it cannot say which pod holds it, and it assumes only auth-service connects as auth_app. R5 excludes schema_migrations (the migration tool's own table) by name, as the CI lint does. Requirements 2 and 6 are not catalog properties and are not checked here. Only the auth database was read.
+
+PASS R0a transaction is read only  [transaction_read_only=on]
+INFO R0b schema version  [40]
+PASS R1a runtime role auth_app is not superuser, BYPASSRLS, createdb, createrole or replication  [super=f bypassrls=f createdb=f createrole=f replication=f]
+PASS R1b the runtime role owns no table; one non-runtime owner owns them all  [owners: authuser]
+PASS R1c a client of this database is connected as auth_app, and none as a superuser or BYPASSRLS role other than postgres  [connections now: auth_app=11]
+PASS R3a every table with row-level security is FORCEd, and none is enabled but unforced  [forced: 33; enabled but not forced: none]
+PASS R3b no policy is named like admin_bypass  [policy names: definer_lookup=5, platform_scope=33, shared_catalogue=3, tenant_isolation=25]
+PASS R3c no policy admits every row, except the owner-only SELECT definer_lookup  [literal-true policies: 5]
+PASS R3d no FORCEd table is left without a policy  [tables without a policy: none]
+PASS R4a the cross-tenant SECURITY DEFINER functions are executable by auth_app and the owner only, never PUBLIC  [9 definer functions: audit_ensure_partitions,auth_bump_rbac_generation,auth_resolve_activation_tenant,auth_resolve_login_tenant,auth_resolve_refresh_token_tenant,auth_resolve_reset_token_tenant,auth_resolve_scim_token_tenant,auth_resolve_sso_provider_tenant,auth_resolve_user_tenant]
+PASS R4b the definer_lookup policies are granted to the table owner alone  [definer_lookup policies: 5]
+PASS R5 every table without row-level security carries an rls-exempt reason (schema_migrations, the migration tool's own table, is excluded by name)  [without RLS: licenses (exempt, reason recorded), rbac_generation (exempt, reason recorded), schema_migrations (NO REASON)]
+
+PASS  every O16 catalog check passed
