@@ -230,10 +230,10 @@ because a backend that verifies the JWT itself needs it.
 
 
 Both are needed. `authResponseHeaders` replaces "any existing conflicting
-headers" (`VERIFIED`, CRD description), but whether Traefik removes a client
-header that auth-service did not return is `ASSUMED`. The strip removes every
-identity header first, so the answer does not matter, and EG5 proves each
-layer is load-bearing on its own.
+headers" (`VERIFIED`, CRD description). The FA-1 harness showed that it also
+removes a hyphenated client header that auth-service did not return, but not
+the underscore spellings (`VERIFIED`, isolated_runtime, Traefik v3.7.13); the
+strip removes those, and EG5 proves each layer is load-bearing on its own.
 
 Rejected: an `authResponseHeadersRegex` such as `^X-`. It would copy any
 `X-` header auth-service ever adds, which widens the trusted set silently.
@@ -576,7 +576,7 @@ both pods on the old digest and no heartbeat alert firing.
 | Other auth-service paths that use Redis (rate limiters, sessions) and how they behave in a Redis outage | Medium | `UNKNOWN`; assessed before the EG20 drill | Auth | FA-2 | FA-2 |
 | One synchronous audit insert per bound request | Medium | Probe traffic is tiny | Auth | Before unit 98 | Unit 98 capacity test |
 | No alert on `rbac_cache_error` (admitted with empty roles) | Low | Backends treat empty roles as none | Auth | Before unit 98 | Unit 98 |
-| Whether Traefik removes an unreturned client header (`ASSUMED`) | Low | Strip middleware, EG5 | Platform | FA-1 | FA-1 |
+| Whether Traefik removes an unreturned client header: answered by the FA-1 harness (isolated_runtime, Traefik v3.7.13): it does for hyphenated names (`authResponseHeaders` alone stopped a spoofed `X-Roles` that auth omitted), but not for underscore spellings, which only the strip removes; with `Connection: X-User-ID` all four identity headers still arrived; with auth down Traefik answered 500 | Low | Strip middleware, EG5 | Platform | FA-1 | Closed by D4 |
 | ForwardAuth latency baseline `UNKNOWN` | Low | Histogram exists | Platform | FA-2 | FA-2 |
 | Second connection path that skips the checkout hook (O33) | Medium | None | Auth | Not set | Not in this plan |
 | `/v1/token/enrich` (token introspection for other services) still fails open on a Redis error and does not check the marker (`VERIFIED`, `token.go` `isRevoked`) | High | Not bound to any route; no caller yet (`UNKNOWN` beyond the router) | Auth | Before any service relies on it | Separate change, owner decision |
