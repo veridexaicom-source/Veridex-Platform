@@ -72,6 +72,7 @@ func TestMembershipLifecycle_ForwardAuthCutoff_ExistingAccessTokenStopsWorkingIm
 
 	rbacCache := cache.NewRBACCache(redisClient, time.Minute, permStore)
 	revocationChecker := handler.NewRedisRevocationChecker(redisClient)
+	markRevocationLoaded(t, redisClient) // unit 52 D17: ForwardAuth denies until the copy is marked whole
 	fa := handler.NewForwardAuthHandler(jwtSvc, rbacCache, auditSvc, revocationChecker)
 
 	doForwardAuth := func() *http.Response {

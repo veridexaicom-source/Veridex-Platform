@@ -110,6 +110,7 @@ func TestControl7Compensation_TerminatedOwnerCannotObtainASession(t *testing.T) 
 	jwksManager.SetKeySetForTesting(pubKeySet)
 	jwtSvc := auth.NewJWTService(jwksManager, "test-audience", "test-issuer")
 	revocationChecker := handler.NewRedisRevocationChecker(redisClient)
+	markRevocationLoaded(t, redisClient) // unit 52 D17: ForwardAuth denies until the copy is marked whole
 	fa := handler.NewForwardAuthHandler(jwtSvc, noopRBACCache{}, auditSvc, revocationChecker)
 
 	doForwardAuth := func() int {

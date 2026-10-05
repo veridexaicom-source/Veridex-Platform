@@ -154,6 +154,15 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	rbacCache := cache.NewRBACCache(redisClient, cfg.RBACCacheTTL, permStore)
 	rbacCache.StartInvalidationListener(ctx)
 
+	// 4a. Revocation sync (unit 52 D12/D17, gate ledger O35/O36): a Redis
+	// heartbeat every 15s, and the copy of the database revocation record
+	// into Redis. Until its first copy sets the marker, ForwardAuth denies.
+	podName, err := os.Hostname()
+	if err != nil {
+		return nil, nil, fmt.Errorf("pod name for the redis heartbeat: %w", err)
+	}
+	go service.NewRevocationSync(tokenStore, impersonationStore, redisClient, podName).Run(ctx)
+
 	// 4b. MFA login-challenge cache — bridges password-verified login to a
 	// completed TOTP/recovery-code check (T-04.2).
 	mfaChallengeStore := cache.NewMFAChallengeStore(redisClient, cfg.MFALoginChallengeTTL)

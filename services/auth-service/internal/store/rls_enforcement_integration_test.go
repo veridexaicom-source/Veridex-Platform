@@ -95,6 +95,7 @@ func seedTenantGraph(ctx context.Context, t *testing.T, owner *pgxpool.Pool, lic
 		{`INSERT INTO departments (tenant_id, name) VALUES ($1, $2)`, []any{g.tenant, "rls-dept-" + u}},
 		{`INSERT INTO api_keys (user_id, key_prefix, key_hash) VALUES ($1, $2, $3)`, []any{g.user, u[:8], "rls-key-" + u}},
 		{`INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, []any{g.user, "rls-rt-" + u}},
+		{`INSERT INTO access_token_cutoffs (user_id, tenant_id, cutoff_at, expires_at) VALUES ($1, $2, now(), now() + interval '15 minutes')`, []any{g.user, g.tenant}},
 		{`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, []any{g.user, "rls-prt-" + u}},
 		{`INSERT INTO user_sessions (user_id, refresh_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`, []any{g.user, "rls-sess-" + u}},
 		{`INSERT INTO user_mfa (user_id, totp_secret_encrypted) VALUES ($1, 'x')`, []any{g.user}},
