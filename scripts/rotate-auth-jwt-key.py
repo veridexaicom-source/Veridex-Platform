@@ -18,6 +18,10 @@ key"):
     python3 scripts/rotate-auth-jwt-key.py switch      # step 2: sign with NEXT
     #   merge, wait for the rollout, then >= 15 minutes (user TOKEN_TTL)
     python3 scripts/rotate-auth-jwt-key.py retire      # step 3: drop PREVIOUS
+    python3 scripts/rotate-auth-jwt-key.py repair      # blank absent slots only
+
+A slot is never deleted, only set to "": the live Secret keeps any key that
+disappears from stringData (see blank_missing).
 
 The owner runs it: it decrypts with the owner's age key. The new private key
 is made by openssl in memory and reaches sops on stdin only. It is never
@@ -183,7 +187,11 @@ def encrypt(sops: str, doc: dict) -> str:
     enc = yaml.safe_load(out)
     got = {a.get("recipient") for a in (enc.get("sops") or {}).get("age") or []}
     sd = enc.get("stringData") or {}
-    if got != recipients() or set(sd) != set(doc["stringData"]) or not all(str(v).startswith("ENC[") for v in sd.values()):
+    # sops leaves an empty value as "" (VERIFIED, sops 3.13); that reveals
+    # only that the slot is unused. Every non-empty value must be encrypted.
+    plain = doc["stringData"]
+    if got != recipients() or set(sd) != set(plain) or not all(
+            str(v).startswith("ENC[") or (v == "" and plain[k] == "") for k, v in sd.items()):
         raise Refused("encrypted output is not encrypted to exactly the .sops.yaml recipients; not written")
     return out
 
@@ -217,8 +225,8 @@ def switch(sd: dict) -> str:
     if bits_of(sd[NEXT_PRIV]) < MIN_BITS:
         raise Refused(f"the next key is under {MIN_BITS} bits")
     old_pub = public_pem(sd[CUR])
-    sd[CUR], sd[PREV] = sd.pop(NEXT_PRIV), old_pub
-    sd.pop(NEXT_PUB)
+    sd[CUR], sd[PREV] = sd[NEXT_PRIV], old_pub
+    sd[NEXT_PRIV] = sd[NEXT_PUB] = ""
     return f"switch-{kid(sd[CUR])[:12]}"
 
 
@@ -227,11 +235,27 @@ def retire(sd: dict) -> str:
         raise Refused("a next key is pre-published; retire comes after switch")
     if not sd.get(PREV):
         raise Refused(f"{PREV} is not set; nothing to retire")
-    sd.pop(PREV)
+    sd[PREV] = ""
     return f"retire-{kid(sd[CUR])[:12]}"
 
 
 STEPS = {"prepublish": prepublish, "switch": switch, "retire": retire}
+
+
+def blank_missing(sd: dict) -> list[str]:
+    """Give every slot a value, "" when unused, and return the slots added.
+
+    Argo CD applies Secrets client-side, and Kubernetes never persists
+    stringData: dropping a key from stringData leaves its old value in the
+    live Secret's data. Step 2 on 2026-10-05 dropped next_public_key_pem
+    that way, the stale value equalled the new signing key, and the new pods
+    refused to start. An empty value overwrites the stale one, and
+    auth-service treats an empty optional key as unset.
+    """
+    missing = sorted(ALLOWED - set(sd))
+    for k in missing:
+        sd[k] = ""
+    return missing
 
 
 def set_annotation(text: str, value: str) -> str:
@@ -254,7 +278,7 @@ def status(sd: dict) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("step", choices=["status", *STEPS])
+    ap.add_argument("step", choices=["status", "repair", *STEPS])
     ap.add_argument("--sops", default="sops", help="sops binary (3.13.x)")
     a = ap.parse_args()
     try:
@@ -263,18 +287,27 @@ def main() -> int:
         if a.step == "status":
             print("\n".join(status(sd)))
             return 0
-        value = STEPS[a.step](sd)
+        missing = blank_missing(sd)
         dep = ROOT / DEPLOYMENT_FILE
-        new_dep = set_annotation(dep.read_text(encoding="utf-8"), value)
+        if a.step == "repair":
+            # Blank the unused slots only: no key, and no annotation, changes.
+            if not missing:
+                print("nothing to repair: every slot is present")
+                return 0
+            value, new_dep = None, None
+        else:
+            value = STEPS[a.step](sd)
+            new_dep = set_annotation(dep.read_text(encoding="utf-8"), value)
         enc = encrypt(a.sops, doc)
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
         return 1
     # Both checks passed; write both files.
     (ROOT / SECRET_FILE).write_text(enc, encoding="utf-8", newline="\n")
-    dep.write_text(new_dep, encoding="utf-8", newline="\n")
-    print(f"wrote {SECRET_FILE}")
-    print(f"wrote {DEPLOYMENT_FILE} ({ANNOTATION}: {value})")
+    print(f"wrote {SECRET_FILE}" + (f" (blanked {', '.join(missing)})" if missing else ""))
+    if new_dep is not None:
+        dep.write_text(new_dep, encoding="utf-8", newline="\n")
+        print(f"wrote {DEPLOYMENT_FILE} ({ANNOTATION}: {value})")
     print("\n".join(status(sd)))
     return 0
 

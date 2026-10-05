@@ -131,6 +131,13 @@ Use `scripts/rotate-auth-jwt-key.py` (one PR per step). Plan and checks:
   access tokens live 15 minutes; Temporal tokens 5).
 - **Restart:** the Secret change alone restarts nothing. The script also sets
   the pod annotation `veridex.io/jwt-key-rotation`, which rolls the pods.
+- **Never delete a slot; blank it.** Argo CD keeps a key that disappears
+  from the Secret's `stringData` in the live Secret. A stale `next` key equal
+  to the new signing key stops auth-service from starting (2026-10-05). The
+  script writes unused slots as `""`; `repair` blanks any slot a file lacks.
+- **If new pods crash-loop mid-step:** the old pods keep serving; don't
+  restart them (they would read the same Secret). Read the new pod's log,
+  fix forward in Git.
 - **If you skip the overlap:** calls carrying a token signed by an
   unpublished key are refused until the next refresh; users log in again.
 - **Already tested:** a token signed by a still-published previous key is
