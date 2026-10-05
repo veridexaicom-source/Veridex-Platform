@@ -30,7 +30,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "rotate-auth-jwt-key.py"
 
-# FAKE_SOPS_MODE: ok | leak | leakbody | leakheader | recipients
+# FAKE_SOPS_MODE: ok | leak | leakbody | leakheader | plainvalue | blanked | recipients
 FAKE_SOPS = r'''
 import base64, json, os, re, sys, yaml
 mode = os.environ.get("FAKE_SOPS_MODE", "ok")
@@ -38,7 +38,7 @@ cmd = sys.argv[1]
 if cmd == "decrypt":
     doc = yaml.safe_load(open(sys.argv[-1], encoding="utf-8"))
     doc.pop("sops", None)
-    doc["stringData"] = {k: base64.b64decode(v[len("ENC[FAKE,"):-1]).decode()
+    doc["stringData"] = {k: base64.b64decode(v[len("ENC[FAKE,"):-1]).decode() if v.startswith("ENC[") else v
                          for k, v in doc["stringData"].items()}
     print(json.dumps(doc))
     sys.exit(0)
@@ -49,8 +49,16 @@ recips = [a.strip() for a in rule["age"].split(",")]
 if mode == "recipients":
     recips = recips[:1]
 plain = dict(doc["stringData"])
-doc["stringData"] = {k: "ENC[FAKE," + base64.b64encode(v.encode()).decode() + "]" for k, v in plain.items()}
-first = next(iter(plain.values()))
+# Like real sops, an empty value stays "" (not encrypted).
+doc["stringData"] = {k: "ENC[FAKE," + base64.b64encode(v.encode()).decode() + "]" if v else ""
+                     for k, v in plain.items()}
+first = next(v for v in plain.values() if v)
+if mode == "plainvalue":  # one non-empty value left unencrypted
+    k = next(k for k, v in plain.items() if v)
+    doc["stringData"][k] = "not-encrypted"
+if mode == "blanked":  # a non-empty value comes back empty (data loss)
+    k = next(k for k, v in plain.items() if v)
+    doc["stringData"][k] = ""
 if mode == "leak":
     doc["metadata"]["annotations"] = {"leak": first}
 if mode == "leakbody":  # one base64 body line, no PEM header
@@ -201,12 +209,26 @@ class Run(unittest.TestCase):
         self.assertIn(msg, err)
         self.assertEqual(self.files(), before, "a refused step must write nothing")
 
+    def apply(self, live: dict) -> dict:
+        """What Argo CD's client-side apply leaves in the live Secret.
+
+        stringData is never stored: its keys are merged into data, and a
+        key that disappears from stringData keeps its old value. So the
+        live Secret is the running merge of every committed version.
+        """
+        sd = self.read_secret()
+        self.assertEqual(set(sd), self.mod.ALLOWED, "every slot must be written, never dropped")
+        live.update(sd)
+        self.assertEqual(live, sd, "the live Secret must equal the committed one")
+        return {k for k, v in live.items() if v}
+
     def test_full_rotation(self):
         kid1 = self.mod.kid(self.k1)
+        live = {"private_key_pem": self.k1}
         rc, out, err = self.run_main("prepublish")
         self.assertEqual(rc, 0, err)
+        self.assertEqual(self.apply(live), {"private_key_pem", "next_public_key_pem", "next_private_key_pem"})
         sd = self.read_secret()
-        self.assertEqual(set(sd), {"private_key_pem", "next_public_key_pem", "next_private_key_pem"})
         self.assertEqual(sd["private_key_pem"], self.k1, "prepublish must not change the signing key")
         kid2 = self.mod.kid(sd["next_public_key_pem"])
         self.assertEqual(kid2, self.mod.kid(sd["next_private_key_pem"]))
@@ -218,8 +240,10 @@ class Run(unittest.TestCase):
 
         rc, out, err = self.run_main("switch")
         self.assertEqual(rc, 0, err)
+        # The 2026-10-05 failure: a stale next_public_key_pem equal to the
+        # new signing key stopped auth-service from starting.
+        self.assertEqual(self.apply(live), {"private_key_pem", "previous_public_key_pem"})
         sd = self.read_secret()
-        self.assertEqual(set(sd), {"private_key_pem", "previous_public_key_pem"})
         self.assertEqual(self.mod.kid(sd["private_key_pem"]), kid2)
         self.assertEqual(self.mod.kid(sd["previous_public_key_pem"]), kid1)
         self.assertTrue(sd["previous_public_key_pem"].startswith("-----BEGIN PUBLIC KEY-----"),
@@ -228,12 +252,39 @@ class Run(unittest.TestCase):
 
         rc, out, err = self.run_main("retire")
         self.assertEqual(rc, 0, err)
-        sd = self.read_secret()
-        self.assertEqual(set(sd), {"private_key_pem"})
-        self.assertEqual(self.mod.kid(sd["private_key_pem"]), kid2)
+        self.assertEqual(self.apply(live), {"private_key_pem"})
+        self.assertEqual(self.mod.kid(self.read_secret()["private_key_pem"]), kid2)
         self.assertEqual(self.annotation(), f"retire-{kid2[:12]}")
         dep = (self.tmp / self.mod.DEPLOYMENT_FILE).read_text(encoding="utf-8")
         self.assertEqual(dep.count(self.mod.ANNOTATION), 1)
+
+        # A second rotation from here works the same way.
+        rc, _, err = self.run_main("prepublish")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.apply(live), {"private_key_pem", "next_public_key_pem", "next_private_key_pem"})
+
+    def test_repair_blanks_dropped_slots_only(self):
+        # The committed state after the faulty step 2: next_* dropped.
+        prev = self.mod.public_pem(genkey(2048))
+        self.write_secret({"private_key_pem": self.k1, "previous_public_key_pem": prev})
+        dep_before = (self.tmp / self.mod.DEPLOYMENT_FILE).read_bytes()
+        rc, out, err = self.run_main("repair")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("blanked next_private_key_pem, next_public_key_pem", out)
+        sd = self.read_secret()
+        self.assertEqual(sd, {"private_key_pem": self.k1, "previous_public_key_pem": prev,
+                              "next_public_key_pem": "", "next_private_key_pem": ""})
+        self.assertEqual((self.tmp / self.mod.DEPLOYMENT_FILE).read_bytes(), dep_before,
+                         "repair must not roll the pods")
+        # Idempotent: a second run writes nothing.
+        before = self.files()
+        rc, out, _ = self.run_main("repair")
+        self.assertEqual(rc, 0)
+        self.assertIn("nothing to repair", out)
+        self.assertEqual(self.files(), before)
+        # And the next step proceeds from the repaired state.
+        self.assertEqual(self.run_main("retire")[0], 0)
+        self.assertEqual({k for k, v in self.read_secret().items() if v}, {"private_key_pem"})
 
     def test_status_writes_nothing(self):
         before = self.files()
@@ -304,6 +355,13 @@ class Run(unittest.TestCase):
             with self.subTest(mode):
                 os.environ["FAKE_SOPS_MODE"] = mode
                 self.assert_refused("prepublish", msg=msg)
+
+    def test_unencrypted_value_refused(self):
+        # Empty values may stay plain; a non-empty one never may.
+        for mode in ("plainvalue", "blanked"):
+            with self.subTest(mode):
+                os.environ["FAKE_SOPS_MODE"] = mode
+                self.assert_refused("prepublish", msg="exactly the .sops.yaml recipients")
 
     def test_wrong_recipients_refused(self):
         os.environ["FAKE_SOPS_MODE"] = "recipients"
