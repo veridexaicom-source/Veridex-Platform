@@ -69,7 +69,7 @@ spec:
           # Must equal the auth-service
           # container's digest -- migrations and the server ship in the same
           # image; a contract test enforces it.
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:3f6e398a7355308ab821bd12b6695dc52441ebf6059f794812d6351953c8df9d
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:a4f25883ce057a145e5c26434f37e336db21b1158bb95c5892df6b885c15dee8
           imagePullPolicy: IfNotPresent
           command: ["/app/migrate", "-up"]
           workingDir: /app
@@ -98,7 +98,7 @@ spec:
               readOnly: true
       containers:
         - name: auth-service
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:3f6e398a7355308ab821bd12b6695dc52441ebf6059f794812d6351953c8df9d
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:a4f25883ce057a145e5c26434f37e336db21b1158bb95c5892df6b885c15dee8
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
