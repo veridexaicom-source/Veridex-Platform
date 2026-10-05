@@ -66,9 +66,10 @@ From `docs/Engineering Documents/temporal-nats-worker-scope.md` (T1a row):
 | T0 closed | **Met 2026-10-05**: EG1-EG12 evidenced, EG5 built and required (`docs/evidence/unit-66/t0-closure-2026-10-05.md`). Unit 66 itself stays open by design (O21) |
 | Gate 35 (tenant-to-namespace model) | **Decision met 2026-10-05** (step (a), ledger O30): shared namespaces, one Temporal namespace; mechanism PostgreSQL RLS bound per transaction. Closure (step (b)) waits for Gate 29's drill |
 | Temporal ingress from `veridex-auth` | Not done; it is T1a build work. auth-service becomes a Temporal client and needs an allowlist role and network rules (runbook, "Adding a Temporal client") |
-| This plan's open items due "before T1a" | TM-11 and TM-12: not done. TM-13: **accepted until the first production tenant** (ledger O31) |
+| This plan's open items due "before T1a" | TM-11: **verified 2026-10-05** (`tm11-drill-2026-10-05.md`). TM-12: not done. TM-13: **accepted until the first production tenant** (ledger O31) |
 
 **Statement:** the "Temporal client mTLS + authorizer" and "T0 closed"
 prerequisites for T1a are met (T0 on 2026-10-05), and Gate 35's decision is
 recorded (O30). TM-13 is accepted until the first production tenant
-(O31). T1a can't start until the TM-11 and TM-12 drills are done.
+(O31), and TM-11 is verified. T1a can't start until the TM-12 rotation
+rehearsal is done.
