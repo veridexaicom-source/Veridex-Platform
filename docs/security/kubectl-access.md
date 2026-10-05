@@ -6,7 +6,7 @@ Two credentials, deliberately kept apart. Evidence labels per
 | | Daily | Break-glass |
 |---|---|---|
 | Identity | ServiceAccount `veridex-access/veridex-operator` | k3s built-in `system:admin` certificate |
-| Rights | **Read-only** (`veridex-operator-read`): get/list/watch, **no Secrets, no exec**; plus GET-only VictoriaMetrics queries through `vm-readonly` (below) | Full cluster-admin (`system:masters`) |
+| Rights | **Read-only** (`veridex-operator-read`): get/list/watch, **no Secrets, no exec**; plus GET-only VictoriaMetrics queries through `vm-readonly`, and HTTP GET/POST to the `auth-service` API through the service proxy (both below) | Full cluster-admin (`system:masters`) |
 | Revocable | **Yes** — delete the token Secret | **No** — only by rotating k3s's certificates |
 | Kubeconfig | `~/.kube/config`, context `veridex-netcup` | `~/.kube/veridex-netcup-breakglass.yaml` only |
 | Use for | looking at the cluster | exec, emergency mutations, anything read-only cannot do |
@@ -58,6 +58,28 @@ kubectl get --raw "/api/v1/namespaces/monitoring/services/vm-readonly:http/proxy
 ```
 
 URL-encode the query (for example with `[uri]::EscapeDataString(...)`).
+
+## Calling auth-service (service proxy)
+
+The website prototype (apps/site in the veridex-site repo) signs in
+against the real auth-service, and its live verification needs the API
+from the workstation. The daily identity may send HTTP GET and POST to
+a Service called `auth-service` (Role
+`veridex-operator-auth-api-proxy`, owner decision 2026-10-05), and
+nothing else: no other Service, no PUT, PATCH or DELETE, and no pod
+tunnel of any kind -- `pods/portforward` stays impossible, which also
+means no auth-redis or auth-CNPG reach. Like vm-readonly, the Service
+name is stable, so the grant is narrowed by `resourceNames` instead of
+granting port-forward.
+
+```powershell
+kubectl get --raw "/api/v1/namespaces/veridex-auth/services/http:auth-service:8080/proxy/openapi.json"
+```
+
+POSTs go through the same prefix (kubectl proxy or an equivalent local
+forwarder), for example `.../proxy/v1/token/create`. Revoke by removing
+the block from `kubernetes/cluster/access/operator.yaml` through a
+reviewed change.
 
 ## Break-glass use
 

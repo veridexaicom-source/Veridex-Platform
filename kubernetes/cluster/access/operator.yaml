@@ -181,3 +181,59 @@ subjects:
   - kind: ServiceAccount
     name: veridex-operator
     namespace: veridex-access
+---
+# The second proxy grant: HTTP to the auth-service API, and to nothing
+# else (owner decision 2026-10-05). Purpose: the local website prototype
+# (apps/site in the veridex-site repo) links its Identity pages to the
+# real auth-service, and the live verification of that link -- login,
+# MFA, password reset, token revocation -- must reach the API from the
+# operator workstation. Port-forward could not be used for this: RBAC
+# for `pods/portforward` names pods, whose names change with every
+# rollout, so a grant would be either blanket or broken; the API-server
+# service proxy names the Service, which is stable, so this follows the
+# vm-query pattern above.
+#
+# Why cluster-scoped (CLAUDE.md section 13 justification, same as
+# vm-query): a namespaced RoleBinding in `veridex-auth` naming this
+# ServiceAccount from `veridex-access` is refused by the O10 guard
+# veridex-deny-privileged-rolebindings -- no cross-namespace
+# ServiceAccount subjects in data-classified namespaces (see PR #203).
+#
+# What it allows: HTTP GET and POST to a Service called `auth-service`,
+# any port, any namespace, and nothing else. Only one exists
+# (veridex-auth); this identity cannot create Services; any new one
+# arrives through reviewed Git. auth-redis and the auth CNPG cannot be
+# reached through it: they are not exposed as a Service called
+# auth-service, and the service proxy is HTTP only -- no pod tunnel.
+# PUT, PATCH and DELETE are deliberately absent: the site calls read
+# and create endpoints (/v1/token/create, /v1/token/refresh,
+# /v1/token/revoke, /v1/auth/mfa/verify, /v1/auth/password-reset/*) and
+# the OpenAPI/JWKS documents, all GET or POST.
+#
+# Revoke: delete this block through a reviewed change; access stops at
+# the next Argo CD sync.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: veridex-operator-auth-api-proxy
+rules:
+  - apiGroups: [""]
+    resources: ["services/proxy"]
+    # The API server names the proxied object by the raw path segment
+    # (see vm-query above), so every spelling of the port part is
+    # listed: bare name, named port, explicit port, scheme-prefixed.
+    resourceNames: ["auth-service", "auth-service:http", "auth-service:8080", "http:auth-service:8080"]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: veridex-operator-auth-api-proxy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: veridex-operator-auth-api-proxy
+subjects:
+  - kind: ServiceAccount
+    name: veridex-operator
+    namespace: veridex-access
