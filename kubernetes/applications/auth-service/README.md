@@ -97,6 +97,7 @@ Velero (gate ledger O5: one restore mechanism per data set).
 | `auth-audit-key` | `hmac_key` | generated |
 | `auth-jwt-signing-key` | `private_key_pem`, optional `next_public_key_pem`, `previous_public_key_pem` | generated RSA-3072; rotated with `scripts/rotate-auth-jwt-key.py` (`internal/auth/keyset.go`) |
 | `auth-mfa-key` | `encryption_key_hex` | generated (32 bytes) |
+| `auth-sso-key` | `encryption_key_hex` | generated (32 bytes, `new-auth-secrets.py --sso-key`); seals tenant OIDC client secrets |
 | `auth-internal-service-key` | `internal_service_api_key` | generated |
 | `auth-rag-orchestrator-internal-key` | `internal_service_api_key` | generated; rag-orchestrator must use the same value |
 | `auth-cnpg-b2-writer` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` | B2 key via `New-AuthCnpgB2Writer.ps1` |
