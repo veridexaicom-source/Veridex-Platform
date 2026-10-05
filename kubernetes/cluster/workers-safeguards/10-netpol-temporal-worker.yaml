@@ -40,9 +40,12 @@ spec:
             app.kubernetes.io/component: frontend
       toPorts:
         - ports: [{port: "7233", protocol: TCP}]
-    # TEMPORARY -- TM-11 drill (threat model; ledger O31 context): the
-    # worker's egress to auth-service :8080 is removed, so from the worker's
-    # side auth-service is down. Restored by the follow-up PR within minutes.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-auth
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
 ---
 # The namespace Job (kubernetes/applications/temporal-workers/
 # namespace-job.yaml): the Temporal frontend, and auth-service on 8080 for its
