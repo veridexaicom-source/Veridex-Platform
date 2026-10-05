@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED` |
+| Status | `APPROVED` 2026-10-05 (#476); build in progress |
 | Owner | Platform |
 | Created | 2026-10-05 |
 | Last revised | 2026-10-05 |
@@ -128,7 +128,7 @@ In: D1-D12. Out: section 3.2.
 
 | ID | Deliverable | Type | Owner | Repository path | Depends on |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Temporal allowlist entries for `veridex-auth/auth-service` and `veridex-workers/temporal-worker-lifecycle` (`veridex:write`), plus authorizer matrix rows | code/test | Platform | `services/auth-service/internal/service/temporal_token.go`, `tests/temporal-authz/` | None |
+| D1 | Temporal roles (`veridex:write`): an allowlist entry for `veridex-workers/temporal-worker-lifecycle`; auth-service's own role minted in-process and kept OUT of the allowlist the token endpoint serves (so no projected token can obtain it over HTTP); authorizer matrix rows | code/test | Platform | `services/auth-service/internal/service/temporal_token.go`, `tests/temporal-authz/` | None |
 | D2 | auth-service Temporal client: TLS with the frontend CA, an in-process token provider (refresh at half-life), a lazy client, names `veridex` and `temporal-worker-lifecycle`; offboard input without `reason` (kept in audit); provisioning ID `tenant-provision-v1-<tenant>` | code/test | Platform | `services/auth-service/cmd/server/main.go`, `internal/temporalclient/` (new), `internal/handler/admin_tenant*.go` | D1 |
 | D3 | Lifecycle routes (`/internal/v1/tenants/{id}/export`, `/transitions`, `/purge`, `/tenants/active-ids`) behind a workload-identity check that admits only the lifecycle worker; shared key refused on the three write routes | code/test | Platform | `services/auth-service/internal/router/router.go`, `internal/middleware/` | None |
 | D4 | Lifecycle package: three workflows, activities (HTTP to auth-service with the projected token; `EnsureProvisioningStarted` through the worker's client), queue `temporal-worker-lifecycle`, queue-group selection in `cmd/worker` | code/test | Platform | `services/temporal-worker/internal/lifecycle/` (new), `internal/queues/`, `cmd/worker/` | D3 |

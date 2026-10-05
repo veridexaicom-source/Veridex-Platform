@@ -3,11 +3,14 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
@@ -95,6 +98,19 @@ type tenantProvisioningWorkflowInput struct {
 	TenantID uuid.UUID `json:"tenant_id"`
 }
 
+// TenantProvisioningVersion is the version of the provisioning step list
+// (T1a plan section 8.3). v1 is a guard step only; ingestion-service adds
+// its upload-policy step as v2. A new version gives every tenant a new
+// workflow ID, so the reconcile provisions them all again under it.
+const TenantProvisioningVersion = "v1"
+
+// TenantProvisioningWorkflowID is the deterministic workflow ID for a
+// tenant's provisioning under the current version. The lifecycle worker's
+// code pins the same value in its own test.
+func TenantProvisioningWorkflowID(tenantID uuid.UUID) string {
+	return "tenant-provision-" + TenantProvisioningVersion + "-" + tenantID.String()
+}
+
 // startProvisioning fires TenantProvisioningWorkflow (temporal-workers) for a
 // newly created tenant. Best-effort: logs and returns on any failure to
 // connect or start rather than propagating an error, since the tenant is
@@ -106,10 +122,18 @@ func (h *AdminTenantHandler) startProvisioning(ctx context.Context, tenantID uui
 		return
 	}
 	_, err := h.Temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
-		ID:        "tenant-provision-" + tenantID.String(),
+		ID:        TenantProvisioningWorkflowID(tenantID),
 		TaskQueue: h.TaskQueue,
+		// A failed run may be started again (by the reconcile); a running
+		// or completed one is never duplicated.
+		WorkflowIDReusePolicy:                    enumspb.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY,
+		WorkflowExecutionErrorWhenAlreadyStarted: true,
 	}, "TenantProvisioningWorkflow", tenantProvisioningWorkflowInput{TenantID: tenantID})
-	if err != nil {
+	var started *serviceerror.WorkflowExecutionAlreadyStarted
+	switch {
+	case errors.As(err, &started):
+		slog.Info("tenant provisioning already started", "tenant_id", tenantID)
+	case err != nil:
 		slog.Warn("tenant provisioning workflow start failed; hourly reconcile will backfill", "tenant_id", tenantID, "error", err)
 	}
 }

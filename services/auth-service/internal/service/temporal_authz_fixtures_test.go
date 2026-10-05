@@ -104,12 +104,19 @@ func TestWriteTemporalAuthzFixtures(t *testing.T) {
 	parts := strings.Split(worker, ".")
 	tampered := parts[0] + "." + strings.TrimRight(parts[1], "A") + "B." + parts[2]
 
+	self, _, err := svc(current).MintSelfTemporalToken(temporalAudience)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	fixtures := map[string]any{
 		"jwks": set,
 		"tokens": map[string]string{
 			"worker":         worker,
 			"namespace_init": mint(svc(current), "veridex-workers", "temporal-namespace-init", temporalAudience),
 			"web":            mint(svc(current), "veridex-messaging", "temporal-web", temporalAudience),
+			"lifecycle":      mint(svc(current), "veridex-workers", "temporal-worker-lifecycle", temporalAudience),
+			"auth_service":   self,
 			"previous_key":   mint(svc(previous), "veridex-workers", "temporal-worker", temporalAudience),
 			"rogue_key":      mint(svc(rogue), "veridex-workers", "temporal-worker", temporalAudience),
 			"wrong_aud":      mint(svc(current), "veridex-workers", "temporal-worker", "temporal-frontend-other"),

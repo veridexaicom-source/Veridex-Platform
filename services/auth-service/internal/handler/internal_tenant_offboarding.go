@@ -13,9 +13,10 @@ import (
 )
 
 // InternalTenantOffboardingHandler serves D169's narrow internal surface
-// (/internal/v1/tenants/{id}/*), gated by the same ServiceAPIKey as the rest
-// of /internal/v1 -- called exclusively by temporal-workers'
-// TenantOffboardingWorkflow, never routed externally (see auth-ingressroute
+// (/internal/v1/tenants/{id}/*). Since T1a plan D3 it is gated by the
+// lifecycle worker's workload identity (middleware.RequireWorkload), not
+// the ServiceAPIKey the rest of /internal/v1 uses -- called exclusively by
+// the lifecycle worker's TenantOffboardingWorkflow, never routed externally (see auth-ingressroute
 // internal-only endpoint list). Deliberately separate from the AdminGuard
 // /v1/admin/tenants/{id}/transitions path: a workflow activity is a trusted
 // internal caller, not an authenticated human admin, and should not need an

@@ -16,7 +16,7 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwa"
 	"github.com/lestrrat-go/jwx/v2/jwk"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	temporalclient "go.temporal.io/sdk/client"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/temporalclient"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
@@ -305,6 +305,10 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	// When set, a verifier that cannot be built (missing CA, bad URL) stops
 	// the boot rather than silently leaving the endpoint unserved.
 	var workloadTemporalTokenHandler *handler.WorkloadTemporalTokenHandler
+	// The same verifier guards the tenant lifecycle routes (T1a plan D3).
+	// An interface, assigned only when built: a nil *Verifier inside a
+	// non-nil interface would panic on the first request instead of 503.
+	var workloadVerifier middleware.WorkloadVerifier
 	if cfg.WorkloadIdentityEnabled() {
 		verifier, err := workloadidentity.New(workloadidentity.Config{
 			Issuer:    cfg.WorkloadIdentityIssuer,
@@ -316,6 +320,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		if err != nil {
 			return nil, nil, fmt.Errorf("workload identity: %w", err)
 		}
+		workloadVerifier = verifier
 		workloadTemporalTokenHandler = handler.NewWorkloadTemporalTokenHandler(verifier, tokenSvc, cfg.TemporalTokenAudience)
 		slog.Info("workload temporal-token endpoint enabled", "issuer", cfg.WorkloadIdentityIssuer, "audience", cfg.WorkloadIdentityAudience, "temporal_audience", cfg.TemporalTokenAudience)
 	}
@@ -332,16 +337,25 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	// rather than failing this service's own boot (matches data-consistency's
 	// erasure-endpoint precedent).
 	adminTenantOffboardHandler := handler.NewAdminTenantOffboardHandler(cfg.TemporalTaskQueue, cfg.TenantSuspensionGracePeriod)
+	adminTenantOffboardHandler.Audit = auditSvc
+	// T1a plan D2: TLS to the frontend and a token auth-service mints for
+	// itself. A lazy client: it connects on first use, so a Temporal outage
+	// at boot does not disable it until the next restart. A configuration
+	// error (unreadable CA) is logged and leaves both paths in their
+	// fallback (offboard 503, provisioning via the hourly reconcile).
 	if cfg.TemporalHost != "" {
-		temporalClient, err := temporalclient.Dial(temporalclient.Options{
-			HostPort:  cfg.TemporalHost,
-			Namespace: cfg.TemporalNamespace,
-		})
+		temporalClient, err := temporalclient.New(temporalclient.Config{
+			HostPort:   cfg.TemporalHost,
+			Namespace:  cfg.TemporalNamespace,
+			CAFile:     cfg.TemporalCAFile,
+			ServerName: cfg.TemporalServerName,
+		}, temporalclient.NewProvider(tokenSvc, cfg.TemporalTokenAudience))
 		if err != nil {
-			slog.Error("temporal dial failed; tenant-offboard endpoint will 503, tenant provisioning will fall back to hourly reconcile", "error", err)
+			slog.Error("temporal client not configured; tenant-offboard endpoint will 503, tenant provisioning will fall back to hourly reconcile", "error", err)
 		} else {
 			adminTenantOffboardHandler.Temporal = temporalClient
 			adminTenantHandler.Temporal = temporalClient
+			slog.Info("temporal client configured", "host", cfg.TemporalHost, "namespace", cfg.TemporalNamespace, "task_queue", cfg.TemporalTaskQueue)
 		}
 	}
 
@@ -377,6 +391,7 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		InternalGate:              internalGateHandler,
 		ServiceToken:              serviceTokenHandler,
 		WorkloadTemporalToken:     workloadTemporalTokenHandler,
+		WorkloadVerifier:          workloadVerifier,
 		TenantAdmin:               tenantAdminHandler,
 		InternalTenantOffboarding: internalTenantOffboardingHandler,
 		AdminImpersonation:        adminImpersonationHandler,

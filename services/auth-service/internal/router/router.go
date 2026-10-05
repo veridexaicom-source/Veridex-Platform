@@ -11,40 +11,50 @@ import (
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/config"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/handler"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/workloadidentity"
 )
 
+// LifecycleWorker is the only workload admitted to the tenant lifecycle
+// routes (T1a plan D3): the temporal-worker-lifecycle Deployment's
+// ServiceAccount, whose activities run TenantOffboarding and the
+// provisioning reconcile.
+var LifecycleWorker = workloadidentity.Identity{Namespace: "veridex-workers", ServiceAccount: "temporal-worker-lifecycle"}
+
 type Dependencies struct {
-	Config                       *config.Config
-	Health                       *handler.HealthHandler
-	ForwardAuth                  *handler.ForwardAuthHandler
-	Token                        *handler.TokenHandler
-	User                         *handler.UserHandler
-	RBAC                         *handler.RBACHandler
-	TenantEntitlement            *handler.TenantEntitlementHandler
-	Directory                    *handler.DirectoryHandler
-	InternalPrincipals           *handler.InternalPrincipalsHandler
-	AdminUser                    *handler.AdminUserHandler
-	AdminTenant                  *handler.AdminTenantHandler
-	AdminRole                    *handler.AdminRoleHandler
-	AdminPermission              *handler.AdminPermissionHandler
-	AdminDepartment              *handler.AdminDepartmentHandler
-	AdminAPIKey                  *handler.AdminAPIKeyHandler
-	AdminLLMProvider             *handler.AdminLLMProviderHandler
-	AdminBulk                    *handler.AdminBulkHandler
-	AdminJob                     *handler.AdminJobHandler
-	AdminSession                 *handler.AdminSessionHandler
-	AdminDSAR                    *handler.AdminDSARHandler
-	AdminAudit                   *handler.AdminAuditHandler
-	PasswordReset                *handler.PasswordResetHandler
-	UserAPIKey                   *handler.UserAPIKeyHandler
-	MFA                          *handler.MFAHandler
-	MFAVerify                    *handler.MFAVerifyHandler
-	AdminGroup                   *handler.AdminGroupHandler
-	WebAuthn                     *handler.WebAuthnHandler
-	InternalService              *handler.InternalServiceHandler
-	InternalGate                 *handler.InternalGateHandler
-	ServiceToken                 *handler.ServiceTokenHandler
-	WorkloadTemporalToken        *handler.WorkloadTemporalTokenHandler // nil: workload identity off, route not served
+	Config                *config.Config
+	Health                *handler.HealthHandler
+	ForwardAuth           *handler.ForwardAuthHandler
+	Token                 *handler.TokenHandler
+	User                  *handler.UserHandler
+	RBAC                  *handler.RBACHandler
+	TenantEntitlement     *handler.TenantEntitlementHandler
+	Directory             *handler.DirectoryHandler
+	InternalPrincipals    *handler.InternalPrincipalsHandler
+	AdminUser             *handler.AdminUserHandler
+	AdminTenant           *handler.AdminTenantHandler
+	AdminRole             *handler.AdminRoleHandler
+	AdminPermission       *handler.AdminPermissionHandler
+	AdminDepartment       *handler.AdminDepartmentHandler
+	AdminAPIKey           *handler.AdminAPIKeyHandler
+	AdminLLMProvider      *handler.AdminLLMProviderHandler
+	AdminBulk             *handler.AdminBulkHandler
+	AdminJob              *handler.AdminJobHandler
+	AdminSession          *handler.AdminSessionHandler
+	AdminDSAR             *handler.AdminDSARHandler
+	AdminAudit            *handler.AdminAuditHandler
+	PasswordReset         *handler.PasswordResetHandler
+	UserAPIKey            *handler.UserAPIKeyHandler
+	MFA                   *handler.MFAHandler
+	MFAVerify             *handler.MFAVerifyHandler
+	AdminGroup            *handler.AdminGroupHandler
+	WebAuthn              *handler.WebAuthnHandler
+	InternalService       *handler.InternalServiceHandler
+	InternalGate          *handler.InternalGateHandler
+	ServiceToken          *handler.ServiceTokenHandler
+	WorkloadTemporalToken *handler.WorkloadTemporalTokenHandler // nil: workload identity off, route not served
+	// WorkloadVerifier checks projected ServiceAccount tokens on the tenant
+	// lifecycle routes. nil (workload identity off): those routes answer 503.
+	WorkloadVerifier             middleware.WorkloadVerifier
 	TenantAdmin                  *handler.TenantAdminHandler
 	InternalTenantOffboarding    *handler.InternalTenantOffboardingHandler
 	AdminSSO                     *handler.AdminSSOHandler
@@ -110,62 +120,71 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 
 	// Internal service-to-service API — a separate credential class from
 	// end-user JWTs and admin scopes (middleware.ServiceAPIKey, not
-	// JWTAuth/AdminGuard). Never routed externally; Traefik must not expose
+	// JWTAuth/AdminGuard), except the tenant lifecycle routes, which take
+	// the lifecycle worker's workload identity instead (T1a plan D3). Never routed externally; Traefik must not expose
 	// this path outside the cluster (see auth-ingressroute.yaml's internal-
 	// only endpoint list).
 	r.Route("/internal/v1", func(r chi.Router) {
-		r.Use(middleware.ServiceAPIKey(cfg.InternalServiceAPIKey))
-		r.Get("/users/{id}/email", deps.InternalService.GetUserEmail)
-		r.Get("/users/{id}/principal", deps.InternalService.GetUserPrincipal)
-		// Cross-service ACL principal validation. file-manager owns
-		// document_acl_grants but not users/groups/roles -- those are this
-		// service's tables, in a different database -- so it cannot validate
-		// a grant's principal locally, which is what its own SQL attempted.
-		r.Post("/principals/validate", deps.InternalPrincipals.Validate)
-		r.Get("/tenants/customer-ids", deps.InternalService.ListActiveCustomerTenantIDs)
-		// All active tenants regardless of type — temporal-workers'
-		// provisioning reconciler. Separate from customer-ids above, whose
-		// customer-only filter its own caller depends on.
-		r.Get("/tenants/active-ids", deps.InternalService.ListActiveTenantIDs)
-		// hitl-service's manual-escalation notification: "the supervisor" is
-		// every active tenant-admin for the review's tenant.
-		r.Get("/tenants/{id}/admin-user-ids", deps.InternalService.ListTenantAdminUserIDs)
-
-		// HITL gate-signing (Phase 3b, EG-15): gate-scoped second-factor
-		// verification + the synchronous hash-chained audit write. These
-		// never issue tokens — see InternalGateHandler.
-		r.Post("/gate/challenge", deps.InternalGate.CreateChallenge)
-		r.Post("/gate/mfa/verify", deps.InternalGate.VerifyTOTP)
-		r.Post("/gate/webauthn/begin", deps.InternalGate.WebAuthnBegin)
-		r.Post("/gate/webauthn/finish", deps.InternalGate.WebAuthnFinish)
-		r.Post("/audit/log", deps.InternalGate.AuditLog)
-
-		// D169 (Phase 13a): tenant offboarding workflow's narrow surface,
-		// called exclusively by temporal-workers' TenantOffboardingWorkflow.
-		r.Post("/tenants/{id}/export", deps.InternalTenantOffboarding.Export)
-		r.Post("/tenants/{id}/transitions", deps.InternalTenantOffboarding.Transition)
-		r.Post("/tenants/{id}/purge", deps.InternalTenantOffboarding.Purge)
-
-		// Phase 3e EG-63: independent hash-chain verification, called by
-		// the audit-chain-verify CronJob (docintel namespace).
-		r.Get("/audit/verify-chain", deps.InternalGate.VerifyAuditChain)
-
-		// Independent anchoring and full-history verification (migration
-		// 038), called by the audit-worm-anchor and audit-worm-verify
-		// CronJobs (docs/architecture/auth-audit-design.md section 5).
-		r.Post("/audit/checkpoints", deps.InternalGate.CreateAuditCheckpoint)
-		r.Get("/audit/checkpoints/pending", deps.InternalGate.PendingAuditCheckpoints)
-		r.Post("/audit/checkpoints/{seq}/anchored", deps.InternalGate.ConfirmAuditCheckpoint)
-		r.Post("/audit/verify-full", deps.InternalGate.VerifyAuditFull)
-
-		// Service-token minting (Phase 3c, EG-31): short-lived tenant-scoped
-		// JWTs for in-cluster service callers. Rate limited per caller IP
-		// (~8/s, burst 50) so a faulty/looping worker can't turn auth-service
-		// into a token-minting hot loop — well above legitimate demand, which
-		// is further reduced by the workers' own per-tenant token cache.
+		// T1a plan D3: TenantOffboardingWorkflow's narrow surface (D169).
+		// Only the lifecycle worker's own workload identity opens it; the
+		// shared API key, which opens every other route here, does not.
 		r.Group(func(r chi.Router) {
-			r.Use(middleware.SharedRateLimiter(deps.Redis, "service-tokens", 8, 50))
-			r.Post("/service-tokens", deps.ServiceToken.Mint)
+			r.Use(middleware.RequireWorkload(deps.WorkloadVerifier, LifecycleWorker))
+			r.Post("/tenants/{id}/export", deps.InternalTenantOffboarding.Export)
+			r.Post("/tenants/{id}/transitions", deps.InternalTenantOffboarding.Transition)
+			r.Post("/tenants/{id}/purge", deps.InternalTenantOffboarding.Purge)
+		})
+		// All active tenants regardless of type: the provisioning
+		// reconcile (lifecycle worker), and key holders as before. Separate
+		// from customer-ids below, whose customer-only filter its own caller
+		// depends on.
+		r.With(middleware.ServiceAPIKeyOrWorkload(cfg.InternalServiceAPIKey, deps.WorkloadVerifier, LifecycleWorker)).
+			Get("/tenants/active-ids", deps.InternalService.ListActiveTenantIDs)
+
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.ServiceAPIKey(cfg.InternalServiceAPIKey))
+			r.Get("/users/{id}/email", deps.InternalService.GetUserEmail)
+			r.Get("/users/{id}/principal", deps.InternalService.GetUserPrincipal)
+			// Cross-service ACL principal validation. file-manager owns
+			// document_acl_grants but not users/groups/roles -- those are this
+			// service's tables, in a different database -- so it cannot validate
+			// a grant's principal locally, which is what its own SQL attempted.
+			r.Post("/principals/validate", deps.InternalPrincipals.Validate)
+			r.Get("/tenants/customer-ids", deps.InternalService.ListActiveCustomerTenantIDs)
+			// hitl-service's manual-escalation notification: "the supervisor" is
+			// every active tenant-admin for the review's tenant.
+			r.Get("/tenants/{id}/admin-user-ids", deps.InternalService.ListTenantAdminUserIDs)
+
+			// HITL gate-signing (Phase 3b, EG-15): gate-scoped second-factor
+			// verification + the synchronous hash-chained audit write. These
+			// never issue tokens — see InternalGateHandler.
+			r.Post("/gate/challenge", deps.InternalGate.CreateChallenge)
+			r.Post("/gate/mfa/verify", deps.InternalGate.VerifyTOTP)
+			r.Post("/gate/webauthn/begin", deps.InternalGate.WebAuthnBegin)
+			r.Post("/gate/webauthn/finish", deps.InternalGate.WebAuthnFinish)
+			r.Post("/audit/log", deps.InternalGate.AuditLog)
+
+			// Phase 3e EG-63: independent hash-chain verification, called by
+			// the audit-chain-verify CronJob (docintel namespace).
+			r.Get("/audit/verify-chain", deps.InternalGate.VerifyAuditChain)
+
+			// Independent anchoring and full-history verification (migration
+			// 038), called by the audit-worm-anchor and audit-worm-verify
+			// CronJobs (docs/architecture/auth-audit-design.md section 5).
+			r.Post("/audit/checkpoints", deps.InternalGate.CreateAuditCheckpoint)
+			r.Get("/audit/checkpoints/pending", deps.InternalGate.PendingAuditCheckpoints)
+			r.Post("/audit/checkpoints/{seq}/anchored", deps.InternalGate.ConfirmAuditCheckpoint)
+			r.Post("/audit/verify-full", deps.InternalGate.VerifyAuditFull)
+
+			// Service-token minting (Phase 3c, EG-31): short-lived tenant-scoped
+			// JWTs for in-cluster service callers. Rate limited per caller IP
+			// (~8/s, burst 50) so a faulty/looping worker can't turn auth-service
+			// into a token-minting hot loop — well above legitimate demand, which
+			// is further reduced by the workers' own per-tenant token cache.
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.SharedRateLimiter(deps.Redis, "service-tokens", 8, 50))
+				r.Post("/service-tokens", deps.ServiceToken.Mint)
+			})
 		})
 	})
 
