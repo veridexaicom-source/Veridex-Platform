@@ -69,6 +69,12 @@ spec:
         - matchLabels:
             app.kubernetes.io/name: temporal
             app.kubernetes.io/component: web
+        # auth-service as a Temporal client (T1a plan D7, D8): it starts
+        # TenantProvisioning and TenantOffboarding. Its pods only, not the
+        # rest of veridex-auth.
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-auth
+            app.kubernetes.io/name: auth-service
         # Gate 14 G14-C5 test worker (tools/gate14-temporal-worker/job.yaml),
         # a recorded test-only exception inside this namespace
         # (docs/architecture/wave5-wave6-resolution.md).
