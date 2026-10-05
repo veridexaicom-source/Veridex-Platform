@@ -33,6 +33,19 @@ from outside). 7234 and 7235 carry no authentication; Temporal client mTLS
 (scope T1a) is the control that will close that, and this rule is to be
 revisited with it.
 
+**Update (2026-10-04, client-auth plan TA-1 to TA-4, ledger O28/O29):**
+- **7234/7235:** internode mTLS (TA-1), so a peer without a `temporal-ca`
+  certificate fails the handshake. 7236, the internal frontend added in
+  TA-3, is the same.
+- **Probes:** history, matching and the internal frontend now check their
+  own port over loopback inside the container (TA-4a). The kubelet no longer
+  dials 7234/7235/7236.
+- **`world` removed** from 7234/7235/7236 (TA-4b, #444). They admit host,
+  remote-node and health.
+- **7233:** keeps `world`. Every call there is authorized from a JWT since
+  TA-3.
+- **NATS 8222:** unchanged.
+
 ## What gets applied
 
 | Object | Kind | Effect |
@@ -41,7 +54,8 @@ revisited with it.
 | `allow-coredns` | NetworkPolicy | Every pod: DNS to CoreDNS only. |
 | `nats-peers` | CiliumNetworkPolicy | NATS: routes 6222 between peers; clients 4222 from `veridex.io/nats-client=true` pods in this namespace; probes 8222. |
 | `nats-clients` | CiliumNetworkPolicy | **New.** `veridex.io/nats-client=true` pods may reach NATS on 4222 (the `redis-clients` precedent). |
-| `temporal-server` | CiliumNetworkPolicy | Temporal services talk to each other. 7233 from `veridex-workers`, the web UI and the Gate 14 test worker. Probes on 7233-7235. vmagent on 9090. Egress only to the `temporal` CNPG Cluster on 5432, plus DNS. |
+| `temporal-server` | CiliumNetworkPolicy | Temporal services talk to each other. 7233 from `veridex-workers`, the web UI and the Gate 14 test worker. Probes: `world` on 7233 only (frontend); 7234-7236 admit host/remote-node/health, since their probes run over loopback since TA-4. vmagent on 9090. Egress only to the `temporal` CNPG Cluster on 5432, plus DNS. |
+| `temporal-frontend-jwks` | CiliumNetworkPolicy | **Added 2026-10-04 (TA-3).** Frontend pods only: egress to auth-service :8080 for the JWKS. |
 | `gate14-temporal-worker` | CiliumNetworkPolicy | Gate 14 test worker: egress to the frontend on 7233. |
 | `temporal-web` | CiliumNetworkPolicy | UI: ingress from Traefik and probes on 8080; egress to the frontend on 7233, plus DNS. |
 

@@ -40,13 +40,19 @@ section 12 (networking, auth and secrets): **merging it is the change.**
   also stamps every server pod with `checksum/dynamic-config`, and a
   dynamic-config change restarts the services.
 
-## Current state (2026-10-03)
+## Current state (2026-10-03, before TA-1)
 
 - Temporal 1.31.2: frontend, history, matching and worker, 1 replica each.
 - Internode traffic is plaintext.
 - `veridex-messaging` is enforced, and admits `world` on 7234/7235 (decision
   "A").
 - The heartbeat worker (generation 6) is the only client.
+
+**Since then (2026-10-04):** internode mTLS is live (TA-1, EG2 PASS). The
+internal frontend (7236) was added (TA-3). History, matching and the
+internal frontend probe their own port over loopback (TA-4a). `world` is no
+longer admitted on 7234/7235/7236; it stays on 7233 only (TA-4b). See
+`docs/evidence/temporal-auth/`.
 
 ## Failure modes
 
