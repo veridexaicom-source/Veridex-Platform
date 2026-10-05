@@ -91,7 +91,7 @@ Velero (gate ledger O5: one restore mechanism per data set).
 | `auth-redis-credentials` | `redis_url` | generated; `rediss://auth-service:…@auth-redis.veridex-auth.svc:6379` |
 | `auth-redis-users` | `users.acl` | generated; `user default off` + `auth-service` (SHA-256 hash, `+@all -@dangerous`) |
 | `auth-audit-key` | `hmac_key` | generated |
-| `auth-jwt-signing-key` | `private_key_pem`, optional `next_public_key_pem`, `previous_public_key_pem` | generated RSA-3072; rotation keys added by hand (`internal/auth/keyset.go`) |
+| `auth-jwt-signing-key` | `private_key_pem`, optional `next_public_key_pem`, `previous_public_key_pem` | generated RSA-3072; rotated with `scripts/rotate-auth-jwt-key.py` (`internal/auth/keyset.go`) |
 | `auth-mfa-key` | `encryption_key_hex` | generated (32 bytes) |
 | `auth-internal-service-key` | `internal_service_api_key` | generated |
 | `auth-rag-orchestrator-internal-key` | `internal_service_api_key` | generated; rag-orchestrator must use the same value |
