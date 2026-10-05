@@ -4,10 +4,10 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` |
+| Status | `COMPLETE` |
 | Owner | Daniel Gessel (`gesseld`) |
 | Created | 2026-10-04 |
-| Last revised | 2026-10-04 (approved) |
+| Last revised | 2026-10-05 (complete: items 9 and 10 verified on image `3f6e398a`; see section 16) |
 | Target | netcup production cluster, namespace `veridex-auth`; GitHub Actions for the CI proof |
 | Governing decisions | Sequential build plan unit 51 and standard exit gate (`sequential-service-build-plan.md` section 3); unit 51 ledger decisions O15, O16, O20; `docs/evidence/unit-51/exit-gate-status.md` |
 | Supersedes | None |
@@ -132,14 +132,14 @@ Running. Two ready pods, seven ready EndpointSlices (items 4 and 5).
 
 ### 7.6 Verified
 
-Not verified for these capabilities. This plan is the route to Verified.
+Verified on 2026-10-05, on image `3f6e398a`, with the evidence in section 16. The WebAuthn counter and SAML audience fixes (#449, deployed by #450) came after the first runs and are proved in CI and by mutation, not live (no fixture WebAuthn credential, no SAML provider).
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| WebAuthn ceremony | Yes | Yes | Yes | Yes | Yes | No | `Verified` | Gates EG1, EG3, EG4 |
-| SAML federated login | Yes | Yes | Yes | Yes | Yes | No | `Verified` | Gates EG2, EG5 (Q1) |
-| Deny-wins RBAC | Yes | Yes | Yes | Yes | Yes | No | `Verified` | Gates EG6, EG7 (Q2) |
-| Retry, restart, duplicate behavior | Yes | Yes | Yes | Yes | Yes | No | `Verified` | Gate EG8 |
+| WebAuthn ceremony | Yes | Yes | Yes | Yes | Yes | Yes | `Verified` | Gates EG1, EG3, EG4 |
+| SAML federated login | Yes | Yes | Yes | Yes | Yes | Yes | `Verified` | Gates EG2, EG5 (Q1) |
+| Deny-wins RBAC | Yes | Yes | Yes | Yes | Yes | Yes | `Verified` | Gates EG6, EG7 (Q2) |
+| Retry, restart, duplicate behavior | Yes | Yes | Yes | Yes | Yes | Yes | `Verified` | Gate EG8 |
 
 ## 8. Technical Detail
 
@@ -304,16 +304,22 @@ value, two ready pods, `count/pods` back to its starting value.
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| No live federated SAML login until a provider exists | Medium | SAML refusal proved in CI and live | Daniel Gessel | Before any SAML tenant is enabled | Unit 51 follow-up |
-| No API creates a deny (Q3) | Medium | Deny is only reachable by a direct database write | Daniel Gessel | Decision before unit 51 closes | Unit 51 follow-up |
-| Both replicas share one node (soft spread) | Medium | Disruption budget | Daniel Gessel | Before closure | Unit 51 closure |
-| Item 9 and 10 evidence depends on one operator's fixtures | Low | Evidence records the fixture set | Daniel Gessel | None | None |
+| No live federated SAML login until a provider exists (still true 2026-10-05: 0 providers) | Medium | SAML refusal proved in CI and live; an assertion with no audience is now refused (#449) | Daniel Gessel | Before any SAML tenant is enabled | Unit 51 follow-up |
+| No API creates a deny (Q3) | Medium | Decided 2026-10-04: no deny-capable API for now, accepted. A deny is reachable only by a direct database write, which T16 proved works live | Daniel Gessel | Revisit if a product need appears; a deny API is its own change with tests | None |
+| Both replicas share one node (soft spread) | Closed | Fixed 2026-10-04 by a hard spread rule (#443), live; evidence `auth-service-spread-scheduler-test-2026-10-04.md` | Daniel Gessel | Done | Unit 51 closure |
+| Item 9 and 10 evidence depends on one operator's fixtures | Closed | The O20 cleanup removed fixture set 15352174 on 2026-10-05 (`fixture-cleanup-20261005T072139Z.txt`); a later live re-run needs a new set and its own authorization | Daniel Gessel | Done | None |
+| The WebAuthn counter and SAML audience fixes (#449) are not proved live | Low | CI integration tests and six mutations, each caught; live refusals T9 to T12 still pass on the new image | Daniel Gessel | Before a WebAuthn credential or a SAML provider exists on any tenant | Unit 51 follow-up |
 
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Proof class | Commit | Image digest | Target identity | UTC window | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| None yet | D8, EG1 to EG10 | Not applicable | Not applicable | Not applicable | Not applicable | Not applicable | `PARTIAL` |
+| CI: WebAuthn ceremony (PR #415) and SAML ACS (PR #417) integration tests, Auth Service workflow | EG1, EG2 | integration | see the PRs | Not applicable | CI Postgres 16 and Redis 7 | 2026-10-04 | `PASS` |
+| `docs/evidence/unit-51/eg3-mutations-2026-10-04.md` | EG3 | integration (mutation) | `7b51012` | Not applicable | local, no cluster | 2026-10-04 | `PASS` (four mutations, each caught) |
+| `docs/evidence/unit-51/live-items-9-10-20261005T023042Z.txt` (earlier runs on older images are history) | EG4, EG5, EG8 | live_runtime | `04fc1b77599c8cef53559cd900301681b9bb7ca5` (owner checkout; scripts identical to main) | `sha256:3f6e398a7355308ab821bd12b6695dc52441ebf6059f794812d6351953c8df9d` | kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465` | 2026-10-05 02:30Z | `PASS` (10 of 10) |
+| CI: deny-wins as the non-owner runtime role (PR #419) | EG6 | integration | see the PR | Not applicable | CI Postgres 16 | 2026-10-04 | `PASS` |
+| `docs/evidence/unit-51/in-cluster-t1-t8-t16-20261005T060534Z.txt` (the 2026-10-04 run on `29af7a62` is history) | EG7, EG9 | live_runtime | `04fc1b77599c8cef53559cd900301681b9bb7ca5` (owner checkout; scripts identical to main) | `sha256:3f6e398a7355308ab821bd12b6695dc52441ebf6059f794812d6351953c8df9d` | kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465` | 2026-10-05 05:49Z to 06:05Z | `PASS` (13 of 13) |
+| `docs/evidence/unit-51/exit-gate-status.md` | EG10 | static | `main` at merge | `sha256:3f6e398a7355308ab821bd12b6695dc52441ebf6059f794812d6351953c8df9d` | Not applicable | 2026-10-05 | `RECORDED` (items 9 and 10 met; unit 51 closed 2026-10-05) |
 
 Evidence must be immutable or content-addressed, contain no secrets or tenant
 data, and state its limitations.

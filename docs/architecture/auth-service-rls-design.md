@@ -1,9 +1,13 @@
 # auth-service row-level security design
 
-Status: **proposed**. Closes the six requirements that ordering decision
-**O16** (`docs/evidence/gate-ledger.md`) adds to O15 condition 3. Until the
-change described here is merged and its evidence exists, no tenant data
-enters auth CNPG and no ForwardAuth binding is made.
+Status: **implemented** (2026-10-05). Closes the six requirements that ordering decision
+**O16** (`docs/evidence/gate-ledger.md`) adds to O15 condition 3. The change described
+here is merged and deployed (migrations through 036 enforce it; the production schema
+was at migration 039 on 2026-09-29), and unit 51's exit-gate evidence exists
+(`docs/evidence/unit-51/exit-gate-status.md`; unit 51 closed 2026-10-05). Whether
+that satisfies O15 condition 3 and O16, and so allows tenant data and the unit 52
+ForwardAuth binding, is not decided by this document or by unit 51's closure: see
+ledger row O32.
 
 Conforms to `docs/architecture/tenant-isolation-model.md`. That document names
 "tenant-bound database roles" without defining them. This design reads the
@@ -315,6 +319,11 @@ container.
      would have rejected. The flush is now always platform-scoped.
 4. **Evidence:** the adversarial suite run live, saved under
    `docs/evidence/`. This is part of unit 51's exit gate, and it lifts O16.
+   **Done as evidence, 2026-10-05:** unit 51 item 10 is met live on image
+   `3f6e398a` (cross-tenant tests T6a and T6b, plus deny-wins T16, 13 of 13),
+   with the CI suite as the runtime role (`TestRLSPoliciesSafeForNonOwner`, the
+   #336 binding tests); see `docs/evidence/unit-51/exit-gate-status.md`.
+   Whether this lifts O16 is a decision, not recorded here: ledger row O32.
 
 ## Risks
 

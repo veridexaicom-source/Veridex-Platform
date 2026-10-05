@@ -18,6 +18,19 @@
 | A production-equivalent PostgreSQL test role is available | Partly met |
 | D3 import preconditions | Open |
 
+## Update 2026-10-05
+
+The Auth Service condition in the Summary is now **Met**; the table above is
+the record of 2026-10-03 and is left as it was. Unit 51 reached Verified: all 13
+standard exit-gate items are met on image `3f6e398a` and the unit is closed
+(`docs/evidence/unit-51/exit-gate-status.md`, ledger row O32). The other
+conditions are not touched by this update: the D98 claims, the production-equivalent
+test role and the D3 import preconditions keep the status shown above. Whether
+the tenant-data conditions in decisions O15, O16 and O20 are now satisfied is not
+decided by this update: ledger row O32 records that the unit 51 evidence exists and
+leaves that decision open. Ingestion adds no real tenant content before Phase IS-8,
+so that question does not block it.
+
 ## 1. Auth Service maturity
 
 The plan's Section 2 requires the Auth Service and its tenant and user identity
