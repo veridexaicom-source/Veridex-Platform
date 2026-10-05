@@ -134,17 +134,17 @@ that unit 98 applies to each real service when it is exposed.
 | D2 | Owner decisions Q1 to Q3 | decision | Owner | `docs/evidence/gate-ledger.md` row | D1 |
 | D3 | Middleware chain, probe echo backend, probe route and probe network policies for `veridex-policy-test`, as harness fixtures that no Application reconciles | manifest | Platform | `tests/forwardauth/` | D2 |
 | D4 | Isolated ForwardAuth harness and its CI job | test | Platform | `scripts/test-forwardauth-isolated.py`, `.github/workflows/ci.yml` | D3 |
-| D5 | Binding lint and its tests | test | Platform | `scripts/lint-forwardauth-bindings.py`, `tests/test_lint_forwardauth_bindings.py` | D3 |
+| D5 | Binding lint and its tests; it also fails unless the probe manifests under `kubernetes/cluster/policy-test/` are identical to the tested ones under `tests/forwardauth/`, apart from the lines the lint lists | test | Platform | `scripts/lint-forwardauth-bindings.py`, `tests/test_lint_forwardauth_bindings.py` | D3 |
 | D6 | Traefik internal probe entrypoint and `veridex-policy-test` watch | manifest | Platform | `kubernetes/infrastructure/ingress/daemonset.yaml` | D4, D5 |
 | D7 | The probe added to the existing `policy-test` Application's path (no new Application), with the namespace purpose updated | manifest | Platform Security | `kubernetes/cluster/policy-test/`, `kubernetes/cluster/namespaces/active/veridex-policy-test.yaml` | D3, D6, D13 |
 | D8 | Live test script and its evidence | test | Platform | `scripts/Test-ForwardAuthLive.ps1`, `docs/evidence/unit-52/` | D7 |
 | D9 | Rollback drill evidence | evidence | Platform | `docs/evidence/unit-52/` | D8 |
 | D10 | Closure record | evidence | Plan owner | `docs/evidence/unit-52/closure.md` | D8, D9, D14 |
 | D11 | ForwardAuth fails closed on a Redis error, with tests | code | Auth | `services/auth-service/internal/handler/forward_auth.go` and its tests | D2 |
-| D12 | Redis heartbeat in auth-service: a 15 s `PING` over the shared client, exporting last-success time and failures | code | Auth | `services/auth-service/` (new heartbeat, wired in `cmd/server/main.go`) | D2 |
+| D12 | Redis heartbeat in auth-service: every 15 s, `EXISTS` and `SET` (TTL 60 s) on the sentinel key `revoked:jti:hb:<pod name>` (not a UUID, and the checks read exact keys), with a unit test that the revocation checks never read it; exports last-success time and failures | code | Auth | `services/auth-service/` (new heartbeat, wired in `cmd/server/main.go`) | D2 |
 | D13 | auth-service image with D11 and D12, pinned by digest and deployed | manifest | Auth | `kubernetes/applications/auth-service/deployment.yaml` | D11, D12 |
 | D14 | Heartbeat and fail-closed alerts, with rule tests | manifest | Platform | `kubernetes/infrastructure/monitoring/vmalert-deployment.yaml`, `tests/vmalert/auth-service.test.yml` | D13 |
-| D15 | Revocation writes report failure (logout, admin cutoff, impersonation end), with tests | code | Auth | `services/auth-service/internal/service/token_service.go`, `impersonation_service.go` and tests | D2 |
+| D15 | Revocation writes report failure (logout, admin cutoff, impersonation end), with tests. A retry is safe: the database part of each revocation is committed first and is idempotent (`ASSUMED`, checked when D15 is built), and the response says the revocation is incomplete. Unit 51 T3 and T4 are re-run with EG17 | code | Auth | `services/auth-service/internal/service/token_service.go`, `impersonation_service.go` and tests | D2 |
 
 ## 7. Capability Maturity
 
@@ -225,6 +225,16 @@ only use Middlewares in its own namespace):
 The client's `Authorization` header is passed on to the backend on purpose,
 because a backend that verifies the JWT itself needs it.
 
+
+Both are needed. `authResponseHeaders` replaces "any existing conflicting
+headers" (`VERIFIED`, CRD description), but whether Traefik removes a client
+header that auth-service did not return is `ASSUMED`. The strip removes every
+identity header first, so the answer does not matter, and EG5 proves each
+layer is load-bearing on its own.
+
+Rejected: an `authResponseHeadersRegex` such as `^X-`. It would copy any
+`X-` header auth-service ever adds, which widens the trusted set silently.
+
 **Ingestion binding (owner, 2026-10-05: "keep Q1 = A with the best security
 for ingestion").** When unit 98 binds the ingestion service, it uses defense
 in depth, not one or the other:
@@ -246,15 +256,6 @@ in depth, not one or the other:
 
 These are requirements on unit 98 and the ingestion plan; this plan records
 them so the binding contract is fixed now.
-
-Both are needed. `authResponseHeaders` replaces "any existing conflicting
-headers" (`VERIFIED`, CRD description), but whether Traefik removes a client
-header that auth-service did not return is `ASSUMED`. The strip removes every
-identity header first, so the answer does not matter, and EG5 proves each
-layer is load-bearing on its own.
-
-Rejected: an `authResponseHeadersRegex` such as `^X-`. It would copy any
-`X-` header auth-service ever adds, which widens the trusted set silently.
 
 **Q1, the probe. Decided 2026-10-05: A (ledger O35).** There
 is no real backend to bind (section 2). Options:
@@ -321,7 +322,11 @@ revoked token keeps working until it expires (about 15 minutes; unit 51 T8 saw
   held 1 m, or the metric absent. Per replica, because one pod cut off from
   Redis denies its share of requests while the others succeed (2 to 5
   replicas under the HPA, `VERIFIED`, `hpa.yaml`). P1, because fail-closed
-  makes a Redis outage an outage of every bound route. These parameters are
+  makes a Redis outage an outage of every bound route. Summary: "Redis
+  unreachable or refusing commands from this auth-service replica; bound
+  routes on it are denied". During an outage the existing
+  `AuthServiceServerErrors` (5xx) alert fires too; that duplicate is
+  accepted. These parameters are
   plan design, not part of the owner's decision. The existing
   `AuthRevocationCheckFailingOpen` is replaced by one that says requests are
   being denied.
@@ -472,7 +477,7 @@ policies.
 | EG3 | Client identity headers never reach the backend | Isolated harness: spoof all four, with auth returning them and with auth omitting one; lower-case and duplicated spoofed headers; the underscore spellings; `Connection: X-User-ID` (hop-by-hop) | isolated_runtime | Backend sees auth's values only, no value for the omitted one, one value per header, no underscore spelling; with the hop-by-hop header the backend gets every identity header or none | D3, D4 |
 | EG4 | auth unreachable or 5xx denies | Isolated harness: auth stopped; auth returning 500 | isolated_runtime | Non-2xx to the client, backend count 0 | D4 |
 | EG5 | Each layer is load-bearing | Mutants: no strip; a header missing from `authResponseHeaders`; no forwardAuth | isolated_runtime | Each mutant fails EG2 or EG3 | D4 |
-| EG6 | The lint enforces the chain | Lint on the repo, plus bad fixtures (wrong order, missing strip, `trustForwardHeader: true`, a header missing from `authResponseHeaders`, a probe route on a public entrypoint, `veridex-auth` in Traefik's watch list, an IngressRoute without `entryPoints` in a watched namespace) | static | Repo passes; every bad fixture fails | D5 |
+| EG6 | The lint enforces the chain | Lint on the repo, plus bad fixtures (wrong order, missing strip, `trustForwardHeader: true`, a header missing from `authResponseHeaders`, a probe route on a public entrypoint, `veridex-auth` in Traefik's watch list, an IngressRoute without `entryPoints` in a watched namespace, a deployed probe manifest that differs from the tested one) | static | Repo passes; every bad fixture fails | D5 |
 | EG7 | Traefik and the probe are Reconciled and Running | Argo CD status, both Traefik pods ready on the new args, probe EndpointSlice ready | live_runtime | All Synced/Healthy, 2/2 Traefik ready | D6, D7 |
 | EG8 | Bad tokens are refused through Traefik | Live script: absent, malformed, tampered, `alg=none`, expired, user-revoked (JTI revocation: EG15) | live_runtime | 401 each; Traefik's `traefik_service_requests_total` for the probe service does not increase for them | D8 |
 | EG9 | A valid token is admitted with its own identity, spoofing fails | Live script: valid token with spoofed headers | live_runtime | 200; echo shows the token's user and tenant; no spoofed value | D8 |
@@ -483,10 +488,10 @@ policies.
 | EG14 | Closure record complete | Review against this plan | static | Every gate PASS or an authorized exception | D10 |
 | EG15 | ForwardAuth fails closed on a Redis error, and JTI revocation works | Handler tests: Redis error on the JTI check, on the user check, a malformed cutoff value, a JTI-revoked token, an oversized or odd `X-Request-ID`; mutant restoring fail-open | integration | 503 `revocation-unavailable` for the three errors, 401 for the JTI-revoked token, a generated request ID; the mutant fails the tests | D11 |
 | EG16 | The heartbeat tracks Redis | Integration test against a real Redis: up, stopped, restarted, full (`maxmemory` reached), and an ACL user that may `PING` but not touch the key | integration | Timestamp advances only while commands succeed; failures count in every other case; resumes after recovery | D12 |
-| EG17 | The new image runs | Live: both pods on the D13 digest, rollout clean, unit 51 T1 and T4 re-run | live_runtime | 2/2 ready on the digest; T1 and T4 pass | D13 |
+| EG17 | The new image runs | Live: both pods on the D13 digest, rollout clean, unit 51 T1, T3 and T4 re-run | live_runtime | 2/2 ready on the digest; T1, T3 and T4 pass | D13 |
 | EG18 | The alerts fire when they should | Rule tests: every replica stale, metric absent, one replica stale, a pod that never succeeded, healthy, a rollout (old pod gone, new pod fresh) | unit | Fires for each stale replica and for absence; quiet when healthy and during the rollout | D14 |
 | EG19 | The heartbeat is live and quiet | Live: metric fresh on both replicas; no heartbeat alert firing | live_runtime | Both under 30 s old; 0 firing | D13, D14 |
-| EG20 | A Redis outage is detected and denies | Live drill, authorized separately: a temporary network policy, committed to Git and reverted, that cuts auth-service off from auth-redis (no Redis restart, so no data loss and no fight with Argo self-heal); section 15 assesses the other Redis users first | live_runtime | Alert fires within 2 m; probe requests get 503; both recover after the revert | D8, D13, D14 |
+| EG20 | A Redis outage is detected and denies | Live drill, authorized separately: a temporary network policy, committed to Git and reverted, that cuts auth-service off from auth-redis (no Redis restart, so no data loss and no fight with Argo self-heal); section 15 assesses the other Redis users first | live_runtime | Alert fires within 3 m of the cut; probe requests get 503 from the first denied request; both recover after the revert | D8, D13, D14 |
 | EG21 | Fixtures are gone | Live read-back after the Q3 cleanup | live_runtime | Zero fixture tenant, users or tokens; Bitwarden items removed | D8 |
 | EG22 | A failed revocation write is reported | Integration tests: Redis down or full during logout, admin cutoff and impersonation end; mutant discarding the error | integration | Each call fails with 503 and counts the failure; the mutant fails the tests | D15 |
 
@@ -737,7 +742,12 @@ section 7 definitions.
 
 Order, one PR each: D13 (the fail-closed, heartbeat image; EG17), then D14
 (alerts; merged only once the metric exists, or `absent()` would page;
-EG18, EG19), then D6 (Traefik flags; EG12), then D7 (the probe Application).
+EG18, EG19), then D6 (Traefik flags; EG12), then D7 (the probe manifests in
+the existing `policy-test` path). The `policy-test` Application syncs
+automatically with prune and self-heal (`VERIFIED`,
+`gitops/infrastructure/policy-test.yaml`), so merging D7 deploys the probe.
+Merge D7 only after D13, D14 and D6 are live (EG17, EG19, EG7 for Traefik),
+with the owner's confirmation at merge time.
 EG20, the Redis outage drill, runs last and needs its own authorization. D8 is owner-run, from a checkout of current `main`, and writes its own
 evidence file. It gets tokens from auth-service the way unit 51's scripts do
 (through the owner's port-forward), because auth-service's policy admits no
