@@ -58,50 +58,93 @@ func contains(list []string, s string) bool {
 // deprovisioning, from the same suspended base state) -- confirmed
 // reproducible via live concurrency testing before this fix.
 func (s *TenantStateService) Transition(ctx context.Context, tenantID uuid.UUID, req *model.TransitionTenantStateRequest, actorID uuid.UUID) (*model.TenantStateTransition, error) {
-	if req.ToState != "active" && req.ToState != "suspended" && req.ToState != "deprovisioned" {
-		return nil, fmt.Errorf("to_state must be one of active, suspended, deprovisioned")
+	if err := validToState(req.ToState); err != nil {
+		return nil, err
+	}
+	now := s.nowFunc()
+	return s.store.TransitionAtomic(ctx, tenantID, func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error) {
+		return s.next(tenantID, latest, req, actorID, now)
+	})
+}
+
+// EnsureState is Transition for the lifecycle workflow (T1a plan section
+// 8.4): a tenant already in req.ToState is left as it is, and that is a
+// success (changed false), not an invalid same-state transition. So a
+// retried activity whose first attempt committed, or an offboarding of a
+// tenant an admin already suspended, does not fail the workflow. Every
+// other rule is Transition's, decided under the same per-tenant lock:
+// active -> deprovisioned is still refused, and so is a deprovision before
+// the current suspension's grace period ends. The returned transition is
+// nil when the tenant has no recorded transition and stays active.
+func (s *TenantStateService) EnsureState(ctx context.Context, tenantID uuid.UUID, req *model.TransitionTenantStateRequest, actorID uuid.UUID) (*model.TenantStateTransition, bool, error) {
+	if err := validToState(req.ToState); err != nil {
+		return nil, false, err
+	}
+	now := s.nowFunc()
+	changed := false
+	t, err := s.store.TransitionAtomic(ctx, tenantID, func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error) {
+		if currentState(latest) == req.ToState {
+			return nil, nil
+		}
+		changed = true
+		return s.next(tenantID, latest, req, actorID, now)
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return t, changed, nil
+}
+
+func validToState(to string) error {
+	if to != "active" && to != "suspended" && to != "deprovisioned" {
+		return fmt.Errorf("to_state must be one of active, suspended, deprovisioned")
+	}
+	return nil
+}
+
+// currentState is the state latest leaves the tenant in; a tenant with no
+// recorded transition is implicitly active (migration 001 default).
+func currentState(latest *model.TenantStateTransition) string {
+	if latest == nil {
+		return "active"
+	}
+	return latest.ToState
+}
+
+// next decides the transition from latest to req.ToState, or refuses it.
+func (s *TenantStateService) next(tenantID uuid.UUID, latest *model.TenantStateTransition, req *model.TransitionTenantStateRequest, actorID uuid.UUID, now time.Time) (*model.TenantStateTransition, error) {
+	fromState := currentState(latest)
+	if !contains(validTransitions[fromState], req.ToState) {
+		return nil, fmt.Errorf("invalid transition: %s -> %s is not permitted", fromState, req.ToState)
 	}
 
-	now := s.nowFunc()
-
-	return s.store.TransitionAtomic(ctx, tenantID, func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error) {
-		fromState := "active" // a tenant with no recorded transition is implicitly active (migration 001 default)
-		if latest != nil {
-			fromState = latest.ToState
+	var gracePeriodEndsAt *time.Time
+	switch req.ToState {
+	case "suspended":
+		end := now.Add(s.gracePeriod)
+		gracePeriodEndsAt = &end
+	case "deprovisioned":
+		// EG146: a deprovisioned transition is only reachable from
+		// suspended (per validTransitions above), and only after that
+		// suspension's own grace period has elapsed.
+		if latest == nil || latest.GracePeriodEndsAt == nil {
+			return nil, fmt.Errorf("cannot deprovision: no grace period recorded for the current suspension")
 		}
-
-		if !contains(validTransitions[fromState], req.ToState) {
-			return nil, fmt.Errorf("invalid transition: %s -> %s is not permitted", fromState, req.ToState)
+		if now.Before(*latest.GracePeriodEndsAt) {
+			return nil, fmt.Errorf("cannot deprovision before grace period ends at %s (now: %s)", latest.GracePeriodEndsAt, now)
 		}
+	}
 
-		var gracePeriodEndsAt *time.Time
-		switch req.ToState {
-		case "suspended":
-			end := now.Add(s.gracePeriod)
-			gracePeriodEndsAt = &end
-		case "deprovisioned":
-			// EG146: a deprovisioned transition is only reachable from
-			// suspended (per validTransitions above), and only after that
-			// suspension's own grace period has elapsed.
-			if latest == nil || latest.GracePeriodEndsAt == nil {
-				return nil, fmt.Errorf("cannot deprovision: no grace period recorded for the current suspension")
-			}
-			if now.Before(*latest.GracePeriodEndsAt) {
-				return nil, fmt.Errorf("cannot deprovision before grace period ends at %s (now: %s)", latest.GracePeriodEndsAt, now)
-			}
-		}
-
-		return &model.TenantStateTransition{
-			ID:                uuid.New(),
-			TenantID:          tenantID,
-			FromState:         fromState,
-			ToState:           req.ToState,
-			GracePeriodEndsAt: gracePeriodEndsAt,
-			TransitionedBy:    actorID,
-			Reason:            req.Reason,
-			CreatedAt:         now,
-		}, nil
-	})
+	return &model.TenantStateTransition{
+		ID:                uuid.New(),
+		TenantID:          tenantID,
+		FromState:         fromState,
+		ToState:           req.ToState,
+		GracePeriodEndsAt: gracePeriodEndsAt,
+		TransitionedBy:    actorID,
+		Reason:            req.Reason,
+		CreatedAt:         now,
+	}, nil
 }
 
 func (s *TenantStateService) History(ctx context.Context, tenantID uuid.UUID) ([]model.TenantStateTransition, error) {

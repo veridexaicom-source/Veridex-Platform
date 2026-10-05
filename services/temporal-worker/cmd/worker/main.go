@@ -1,7 +1,9 @@
 // Command worker is the Temporal worker host for veridex-workers (scope §2.3
-// phase T0, worker plan D4). It polls the temporal-worker-liveness queue,
-// keeps the HeartbeatWorkflow chain running, and serves /healthz, /readyz
-// and /metrics.
+// phase T0, worker plan D4). WORKER_QUEUE_GROUP picks its work: "liveness"
+// (default) polls temporal-worker-liveness and keeps the HeartbeatWorkflow
+// chain running; "lifecycle" polls temporal-worker-lifecycle and keeps the
+// tenant provisioning reconcile Schedule (T1a plan D4, D9). Either way it
+// serves /healthz, /readyz and /metrics.
 //
 // Configuration is read from the environment (internal/config). On SIGTERM
 // it stops polling and lets running activities finish for up to
@@ -33,6 +35,7 @@ import (
 
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/config"
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/heartbeat"
+	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/lifecycle"
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/queues"
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/temporalauth"
 	"github.com/veridexaicom-source/veridex-platform/services/temporal-worker/internal/temporalclient"
@@ -79,29 +82,55 @@ func run(log *slog.Logger) error {
 	}
 	defer c.Close()
 
-	pub, err := heartbeat.NewPublisher(prometheus.DefaultRegisterer)
-	if err != nil {
-		return err
-	}
 	// The SDK calls OnFatalError at most once, then stops the worker itself.
 	// Its Stop is not safe to call concurrently, so on that path run must
 	// not call w.Stop again.
 	fatal := make(chan error, 1)
-	w := worker.New(c, queues.Liveness, worker.Options{
+	queue := queues.Liveness
+	if cfg.QueueGroup == config.GroupLifecycle {
+		queue = queues.Lifecycle
+	}
+	w := worker.New(c, queue, worker.Options{
 		WorkerStopTimeout: cfg.StopTimeout,
 		OnFatalError:      func(err error) { fatal <- err },
 	})
-	heartbeat.Register(w, heartbeat.NewRecorder(log), pub)
+	switch cfg.QueueGroup {
+	case config.GroupLifecycle:
+		acts, err := lifecycle.NewActivities(cfg.AuthServiceURL, cfg.AuthSATokenFile,
+			&http.Client{Timeout: lifecycleHTTPTimeout}, c, queues.Lifecycle, prometheus.DefaultRegisterer)
+		if err != nil {
+			return err
+		}
+		lifecycle.Register(w, acts)
+	default:
+		pub, err := heartbeat.NewPublisher(prometheus.DefaultRegisterer)
+		if err != nil {
+			return err
+		}
+		heartbeat.Register(w, heartbeat.NewRecorder(log), pub)
+	}
 	if err := w.Start(); err != nil {
 		return err
 	}
 	ready.Store(true)
-	log.Info("worker started", "address", cfg.Address, "namespace", cfg.Namespace, "task_queue", queues.Liveness)
+	log.Info("worker started", "address", cfg.Address, "namespace", cfg.Namespace, "task_queue", queue, "queue_group", cfg.QueueGroup)
 
-	go heartbeat.KeepRunning(ctx, c, cfg.HeartbeatInterval, heartbeatRecheck, log)
+	if cfg.QueueGroup == config.GroupLifecycle {
+		go lifecycle.KeepSchedule(ctx, c.ScheduleClient(), scheduleRecheck, log)
+	} else {
+		go heartbeat.KeepRunning(ctx, c, cfg.HeartbeatInterval, heartbeatRecheck, log)
+	}
 
 	return serve(ctx, log, &ready, w, srvErr, fatal)
 }
+
+// lifecycleHTTPTimeout bounds one call to auth-service; it stays under the
+// activities' 30s start-to-close timeout.
+const lifecycleHTTPTimeout = 20 * time.Second
+
+// scheduleRecheck is how often a lifecycle replica checks that the
+// reconcile Schedule exists, and re-creates it if it was deleted.
+const scheduleRecheck = 10 * time.Minute
 
 // clientOptions builds the Temporal client options. With
 // TEMPORAL_AUTH_TOKEN_URL set, every call carries a Temporal token from

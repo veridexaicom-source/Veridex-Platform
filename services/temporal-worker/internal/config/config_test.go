@@ -77,3 +77,44 @@ func TestTokenProviderOffByDefault(t *testing.T) {
 		}
 	}
 }
+
+// T1a plan D4: the queue group. Liveness stays the default, so the existing
+// Deployment is unchanged; lifecycle never runs without tokens or with a
+// URL that would send the projected token off-cluster in the clear.
+func TestQueueGroup(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"TEMPORAL_TLS_CA_FILE": "/ca"}))
+	if err != nil || cfg.QueueGroup != GroupLiveness {
+		t.Fatalf("default group %q, %v", cfg.QueueGroup, err)
+	}
+	lifecycle := map[string]string{
+		"TEMPORAL_TLS_CA_FILE":    "/ca",
+		"WORKER_QUEUE_GROUP":      "lifecycle",
+		"TEMPORAL_AUTH_TOKEN_URL": "http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token",
+		"AUTH_SERVICE_URL":        "http://auth-service.veridex-auth.svc.cluster.local:8080",
+	}
+	if cfg, err := Load(env(lifecycle)); err != nil || cfg.QueueGroup != GroupLifecycle || cfg.AuthServiceURL == "" {
+		t.Fatalf("valid lifecycle config refused: %v", err)
+	}
+	for name, change := range map[string]map[string]string{
+		"unknown group":          {"WORKER_QUEUE_GROUP": "everything"},
+		"no Temporal token":      {"TEMPORAL_AUTH_TOKEN_URL": ""},
+		"no auth-service URL":    {"AUTH_SERVICE_URL": ""},
+		"plain http off-cluster": {"AUTH_SERVICE_URL": "http://auth.example.com"},
+		"credentials in the URL": {"AUTH_SERVICE_URL": "https://u:p@auth-service.veridex-auth.svc"},
+		"a query string":         {"AUTH_SERVICE_URL": "http://auth-service.veridex-auth.svc?x=1"},
+		"not a URL":              {"AUTH_SERVICE_URL": "auth-service"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kv := map[string]string{}
+			for k, v := range lifecycle {
+				kv[k] = v
+			}
+			for k, v := range change {
+				kv[k] = v
+			}
+			if _, err := Load(env(kv)); err == nil {
+				t.Errorf("accepted %v", change)
+			}
+		})
+	}
+}

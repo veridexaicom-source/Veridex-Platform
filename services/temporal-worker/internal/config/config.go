@@ -37,9 +37,23 @@ type Config struct {
 	// Temporal token (today's behaviour). Set: every gRPC call carries one.
 	AuthTokenURL string
 	// AuthSATokenFile is the pod's projected ServiceAccount token (audience
-	// veridex-auth) presented to auth-service. Used only with AuthTokenURL.
+	// veridex-auth) presented to auth-service: for Temporal tokens, and in
+	// the lifecycle group also on auth-service's tenant lifecycle routes.
 	AuthSATokenFile string
+	// QueueGroup picks what this Deployment runs (T1a plan D4; scope
+	// section 2.5, one Deployment per queue group): GroupLiveness (the T0
+	// heartbeat) or GroupLifecycle (tenant lifecycle). Never both.
+	QueueGroup string
+	// AuthServiceURL is auth-service's base URL for the lifecycle
+	// activities. Required in the lifecycle group, unused otherwise.
+	AuthServiceURL string
 }
+
+// Queue groups.
+const (
+	GroupLiveness  = "liveness"
+	GroupLifecycle = "lifecycle"
+)
 
 // Defaults, used when a variable is unset.
 const (
@@ -62,9 +76,28 @@ func Load(getenv func(string) string) (Config, error) {
 
 		AuthTokenURL:    getenv("TEMPORAL_AUTH_TOKEN_URL"),
 		AuthSATokenFile: or(getenv("TEMPORAL_AUTH_SA_TOKEN_FILE"), DefaultAuthSATokenFile),
+		QueueGroup:      or(getenv("WORKER_QUEUE_GROUP"), GroupLiveness),
+		AuthServiceURL:  getenv("AUTH_SERVICE_URL"),
 	}
 	if err := CheckAuthTokenURL(cfg.AuthTokenURL); err != nil {
 		return cfg, err
+	}
+	switch cfg.QueueGroup {
+	case GroupLiveness:
+	case GroupLifecycle:
+		// Tenant lifecycle work never runs unauthenticated: it needs a
+		// Temporal token and auth-service's lifecycle routes.
+		if cfg.AuthTokenURL == "" {
+			return cfg, errors.New("WORKER_QUEUE_GROUP=lifecycle needs TEMPORAL_AUTH_TOKEN_URL")
+		}
+		if cfg.AuthServiceURL == "" {
+			return cfg, errors.New("WORKER_QUEUE_GROUP=lifecycle needs AUTH_SERVICE_URL")
+		}
+		if err := checkInClusterURL("AUTH_SERVICE_URL", cfg.AuthServiceURL); err != nil {
+			return cfg, err
+		}
+	default:
+		return cfg, fmt.Errorf("WORKER_QUEUE_GROUP=%q: want %q or %q", cfg.QueueGroup, GroupLiveness, GroupLifecycle)
 	}
 	// The plaintext opt-in was removed (O21 condition 4). A manifest that still
 	// sets it is refused, so it cannot be mistaken for a working opt-out.
@@ -99,15 +132,21 @@ func CheckAuthTokenURL(raw string) error {
 	if raw == "" {
 		return nil
 	}
+	return checkInClusterURL("TEMPORAL_AUTH_TOKEN_URL", raw)
+}
+
+// checkInClusterURL applies CheckAuthTokenURL's rule to any URL that the
+// projected token is sent to.
+func checkInClusterURL(key, raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("TEMPORAL_AUTH_TOKEN_URL=%q is not a plain absolute URL", raw)
+		return fmt.Errorf("%s=%q is not a plain absolute URL", key, raw)
 	}
 	switch host := u.Hostname(); {
 	case u.Scheme == "https":
 	case u.Scheme == "http" && (strings.HasSuffix(host, ".svc") || strings.HasSuffix(host, ".svc.cluster.local")):
 	default:
-		return fmt.Errorf("TEMPORAL_AUTH_TOKEN_URL=%q must be https, or http to an in-cluster .svc name", raw)
+		return fmt.Errorf("%s=%q must be https, or http to an in-cluster .svc name", key, raw)
 	}
 	return nil
 }
