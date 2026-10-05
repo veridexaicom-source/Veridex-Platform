@@ -61,5 +61,17 @@ switch ($args[0]) {
         $store.items = @($store.items | Where-Object { $_.id -ne $id }) + $obj
         Save; $obj | ConvertTo-Json -Depth 20 -Compress
     }
+    'delete' {
+        # bw delete item <id> moves the item to the trash (no --permanent), like the real CLI.
+        RequireSession
+        if ($args[1] -ne 'item' -or $args -contains '--permanent') { [Console]::Error.WriteLine('fake bw: only a trash delete of an item is supported'); exit 2 }
+        $id = $args[2]
+        $hit = @($store.items | Where-Object { $_.id -eq $id })
+        if ($hit.Count -ne 1) { [Console]::Error.WriteLine('Not found.'); exit 1 }
+        $store.items = @($store.items | Where-Object { $_.id -ne $id })
+        if (-not $store.PSObject.Properties['trash']) { $store | Add-Member -NotePropertyName trash -NotePropertyValue @() }
+        $store.trash = @($store.trash) + $hit
+        Save
+    }
     default { [Console]::Error.WriteLine("fake bw: unsupported '$($args -join ' ')'"); exit 2 }
 }
