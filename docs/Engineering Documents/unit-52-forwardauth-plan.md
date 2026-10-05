@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` 2026-10-05, for owner review. Nothing is built or authorized by this document |
+| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35). Nothing is built or authorized by this document |
 | Owner | Platform Engineering |
 | Created | 2026-10-05 |
 | Last revised | 2026-10-05 |
 | Target | netcup production cluster: Traefik v3.7.13 (`kube-system`, DaemonSet `traefik-ingress-ds`) and auth-service (`veridex-auth`) |
-| Governing decisions | Gate ledger O15, O16, O32, O33, O34 (O34 authorizes this plan only); build plan unit 52 (`sequential-service-build-plan.md` line 130); repository contract `.claude/CLAUDE.md` |
+| Governing decisions | Gate ledger O15, O16, O32, O33, O34 (O34 authorizes this plan only), O35 (Q1 to Q3); build plan unit 52 (`sequential-service-build-plan.md` line 130); repository contract `.claude/CLAUDE.md` |
 | Source facts | `services/auth-service/internal/handler/forward_auth.go`; `services/auth-service/internal/router/router.go`; `kubernetes/infrastructure/ingress/daemonset.yaml` and `crds.yaml`; `kubernetes/cluster/auth-safeguards/10-netpol-auth-service.yaml`; `scripts/Invoke-Unit51InClusterTests.ps1` |
 | Supersedes | None |
 
@@ -55,7 +55,13 @@ that unit 98 applies to each real service when it is exposed.
   file-manager`, `frontend` and `ingestion-service` are empty, and
   `veridex-apps` and `veridex-edge` are `planned` namespaces. `VERIFIED`
   2026-10-05. Hence the probe route (section 8.1).
-- Owner decisions Q1 to Q3 (section 8.1) before phase FA-1 builds.
+- Owner decisions Q1 to Q3 (section 8.1): taken 2026-10-05, recorded as
+  ledger O35. Q1 = A, Q2 = fail closed with a Redis heartbeat, Q3 = a new
+  fixture authorization for unit 52.
+- auth-redis is a single instance (`replicas: 1`, `VERIFIED` in
+  `20-deployment.yaml` and live 2026-10-05). No Redis exporter or Redis-down
+  alert exists; the only signal is ForwardAuth's error counter, which moves
+  only when requests arrive (`VERIFIED`, `vmalert-deployment.yaml`).
 
 ## 3. Scope
 
@@ -67,6 +73,8 @@ that unit 98 applies to each real service when it is exposed.
 - A binding lint in CI, reusable by unit 98.
 - One live probe route to a pinned echo backend, on an internal Traefik
   entrypoint with no host port (phase FA-2, if Q1 = A).
+- ForwardAuth's revocation check fails closed on a Redis error (Q2).
+- A Redis heartbeat in auth-service and its alerts (Q2).
 - Live tests with real tokens, a rollback drill and a closure record.
 
 ### 3.2 Out of Scope
@@ -78,7 +86,7 @@ that unit 98 applies to each real service when it is exposed.
 - Cookie or browser sign-in through ForwardAuth: the handler reads only the
   `Authorization: Bearer` header (`VERIFIED`, `extractBearerToken`). The
   frontend's sign-in path is its own unit.
-- Changing ForwardAuth's Redis fail-open behavior, unless Q2 says so.
+- Redis high availability: a separate change before unit 98 (section 15).
 - Public auth-service routes (login, refresh): unit 98.
 
 ### 3.3 Prohibited Shortcuts
@@ -107,9 +115,9 @@ that unit 98 applies to each real service when it is exposed.
    `X-Roles`, `X-PII-Clearance`) come only from auth-service's response for
    that request. A client-supplied value never passes, whether or not
    auth-service returns that header.
-3. If auth-service is unreachable or errors, the request is denied (fail
-   closed at Traefik). The one documented exception is Redis inside
-   auth-service, which fails open (section 9, Q2).
+3. If auth-service or its Redis is unreachable or errors, the request is
+   denied (fail closed). A Redis failure is detected within about a minute
+   whether or not any request arrives (the heartbeat).
 4. A backend that trusts identity headers accepts traffic only from Traefik.
 5. Unit 52 publishes nothing new to the internet: host ports stay 80 and 443,
    and no DNS record or public Certificate is added (if Q1 = A). Traefik
@@ -128,10 +136,14 @@ that unit 98 applies to each real service when it is exposed.
 | D4 | Isolated ForwardAuth harness and its CI job | test | Platform | `scripts/test-forwardauth-isolated.py`, `.github/workflows/ci.yml` | D3 |
 | D5 | Binding lint and its tests | test | Platform | `scripts/lint-forwardauth-bindings.py`, `tests/test_lint_forwardauth_bindings.py` | D3 |
 | D6 | Traefik internal probe entrypoint and `veridex-policy-test` watch | manifest | Platform | `kubernetes/infrastructure/ingress/daemonset.yaml` | D4, D5 |
-| D7 | Argo CD Application for the probe | manifest | Platform | `gitops/applications/forwardauth-probe.yaml` | D3, D6 |
+| D7 | Argo CD Application for the probe | manifest | Platform | `gitops/applications/forwardauth-probe.yaml` | D3, D6, D13 |
 | D8 | Live test script and its evidence | test | Platform | `scripts/Test-ForwardAuthLive.ps1`, `docs/evidence/unit-52/` | D7 |
 | D9 | Rollback drill evidence | evidence | Platform | `docs/evidence/unit-52/` | D8 |
-| D10 | Closure record | evidence | Plan owner | `docs/evidence/unit-52/closure.md` | D8, D9 |
+| D10 | Closure record | evidence | Plan owner | `docs/evidence/unit-52/closure.md` | D8, D9, D14 |
+| D11 | ForwardAuth fails closed on a Redis error, with tests | code | Auth | `services/auth-service/internal/handler/forward_auth.go` and its tests | D2 |
+| D12 | Redis heartbeat in auth-service: a 15 s `PING` over the shared client, exporting last-success time and failures | code | Auth | `services/auth-service/` (new heartbeat, wired in `cmd/server/main.go`) | D2 |
+| D13 | auth-service image with D11 and D12, pinned by digest and deployed | manifest | Auth | `kubernetes/applications/auth-service/deployment.yaml` | D11, D12 |
+| D14 | Heartbeat and fail-closed alerts, with rule tests | manifest | Platform | `kubernetes/infrastructure/monitoring/vmalert-deployment.yaml`, `tests/vmalert/auth-service.test.yml` | D13 |
 
 ## 7. Capability Maturity
 
@@ -176,6 +188,8 @@ behavior through Traefik is Verified.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | ForwardAuth endpoint (auth-service) | Yes | Yes | Yes | Yes | Yes | Yes | `Verified` | Unit 51 status file, items 9 and 10 |
 | Network path Traefik → auth-service | Yes | Yes | Yes | Yes | Yes | No | `Verified` | Policy live 2026-10-05; no traffic test yet (EG8) |
+| ForwardAuth fail-closed on Redis error | Yes | No | No | No | No | No | `Verified` | EG15, EG17, EG20 |
+| Redis heartbeat and alert | Yes | No | No | No | No | No | `Verified` | EG16, EG18, EG19, EG20 |
 | Traefik ForwardAuth chain | Yes | No | No | No | No | No | `Verified` | EG2-EG5, EG8, EG9 |
 | Edge header-spoofing protection | Yes | No | No | No | No | No | `Verified` | EG3, EG9 |
 | Probe route and echo backend | Yes | No | No | No | No | No | `Verified` | EG7, EG10, EG11 |
@@ -213,7 +227,7 @@ layer is load-bearing on its own.
 Rejected: an `authResponseHeadersRegex` such as `^X-`. It would copy any
 `X-` header auth-service ever adds, which widens the trusted set silently.
 
-**Q1, the probe (blocking, the one question asked with this draft).** There
+**Q1, the probe. Decided 2026-10-05: A (ledger O35).** There
 is no real backend to bind (section 2). Options:
 
 - **A (recommended).** A pinned echo backend (`traefik/whoami`, by digest),
@@ -244,18 +258,39 @@ is no real backend to bind (section 2). Options:
 Both A and B restart the Traefik DaemonSet once (a flag change), one node at a
 time (`maxUnavailable: 1`, `VERIFIED`).
 
-**Q2, Redis fail-open.** ForwardAuth's revocation check lets a request through
-on a Redis error (`VERIFIED`, `forward_auth.go`; alert
-`AuthRevocationCheckFailingOpen`, P1, no hold). During a Redis outage a
-revoked token keeps working until it expires (about 15 minutes; unit 51 T8
-saw 401 at 906 s). Options: keep fail-open (a Redis outage does not take down
-every bound API) or fail closed (a code change in auth-service, added to this
-plan). Recommendation: keep fail-open for the probe and record it as an
-accepted risk; decide again before unit 98 binds a real service.
+**Q2, Redis failure. Decided 2026-10-05: fail closed, with a heartbeat
+(ledger O35).** Today ForwardAuth's revocation check lets a request through on
+a Redis error (`VERIFIED`, `forward_auth.go`; alert
+`AuthRevocationCheckFailingOpen`, P1, no hold), so during a Redis outage a
+revoked token keeps working until it expires (about 15 minutes; unit 51 T8 saw
+401 at 906 s). The decision:
 
-**Q3, test identities.** The live tests need a fixture tenant and users. O20
-allows fixtures only for unit 51 and the unit 51 set is gone. Needed: a
-fixture authorization for unit 52 with a cleanup step, like O20.
+- **Fail closed (D11).** A Redis error on either revocation check (JTI or user
+  cutoff) answers 401 with problem type `revocation-unavailable` and counts
+  `forward_auth_results_total{result="revocation_unavailable"}`. A
+  malformed cutoff value in Redis also fails closed: today it fails open
+  (`VERIFIED`, `IsUserRevoked`).
+- **Heartbeat (D12).** auth-service sends Redis a `PING` every 15 s on the
+  same client ForwardAuth uses, so it tests the real path (TLS, ACL user,
+  network policy), not a side channel such as a separate exporter. It exports
+  `auth_redis_heartbeat_last_success_timestamp_seconds` and
+  `auth_redis_heartbeat_failures_total`. It detects a failure with no traffic
+  at all, which the error counter cannot.
+- **Alerts (D14).** `AuthRedisHeartbeatStale`: no successful ping on any
+  replica for 60 s, held 1 m, or the metric absent (P1, because fail-closed
+  makes a Redis outage an outage of every bound route). The existing
+  `AuthRevocationCheckFailingOpen` is replaced by one that says requests are
+  being denied.
+- **Cost, accepted:** auth-redis is a single instance, so a Redis outage now
+  denies every bound request until Redis is back. Redis high availability is
+  owed before unit 98 (section 15).
+
+**Q3, test identities. Decided 2026-10-05: a new fixture authorization for
+unit 52 (ledger O35).** One synthetic tenant and two ordinary users (one to
+revoke, one to keep), no admin role. A script creates and removes them; their
+credentials go to Bitwarden and are never printed; cleanup is proved by
+reading the data back (unit 51's finding 12). The authorization ends at unit
+52's closure.
 
 ### 8.2 State and Data Model
 
@@ -294,7 +329,8 @@ rule and is re-runnable.
 
 ### 8.5 Runtime and Capacity Model
 
-Each bound request adds one in-cluster HTTP call, one Redis read or two, a
+The heartbeat adds one `PING` per replica every 15 s. Each bound request adds
+one in-cluster HTTP call, one Redis read or two, a
 permission-cache read and one audit insert. The `forward_auth_duration_ms`
 histogram exists; its live baseline is `UNKNOWN`, and FA-2 measures it. The
 echo backend gets a small fixed request and limit (10m CPU / 16Mi, to be
@@ -308,7 +344,7 @@ policies before D3 merges; `UNKNOWN` today).
 | Token absent, malformed, tampered, expired | Audit none | 401 from Traefik | Client | None | None (expected) |
 | Token revoked (user cutoff or JTI) | Revocation key in Redis | 401 | Client | None | None |
 | auth-service down or unreachable | None | Denied by Traefik (EG4 measures the status code) | Platform | Pods restart | `AuthServiceDown` (P1, existing) |
-| Redis error inside auth-service | None | **Admitted** (fail-open, Q2) | Platform | Redis recovery | `AuthRevocationCheckFailingOpen` (P1, existing) |
+| Redis error or outage | None | 401 `revocation-unavailable` (fail closed, D11) | Platform | Redis recovery | `AuthRedisHeartbeatStale` (P1, D14), with or without traffic |
 | Permission cache error | None | Admitted with empty `X-Roles` | Platform | Cache recovery | `forward_auth_results_total{result="rbac_cache_error"}`: no alert today (section 15) |
 | Middleware missing or invalid | Route not built | Traefik refuses the route (no unauthenticated serving) | Platform | Fix in Git | Probe test fails |
 | Traefik rollout fails on one node | Old pod kept (`maxUnavailable: 1`) | Other node serves | Platform | Revert flag in Git | Existing Traefik health |
@@ -319,7 +355,8 @@ policies before D3 merges; `UNKNOWN` today).
 | --- | --- | --- | --- | --- |
 | ForwardAuth latency | Set from the FA-2 baseline (`UNKNOWN` now) | `forward_auth_duration_ms` | None until a baseline exists | Grafana, auth-service |
 | ForwardAuth outcomes | Not applicable for the probe | `forward_auth_results_total` by result | Existing auth-service rules | Grafana, auth-service |
-| Fail-open admissions | 0 | `forward_auth_revocation_redis_errors_total` | `AuthRevocationCheckFailingOpen` | Existing |
+| Redis reachable from auth-service | Heartbeat success within 60 s on every replica | `auth_redis_heartbeat_last_success_timestamp_seconds` | `AuthRedisHeartbeatStale` (D14) | Grafana, auth-service |
+| Denials for Redis unavailability | 0 | `forward_auth_results_total{result="revocation_unavailable"}` | D14 | Grafana, auth-service |
 
 ## 11. Security and Privacy
 
@@ -370,6 +407,13 @@ policies before D3 merges; `UNKNOWN` today).
 | EG12 | Existing routes still work after the Traefik rollout | Live: site, Grafana, Temporal UI, Argo CD answer as before | live_runtime | Same status codes as before the rollout | D6, D8 |
 | EG13 | Rollback works and re-apply is clean | Live: revert D7 in Git; probe gone; Traefik and auth-service healthy; re-apply gives no diff | live_runtime | All true | D9 |
 | EG14 | Closure record complete | Review against this plan | static | Every gate PASS or an authorized exception | D10 |
+| EG15 | ForwardAuth fails closed on a Redis error | Handler tests: Redis error on the JTI check, on the user check, and a malformed cutoff value; mutant restoring fail-open | integration | 401 `revocation-unavailable` each; the mutant fails the tests | D11 |
+| EG16 | The heartbeat tracks Redis | Integration test against a real Redis: up, stopped, restarted | integration | Timestamp advances while up; failures count and timestamp stops while stopped; resumes after restart | D12 |
+| EG17 | The new image runs | Live: both pods on the D13 digest, rollout clean, unit 51 T1 and T4 re-run | live_runtime | 2/2 ready on the digest; T1 and T4 pass | D13 |
+| EG18 | The alerts fire when they should | Rule tests: stale heartbeat, absent metric, one replica stale, healthy | unit | Fires on the first two (and only the stale replica), quiet when healthy | D14 |
+| EG19 | The heartbeat is live and quiet | Live: metric fresh on both replicas; no heartbeat alert firing | live_runtime | Both under 30 s old; 0 firing | D13, D14 |
+| EG20 | A Redis outage is detected and denies | Live drill on the probe, method and timing authorized separately (section 15 assesses other Redis users first) | live_runtime | Alert fires within 2 m; probe requests get 401; both recover after Redis returns | D8, D13, D14 |
+| EG21 | Fixtures are gone | Live read-back after the Q3 cleanup | live_runtime | Zero fixture tenant, users or tokens; Bitwarden items removed | D8 |
 
 ## 14. Rollback
 
@@ -398,7 +442,8 @@ EG13, plus EG12's route check after each revert.
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| Redis fail-open admits revoked tokens during a Redis outage | Medium | P1 alert; token lifetime ~15 min | Owner (Q2) | Before unit 98 binds a real service | Unit 98 |
+| Single auth-redis instance: with fail-closed, a Redis outage denies every bound request | Medium | Heartbeat alert (P1); nothing real is bound until unit 98 | Platform | Before unit 98 binds a real service | Redis HA change |
+| Other auth-service paths that use Redis (rate limiters, sessions) and how they behave in a Redis outage | Medium | `UNKNOWN`; assessed before the EG20 drill | Auth | FA-2 | FA-2 |
 | One synchronous audit insert per bound request | Medium | Probe traffic is tiny | Auth | Before unit 98 | Unit 98 capacity test |
 | No alert on `rbac_cache_error` (admitted with empty roles) | Low | Backends treat empty roles as none | Auth | Before unit 98 | Unit 98 |
 | Whether Traefik removes an unreturned client header (`ASSUMED`) | Low | Strip middleware, EG5 | Platform | FA-1 | FA-1 |
@@ -412,7 +457,7 @@ EG13, plus EG12's route check after each revert.
 
 | Evidence | D/EG | Proof class | Commit | Image digest | Target identity | UTC window | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Not yet produced | D1-D10, EG1-EG14 | static | N/A | N/A | N/A | N/A | `PARTIAL` |
+| Not yet produced | D1-D14, EG1-EG21 | static | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
@@ -502,7 +547,7 @@ FA-0 closed.
 
 ## 3. Scope
 
-In: D3-D5. Out: any Application, Traefik flag or cluster change; D3 is merged
+In: D3-D5, D11-D12. Out: any Application, Traefik flag or cluster change; D3 is merged
 but no Application reaches it. Prohibited: testing against a different
 Traefik version than `v3.7.13@sha256:96780238b1bbda5a9bb997f4307ce69e798ad1cf6eb7f2dcc0a440823467d199`.
 
@@ -516,7 +561,7 @@ Plan-wide invariants 1, 2, 3 and 6, in the isolated cluster.
 
 ## 6. Deliverables
 
-D3-D5.
+D3-D5, D11-D12.
 
 ## 7. Capability Maturity
 
@@ -528,7 +573,9 @@ until FA-2. Apply the plan-wide section 7 definitions.
 A throwaway k3s at the cluster's pinned version (the pattern of
 `scripts/test-vm-readonly-route.py`), the pinned Traefik, D3's manifests
 unchanged, a stub auth server whose answer is set per test, and the echo
-backend. The stub stands in for auth-service on purpose: this phase tests
+backend. D11 and D12 are code with handler and integration tests in the
+existing Auth Service CI job; merging them publishes an image but deploys
+nothing, because the Deployment pins a digest (D13 deploys it). The stub stands in for auth-service on purpose: this phase tests
 Traefik, and auth-service's own decisions are already Verified (unit 51).
 
 ## 9. Failure Model
@@ -549,7 +596,7 @@ Not applicable: nothing is deployed.
 
 ## 13. Exit Gates
 
-EG2-EG6.
+EG2-EG6, EG15-EG16.
 
 ## 14. Rollback
 
@@ -574,12 +621,13 @@ and 5 there with real tokens, then prove rollback.
 
 ## 2. Preconditions and Dependencies
 
-FA-1 closed. Q3's fixture authorization recorded. Owner authorization for a
-high-risk operation (CLAUDE.md section 12): Traefik flag change.
+FA-1 closed. Q3's fixture authorization recorded (O35). Owner authorization
+for high-risk operations (CLAUDE.md section 12): the auth-service image
+change, the Traefik flag change, and separately the EG20 Redis drill.
 
 ## 3. Scope
 
-In: D6-D10. Out: any public route or real service. Prohibited: hand-applied
+In: D6-D10, D13-D14. Out: any public route or real service. Prohibited: hand-applied
 Traefik flags; skipping EG12 after the rollout.
 
 ## 4. Processes Activated
@@ -592,7 +640,7 @@ All plan-wide invariants, live.
 
 ## 6. Deliverables
 
-D6-D10.
+D6-D10, D13-D14.
 
 ## 7. Capability Maturity
 
@@ -601,8 +649,10 @@ section 7 definitions.
 
 ## 8. Technical Detail
 
-Two PRs: D6 (Traefik flags), then D7 (the Application) once EG12 passes on
-D6. D8 is owner-run, from a checkout of current `main`, and writes its own
+Order, one PR each: D13 (the fail-closed, heartbeat image; EG17), then D14
+(alerts; merged only once the metric exists, or `absent()` would page;
+EG18, EG19), then D6 (Traefik flags; EG12), then D7 (the probe Application).
+EG20, the Redis outage drill, runs last and needs its own authorization. D8 is owner-run, from a checkout of current `main`, and writes its own
 evidence file. It gets tokens from auth-service the way unit 51's scripts do
 (through the owner's port-forward), because auth-service's policy admits no
 caller from `veridex-policy-test`, and sends the probe requests from a
@@ -628,7 +678,7 @@ Plan-wide section 12.
 
 ## 13. Exit Gates
 
-EG7-EG14.
+EG7-EG14, EG17-EG21.
 
 ## 14. Rollback
 
