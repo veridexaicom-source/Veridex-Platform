@@ -8,5 +8,7 @@ resources:
   - 00-tls.yaml
   - nats.yaml
   - 10-gate14-verification-serviceaccount.yaml
+  - reconciler-serviceaccount.yaml
+  - reconcile-cronjob.yaml
 generators:
   - ksops-generator.yaml

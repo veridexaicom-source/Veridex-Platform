@@ -1,0 +1,17 @@
+{
+  "name": "HITL",
+  "subjects": [
+    "veridex.gate1_review.>",
+    "veridex.gate1_review_decision.>",
+    "veridex.gate1_transaction.>",
+    "veridex.gate1_breakglass_grant.>",
+    "veridex.gate1_sample_defect_scope.>"
+  ],
+  "retention": "limits",
+  "storage": "file",
+  "num_replicas": 3,
+  "max_age": 604800000000000,
+  "max_bytes": 1073741824,
+  "duplicate_window": 120000000000,
+  "discard": "old"
+}

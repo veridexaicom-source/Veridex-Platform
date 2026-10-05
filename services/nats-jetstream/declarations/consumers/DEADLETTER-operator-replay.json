@@ -1,0 +1,10 @@
+{
+  "stream": "DEADLETTER",
+  "durable_name": "operator-replay",
+  "description": "Operator inspection/replay of dead-lettered messages.",
+  "deliver_policy": "new",
+  "ack_policy": "explicit",
+  "ack_wait": 30000000000,
+  "max_deliver": -1,
+  "replay_policy": "instant"
+}

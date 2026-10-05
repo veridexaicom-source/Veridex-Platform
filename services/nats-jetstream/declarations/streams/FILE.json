@@ -1,0 +1,16 @@
+{
+  "name": "FILE",
+  "subjects": [
+    "veridex.file.>",
+    "veridex.folder.>",
+    "veridex.share.>",
+    "veridex.comment.>"
+  ],
+  "retention": "limits",
+  "storage": "file",
+  "num_replicas": 3,
+  "max_age": 604800000000000,
+  "max_bytes": 1073741824,
+  "duplicate_window": 120000000000,
+  "discard": "old"
+}

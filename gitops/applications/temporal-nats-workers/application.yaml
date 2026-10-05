@@ -1,0 +1,42 @@
+---
+# Dead-letter mover and (later) the Temporal workers: the Wave 5 veridex-workers
+# app. First tranche ships only the dead-letter mover; the Temporal worker T0
+# service (services/temporal-worker) lands here in its own tranche.
+#
+# PREREQUISITES, NOT ENFORCED BY ARGO:
+#   1. veridex-workers is promoted from planned/ (worker plan D1) with its
+#      enforced NetworkPolicy bundle (it is NOT covered by O10's deferral).
+#   2. The deadletter-mover password and NATS CA are available in veridex-workers.
+#
+# Merging this file IS the deployment; the namespace promotion and secret
+# sealing are separately authorized changes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: temporal-nats-workers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/applications/temporal-nats-workers
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-workers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

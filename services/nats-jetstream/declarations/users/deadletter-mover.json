@@ -1,0 +1,14 @@
+{
+  "user": "deadletter-mover",
+  "publish": [
+    "veridex.deadletter.>",
+    "$JS.API.INFO",
+    "$JS.API.STREAM.MSG.GET.>",
+    "$JS.API.CONSUMER.INFO.ADVISORIES.deadletter-mover",
+    "$JS.API.CONSUMER.MSG.NEXT.ADVISORIES.deadletter-mover",
+    "$JS.ACK.ADVISORIES.deadletter-mover.>"
+  ],
+  "subscribe": [
+    "_INBOX_deadletter-mover.>"
+  ]
+}

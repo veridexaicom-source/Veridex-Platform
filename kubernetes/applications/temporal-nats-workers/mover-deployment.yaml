@@ -1,0 +1,61 @@
+---
+# Dead-letter mover (scope §2.4/§2.5). Consumes the ADVISORIES stream's
+# "deadletter-mover" durable and copies dead-lettered originals to DEADLETTER.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nats-deadletter-mover
+  namespace: veridex-workers
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nats-deadletter-mover
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nats-deadletter-mover
+    spec:
+      serviceAccountName: nats-deadletter-mover
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: mover
+          image: ghcr.io/veridexaicom-source/veridex-platform/nats-jetstream@sha256:REPLACE_WITH_DIGEST
+          args: ["/mover"]
+          env:
+            - name: NATS_URL
+              value: "tls://nats.veridex-messaging.svc.cluster.local:4222"
+            - name: NATS_USER
+              value: "deadletter-mover"
+            - name: NATS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  # Cross-namespace: the deadletter-mover password must be
+                  # reflected/sealed into veridex-workers (see ksops-generator).
+                  name: nats-jetstream-credentials
+                  key: deadletter-mover-password
+            - name: NATS_CA_FILE
+              value: "/etc/nats-ca/ca.crt"
+          volumeMounts:
+            - name: nats-ca
+              mountPath: /etc/nats-ca
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: nats-ca
+          secret:
+            # The mover's CA must be made available in veridex-workers (Reflector,
+            # unit 16, or a cert-manager Certificate). Documented; not automated here.
+            secretName: nats-ca
