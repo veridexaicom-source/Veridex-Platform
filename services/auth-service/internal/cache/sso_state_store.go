@@ -27,6 +27,10 @@ func NewSSOStateStore(client rueidis.Client, ttl time.Duration) *SSOStateStore {
 type SSOState struct {
 	ProviderID   string `json:"provider_id"`
 	PKCEVerifier string `json:"pkce_verifier,omitempty"`
+	// Nonce (OIDC only) must come back unchanged in the ID token, which
+	// ties the token to this login and stops a token minted for another
+	// login being replayed into this callback.
+	Nonce string `json:"nonce,omitempty"`
 }
 
 func ssoStateKey(state string) string { return "sso:state:" + state }
@@ -34,13 +38,32 @@ func ssoStateKey(state string) string { return "sso:state:" + state }
 // Create issues a new opaque state token bound to the given provider/PKCE
 // verifier and returns it for embedding in the IdP redirect URL.
 func (s *SSOStateStore) Create(ctx context.Context, providerID, pkceVerifier string) (string, error) {
+	return s.put(ctx, SSOState{ProviderID: providerID, PKCEVerifier: pkceVerifier})
+}
+
+// CreateOIDC is Create plus a fresh random nonce, returned for the
+// authorization request and kept server-side for the callback to compare.
+func (s *SSOStateStore) CreateOIDC(ctx context.Context, providerID, pkceVerifier string) (state, nonce string, err error) {
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		return "", "", fmt.Errorf("generate oidc nonce: %w", err)
+	}
+	nonce = base64.RawURLEncoding.EncodeToString(buf)
+	state, err = s.put(ctx, SSOState{ProviderID: providerID, PKCEVerifier: pkceVerifier, Nonce: nonce})
+	if err != nil {
+		return "", "", err
+	}
+	return state, nonce, nil
+}
+
+func (s *SSOStateStore) put(ctx context.Context, st SSOState) (string, error) {
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
 		return "", fmt.Errorf("generate sso state: %w", err)
 	}
 	state := base64.RawURLEncoding.EncodeToString(buf)
 
-	payload, err := json.Marshal(SSOState{ProviderID: providerID, PKCEVerifier: pkceVerifier})
+	payload, err := json.Marshal(st)
 	if err != nil {
 		return "", fmt.Errorf("marshal sso state: %w", err)
 	}
