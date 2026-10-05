@@ -97,6 +97,7 @@ jobs:
           python3 scripts/lint-admin-ssh-keys.py --self-test
           python3 scripts/lint-admin-ssh-keys.py
           python3 -m unittest tests/test_new_ghcr_pull_secret.py
+          python3 -m unittest tests/test_rotate_auth_jwt_key.py
 
       # Worker plan EG5 (policy half): every temporal-workers image pinned by
       # digest, Pod Security restricted, no API token, resources set. Runs on

@@ -120,13 +120,19 @@ Under authorization, add these causes:
 
 ## Rotating auth-service's signing key
 
-- **Order:** publish the new public key as `JWT_NEXT_PUBLIC_KEY_PEM` first
-  and wait at least a minute (one JWKS refresh), so the frontend knows it.
-  Then switch signing to it, and keep the old key as
-  `JWT_PREVIOUS_PUBLIC_KEY_PEM` for at least 5 minutes (one token
-  lifetime).
-- **If you skip the overlap:** every Temporal call is refused until the
-  frontend's next refresh.
+Use `scripts/rotate-auth-jwt-key.py` (one PR per step). Plan and checks:
+`docs/evidence/temporal-auth/tm12-plan-2026-10-05.md`.
+
+- **Order:** `prepublish` (the new public key as `next_public_key_pem`),
+  then `switch` (sign with it; the old public key becomes
+  `previous_public_key_pem`), then `retire`.
+- **Waits:** after the step 1 rollout, at least 2 minutes (Temporal refetches
+  keys every minute). After the step 2 rollout, at least 20 minutes (user
+  access tokens live 15 minutes; Temporal tokens 5).
+- **Restart:** the Secret change alone restarts nothing. The script also sets
+  the pod annotation `veridex.io/jwt-key-rotation`, which rolls the pods.
+- **If you skip the overlap:** calls carrying a token signed by an
+  unpublished key are refused until the next refresh; users log in again.
 - **Already tested:** a token signed by a still-published previous key is
   accepted (`tests/temporal-authz`).
 
