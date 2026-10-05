@@ -57,6 +57,14 @@ points (from the ledger, `DOCUMENTED`, not re-checked here):
 - **No application uses MinIO yet**, so item 26 (per-tenant buckets or
   prefixes, scoped credentials) can be designed before data exists.
 
+**Auth-service portion of items 23 to 25 (2026-10-05, agent, from the unit 51
+status file; `DOCUMENTED`, not re-checked against the cluster here):** RLS is
+enforced for auth-service by migration 036 with `set_config` per transaction, and
+the adversarial tests run in CI as the runtime role and live (cross-tenant T6a
+and T6b, 13 of 13 on 2026-10-05). The rows below stay `Not started` because
+they cover every service, and an item closes only when the deployed cluster passes
+its check for all of them (item 20, item 38).
+
 | # | Item | Status |
 |---|---|---|
 | 21 | Tenant-isolation contract (`tenant_id` origin, propagation, deny rules) | Not started |

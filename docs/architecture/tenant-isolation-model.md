@@ -30,7 +30,7 @@ operational boundary; it is not the tenant boundary.
 - Policies admit only rows whose `tenant_id` matches that setting.
 - **Implemented and tested:** auth-service (`services/auth-service/internal/store/db.go`;
   design `docs/architecture/auth-service-rls-design.md`). Unit 51 item 10
-  (tenant isolation) is met live on image `29af7a62`: cross-tenant tests
+  (tenant isolation) is met live on image `3f6e398a` (2026-10-05; earlier runs on older images are history): cross-tenant tests
   T6a/T6b. T6b found a real leak, fixed in #336, then passed
   (`docs/evidence/unit-51/exit-gate-status.md`).
 - **The test that proves it:** as tenant A, read and write rows owned by

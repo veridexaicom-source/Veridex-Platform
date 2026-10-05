@@ -3,12 +3,16 @@
 Build-plan unit 51 (`docs/Engineering Documents/sequential-service-build-plan.md`).
 Namespace `veridex-auth` (active; owner `platform-security`).
 
-**Status: declared** by Application `auth-service`
+**Status: verified, and unit 51 is closed (2026-10-05)**, on image
+`3f6e398a` (see "Image" below). Declared by Application `auth-service`
 (`gitops/applications/auth-service.yaml`, sync wave 4, ordering decision O15).
 Its data tier is Applications `auth-cnpg` and `auth-redis` (wave 3), behind
-`auth-safeguards` (wave 1). Not production until unit 51's exit-gate evidence
-exists under `docs/evidence/` (O15 condition 3). The HPA (2–5) owns the
-replica count; metrics come from metrics-server.
+`auth-safeguards` (wave 1). All 13 exit-gate items are met, with the evidence
+in `docs/evidence/unit-51/` (start at `exit-gate-status.md`). That evidence
+exists, but no decision yet allows tenant or production data or the unit 52
+ForwardAuth binding: whether O15 condition 3 and O16 are now satisfied is not
+decided (ledger row O32). The replicas never share a node (hard spread rule).
+The HPA (2–5) owns the replica count; metrics come from metrics-server.
 
 ## What is here
 
