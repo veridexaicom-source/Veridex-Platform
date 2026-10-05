@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D4 of `docs/Engineering Documents/temporal-client-auth-plan.md`; evidence for EG1 |
 | Proof class | static (adversarial review) |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve and merge 385". EG1 is met as a design review: the decisions D1-D3 are recorded (gate ledger O22) and no threat is `OPEN`. No control has run. |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve and merge 385". EG1 is met as a design review: the decisions D1-D3 are recorded (gate ledger O22) and no threat is `OPEN`. **Updated 2026-10-04 with results: see "Results (2026-10-04)" at the end.** The threat table below keeps its design-time wording. |
 | Depends on | Owner decisions D1-D3 (gate ledger O22, 2026-10-03) |
 | Evidence label | Facts are `VERIFIED` (repository or live cluster, 2026-10-03) or `DOCUMENTED` (Temporal docs) as marked. Every control is `SPECIFIED`: nothing in this document has run. |
 
@@ -17,10 +17,11 @@ will prove the control, and one status:
 - `ACCEPTED`: the risk is kept on purpose, with an owner and an expiry.
 - `OPEN`: no control is designed yet. An `OPEN` threat blocks EG1.
 - `REJECTED`: out of scope, with a reason.
+- `VERIFIED`: its test passed, with retained evidence (added 2026-10-04).
 
 A threat leaves `SPECIFIED` only when its gate passes with retained evidence.
 
-## Starting point (2026-10-03)
+## Starting point (2026-10-03, historical)
 
 | Fact | Label | Source |
 | --- | --- | --- |
@@ -88,3 +89,26 @@ must resolve it before its gate can pass. (TM-7's, the API set of the OSS
 - **TM-9:** TLS on the JWKS endpoint or a GitOps-delivered JWKS copy (TA-3).
 
 EG1 closed on 2026-10-03 with the owner's approval of this document.
+
+## Results (2026-10-04)
+
+Evidence: `docs/evidence/temporal-auth/` (`ta1-*`, `ta2-*`, `ta3-*`,
+`closure.md`).
+
+| ID | Status now | What ran |
+| --- | --- | --- |
+| TM-1 | `VERIFIED` | The authorizer has been live since 18:51Z (#432). Live drill: no token, garbage, a Kubernetes SA token, the wrong namespace, cluster scope, a forged admin claim, `alg=none` and an expired token were all REFUSED. Matrix: 30 cases against the real 1.31.2 interceptor (EG4) |
+| TM-2 | `VERIFIED` | Without a token, any caller is refused (drill case 1). `veridex-workers/default` gets no token from auth-service (EG3 case D). The ingress rule is still namespace-wide; narrow it when a second client arrives |
+| TM-3 | `VERIFIED` | 7233: tokens (TM-1). 7234/7235: mTLS (EG2). `world` removed from 7234/7235/7236 (TA-4b, #444) after their probes moved to loopback (TA-4a, #442). EG5 watch 23:44-00:14Z: 0 probe failures (no Unhealthy event), 0 restarts, heartbeat max age 95.6s, all 5 `temporal-server` targets up, no alert, 0 denials over 30 minutes (EG5). `world` stays on 7233 (decision "A") |
+| TM-4 | `VERIFIED` | Internode mTLS; plaintext refused (EG2, TA-1) |
+| TM-5 | `VERIFIED` | Expired token refused live. Scan on 2026-10-04: 0 JWT-shaped strings in the repository outside test fixtures, and 0 in the current logs of the worker, UI proxy, UI, frontend and auth-service. Loki history not scanned |
+| TM-6 | `VERIFIED` | Wrong audience, forged signature and a non-allowlisted SA all get no token (EG3) |
+| TM-7 | `VERIFIED` | Live: the worker is refused `gate14` and ListNamespaces. Matrix: the worker is refused RegisterNamespace and operator APIs; the UI is refused start, terminate, signal, register and poll. Accepted breadth (`write`) unchanged |
+| TM-8 | `VERIFIED` | Internal-frontend ports are 7236 (gRPC, internode mTLS) and 7246 (HTTP). From a client pod both are BLOCKED. 7236 requires the internode certificate (PR 1 drill). 7246 has no client authentication but is reachable only from Temporal's own server pods (`ACCEPTED`, ledger O28) |
+| TM-9 | `ACCEPTED` | JWKS over in-cluster HTTP (ledger O28). Controls: frontend-only egress pinned to auth-service:8080, and WireGuard between nodes. A token signed by an unpublished key is refused (live and matrix). Owner: Platform. Revisit before tenant data reaches Temporal |
+| TM-10 | `VERIFIED` | The UI token is `temporal-system:read`. Its writes are refused by the real authorizer (matrix). A live owner page load at 22:17Z was served with no denial |
+| TM-11 | `SPECIFIED` (partly observed) | auth-service was rolled twice with no heartbeat gap and 0 refresh failures (16:06-16:09Z, and the #434 redeploy at 20:32Z). A full outage longer than one refresh has not been drilled |
+| TM-12 | `SPECIFIED` | A token signed by a still-published previous key is accepted (matrix). The rotation order is in `docs/runbooks/temporal-authorization.md`. The live rotation rehearsal has not run |
+| TM-13 | `ACCEPTED` (unchanged) | Until T1a |
+| TM-14 | `SPECIFIED` (review done) | RBAC review: no human or application identity can read Secrets in `veridex-messaging`; the read-only operator is refused. Readers are cluster controllers with upstream RBAC (Argo CD, cert-manager, Cilium operator, CNPG and barman plugin, Longhorn, Traefik, core controllers) and `system:masters` (break-glass). Residual: those controllers can read every Secret cluster-wide |
+| TM-15 | `REJECTED` (unchanged) | Before tenant data |

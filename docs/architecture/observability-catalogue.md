@@ -185,3 +185,6 @@ Refresh intervals: incident dashboards 15–30s; platform overview 30s; applicat
 3. **Traefik is not scraped**, despite being live and serving Argo CD — D06 cannot be built without a metrics entrypoint.
 4. **No external alert delivery** (§7).
 5. **Loki and VictoriaMetrics retention are node-local hostPath** with no replication until Gate 12 provides a real StorageClass; losing that node loses the history these dashboards depend on.
+6. **Temporal token-validation failures emit no metric** (added 2026-10-04, client-auth plan TA-3). Temporal Server is scraped since #438, but only the authorizer's series (job `temporal-server`). A bad, expired or forged token, or signing keys that can't be loaded, is refused before the authorizer and only logged. A key outage still surfaces as `TemporalWorkerHeartbeatStale`. Closing this needs Loki alerting (`docs/runbooks/temporal-authorization.md`).
+
+**Correction (2026-10-04):** item 2 is partly out of date. Cilium agent metrics are collected (for example `cilium_drop_count_total`, by node, direction and reason). They carry no source identity, though, so drops still can't be attributed to a peer without Hubble.

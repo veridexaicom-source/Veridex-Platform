@@ -102,6 +102,22 @@ Under authorization, add these causes:
 - **Never do this:** turn it off with `kubectl edit` or `helm upgrade` as
   a permanent fix (CLAUDE.md section 15).
 
+## Network and health checks (TA-4)
+
+- **Loopback probes:** history (7234), matching (7235) and the internal
+  frontend (7236) probe their own port over loopback inside the container
+  (`/usr/bin/nc -z 127.0.0.1 <port>`). The kubelet never dials these ports,
+  so they don't admit `world`.
+- **Why it matters:** on this cluster Cilium sometimes misreads kubelet
+  probes as `world` (`kubernetes/cluster/policies/argocd-health-probes.yaml`).
+  If these probes ever went back to tcpSocket, the network policy would drop
+  them and restart the pods. `gitops/vendor/temporal/render.py` refuses to
+  render that.
+- **Never revert the probes alone:** don't revert TA-4a (#442) without
+  first restoring `world` on those ports (reverting TA-4b, #444).
+- **7233:** the frontend keeps its kubelet tcpSocket probes, and 7233
+  admits `world`.
+
 ## Rotating auth-service's signing key
 
 - **Order:** publish the new public key as `JWT_NEXT_PUBLIC_KEY_PEM` first

@@ -182,6 +182,13 @@ admits `world` on 7233 and checks no client identity, so any reachable client
 can start, signal or terminate any workflow. That is tolerable for a
 heartbeat (T0); it is not tolerable once workflows act on tenants.
 
+**Status (2026-10-04):** this prerequisite is met as decided. The
+client-auth plan chose tokens, not client mTLS (gate ledger O22 D3). Since
+TA-3, every call to the frontend is authorized from a short-lived
+auth-service JWT with one role per workload
+(`docs/evidence/temporal-auth/ta3-closure-2026-10-04.md`). The other T1a
+prerequisites are tracked in `docs/evidence/temporal-auth/closure.md`.
+
 ### 2.4 NATS scope
 
 The reference publishes everything into one stream, `docintel-events`
