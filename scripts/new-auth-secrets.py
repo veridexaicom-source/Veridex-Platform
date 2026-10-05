@@ -6,6 +6,8 @@
                                                    # check consistency; prints no value
     python3 scripts/new-auth-secrets.py --app-role # only the auth_app runtime-role
                                                    # Secrets (refuses to overwrite)
+    python3 scripts/new-auth-secrets.py --sso-key  # only auth-sso-key, the OIDC
+                                                   # client-secret key (refuses to overwrite)
 
 Every value is random, generated in memory, and piped to sops through
 .sops.yaml (both age recipients); plaintext never touches disk and is never
@@ -67,6 +69,15 @@ OUTPUTS = {
 APP_ROLE_OUTPUTS = {
     f"{DB}/auth-db-app-credentials.enc.yaml": "auth-db-app-credentials",
     f"{APP}/auth-db-app-url.enc.yaml": "auth-db-app-url",
+}
+
+
+# AES-256-GCM key sealing tenant OIDC client secrets in sso_providers
+# (SSO_SECRET_KEY_HEX, migration 040). Generated on its own with --sso-key,
+# because OUTPUTS already exist. Losing it makes every stored client secret
+# unrecoverable (admins re-enter them); it is never derived from another key.
+SSO_KEY_OUTPUTS = {
+    f"{APP}/auth-sso-key.enc.yaml": "auth-sso-key",
 }
 
 
@@ -142,6 +153,13 @@ def build_app_role() -> dict[str, dict]:
             "auth-db-app-url",
             {"database_url": f"postgres://{APP_DB_USER}:{password}@auth-rw.{NS}.svc:5432/authdb{DB_CA}"},
         ),
+    }
+
+
+def build_sso_key() -> dict[str, dict]:
+    return {
+        f"{APP}/auth-sso-key.enc.yaml": secret(
+            "auth-sso-key", {"encryption_key_hex": secrets.token_hex(32)}),
     }
 
 
@@ -248,6 +266,12 @@ def verify() -> int:
                        == f"postgres://{APP_DB_USER}:{apw}@auth-rw.{NS}.svc:5432/authdb{DB_CA}"))
         checks.append(("auth_app password is >= 256 bits and differs from every other value",
                        len(apw) >= 64 and apw not in others + [mfa]))
+    if all((ROOT / p).exists() for p in SSO_KEY_OUTPUTS):
+        sso = decrypt(f"{APP}/auth-sso-key.enc.yaml")
+        key = sso["stringData"]["encryption_key_hex"]
+        checks.append(("auth-sso-key: name/namespace", sso["metadata"] == {"name": "auth-sso-key", "namespace": NS}))
+        checks.append(("SSO key is 32 bytes of hex", len(key) == 64 and all(c in "0123456789abcdef" for c in key)))
+        checks.append(("SSO key differs from the MFA key and every other value", key not in others + [mfa]))
     ok = True
     for name, passed in checks:
         print(f"{'PASS' if passed else 'FAIL'}  {name}")
@@ -257,15 +281,20 @@ def verify() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--verify", action="store_true")
-    ap.add_argument("--app-role", action="store_true",
-                    help="generate only the auth_app runtime-role Secrets (APP_ROLE_OUTPUTS)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--verify", action="store_true")
+    mode.add_argument("--app-role", action="store_true",
+                      help="generate only the auth_app runtime-role Secrets (APP_ROLE_OUTPUTS)")
+    mode.add_argument("--sso-key", action="store_true",
+                      help="generate only auth-sso-key, the OIDC client-secret key (SSO_KEY_OUTPUTS)")
     args = ap.parse_args()
     os.chdir(ROOT)
     if args.verify:
         return verify()
     if args.app_role:
         generate(APP_ROLE_OUTPUTS, build_app_role)
+    elif args.sso_key:
+        generate(SSO_KEY_OUTPUTS, build_sso_key)
     else:
         generate(OUTPUTS, build)
     return 0

@@ -17,6 +17,8 @@ files:
   - ./auth-audit-key.enc.yaml
   - ./auth-jwt-signing-key.enc.yaml
   - ./auth-mfa-key.enc.yaml
+  # OIDC client-secret key (new-auth-secrets.py --sso-key, migration 040).
+  - ./auth-sso-key.enc.yaml
   - ./auth-internal-service-key.enc.yaml
   - ./auth-rag-orchestrator-internal-key.enc.yaml
   # auth_app runtime DATABASE_URL: rendered now, consumed by the Deployment

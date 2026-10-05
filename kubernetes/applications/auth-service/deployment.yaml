@@ -152,6 +152,13 @@ spec:
                 secretKeyRef:
                   name: auth-mfa-key
                   key: encryption_key_hex
+            # Seals tenant OIDC client secrets (PR #474). Without it OIDC
+            # providers can be neither created nor used; SAML is unaffected.
+            - name: SSO_SECRET_KEY_HEX
+              valueFrom:
+                secretKeyRef:
+                  name: auth-sso-key
+                  key: encryption_key_hex
             - name: INTERNAL_SERVICE_API_KEY
               valueFrom:
                 secretKeyRef:
