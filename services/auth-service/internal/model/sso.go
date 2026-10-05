@@ -9,26 +9,31 @@ import (
 
 // SSOProvider is D164 (Phase 13a): a tenant-configured OIDC or SAML
 // federated-login provider. Config holds provider_type-specific fields as
-// JSON; secrets within it (OIDC client_secret, SAML signing material) are
-// SealedSecret references, never plaintext, matching migration 019's comment.
+// JSON and never holds a secret. An OIDC client secret lives only in
+// ClientSecretEncrypted (AES-256-GCM, see SSOService), which is never
+// serialized; HasClientSecret tells an admin whether one is set.
 type SSOProvider struct {
-	ID           uuid.UUID       `json:"id"`
-	TenantID     uuid.UUID       `json:"tenant_id"`
-	ProviderType string          `json:"provider_type"`
-	DisplayName  string          `json:"display_name"`
-	Config       json.RawMessage `json:"config"`
-	Enabled      bool            `json:"enabled"`
-	CreatedBy    uuid.UUID       `json:"created_by"`
-	CreatedAt    time.Time       `json:"created_at"`
-	UpdatedAt    time.Time       `json:"updated_at"`
+	ID              uuid.UUID       `json:"id"`
+	TenantID        uuid.UUID       `json:"tenant_id"`
+	ProviderType    string          `json:"provider_type"`
+	DisplayName     string          `json:"display_name"`
+	Config          json.RawMessage `json:"config"`
+	Enabled         bool            `json:"enabled"`
+	HasClientSecret bool            `json:"has_client_secret"`
+	CreatedBy       uuid.UUID       `json:"created_by"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
+
+	ClientSecretEncrypted  *string `json:"-"`
+	ClientSecretKeyVersion *int    `json:"-"`
 }
 
-// OIDCConfig is the shape Config holds when ProviderType == "oidc".
+// OIDCConfig is the shape Config holds when ProviderType == "oidc". The
+// client secret is not part of it: it is sent as the request's
+// client_secret field and stored encrypted, outside Config.
 type OIDCConfig struct {
-	Issuer            string `json:"issuer"`
-	ClientID          string `json:"client_id"`
-	ClientSecretRef   string `json:"client_secret_ref"` // SealedSecret name, resolved at request time
-	ClientSecretPlain string `json:"-"`                 // populated only after SealedSecret resolution, never (un)marshaled
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"client_id"`
 }
 
 // SAMLConfig is the shape Config holds when ProviderType == "saml".
@@ -44,10 +49,14 @@ type CreateSSOProviderRequest struct {
 	DisplayName  string          `json:"display_name" validate:"required"`
 	Config       json.RawMessage `json:"config" validate:"required"`
 	Enabled      bool            `json:"enabled"`
+	// ClientSecret is write-only: required for oidc, refused for saml.
+	ClientSecret string `json:"client_secret,omitempty"`
 }
 
 type UpdateSSOProviderRequest struct {
 	DisplayName *string          `json:"display_name,omitempty"`
 	Config      *json.RawMessage `json:"config,omitempty"`
 	Enabled     *bool            `json:"enabled,omitempty"`
+	// ClientSecret, when set, replaces the stored oidc client secret.
+	ClientSecret *string `json:"client_secret,omitempty"`
 }

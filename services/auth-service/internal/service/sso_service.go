@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/crewjam/saml"
@@ -35,6 +36,98 @@ type SSOService struct {
 	stateStore    *cache.SSOStateStore
 	publicBaseURL string
 	resolver      *store.TenantResolver
+
+	// secretKeys holds the OIDC client-secret keys by version; new secrets
+	// are sealed with secretKeyVersion. Empty means OIDC providers can be
+	// neither created nor used.
+	secretKeys       map[int][]byte
+	secretKeyVersion int
+}
+
+// maxClientSecretLen caps an OIDC client secret. Real ones are well under
+// 1 KiB; the cap keeps a stray paste of a key file out of the database.
+const maxClientSecretLen = 4096
+
+var errNoSecretKey = errors.New("oidc client-secret encryption key is not configured")
+
+// WithClientSecretKeys sets the AES-256-GCM keys that seal OIDC client
+// secrets. currentHex may be empty (OIDC then stays off). previousHex, when
+// set, only decrypts: it lets rows sealed before a key rotation keep working
+// until an admin re-sets their secret. Same rotation model as the MFA key.
+func (s *SSOService) WithClientSecretKeys(currentHex string, currentVersion int, previousHex string, previousVersion int) (*SSOService, error) {
+	if currentHex == "" {
+		if previousHex != "" {
+			return nil, fmt.Errorf("SSO_SECRET_KEY_HEX_PREVIOUS is set without SSO_SECRET_KEY_HEX")
+		}
+		return s, nil
+	}
+	if currentVersion < 1 {
+		return nil, fmt.Errorf("SSO_SECRET_KEY_VERSION must be at least 1, got %d", currentVersion)
+	}
+	cur, err := auth.ParseSSOSecretKey(currentHex)
+	if err != nil {
+		return nil, fmt.Errorf("SSO_SECRET_KEY_HEX: %w", err)
+	}
+	keys := map[int][]byte{currentVersion: cur}
+	if previousHex != "" {
+		if previousVersion < 1 || previousVersion == currentVersion {
+			return nil, fmt.Errorf("SSO_SECRET_KEY_VERSION_PREVIOUS must be at least 1 and differ from SSO_SECRET_KEY_VERSION, got %d", previousVersion)
+		}
+		prev, err := auth.ParseSSOSecretKey(previousHex)
+		if err != nil {
+			return nil, fmt.Errorf("SSO_SECRET_KEY_HEX_PREVIOUS: %w", err)
+		}
+		if string(prev) == string(cur) {
+			return nil, fmt.Errorf("SSO_SECRET_KEY_HEX_PREVIOUS must differ from SSO_SECRET_KEY_HEX")
+		}
+		keys[previousVersion] = prev
+	}
+	s.secretKeys, s.secretKeyVersion = keys, currentVersion
+	return s, nil
+}
+
+// clientSecretAAD binds a sealed secret to its row. Moving the ciphertext to
+// another provider or tenant makes it fail to open.
+func clientSecretAAD(tenantID, providerID uuid.UUID) []byte {
+	return []byte("veridex.sso.oidc-client-secret.v1|" + tenantID.String() + "|" + providerID.String())
+}
+
+func (s *SSOService) sealClientSecret(tenantID, providerID uuid.UUID, secret string) (*store.SSOClientSecret, error) {
+	if err := validateClientSecret(secret); err != nil {
+		return nil, err
+	}
+	key, ok := s.secretKeys[s.secretKeyVersion]
+	if !ok {
+		return nil, errNoSecretKey
+	}
+	enc, err := auth.SealSSOSecret(key, secret, clientSecretAAD(tenantID, providerID))
+	if err != nil {
+		return nil, err
+	}
+	return &store.SSOClientSecret{Encrypted: enc, KeyVersion: s.secretKeyVersion}, nil
+}
+
+// clientSecret opens provider's stored secret. It fails closed: no secret,
+// no key for its version, or a failed decrypt all stop the login.
+func (s *SSOService) clientSecret(provider *model.SSOProvider) (string, error) {
+	if provider.ClientSecretEncrypted == nil || provider.ClientSecretKeyVersion == nil {
+		return "", fmt.Errorf("oidc provider has no client secret set")
+	}
+	key, ok := s.secretKeys[*provider.ClientSecretKeyVersion]
+	if !ok {
+		return "", fmt.Errorf("no oidc client-secret key for version %d", *provider.ClientSecretKeyVersion)
+	}
+	return auth.OpenSSOSecret(key, *provider.ClientSecretEncrypted, clientSecretAAD(provider.TenantID, provider.ID))
+}
+
+func validateClientSecret(secret string) error {
+	if strings.TrimSpace(secret) == "" {
+		return fmt.Errorf("client_secret is required for oidc")
+	}
+	if len(secret) > maxClientSecretLen {
+		return fmt.Errorf("client_secret is longer than %d bytes", maxClientSecretLen)
+	}
+	return nil
 }
 
 func NewSSOService(ssoStore *store.SSOStore, userStore *store.UserStore, tokenService *TokenService, stateStore *cache.SSOStateStore, publicBaseURL string) *SSOService {
@@ -57,7 +150,20 @@ func (s *SSOService) Create(ctx context.Context, req *model.CreateSSOProviderReq
 	if err := validateProviderConfig(req.ProviderType, req.Config); err != nil {
 		return nil, err
 	}
-	return s.ssoStore.Create(ctx, req.TenantID, req, createdBy)
+	id := uuid.New()
+	var secret *store.SSOClientSecret
+	switch req.ProviderType {
+	case "oidc":
+		var err error
+		if secret, err = s.sealClientSecret(req.TenantID, id, req.ClientSecret); err != nil {
+			return nil, err
+		}
+	case "saml":
+		if req.ClientSecret != "" {
+			return nil, fmt.Errorf("client_secret applies to oidc providers only")
+		}
+	}
+	return s.ssoStore.Create(ctx, id, req.TenantID, req, secret, createdBy)
 }
 
 func (s *SSOService) List(ctx context.Context, tenantID uuid.UUID) ([]model.SSOProvider, error) {
@@ -65,16 +171,49 @@ func (s *SSOService) List(ctx context.Context, tenantID uuid.UUID) ([]model.SSOP
 }
 
 func (s *SSOService) Update(ctx context.Context, tenantID, id uuid.UUID, req *model.UpdateSSOProviderRequest) (*model.SSOProvider, error) {
-	if req.Config != nil {
+	var secret *store.SSOClientSecret
+	var expectConfig json.RawMessage
+	if req.Config != nil || req.ClientSecret != nil {
 		existing, err := s.ssoStore.Get(ctx, tenantID, id)
 		if err != nil {
 			return nil, err
 		}
-		if err := validateProviderConfig(existing.ProviderType, *req.Config); err != nil {
-			return nil, err
+		if req.Config != nil {
+			if err := validateProviderConfig(existing.ProviderType, *req.Config); err != nil {
+				return nil, err
+			}
+		}
+		if existing.ProviderType != "oidc" {
+			if req.ClientSecret != nil {
+				return nil, fmt.Errorf("client_secret applies to oidc providers only")
+			}
+		} else {
+			if req.ClientSecret == nil && req.Config != nil && oidcEndpointChanged(existing.Config, *req.Config) {
+				// The stored secret was issued by the old IdP; sending it to
+				// a new issuer or client would hand it to a third party.
+				return nil, fmt.Errorf("changing issuer or client_id requires a new client_secret")
+			}
+			if req.ClientSecret != nil {
+				if secret, err = s.sealClientSecret(tenantID, id, *req.ClientSecret); err != nil {
+					return nil, err
+				}
+			}
+			// Both checks above were made against this config; the write
+			// only lands if it is still the stored one.
+			expectConfig = existing.Config
 		}
 	}
-	return s.ssoStore.Update(ctx, tenantID, id, req)
+	return s.ssoStore.Update(ctx, tenantID, id, req, secret, expectConfig)
+}
+
+// oidcEndpointChanged reports whether next names a different issuer or
+// client_id than prev. An unreadable prev counts as changed.
+func oidcEndpointChanged(prev, next json.RawMessage) bool {
+	var a, b model.OIDCConfig
+	if json.Unmarshal(prev, &a) != nil || json.Unmarshal(next, &b) != nil {
+		return true
+	}
+	return a.Issuer != b.Issuer || a.ClientID != b.ClientID
 }
 
 func (s *SSOService) Delete(ctx context.Context, tenantID, id uuid.UUID) error {
@@ -84,12 +223,24 @@ func (s *SSOService) Delete(ctx context.Context, tenantID, id uuid.UUID) error {
 func validateProviderConfig(providerType string, raw json.RawMessage) error {
 	switch providerType {
 	case "oidc":
+		// Strict: an unknown key, such as a client_secret pasted into
+		// config, is refused rather than stored as plaintext JSON.
 		var c model.OIDCConfig
-		if err := json.Unmarshal(raw, &c); err != nil {
-			return fmt.Errorf("invalid oidc config: %w", err)
+		dec := json.NewDecoder(strings.NewReader(string(raw)))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&c); err != nil {
+			return fmt.Errorf("invalid oidc config: only issuer and client_id are allowed; send the secret as client_secret")
 		}
-		if c.Issuer == "" || c.ClientID == "" || c.ClientSecretRef == "" {
-			return fmt.Errorf("oidc config requires issuer, client_id, client_secret_ref")
+		if dec.More() {
+			return fmt.Errorf("invalid oidc config: trailing data")
+		}
+		if c.Issuer == "" || c.ClientID == "" {
+			return fmt.Errorf("oidc config requires issuer and client_id")
+		}
+		// The client secret goes to the token endpoint this issuer
+		// advertises; plain http would send it in clear.
+		if u, err := url.Parse(c.Issuer); err != nil || u.Scheme != "https" || u.Host == "" {
+			return fmt.Errorf("oidc issuer must be an https URL")
 		}
 	case "saml":
 		var c model.SAMLConfig
@@ -167,6 +318,12 @@ func (s *SSOService) initiateOIDC(ctx context.Context, provider *model.SSOProvid
 	if err := json.Unmarshal(provider.Config, &cfg); err != nil {
 		return "", fmt.Errorf("decode oidc config: %w", err)
 	}
+	// Checked before the redirect so a provider that cannot finish a login
+	// fails here, not after the user has signed in at their IdP.
+	clientSecret, err := s.clientSecret(provider)
+	if err != nil {
+		return "", err
+	}
 
 	oidcProvider, err := oidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
@@ -175,7 +332,7 @@ func (s *SSOService) initiateOIDC(ctx context.Context, provider *model.SSOProvid
 
 	oauth2Cfg := oauth2.Config{
 		ClientID:     cfg.ClientID,
-		ClientSecret: cfg.ClientSecretPlain,
+		ClientSecret: clientSecret,
 		RedirectURL:  s.callbackURL(provider.ID),
 		Endpoint:     oidcProvider.Endpoint(),
 		Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
@@ -262,6 +419,10 @@ func (s *SSOService) handleOIDCCallback(ctx context.Context, provider *model.SSO
 	if err := json.Unmarshal(provider.Config, &cfg); err != nil {
 		return nil, fmt.Errorf("decode oidc config: %w", err)
 	}
+	clientSecret, err := s.clientSecret(provider)
+	if err != nil {
+		return nil, err
+	}
 
 	oidcProvider, err := oidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
@@ -270,7 +431,7 @@ func (s *SSOService) handleOIDCCallback(ctx context.Context, provider *model.SSO
 
 	oauth2Cfg := oauth2.Config{
 		ClientID:     cfg.ClientID,
-		ClientSecret: cfg.ClientSecretPlain,
+		ClientSecret: clientSecret,
 		RedirectURL:  s.callbackURL(provider.ID),
 		Endpoint:     oidcProvider.Endpoint(),
 	}

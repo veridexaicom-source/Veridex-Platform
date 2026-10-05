@@ -123,6 +123,16 @@ type Config struct {
 	MFAIssuer                       string        `envconfig:"MFA_ISSUER" required:"true"`
 	MFALoginChallengeTTL            time.Duration `envconfig:"MFA_LOGIN_CHALLENGE_TTL" default:"5m"`
 
+	// SSOSecretKeyHex is a 32-byte AES-256-GCM key (64 hex chars) that
+	// encrypts tenant OIDC client secrets at rest (auth-sso-key Secret,
+	// SOPS-managed). Optional: unset, OIDC providers can be neither created
+	// nor used, and SAML is unaffected. The _PREVIOUS pair works like the
+	// MFA key's: decrypt-only during a rotation.
+	SSOSecretKeyHex             string `envconfig:"SSO_SECRET_KEY_HEX" default:""`
+	SSOSecretKeyVersion         int    `envconfig:"SSO_SECRET_KEY_VERSION" default:"1"`
+	SSOSecretKeyHexPrevious     string `envconfig:"SSO_SECRET_KEY_HEX_PREVIOUS" default:""`
+	SSOSecretKeyVersionPrevious int    `envconfig:"SSO_SECRET_KEY_VERSION_PREVIOUS" default:"0"`
+
 	// WebAuthn (T-04.3, optional per ratified Decision 5): a phishing-resistant
 	// second factor layered on the same MFA login-challenge as TOTP.
 	// RPID/RPOrigin must match the real deployment origin, so they are
