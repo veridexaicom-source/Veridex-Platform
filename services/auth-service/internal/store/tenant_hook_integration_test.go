@@ -93,7 +93,7 @@ func TestTenantHookScopesEveryCheckout(t *testing.T) {
 		{"no tenant after A (no leak)", ctx, false, false, ""},
 		{"tenant B", inB, false, true, tenantB.String()},
 		{"tenant A after B", inA, true, false, tenantA.String()},
-		{"tenant A again (cached)", inA, true, false, tenantA.String()},
+		{"tenant A again (same scope, rewritten)", inA, true, false, tenantA.String()},
 		{"uuid.Nil is the System tenant", WithTenant(ctx, uuid.Nil), false, false, uuid.Nil.String()},
 	}
 	for _, s := range steps {
@@ -128,4 +128,77 @@ func TestTenantHookScopesEveryCheckout(t *testing.T) {
 	if sees(ctx, userA) || sees(ctx, userB) {
 		t.Errorf("after InTenant(B), an unscoped checkout must see no tenant (fail closed)")
 	}
+}
+
+// O16 condition (accepted 2026-10-05): the checkout hook is the only thing
+// that keeps a session-wide tenant from outliving its request, so it must
+// not trust a Go-side note about what the session holds. Anything that
+// writes app.current_tenant_id or app.platform_scope on a connection behind
+// the hook's back -- a stray set_config(..., false), a SECURITY DEFINER
+// function, a future code path -- must be undone at the next checkout.
+func TestTenantHookRepairsOutOfBandScope(t *testing.T) {
+	ctx := context.Background()
+	owner := resolveTestPool(t)
+	tenantA := seedTenant(ctx, t, owner)
+	tenantB := seedTenant(ctx, t, owner)
+	userA := seedUser(ctx, t, owner, tenantA, "oob-a", "active", false)
+	userB := seedUser(ctx, t, owner, tenantB, "oob-b", "active", false)
+
+	pool := singleConnAuthAppPool(t)
+	users := NewUserStore(pool)
+	sees := func(ctx context.Context, id uuid.UUID) bool {
+		t.Helper()
+		_, err := users.Get(ctx, id)
+		return err == nil
+	}
+	inA := WithTenant(ctx, tenantA)
+
+	// Checkout 1 as tenant A. The hook writes A to the session.
+	if !sees(inA, userA) {
+		t.Fatalf("setup: tenant A must see its own user")
+	}
+
+	attacks := []struct {
+		name, sql string
+	}{
+		{"session tenant set to B", `SELECT set_config('app.current_tenant_id', '` + tenantB.String() + `', false)`},
+		{"session tenant cleared", `SELECT set_config('app.current_tenant_id', '', false)`},
+		{"platform scope turned on", `SELECT set_config('app.platform_scope', 'all', false)`},
+		{"RESET ALL", `RESET ALL`},
+	}
+	for _, a := range attacks {
+		// Out of band: a plain Exec under inA runs the hook first (A), then
+		// the statement changes the session behind it.
+		if _, err := pool.Exec(inA, a.sql); err != nil {
+			t.Fatalf("%s: %v", a.name, err)
+		}
+		// The next checkout asks for tenant A again, the very value the
+		// hook last wrote. It must still see exactly tenant A.
+		var tenant, platform *string
+		if err := pool.QueryRow(inA,
+			`SELECT current_setting('app.current_tenant_id', true), current_setting('app.platform_scope', true)`,
+		).Scan(&tenant, &platform); err != nil {
+			t.Fatalf("%s: read settings: %v", a.name, err)
+		}
+		if tenant == nil || *tenant != tenantA.String() {
+			t.Errorf("%s: next checkout's app.current_tenant_id = %v, want tenant A", a.name, deref(tenant))
+		}
+		if platform != nil && *platform != "" {
+			t.Errorf("%s: next checkout's app.platform_scope = %q, want empty", a.name, *platform)
+		}
+		if !sees(inA, userA) || sees(inA, userB) {
+			t.Errorf("%s: next checkout must see tenant A only", a.name)
+		}
+		// And an unscoped checkout afterwards must see nothing.
+		if sees(ctx, userA) || sees(ctx, userB) {
+			t.Errorf("%s: an unscoped checkout must see no tenant", a.name)
+		}
+	}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return "<null>"
+	}
+	return *s
 }

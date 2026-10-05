@@ -35,11 +35,6 @@ type tenantKey struct{}
 
 type platformKey struct{}
 
-// tenantCacheKey names, in a connection's pgconn CustomData, the values this
-// package last wrote to that session's app.current_tenant_id and
-// app.platform_scope.
-const tenantCacheKey = "store.app.scope"
-
 // platformScopeAll is the app.platform_scope value migration 035's
 // platform_scope policies admit every row for.
 const platformScopeAll = "all"
@@ -100,27 +95,24 @@ func platformSetting(ctx context.Context) string {
 // session's app.current_tenant_id and app.platform_scope to what the acquiring
 // ctx calls for -- its tenant and platform mark, or "" for each it lacks -- so
 // neither can outlive the checkout that needed it, whatever the previous
-// borrower set. The values last written are cached on the connection to skip
-// the round trip when unchanged; InTenant's transaction-local settings revert
-// to them at commit or rollback, so the cache stays true. A failed write
-// destroys the connection (false) rather than hand it out with a stale scope.
+// borrower set. It always writes: the hook never skips the round trip on a
+// remembered value, because anything that changes either setting behind it (a
+// stray set_config, a RESET, a SECURITY DEFINER function) would then survive
+// into the next checkout (O16 condition, 2026-10-05;
+// TestTenantHookRepairsOutOfBandScope). InTenant's transaction-local settings
+// revert at commit or rollback, before the connection is released. A failed
+// write destroys the connection (false) rather than hand it out with a stale
+// scope.
 func applyTenant(ctx context.Context, conn *pgx.Conn) bool {
 	tenant, platform := tenantSetting(ctx), platformSetting(ctx)
 	if tenant == "" && platform == "" {
 		recordUnscoped()
 	}
-	want := tenant + "|" + platform
-	data := conn.PgConn().CustomData()
-	if got, ok := data[tenantCacheKey].(string); ok && got == want {
-		return true
-	}
 	if _, err := conn.Exec(ctx,
 		`SELECT set_config('app.current_tenant_id', $1, false), set_config('app.platform_scope', $2, false)`,
 		tenant, platform); err != nil {
-		delete(data, tenantCacheKey)
 		return false
 	}
-	data[tenantCacheKey] = want
 	return true
 }
 
