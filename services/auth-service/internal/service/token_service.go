@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -148,11 +147,14 @@ func (s *TokenService) revokeOnRefreshReuse(ctx context.Context, stored *model.R
 	// Mark first, sweep second: see Refresh, which checks the mark after it
 	// has issued its replacement.
 	_ = s.tokenStore.MarkRefreshTokenReplayed(ctx, stored.ID)
+	// Replay detected: cut off outstanding access tokens for this user so
+	// ForwardAuth rejects them without waiting for TTL expiry. The refusal
+	// stands either way; a failure to record the cutoff is logged loudly.
+	if err := s.recordUserRevocation(ctx, userID); err != nil {
+		slog.Error("refresh replay: access-token cutoff NOT recorded", "user_id", userID, "error", err)
+	}
 	_, _ = s.tokenStore.RevokeAllUserTokens(ctx, userID)
 	_ = s.tokenStore.RevokeAllUserSessions(ctx, userID)
-	// Replay detected: immediately invalidate outstanding access tokens for
-	// this user so ForwardAuth rejects them without waiting for TTL expiry.
-	s.writeUserRevocation(ctx, userID)
 	return fmt.Errorf("refresh token reuse detected: all tokens revoked")
 }
 
@@ -169,21 +171,20 @@ func (s *TokenService) Revoke(ctx context.Context, refreshToken string) error {
 		return fmt.Errorf("refresh token not found: %w", err)
 	}
 
-	if err := s.tokenStore.RevokeRefreshToken(ctx, stored.ID); err != nil {
+	// Cutoff first: recording it twice is harmless, but a refresh token
+	// already revoked cannot be revoked again, so the other order would leave
+	// a failed cutoff impossible to retry.
+	if err := s.recordUserRevocation(ctx, stored.UserID); err != nil {
 		return err
 	}
-
-	s.writeUserRevocation(ctx, stored.UserID)
-	return nil
+	return s.tokenStore.RevokeRefreshToken(ctx, stored.ID)
 }
 
 func (s *TokenService) RevokeAllUserTokens(ctx context.Context, userID uuid.UUID) (int, error) {
-	count, err := s.tokenStore.RevokeAllUserTokens(ctx, userID)
-	if err != nil {
+	if err := s.recordUserRevocation(ctx, userID); err != nil {
 		return 0, err
 	}
-	s.writeUserRevocation(ctx, userID)
-	return count, nil
+	return s.tokenStore.RevokeAllUserTokens(ctx, userID)
 }
 
 // RevokeAllUserSessions exposes tokenStore's existing method (already called
@@ -196,19 +197,36 @@ func (s *TokenService) RevokeAllUserSessions(ctx context.Context, userID uuid.UU
 	return s.tokenStore.RevokeAllUserSessions(ctx, userID)
 }
 
-// writeUserRevocation records the Unix-seconds time of this revocation event.
-// forward_auth.go's revocationChecker compares a presented token's own iat
-// against this value, so only tokens issued at-or-before the event are
-// rejected -- a fresh login/refresh that happens after logout mints a token
-// with a later iat and is correctly treated as valid, rather than being
-// locked out for the rest of the TTL window too.
-func (s *TokenService) writeUserRevocation(ctx context.Context, userID uuid.UUID) {
-	if s.redisClient == nil {
-		return
+// recordUserRevocation cuts off every access token userID was issued at or
+// before now. forward_auth.go's revocationChecker compares a presented
+// token's own iat against this value, so a fresh login or refresh after it
+// mints a later token and is unaffected.
+//
+// The database row is the durable record (unit 52 D16/D17, gate ledger
+// O36) and is written first: if it fails, the revocation did not happen and
+// the caller gets the error. The Redis copy follows. If that fails, the
+// revocation still stands, because the marker is removed so ForwardAuth
+// denies everything until RevocationSync has copied the database back; and
+// if the marker cannot be removed either (Redis unreachable), ForwardAuth
+// cannot read Redis and denies anyway, and the next sync tick repairs the
+// copy (D15).
+func (s *TokenService) recordUserRevocation(ctx context.Context, userID uuid.UUID) error {
+	cutoff := time.Now().Truncate(time.Second)
+	if err := s.tokenStore.RecordAccessCutoff(ctx, userID, cutoff, cutoff.Add(s.tokenTTL)); err != nil {
+		return err
 	}
-	key := fmt.Sprintf("revoked:user:%s", userID)
-	value := strconv.FormatInt(time.Now().Unix(), 10)
-	_ = s.redisClient.Do(ctx, s.redisClient.B().Set().Key(key).Value(value).Ex(s.tokenTTL).Build()).Error()
+	if s.redisClient == nil {
+		return nil
+	}
+	rc := cache.NewRevocationCache(s.redisClient)
+	if err := rc.WriteUserCutoff(ctx, userID, cutoff, s.tokenTTL); err != nil {
+		revocationCacheWriteFailures.WithLabelValues("user").Inc()
+		slog.Warn("revocation reached the database but not Redis; forcing a rebuild", "user_id", userID, "error", err)
+		if derr := rc.InvalidateMarker(ctx); derr != nil {
+			slog.Warn("could not remove the revocation marker", "error", derr)
+		}
+	}
+	return nil
 }
 
 // ErrInvalidCredentials is the only failure a caller may see for a wrong
