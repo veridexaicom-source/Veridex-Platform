@@ -76,13 +76,23 @@ func (h *InternalTenantOffboardingHandler) Transition(w http.ResponseWriter, r *
 		return
 	}
 
-	transition, err := h.stateService.Transition(r.Context(), tenantID, &model.TransitionTenantStateRequest{ToState: req.ToState, Reason: req.Reason}, actorID)
+	// EnsureState, not Transition: the workflow retries this call, and a
+	// tenant already in the requested state is a success (200), not a
+	// conflict (T1a plan section 8.4). A refused transition is 409, which the
+	// workflow treats as final: e.g. an admin re-activated the tenant during
+	// its grace period, so it must not be deprovisioned or purged.
+	transition, changed, err := h.stateService.EnsureState(r.Context(), tenantID, &model.TransitionTenantStateRequest{ToState: req.ToState, Reason: req.Reason}, actorID)
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusConflict, "transition-rejected", err.Error())
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	if !changed {
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]any{"tenant_id": tenantID, "to_state": req.ToState, "unchanged": true})
+		return
+	}
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(transition)
 }

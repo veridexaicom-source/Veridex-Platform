@@ -116,7 +116,9 @@ func (s *TenantStateStore) Insert(ctx context.Context, t *model.TenantStateTrans
 // hypothetical.
 //
 // decide returns the transition row to insert, or (nil, err) to abort
-// without writing (e.g. the computed transition is invalid).
+// without writing (e.g. the computed transition is invalid), or (nil, nil)
+// to write nothing because the tenant is already in the requested state
+// (an idempotent retry, T1a plan section 8.4); then latest is returned.
 func (s *TenantStateStore) TransitionAtomic(ctx context.Context, tenantID uuid.UUID, decide func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error)) (*model.TenantStateTransition, error) {
 	tx, err := db(ctx, s.pool).Begin(ctx)
 	if err != nil {
@@ -136,6 +138,9 @@ func (s *TenantStateStore) TransitionAtomic(ctx context.Context, tenantID uuid.U
 	next, err := decide(latest)
 	if err != nil {
 		return nil, err
+	}
+	if next == nil {
+		return latest, nil
 	}
 	if err := insertTx(ctx, tx, next); err != nil {
 		return nil, err

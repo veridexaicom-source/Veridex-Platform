@@ -12,9 +12,40 @@ Naming rule: `<owning-service>-<purpose>` (Temporal/NATS scope §2.2,
 | Queue | Owner | Workflows | Started by | Revision |
 |---|---|---|---|---|
 | `temporal-worker-liveness` | temporal-worker | `HeartbeatWorkflow` (ID `temporal-worker-heartbeat`, one chain per namespace) | every worker replica, at start-up and every 5 min (`KeepRunning`); a running chain is reused, an ended one restarted | v4 |
+| `temporal-worker-lifecycle` | temporal-worker (`WORKER_QUEUE_GROUP=lifecycle`, its own Deployment) | `TenantOffboardingWorkflow` (ID `tenant-offboard-<tenant>`), `TenantProvisioningWorkflow` (ID `tenant-provision-v1-<tenant>`), `TenantProvisioningReconcileWorkflow` | auth-service (offboard, tenant create); the reconcile by the Schedule `tenant-provisioning-reconcile`, hourly, overlap SKIP | v1 (code only, not deployed; T1a D4) |
 
 Later queues (scope §2.3) are added here, and to `internal/queues`, only when
 a workflow that runs on them is built.
+
+## Tenant lifecycle (T1a)
+
+Plan: `docs/Engineering Documents/t1a-tenant-lifecycle-plan.md`. Code:
+`services/temporal-worker/internal/lifecycle`.
+
+- **Offboarding:** export, suspend, sleep grace + 1 minute, deprovision,
+  purge. The purge runs only after auth-service accepts the deprovision. A
+  tenant re-activated during the grace period is refused (409, final), so
+  the run fails before anything is deleted.
+- **Start policy (both, set by auth-service):**
+  - reuse `ALLOW_DUPLICATE_FAILED_ONLY`, with an error when already
+    started;
+  - a running or completed run is never repeated; a failed one may be.
+- **Provisioning:** v1 runs one guard step (the tenant is active). A new
+  step bumps the version in the ID, so the reconcile provisions every
+  tenant again.
+- **Reconcile:** lists active tenants and starts provisioning where no run of
+  the current version is running or completed. Records
+  `veridex_tenant_reconcile_last_success_timestamp_seconds` only on success.
+- **Activities:**
+  - they call auth-service's lifecycle routes with the pod's projected
+    token (read fresh per call);
+  - 400, 404, 409 and 422 are final, everything else retries;
+  - every one is idempotent.
+- **Replay:**
+  - `testdata/lifecycle-v1-*-history.json`, recorded on a dev server
+    (`UPDATE_HISTORY=1`);
+  - append-only, as for the heartbeat;
+  - recorded with second-long grace bounds, which the replay test sets too.
 
 ## HeartbeatWorkflow
 
