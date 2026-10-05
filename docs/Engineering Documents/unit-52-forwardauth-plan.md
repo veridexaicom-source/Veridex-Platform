@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35). Nothing is built or authorized by this document |
+| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). Nothing is built or authorized by this document |
 | Owner | Platform Engineering |
 | Created | 2026-10-05 |
 | Last revised | 2026-10-05 |
 | Target | netcup production cluster: Traefik v3.7.13 (`kube-system`, DaemonSet `traefik-ingress-ds`) and auth-service (`veridex-auth`) |
-| Governing decisions | Gate ledger O15, O16, O32, O33, O34 (O34 authorizes this plan only), O35 (Q1 to Q3); build plan unit 52 (`sequential-service-build-plan.md` line 130); repository contract `.claude/CLAUDE.md` |
+| Governing decisions | Gate ledger O15, O16, O32, O33, O34 (O34 authorizes this plan only), O35 (Q1 to Q3), O36 (Q4); build plan unit 52 (`sequential-service-build-plan.md` line 130); repository contract `.claude/CLAUDE.md` |
 | Source facts | `services/auth-service/internal/handler/forward_auth.go`; `services/auth-service/internal/router/router.go`; `kubernetes/infrastructure/ingress/daemonset.yaml` and `crds.yaml`; `kubernetes/cluster/auth-safeguards/10-netpol-auth-service.yaml`; `scripts/Invoke-Unit51InClusterTests.ps1` |
 | Supersedes | None |
 
@@ -142,9 +142,11 @@ that unit 98 applies to each real service when it is exposed.
 | D10 | Closure record | evidence | Plan owner | `docs/evidence/unit-52/closure.md` | D8, D9, D14 |
 | D11 | ForwardAuth fails closed on a Redis error, with tests | code | Auth | `services/auth-service/internal/handler/forward_auth.go` and its tests | D2 |
 | D12 | Redis heartbeat in auth-service: every 15 s, `EXISTS` and `SET` (TTL 60 s) on the sentinel key `revoked:jti:hb:<pod name>` (not a UUID, and the checks read exact keys), with a unit test that the revocation checks never read it; exports last-success time and failures | code | Auth | `services/auth-service/` (new heartbeat, wired in `cmd/server/main.go`) | D2 |
-| D13 | auth-service image with D11 and D12, pinned by digest and deployed | manifest | Auth | `kubernetes/applications/auth-service/deployment.yaml` | D11, D12 |
+| D13 | auth-service image with D11, D12 and D15 to D17, pinned by digest and deployed; its migrate init container applies migration 040 | manifest | Auth | `kubernetes/applications/auth-service/deployment.yaml` | D11, D12, D15, D16, D17 |
 | D14 | Heartbeat and fail-closed alerts, with rule tests | manifest | Platform | `kubernetes/infrastructure/monitoring/vmalert-deployment.yaml`, `tests/vmalert/auth-service.test.yml` | D13 |
 | D15 | Revocation writes report failure (logout, admin cutoff, impersonation end), with tests. A retry is safe: the database part of each revocation is committed first and is idempotent (`ASSUMED`, checked when D15 is built), and the response says the revocation is incomplete. Unit 51 T3 and T4 are re-run with EG17 | code | Auth | `services/auth-service/internal/service/token_service.go`, `impersonation_service.go` and tests | D2 |
+| D16 | Migration 040: `access_token_cutoffs`, tenant-scoped, RLS FORCEd, `tenant_isolation` and `platform_scope` policies, with its down migration and store code | migration | Auth | `services/auth-service/migrations/040_access_token_cutoffs.up.sql` and `.down.sql`, `internal/store/` | D2 |
+| D17 | Database-first cutoff writes, the `revoked:loaded` marker, fail-closed while unloaded, and rehydration from the database, with tests | code | Auth | `services/auth-service/internal/service/token_service.go`, `internal/handler/forward_auth.go`, heartbeat | D12, D15, D16 |
 
 ## 7. Capability Maturity
 
@@ -191,6 +193,7 @@ behavior through Traefik is Verified.
 | Network path Traefik → auth-service | Yes | Yes | Yes | Yes | Yes | No | `Verified` | Policy live 2026-10-05; no traffic test yet (EG8) |
 | ForwardAuth fail-closed on Redis error | Yes | No | No | No | No | No | `Verified` | EG15, EG17, EG20 |
 | Revocation writes report failure | Yes | No | No | No | No | No | `Verified` | EG22, EG17 |
+| Durable revocation record and rehydration | Yes | No | No | No | No | No | `Verified` | EG23, EG24 |
 | Redis heartbeat and alert | Yes | No | No | No | No | No | `Verified` | EG16, EG18, EG19, EG20 |
 | Traefik ForwardAuth chain | Yes | No | No | No | No | No | `Verified` | EG2-EG5, EG8, EG9 |
 | Edge header-spoofing protection | Yes | No | No | No | No | No | `Verified` | EG3, EG9 |
@@ -340,19 +343,46 @@ revoked token keeps working until it expires (about 15 minutes; unit 51 T8 saw
   without a signal. D15 makes each of those calls fail (503) and count the
   failure when the write fails, instead of reporting success.
 
-**Q4, revocation durability. Open: the owner decides before unit 98, not
-before unit 52.** auth-redis keeps no data across a restart (`save ""`,
-`appendonly no`, an `emptyDir` volume; `VERIFIED` in `10-config.yaml` and
-`20-deployment.yaml`, and live). A Redis restart therefore deletes every
-revocation, and revoked tokens work again until they expire (about 15
-minutes). Fail-closed does not help, and the heartbeat does not see it. This
-also conflicts with CLAUDE.md section 7 (Redis is "Never the sole durable
-record of anything"): Redis is today the only record of a revocation. That is
-a conflict between the contract and repo evidence (CLAUDE.md section 0),
-reported here, not resolved. Options: keep the durable record of a revocation
-in auth CNPG with Redis as the fast path (matches section 7), or give
-auth-redis persistence on a volume (a stateful change, CLAUDE.md section 12).
-Recommended: the CNPG record.
+**Q4, revocation durability. Decided 2026-10-05: the lasting record lives in
+the auth database (ledger O36).** auth-redis keeps no data across a restart
+(`save ""`, `appendonly no`, an `emptyDir` volume; `VERIFIED` in
+`10-config.yaml` and `20-deployment.yaml`, and live), so today a Redis restart
+deletes every revocation and revoked tokens work again until they expire (up
+to `TOKEN_TTL`, default 15 m, `VERIFIED`, `config.go`). That conflicts with
+CLAUDE.md section 7 ("Never the sole durable record of anything").
+
+What the database already holds (`VERIFIED`, migrations): ending an
+impersonation session sets `tenant_impersonation_sessions.ended_at`, and the
+session row carries the token's JTI (`token_jti`, migration 027), so JTI
+revocations are already durable. The user-wide access-token cutoff (logout,
+admin cutoff, refresh replay) exists only in Redis: `refresh_tokens.revoked_at`
+marks refresh tokens, not the cutoff time, and an admin cutoff for a user with
+no live refresh token leaves no database trace.
+
+The design:
+
+- **D16, the record.** Migration 040 adds `access_token_cutoffs` (user,
+  tenant, cutoff time, expiry), tenant-scoped with RLS enabled and FORCEd and
+  the same `tenant_isolation` and `platform_scope` policies as migration 036,
+  with no bypass policy. It is an expand-only migration; its down migration
+  drops the table, which loses nothing that matters after 15 minutes.
+- **D17, write and recover.** Every cutoff is written to the database first
+  (in the same transaction as the refresh-token revocation where there is
+  one), then to Redis. A database failure fails the call. A Redis failure
+  fails the call too (D15) but the database already has it. A marker key in
+  Redis (`revoked:loaded`, no TTL) says Redis holds the database's
+  revocations. When the heartbeat (D12) finds the marker gone (a restart or
+  flush), that replica denies ForwardAuth (503 `revocation-unavailable`)
+  until a rehydration copies every unexpired cutoff and every unexpired
+  ended-session JTI from the database into Redis with its remaining TTL, then
+  sets the marker. Rehydration runs under platform scope, one replica at a
+  time (a short Redis lock), and is idempotent. Expired rows are deleted on
+  the same pass.
+
+Redis stays the fast path; the database is the only lasting record, which is
+what section 7 requires. Rejected: Redis persistence on a volume. It would
+still make Redis the system of record, and it is a stateful change to a
+cache.
 
 **Q3, test identities. Decided 2026-10-05: a new fixture authorization for
 unit 52 (ledger O35).** One synthetic tenant and two ordinary users (one to
@@ -494,6 +524,8 @@ policies.
 | EG20 | A Redis outage is detected and denies | Live drill, authorized separately: a temporary network policy, committed to Git and reverted, that cuts auth-service off from auth-redis (no Redis restart, so no data loss and no fight with Argo self-heal); section 15 assesses the other Redis users first | live_runtime | Alert fires within 3 m of the cut; probe requests get 503 from the first denied request; both recover after the revert | D8, D13, D14 |
 | EG21 | Fixtures are gone | Live read-back after the Q3 cleanup | live_runtime | Zero fixture tenant, users or tokens; Bitwarden items removed | D8 |
 | EG22 | A failed revocation write is reported | Integration tests: Redis down or full during logout, admin cutoff and impersonation end; mutant discarding the error | integration | Each call fails with 503 and counts the failure; the mutant fails the tests | D15 |
+| EG23 | Revocations survive a Redis loss | Integration tests against real Postgres and Redis: revoke (user cutoff and JTI), flush Redis, call ForwardAuth before and after rehydration; RLS adversarial tests on `access_token_cutoffs` (tenant A cannot read or write tenant B rows) as the runtime role; `TestRLSLint` covers the new table; mutants with rehydration off and with the marker check off | integration | 503 while unloaded; after rehydration the revoked tokens get 401 and others 200; RLS refusals hold; each mutant fails the tests | D16, D17 |
+| EG24 | Revocations survive a real auth-redis restart | Live drill, authorized separately: revoke the fixture user, restart the auth-redis pod, call the probe with the revoked and a valid token | live_runtime | Revoked token refused throughout; valid token denied with 503 only until rehydration, then 200; the heartbeat alert fires and clears | D8, D13 |
 
 ## 14. Rollback
 
@@ -512,7 +544,10 @@ the `absent()` branch. The old fail-open alert returns with it.
 
 ### 14.3 Database and Data Handling
 
-None, beyond fixture cleanup under Q3.
+Migration 040 is expand-only. Rolling back D13 to the previous image leaves
+the table in place, unused and harmless; dropping it with the down migration
+is a separate, later step, and loses nothing that matters after the token
+lifetime. Fixture cleanup follows Q3.
 
 ### 14.4 Event, Workflow, and Object Handling
 
@@ -534,7 +569,7 @@ both pods on the old digest and no heartbeat alert firing.
 | Whether Traefik removes an unreturned client header (`ASSUMED`) | Low | Strip middleware, EG5 | Platform | FA-1 | FA-1 |
 | ForwardAuth latency baseline `UNKNOWN` | Low | Histogram exists | Platform | FA-2 | FA-2 |
 | Second connection path that skips the checkout hook (O33) | Medium | None | Auth | Not set | Not in this plan |
-| Revocation state is volatile: a Redis restart deletes every revocation (no persistence, `emptyDir`); also the CLAUDE.md section 7 conflict | High | Short token lifetime (~15 min); nothing real bound until unit 98 | Owner (Q4) | Before unit 98 | Q4 change |
+| Revocation state is volatile until D13 deploys D16 and D17 (a Redis restart deletes every revocation today) | High | Short token lifetime (~15 min); nothing real bound until unit 98 | Auth | FA-2 (D13) | FA-2, EG24 |
 | Public-entrypoint behavior (TLS, HTTP/2, forwarded headers) is not proved: the probe uses the internal HTTP/1.1 entrypoint | Medium | None needed for the probe | Platform | Unit 98 | Unit 98 repeats EG3 and EG9 on `publicsecure` |
 | The probe entrypoint is reachable from any pod in the cluster (no ingress policy in `kube-system`) | Low | Every route there requires a token; the lint requires `entryPoints` on every IngressRoute | Platform | FA-2 | Accepted |
 | `veridex-policy-test` already has two Argo CD Applications (`policy-test`, `sops-age-validation`), against CLAUDE.md section 13 (pre-existing) | Low | The probe adds none | Platform Security | Not set | Separate decision |
@@ -548,7 +583,7 @@ both pods on the old digest and no heartbeat alert firing.
 
 | Evidence | D/EG | Proof class | Commit | Image digest | Target identity | UTC window | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Not yet produced | D1-D15, EG1-EG22 | static | N/A | N/A | N/A | N/A | `PARTIAL` |
+| Not yet produced | D1-D17, EG1-EG24 | static | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
@@ -638,7 +673,7 @@ FA-0 closed.
 
 ## 3. Scope
 
-In: D3-D5, D11-D12, D15. Out: any Application, Traefik flag or cluster change; D3 is merged
+In: D3-D5, D11-D12, D15-D17. Out: any Application, Traefik flag or cluster change; D3 is merged
 but no Application reaches it. Prohibited: testing against a different
 Traefik version than `v3.7.13@sha256:96780238b1bbda5a9bb997f4307ce69e798ad1cf6eb7f2dcc0a440823467d199`.
 
@@ -652,7 +687,7 @@ Plan-wide invariants 1, 2, 3 and 6, in the isolated cluster.
 
 ## 6. Deliverables
 
-D3-D5, D11-D12, D15.
+D3-D5, D11-D12, D15-D17.
 
 ## 7. Capability Maturity
 
@@ -687,7 +722,7 @@ Not applicable: nothing is deployed.
 
 ## 13. Exit Gates
 
-EG2-EG6, EG15-EG16, EG22.
+EG2-EG6, EG15-EG16, EG22-EG23.
 
 ## 14. Rollback
 
@@ -714,7 +749,8 @@ and 5 there with real tokens, then prove rollback.
 
 FA-1 closed. Q3's fixture authorization recorded (O35). Owner authorization
 for high-risk operations (CLAUDE.md section 12): the auth-service image
-change, the Traefik flag change, and separately the EG20 Redis drill.
+change (which applies migration 040), the Traefik flag change, and
+separately the EG20 and EG24 Redis drills.
 
 ## 3. Scope
 
@@ -748,7 +784,10 @@ automatically with prune and self-heal (`VERIFIED`,
 `gitops/infrastructure/policy-test.yaml`), so merging D7 deploys the probe.
 Merge D7 only after D13, D14 and D6 are live (EG17, EG19, EG7 for Traefik),
 with the owner's confirmation at merge time.
-EG20, the Redis outage drill, runs last and needs its own authorization. D8 is owner-run, from a checkout of current `main`, and writes its own
+EG20, the Redis outage drill, and EG24, the auth-redis restart drill, run
+last and each needs its own authorization. D13 applies migration 040 through
+the migrate init container, so D13 is a database change as well as an image
+change. D8 is owner-run, from a checkout of current `main`, and writes its own
 evidence file. It gets tokens from auth-service the way unit 51's scripts do
 (through the owner's port-forward), because auth-service's policy admits no
 caller from `veridex-policy-test`, and sends the probe requests from a
@@ -775,7 +814,7 @@ Plan-wide section 12.
 
 ## 13. Exit Gates
 
-EG7-EG14, EG17-EG21.
+EG7-EG14, EG17-EG21, EG24.
 
 ## 14. Rollback
 
