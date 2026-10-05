@@ -33,7 +33,9 @@ while IFS= read -r path; do
   [[ "$path" == kubernetes/cluster/object-safeguards/* || "$path" == kubernetes/cluster/namespaces/active/veridex-object.yaml || "$path" == kubernetes/cluster/policies/rbac-guard.yaml || "$path" == kubernetes/cluster/network-policy/declared/veridex-object/* || "$path" == kubernetes/platform/object-storage/* || "$path" == tools/gate13-minio-acceptance/run-gate13-heal-audit.ps1 || "$path" == scripts/test-object-safeguards-admission.py ]] && hit[object]=1
   [[ "$path" == kubernetes/cluster/network-policy/declared/* || "$path" == kubernetes/cluster/*-safeguards/* || "$path" == scripts/test-declared-network-policies.py ]] && hit[declared]=1
   [[ "$path" == kubernetes/applications/auth-service/* || "$path" == kubernetes/cluster/auth-safeguards/* || "$path" == kubernetes/cluster/namespaces/active/veridex-auth.yaml || "$path" == kubernetes/cluster/policies/* || "$path" == gitops/applications/auth-service.yaml || "$path" == scripts/test-auth-service-admission.py ]] && hit[auth]=1
-  [[ "$path" == kubernetes/applications/temporal-workers/* || "$path" == scripts/test-temporal-worker-spread.sh ]] && hit[spread]=1
+  # spread: the temporal-workers manifests and their two isolated-k3s tests
+  # (the spread rule and the EG5 schema check).
+  [[ "$path" == kubernetes/applications/temporal-workers/* || "$path" == scripts/test-temporal-worker-spread.sh || "$path" == scripts/test-temporal-workers-schema.sh ]] && hit[spread]=1
 done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
 
 if [[ ${hit[all]:-0} == 1 ]]; then
