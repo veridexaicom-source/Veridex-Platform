@@ -2,9 +2,9 @@
 
 **Result: PASS. The plan is closed (EG1-EG5).** All five phases of
 `docs/Engineering Documents/temporal-client-auth-plan.md` are built and
-verified live. Two threat-model tests are open (TM-11, TM-12). This plan's
-T1a prerequisite is met; **T1a as a whole is not ready** (see the last
-section).
+verified live. The two threat-model tests due before T1a are now verified
+(TM-11 and TM-12, 2026-10-05). This plan's T1a prerequisites are met (see
+the last section).
 
 Proof class: `live_runtime` (read-only kubectl and `vm-readonly`; one-off
 drill Jobs through GitOps), plus `integration` for the authorizer matrix. No
@@ -46,8 +46,8 @@ break-glass was used at any point.
 
 | Item | Why open | Owner | Due |
 | --- | --- | --- | --- |
-| TM-11 auth-service outage drill | Only rolling restarts were observed (no impact). A full outage longer than one refresh has not been drilled | Platform | Before T1a |
-| TM-12 signing-key rotation rehearsal | The previous key is accepted in tests, and the order is in the runbook. A live rehearsal has not run | Platform | Before T1a |
+| TM-11 auth-service outage drill | **Done 2026-10-05:** `VERIFIED` (`tm11-drill-2026-10-05.md`) | Platform | Closed |
+| TM-12 signing-key rotation rehearsal | **Done 2026-10-05:** `VERIFIED`, no refused call (`tm12-rehearsal-2026-10-05.md`) | Platform | Closed |
 | TM-9 JWKS over in-cluster HTTP | Accepted (O28) | Platform | Before tenant data in Temporal |
 | Internal-frontend HTTP 7246 without client auth | Accepted (O28); reachable only from Temporal's server pods | Platform | Client mTLS |
 | Token-validation failures emit no metric | Covered by the heartbeat alert and the frontend log | Operations | Loki alerting |
@@ -66,10 +66,10 @@ From `docs/Engineering Documents/temporal-nats-worker-scope.md` (T1a row):
 | T0 closed | **Met 2026-10-05**: EG1-EG12 evidenced, EG5 built and required (`docs/evidence/unit-66/t0-closure-2026-10-05.md`). Unit 66 itself stays open by design (O21) |
 | Gate 35 (tenant-to-namespace model) | **Decision met 2026-10-05** (step (a), ledger O30): shared namespaces, one Temporal namespace; mechanism PostgreSQL RLS bound per transaction. Closure (step (b)) waits for Gate 29's drill |
 | Temporal ingress from `veridex-auth` | Not done; it is T1a build work. auth-service becomes a Temporal client and needs an allowlist role and network rules (runbook, "Adding a Temporal client") |
-| This plan's open items due "before T1a" | TM-11: **verified 2026-10-05** (`tm11-drill-2026-10-05.md`). TM-12: not done. TM-13: **accepted until the first production tenant** (ledger O31) |
+| This plan's open items due "before T1a" | TM-11: **verified 2026-10-05** (`tm11-drill-2026-10-05.md`). TM-12: **verified 2026-10-05** (`tm12-rehearsal-2026-10-05.md`). TM-13: **accepted until the first production tenant** (ledger O31) |
 
 **Statement:** the "Temporal client mTLS + authorizer" and "T0 closed"
 prerequisites for T1a are met (T0 on 2026-10-05), and Gate 35's decision is
 recorded (O30). TM-13 is accepted until the first production tenant
-(O31), and TM-11 is verified. T1a can't start until the TM-12 rotation
-rehearsal is done.
+(O31), and TM-11 and TM-12 are verified. Every T1a prerequisite this plan
+owns is met. Temporal access from `veridex-auth` is T1a's own build work.

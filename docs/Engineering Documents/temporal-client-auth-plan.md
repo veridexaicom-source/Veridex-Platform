@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `COMPLETE` 2026-10-04: phases TA-0 to TA-4 built and verified live (`docs/evidence/temporal-auth/closure.md`). Open before T1a: the TM-11 auth-service outage drill and the TM-12 key-rotation rehearsal (threat model, Results) |
+| Status | `COMPLETE` 2026-10-04: phases TA-0 to TA-4 built and verified live (`docs/evidence/temporal-auth/closure.md`). The TM-11 outage drill and the TM-12 key-rotation rehearsal, open before T1a, were both verified 2026-10-05 (threat model, Results) |
 | Owner | Platform Engineering |
 | Created | 2026-10-03 |
 | Last revised | 2026-10-04 (status, section 7, section 15, section 16; the phase text below keeps its design-time wording) |
@@ -249,7 +249,7 @@ Workflow history is never deleted.
 | Internal-frontend HTTP 7246 has no client authentication | Low | Reachable only from Temporal's server pods | Platform | Client mTLS or a chart change | Open (ledger O28) |
 | Token-validation failures emit no metric | Low | Heartbeat alert; frontend log | Operations | Loki alerting | Open (runbook) |
 | `world` stays on 7233 (probe misclassification) | Low | Every call authorized by JWT | Security | Fresh probe evidence | Open (plan TA-4 section 3.3) |
-| TM-11 auth-service outage drill and TM-12 key-rotation rehearsal not run | Medium | Two rolling auth-service restarts observed without impact; the previous key is accepted in tests | Platform | Before T1a | Open |
+| TM-11 auth-service outage drill and TM-12 key-rotation rehearsal not run | Medium | Two rolling auth-service restarts observed without impact; the previous key is accepted in tests | Platform | Before T1a | Closed 2026-10-05 (TM-11, TM-12 `VERIFIED`) |
 
 ## 16. Evidence Manifest
 
