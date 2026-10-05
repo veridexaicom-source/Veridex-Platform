@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D1 of `docs/Engineering Documents/unit-52-forwardauth-plan.md`; evidence for EG1 |
 | Proof class | static (adversarial design review) |
-| Status | `DRAFT` 2026-10-05, for owner approval. EG1 is met when the owner approves this document: decisions Q1 to Q3 are recorded (ledger O35) and Q4 (ledger O36), and no threat below is `OPEN` |
+| Status | `APPROVED` by the repository owner on 2026-10-05 (reply "approve D1"). EG1 is met as a design review: decisions Q1 to Q3 are recorded (ledger O35) and Q4 (ledger O36), and no threat below is `OPEN`. The six `ACCEPTED` threats took effect with this approval |
 | Depends on | Ledger O34 (planning authorized), O35, O36 |
 | Evidence label | Facts are `VERIFIED` (repository or live cluster, 2026-10-05), `DOCUMENTED` (vendor documentation) or `ASSUMED`/`UNKNOWN`, as marked. Every control is `SPECIFIED`: nothing in this document has run |
 
@@ -214,4 +214,4 @@ Nothing is `OPEN`. Facts still to resolve, each before the named gate:
   before the EG20 and EG24 drills.
 - ForwardAuth latency baseline: `UNKNOWN` until FA-2.
 
-EG1 closes when the owner approves this document.
+EG1 closed on 2026-10-05 with the owner's approval of this document.
