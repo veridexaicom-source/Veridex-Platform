@@ -76,7 +76,15 @@ spec:
             # a namespace publishes nothing by itself: only an IngressRoute
             # there does, and cross-namespace references stay off (the
             # provider's allowCrossNamespace default is false).
-            - --providers.kubernetescrd.namespaces=argocd,monitoring,site,veridex-messaging
+            # veridex-policy-test (unit 52 D6, gate ledger O35 Q1 = A) is for the
+            # ForwardAuth probe only, on the internal `probe` entrypoint below.
+            # It holds no auth-service secret: the CRD provider loads Secrets
+            # from watched namespaces, so veridex-auth is never added here
+            # (scripts/lint-forwardauth-bindings.py refuses it).
+            - --providers.kubernetescrd.namespaces=argocd,monitoring,site,veridex-messaging,veridex-policy-test
+            # Internal-only entrypoint for the unit 52 ForwardAuth probe: no host
+            # port (see ports), so it is reachable only from inside the cluster.
+            - --entrypoints.probe.address=:8446
             - --ping=true
             - --log.level=INFO
             - --api.dashboard=false
@@ -97,6 +105,9 @@ spec:
               protocol: TCP
             - name: websecure
               containerPort: 8443
+            # Unit 52 D6: no hostPort, deliberately.
+            - name: probe
+              containerPort: 8446
             - name: ping
               containerPort: 8080
             - name: metrics
