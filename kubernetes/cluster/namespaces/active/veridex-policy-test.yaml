@@ -5,7 +5,7 @@ metadata:
   name: veridex-policy-test
   annotations:
     veridex.io/owner: platform-security
-    veridex.io/purpose: Permanent target for disposable policy regression tests
+    veridex.io/purpose: Permanent target for disposable policy regression tests and the unit 52 ForwardAuth probe
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
   labels:
     veridex.io/wave: "1"
