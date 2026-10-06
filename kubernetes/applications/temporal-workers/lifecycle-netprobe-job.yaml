@@ -16,7 +16,11 @@
 # temporal-worker-netprobe ServiceAccount (no token, no rights).
 #
 # PostSync hook: a wrong result fails the Job, which fails the sync operation
-# -- visible on the Application.
+# -- visible on the Application. Argo CD leaves hooks out of its diff, so a
+# commit that only adds or edits hook Jobs triggers NO sync and the probes do
+# not run (seen 2026-10-06, #538). To run them, change a real resource in
+# the same sync, e.g. the veridex.io/restart annotation of
+# lifecycle-deployment.yaml.
 apiVersion: batch/v1
 kind: Job
 metadata:

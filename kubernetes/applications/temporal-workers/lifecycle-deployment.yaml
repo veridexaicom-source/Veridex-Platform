@@ -44,7 +44,7 @@ spec:
         # T1a drill step 3 (2026-10-06): rolls both pods while offboarding
         # run tenant-offboard-988a5ffb-... waits on its 30-day timer; the run
         # must stay Running. Change the value to roll the pods again.
-        veridex.io/restart: "t1a-drill-step3-2026-10-06"
+        veridex.io/restart: "t1a-eg6-probe-run-2026-10-06"
       labels:
         app.kubernetes.io/name: temporal-worker-lifecycle
         app.kubernetes.io/component: worker
