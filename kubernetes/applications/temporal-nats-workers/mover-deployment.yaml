@@ -57,7 +57,5 @@ spec:
               drop: ["ALL"]
       volumes:
         - name: nats-ca
-          secret:
-            # The mover's CA must be made available in veridex-workers (Reflector,
-            # unit 16, or a cert-manager Certificate). Documented; not automated here.
-            secretName: nats-ca
+          configMap:
+            name: nats-ca
