@@ -94,6 +94,11 @@ data:
   # are unverified until that service is built.
   RAG_ORCHESTRATOR_URL: "http://rag-orchestrator.veridex-ai.svc.cluster.local:8080"
 
-  # Empty = tenant offboarding returns 503 instead of starting a workflow.
-  # Temporal Server lives in veridex-messaging; set this when it is ready.
-  TEMPORAL_HOST: ""
+  # T1a D7: auth-service starts TenantProvisioning and TenantOffboarding on
+  # the lifecycle worker (queue temporal-worker-lifecycle, namespace veridex:
+  # the code defaults). TLS against the frontend CA (temporal-ca, mounted at
+  # /etc/temporal-ca), with a token auth-service mints for itself
+  # (veridex:write). Set TEMPORAL_HOST to "" to turn the client off:
+  # offboarding then answers 503 and provisioning waits for the reconcile.
+  TEMPORAL_HOST: "temporal-frontend.veridex-messaging.svc:7233"
+  TEMPORAL_CA_FILE: "/etc/temporal-ca/ca.crt"

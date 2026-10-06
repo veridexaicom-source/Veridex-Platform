@@ -240,7 +240,19 @@ spec:
             - name: workload-identity
               mountPath: /var/run/secrets/workload-identity
               readOnly: true
+            # T1a D7: TEMPORAL_CA_FILE.
+            - name: temporal-ca
+              mountPath: /etc/temporal-ca
+              readOnly: true
       volumes:
+        # The Temporal frontend CA (temporal-ca-configmap.yaml): public, so
+        # a ConfigMap; the client trusts it alone (T1a D7).
+        - name: temporal-ca
+          configMap:
+            name: temporal-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
         # CloudNativePG's cluster CA, so DATABASE_URL can use
         # sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt (the
         # cluster only accepts hostssl). Only ca.crt is projected: the
