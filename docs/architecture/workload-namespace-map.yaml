@@ -344,3 +344,10 @@ spec:
       name: temporal-worker-lifecycle
       namespace: veridex-workers
       path: kubernetes/applications/temporal-workers/lifecycle-deployment.yaml
+    # TEMPORARY: one-off live JetStream drill (2026-10-06), removed by the
+    # follow-up PR. Appended last (see the T6 probe, d3a28a1).
+    - workload: nats-jetstream
+      kind: Job
+      name: drill-nats-jetstream-negative
+      namespace: veridex-messaging
+      path: kubernetes/platform/messaging/nats/drill-nats-jetstream-negative-job.yaml
