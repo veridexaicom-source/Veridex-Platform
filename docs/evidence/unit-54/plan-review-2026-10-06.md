@@ -138,4 +138,59 @@ closure preconditions in the ledger. Both are applied.
 All 16 findings are applied in revision 3 (plan section 17.2). The relay
 changes design: a short lease transaction replaces the long one, fresh rows
 go first, and a per-subject circuit breaker caps the cost of refused rows.
-**Revision 3 has not been re-reviewed.**
+Revision 3 was re-reviewed in pass 3, below.
+
+## Pass 3 (revision 3, commit `ceaee49`)
+
+The reviewer agent stopped on an API session limit and produced nothing. As
+agreed with the owner, the plan author ran the pass inline. The plan's section
+8.2 was implemented literally in throwaway `postgres:18` (18.6) containers,
+which were removed afterwards. Nothing in the repository or the cluster was
+written.
+
+**Verdict: FAIL, fixable in the document.** The pass found two High defects,
+both introduced by revision 3 and both proven on 18.6:
+
+- **R3-01:** the relay update policy had no explicit `WITH CHECK`. PostgreSQL
+  then applied `USING (published_at IS NULL ...)` to the new row, so every
+  attempt to mark a row published failed with "new row violates row-level
+  security policy". The relay could never publish anything.
+- **R3-02:** the time-bound ID CHECK reads `clock_timestamp()`. Reloading a
+  row whose ID was older than 5 minutes failed with `outbox_id_check`, so any
+  logical restore would fail.
+
+Lower findings:
+
+- **R3-03** (Low, proven): `TRUNCATE` emptied the append-only audit table.
+- **R3-04** (Medium, reasoned): a shared or superuser breakglass login defeats
+  the `session_user` audit.
+- **R3-05** (Low, reasoned): the relay is trusted to publish before marking.
+- **R3-06** (Low, reasoned): EG17 needs a `max_age` alongside its 2 s window.
+
+**Fixes, proven on 18.6:**
+
+- An explicit `WITH CHECK (parked_at IS NULL)` lets the relay mark rows
+  published, while un-publishing is still refused.
+- The time bound now lives in the application role's insert policy. The owner
+  reloads a 1-hour-old row, and the application role is still refused.
+- A statement-level `BEFORE TRUNCATE` trigger blocks truncation of the audit
+  table.
+
+**Held under attack:**
+
+- every real migrated event and aggregate name passes the format CHECKs;
+- the relay setting the park flag itself still cannot touch `parked_at`;
+- backdating is blocked;
+- the application and relay roles cannot call park;
+- `session_user` keeps the person's login under `SET ROLE`.
+
+**Not attacked in this pass, and therefore reasoned only:**
+
+- the relay timing arithmetic;
+- breaker behaviour;
+- EG7, EG14 and EG17 runtime behaviour.
+
+These are proven only when D7 and D8 run.
+
+**Disposition:** all six findings are applied in revision 4 (plan section
+17.3). Revision 4 has not been re-reviewed.
