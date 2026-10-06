@@ -39,7 +39,7 @@ spec:
                 - name: NATS_PASSWORD
                   valueFrom:
                     secretKeyRef:
-                      name: nats-users
+                      name: nats-jetstream-credentials
                       key: reconciler-password
                 - name: NATS_CA_FILE
                   value: "/etc/nats-ca/ca.crt"
