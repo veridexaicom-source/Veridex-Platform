@@ -109,6 +109,16 @@ jobs:
           python3 scripts/lint-temporal-workers-manifests.py
           python3 -m unittest tests/test_lint_temporal_workers_manifests.py
 
+      # Unit 52 D5 (plan EG6): every ForwardAuth binding follows the contract
+      # in docs/architecture/forwardauth-binding.md (strip, then forwardAuth,
+      # exact fields), Traefik never watches veridex-auth, the internal probe
+      # entrypoint is not published, and a deployed probe matches the one the
+      # isolated harness tested. Runs on every PR inside this required job.
+      - name: Lint the ForwardAuth bindings (unit 52 D5)
+        run: |
+          python3 scripts/lint-forwardauth-bindings.py
+          python3 -m unittest tests/test_lint_forwardauth_bindings.py
+
       - name: Validate kustomization completeness
         run: |
           python3 -m unittest tests/test_kustomization_complete.py
