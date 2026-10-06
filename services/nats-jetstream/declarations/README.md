@@ -41,6 +41,14 @@ Budget: 5 x 1 GiB + 2 x 512 MiB + 64 MiB = 6.06 GiB of 8 GiB. `DEADLETTER` keeps
   `deadletter-mover` durable, reads each dead-lettered original by sequence, and
   copies it to `DEADLETTER` with a `Nats-Msg-Id` (idempotent). Verified
   end-to-end against a real embedded server.
+- **Live drill** (`cmd/drill`): the scope §8 adversarial checks against a real
+  broker: max_deliver and Term are dead-lettered by the running mover, an acked
+  message is not, and the generated `deadletter-mover` and `reconciler` users
+  are refused out-of-scope publishes, stream/consumer management and other
+  users' inboxes (each refusal confirmed by the server's permissions violation
+  and by the absent effect). CI proves it passes against the committed
+  declarations and fails with no mover, loosened permissions, a bad login or a
+  reused run ID. Image `nats-jetstream-drill`, run as a one-off Job.
 - **User generator** (`cmd/generate-users`): renders the `accounts.APP.users`
   array. The `reconciler` user's stream/consumer management rights are generated
   from the declarations; the `deadletter-mover` user is declared. Passwords are
