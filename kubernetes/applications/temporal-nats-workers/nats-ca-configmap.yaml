@@ -20,4 +20,14 @@ metadata:
     app.kubernetes.io/name: nats-ca
 data:
   ca.crt: |
-    <REPLACE_WITH_NATS_CA_PEM>
+    -----BEGIN CERTIFICATE-----
+    MIIBnTCCAUSgAwIBAgIUI3sJh8oKKKZiTznzp0VsyCguehcwCgYIKoZIzj0EAwIw
+    LTErMCkGA1UEAxMidmVyaWRleC1tZXNzYWdpbmcgbmF0cyBpbnRlcm5hbCBDQTAe
+    Fw0yNjA5MjMxMjIwNDBaFw0zNjA5MjAxMjIwNDBaMC0xKzApBgNVBAMTInZlcmlk
+    ZXgtbWVzc2FnaW5nIG5hdHMgaW50ZXJuYWwgQ0EwWTATBgcqhkjOPQIBBggqhkjO
+    PQMBBwNCAARc0nDMPcLcf2CLyDFabrkf9c13MAmE6IfuGlaR2sNq1v8MFsNThmTd
+    sVEYW4MGfzHrhth8hGYOxlMiVtzetgAlo0IwQDAOBgNVHQ8BAf8EBAMCAqQwDwYD
+    VR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUiA7BEPPPzqCcFax4P296zfTgPn4wCgYI
+    KoZIzj0EAwIDRwAwRAIgSaq2Dlzyyu0GBFbgOHknlPv+lrMA0ORadZCyhGuL/ycC
+    IHqQKUBYoR7QGA09oumZDRZTjrrv1zitt3oXYJr+kgH6
+    -----END CERTIFICATE-----
