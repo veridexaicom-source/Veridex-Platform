@@ -507,6 +507,12 @@ policies.
 - API/event compatibility: the header contract (8.3) is new; no consumer yet.
 - Backfill and reconciliation: none.
 - Cutover and point of no return: none; every step reverts through Git.
+- Other changes D13 carries: any image built from `main` after #488 also
+  deploys #478 and #482 (T1a, whose plan has no auth-service image bump of
+  its own) and #488 (OIDC nonce and verified-email checks, owner decision
+  2026-10-05 to ship it with the next planned bump). Production runs
+  `a4f25883` (main `54ece8c`) until D13. After D13, #488 is checked live
+  as well.
 
 ## 13. Exit Gates
 
