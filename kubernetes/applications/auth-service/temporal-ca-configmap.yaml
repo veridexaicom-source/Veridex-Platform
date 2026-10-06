@@ -1,0 +1,33 @@
+---
+# T1a plan D7. The CA that signs the Temporal frontend's certificate, so
+# auth-service's Temporal client can VERIFY the frontend (no plaintext mode,
+# internal/temporalclient). Public material: a ConfigMap, not a Secret --
+# the private key stays in the temporal-ca Secret in veridex-messaging
+# (cert-manager).
+#
+# COUPLING: a byte-for-byte copy of the certificate in
+# kubernetes/applications/temporal-workers/temporal-ca-configmap.yaml
+# (CN "veridex-messaging temporal internal CA", notAfter 2036-09-20T21:55:45Z).
+# If cert-manager reissues that CA, re-copy BOTH files; until then the
+# client fails TLS verification, closed: offboarding answers 503 and
+# provisioning waits for the reconcile.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: temporal-ca
+  namespace: veridex-auth
+  labels:
+    app.kubernetes.io/name: auth-service
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBpzCCAUygAwIBAgIUHGmDjk7LuQWoGiwH/i7d/97wI2cwCgYIKoZIzj0EAwIw
+    MTEvMC0GA1UEAxMmdmVyaWRleC1tZXNzYWdpbmcgdGVtcG9yYWwgaW50ZXJuYWwg
+    Q0EwHhcNMjYwOTIzMjE1NTQ1WhcNMzYwOTIwMjE1NTQ1WjAxMS8wLQYDVQQDEyZ2
+    ZXJpZGV4LW1lc3NhZ2luZyB0ZW1wb3JhbCBpbnRlcm5hbCBDQTBZMBMGByqGSM49
+    AgEGCCqGSM49AwEHA0IABFpLQBDnlkC5p/jdgmis5wMrn0b/vKrm74LFTvIfbGIC
+    dIZAQr3SO1N2NWQazxxzID8vAkMoYvGa8Eqv361wle2jQjBAMA4GA1UdDwEB/wQE
+    AwICpDAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBSXkYFTTTCE//6Opttu3gyQ
+    7TIY5jAKBggqhkjOPQQDAgNJADBGAiEA6wKisDluUIQvl9DpynpeFv7pdAvpl+V9
+    kaXryFCPuLYCIQCOvh+MQAKhQM0DNY7hlpruQ04TtSc2gaC9ynGlfYmh9w==
+    -----END CERTIFICATE-----
