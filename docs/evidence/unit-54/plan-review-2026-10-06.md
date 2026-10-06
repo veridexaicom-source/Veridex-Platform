@@ -1,4 +1,6 @@
-# Unit 53–54 plan — Tier-2 adversarial review, 2026-10-06
+# Unit 53–54 plan — Tier-2 adversarial reviews, 2026-10-06
+
+## Pass 1 (revision 1)
 
 Subject: `docs/Engineering Documents/unit-53-54-outbox-relay-plan.md`, revision 1
 (PR #529, commit `2396b4a`), against `origin/main` `4b188c0`.
@@ -71,4 +73,69 @@ belongs to consumers.
 
 All 22 findings are applied in revision 2 of the plan (section 17). The live
 drill (D12, EG13) is withdrawn, and the first live proof moves to unit 55.
-Revision 2 has not been re-reviewed.
+Revision 2 was re-reviewed in pass 2, below.
+
+## Pass 2 (revision 2, commit `304c3ef`)
+
+Reviewer: a second independent adversarial agent, read-only. It ran the
+plan's §8.2 schema in a throwaway `postgres:18` (18.6) container, with owner,
+app and relay roles and a `031`-style default grant. The container was then
+removed. It also read nats.go v1.51.0 and nats-server v2.14.7 from the module
+cache. Nothing in the repository or the cluster was written.
+
+### Verdict
+
+**FAIL. Fixable in the document.** Four revision 2 fixes were broken or
+bypassable: H3, M1, M3 and L1. Two of them allowed a silent drop or skip of a
+row, which breaks invariant 3. Both were **proven on PostgreSQL 18.6**.
+
+### High findings
+
+- **R2-01 — park functions open to everyone.**
+  - The park functions were executable by `PUBLIC`, because new functions
+    default to `PUBLIC EXECUTE`.
+  - They had no fixed `search_path`.
+  - Result: the app and relay roles could park rows, and a `pg_temp` shadow
+    table took the audit row instead of the real audit table.
+- **R2-02 — relay could drop or hide rows.**
+  - The relay role could backdate `published_at`, then delete an unpublished
+    row.
+  - It could also set `next_attempt_at = 'infinity'`.
+- **R2-03 — refused rows starve good rows.** A batch waits on its slowest
+  row, and claims are ordered by retry time. EG7 could not pass: about 400 s
+  instead of 30 s.
+- **R2-04 — the duplicate window does not move.** It runs from first store
+  and is never refreshed. The plan author checked this in nats-server
+  2.14.7: `checkMsgId` only reads. So revision 2's "every retry is inside the
+  window" was false.
+
+### Medium and Low findings
+
+R2-05 to R2-16 are listed with their dispositions in section 17.2 of
+revision 3.
+
+### Fixes confirmed sound
+
+The reviewer confirmed these revision 2 fixes:
+
+- H1, column-level INSERT under FORCE RLS (proved on 18.6);
+- H2, the timeout drains pending futures;
+- H4 and H5;
+- the order of the M2 revoke;
+- the M4 falsifier;
+- M5–M9 and L2–L8;
+- `clock_timestamp()` in a policy;
+- marking rows published under the relay UPDATE policy.
+
+### Framing
+
+**"Integration-class Verified" is honest** if it is recorded as "Verified
+(integration class; no live target exists)" and the live gates become unit 55
+closure preconditions in the ledger. Both are applied.
+
+## Disposition (pass 2)
+
+All 16 findings are applied in revision 3 (plan section 17.2). The relay
+changes design: a short lease transaction replaces the long one, fresh rows
+go first, and a per-subject circuit breaker caps the cost of refused rows.
+**Revision 3 has not been re-reviewed.**
