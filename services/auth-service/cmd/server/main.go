@@ -412,7 +412,11 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		// requirement: EG147's "produces two audit entries for every action
 		// taken during it" is not a best-effort guarantee -- a query
 		// immediately after the action must already see both rows.
-		ImpersonationRevocationCheck: middleware.ImpersonationRevocationCheck(redisClient),
+		// G11: every revocation ForwardAuth enforces (JTI, user cutoff,
+		// loaded marker; fail closed), applied to auth-service's own
+		// authenticated routes. It covers ended impersonation sessions too,
+		// which the narrower ImpersonationRevocationCheck handled before.
+		ImpersonationRevocationCheck: middleware.RevocationCheck(revocationChecker),
 		ImpersonationAudit: middleware.ImpersonationAudit(func(tenantID uuid.UUID, actorID, targetID uuid.UUID, method, path string) {
 			if _, err := auditSvc.LogSync(ctx, model.AuditEntry{
 				TenantID:     tenantID,
