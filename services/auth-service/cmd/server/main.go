@@ -435,12 +435,13 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 				slog.Error("impersonation audit (actor entry) failed", "error", err)
 			}
 		}),
-		AdminSSO:         adminSSOHandler,
-		SSOAuth:          ssoAuthHandler,
-		SCIM:             scimHandler,
-		SCIMAuth:         middleware.SCIMAuth(scimTokenStore),
-		AdminSCIM:        adminSCIMHandler,
-		AdminTenantState: adminTenantStateHandler,
+		AdminSSO:            adminSSOHandler,
+		SSOAuth:             ssoAuthHandler,
+		SCIM:                scimHandler,
+		SCIMAuth:            middleware.SCIMAuth(scimTokenStore),
+		AdminSCIM:           adminSCIMHandler,
+		AdminTenantState:    adminTenantStateHandler,
+		AdminTenantOffboard: adminTenantOffboardHandler,
 		Middleware: &router.MiddlewareGroup{
 			JWTValidation:    middleware.JWTValidation(jwtSvc),
 			AdminGuard:       middleware.AdminGuard,
