@@ -125,7 +125,7 @@ class BindingLint(unittest.TestCase):
         self.assertFails("outside veridex-policy-test")
 
     def test_traefik_watches_veridex_auth(self):
-        self.edit(DS, "veridex-messaging\n", "veridex-messaging,veridex-auth\n")
+        self.edit(DS, "--providers.kubernetescrd.namespaces=", "--providers.kubernetescrd.namespaces=veridex-auth,")
         self.assertFails("Traefik watches veridex-auth")
 
     def test_probe_entrypoint_on_host_port(self):

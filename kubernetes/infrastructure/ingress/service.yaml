@@ -52,3 +52,22 @@ spec:
     - name: metrics
       port: 8082
       targetPort: metrics
+---
+# Unit 52 D6: a stable in-cluster address for Traefik's internal `probe`
+# entrypoint, used by the ForwardAuth live tests (plan D8). ClusterIP only,
+# never a port on the NodePort Service above: the probe is not published.
+apiVersion: v1
+kind: Service
+metadata:
+  name: traefik-probe
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: traefik
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: traefik
+  ports:
+    - name: probe
+      port: 8446
+      targetPort: probe
