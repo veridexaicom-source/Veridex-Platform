@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). Nothing is built or authorized by this document |
+| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). FA-0 closed 2026-10-05 (#480); FA-1 closed 2026-10-06 (`docs/evidence/unit-52/fa1-closure-2026-10-06.md`); FA-2 not started. This document authorizes nothing |
 | Owner | Platform Engineering |
 | Created | 2026-10-05 |
 | Last revised | 2026-10-06 |
@@ -627,7 +627,12 @@ at 40 and not dirty, and no `access_token_cutoffs` table.
 
 | Evidence | D/EG | Proof class | Commit | Image digest | Target identity | UTC window | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Not yet produced | D1-D17, EG1-EG24 | static | N/A | N/A | N/A | N/A | `PARTIAL` |
+| `docs/architecture/forwardauth-binding.md` (approved, #480) | D1, D2, EG1 | static | `ebbc6a17` | N/A | N/A | 2026-10-05 | `PASS` |
+| ForwardAuth harness, CI runs 37333079496 and 37404615627 (reports kept to 2027-01) | D3, D4, EG2-EG5 | isolated_runtime | `d4a2af80`, `5d35e94e` | Traefik v3.7.13 `sha256:96780238...d199` | throwaway k3s v1.36.4 | 2026-10-05 15:3xZ; 2026-10-06 02:4xZ | `PASS` |
+| Binding lint, Fast validations run 37404615627 | D5, EG6 | static | `5d35e94e` | N/A | N/A | 2026-10-06 02:3xZ | `PASS` |
+| auth-service integration (-race), CI runs 37318252807 and 37327086376 | D11, D12, D15-D17, EG15, EG16, EG22, EG23 | integration | `d2d20cc5`, `8d8d5c3d` | N/A (not deployed) | CI Postgres 16 and Redis 7 | 2026-10-05 | `PASS` |
+| `docs/evidence/unit-52/fa1-closure-2026-10-06.md` | FA-1 closure | static | `c1f35fdf` | N/A | N/A | 2026-10-06 | `PASS` |
+| Not yet produced | D6-D10, D13, D14, EG7-EG14, EG17-EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
