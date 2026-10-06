@@ -68,9 +68,11 @@ spec:
             - pod-template-hash
       containers:
         - name: worker
-          # The heartbeat worker's image (main 1f4986e, run 37326970392):
-          # one image, two queue groups. Private package: ghcr-pull.
-          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:39501a99ca2e469c3c48ff5df5976c20d50c9ee76e917091675f4fc26d4eeeab
+          # The heartbeat worker's image (main 4de7412, with #499: the
+          # reconcile skips the System tenant): one image, two queue groups.
+          # Previous: sha256:39501a99ca2e469c3c48ff5df5976c20d50c9ee76e917091675f4fc26d4eeeab (1f4986e).
+          # Private package: ghcr-pull.
+          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:359dff693cdc55e91de65b2a91c6496e6c08fe25627afcb34b4fc87e4afef19c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
