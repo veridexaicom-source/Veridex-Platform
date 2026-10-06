@@ -3,26 +3,29 @@
 # vmalert-tool build matching the pinned vmalert; /cfg/rules.yml is the
 # extracted ConfigMap. Series carry the labels the scrapes produce: job, and
 # for Temporal Server's counters workflowType and Temporal's namespace as
-# exported_namespace. vmalert-tool's time() does not start at the epoch (its
-# offset is not documented), so the reconcile gauge is never compared with an
-# absolute time here: "recent" is a far-future value (never stale), "old" is
-# 60 (the epoch plus a minute, always stale).
+# exported_namespace.
+#
+# Cost: every evaluation runs the whole rule set, and the CI job has a
+# 10-minute budget, so the steps are 5 minutes and only the 2-hour rule runs
+# past 30 minutes. vmalert-tool's time() is not the eval offset from the
+# epoch, so the reconcile gauge is never compared with an absolute time:
+# "recent" is a far-future value (never stale), "old" is 60 (always stale).
 rule_files:
   - /cfg/rules.yml
-evaluation_interval: 1m
+evaluation_interval: 5m
 tests:
   # Steady state: workers up, no failed run, a recent reconcile. Nothing fires;
   # a failed HeartbeatWorkflow is not a lifecycle alert.
-  - interval: 1m
+  - interval: 5m
     input_series:
       - series: 'up{job="temporal-worker-lifecycle"}'
-        values: '1x40'
+        values: '1x8'
       - series: 'veridex_tenant_reconcile_last_success_timestamp_seconds{job="temporal-worker-lifecycle"}'
-        values: '9999999999x40'
+        values: '9999999999x8'
       - series: 'workflow_failed{job="temporal-server",exported_namespace="veridex",workflowType="TenantOffboardingWorkflow"}'
-        values: '0x40'
+        values: '0x8'
       - series: 'workflow_failed{job="temporal-server",exported_namespace="veridex",workflowType="HeartbeatWorkflow"}'
-        values: '0x10 2x30'
+        values: '0x2 2x6'
     alert_rule_test:
       - {eval_time: 30m, groupname: temporal-lifecycle, alertname: TemporalLifecycleWorkerDown, exp_alerts: []}
       - {eval_time: 30m, groupname: temporal-lifecycle, alertname: TenantOffboardingFailed, exp_alerts: []}
@@ -30,70 +33,59 @@ tests:
       - {eval_time: 30m, groupname: temporal-lifecycle, alertname: TenantReconcileStale, exp_alerts: []}
       - {eval_time: 30m, groupname: temporal-lifecycle, alertname: TenantReconcileNeverSucceeded, exp_alerts: []}
 
-  # An offboarding run fails at minute 10: P2 within the 10m window, quiet after.
-  - interval: 1m
+  # An offboarding fails at minute 10, a provisioning run at minute 10, and an
+  # offboarding is terminated in another namespace: each fires within its 10m
+  # window and is quiet again after.
+  - interval: 5m
     input_series:
       - series: 'workflow_failed{job="temporal-server",exported_namespace="veridex",workflowType="TenantOffboardingWorkflow"}'
-        values: '0x10 1x30'
-    alert_rule_test:
-      - {eval_time: 9m, groupname: temporal-lifecycle, alertname: TenantOffboardingFailed, exp_alerts: []}
-      - eval_time: 12m
-        groupname: temporal-lifecycle
-        alertname: TenantOffboardingFailed
-        exp_alerts:
-          - exp_labels: {severity: P2, class: tenant-lifecycle, exported_namespace: veridex}
-            exp_annotations:
-              summary: "A tenant offboarding run ended without completing (failed, timed out or terminated) -- nothing after the failed step ran; check whether an admin re-activated the tenant (docs/runbooks/temporal-tenant-lifecycle.md)"
-      - {eval_time: 25m, groupname: temporal-lifecycle, alertname: TenantOffboardingFailed, exp_alerts: []}
-
-  # A terminated offboarding counts too (an operator ended it).
-  - interval: 1m
-    input_series:
-      - series: 'workflow_terminate{job="temporal-server",exported_namespace="veridex",workflowType="TenantOffboardingWorkflow"}'
-        values: '0x5 1x20'
-    alert_rule_test:
-      - eval_time: 7m
-        groupname: temporal-lifecycle
-        alertname: TenantOffboardingFailed
-        exp_alerts:
-          - exp_labels: {severity: P2, class: tenant-lifecycle, exported_namespace: veridex}
-            exp_annotations:
-              summary: "A tenant offboarding run ended without completing (failed, timed out or terminated) -- nothing after the failed step ran; check whether an admin re-activated the tenant (docs/runbooks/temporal-tenant-lifecycle.md)"
-
-  # A provisioning run fails: P3, labelled with the workflow type.
-  - interval: 1m
-    input_series:
+        values: '0x2 1x6'
       - series: 'workflow_failed{job="temporal-server",exported_namespace="veridex",workflowType="TenantProvisioningWorkflow"}'
-        values: '0x10 1x30'
+        values: '0x2 1x6'
+      - series: 'workflow_terminate{job="temporal-server",exported_namespace="other",workflowType="TenantOffboardingWorkflow"}'
+        values: '0x2 1x6'
     alert_rule_test:
-      - eval_time: 12m
+      - {eval_time: 5m, groupname: temporal-lifecycle, alertname: TenantOffboardingFailed, exp_alerts: []}
+      - eval_time: 15m
+        groupname: temporal-lifecycle
+        alertname: TenantOffboardingFailed
+        exp_alerts:
+          - exp_labels: {severity: P2, class: tenant-lifecycle, exported_namespace: veridex}
+            exp_annotations:
+              summary: "A tenant offboarding run ended without completing (failed, timed out or terminated) -- nothing after the failed step ran; check whether an admin re-activated the tenant (docs/runbooks/temporal-tenant-lifecycle.md)"
+          - exp_labels: {severity: P2, class: tenant-lifecycle, exported_namespace: other}
+            exp_annotations:
+              summary: "A tenant offboarding run ended without completing (failed, timed out or terminated) -- nothing after the failed step ran; check whether an admin re-activated the tenant (docs/runbooks/temporal-tenant-lifecycle.md)"
+      - eval_time: 15m
         groupname: temporal-lifecycle
         alertname: TenantProvisioningFailed
         exp_alerts:
           - exp_labels: {severity: P3, class: tenant-lifecycle, exported_namespace: veridex, workflowType: TenantProvisioningWorkflow}
             exp_annotations:
               summary: "TenantProvisioningWorkflow ended without completing -- the hourly reconcile retries provisioning; see docs/runbooks/temporal-tenant-lifecycle.md"
+      - {eval_time: 35m, groupname: temporal-lifecycle, alertname: TenantOffboardingFailed, exp_alerts: []}
 
-  # Workers down, then gone from the scrape entirely: both branches fire.
-  - interval: 1m
+  # Workers go down at minute 10 (fires 5m later); another case has no scrape
+  # at all (the absent() branch).
+  - interval: 5m
     input_series:
       - series: 'up{job="temporal-worker-lifecycle"}'
-        values: '1x5 0x20'
+        values: '1x1 0x6'
     alert_rule_test:
-      - {eval_time: 8m, groupname: temporal-lifecycle, alertname: TemporalLifecycleWorkerDown, exp_alerts: []}
-      - eval_time: 12m
+      - {eval_time: 10m, groupname: temporal-lifecycle, alertname: TemporalLifecycleWorkerDown, exp_alerts: []}
+      - eval_time: 20m
         groupname: temporal-lifecycle
         alertname: TemporalLifecycleWorkerDown
         exp_alerts:
           - exp_labels: {severity: P2, class: availability}
             exp_annotations:
               summary: "No tenant lifecycle worker is scraped -- offboarding and provisioning runs wait on their queue (docs/runbooks/temporal-tenant-lifecycle.md)"
-  - interval: 1m
+  - interval: 5m
     input_series:
       - series: 'up{job="some-other-job"}'
-        values: '1x20'
+        values: '1x4'
     alert_rule_test:
-      - eval_time: 12m
+      - eval_time: 15m
         groupname: temporal-lifecycle
         alertname: TemporalLifecycleWorkerDown
         exp_alerts:
@@ -101,31 +93,31 @@ tests:
             exp_annotations:
               summary: "No tenant lifecycle worker is scraped -- offboarding and provisioning runs wait on their queue (docs/runbooks/temporal-tenant-lifecycle.md)"
 
-  # An old last success: stale. A second replica still at 0 (it never ran a
-  # reconcile) must not hide it.
-  # A second replica still at 0 (never ran a reconcile) must not hide it.
-  - interval: 1m
+  # An old last success: stale (fires after its 5m hold). A second replica
+  # still at 0 (it never ran a reconcile) must not hide it, and with one
+  # replica non-zero the reconcile has succeeded.
+  - interval: 5m
     input_series:
       - series: 'veridex_tenant_reconcile_last_success_timestamp_seconds{job="temporal-worker-lifecycle",instance="a"}'
-        values: '60x200'
+        values: '60x4'
       - series: 'veridex_tenant_reconcile_last_success_timestamp_seconds{job="temporal-worker-lifecycle",instance="b"}'
-        values: '0x200'
+        values: '0x4'
     alert_rule_test:
-      - eval_time: 130m
+      - eval_time: 15m
         groupname: temporal-lifecycle
         alertname: TenantReconcileStale
         exp_alerts:
           - exp_labels: {severity: P3, class: tenant-lifecycle}
             exp_annotations:
               summary: "The tenant provisioning reconcile has not completed for over 2 hours (hourly Schedule tenant-provisioning-reconcile) -- docs/runbooks/temporal-tenant-lifecycle.md"
-      - {eval_time: 130m, groupname: temporal-lifecycle, alertname: TenantReconcileNeverSucceeded, exp_alerts: []}
+      - {eval_time: 15m, groupname: temporal-lifecycle, alertname: TenantReconcileNeverSucceeded, exp_alerts: []}
 
-  # Fresh pods (gauge 0) are not "stale"; with no success for 2 h they are
-  # "never succeeded".
-  - interval: 1m
+  # Fresh pods (gauge 0): never "stale"; with no success for 2 h they are
+  # "never succeeded". The only case that runs past 30 minutes.
+  - interval: 5m
     input_series:
       - series: 'veridex_tenant_reconcile_last_success_timestamp_seconds{job="temporal-worker-lifecycle"}'
-        values: '0x200'
+        values: '0x27'
     alert_rule_test:
       - {eval_time: 60m, groupname: temporal-lifecycle, alertname: TenantReconcileNeverSucceeded, exp_alerts: []}
       - {eval_time: 130m, groupname: temporal-lifecycle, alertname: TenantReconcileStale, exp_alerts: []}

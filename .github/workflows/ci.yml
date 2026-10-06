@@ -286,7 +286,10 @@ jobs:
     needs: fast-validation
     if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.monitoring == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # One container per vmalert-tool test file, after a self-test of every
+    # binary. Runs took 6.9-9.3 min of the old 10 (2026-10-05/06); the 10th
+    # rule test file (temporal-lifecycle, T1a D10) pushed it over.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
