@@ -58,11 +58,14 @@ Velero (gate ledger O5: one restore mechanism per data set).
    **migration 040**; and the tenant checkout hook rewrites the session scope on
    every checkout, #466, no migration. Not #478, which ships in its own bump.
    **Rollback is not a digest revert alone:** the previous image's `migrate`
-   fails on schema 40 ("no migration found for version 40"). First, as the
-   owner role in one transaction, run `040_sso_client_secret.down.sql` and
-   `UPDATE schema_migrations SET version = 39 WHERE version = 40` (drops stored
-   OIDC secrets; an emergency mutation), then revert the digest. Never
-   `migrate -down`: it reverts every migration. Earlier 3f6e398a from b5b92a1: a WebAuthn counter that does not advance and a SAML
+   fails on schema 40 ("no migration found for version 40"). As the owner
+   role (an emergency mutation): (1) `UPDATE schema_migrations SET version =
+   39, dirty = false WHERE version = 40`, dropping nothing, so the running
+   pods keep their columns; (2) revert the digest and wait until every pod
+   runs the old one; (3) run `040_sso_client_secret.down.sql` (drops stored
+   OIDC secrets). Step 3 is required before re-applying, or `migrate` fails
+   and leaves the schema dirty. Never `migrate -down`: it reverts every
+   migration. Tested locally 2026-10-06. Earlier 3f6e398a from b5b92a1: a WebAuthn counter that does not advance and a SAML
    assertion with no audience are refused, unit 51 findings 9 and 10, no migration;
    earlier d1fa96c: a replayed rotated refresh token revokes all of the
    user's tokens, unit 51 finding 8, no migration; earlier cdf81d8: Temporal roles the default authorizer accepts --
