@@ -4,8 +4,7 @@
 # DEPLOYED: there is no Application for this path yet. Activation prerequisites
 # (documented in each manifest): the reconciler/mover NATS users sealed into
 # nats-users + a veridex-workers Secret, the cross-namespace NATS CA reflected
-# into veridex-workers, veridex-workers promoted from planned/, and the image
-# digest pinned by the CI publish job.
+# into veridex-workers, and the image digest pinned by the CI publish job.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
