@@ -228,6 +228,9 @@ func TestIntegrationTenantLifecycle(t *testing.T) {
 	fake.set(provisioned, "active", 1)
 	fake.set(missed, "active", 1)
 	fake.set(lateActive, "suspended", 1) // not active yet
+	// The System tenant (nil UUID) is listed as active, as auth-service
+	// lists it; the reconcile must skip it (seen live 2026-10-06).
+	fake.set(SystemTenantID, "active", 0)
 
 	start := func(id string, wf string, in any, opts client.StartWorkflowOptions) client.WorkflowRun {
 		t.Helper()
@@ -307,7 +310,7 @@ func TestIntegrationTenantLifecycle(t *testing.T) {
 		}
 		// `cancelled` is active again (re-activated above), so it is
 		// provisioned too: four active tenants, three started, one existing.
-		if out.ActiveTenants != 4 || out.Started != 3 || out.Existing != 1 {
+		if out.ActiveTenants != 5 || out.Started != 3 || out.Existing != 1 {
 			t.Errorf("reconcile output %+v", out)
 		}
 		for _, id := range []uuid.UUID{missed, lateActive, cancelled} {
@@ -316,10 +319,16 @@ func TestIntegrationTenantLifecycle(t *testing.T) {
 			}
 		}
 		recordHistory(ctx, t, c, ReconcileWorkflowID+"-test", rrun.GetRunID(), "reconcile")
+		// No provisioning run was ever started for the System tenant.
+		if _, err := c.DescribeWorkflowExecution(ctx, ProvisioningWorkflowID(SystemTenantID), ""); err == nil {
+			t.Error("a provisioning run was started for the System tenant")
+		} else if !isNotFound(err) {
+			t.Errorf("describe System tenant run: %v", err)
+		}
 
 		// A second reconcile changes nothing.
 		var again ReconcileOutput
-		if err := start(ReconcileWorkflowID+"-test-2", WorkflowReconcile, nil, client.StartWorkflowOptions{}).Get(ctx, &again); err != nil || again.Started != 0 || again.Existing != 4 {
+		if err := start(ReconcileWorkflowID+"-test-2", WorkflowReconcile, nil, client.StartWorkflowOptions{}).Get(ctx, &again); err != nil || again.Started != 0 || again.Existing != 4 || again.ActiveTenants != 5 {
 			t.Errorf("second reconcile %+v %v", again, err)
 		}
 	})
@@ -344,6 +353,11 @@ func TestIntegrationTenantLifecycle(t *testing.T) {
 			t.Errorf("schedule %+v action %+v", d.Schedule.Spec, d.Schedule.Action)
 		}
 	})
+}
+
+func isNotFound(err error) bool {
+	var nf *serviceerror.NotFound
+	return errors.As(err, &nf)
 }
 
 func isAlreadyStarted(err error) bool {

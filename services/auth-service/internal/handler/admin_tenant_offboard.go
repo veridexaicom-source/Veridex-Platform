@@ -81,6 +81,13 @@ func (h *AdminTenantOffboardHandler) Offboard(w http.ResponseWriter, r *http.Req
 		middleware.WriteRFC7807(w, http.StatusBadRequest, "invalid-id", "invalid tenant ID")
 		return
 	}
+	// The System tenant (nil UUID, migration 004) is the platform itself: it
+	// is never offboarded. Refused here, before any workflow starts (the
+	// workflow would refuse it too, as "no tenant").
+	if tenantID == uuid.Nil {
+		middleware.WriteRFC7807(w, http.StatusBadRequest, "system-tenant", "the System tenant cannot be offboarded")
+		return
+	}
 	actorID, err := adminUserIDFromContext(r)
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusBadRequest, "invalid-user", "invalid user context")

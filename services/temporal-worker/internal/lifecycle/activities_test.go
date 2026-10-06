@@ -209,6 +209,23 @@ func TestEnsureProvisioningStarted(t *testing.T) {
 	}
 }
 
+// The System tenant (nil UUID) is listed as active by auth-service but is
+// never provisioned: a run for it fails, and a failed run would be
+// restarted every hour.
+func TestEnsureProvisioningSkipsTheSystemTenant(t *testing.T) {
+	a1 := uuid.New()
+	s := &fakeStarter{}
+	a, _ := newActs(t, &fakeAuth{}, s)
+	var suite testsuiteActivity
+	res, err := suite.run(t, a.EnsureProvisioningStarted, []uuid.UUID{SystemTenantID, a1})
+	if err != nil || res != (EnsureResult{Started: 1, Skipped: 1}) {
+		t.Fatalf("result %+v err %v", res, err)
+	}
+	if len(s.input) != 1 || s.input[0].TenantID != a1 {
+		t.Errorf("started %+v, want only %s", s.input, a1)
+	}
+}
+
 func TestRecordReconcileSuccess(t *testing.T) {
 	a, _ := newActs(t, &fakeAuth{}, nil)
 	a.now = func() time.Time { return time.Unix(1_700_000_000, 0) }

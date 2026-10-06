@@ -97,7 +97,14 @@ type TransitionInput struct {
 type EnsureResult struct {
 	Started  int `json:"started"`
 	Existing int `json:"existing"`
+	Skipped  int `json:"skipped,omitempty"`
 }
+
+// SystemTenantID is the platform's own System tenant: migration 004 seeds it
+// with the nil UUID (auth-service store.WithTenant). It is the platform, not
+// a customer or test tenant, so it is never provisioned or offboarded; the
+// workflows refuse it as "no tenant" (tenant_id required).
+var SystemTenantID = uuid.Nil
 
 func (a *Activities) ExportTenantData(ctx context.Context, tenantID uuid.UUID) (ExportResult, error) {
 	var out ExportResult
@@ -151,9 +158,18 @@ func (a *Activities) CheckTenantActive(ctx context.Context, tenantID uuid.UUID) 
 // counts as existing; a failed one is started again
 // (ALLOW_DUPLICATE_FAILED_ONLY). On an error the activity retries, and the
 // tenants it already started then count as existing.
+//
+// The System tenant (SystemTenantID) is skipped: auth-service lists it as
+// active, but a run for it would fail, and being failed it would be started
+// again every hour (seen live 2026-10-06 05:00Z). Skipping here, not in the
+// workflow, changes no workflow command, so recorded histories replay.
 func (a *Activities) EnsureProvisioningStarted(ctx context.Context, ids []uuid.UUID) (EnsureResult, error) {
 	var res EnsureResult
 	for i, id := range ids {
+		if id == SystemTenantID {
+			res.Skipped++
+			continue
+		}
 		_, err := a.Temporal.ExecuteWorkflow(ctx, ProvisioningStartOptions(id, a.TaskQueue), WorkflowProvisioning, ProvisioningInput{TenantID: id})
 		var started *serviceerror.WorkflowExecutionAlreadyStarted
 		switch {
