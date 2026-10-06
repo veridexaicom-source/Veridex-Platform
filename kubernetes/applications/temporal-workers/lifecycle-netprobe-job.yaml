@@ -1,0 +1,169 @@
+---
+# T1a plan EG6, repeated on every sync of this Application: the tenant
+# lifecycle worker reaches exactly the Temporal frontend on 7233 and
+# auth-service on 8080, and a pod in this namespace WITHOUT those labels
+# reaches neither.
+#
+# As temporal-worker-netprobe (netprobe-job.yaml): the probe pod carries the
+# worker's labels, so Cilium applies to it exactly the policies the worker
+# gets (namespace default deny, CoreDNS, CNP temporal-worker-lifecycle) -- it
+# tests the real policy, not a copy. component=netprobe keeps it out of the
+# metrics Service; the Job is its controller, so the Deployment never adopts
+# it, and it has no pod-template-hash, so the spread rule ignores it. Every
+# "deny" target is LISTENING (Services checked 2026-10-06), so a failed
+# connect means the policy dropped it; a name that does not resolve fails
+# the probe instead of passing as "denied". The identity is the existing
+# temporal-worker-netprobe ServiceAccount (no token, no rights).
+#
+# PostSync hook: a wrong result fails the Job, which fails the sync operation
+# -- visible on the Application.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: temporal-worker-lifecycle-netprobe
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-worker-lifecycle
+    app.kubernetes.io/component: netprobe
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal-worker-lifecycle
+        app.kubernetes.io/component: netprobe
+        veridex.io/auth-client: "true"
+    spec:
+      serviceAccountName: temporal-worker-netprobe
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              fail=0
+              try() { nc -w 5 "$1" "$2" </dev/null >/dev/null 2>&1; }
+              allow() {
+                if try "$1" "$2"; then echo "PASS allow $1:$2 reachable"
+                else echo "FAIL allow $1:$2 NOT reachable"; fail=1; fi
+              }
+              deny() {
+                case "$1" in
+                  *[a-z]*) if ! nslookup "$1" >/dev/null 2>&1; then
+                             echo "FAIL deny $1:$2 name does not resolve (inconclusive)"; fail=1; return; fi ;;
+                esac
+                if try "$1" "$2"; then echo "FAIL deny $1:$2 REACHABLE"; fail=1
+                else echo "PASS deny $1:$2 blocked"; fi
+              }
+              allow temporal-frontend.veridex-messaging.svc.cluster.local 7233
+              allow auth-service.veridex-auth.svc.cluster.local 8080
+              # The internal frontend grants system admin: never.
+              deny  temporal-internal-frontend.veridex-messaging.svc.cluster.local 7236
+              deny  temporal-frontend.veridex-messaging.svc.cluster.local 7243
+              deny  temporal-web.veridex-messaging.svc.cluster.local 8080
+              deny  nats.veridex-messaging.svc.cluster.local 4222
+              # auth-service's own data stores: only auth-service reaches them.
+              deny  auth-rw.veridex-auth.svc.cluster.local 5432
+              deny  auth-redis.veridex-auth.svc.cluster.local 6379
+              deny  kubernetes.default.svc.cluster.local 443
+              deny  1.1.1.1 443
+              if [ "$fail" -eq 0 ]; then echo "RESULT PASS"; else echo "RESULT FAIL"; fi
+              exit "$fail"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+# The other half of EG6: a pod in veridex-workers that no workload policy
+# selects (no worker name label, no veridex.io/auth-client) gets only the
+# namespace baseline -- default deny plus CoreDNS -- so it reaches neither
+# auth-service nor the Temporal frontend, even though the frontend admits
+# this namespace on 7233 (the pod's own egress is denied first).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: temporal-worker-unlabelled-netprobe
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-worker-unlabelled-netprobe
+    app.kubernetes.io/component: netprobe
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal-worker-unlabelled-netprobe
+        app.kubernetes.io/component: netprobe
+    spec:
+      serviceAccountName: temporal-worker-netprobe
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: busybox:1.37@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              fail=0
+              try() { nc -w 5 "$1" "$2" </dev/null >/dev/null 2>&1; }
+              deny() {
+                case "$1" in
+                  *[a-z]*) if ! nslookup "$1" >/dev/null 2>&1; then
+                             echo "FAIL deny $1:$2 name does not resolve (inconclusive)"; fail=1; return; fi ;;
+                esac
+                if try "$1" "$2"; then echo "FAIL deny $1:$2 REACHABLE"; fail=1
+                else echo "PASS deny $1:$2 blocked"; fi
+              }
+              # DNS works (the baseline allows CoreDNS), so the denials below
+              # are the policy, not a broken resolver.
+              if nslookup auth-service.veridex-auth.svc.cluster.local >/dev/null 2>&1; then echo "PASS dns resolves"
+              else echo "FAIL dns does not resolve (inconclusive)"; fail=1; fi
+              deny  auth-service.veridex-auth.svc.cluster.local 8080
+              deny  temporal-frontend.veridex-messaging.svc.cluster.local 7233
+              deny  1.1.1.1 443
+              if [ "$fail" -eq 0 ]; then echo "RESULT PASS"; else echo "RESULT FAIL"; fi
+              exit "$fail"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

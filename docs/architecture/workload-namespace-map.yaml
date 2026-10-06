@@ -350,3 +350,13 @@ spec:
       name: temporal-worker-lifecycle
       namespace: veridex-workers
       path: kubernetes/applications/temporal-workers/lifecycle-deployment.yaml
+    - workload: temporal-workers
+      kind: Job
+      name: temporal-worker-lifecycle-netprobe
+      namespace: veridex-workers
+      path: kubernetes/applications/temporal-workers/lifecycle-netprobe-job.yaml
+    - workload: temporal-workers
+      kind: Job
+      name: temporal-worker-unlabelled-netprobe
+      namespace: veridex-workers
+      path: kubernetes/applications/temporal-workers/lifecycle-netprobe-job.yaml
