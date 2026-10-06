@@ -19,6 +19,8 @@ resources:
   - netprobe-job.yaml
   # T1a D6: the tenant lifecycle worker (queue group lifecycle).
   - lifecycle-deployment.yaml
+  # T1a EG6: live network probes, lifecycle worker and unlabelled pod.
+  - lifecycle-netprobe-job.yaml
 generators:
   - ksops-generator.yaml
 labels:
