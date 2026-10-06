@@ -11,4 +11,5 @@ metadata:
         path: ksops
 files:
   - ./nats-users.enc.yaml
+  - ./nats-jetstream-credentials.enc.yaml
   - ./ghcr-pull.enc.yaml

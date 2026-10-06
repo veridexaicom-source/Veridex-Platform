@@ -59,6 +59,66 @@ config:
         users:
           - user: gate14
             password: << $NATS_GATE14_PASSWORD >>
+          - user: reconciler
+            password: << $NATS_RECONCILER_PASSWORD >>
+            permissions:
+              publish:
+                allow:
+                  - "$JS.API.CONSUMER.CREATE.ADVISORIES.deadletter-mover"
+                  - "$JS.API.CONSUMER.CREATE.ADVISORIES.deadletter-mover.>"
+                  - "$JS.API.CONSUMER.CREATE.DEADLETTER.operator-replay"
+                  - "$JS.API.CONSUMER.CREATE.DEADLETTER.operator-replay.>"
+                  - "$JS.API.CONSUMER.INFO.ADVISORIES.deadletter-mover"
+                  - "$JS.API.CONSUMER.INFO.DEADLETTER.operator-replay"
+                  - "$JS.API.INFO"
+                  - "$JS.API.STREAM.CREATE.ADVISORIES"
+                  - "$JS.API.STREAM.CREATE.AUTHZ"
+                  - "$JS.API.STREAM.CREATE.DEADLETTER"
+                  - "$JS.API.STREAM.CREATE.DOCUMENT"
+                  - "$JS.API.STREAM.CREATE.FILE"
+                  - "$JS.API.STREAM.CREATE.HITL"
+                  - "$JS.API.STREAM.CREATE.NOTIFICATION"
+                  - "$JS.API.STREAM.CREATE.UPLOAD_BATCH"
+                  - "$JS.API.STREAM.INFO.ADVISORIES"
+                  - "$JS.API.STREAM.INFO.AUTHZ"
+                  - "$JS.API.STREAM.INFO.DEADLETTER"
+                  - "$JS.API.STREAM.INFO.DOCUMENT"
+                  - "$JS.API.STREAM.INFO.FILE"
+                  - "$JS.API.STREAM.INFO.HITL"
+                  - "$JS.API.STREAM.INFO.NOTIFICATION"
+                  - "$JS.API.STREAM.INFO.UPLOAD_BATCH"
+                  - "$JS.API.STREAM.UPDATE.ADVISORIES"
+                  - "$JS.API.STREAM.UPDATE.AUTHZ"
+                  - "$JS.API.STREAM.UPDATE.DEADLETTER"
+                  - "$JS.API.STREAM.UPDATE.DOCUMENT"
+                  - "$JS.API.STREAM.UPDATE.FILE"
+                  - "$JS.API.STREAM.UPDATE.HITL"
+                  - "$JS.API.STREAM.UPDATE.NOTIFICATION"
+                  - "$JS.API.STREAM.UPDATE.UPLOAD_BATCH"
+              subscribe:
+                allow:
+                  - "_INBOX_reconciler.>"
+          - user: deadletter-mover
+            password: << $NATS_DEADLETTER_MOVER_PASSWORD >>
+            permissions:
+              publish:
+                allow:
+                  - "veridex.deadletter.>"
+                  - "$JS.API.INFO"
+                  - "$JS.API.STREAM.MSG.GET.ADVISORIES"
+                  - "$JS.API.STREAM.MSG.GET.AUTHZ"
+                  - "$JS.API.STREAM.MSG.GET.DEADLETTER"
+                  - "$JS.API.STREAM.MSG.GET.DOCUMENT"
+                  - "$JS.API.STREAM.MSG.GET.FILE"
+                  - "$JS.API.STREAM.MSG.GET.HITL"
+                  - "$JS.API.STREAM.MSG.GET.NOTIFICATION"
+                  - "$JS.API.STREAM.MSG.GET.UPLOAD_BATCH"
+                  - "$JS.API.CONSUMER.INFO.ADVISORIES.deadletter-mover"
+                  - "$JS.API.CONSUMER.MSG.NEXT.ADVISORIES.deadletter-mover"
+                  - "$JS.ACK.ADVISORIES.deadletter-mover.>"
+              subscribe:
+                allow:
+                  - "_INBOX_deadletter-mover.>"
 
 container:
   env:
@@ -72,6 +132,16 @@ container:
         secretKeyRef:
           name: nats-users
           key: gate14-password
+    NATS_RECONCILER_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-jetstream-credentials
+          key: reconciler-password
+    NATS_DEADLETTER_MOVER_PASSWORD:
+      valueFrom:
+        secretKeyRef:
+          name: nats-jetstream-credentials
+          key: deadletter-mover-password
   resources:
     requests:
       cpu: 250m

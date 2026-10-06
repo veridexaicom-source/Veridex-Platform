@@ -1,0 +1,12 @@
+---
+# Decrypts the deadletter-mover password into veridex-workers at render time.
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: nats-jetstream-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./nats-jetstream-credentials.enc.yaml
