@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `ACTIVE`: D1-D12 live; EG1-EG5 and EG7-EG12 PASS, EG6 open (live network probes); see `docs/evidence/t1a/closure.md` (2026-10-06) |
+| Status | `COMPLETE` 2026-10-06: D1-D12 live, EG1-EG12 PASS (`docs/evidence/t1a/closure.md`) |
 | Owner | Platform |
 | Created | 2026-10-05 |
 | Last revised | 2026-10-05 |
@@ -419,4 +419,4 @@ EG12, plus the following after any revert:
 
 | Evidence | D/EG | Proof class | Commit | Image digest | Target identity | UTC window | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `docs/evidence/t1a/closure.md` and the per-gate files | D1-D12 / EG1-EG12 | as per gate | per PR (#478-#535) | auth-service `75824e6c`; worker `359dff69` | netcup production (kube-system UID d7d8a462-…) | 2026-10-05 to 2026-10-06 | `PARTIAL`: EG6 open |
+| `docs/evidence/t1a/closure.md` and the per-gate files | D1-D12 / EG1-EG12 | as per gate | per PR (#478-#535) | auth-service `75824e6c`; worker `359dff69` | netcup production (kube-system UID d7d8a462-…) | 2026-10-05 to 2026-10-06 | `PASS` |
