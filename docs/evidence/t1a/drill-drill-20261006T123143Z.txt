@@ -1,0 +1,19 @@
+plan: T1a tenant lifecycle
+step: Drill
+captured_utc: 20261006T123143Z
+repo_commit: ff3d401e1bf6d23864a5302ab9dd620fd1d1e258
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+auth_service_image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2
+lifecycle_worker_image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:359dff693cdc55e91de65b2a91c6496e6c08fe25627afcb34b4fc87e4afef19c
+captured_by: owner (break-glass), script scripts/Invoke-T1aLifecycleDrill.ps1
+proof_class: live_runtime
+result: FAIL
+limitations: provisioning is observed through its active-ids call (the worker metrics are not scraped yet, D10); the 30-day timer and the purge are proven in CI (simulated time and dev server), not live; the shared internal API key is not tried live (it is not readable without break-glass Secret access), only in the router tests.
+
+PASS  L3  a superadmin user token and no credential are refused on export, transitions and purge; state unchanged  [export user 401 invalid-workload-token, none 401 missing-workload-token; transitions user 401 invalid-workload-token, none 401 missing-workload-token; purge user 401 invalid-workload-token, none 401 missing-workload-token; state active (no transition)]
+PASS  L4  offboarding the System tenant is refused  [HTTP 400 system-tenant]
+FAIL  L5  offboarding the test tenant starts its workflow  [HTTP 500, workflow , run ]
+FAIL  L6  a second offboarding of it is refused  [HTTP 500 ]
+FAIL  L7  within 60 s the workflow suspended it, as the requesting admin, with the fixed reason  [state active (no transition); by ; reason ''; grace ends ]
+
+resumed with existing drill tenant 988a5ffb-93ae-4dc6-8f89-e1eea263f3d4 (L1, L2 recorded by the earlier run)
