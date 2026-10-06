@@ -59,7 +59,13 @@ spec:
         # Concurrent runs from several replicas are safe: golang-migrate's
         # postgres driver serializes them with pg_advisory_lock.
         - name: migrate
-          # Published by .github/workflows/auth-service.yml from main 4de7412
+          # Published by .github/workflows/auth-service.yml from main 64a4c3b
+          # (tag sha-64a4c3be1cee2808c4022946a8a301dd3a37372e): 66e0a62f plus #515 (the
+          # offboard handler is wired into the router; it panicked before).
+          # No migration (schema stays 41). Previous: sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2,
+          # the rollback target -- a PLAIN digest revert (same schema).
+          # 66e0a62f's own notes, for rolling back further:
+          # 66e0a62f was published by .github/workflows/auth-service.yml from main 4de7412
           # (tag sha-4de741258cfd6f3189fb9bc11eed5fc099571bc5): T1a D1-D4 (#478, #482) plus #499 (the
           # System tenant cannot be offboarded), and also unit 52 D12/D15-D17
           # (#483) with MIGRATION 041 (access_token_cutoffs; schema 41, applied
@@ -78,7 +84,7 @@ spec:
           # Must equal the auth-service
           # container's digest -- migrations and the server ship in the same
           # image; a contract test enforces it.
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:75824e6c8df4b0b8b834bc633ed54e1004974e2eeb4e7da09741d538016e5681
           imagePullPolicy: IfNotPresent
           command: ["/app/migrate", "-up"]
           workingDir: /app
@@ -107,7 +113,7 @@ spec:
               readOnly: true
       containers:
         - name: auth-service
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:75824e6c8df4b0b8b834bc633ed54e1004974e2eeb4e7da09741d538016e5681
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
