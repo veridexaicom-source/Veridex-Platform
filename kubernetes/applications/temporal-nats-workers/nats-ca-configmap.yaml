@@ -1,0 +1,23 @@
+---
+# NATS internal CA, published into veridex-workers so the dead-letter mover can
+# VERIFY the NATS server certificate (a pod cannot mount the nats-ca Secret
+# across namespaces). A CA certificate is public material; only its private key
+# is secret, and that stays in the nats-ca Secret in veridex-messaging, which
+# cert-manager owns (kubernetes/platform/messaging/nats/00-tls.yaml). Same
+# precedent as temporal-workers/temporal-ca-configmap.yaml (O21).
+#
+# COUPLING: this is a COPY of CN "veridex-messaging nats internal CA"
+# (cert-manager Certificate nats-ca, veridex-messaging). If cert-manager
+# reissues that CA, this file goes stale and the mover fails TLS verification
+# (visible as a Degraded Application). Re-copy it then with:
+#   kubectl get secret nats-ca -n veridex-messaging -o jsonpath='{.data.ca\.crt}' | base64 -d
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nats-ca
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: nats-ca
+data:
+  ca.crt: |
+    <REPLACE_WITH_NATS_CA_PEM>
