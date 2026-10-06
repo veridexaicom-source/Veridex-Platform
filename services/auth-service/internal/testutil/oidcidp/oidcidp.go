@@ -38,6 +38,10 @@ type IdP struct {
 	// request's nonce and asserts email_verified true.
 	Claims func(c map[string]any)
 
+	// SignWithForeignKey signs ID tokens with a key the JWKS does not
+	// publish, as a token forged or minted elsewhere would be.
+	SignWithForeignKey bool
+
 	srv *httptest.Server
 	key *rsa.PrivateKey
 
@@ -188,7 +192,13 @@ func (i *IdP) sign(claims map[string]any) (string, error) {
 	}
 	input := b64(h) + "." + b64(c)
 	sum := sha256.Sum256([]byte(input))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, i.key, crypto.SHA256, sum[:])
+	key := i.key
+	if i.SignWithForeignKey {
+		if key, err = rsa.GenerateKey(rand.Reader, 2048); err != nil {
+			return "", err
+		}
+	}
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
 	if err != nil {
 		return "", err
 	}
