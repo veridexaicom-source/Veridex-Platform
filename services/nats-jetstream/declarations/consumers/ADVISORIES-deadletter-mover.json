@@ -1,0 +1,11 @@
+{
+  "stream": "ADVISORIES",
+  "durable_name": "deadletter-mover",
+  "description": "Dead-letter mover: consumes max-deliveries and terminated advisories and copies the originals to DEADLETTER.",
+  "deliver_policy": "new",
+  "ack_policy": "explicit",
+  "ack_wait": 30000000000,
+  "max_deliver": -1,
+  "max_ack_pending": 1000,
+  "replay_policy": "instant"
+}

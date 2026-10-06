@@ -1,0 +1,43 @@
+name: nats-jetstream
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/nats-jetstream/**"
+      - ".github/workflows/nats-jetstream.yml"
+  pull_request:
+    paths:
+      - "services/nats-jetstream/**"
+      - ".github/workflows/nats-jetstream.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nats-jetstream-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/nats-jetstream
+
+jobs:
+  test:
+    name: Test (fmt, vet, unit + embedded-NATS integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.4"
+          cache-dependency-path: services/nats-jetstream/go.sum
+      - run: go mod download
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then echo "$files"; exit 1; fi
+      - run: go vet ./...
+      - run: go test ./...
