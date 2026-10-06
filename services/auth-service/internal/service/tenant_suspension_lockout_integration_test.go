@@ -64,7 +64,7 @@ func TestTenantSuspension_LocksOutNewAndExistingTokens(t *testing.T) {
 	}
 
 	before := time.Now()
-	states := service.NewTenantStateService(store.NewTenantStateStore(e.app), time.Hour)
+	states := service.NewTenantStateService(store.NewTenantStateStore(e.app).WithAccessTokenTTL(15*time.Minute), time.Hour)
 	if _, err := states.Transition(platform(), e.tenantA, &model.TransitionTenantStateRequest{ToState: "suspended", Reason: "test"}, e.userB); err != nil {
 		t.Fatalf("suspend through the state machine: %v", err)
 	}
@@ -76,6 +76,13 @@ func TestTenantSuspension_LocksOutNewAndExistingTokens(t *testing.T) {
 	}
 	if earliest.Before(before.Add(25*time.Second)) || latest.After(time.Now().Add(31*time.Second)) {
 		t.Fatalf("cutoffs %s..%s not about 30 s after the suspension at %s", earliest, latest, before)
+	}
+	// Rows live only as long as the tokens they cover (margin + TOKEN_TTL),
+	// because RevocationSync re-copies every unexpired row on every tick.
+	var maxExpiry time.Time
+	e.seed.QueryRow(context.Background(), `SELECT max(expires_at) FROM access_token_cutoffs WHERE tenant_id = $1`, e.tenantA).Scan(&maxExpiry)
+	if want := time.Now().Add(30*time.Second + 15*time.Minute); maxExpiry.After(want.Add(5*time.Second)) || maxExpiry.Before(before.Add(30*time.Second+15*time.Minute)) {
+		t.Fatalf("cutoff rows expire at %s, want about %s (margin + TOKEN_TTL)", maxExpiry, want)
 	}
 	if nb, _, _ := e.cutoffs(t, e.tenantB); nb != 0 {
 		t.Fatalf("tenant B got %d cutoff rows", nb)

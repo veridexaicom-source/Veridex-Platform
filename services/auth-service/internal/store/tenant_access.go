@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -30,11 +31,22 @@ var ErrSystemTenantImmutable = errors.New("the system tenant cannot be suspended
 // token minted by a login that read the tenant as active just before the
 // change committed is still covered (ForwardAuth revokes iat <= cutoff, in
 // seconds).
-const tenantCutoffMargin = "30 seconds"
+const tenantCutoffMargin = 30 * time.Second
 
-// tenantCutoffHorizon is how long the cutoff rows are kept. Longer than any
-// access-token lifetime the service allows (config.Load caps TOKEN_TTL).
-const tenantCutoffHorizon = "24 hours"
+// defaultCutoffTTL is the access-token lifetime assumed when a store was not
+// given the real one (WithAccessTokenTTL). It is the longest TOKEN_TTL
+// config.Load allows, so a row never expires before the tokens it covers.
+const defaultCutoffTTL = 24 * time.Hour
+
+// cutoffLifetime is how long after the change a cutoff row must live: the
+// margin plus the access-token lifetime. Rows are kept no longer than that,
+// because RevocationSync re-copies every unexpired row on every tick.
+func cutoffLifetime(accessTTL time.Duration) time.Duration {
+	if accessTTL <= 0 {
+		accessTTL = defaultCutoffTTL
+	}
+	return tenantCutoffMargin + accessTTL
+}
 
 type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -54,17 +66,17 @@ func guardSystemTenant(id uuid.UUID) error {
 // transaction as the status change. It runs under the caller's scope:
 // platform scope for the admin, service and workload routes that change a
 // tenant's status.
-func revokeTenantAccessTx(ctx context.Context, tx execer, tenantID uuid.UUID) error {
+func revokeTenantAccessTx(ctx context.Context, tx execer, tenantID uuid.UUID, accessTTL time.Duration) error {
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO access_token_cutoffs (user_id, tenant_id, cutoff_at, expires_at)
 		 SELECT id, tenant_id,
-		        clock_timestamp() + $2::interval,
-		        clock_timestamp() + $3::interval
+		        clock_timestamp() + make_interval(secs => $2),
+		        clock_timestamp() + make_interval(secs => $3)
 		 FROM users WHERE tenant_id = $1
 		 ON CONFLICT (user_id) DO UPDATE SET
 		     cutoff_at  = GREATEST(access_token_cutoffs.cutoff_at, EXCLUDED.cutoff_at),
 		     expires_at = GREATEST(access_token_cutoffs.expires_at, EXCLUDED.expires_at)`,
-		tenantID, tenantCutoffMargin, tenantCutoffHorizon,
+		tenantID, tenantCutoffMargin.Seconds(), cutoffLifetime(accessTTL).Seconds(),
 	); err != nil {
 		return fmt.Errorf("revoke tenant access: %w", err)
 	}

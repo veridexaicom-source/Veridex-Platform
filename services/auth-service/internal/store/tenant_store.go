@@ -14,7 +14,15 @@ import (
 )
 
 type TenantStore struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
+	accessTTL time.Duration
+}
+
+// WithAccessTokenTTL sets the access-token lifetime that a tenant's
+// lockout cutoffs must outlive (TOKEN_TTL). Unset, 24 h is assumed.
+func (s *TenantStore) WithAccessTokenTTL(d time.Duration) *TenantStore {
+	s.accessTTL = d
+	return s
 }
 
 func NewTenantStore(pool *pgxpool.Pool) *TenantStore {
@@ -159,7 +167,7 @@ func (s *TenantStore) Update(ctx context.Context, id uuid.UUID, req *model.Updat
 		return nil, fmt.Errorf("failed to update tenant: %w", err)
 	}
 	if leavesActive {
-		if err := revokeTenantAccessTx(ctx, tx, id); err != nil {
+		if err := revokeTenantAccessTx(ctx, tx, id, s.accessTTL); err != nil {
 			return nil, err
 		}
 	}
@@ -185,7 +193,7 @@ func (s *TenantStore) SoftDelete(ctx context.Context, id uuid.UUID) error {
 		now, id,
 	)
 	if err == nil {
-		err = revokeTenantAccessTx(ctx, tx, id)
+		err = revokeTenantAccessTx(ctx, tx, id, s.accessTTL)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)

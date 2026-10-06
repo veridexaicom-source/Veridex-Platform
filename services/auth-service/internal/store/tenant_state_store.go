@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,15 @@ type queryRower interface {
 }
 
 type TenantStateStore struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
+	accessTTL time.Duration
+}
+
+// WithAccessTokenTTL sets the access-token lifetime that a tenant's
+// lockout cutoffs must outlive (TOKEN_TTL). Unset, 24 h is assumed.
+func (s *TenantStateStore) WithAccessTokenTTL(d time.Duration) *TenantStateStore {
+	s.accessTTL = d
+	return s
 }
 
 func NewTenantStateStore(pool *pgxpool.Pool) *TenantStateStore {
@@ -74,7 +83,7 @@ func (s *TenantStateStore) History(ctx context.Context, tenantID uuid.UUID) ([]m
 	return out, nil
 }
 
-func insertTx(ctx context.Context, tx queryRower, t *model.TenantStateTransition) error {
+func insertTx(ctx context.Context, tx queryRower, t *model.TenantStateTransition, accessTTL time.Duration) error {
 	if t.ToState != "active" {
 		if err := guardSystemTenant(t.TenantID); err != nil {
 			return err
@@ -92,7 +101,7 @@ func insertTx(ctx context.Context, tx queryRower, t *model.TenantStateTransition
 		return fmt.Errorf("sync tenants.status: %w", err)
 	}
 	if t.ToState != "active" {
-		return revokeTenantAccessTx(ctx, tx, t.TenantID)
+		return revokeTenantAccessTx(ctx, tx, t.TenantID, accessTTL)
 	}
 	return nil
 }
@@ -107,7 +116,7 @@ func (s *TenantStateStore) Insert(ctx context.Context, t *model.TenantStateTrans
 		return fmt.Errorf("begin transition tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
-	if err := insertTx(ctx, tx, t); err != nil {
+	if err := insertTx(ctx, tx, t, s.accessTTL); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -150,7 +159,7 @@ func (s *TenantStateStore) TransitionAtomic(ctx context.Context, tenantID uuid.U
 	if next == nil {
 		return latest, nil
 	}
-	if err := insertTx(ctx, tx, next); err != nil {
+	if err := insertTx(ctx, tx, next, s.accessTTL); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
