@@ -1,0 +1,760 @@
+[
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "quay.io/argoproj/argocd:v3.5.3"
+    ],
+    "kind": "Deployment",
+    "name": "argocd-applicationset-controller",
+    "namespace": "argocd",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "ghcr.io/dexidp/dex:v2.45.1",
+      "quay.io/argoproj/argocd:v3.5.3"
+    ],
+    "kind": "Deployment",
+    "name": "argocd-dex-server",
+    "namespace": "argocd",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "quay.io/argoproj/argocd:v3.5.3"
+    ],
+    "kind": "Deployment",
+    "name": "argocd-notifications-controller",
+    "namespace": "argocd",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "public.ecr.aws/docker/library/redis:8.2.3-alpine",
+      "quay.io/argoproj/argocd:v3.5.3"
+    ],
+    "kind": "Deployment",
+    "name": "argocd-redis",
+    "namespace": "argocd",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "quay.io/argoproj/argocd:v3.5.3",
+      "quay.io/argoproj/argocd@sha256:dd3f47d5a5e4da563a7a398506e892481b358a7cec50abdf320c71aa55904bfa",
+      "viaductoss/ksops@sha256:4def9fdd4e2f850265740ebe9592c5455d19b76891e88e602df8b52d74b95334"
+    ],
+    "kind": "Deployment",
+    "name": "argocd-repo-server",
+    "namespace": "argocd",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "quay.io/argoproj/argocd:v3.5.3"
+    ],
+    "kind": "Deployment",
+    "name": "argocd-server",
+    "namespace": "argocd",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "quay.io/argoproj/argocd:v3.5.3"
+    ],
+    "kind": "StatefulSet",
+    "name": "argocd-application-controller",
+    "namespace": "argocd",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "quay.io/jetstack/cert-manager-controller:v1.21.2@sha256:70f532fd9cfde0b09d55687200942399d89838bc2d5d5b45152eb799a15912b8"
+    ],
+    "kind": "Deployment",
+    "name": "cert-manager",
+    "namespace": "cert-manager",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "quay.io/jetstack/cert-manager-cainjector:v1.21.2@sha256:c85268c64f2e0e76684bf5fe8906caff34b82523561c6affe0fae3546bd87562"
+    ],
+    "kind": "Deployment",
+    "name": "cert-manager-cainjector",
+    "namespace": "cert-manager",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "quay.io/jetstack/cert-manager-webhook:v1.21.2@sha256:a60e2dac46dbb8a7f3df95c54ce941012f54c2fe022f0ee55aaa1ab40ed957ae"
+    ],
+    "kind": "Deployment",
+    "name": "cert-manager-webhook",
+    "namespace": "cert-manager",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "ghcr.io/cloudnative-pg/plugin-barman-cloud:v0.15.0@sha256:563c680fe7fda3466ca2b1f55a1397ed2ddc9e760360107dd7724f1959c1a536"
+    ],
+    "kind": "Deployment",
+    "name": "barman-cloud",
+    "namespace": "cnpg-system",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "ghcr.io/cloudnative-pg/cloudnative-pg:1.30.0@sha256:a2701eb97cdd2a34b1fdb2cb51987f544b706e40bec72ae7146cd8580efefebb"
+    ],
+    "kind": "Deployment",
+    "name": "cnpg-controller-manager",
+    "namespace": "cnpg-system",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 5,
+    "images": [
+      "quay.io/cilium/cilium:v1.20.1@sha256:ae9ea21f7427fe24bc6ea7247eb552157a1b0a431744045d3f641545ca71d11b"
+    ],
+    "kind": "DaemonSet",
+    "name": "cilium",
+    "namespace": "kube-system",
+    "ready": 5
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 5,
+    "images": [
+      "quay.io/cilium/cilium-envoy:v1.37.5-1786810558-766ccfb37260a43e9d228837aa84ce3faf9f64e7@sha256:75b8094c7127736a2ffd2dce3945e0931cb6df21b0372ff661940eca26730b91"
+    ],
+    "kind": "DaemonSet",
+    "name": "cilium-envoy",
+    "namespace": "kube-system",
+    "ready": 5
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 3,
+    "images": [
+      "ghcr.io/kube-vip/kube-vip:v1.2.3"
+    ],
+    "kind": "DaemonSet",
+    "name": "kube-vip-ds",
+    "namespace": "kube-system",
+    "ready": 3
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "traefik:v3.7.13@sha256:96780238b1bbda5a9bb997f4307ce69e798ad1cf6eb7f2dcc0a440823467d199"
+    ],
+    "kind": "DaemonSet",
+    "name": "traefik-ingress-ds",
+    "namespace": "kube-system",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "quay.io/cilium/operator-generic:v1.20.1@sha256:6c3885fc7b629099fdbe2a5c87869c86feb825fa18fae299eac0f61918d16ecf"
+    ],
+    "kind": "Deployment",
+    "name": "cilium-operator",
+    "namespace": "kube-system",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "coredns/coredns:1.14.7@sha256:7efd3c635b03efd68c4e8398fc45f0d993d0e9ab016f72c1cefb0fd6d01aa286"
+    ],
+    "kind": "Deployment",
+    "name": "coredns",
+    "namespace": "kube-system",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "quay.io/cilium/hubble-relay:v1.20.1@sha256:59be0ae7d475ab9011a5e954618c0f27b5778b17140381425b308b55ba4917f4"
+    ],
+    "kind": "Deployment",
+    "name": "hubble-relay",
+    "namespace": "kube-system",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "registry.k8s.io/metrics-server/metrics-server:v0.9.0@sha256:d9862115e7c7881280d3d75ca26bda8ffc0fc213315979575bf23ce9826205c0"
+    ],
+    "kind": "Deployment",
+    "name": "metrics-server",
+    "namespace": "kube-system",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 5,
+    "images": [
+      "docker.io/longhornio/longhorn-engine:v1.12.1"
+    ],
+    "kind": "DaemonSet",
+    "name": "engine-image-ei-493e04e7",
+    "namespace": "longhorn-system",
+    "ready": 5
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 5,
+    "images": [
+      "docker.io/longhornio/csi-node-driver-registrar:v2.17.0",
+      "docker.io/longhornio/livenessprobe:v2.19.0",
+      "docker.io/longhornio/longhorn-manager:v1.12.1"
+    ],
+    "kind": "DaemonSet",
+    "name": "longhorn-csi-plugin",
+    "namespace": "longhorn-system",
+    "ready": 5
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 5,
+    "images": [
+      "docker.io/longhornio/longhorn-manager:v1.12.1",
+      "docker.io/longhornio/longhorn-share-manager:v1.12.1"
+    ],
+    "kind": "DaemonSet",
+    "name": "longhorn-manager",
+    "namespace": "longhorn-system",
+    "ready": 5
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 3,
+    "images": [
+      "docker.io/longhornio/csi-attacher:v4.12.0"
+    ],
+    "kind": "Deployment",
+    "name": "csi-attacher",
+    "namespace": "longhorn-system",
+    "ready": 3
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 3,
+    "images": [
+      "docker.io/longhornio/csi-provisioner:v5.3.0"
+    ],
+    "kind": "Deployment",
+    "name": "csi-provisioner",
+    "namespace": "longhorn-system",
+    "ready": 3
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 3,
+    "images": [
+      "docker.io/longhornio/csi-resizer:v2.2.1"
+    ],
+    "kind": "Deployment",
+    "name": "csi-resizer",
+    "namespace": "longhorn-system",
+    "ready": 3
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 3,
+    "images": [
+      "docker.io/longhornio/csi-snapshotter:v8.6.0"
+    ],
+    "kind": "Deployment",
+    "name": "csi-snapshotter",
+    "namespace": "longhorn-system",
+    "ready": 3
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 1,
+    "images": [
+      "docker.io/longhornio/longhorn-manager:v1.12.1"
+    ],
+    "kind": "Deployment",
+    "name": "longhorn-driver-deployer",
+    "namespace": "longhorn-system",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": false,
+    "desired": 2,
+    "images": [
+      "docker.io/longhornio/longhorn-ui:v1.12.1"
+    ],
+    "kind": "Deployment",
+    "name": "longhorn-ui",
+    "namespace": "longhorn-system",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 5,
+    "images": [
+      "fluent/fluent-bit:5.1.2@sha256:71cda445290efc2d45d565c12e0de4b15aa0182510276ad50c317aae1423d7ee"
+    ],
+    "kind": "DaemonSet",
+    "name": "fluent-bit",
+    "namespace": "monitoring",
+    "ready": 5
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 5,
+    "images": [
+      "prom/node-exporter:v1.12.1@sha256:da83fae85603c4e47e6c68369a7d746e2dda683dc35ea2e234b4f171e0d92798"
+    ],
+    "kind": "DaemonSet",
+    "name": "node-exporter",
+    "namespace": "monitoring",
+    "ready": 5
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "python:3.12-slim@sha256:2fe5997d249a808b8eeea52c58a1dbffbba28754dc11699ef5c029f2d818ce79"
+    ],
+    "kind": "Deployment",
+    "name": "alert-sink",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0",
+      "prom/alertmanager:v0.34.0@sha256:268d4bf0e4bc0fe6dbdef6a59ce81a2918c88458bf8edf7dd0572ad372a093e6"
+    ],
+    "kind": "Deployment",
+    "name": "alertmanager",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "python:3.12-slim@sha256:2fe5997d249a808b8eeea52c58a1dbffbba28754dc11699ef5c029f2d818ce79"
+    ],
+    "kind": "Deployment",
+    "name": "events-exporter",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "grafana/grafana:13.2.1@sha256:1dec240d14e232597dce9bfa56dae55f4397b138cdc91e3ee92ac6b157e2fc49"
+    ],
+    "kind": "Deployment",
+    "name": "grafana",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0@sha256:01171220c7c059afc85034ffe687bfe7249e41c0cc46fbe9a5128503ceee3016"
+    ],
+    "kind": "Deployment",
+    "name": "kube-state-metrics",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "grafana/loki:3.7.7@sha256:550d599ec4efacd8ebc0a5871766855057cba2bd0c669c0711d898c00d6d901f"
+    ],
+    "kind": "Deployment",
+    "name": "loki",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "victoriametrics/vmauth:v1.152.0@sha256:b4d1e42c93f338dc9eeca47997b51f932f055bfadb47f59df96324da17da53d5"
+    ],
+    "kind": "Deployment",
+    "name": "vm-readonly",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "victoriametrics/vmagent:v1.152.0@sha256:1aefeb03067d8a38d91ea353dfd43bea6f20dfdf4f842180ce163737ac8235d9"
+    ],
+    "kind": "Deployment",
+    "name": "vmagent",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "victoriametrics/vmalert:v1.152.0@sha256:fcb589f10382d8e928786900306eb5a7f5b06d2dacb8b578554547d2ff3f4ee7"
+    ],
+    "kind": "Deployment",
+    "name": "vmalert",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "victoriametrics/victoria-metrics:v1.152.0@sha256:58e70086a0eae76562c759ec71ae18af225e57d1986dd2fd357e759349439c4c"
+    ],
+    "kind": "Deployment",
+    "name": "vmsingle",
+    "namespace": "monitoring",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "ghcr.io/caribrefresh-source/veridex-site@sha256:faca804eede25d2cee2062b5ad2996727cfc79ad2a7841bec1db8054fdf82939"
+    ],
+    "kind": "Deployment",
+    "name": "site",
+    "namespace": "site",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "curlimages/curl@sha256:8addc281f0ea517409209f76832b6ddc2cabc3264feb1ebbec2a2521ffad24e4"
+    ],
+    "kind": "CronJob",
+    "name": "audit-chain-verify",
+    "namespace": "veridex-auth",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2"
+    ],
+    "kind": "CronJob",
+    "name": "audit-worm-anchor",
+    "namespace": "veridex-auth",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2"
+    ],
+    "kind": "CronJob",
+    "name": "audit-worm-verify",
+    "namespace": "veridex-auth",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "redis:8.8.3-alpine@sha256:72cb9be22a83a93d233f434b1c954544b0a8da98a9c600ba95a5a43a6d4d32d4"
+    ],
+    "kind": "Deployment",
+    "name": "auth-redis",
+    "namespace": "veridex-auth",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2"
+    ],
+    "kind": "Deployment",
+    "name": "auth-service",
+    "namespace": "veridex-auth",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "redis:8.8.3-alpine@sha256:72cb9be22a83a93d233f434b1c954544b0a8da98a9c600ba95a5a43a6d4d32d4"
+    ],
+    "kind": "Deployment",
+    "name": "redis-cache",
+    "namespace": "veridex-derived",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "ghcr.io/veridexaicom-source/nats-jetstream@sha256:b8efa8fb999281f067d86d9d40418e8ba9df4d4afa4501f29ee23228dab3176a"
+    ],
+    "kind": "CronJob",
+    "name": "nats-jetstream-reconcile",
+    "namespace": "veridex-messaging",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "temporalio/server:1.31.2@sha256:b5ecdb8282bededae2a10c36e8d862e27d0bc2d247fc73c5416025997ab4a1da"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-frontend",
+    "namespace": "veridex-messaging",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "temporalio/server:1.31.2@sha256:b5ecdb8282bededae2a10c36e8d862e27d0bc2d247fc73c5416025997ab4a1da"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-history",
+    "namespace": "veridex-messaging",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "temporalio/server:1.31.2@sha256:b5ecdb8282bededae2a10c36e8d862e27d0bc2d247fc73c5416025997ab4a1da"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-internal-frontend",
+    "namespace": "veridex-messaging",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "temporalio/server:1.31.2@sha256:b5ecdb8282bededae2a10c36e8d862e27d0bc2d247fc73c5416025997ab4a1da"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-matching",
+    "namespace": "veridex-messaging",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:3ba2793b82046aaaa7bddd244f91f768f1138f057126bbeb7c524582fd5a20c8",
+      "temporalio/ui:2.52.0@sha256:fc47cd8202c98ed868745fd9f2f011585232676d08da621b9a6d7bc4653c17aa"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-web",
+    "namespace": "veridex-messaging",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "temporalio/server:1.31.2@sha256:b5ecdb8282bededae2a10c36e8d862e27d0bc2d247fc73c5416025997ab4a1da"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-worker",
+    "namespace": "veridex-messaging",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 3,
+    "images": [
+      "nats:2.14.7-alpine@sha256:4063edae0717ba5f7501bfde75f97fd9b57f5b93597b92c70b6a6fbbf6a74e06",
+      "natsio/nats-server-config-reloader:0.23.0@sha256:64cb6c858e794906d3167378e02b7e0feb83c4e14c07b371eb8d921ef8c4a60b"
+    ],
+    "kind": "StatefulSet",
+    "name": "nats",
+    "namespace": "veridex-messaging",
+    "ready": 3
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "quay.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e"
+    ],
+    "kind": "CronJob",
+    "name": "minio-bucket-policy",
+    "namespace": "veridex-object",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 4,
+    "images": [
+      "quay.io/minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e"
+    ],
+    "kind": "StatefulSet",
+    "name": "minio",
+    "namespace": "veridex-object",
+    "ready": 4
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "python:3.12-slim@sha256:2fe5997d249a808b8eeea52c58a1dbffbba28754dc11699ef5c029f2d818ce79"
+    ],
+    "kind": "CronJob",
+    "name": "policy-test-admission",
+    "namespace": "veridex-policy-test",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0"
+    ],
+    "kind": "CronJob",
+    "name": "policy-test-allowed",
+    "namespace": "veridex-policy-test",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0"
+    ],
+    "kind": "CronJob",
+    "name": "policy-test-cross-namespace-denied",
+    "namespace": "veridex-policy-test",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0"
+    ],
+    "kind": "CronJob",
+    "name": "policy-test-denied",
+    "namespace": "veridex-policy-test",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": null,
+    "images": [
+      "quay.io/cilium/cilium:v1.20.1@sha256:ae9ea21f7427fe24bc6ea7247eb552157a1b0a431744045d3f641545ca71d11b"
+    ],
+    "kind": "CronJob",
+    "name": "policy-test-hubble",
+    "namespace": "veridex-policy-test",
+    "ready": null
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0"
+    ],
+    "kind": "Deployment",
+    "name": "policy-test-echo",
+    "namespace": "veridex-policy-test",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "busybox:1.37.0@sha256:7a3ebe5bfd1a4a19797d20b0c0bb39d44393e9a03fd852c0865b0f540d868df0"
+    ],
+    "kind": "Deployment",
+    "name": "sops-age-validation",
+    "namespace": "veridex-policy-test",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 1,
+    "images": [
+      "ghcr.io/veridexaicom-source/nats-jetstream@sha256:e02f136a5ad7c239ba0cb94b9fe3079e08ba7501ea1b721718efbb656552e04e"
+    ],
+    "kind": "Deployment",
+    "name": "nats-deadletter-mover",
+    "namespace": "veridex-workers",
+    "ready": 1
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:359dff693cdc55e91de65b2a91c6496e6c08fe25627afcb34b4fc87e4afef19c"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-worker",
+    "namespace": "veridex-workers",
+    "ready": 2
+  },
+  {
+    "allImagesDigestPinned": true,
+    "desired": 2,
+    "images": [
+      "ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:359dff693cdc55e91de65b2a91c6496e6c08fe25627afcb34b4fc87e4afef19c"
+    ],
+    "kind": "Deployment",
+    "name": "temporal-worker-lifecycle",
+    "namespace": "veridex-workers",
+    "ready": 2
+  }
+]

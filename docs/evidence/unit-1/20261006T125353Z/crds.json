@@ -1,0 +1,494 @@
+[
+  {
+    "group": "k3s.cattle.io",
+    "name": "addons.k3s.cattle.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "argoproj.io",
+    "name": "applications.argoproj.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "argoproj.io",
+    "name": "applicationsets.argoproj.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "argoproj.io",
+    "name": "appprojects.argoproj.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "backingimagedatasources.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "backingimagemanagers.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "backingimages.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "backupbackingimages.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "backups.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "backups.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "backuptargets.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "backupvolumes.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "cert-manager.io",
+    "name": "certificaterequests.cert-manager.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "cert-manager.io",
+    "name": "certificates.cert-manager.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "acme.cert-manager.io",
+    "name": "challenges.acme.cert-manager.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumcidrgroups.cilium.io",
+    "served": [
+      "v2",
+      "v2alpha1"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumclusterwidenetworkpolicies.cilium.io",
+    "served": [
+      "v2"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumendpoints.cilium.io",
+    "served": [
+      "v2"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumidentities.cilium.io",
+    "served": [
+      "v2"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliuml2announcementpolicies.cilium.io",
+    "served": [
+      "v2alpha1"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumloadbalancerippools.cilium.io",
+    "served": [
+      "v2",
+      "v2alpha1"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumnetworkpolicies.cilium.io",
+    "served": [
+      "v2"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumnodeconfigs.cilium.io",
+    "served": [
+      "v2"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumnodes.cilium.io",
+    "served": [
+      "v2"
+    ]
+  },
+  {
+    "group": "cilium.io",
+    "name": "ciliumpodippools.cilium.io",
+    "served": [
+      "v2alpha1"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "clusterimagecatalogs.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "cert-manager.io",
+    "name": "clusterissuers.cert-manager.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "clusters.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "databaseroles.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "databases.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "enginefrontends.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "engineimages.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "engines.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "k3s.cattle.io",
+    "name": "etcdsnapshotfiles.k3s.cattle.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "failoverquorums.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "helm.cattle.io",
+    "name": "helmchartconfigs.helm.cattle.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "helm.cattle.io",
+    "name": "helmcharts.helm.cattle.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "imagecatalogs.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "ingressroutes.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "ingressroutetcps.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "ingressrouteudps.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "instancemanagers.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "cert-manager.io",
+    "name": "issuers.cert-manager.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "middlewares.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "middlewaretcps.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "nodes.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "barmancloud.cnpg.io",
+    "name": "objectstores.barmancloud.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "acme.cert-manager.io",
+    "name": "orders.acme.cert-manager.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "orphans.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "poolers.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "publications.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "recurringjobs.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "replicas.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "scheduledbackups.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "serverstransports.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "serverstransporttcps.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "settings.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "shardgroups.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "shards.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "sharemanagers.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "snapshots.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "postgresql.cnpg.io",
+    "name": "subscriptions.postgresql.cnpg.io",
+    "served": [
+      "v1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "supportbundles.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "systembackups.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "systemrestores.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "tlsoptions.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "tlsstores.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "traefik.io",
+    "name": "traefikservices.traefik.io",
+    "served": [
+      "v1alpha1"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "volumeattachments.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  },
+  {
+    "group": "longhorn.io",
+    "name": "volumes.longhorn.io",
+    "served": [
+      "v1beta2"
+    ]
+  }
+]
