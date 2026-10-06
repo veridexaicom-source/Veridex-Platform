@@ -20,7 +20,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: mover
-          image: ghcr.io/veridexaicom-source/nats-jetstream@sha256:b8efa8fb999281f067d86d9d40418e8ba9df4d4afa4501f29ee23228dab3176a
+          image: ghcr.io/veridexaicom-source/nats-jetstream@sha256:e02f136a5ad7c239ba0cb94b9fe3079e08ba7501ea1b721718efbb656552e04e
           args: ["/mover"]
           env:
             - name: NATS_URL

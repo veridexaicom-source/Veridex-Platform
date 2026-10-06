@@ -60,9 +60,22 @@ func New(js nats.JetStreamContext, log *slog.Logger, allowedStreams []string) *M
 // reconciler declared on ADVISORIES; if that consumer does not exist the mover
 // fails loudly rather than creating one at runtime.
 func (m *Mover) Run(ctx context.Context) error {
-	sub, err := m.js.PullSubscribe("", durableName, nats.BindStream(advisoryStream))
-	if err != nil {
-		return fmt.Errorf("bind %s consumer %s: %w", advisoryStream, durableName, err)
+	var sub *nats.Subscription
+	var err error
+	// The reconciler creates the ADVISORIES stream and this durable consumer on
+	// its own schedule, which may not have run yet when the mover starts. Retry
+	// the bind instead of exiting so the Deployment stays up through that window.
+	for {
+		sub, err = m.js.PullSubscribe("", durableName, nats.BindStream(advisoryStream))
+		if err == nil {
+			break
+		}
+		m.log.Warn("consumer not ready, will retry", "stream", advisoryStream, "consumer", durableName, "error", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
 	}
 	defer sub.Unsubscribe()
 

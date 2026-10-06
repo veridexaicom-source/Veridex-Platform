@@ -1,0 +1,21 @@
+---
+# Mover egress to NATS 4222, cross-namespace and per-client. Mirrors the
+# temporal-worker policy in workers-safeguards: select the mover pod by its own
+# label and allow only the NATS peers' client port.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: nats-deadletter-mover
+  namespace: veridex-workers
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: nats-deadletter-mover
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: nats
+            app.kubernetes.io/instance: nats
+            k8s:io.kubernetes.pod.namespace: veridex-messaging
+      toPorts:
+        - ports: [{port: "4222", protocol: TCP}]

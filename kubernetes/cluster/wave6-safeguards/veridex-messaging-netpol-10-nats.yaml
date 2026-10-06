@@ -38,6 +38,12 @@ spec:
             veridex.io/nats-client: "true"
       toPorts:
         - ports: [{port: "4222", protocol: TCP}]
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: nats-deadletter-mover
+            k8s:io.kubernetes.pod.namespace: veridex-workers
+      toPorts:
+        - ports: [{port: "4222", protocol: TCP}]
     - fromEntities: [host, remote-node, health, world]
       toPorts:
         - ports: [{port: "8222", protocol: TCP}]

@@ -62,6 +62,8 @@ spec:
                 runAsNonRoot: true
                 capabilities:
                   drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
           volumes:
             - name: nats-ca
               secret:
