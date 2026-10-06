@@ -1,0 +1,34 @@
+---
+# Dead-letter mover (Wave 5, veridex-workers). The reconciler is deployed by the
+# nats platform Application. Prerequisite: the nats-jetstream-credentials secret
+# and ghcr-pull are in veridex-workers (ghcr-pull already ships with temporal-workers).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: temporal-nats-workers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: veridex
+  source:
+    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git
+    targetRevision: main
+    path: kubernetes/applications/temporal-nats-workers
+    plugin:
+      name: ksops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: veridex-workers
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

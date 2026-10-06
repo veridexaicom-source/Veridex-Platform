@@ -244,7 +244,7 @@ spec:
       kind: CronJob
       name: nats-jetstream-reconcile
       namespace: veridex-messaging
-      path: kubernetes/applications/temporal-nats-workers/reconcile-cronjob.yaml
+      path: kubernetes/platform/messaging/nats/reconcile-cronjob.yaml
     - workload: nats-deadletter-mover
       kind: Deployment
       name: nats-deadletter-mover
