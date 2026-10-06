@@ -13,7 +13,7 @@ spec:
   # Reconciling is idempotent and cheap; run frequently so declared drift is
   # corrected promptly and loudly.
   schedule: "*/15 * * * *"
-  concurrencyPolicy: Forbid
+  concurrencyPolicy: Replace
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
