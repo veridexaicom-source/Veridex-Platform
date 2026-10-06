@@ -100,5 +100,7 @@ data:
   # /etc/temporal-ca), with a token auth-service mints for itself
   # (veridex:write). Set TEMPORAL_HOST to "" to turn the client off:
   # offboarding then answers 503 and provisioning waits for the reconcile.
-  TEMPORAL_HOST: "temporal-frontend.veridex-messaging.svc:7233"
+  # T1a drill step 4 (EG12, 2026-10-06): client OFF to prove the rollback;
+  # restored by the next PR.
+  TEMPORAL_HOST: ""
   TEMPORAL_CA_FILE: "/etc/temporal-ca/ca.crt"

@@ -28,6 +28,8 @@ spec:
         prometheus.io/port: "8080"
         prometheus.io/path: /metrics
         veridex.io/jwt-key-rotation: "retire-ek_gYn4LTdUN"
+        # Rolls the pods when the ConfigMap changes (env is read at start).
+        veridex.io/config-restart: "t1a-step4-client-off"
     spec:
       serviceAccountName: auth-service
       automountServiceAccountToken: false
