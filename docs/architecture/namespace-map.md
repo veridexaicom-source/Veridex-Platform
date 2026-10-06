@@ -38,6 +38,22 @@ Wave 7 retains component-specific handling for `argocd`, `kube-system`,
 `cert-manager`, `monitoring`, and `veridex-access`. The existing public `site`
 namespace remains Wave 8 and is not silently renamed to `veridex-edge`.
 
+### Component namespaces
+
+A `component` namespace is created and managed by one platform component
+outside Argo CD. It has a map entry (owner, wave, role, recovery class), but
+it is never declared in Git and is never an Argo CD destination.
+`scripts/lint-namespace-contract.py` enforces all three: a `Namespace`
+manifest for it, an `Application` targeting it, or an AppProject destination
+for it each fail CI.
+
+| Namespace | Created by | Purpose | Recovery |
+|---|---|---|---|
+| `cilium-secrets` | Cilium (`ansible/roles/cilium`) | Cilium's policy-secrets namespace: the only place Cilium reads secrets for L7 policy (`policy-secrets-only-from-secrets-namespace: true`) | Recreated by the Cilium install during cluster recovery |
+
+Keeping it out of the AppProject matters: anything written there is trusted
+by Cilium's L7 policy, so Argo CD gets no write path into it.
+
 Names from the reference Hetzner cluster are not target names. New
 `docintel`, `data-plane`, `dip-*`, `observability`, `ingress-nginx`, and
 standalone `headlamp` namespaces are forbidden.
