@@ -4,7 +4,7 @@ Build-plan unit 51 (`docs/Engineering Documents/sequential-service-build-plan.md
 Namespace `veridex-auth` (active; owner `platform-security`).
 
 **Status: verified, and unit 51 is closed (2026-10-05)**, on image
-`3f6e398a`. Now runs `66e0a62f` (`a4f25883`'s OIDC client secrets and
+`3f6e398a`. Now runs `75824e6c` (`66e0a62f` plus the offboard wiring fix, #515) (`a4f25883`'s OIDC client secrets and
 migration 040, plus T1a D1-D4; see "Image" below), whose live
 re-validation is pending. Declared by Application `auth-service`
 (`gitops/applications/auth-service.yaml`, sync wave 4, ordering decision O15).
@@ -52,7 +52,9 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2`
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:75824e6c8df4b0b8b834bc633ed54e1004974e2eeb4e7da09741d538016e5681`
+   (`66e0a62f` plus #515, from `main` 64a4c3b; no migration, so rolling back to
+   `66e0a62f` is a plain digest revert. `66e0a62f`'s notes follow.)
    (from `main` 4de7412: T1a D1-D4, #478 and #482, and #499; also unit 52
    D12/D15-D17, #483, with **migration 041** (`access_token_cutoffs`, applied
    live 2026-10-06T06:42:37Z), and #488 (OIDC nonce and verified email).
