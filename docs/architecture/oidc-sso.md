@@ -184,8 +184,9 @@ of its users. This applies to all sign-in methods, not only OIDC.
   offboarding), the admin tenant update, and soft delete.
   - The cutoff is set 30 seconds after the change, to cover a login caught
     mid-flight. The rows are kept 24 hours; `TOKEN_TTL` is capped at 24 hours.
-  - `RevocationSync` copies the cutoffs into Redis within 15 seconds, and
-    ForwardAuth then denies the tokens.
+  - `RevocationSync` copies the cutoffs into Redis within 15 seconds. Then
+    ForwardAuth and auth-service's own routes (`RevocationCheck`) deny the
+    tokens.
 - **The system tenant** (`00000000-…`) holds the platform superadmins. It can
   never leave `active` or be deleted (`ErrSystemTenantImmutable`).
 - **Re-activation** restores sign-in. A token issued within the 30-second
@@ -259,7 +260,7 @@ purpose.
 | G8 | Admin create, update and delete of providers write no audit event | Configuration changes leave no trace in the audit chain | An audit event per change, through the existing audit service |
 | G9 | The callback returns tokens as a JSON body; there is no redirect to a front end | A browser shows raw JSON; integration with the front end is undefined | Defined with the front end's sign-in page |
 | G10 | `email_verified` is strict | Entra ID tenants cannot use OIDC | A per-provider "trust this IdP's emails" setting, only if needed (owner decision 2026-10-05) |
-| G11 | auth-service's own API middleware does not check access-token cutoffs; only ForwardAuth does | After a suspension, or a logout, an existing token still works on auth-service's own routes until it expires (`TOKEN_TTL`, 15 min) | Check the cutoff in the JWT middleware as ForwardAuth does; unit 52's design |
+| G11 | **Closed (2026-10-06).** auth-service's own routes did not check revocations | — | `middleware.RevocationCheck` after `JWTValidation`: the token's JTI, the user's cutoff, and the loaded marker. Fails closed (503), as ForwardAuth does |
 
 ## 11. Operations
 
