@@ -57,7 +57,7 @@ def load_map(root: Path):
         missing = REQUIRED_MAP_FIELDS - set(entry)
         if missing:
             raise ValueError(f"namespace map entry {name!r} misses {sorted(missing)}")
-        if entry["lifecycle"] not in {"active", "planned", "bootstrap", "builtin"}:
+        if entry["lifecycle"] not in {"active", "planned", "bootstrap", "builtin", "component"}:
             raise ValueError(f"namespace map entry {name!r} has invalid lifecycle")
         for key in REQUIRED_MAP_FIELDS:
             if entry.get(key) in (None, ""):
@@ -200,6 +200,9 @@ def validate(root: Path):
             continue
         entry = mapped[name]
         lifecycle = entry["lifecycle"]
+        if lifecycle == "component":
+            errors.append(f"{name!r}: component namespace must not be declared in Git; its component creates it")
+            continue
         expected_prefix = ACTIVE if lifecycle == "active" else PLANNED if lifecycle == "planned" else None
         if expected_prefix and not rel.startswith(expected_prefix):
             errors.append(f"{name!r}: lifecycle {lifecycle!r} requires path {expected_prefix}")
@@ -247,6 +250,8 @@ def validate(root: Path):
             errors.append(f"{rel}: destination namespace {dest!r} is not approved")
         elif mapped[dest]["lifecycle"] == "planned":
             errors.append(f"{rel}: Application targets planned namespace {dest!r}")
+        elif mapped[dest]["lifecycle"] == "component":
+            errors.append(f"{rel}: Application targets component namespace {dest!r}")
 
     project = projects.get("veridex")
     if not project:
@@ -257,7 +262,10 @@ def validate(root: Path):
             errors.append("veridex AppProject sourceRepos differs from approved repository")
         destinations = spec.get("destinations") or []
         pairs = [(item.get("server"), item.get("namespace")) for item in destinations]
-        expected = {(SERVER, name) for name in mapped}
+        # Component namespaces belong to the component that creates them, so
+        # Argo CD gets no destination there (cilium-secrets holds the secrets
+        # Cilium trusts for L7 policy).
+        expected = {(SERVER, name) for name, entry in mapped.items() if entry["lifecycle"] != "component"}
         if set(pairs) != expected or len(pairs) != len(set(pairs)):
             errors.append("veridex AppProject destinations differ from exact map/server pairs")
 

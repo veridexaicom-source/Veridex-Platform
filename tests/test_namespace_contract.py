@@ -233,5 +233,41 @@ class NamespaceContractTests(unittest.TestCase):
         self.assertTrue(any("exact map/server pairs" in error for error in self.errors()))
 
 
+    # Component namespaces (cilium-secrets): mapped, but never an Argo CD
+    # destination and never declared in Git.
+
+    def test_component_namespace_is_mapped(self):
+        mapped = MODULE.load_map(self.root)[0]
+        self.assertEqual("component", mapped["cilium-secrets"]["lifecycle"])
+
+    def test_rejects_project_destination_for_component_namespace(self):
+        self.mutate_one(
+            "gitops/projects/veridex.yaml",
+            lambda doc: doc["spec"]["destinations"].append(
+                {"server": "https://kubernetes.default.svc", "namespace": "cilium-secrets"}
+            ),
+        )
+        self.assertTrue(any("exact map/server pairs" in error for error in self.errors()))
+
+    def test_rejects_application_targeting_component_namespace(self):
+        self.mutate_one(
+            "gitops/applications/site.yaml",
+            lambda doc: doc["spec"]["destination"].update(namespace="cilium-secrets"),
+        )
+        self.assertTrue(any("targets component namespace" in error for error in self.errors()))
+
+    def test_rejects_git_declaration_of_component_namespace(self):
+        (self.root / "kubernetes" / "cluster" / "namespaces" / "active" / "cilium-secrets.yaml").write_text(
+            "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: cilium-secrets\n", encoding="utf-8"
+        )
+        self.assertTrue(any("component namespace must not be declared" in error for error in self.errors()))
+
+    def test_rejects_unknown_lifecycle(self):
+        path = self.root / "docs" / "architecture" / "namespace-map.yaml"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("lifecycle: component", "lifecycle: external", 1), encoding="utf-8")
+        self.assertTrue(any("invalid lifecycle" in error for error in self.errors()))
+
+
 if __name__ == "__main__":
     unittest.main()

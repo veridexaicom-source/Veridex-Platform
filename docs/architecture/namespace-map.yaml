@@ -25,6 +25,15 @@ spec:
       role: cluster-services
       owner: platform-engineering
       recoveryClass: cluster-recovery
+    # Created by Cilium itself (its policy-secrets namespace), installed by
+    # ansible/roles/cilium. Lifecycle `component`: never declared in Git and
+    # never an Argo CD destination (namespace-map.md, "Component namespaces").
+    - name: cilium-secrets
+      lifecycle: component
+      wave: 7
+      role: cluster-services
+      owner: platform-engineering
+      recoveryClass: cluster-recovery
     - name: cert-manager
       lifecycle: active
       wave: 7
