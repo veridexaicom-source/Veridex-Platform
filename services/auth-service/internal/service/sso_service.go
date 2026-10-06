@@ -547,6 +547,15 @@ func (s *SSOService) handleSAMLCallback(ctx context.Context, provider *model.SSO
 // password -- a random hash that can never be presented at /v1/token/create)
 // rather than requiring a separate pre-registration step.
 func (s *SSOService) findOrProvisionUser(ctx context.Context, tenantID uuid.UUID, email, displayName string) (*model.User, error) {
+	// Checked before anything is created: a suspended tenant gets no new
+	// accounts, not just no tokens (GenerateTokenPair refuses those too).
+	active, err := s.userStore.TenantIsActive(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, fmt.Errorf("tenant is not active")
+	}
 	existing, err := s.userStore.GetByEmail(ctx, tenantID, email)
 	if err == nil {
 		return existing, nil

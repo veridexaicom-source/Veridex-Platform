@@ -420,6 +420,17 @@ func (s *TokenService) GenerateTokenPair(ctx context.Context, userID uuid.UUID, 
 	if user.Status != "active" {
 		return nil, fmt.Errorf("account is not active")
 	}
+	// A suspended, deprovisioned or deleted tenant locks every one of its
+	// users out, whichever path is minting (password, MFA, SSO, refresh).
+	// Existing tokens are revoked when the tenant leaves active
+	// (store.revokeTenantAccessTx).
+	active, err := s.userStore.TenantIsActive(ctx, user.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, fmt.Errorf("tenant is not active")
+	}
 
 	roles, err := s.roleStore.GetByUser(ctx, userID)
 	if err != nil {

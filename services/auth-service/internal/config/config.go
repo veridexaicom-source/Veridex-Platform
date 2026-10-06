@@ -242,6 +242,11 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("required key %s is set but blank", f.Tag.Get("envconfig"))
 		}
 	}
+	// A tenant's suspension keeps its access-token cutoffs for 24 h
+	// (store.tenantCutoffHorizon); a longer-lived token would outlive them.
+	if cfg.TokenTTL <= 0 || cfg.TokenTTL > 24*time.Hour {
+		return nil, fmt.Errorf("TOKEN_TTL must be positive and at most 24h, got %s", cfg.TokenTTL)
+	}
 	// Zero or negative values would lock every account on its first attempt.
 	if cfg.LoginMaxAttempts < 1 {
 		return nil, fmt.Errorf("LOGIN_MAX_ATTEMPTS must be at least 1, got %d", cfg.LoginMaxAttempts)

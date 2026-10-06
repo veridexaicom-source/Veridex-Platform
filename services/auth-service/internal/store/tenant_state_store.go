@@ -75,6 +75,11 @@ func (s *TenantStateStore) History(ctx context.Context, tenantID uuid.UUID) ([]m
 }
 
 func insertTx(ctx context.Context, tx queryRower, t *model.TenantStateTransition) error {
+	if t.ToState != "active" {
+		if err := guardSystemTenant(t.TenantID); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO tenant_state_transitions (id, tenant_id, from_state, to_state, grace_period_ends_at, transitioned_by, reason)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -85,6 +90,9 @@ func insertTx(ctx context.Context, tx queryRower, t *model.TenantStateTransition
 
 	if _, err := tx.Exec(ctx, `UPDATE tenants SET status = $1, updated_at = now() WHERE id = $2`, t.ToState, t.TenantID); err != nil {
 		return fmt.Errorf("sync tenants.status: %w", err)
+	}
+	if t.ToState != "active" {
+		return revokeTenantAccessTx(ctx, tx, t.TenantID)
 	}
 	return nil
 }
