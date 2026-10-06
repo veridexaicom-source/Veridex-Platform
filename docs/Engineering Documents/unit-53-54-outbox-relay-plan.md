@@ -9,7 +9,7 @@
 | Created | 2026-10-06 |
 | Last revised | 2026-10-06 |
 | Target | Repository only: library, schema template and tests. No cluster change in this plan |
-| Governing decisions | Gate ledger O39 (per-service relay) and O40 (OD-1: no automatic relay-side DLQ), both 2026-10-06, proposed in PR #531 and not yet merged. Ingestion approval of the per-service relay, 2026-10-02 (`docs/architecture/ingestion-service-architecture.md`). Build plan units 53 and 54 (`sequential-service-build-plan.md` lines 131–132). Repository contract `.claude/CLAUDE.md` |
+| Governing decisions | Gate ledger O39 (per-service relay) and O40 (OD-1: no automatic relay-side DLQ), both 2026-10-06, merged in PR #531 (`c41385b`). Ingestion approval of the per-service relay, 2026-10-02 (`docs/architecture/ingestion-service-architecture.md`). Build plan units 53 and 54 (`sequential-service-build-plan.md` lines 131–132). Repository contract `.claude/CLAUDE.md` |
 | Source facts | `docs/Engineering Documents/temporal-nats-worker-scope.md` §2.1 rules 2–5, §2.4, §8, §9; `services/nats-jetstream/` (streams, generated users, live drill); `docs/evidence/veridex-messaging/nats-jetstream-live-drill-2026-10-06.md`; `services/auth-service/migrations/002_rls_policies.up.sql`, `031_grant_auth_app.up.sql`; `kubernetes/platform/databases/auth/10-cluster.yaml`; `kubernetes/applications/auth-service/deployment.yaml`; `nats.go@v1.51.0/jetstream/publish.go`, `jetstream_options.go`; `nats-server@v2.14.7/server/stream.go`; reference repo `caribrefresh-source/k3s-ha@2f269e8` `services/data-consistency/internal/relay/relay.go` and `internal/store/outbox.go` (read-only) | <!-- provider-drift-ok: cites the read-only reference repository as migration source, deploys nothing there -->
 | Review | Three Tier-2 adversarial passes, all FAIL and fixable in the document (`docs/evidence/unit-54/plan-review-2026-10-06.md`). Revisions 2, 3 and 4 apply passes 1, 2 and 3. Passes 2 and 3 ran their attacks on a real PostgreSQL 18.6. Dispositions in section 17 |
 | Supersedes | Revisions 1 (`2396b4a`), 2 (`304c3ef`) and 3 (`ceaee49`) of this document, PR #529 |
@@ -58,8 +58,7 @@ the first live proof.
   (`docs/evidence/veridex-messaging/nats-jetstream-live-drill-2026-10-06.md`).
   The drill showed the live `deadletter-mover` and `reconciler` users being
   refused the specific out-of-scope subjects it tried.
-- **Relay ownership: decided** (ledger O39, per-service). D2 is not merged
-  until PR #531 (O39, O40) is merged.
+- **Relay ownership: decided** (ledger O39, per-service; PR #531, merged).
 - **OD-1: decided** (ledger O40): no automatic relay-side DLQ. This resolved
   a real conflict with the ingestion plan. Its v0.13 deliverable 50 and exit
   gate 32 required "moves poison events to DLQ" (VERIFIED,
@@ -789,7 +788,6 @@ After a revert:
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| O39 and O40 are proposed in PR #531 but not merged | Medium | D2 is not merged until #531 is | Owner | Before D2 | OB-1 |
 | No live proof in this plan | Medium | Stated as "Verified (integration class; no live target exists)"; O39 makes the live gates unit 55 closure preconditions | Unit 55 | Unit 55 closure | Unit 55 |
 | The table owner (also the migration credential) can bypass the guard trigger, RLS and audit | Medium | Owner use only through migrations and breakglass; the audit table is append-only for every other role | Platform Engineering | Accepted; revisit if a separate migration role is introduced | — |
 | Application and relay roles share one pod | Low | SQL-level separation only; stated in 8.2 | Platform Engineering | Accepted | — |
