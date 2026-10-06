@@ -14,7 +14,15 @@ import (
 )
 
 type TenantStore struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
+	accessTTL time.Duration
+}
+
+// WithAccessTokenTTL sets the access-token lifetime that a tenant's
+// lockout cutoffs must outlive (TOKEN_TTL). Unset, 24 h is assumed.
+func (s *TenantStore) WithAccessTokenTTL(d time.Duration) *TenantStore {
+	s.accessTTL = d
+	return s
 }
 
 func NewTenantStore(pool *pgxpool.Pool) *TenantStore {
@@ -144,20 +152,52 @@ func (s *TenantStore) Update(ctx context.Context, id uuid.UUID, req *model.Updat
 	query += fmt.Sprintf(" WHERE id = $%d AND deleted_at IS NULL", argIdx)
 	args = append(args, id)
 
-	_, err := db(ctx, s.pool).Exec(ctx, query, args...)
+	leavesActive := req.Status != nil && *req.Status != "active"
+	if leavesActive {
+		if err := guardSystemTenant(id); err != nil {
+			return nil, err
+		}
+	}
+	tx, err := db(ctx, s.pool).Begin(ctx)
 	if err != nil {
+		return nil, fmt.Errorf("begin tenant update: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, query, args...); err != nil {
 		return nil, fmt.Errorf("failed to update tenant: %w", err)
+	}
+	if leavesActive {
+		if err := revokeTenantAccessTx(ctx, tx, id, s.accessTTL); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit tenant update: %w", err)
 	}
 
 	return s.Get(ctx, id)
 }
 
 func (s *TenantStore) SoftDelete(ctx context.Context, id uuid.UUID) error {
+	if err := guardSystemTenant(id); err != nil {
+		return err
+	}
 	now := time.Now()
-	_, err := db(ctx, s.pool).Exec(ctx,
+	tx, err := db(ctx, s.pool).Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tenant delete: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx,
 		`UPDATE tenants SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`,
 		now, id,
 	)
+	if err == nil {
+		err = revokeTenantAccessTx(ctx, tx, id, s.accessTTL)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to soft delete tenant: %w", err)
 	}

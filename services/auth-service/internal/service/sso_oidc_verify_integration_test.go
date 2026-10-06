@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // OIDC verification matrix (docs/architecture/oidc-sso.md section 9): every
@@ -270,4 +271,21 @@ func TestOIDCVerify_StateCannotCrossToAnotherTenantsProviderOnTheSameIdP(t *test
 	if inB != 0 {
 		t.Fatal("the crossed login provisioned a user in tenant B")
 	}
+}
+
+// Spec G3, closed: an OIDC sign-in for a suspended tenant is refused.
+func TestOIDCVerify_SuspendedTenantCannotSignIn(t *testing.T) {
+	e := newOIDCEnv(t)
+	s := "suspended"
+	if _, err := store.NewTenantStore(e.pool).Update(store.WithPlatformScope(context.Background()), e.tenantID, &model.UpdateTenantRequest{Status: &s}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		e.pool.Exec(context.Background(), `DELETE FROM access_token_cutoffs WHERE tenant_id = $1`, e.tenantID)
+	})
+	users, sessions := e.users(), e.sessions()
+	if _, err := e.login(e.svc, e.provider, e.idp, e.email()); err == nil {
+		t.Fatal("a suspended tenant's user signed in through OIDC")
+	}
+	e.noTrace(users, sessions)
 }

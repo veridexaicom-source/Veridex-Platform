@@ -1,6 +1,6 @@
 # OIDC single sign-on (auth-service)
 
-Status: **implemented, not behavior-verified live** (2026-10-06). Specifies the
+Status: **implemented, not behavior-verified live** (2026-10-06; tenant lockout added the same day). Specifies the
 OIDC part of auth-service's federated login: what it does, the rules it
 enforces, and how each rule is verified. SAML shares the provider table and the
 login state store; its protocol rules are out of scope here.
@@ -166,9 +166,30 @@ browser            auth-service                        Redis            IdP
 | K6 | The ID token's `nonce` must equal the login's nonce (constant-time compare). A state with no nonce is refused |
 | K7 | `email` must be present and non-empty |
 | K8 | `email_verified` must be the JSON `true` or the string `"true"`. Missing, `false`, `null` and anything else are refused. IdPs that do not send the claim (for example Microsoft Entra ID) cannot be used |
-| K9 | The account is looked up in **the provider's tenant only**, by email, case-insensitively. If none exists, one is created: status `active`, no roles, a random unusable password |
+| K9 | The account is looked up in **the provider's tenant only**, by email, case-insensitively. If none exists, one is created: status `active`, no roles, a random unusable password. Nothing is looked up or created unless the tenant is active (K12) |
 | K10 | Only an `active` account gets tokens. `suspended`, `inactive` and `invited` are refused (`GenerateTokenPair`) |
 | K11 | The response is the platform token pair as JSON. The session is tagged `sso:oidc:<provider_id>` |
+| K12 | The provider's tenant must be `active` and not deleted. Otherwise nothing is provisioned and no token is issued (`findOrProvisionUser`, `GenerateTokenPair`). This is the platform-wide tenant lockout below |
+
+### Tenant lockout (platform-wide)
+
+Owner decision, 2026-10-06: a tenant that leaves `active` locks out every one
+of its users. This applies to all sign-in methods, not only OIDC.
+
+- **No new tokens.** `GenerateTokenPair`, through which password, MFA, SSO and
+  refresh all mint, refuses a user whose tenant is not active or is deleted.
+- **Existing tokens revoked.** Every change away from `active` writes one
+  access-token cutoff per user of the tenant (`access_token_cutoffs`), in the
+  same transaction as the change: the D168 state machine (used by T1a's
+  offboarding), the admin tenant update, and soft delete.
+  - The cutoff is set 30 seconds after the change, to cover a login caught
+    mid-flight. The rows are kept 24 hours; `TOKEN_TTL` is capped at 24 hours.
+  - `RevocationSync` copies the cutoffs into Redis within 15 seconds, and
+    ForwardAuth then denies the tokens.
+- **The system tenant** (`00000000-…`) holds the platform superadmins. It can
+  never leave `active` or be deleted (`ErrSystemTenantImmutable`).
+- **Re-activation** restores sign-in. A token issued within the 30-second
+  margin is still refused by ForwardAuth until the margin passes.
 
 ### Errors
 
@@ -213,6 +234,7 @@ The mutation checks are recorded in the evidence file.
 | K5, K7 | `TestOIDCVerify_IDTokenIntegrityIsEnforced` |
 | K6, K8 | `TestOIDCClaims_*` |
 | K9, K10 | `TestOIDCVerify_AccountRules`, `TestOIDCClaims_UnverifiedEmailCannotTakeOverAnExistingAccount` |
+| K12, tenant lockout | `TestOIDCVerify_SuspendedTenantCannotSignIn`, `service/tenant_suspension_lockout_integration_test.go` (runs as `auth_app` under RLS, through ForwardAuth) |
 | Errors | `TestSSO_ErrorsNotLeaked` |
 
 The integration tests run against real PostgreSQL and Redis with an
@@ -229,7 +251,7 @@ purpose.
 | --- | --- | --- | --- |
 | G1 | `api.veridexeai.com` has no ingress route; no browser can reach the login or callback routes | OIDC cannot be used or verified live | A Traefik route for the auth-service public paths. Networking change, CLAUDE.md section 12; belongs with unit 52 and its ForwardAuth binding |
 | G2 | A login started before a provider is disabled can still finish after it: the callback does not re-check `enabled` | Up to `SSO_STATE_TTL` (10 min) | Check `enabled` in `HandleCallback` |
-| G3 | **Platform-wide:** nothing checks the tenant's status. Users of a `suspended` tenant can still sign in, by OIDC and by password | Suspension, including T1a offboarding's suspend step, does not stop sign-in | A tenant-status check at token issuance and in ForwardAuth; a separate change outside OIDC |
+| G3 | **Closed (2026-10-06).** It was platform-wide: nothing checked the tenant's status | — | Tenant lockout (section 7) |
 | G4 | No rate limit on the public login and callback routes. Each login call writes a Redis key and fetches the IdP's discovery document | Abuse can grow Redis memory and outbound traffic | The shared rate limiter used on password login |
 | G5 | `state` is not tied to the browser that started the login (no cookie) | Login CSRF: an attacker can make a victim's browser complete the attacker's login. Limited today because the callback returns JSON rather than setting a session | A short-lived, HttpOnly, SameSite cookie holding a hash of the state, checked at callback |
 | G6 | Accounts are linked by email only; the IdP's `sub` is not stored | If an IdP reassigns an email, the new holder signs in as the old account | Store `(provider_id, sub)` on first sign-in and match on it afterwards |
@@ -237,6 +259,7 @@ purpose.
 | G8 | Admin create, update and delete of providers write no audit event | Configuration changes leave no trace in the audit chain | An audit event per change, through the existing audit service |
 | G9 | The callback returns tokens as a JSON body; there is no redirect to a front end | A browser shows raw JSON; integration with the front end is undefined | Defined with the front end's sign-in page |
 | G10 | `email_verified` is strict | Entra ID tenants cannot use OIDC | A per-provider "trust this IdP's emails" setting, only if needed (owner decision 2026-10-05) |
+| G11 | auth-service's own API middleware does not check access-token cutoffs; only ForwardAuth does | After a suspension, or a logout, an existing token still works on auth-service's own routes until it expires (`TOKEN_TTL`, 15 min) | Check the cutoff in the JWT middleware as ForwardAuth does; unit 52's design |
 
 ## 11. Operations
 
