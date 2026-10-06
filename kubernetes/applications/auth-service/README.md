@@ -4,7 +4,7 @@ Build-plan unit 51 (`docs/Engineering Documents/sequential-service-build-plan.md
 Namespace `veridex-auth` (active; owner `platform-security`).
 
 **Status: verified, and unit 51 is closed (2026-10-05)**, on image
-`3f6e398a`. Now runs `ffa0fdf2` (`a4f25883`'s OIDC client secrets and
+`3f6e398a`. Now runs `66e0a62f` (`a4f25883`'s OIDC client secrets and
 migration 040, plus T1a D1-D4; see "Image" below), whose live
 re-validation is pending. Declared by Application `auth-service`
 (`gitops/applications/auth-service.yaml`, sync wave 4, ordering decision O15).
@@ -52,9 +52,9 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:ffa0fdf226dd6a7f6ededb920dcb2ec547f59dc063ba804454bd66130e6ac6b0`
-   (from `main` 1f4986e: T1a D1-D4, #478 and #482, no migration; rolling
-   back to `a4f25883` is a plain digest revert. That image, from `main` 54ece8c: OIDC client secrets sealed with `auth-sso-key`, #474,
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2`
+   (from `main` 4de7412: T1a D1-D4, #478 and #482, and #499, no migration;
+   rolling back to `ffa0fdf2` or `a4f25883` is a plain digest revert. That image, from `main` 54ece8c: OIDC client secrets sealed with `auth-sso-key`, #474,
    **migration 040**; and the tenant checkout hook rewrites the session scope on
    every checkout, #466, no migration. Not #478, which ships in its own bump.
    **Rollback is not a digest revert alone:** the previous image's `migrate`

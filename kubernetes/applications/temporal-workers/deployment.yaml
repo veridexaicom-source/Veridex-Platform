@@ -63,14 +63,14 @@ spec:
       containers:
         - name: worker
           # Workflow revision v4 unchanged. Published by
-          # .github/workflows/temporal-worker.yml from main 1f4986e (tag
-          # sha-1f4986e248159e0e4308f0036709d9e91dca9ba0, run 37326970392):
-          # adds the T1a lifecycle code (#482), unused here --
+          # .github/workflows/temporal-worker.yml from main 4de7412 (tag
+          # sha-4de741258cfd6f3189fb9bc11eed5fc099571bc5): the T1a lifecycle code (#482) with #499 (the
+          # reconcile skips the System tenant), unused here --
           # WORKER_QUEUE_GROUP is unset, so this Deployment stays on the
-          # liveness queue. Previous: sha256:bb08cd2f50792d8182224ed6690077715fe2e511f501489e8b118fb61590be25
-          # from a284134 (TA-2 token provider), the rollback target. Private
-          # package: pulled with ghcr-pull.
-          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:39501a99ca2e469c3c48ff5df5976c20d50c9ee76e917091675f4fc26d4eeeab
+          # liveness queue. Previous: sha256:39501a99ca2e469c3c48ff5df5976c20d50c9ee76e917091675f4fc26d4eeeab
+          # (1f4986e), the rollback target. Private package: pulled with
+          # ghcr-pull.
+          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:359dff693cdc55e91de65b2a91c6496e6c08fe25627afcb34b4fc87e4afef19c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

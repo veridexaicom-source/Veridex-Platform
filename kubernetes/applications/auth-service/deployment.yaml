@@ -59,19 +59,15 @@ spec:
         # Concurrent runs from several replicas are safe: golang-migrate's
         # postgres driver serializes them with pg_advisory_lock.
         - name: migrate
-          # Published by .github/workflows/auth-service.yml from main 1f4986e
-          # (tag sha-1f4986e248159e0e4308f0036709d9e91dca9ba0, run
-          # 37326970034): T1a D1-D3 (#478: Temporal client with TLS and its
-          # own token, still off while TEMPORAL_HOST is empty; the tenant
-          # lifecycle routes take only the lifecycle worker's workload
-          # identity) and D4 (#482: retry-safe tenant state transitions).
-          # No migration (schema stays 40).
-          # Previous: sha256:a4f25883ce057a145e5c26434f37e336db21b1158bb95c5892df6b885c15dee8
-          # (54ece8c, schema 40), the rollback target: a plain digest revert.
+          # Published by .github/workflows/auth-service.yml from main 4de7412
+          # (tag sha-4de741258cfd6f3189fb9bc11eed5fc099571bc5): T1a D1-D4 (#478, #482) plus #499 (the
+          # System tenant cannot be offboarded). No migration (schema 40).
+          # Previous: sha256:ffa0fdf226dd6a7f6ededb920dcb2ec547f59dc063ba804454bd66130e6ac6b0
+          # (1f4986e), the rollback target: a plain digest revert.
           # Must equal the auth-service
           # container's digest -- migrations and the server ship in the same
           # image; a contract test enforces it.
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:ffa0fdf226dd6a7f6ededb920dcb2ec547f59dc063ba804454bd66130e6ac6b0
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2
           imagePullPolicy: IfNotPresent
           command: ["/app/migrate", "-up"]
           workingDir: /app
@@ -100,7 +96,7 @@ spec:
               readOnly: true
       containers:
         - name: auth-service
-          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:ffa0fdf226dd6a7f6ededb920dcb2ec547f59dc063ba804454bd66130e6ac6b0
+          image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
