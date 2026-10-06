@@ -291,8 +291,11 @@ def main(argv: list[str] | None = None) -> int:
 
     def write(name: str, data) -> None:
         body = json.dumps(data, indent=2, sort_keys=True) + "\n"
-        (out / f"{name}.json").write_text(body, encoding="utf-8")
-        hashes[f"{name}.json"] = hashlib.sha256(body.encode()).hexdigest()
+        data_bytes = body.encode("utf-8")
+        # Bytes, not text: on Windows write_text turns \n into \r\n, so the file on
+        # disk would no longer match the hash recorded in verdict.json.
+        (out / f"{name}.json").write_bytes(data_bytes)
+        hashes[f"{name}.json"] = hashlib.sha256(data_bytes).hexdigest()
 
     write("identity", identity)
     for name, fn in plan.items():

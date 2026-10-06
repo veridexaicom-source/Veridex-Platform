@@ -1,0 +1,30 @@
+[
+  {
+    "default": false,
+    "name": "longhorn",
+    "provisioner": "driver.longhorn.io",
+    "reclaimPolicy": "Delete",
+    "volumeBindingMode": "Immediate"
+  },
+  {
+    "default": false,
+    "name": "longhorn-static",
+    "provisioner": "driver.longhorn.io",
+    "reclaimPolicy": "Delete",
+    "volumeBindingMode": "Immediate"
+  },
+  {
+    "default": false,
+    "name": "longhorn-strict-local",
+    "provisioner": "driver.longhorn.io",
+    "reclaimPolicy": "Retain",
+    "volumeBindingMode": "WaitForFirstConsumer"
+  },
+  {
+    "default": false,
+    "name": "minio-local",
+    "provisioner": "kubernetes.io/no-provisioner",
+    "reclaimPolicy": "Retain",
+    "volumeBindingMode": "WaitForFirstConsumer"
+  }
+]

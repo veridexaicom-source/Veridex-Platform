@@ -1,0 +1,14 @@
+{
+  "errors": {},
+  "files_sha256": {
+    "argocd-applications.json": "a92703a1738dc17b54bb68799f2be1655ccbaceebf060a34e4bdb73d50c7d8be",
+    "crds.json": "9b0b91869c80d3d0b20fd88893d9c14e75d11a818ef7682ee13556425e8efc17",
+    "identity.json": "b34f25a6274f4279f3cf7915ac3c788b2c5ecc979880cc9762546c771e444ae9",
+    "namespaces.json": "6c7f8a98141b0936e1686c3f90d540c9d27f02523cd8aa1aadfc5af078009de0",
+    "nodes.json": "11a96d16ba463fe761ac06fec4eb47508d37f9240fe35be6a60bf31787e3c4c6",
+    "storageclasses.json": "b970c671bb6e1f8dd1b919ae6312f1e7d51a23e4d0412421234ed45372de0941",
+    "version.json": "245482bd4bf22c4bcd2442ba5068a059334acfefa59a28c0ceb00074fc34abe5",
+    "workloads.json": "199af99320bab97ecacc107a89d312546e79bdd8e3e0b16239ce4bb505c326ac"
+  },
+  "result": "PASS"
+}

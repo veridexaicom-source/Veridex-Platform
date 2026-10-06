@@ -179,6 +179,12 @@ def test_full_capture_with_fake_kubectl(tmp_path, monkeypatch):
                             "workloads.json", "verdict.json"])
     v = json.loads((run / "verdict.json").read_text())
     assert v["result"] == "PASS" and len(v["files_sha256"]) == 8
+    # every recorded hash matches the bytes on disk (no newline translation)
+    import hashlib
+    for name, digest in v["files_sha256"].items():
+        data = (run / name).read_bytes()
+        assert b"\r" not in data
+        assert hashlib.sha256(data).hexdigest() == digest
     assert json.loads((run / "version.json").read_text())["k3s"] == "v1.33.4+k3s1"
     # the context is resolved once, then pinned on every later call
     assert seen[0] == ("config", "current-context")

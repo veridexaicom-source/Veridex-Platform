@@ -1,0 +1,116 @@
+[
+  {
+    "created": "2026-09-15T08:12:05Z",
+    "name": "argocd",
+    "phase": "Active",
+    "uid": "8f9bcb26-a0be-4327-9b0d-bc20328acd89"
+  },
+  {
+    "created": "2026-09-17T02:10:25Z",
+    "name": "cert-manager",
+    "phase": "Active",
+    "uid": "2630c1d4-6fdf-4520-8835-3926cd108cb1"
+  },
+  {
+    "created": "2026-09-12T21:58:06Z",
+    "name": "cilium-secrets",
+    "phase": "Active",
+    "uid": "5df45e5e-86ae-4954-97d2-9e599d4ca4f1"
+  },
+  {
+    "created": "2026-09-22T15:48:06Z",
+    "name": "cnpg-system",
+    "phase": "Active",
+    "uid": "76678a31-a303-44c2-85b4-71c0bf27d35a"
+  },
+  {
+    "created": "2026-09-12T21:18:31Z",
+    "name": "default",
+    "phase": "Active",
+    "uid": "285e6be5-44fb-4567-9a05-0ba420930deb"
+  },
+  {
+    "created": "2026-09-12T21:18:31Z",
+    "name": "kube-node-lease",
+    "phase": "Active",
+    "uid": "85e19332-c324-4e4a-b293-b73975a619d2"
+  },
+  {
+    "created": "2026-09-12T21:18:31Z",
+    "name": "kube-public",
+    "phase": "Active",
+    "uid": "ccb8cd5c-0aa2-4909-be61-b8bfc35694be"
+  },
+  {
+    "created": "2026-09-12T21:18:31Z",
+    "name": "kube-system",
+    "phase": "Active",
+    "uid": "d7d8a462-c503-49ed-a1e0-899f372f9465"
+  },
+  {
+    "created": "2026-09-20T07:52:26Z",
+    "name": "longhorn-system",
+    "phase": "Active",
+    "uid": "6b77c466-a455-4664-a3a7-502d1a13340e"
+  },
+  {
+    "created": "2026-09-15T16:40:08Z",
+    "name": "monitoring",
+    "phase": "Active",
+    "uid": "4d241b3d-9322-4633-a841-d284cd5450a8"
+  },
+  {
+    "created": "2026-09-17T17:43:50Z",
+    "name": "site",
+    "phase": "Active",
+    "uid": "fcaf05b4-7bd6-4ff4-918e-081247167565"
+  },
+  {
+    "created": "2026-09-18T14:22:40Z",
+    "name": "veridex-access",
+    "phase": "Active",
+    "uid": "68ff941d-65e5-4276-b768-9f16af994dd1"
+  },
+  {
+    "created": "2026-09-25T20:21:51Z",
+    "name": "veridex-auth",
+    "phase": "Active",
+    "uid": "1d98b14d-c867-441a-bef5-e605edfa0839"
+  },
+  {
+    "created": "2026-09-22T15:48:06Z",
+    "name": "veridex-database",
+    "phase": "Active",
+    "uid": "e9a27219-c475-4405-bb30-d37699ba2581"
+  },
+  {
+    "created": "2026-09-22T15:48:06Z",
+    "name": "veridex-derived",
+    "phase": "Active",
+    "uid": "941e0905-ba23-4333-93a3-6540423f6364"
+  },
+  {
+    "created": "2026-09-22T15:48:06Z",
+    "name": "veridex-messaging",
+    "phase": "Active",
+    "uid": "2d987374-12ac-4073-b161-9b29a6c9b06a"
+  },
+  {
+    "created": "2026-09-21T08:12:17Z",
+    "name": "veridex-object",
+    "phase": "Active",
+    "uid": "7dc66bea-9c0f-431f-82a8-6e600f26e340"
+  },
+  {
+    "created": "2026-09-18T21:42:48Z",
+    "name": "veridex-policy-test",
+    "phase": "Active",
+    "uid": "75acbe48-0c4c-4c75-8e5a-098802ca82bf"
+  },
+  {
+    "created": "2026-10-02T13:23:48Z",
+    "name": "veridex-workers",
+    "phase": "Active",
+    "uid": "47838957-79c6-45bb-8310-25c47a7c928f"
+  }
+]
