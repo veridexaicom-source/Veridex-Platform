@@ -10,7 +10,5 @@ resources:
   - 10-gate14-verification-serviceaccount.yaml
   - reconciler-serviceaccount.yaml
   - reconcile-cronjob.yaml
-  # TEMPORARY: one-off live drill, removed by the follow-up PR.
-  - drill-nats-jetstream-negative-job.yaml
 generators:
   - ksops-generator.yaml
