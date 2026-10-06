@@ -147,6 +147,22 @@ func TestOffboardFailuresHideTemporalErrors(t *testing.T) {
 	}
 }
 
+func TestOffboardRefusesTheSystemTenant(t *testing.T) {
+	s := &fakeStarter{}
+	h := NewAdminTenantOffboardHandler("q", time.Hour)
+	h.Temporal = s
+	req := httptest.NewRequest(http.MethodPost, "/v1/admin/tenants/"+uuid.Nil.String()+"/offboard", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", uuid.Nil.String())
+	ctx := context.WithValue(req.Context(), chi.RouteCtxKey, rctx)
+	ctx = context.WithValue(ctx, middleware.CtxKeyUser, &middleware.UserClaims{UserID: adminID.String()})
+	rec := httptest.NewRecorder()
+	h.Offboard(rec, req.WithContext(ctx))
+	if rec.Code != http.StatusBadRequest || s.calls != 0 {
+		t.Errorf("status %d, %d starts; want 400 and none", rec.Code, s.calls)
+	}
+}
+
 func TestProvisioningStart(t *testing.T) {
 	for _, c := range []struct {
 		name string
