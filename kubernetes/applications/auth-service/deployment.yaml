@@ -61,9 +61,20 @@ spec:
         - name: migrate
           # Published by .github/workflows/auth-service.yml from main 4de7412
           # (tag sha-4de741258cfd6f3189fb9bc11eed5fc099571bc5): T1a D1-D4 (#478, #482) plus #499 (the
-          # System tenant cannot be offboarded). No migration (schema 40).
+          # System tenant cannot be offboarded), and also unit 52 D12/D15-D17
+          # (#483) with MIGRATION 041 (access_token_cutoffs; schema 41, applied
+          # 2026-10-06T06:42:37Z) and #488 (OIDC nonce and verified email).
           # Previous: sha256:ffa0fdf226dd6a7f6ededb920dcb2ec547f59dc063ba804454bd66130e6ac6b0
-          # (1f4986e), the rollback target: a plain digest revert.
+          # (1f4986e). ROLLBACK IS NOT A PLAIN DIGEST REVERT: that image's
+          # migrate step stops on schema 41 ("no migration found for version
+          # 41"). As the owner role (an emergency mutation), the order tested
+          # for 040 in README.md: (1) UPDATE schema_migrations SET version =
+          # 40, dirty = false WHERE version = 41, dropping nothing, so the
+          # running pods keep the table; (2) revert the digest, together with
+          # the unit 52 D14 alerts if merged (the old image has no heartbeat
+          # metric), and wait until every pod runs the old one; (3) run
+          # migrations/041_access_token_cutoffs.down.sql, required before any
+          # re-apply. Never `migrate -down`: it reverts every migration.
           # Must equal the auth-service
           # container's digest -- migrations and the server ship in the same
           # image; a contract test enforces it.
@@ -240,7 +251,19 @@ spec:
             - name: workload-identity
               mountPath: /var/run/secrets/workload-identity
               readOnly: true
+            # T1a D7: TEMPORAL_CA_FILE.
+            - name: temporal-ca
+              mountPath: /etc/temporal-ca
+              readOnly: true
       volumes:
+        # The Temporal frontend CA (temporal-ca-configmap.yaml): public, so
+        # a ConfigMap; the client trusts it alone (T1a D7).
+        - name: temporal-ca
+          configMap:
+            name: temporal-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
         # CloudNativePG's cluster CA, so DATABASE_URL can use
         # sslmode=verify-full&sslrootcert=/etc/postgres-ca/ca.crt (the
         # cluster only accepts hostssl). Only ca.crt is projected: the

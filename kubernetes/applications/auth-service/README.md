@@ -53,8 +53,15 @@ Velero (gate ledger O5: one restore mechanism per data set).
 ## Prerequisites before enabling
 
 1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:66e0a62fcbad19b5a8106520e96238b38f0cf90602ce014cc67cabd2cf143da2`
-   (from `main` 4de7412: T1a D1-D4, #478 and #482, and #499, no migration;
-   rolling back to `ffa0fdf2` or `a4f25883` is a plain digest revert. That image, from `main` 54ece8c: OIDC client secrets sealed with `auth-sso-key`, #474,
+   (from `main` 4de7412: T1a D1-D4, #478 and #482, and #499; also unit 52
+   D12/D15-D17, #483, with **migration 041** (`access_token_cutoffs`, applied
+   live 2026-10-06T06:42:37Z), and #488 (OIDC nonce and verified email).
+   **Rolling back to `ffa0fdf2` is not a plain digest revert:** its `migrate`
+   fails on schema 41. Use the same three steps as for 040 below, with
+   version 41 -> 40 and `041_access_token_cutoffs.down.sql` (drops the
+   durable revocation record; it loses only cutoffs younger than the token
+   lifetime). Then `ffa0fdf2`, from `main` 1f4986e, no migration. Before
+   that, from `main` 54ece8c: OIDC client secrets sealed with `auth-sso-key`, #474,
    **migration 040**; and the tenant checkout hook rewrites the session scope on
    every checkout, #466, no migration. Not #478, which ships in its own bump.
    **Rollback is not a digest revert alone:** the previous image's `migrate`

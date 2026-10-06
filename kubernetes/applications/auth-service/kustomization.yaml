@@ -9,6 +9,8 @@ namespace: veridex-auth
 resources:
   - serviceaccount.yaml
   - configmap.yaml
+  # T1a D7: the Temporal frontend CA, for auth-service's Temporal client.
+  - temporal-ca-configmap.yaml
   - service.yaml
   - metrics-service.yaml
   - deployment.yaml

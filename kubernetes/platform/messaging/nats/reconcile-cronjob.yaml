@@ -13,7 +13,7 @@ spec:
   # Reconciling is idempotent and cheap; run frequently so declared drift is
   # corrected promptly and loudly.
   schedule: "*/15 * * * *"
-  concurrencyPolicy: Forbid
+  concurrencyPolicy: Replace
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
@@ -39,7 +39,7 @@ spec:
                 - name: NATS_PASSWORD
                   valueFrom:
                     secretKeyRef:
-                      name: nats-users
+                      name: nats-jetstream-credentials
                       key: reconciler-password
                 - name: NATS_CA_FILE
                   value: "/etc/nats-ca/ca.crt"
@@ -62,6 +62,8 @@ spec:
                 runAsNonRoot: true
                 capabilities:
                   drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
           volumes:
             - name: nats-ca
               secret:

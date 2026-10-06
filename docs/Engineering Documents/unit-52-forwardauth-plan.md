@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). FA-0 closed 2026-10-05 (#480); FA-1 closed 2026-10-06 (`docs/evidence/unit-52/fa1-closure-2026-10-06.md`); FA-2 not started. This document authorizes nothing |
+| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). FA-0 closed 2026-10-05 (#480); FA-1 closed 2026-10-06 (`docs/evidence/unit-52/fa1-closure-2026-10-06.md`). FA-2: D11 and D13 reached production early through two T1a image bumps (`87f603f`, `cc829de`), recorded in `docs/evidence/unit-52/d13-live-2026-10-06.md`; D14 and later steps not done. This document authorizes nothing |
 | Owner | Platform Engineering |
 | Created | 2026-10-05 |
 | Last revised | 2026-10-06 |
@@ -632,7 +632,8 @@ at 40 and not dirty, and no `access_token_cutoffs` table.
 | Binding lint, Fast validations run 37404615627 | D5, EG6 | static | `5d35e94e` | N/A | N/A | 2026-10-06 02:3xZ | `PASS` |
 | auth-service integration (-race), CI runs 37318252807 and 37327086376 | D11, D12, D15-D17, EG15, EG16, EG22, EG23 | integration | `d2d20cc5`, `8d8d5c3d` | N/A (not deployed) | CI Postgres 16 and Redis 7 | 2026-10-05 | `PASS` |
 | `docs/evidence/unit-52/fa1-closure-2026-10-06.md` | FA-1 closure | static | `c1f35fdf` | N/A | N/A | 2026-10-06 | `PASS` |
-| Not yet produced | D6-D10, D13, D14, EG7-EG14, EG17-EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
+| `docs/evidence/unit-52/d13-live-2026-10-06.md` (D13 live via `cc829de`) | D13, EG17 (partly), EG19 (metric half) | live_runtime | `112bafb` | `66e0a62f...3da2` | netcup production, auth-service `veridex-auth` | 2026-10-06 06:42Z-07:20Z | `PARTIAL` |
+| Not yet produced | D6-D10, D14, EG7-EG14, EG18, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
