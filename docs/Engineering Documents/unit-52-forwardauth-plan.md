@@ -320,9 +320,12 @@ revoked token keeps working until it expires (about 15 minutes; unit 51 T8 saw
   stale after 60 s instead of reading 0) and
   `auth_redis_heartbeat_failures_total`. It detects a failure with no
   traffic at all, which the error counter cannot.
-- **Alerts (D14).** `AuthRedisHeartbeatStale`, per replica:
-  `time() - auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service"} > 60`
-  held 1 m, or the metric absent. Per replica, because one pod cut off from
+- **Alerts (D14).** `AuthRedisHeartbeatStale`, per replica: as built, the
+  heartbeat value has not changed for 2 m (`changes(...[2m]) == 0`), held
+  1 m, on a replica that is scraped and up. This needs no clock agreement
+  between pod and VictoriaMetrics; an age threshold of 60 s would have paged
+  falsely, because the scrape interval is 60 s. `AuthRedisHeartbeatMissing`
+  covers the metric being absent while the service is up. Per replica, because one pod cut off from
   Redis denies its share of requests while the others succeed (2 to 5
   replicas under the HPA, `VERIFIED`, `hpa.yaml`). P1, because fail-closed
   makes a Redis outage an outage of every bound route. Summary: "Redis
@@ -542,7 +545,7 @@ policies.
 | EG17 | The new image runs | Live: both pods on the D13 digest, rollout clean, unit 51 T1, T3 and T4 re-run | live_runtime | 2/2 ready on the digest; T1, T3 and T4 pass | D13 |
 | EG18 | The alerts fire when they should | Rule tests: every replica stale, metric absent, one replica stale, a pod that never succeeded, healthy, a rollout (old pod gone, new pod fresh) | unit | Fires for each stale replica and for absence; quiet when healthy and during the rollout | D14 |
 | EG19 | The heartbeat is live and quiet | Live: metric fresh on both replicas; no heartbeat alert firing | live_runtime | Both under 30 s old; 0 firing | D13, D14 |
-| EG20 | A Redis outage is detected and denies | Live drill, authorized separately: a temporary network policy, committed to Git and reverted, that cuts auth-service off from auth-redis (no Redis restart, so no data loss and no fight with Argo self-heal); section 15 assesses the other Redis users first | live_runtime | Alert fires within 3 m of the cut; probe requests get 503 from the first denied request; both recover after the revert | D8, D13, D14 |
+| EG20 | A Redis outage is detected and denies | Live drill, authorized separately: a temporary network policy, committed to Git and reverted, that cuts auth-service off from auth-redis (no Redis restart, so no data loss and no fight with Argo self-heal); section 15 assesses the other Redis users first | live_runtime | Alert fires within 5 m of the cut (2 m without a change in the heartbeat value, a 1 m hold, then the scrape and evaluation intervals); probe requests get 503 from the first denied request; both recover after the revert | D8, D13, D14 |
 | EG21 | Fixtures are gone | Live read-back after the Q3 cleanup | live_runtime | Zero fixture tenant, users or tokens; Bitwarden items removed | D8 |
 | EG22 | A failed revocation write is still enforced | Integration tests: Redis refusing writes (`maxmemory`, noeviction) and Redis unreachable during a revocation; an unscoped revocation; mutants without the marker removal, without the periodic copy, and Redis-only | integration | Refusing writes: the call succeeds, ForwardAuth denies (503) until rebuilt, then 401. Unreachable: 401 after the next tick. Unscoped: the call fails and Redis is not written. Each mutant fails the tests | D15 |
 | EG23 | Revocations survive a Redis loss | Integration tests against real Postgres and Redis: revoke (user cutoff and JTI), flush Redis, call ForwardAuth before and after rehydration; RLS adversarial tests on `access_token_cutoffs` (tenant A cannot read or write tenant B rows) as the runtime role; `TestRLSLint` covers the new table; mutants with rehydration off and with the marker check off | integration | 503 while unloaded; after rehydration the revoked tokens get 401 and others 200; RLS refusals hold; each mutant fails the tests | D16, D17 |
