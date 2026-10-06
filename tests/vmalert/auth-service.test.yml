@@ -33,10 +33,21 @@ tests:
         values: '0+1x30'
       - series: 'auth_db_unscoped_checkouts_total{job="auth-service",instance="a:8080",method="store.(*TokenStore).GetRefreshToken"}'
         values: '0+1x30'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '0+60x30'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="b:8080"}'
+        values: '0+60x30'
+      - series: 'auth_revocation_loaded{job="auth-service",instance="a:8080"}'
+        values: '1x30'
+      - series: 'auth_revocation_loaded{job="auth-service",instance="b:8080"}'
+        values: '1x30'
     alert_rule_test:
       - {eval_time: 25m, groupname: auth-service, alertname: AuthServiceDown, exp_alerts: []}
+      - {eval_time: 25m, groupname: auth-service, alertname: AuthRedisHeartbeatStale, exp_alerts: []}
+      - {eval_time: 25m, groupname: auth-service, alertname: AuthRedisHeartbeatMissing, exp_alerts: []}
+      - {eval_time: 25m, groupname: auth-service, alertname: AuthRevocationNotLoaded, exp_alerts: []}
       - {eval_time: 25m, groupname: auth-service, alertname: AuthServiceReplicaDown, exp_alerts: []}
-      - {eval_time: 25m, groupname: auth-service, alertname: AuthRevocationCheckFailingOpen, exp_alerts: []}
+      - {eval_time: 25m, groupname: auth-service, alertname: AuthRevocationCheckUnavailable, exp_alerts: []}
       - {eval_time: 25m, groupname: auth-service, alertname: AuthServiceServerErrors, exp_alerts: []}
       - {eval_time: 25m, groupname: auth-service, alertname: AuthDatabaseUnscopedQuery, exp_alerts: []}
 
@@ -98,14 +109,14 @@ tests:
       - series: 'forward_auth_revocation_redis_errors_total{job="auth-service",instance="a:8080"}'
         values: '0x4 2x10'
     alert_rule_test:
-      - {eval_time: 3m, groupname: auth-service, alertname: AuthRevocationCheckFailingOpen, exp_alerts: []}
+      - {eval_time: 3m, groupname: auth-service, alertname: AuthRevocationCheckUnavailable, exp_alerts: []}
       - eval_time: 6m
         groupname: auth-service
-        alertname: AuthRevocationCheckFailingOpen
+        alertname: AuthRevocationCheckUnavailable
         exp_alerts:
-          - exp_labels: {alertname: AuthRevocationCheckFailingOpen, severity: P1, class: security}
+          - exp_labels: {alertname: AuthRevocationCheckUnavailable, severity: P1, class: availability}
             exp_annotations:
-              summary: "ForwardAuth could not check token revocation (auth Redis errors) and admitted requests unchecked -- revoked tokens may be accepted; restore auth-redis"
+              summary: "ForwardAuth could not read token revocation (auth Redis errors) and denied the requests (fail-closed) -- routes bound through ForwardAuth are failing; restore auth-redis"
 
   # 10% 5xx at ~1 req/s: fires after the 10m hold.
   - interval: 1m
@@ -201,3 +212,145 @@ tests:
           - exp_labels: {alertname: AuthDatabaseUnscopedQuery, method: "Resolver", severity: P2, class: security}
             exp_annotations:
               summary: "auth-service store method Resolver queried without a tenant or platform scope (RLS scoping bug)"
+
+  # Unit 52 D14 (plan EG18). One replica's heartbeat stops advancing at 5m
+  # while it is still scraped: age passes 120s at 8m, fires after the 1m
+  # hold; the healthy replica stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x20'
+      - series: 'up{job="auth-service",instance="b:8080"}'
+        values: '1x20'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '0+60x20'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="b:8080"}'
+        values: '0+60x5 300x15'
+    alert_rule_test:
+      - {eval_time: 7m, groupname: auth-service, alertname: AuthRedisHeartbeatStale, exp_alerts: []}
+      - eval_time: 10m
+        groupname: auth-service
+        alertname: AuthRedisHeartbeatStale
+        exp_alerts:
+          - exp_labels: {alertname: AuthRedisHeartbeatStale, instance: "b:8080", job: auth-service, severity: P1, class: availability}
+            exp_annotations:
+              summary: "auth-service replica b:8080 has not completed a Redis heartbeat for over 2m -- auth-redis is unreachable or refusing commands; ForwardAuth on this replica denies requests"
+
+  # Every replica stale (Redis down for all): each one fires.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x20'
+      - series: 'up{job="auth-service",instance="b:8080"}'
+        values: '1x20'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '0+60x5 300x15'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="b:8080"}'
+        values: '0+60x5 300x15'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: auth-service
+        alertname: AuthRedisHeartbeatStale
+        exp_alerts:
+          - exp_labels: {alertname: AuthRedisHeartbeatStale, instance: "a:8080", job: auth-service, severity: P1, class: availability}
+            exp_annotations:
+              summary: "auth-service replica a:8080 has not completed a Redis heartbeat for over 2m -- auth-redis is unreachable or refusing commands; ForwardAuth on this replica denies requests"
+          - exp_labels: {alertname: AuthRedisHeartbeatStale, instance: "b:8080", job: auth-service, severity: P1, class: availability}
+            exp_annotations:
+              summary: "auth-service replica b:8080 has not completed a Redis heartbeat for over 2m -- auth-redis is unreachable or refusing commands; ForwardAuth on this replica denies requests"
+
+  # A pod that never reaches Redis keeps its process start time: it goes
+  # stale like any other.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="c:8080"}'
+        values: '1x20'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="c:8080"}'
+        values: '60x20'
+    alert_rule_test:
+      - eval_time: 6m
+        groupname: auth-service
+        alertname: AuthRedisHeartbeatStale
+        exp_alerts:
+          - exp_labels: {alertname: AuthRedisHeartbeatStale, instance: "c:8080", job: auth-service, severity: P1, class: availability}
+            exp_annotations:
+              summary: "auth-service replica c:8080 has not completed a Redis heartbeat for over 2m -- auth-redis is unreachable or refusing commands; ForwardAuth on this replica denies requests"
+
+  # Rollout: pod a's target and series end at 5m and pod c starts fresh.
+  # Nothing fires: an ended series is not stale, and only scraped, up
+  # replicas count.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x5'
+      - series: 'up{job="auth-service",instance="c:8080"}'
+        values: '_x5 1x15'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '0+60x5'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="c:8080"}'
+        values: '_x5 300+60x15'
+      - series: 'auth_revocation_loaded{job="auth-service",instance="a:8080"}'
+        values: '1x5'
+      - series: 'auth_revocation_loaded{job="auth-service",instance="c:8080"}'
+        values: '_x5 1x15'
+    alert_rule_test:
+      - {eval_time: 8m, groupname: auth-service, alertname: AuthRedisHeartbeatStale, exp_alerts: []}
+      - {eval_time: 15m, groupname: auth-service, alertname: AuthRedisHeartbeatStale, exp_alerts: []}
+      - {eval_time: 15m, groupname: auth-service, alertname: AuthRedisHeartbeatMissing, exp_alerts: []}
+      - {eval_time: 15m, groupname: auth-service, alertname: AuthRevocationNotLoaded, exp_alerts: []}
+
+  # A down replica is AuthServiceReplicaDown's business, not a stale
+  # heartbeat: its frozen series must not page twice.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x20'
+      - series: 'up{job="auth-service",instance="b:8080"}'
+        values: '1x5 0x15'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="a:8080"}'
+        values: '0+60x20'
+      - series: 'auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service",instance="b:8080"}'
+        values: '0+60x5 300x15'
+    alert_rule_test:
+      - {eval_time: 12m, groupname: auth-service, alertname: AuthRedisHeartbeatStale, exp_alerts: []}
+
+  # The service is up but exports no heartbeat (an image without it): fires
+  # after 5m. With no target up at all it stays quiet (AuthServiceDown).
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '1x20'
+    alert_rule_test:
+      - {eval_time: 3m, groupname: auth-service, alertname: AuthRedisHeartbeatMissing, exp_alerts: []}
+      - eval_time: 8m
+        groupname: auth-service
+        alertname: AuthRedisHeartbeatMissing
+        exp_alerts:
+          - exp_labels: {alertname: AuthRedisHeartbeatMissing, job: auth-service, severity: P2, class: availability}
+            exp_annotations:
+              summary: "auth-service is up but exports no Redis heartbeat -- Redis failures are not detected without traffic; check the deployed image"
+  - interval: 1m
+    input_series:
+      - series: 'up{job="auth-service",instance="a:8080"}'
+        values: '0x20'
+    alert_rule_test:
+      - {eval_time: 10m, groupname: auth-service, alertname: AuthRedisHeartbeatMissing, exp_alerts: []}
+
+  # The revocation marker is missing on one replica from 3m and is not
+  # rebuilt: fires after the 2m hold. A one-tick gap (normal after a Redis
+  # restart) stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'auth_revocation_loaded{job="auth-service",instance="a:8080"}'
+        values: '1x2 0x18'
+      - series: 'auth_revocation_loaded{job="auth-service",instance="b:8080"}'
+        values: '1x2 0 1x17'
+    alert_rule_test:
+      - {eval_time: 4m, groupname: auth-service, alertname: AuthRevocationNotLoaded, exp_alerts: []}
+      - eval_time: 7m
+        groupname: auth-service
+        alertname: AuthRevocationNotLoaded
+        exp_alerts:
+          - exp_labels: {alertname: AuthRevocationNotLoaded, instance: "a:8080", job: auth-service, severity: P1, class: availability}
+            exp_annotations:
+              summary: "auth-service replica a:8080 has not had the revocation record loaded into Redis for 2m -- ForwardAuth on it denies every request until the rebuild succeeds (check auth CNPG and auth-redis)"

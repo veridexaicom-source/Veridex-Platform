@@ -719,17 +719,64 @@ data:
               class: availability
             annotations:
               summary: "an auth-service replica has been down for 10m; the service runs without a spare"
-          # ForwardAuth checks token revocation in Redis and, on a Redis
-          # error, lets the request through (fail-open, forward_auth.go). Each
-          # error is a request admitted without the revocation check, so a
-          # revoked or cut-off token may have worked. No hold: one is enough.
-          - alert: AuthRevocationCheckFailingOpen
+          # ForwardAuth checks token revocation in Redis and, since unit 52
+          # D11 (gate ledger O35), DENIES the request (503
+          # revocation-unavailable) when it cannot read it. Each error is a
+          # request refused, so every route bound through ForwardAuth fails
+          # while auth-redis is unreachable. No hold: one is enough. Replaces
+          # AuthRevocationCheckFailingOpen (the old fail-open behaviour).
+          - alert: AuthRevocationCheckUnavailable
             expr: sum(increase(forward_auth_revocation_redis_errors_total{job="auth-service"}[5m])) > 0
             labels:
               severity: P1
-              class: security
+              class: availability
             annotations:
-              summary: "ForwardAuth could not check token revocation (auth Redis errors) and admitted requests unchecked -- revoked tokens may be accepted; restore auth-redis"
+              summary: "ForwardAuth could not read token revocation (auth Redis errors) and denied the requests (fail-closed) -- routes bound through ForwardAuth are failing; restore auth-redis"
+          # Unit 52 D12/D14: each replica runs EXISTS and SET on its Redis
+          # sentinel every 15s and exports the time of its last success
+          # (process start until the first). While it works, every scrape
+          # (vmagent's default 60s) sees a new value, so "no change over 2m"
+          # means no successful heartbeat for at least that long. The rule
+          # reads only whether the value moves, not time() minus it, so pod
+          # and VictoriaMetrics clocks need not agree (an age threshold would
+          # also have to cover the scrape gap: the worst age seen live over 6h
+          # was 60s on 2026-10-06). A pod that never reaches Redis keeps its
+          # start time and fires too. Only replicas that are scraped and up
+          # count, so a pod gone in a rollout cannot page; a replica that is
+          # down is AuthServiceReplicaDown's.
+          - alert: AuthRedisHeartbeatStale
+            expr: changes(auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service"}[2m]) == 0 and on(instance) (up{job="auth-service"} == 1)
+            for: 1m
+            labels:
+              severity: P1
+              class: availability
+            annotations:
+              summary: "auth-service replica {{ $labels.instance }} has not completed a Redis heartbeat for over 2m -- auth-redis is unreachable or refusing commands; ForwardAuth on this replica denies requests"
+          # The service is up but exports no heartbeat at all: an image
+          # without it (for example a rollback without reverting these rules),
+          # so Redis failures would go unseen when there is no traffic.
+          - alert: AuthRedisHeartbeatMissing
+            expr: absent(auth_redis_heartbeat_last_success_timestamp_seconds{job="auth-service"}) and on() (sum(up{job="auth-service"}) > 0)
+            for: 5m
+            labels:
+              severity: P2
+              class: availability
+            annotations:
+              summary: "auth-service is up but exports no Redis heartbeat -- Redis failures are not detected without traffic; check the deployed image"
+          # Unit 52 D17: the marker that says Redis holds the database's
+          # revocation record is missing on this replica (Redis restarted or
+          # was flushed, or a revocation could not be copied to Redis) and has
+          # not been rebuilt for 2m: ForwardAuth on it denies every request.
+          # The rebuild needs the database and Redis writes; a 1-2 tick gap
+          # after a restart is normal, hence the hold.
+          - alert: AuthRevocationNotLoaded
+            expr: auth_revocation_loaded{job="auth-service"} == 0
+            for: 2m
+            labels:
+              severity: P1
+              class: availability
+            annotations:
+              summary: "auth-service replica {{ $labels.instance }} has not had the revocation record loaded into Redis for 2m -- ForwardAuth on it denies every request until the rebuild succeeds (check auth CNPG and auth-redis)"
           # More than 5% of requests answered 5xx over 10m, with enough
           # traffic for the ratio to mean something.
           - alert: AuthServiceServerErrors
