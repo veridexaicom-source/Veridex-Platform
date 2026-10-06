@@ -137,7 +137,7 @@ that unit 98 applies to each real service when it is exposed.
 | D5 | Binding lint and its tests; it also fails unless the probe manifests under `kubernetes/cluster/policy-test/` are identical to the tested ones under `tests/forwardauth/`, apart from the lines the lint lists | test | Platform | `scripts/lint-forwardauth-bindings.py`, `tests/test_lint_forwardauth_bindings.py` | D3 |
 | D6 | Traefik internal probe entrypoint and `veridex-policy-test` watch | manifest | Platform | `kubernetes/infrastructure/ingress/daemonset.yaml` | D4, D5 |
 | D7 | The probe added to the existing `policy-test` Application's path (no new Application), with the namespace purpose updated | manifest | Platform Security | `kubernetes/cluster/policy-test/`, `kubernetes/cluster/namespaces/active/veridex-policy-test.yaml` | D3, D6, D13 |
-| D8 | Live test script and its evidence | test | Platform | `scripts/Test-ForwardAuthLive.ps1`, `docs/evidence/unit-52/` | D7 |
+| D8 | Live test script and its evidence, with the Q3 fixture scripts (`New-Unit52TestFixtures.ps1`, `Remove-Unit52TestFixtures.ps1`, derived from unit 51's) | test | Platform | `scripts/Test-ForwardAuthLive.ps1`, `scripts/New-Unit52TestFixtures.ps1`, `scripts/Remove-Unit52TestFixtures.ps1`, `docs/evidence/unit-52/` | D7 |
 | D9 | Rollback drill evidence | evidence | Platform | `docs/evidence/unit-52/` | D8 |
 | D10 | Closure record | evidence | Plan owner | `docs/evidence/unit-52/closure.md` | D8, D9, D14 |
 | D11 | ForwardAuth fails closed on a Redis error, with tests | code | Auth | `services/auth-service/internal/handler/forward_auth.go` and its tests | D2 |
@@ -638,7 +638,8 @@ at 40 and not dirty, and no `access_token_cutoffs` table.
 | `docs/evidence/unit-52/d13-live-2026-10-06.md` (D13 live via `cc829de`) | D13, EG17 (partly), EG19 (metric half) | live_runtime | `112bafb` | `66e0a62f...3da2` | netcup production, auth-service `veridex-auth` | 2026-10-06 06:42Z-07:20Z | `PARTIAL` |
 | D14 alerts, #510 (`9663e70a`): rule tests on the pinned vmalert-tool; live in vmalert from 2026-10-06 11:31:15Z, all four quiet | D14, EG18, EG19 (alert half) | unit; live_runtime | `9663e70a` | N/A | netcup production, vmalert | 2026-10-06 11:23Z-11:31Z | `PASS` |
 | `docs/evidence/unit-52/d6-live-2026-10-06.md` | D6, EG7 (Traefik half), EG11, EG12 | live_runtime | `c68b7e99` | Traefik v3.7.13 `sha256:96780238...d199` | netcup production, `kube-system` | 2026-10-06 14:33Z-14:45Z | `PASS` |
-| Not yet produced | D7-D10, EG8-EG10, EG13, EG14, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
+| `docs/evidence/unit-52/d7-live-2026-10-06.md` | D7, EG7 (probe half) | live_runtime | `ea144c8b` | whoami `sha256:20068979...37ab` | netcup production, `veridex-policy-test` | 2026-10-06 20:23Z-20:27Z | `PASS` |
+| Not yet produced | D8-D10, EG8-EG10, EG13, EG14, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
