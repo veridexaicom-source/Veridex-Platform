@@ -7,7 +7,7 @@
 | Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). Nothing is built or authorized by this document |
 | Owner | Platform Engineering |
 | Created | 2026-10-05 |
-| Last revised | 2026-10-05 |
+| Last revised | 2026-10-06 |
 | Target | netcup production cluster: Traefik v3.7.13 (`kube-system`, DaemonSet `traefik-ingress-ds`) and auth-service (`veridex-auth`) |
 | Governing decisions | Gate ledger O15, O16, O32, O33, O34 (O34 authorizes this plan only), O35 (Q1 to Q3), O36 (Q4); build plan unit 52 (`sequential-service-build-plan.md` line 130); repository contract `.claude/CLAUDE.md` |
 | Source facts | `services/auth-service/internal/handler/forward_auth.go`; `services/auth-service/internal/router/router.go`; `kubernetes/infrastructure/ingress/daemonset.yaml` and `crds.yaml`; `kubernetes/cluster/auth-safeguards/10-netpol-auth-service.yaml`; `scripts/Invoke-Unit51InClusterTests.ps1` |
@@ -501,12 +501,17 @@ policies.
 ## 12. Migration and Compatibility
 
 - Current-to-target transition: nothing is bound today; the probe is new.
-- Database evolution: none.
+- Database evolution: migration 041 (D13's `migrate` init container) adds
+  `access_token_cutoffs`. Expand-only: the previous image ignores the table.
+  But the previous image's `migrate` refuses a schema newer than it knows
+  ("no migration found for version 41"), so D13 is not reverted by Git
+  alone (14.2, 14.3).
 - Mixed-version behavior: during the Traefik rollout one node runs the old
   flags; the probe route exists only on the updated pod until both are done.
 - API/event compatibility: the header contract (8.3) is new; no consumer yet.
 - Backfill and reconciliation: none.
-- Cutover and point of no return: none; every step reverts through Git.
+- Cutover and point of no return: none. Every step reverts through Git,
+  except D13, which needs the database step in 14.3 first.
 - Other changes D13 carries: any image built from `main` after #488 also
   deploys #478 and #482 (T1a, whose plan has no auth-service image bump of
   its own) and #488 (OIDC nonce and verified-email checks, owner decision
@@ -554,16 +559,35 @@ Platform may revert; the owner authorizes re-apply.
 ### 14.2 Application and GitOps Reversal
 
 Revert D7 (removes the probe), then D6 (Traefik flags). Each is one PR. To
-roll back the fail-closed image, revert D13 and D14 in **one** PR: the old
-image exports no heartbeat metric, so reverting D13 alone would page through
-the `absent()` branch. The old fail-open alert returns with it.
+roll back the fail-closed image, first do step 1 of 14.3, then revert D13 and
+D14 in **one** PR: the old image exports no heartbeat metric, so reverting
+D13 alone would page through the `absent()` branch. The old fail-open alert
+returns with it. Without step 1 the old pods' `migrate` init container fails
+on schema 41 and the revert stalls, with the new pods still serving.
 
 ### 14.3 Database and Data Handling
 
-Migration 041 is expand-only. Rolling back D13 to the previous image leaves
-the table in place, unused and harmless; dropping it with the down migration
-is a separate, later step, and loses nothing that matters after the token
-lifetime. Fixture cleanup follows Q3.
+Migration 041 is expand-only, but the previous image's `migrate` stops on a
+schema version it has no file for. Rolling back D13, as the owner role
+(`authuser`), is an emergency mutation under CLAUDE.md section 4:
+
+1. Before the revert PR: `UPDATE schema_migrations SET version = 40,
+   dirty = false WHERE version = 41`. Nothing is dropped: the new pods
+   still running keep their table, and the old `migrate` now finds nothing
+   to do and starts.
+2. Merge the D13/D14 revert (14.2) and wait until every pod runs the old
+   digest.
+3. Run `041_access_token_cutoffs.down.sql` (drops the table). The old image
+   never reads it; this loses only cutoffs younger than the access-token
+   lifetime. Step 3 is required before D13 is applied again: `migrate` would
+   otherwise fail on the existing table and leave the schema dirty at 41.
+
+Never run `migrate -down`: it reverts every migration, not one.
+Tested locally on 2026-10-06 with the migrate code of `54ece8c` (the image
+before D13) and of `main`: the plain revert fails as described; steps 1 to 3
+succeed; running the old `migrate` again is a no-op; re-applying D13 returns
+to version 41; skipping step 3 fails and leaves the schema dirty.
+Fixture cleanup follows Q3.
 
 ### 14.4 Event, Workflow, and Object Handling
 
@@ -572,7 +596,8 @@ Not applicable: no events, workflows or objects.
 ### 14.5 Rollback Verification
 
 EG13, plus EG12's route check after each revert; after a D13/D14 revert,
-both pods on the old digest and no heartbeat alert firing.
+both pods on the old digest, no heartbeat alert firing, `schema_migrations`
+at 40 and not dirty, and no `access_token_cutoffs` table.
 
 ## 15. Residual Risks and Deferred Work
 
