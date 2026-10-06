@@ -17,6 +17,8 @@ resources:
   - pdb.yaml
   - metrics-service.yaml
   - netprobe-job.yaml
+  # T1a D6: the tenant lifecycle worker (queue group lifecycle).
+  - lifecycle-deployment.yaml
 generators:
   - ksops-generator.yaml
 labels:

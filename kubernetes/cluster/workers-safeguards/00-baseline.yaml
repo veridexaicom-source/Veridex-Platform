@@ -89,3 +89,6 @@ subjects:
   - kind: ServiceAccount
     name: temporal-worker-netprobe
     namespace: veridex-workers
+  - kind: ServiceAccount
+    name: temporal-worker-lifecycle
+    namespace: veridex-workers

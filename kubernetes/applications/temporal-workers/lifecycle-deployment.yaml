@@ -1,0 +1,175 @@
+---
+# The tenant lifecycle worker (T1a plan D6; docs/Engineering Documents/
+# t1a-tenant-lifecycle-plan.md). The same image as the heartbeat worker,
+# started with WORKER_QUEUE_GROUP=lifecycle: it polls
+# temporal-worker-lifecycle in `veridex` (TenantOffboarding,
+# TenantProvisioning, TenantProvisioningReconcile) and keeps the hourly
+# reconcile Schedule. A second Deployment with its own ServiceAccount, so the
+# heartbeat worker keeps T0's reach (scope section 2.5, one Deployment per
+# queue group).
+#
+# Its own name label (temporal-worker-lifecycle): the heartbeat worker's PDB,
+# spread rule, metrics Service and network policy select
+# app.kubernetes.io/name=temporal-worker and must not pick these pods up.
+#
+# Reach (workers-safeguards/10-netpol-temporal-worker.yaml): the Temporal
+# frontend 7233, and auth-service 8080 for its Temporal token and the
+# tenant lifecycle routes, which admit only this ServiceAccount
+# (auth-service router.LifecycleWorker, T1a D3).
+#
+# terminationGracePeriodSeconds (45s) exceeds WORKER_STOP_TIMEOUT (30s), so
+# a deploy lets running activities finish (scope Example 6).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: temporal-worker-lifecycle
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-worker-lifecycle
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: temporal-worker-lifecycle
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal-worker-lifecycle
+        app.kubernetes.io/component: worker
+        # Admitted to auth-service :8080
+        # (kubernetes/cluster/auth-safeguards/10-netpol-auth-service.yaml).
+        veridex.io/auth-client: "true"
+    spec:
+      serviceAccountName: temporal-worker-lifecycle
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # As the heartbeat worker: the two replicas never share a node.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: temporal-worker-lifecycle
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: worker
+          # The heartbeat worker's image (main 1f4986e, run 37326970392):
+          # one image, two queue groups. Private package: ghcr-pull.
+          image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:39501a99ca2e469c3c48ff5df5976c20d50c9ee76e917091675f4fc26d4eeeab
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 9090
+              protocol: TCP
+          env:
+            - name: WORKER_QUEUE_GROUP
+              value: lifecycle
+            # TLS, verified against the Temporal CA copy; TEMPORAL_ADDRESS and
+            # TEMPORAL_NAMESPACE (veridex) keep their code defaults.
+            - name: TEMPORAL_TLS_CA_FILE
+              value: /etc/temporal-ca/ca.crt
+            # Required in this group: every Temporal call carries a token
+            # (role veridex:write, auth-service allowlist entry
+            # veridex-workers/temporal-worker-lifecycle, T1a D1).
+            - name: TEMPORAL_AUTH_TOKEN_URL
+              value: http://auth-service.veridex-auth.svc.cluster.local:8080/v1/workload/temporal-token
+            # The activities' target. In-cluster plain HTTP: auth-service
+            # serves no TLS yet (threat model TM-9); the worker refuses plain
+            # HTTP to anything but an in-cluster .svc name.
+            - name: AUTH_SERVICE_URL
+              value: http://auth-service.veridex-auth.svc.cluster.local:8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: temporal-ca
+              mountPath: /etc/temporal-ca
+              readOnly: true
+            - name: veridex-auth-token
+              mountPath: /var/run/secrets/veridex-auth
+              readOnly: true
+      volumes:
+        - name: temporal-ca
+          configMap:
+            name: temporal-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        # This worker's identity for auth-service: a projected token bound
+        # to audience veridex-auth (useless against the API server) and to
+        # this pod, rotated by the kubelet; read fresh on every call.
+        - name: veridex-auth-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: veridex-auth
+                  expirationSeconds: 600
+                  path: token
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: temporal-worker-lifecycle
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-worker-lifecycle
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: temporal-worker-lifecycle
+---
+# Headless Service for per-pod scrape discovery (vmagent, T1a D10).
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-worker-lifecycle-metrics
+  namespace: veridex-workers
+  labels:
+    app.kubernetes.io/name: temporal-worker-lifecycle
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: temporal-worker-lifecycle
+    app.kubernetes.io/component: worker
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http
+      protocol: TCP

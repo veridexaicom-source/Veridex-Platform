@@ -73,3 +73,42 @@ spec:
             app.kubernetes.io/name: auth-service
       toPorts:
         - ports: [{port: "8080", protocol: TCP}]
+---
+# The tenant lifecycle worker (T1a plan D6, D8): the Temporal frontend on 7233,
+# and auth-service on 8080 for its Temporal token and the tenant lifecycle
+# routes. Nothing else: no NATS, no database, no other service (scope
+# section 2.5, "T1a auth-service internal API"). Ingress as the heartbeat
+# worker: :9090 from vmagent and kubelet probes.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: temporal-worker-lifecycle
+  namespace: veridex-workers
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal-worker-lifecycle
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: vmagent
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+    - fromEntities: [host, remote-node, health, world]
+      toPorts:
+        - ports: [{port: "9090", protocol: TCP}]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-messaging
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: frontend
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-auth
+            app.kubernetes.io/name: auth-service
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]

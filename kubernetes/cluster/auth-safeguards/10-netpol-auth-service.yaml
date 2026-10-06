@@ -92,6 +92,15 @@ spec:
     - toEntities: [world]
       toPorts:
         - ports: [{port: "587", protocol: TCP}]
+    # The Temporal frontend (T1a plan D7, D8): auth-service starts the tenant
+    # lifecycle workflows, over TLS with its own token.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: veridex-messaging
+            app.kubernetes.io/name: temporal
+            app.kubernetes.io/component: frontend
+      toPorts:
+        - ports: [{port: "7233", protocol: TCP}]
     - toEntities: [kube-apiserver]
       toPorts:
         - ports: [{port: "6443", protocol: TCP}]
