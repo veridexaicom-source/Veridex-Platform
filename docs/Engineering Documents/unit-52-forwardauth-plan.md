@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). FA-0 closed 2026-10-05 (#480); FA-1 closed 2026-10-06 (`docs/evidence/unit-52/fa1-closure-2026-10-06.md`). FA-2: D11 and D13 reached production early through two T1a image bumps (`87f603f`, `cc829de`), recorded in `docs/evidence/unit-52/d13-live-2026-10-06.md`; D14 and later steps not done. This document authorizes nothing |
+| Status | `DRAFT` 2026-10-05, for owner review. Owner decisions Q1 to Q3 taken 2026-10-05 (ledger O35), Q4 the same day (ledger O36). FA-0 closed 2026-10-05 (#480); FA-1 closed 2026-10-06 (`docs/evidence/unit-52/fa1-closure-2026-10-06.md`). FA-2: D11 and D13 reached production early through two T1a image bumps (`87f603f`, `cc829de`), recorded in `docs/evidence/unit-52/d13-live-2026-10-06.md` and accepted after the fact in ledger O38; D14 live since 2026-10-06 11:31Z (#510); D6-D10 and the EG17 re-run not done. This document authorizes nothing |
 | Owner | Platform Engineering |
 | Created | 2026-10-05 |
 | Last revised | 2026-10-06 |
