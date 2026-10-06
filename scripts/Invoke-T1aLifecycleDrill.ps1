@@ -54,6 +54,7 @@ foreach ($tool in 'kubectl', 'git') {
 }
 $uuidPattern = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 if ($Step -ne 'Drill' -and $TenantId -notmatch $uuidPattern) { throw "-Step $Step needs -TenantId <the drill tenant's UUID>." }
+if ($Step -eq 'Drill' -and $TenantId -and $TenantId -notmatch $uuidPattern) { throw '-TenantId must be a tenant UUID.' }
 if ($TenantId -and $TenantId -eq (Get-VxSystemTenantId)) { throw 'The System tenant is never a drill target.' }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -68,20 +69,20 @@ if ($Step -eq 'Drill' -and -not $PSCmdlet.ShouldProcess('auth-service in product
 
 $results = [System.Collections.Generic.List[object]]::new()
 $notes = [System.Collections.Generic.List[string]]::new()
-function Check([string]$Id, [string]$Name, [bool]$Ok, [string]$Evidence) {
+function Add-DrillResult([string]$Id, [string]$Name, [bool]$Ok, [string]$Evidence) {
     $results.Add([pscustomobject]@{ Id = $Id; Result = $(if ($Ok) { 'PASS' } else { 'FAIL' }); Check = $Name; Evidence = $Evidence })
     Write-Host ("{0,-4} {1,-3} {2}  [{3}]" -f $(if ($Ok) { 'PASS' } else { 'FAIL' }), $Id, $Name, $Evidence)
 }
-function Call([string]$Method, [string]$Path, $Body, [string]$Token) {
+function Invoke-DrillApi([string]$Method, [string]$Path, $Body, [string]$Token) {
     return Invoke-VxApi -Port $LocalPort -Method $Method -Path $Path -Body $Body -AccessToken $Token
 }
-function Problem($r) { return (Get-VxField $r.Json 'title') }
-function History([string]$Id, [string]$Token) {
-    $r = Call GET "/v1/admin/tenants/$Id/transitions" $null $Token
+function Get-DrillProblem($r) { return (Get-VxField $r.Json 'title') }
+function Get-DrillHistory([string]$Id, [string]$Token) {
+    $r = Invoke-DrillApi GET "/v1/admin/tenants/$Id/transitions" $null $Token
     if ($r.Status -ne 200) { throw "Could not read tenant $Id's state history: $(Get-VxProblem $r)" }
     return @($r.Json)
 }
-function LastState($h) { if ($h.Count) { return (Get-VxField $h[-1] 'to_state') } else { return 'active (no transition)' } }
+function Get-DrillLastState($h) { if ($h.Count) { return (Get-VxField $h[-1] 'to_state') } else { return 'active (no transition)' } }
 # Lifecycle-worker calls to active-ids in the auth-service access logs since $Since.
 function ActiveIdsCallsSince([DateTime]$Since) {
     $workers = (Invoke-VxKubectl @('-n', 'veridex-workers', 'get', 'pods', '-l', 'app.kubernetes.io/name=temporal-worker-lifecycle', '-o', 'jsonpath={.items[*].status.podIP}') 'Could not list the lifecycle worker pods.').Trim() -split '\s+'
@@ -111,60 +112,67 @@ try {
 
     switch ($Step) {
         'Status' {
-            $h = History $TenantId $token
+            $h = Get-DrillHistory -Id $TenantId -Token $token
             $h | ForEach-Object { Write-Host ("{0}  {1} -> {2}  by {3}  grace ends {4}" -f (Get-VxField $_ 'created_at'), (Get-VxField $_ 'from_state'), (Get-VxField $_ 'to_state'), (Get-VxField $_ 'transitioned_by'), (Get-VxField $_ 'grace_period_ends_at')) }
             return
         }
         'ClientOff' {
-            $before = LastState (History $TenantId $token)
-            $r = Call POST "/v1/admin/tenants/$TenantId/offboard" @{} $token
-            $after = LastState (History $TenantId $token)
-            Check 'R1' 'with the Temporal client off, offboarding answers 503 and changes nothing' ($r.Status -eq 503 -and $before -eq $after) "HTTP $($r.Status) $(Problem $r); state $before -> $after"
+            $before = Get-DrillLastState (Get-DrillHistory -Id $TenantId -Token $token)
+            $r = Invoke-DrillApi POST "/v1/admin/tenants/$TenantId/offboard" @{} $token
+            $after = Get-DrillLastState (Get-DrillHistory -Id $TenantId -Token $token)
+            Add-DrillResult 'R1' 'with the Temporal client off, offboarding answers 503 and changes nothing' ($r.Status -eq 503 -and $before -eq $after) "HTTP $($r.Status) $(Get-DrillProblem $r); state $before -> $after"
         }
         'Drill' {
             # L1, L2: create a test tenant; its provisioning starts at once.
+            # With -TenantId, resume with that (existing, active) drill tenant.
+            if ($TenantId) {
+                $hist = Get-DrillHistory -Id $TenantId -Token $token
+                if ((Get-DrillLastState $hist) -ne 'active (no transition)') { throw "Tenant $TenantId is not a fresh active tenant; create a new one instead." }
+                $notes.Add("resumed with existing drill tenant $TenantId (L1, L2 recorded by the earlier run)")
+            } else {
             $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmss').ToLowerInvariant()
             $created = [DateTime]::UtcNow.AddSeconds(-2)
-            $r = Call POST '/v1/admin/tenants' @{ name = "T1a drill $stamp"; slug = "t1a-drill-$stamp"; type = 'test' } $token
+            $r = Invoke-DrillApi POST '/v1/admin/tenants' @{ name = "T1a drill $stamp"; slug = "t1a-drill-$stamp"; type = 'test' } $token
             $TenantId = Get-VxField $r.Json 'id'
-            Check 'L1' 'a TEST tenant is created' ($r.Status -eq 201 -and $TenantId -match $uuidPattern -and (Get-VxField $r.Json 'type') -eq 'test') "HTTP $($r.Status), id $TenantId, slug t1a-drill-$stamp"
+            Add-DrillResult 'L1' 'a TEST tenant is created' ($r.Status -eq 201 -and $TenantId -match $uuidPattern -and (Get-VxField $r.Json 'type') -eq 'test') "HTTP $($r.Status), id $TenantId, slug t1a-drill-$stamp"
             if ($r.Status -ne 201) { throw 'Tenant creation failed; stopping before any lifecycle step.' }
             $notes.Add("drill tenant: $TenantId (slug t1a-drill-$stamp)")
             $calls = 0
             for ($i = 0; $i -lt 12 -and $calls -lt 1; $i++) { Start-Sleep -Seconds 5; $calls = ActiveIdsCallsSince $created }
-            Check 'L2' 'its provisioning ran: a lifecycle worker checked the active tenants within 60 s' ($calls -ge 1) "$calls active-ids call(s) from lifecycle worker pods since the create"
+            Add-DrillResult 'L2' 'its provisioning ran: a lifecycle worker checked the active tenants within 60 s' ($calls -ge 1) "$calls active-ids call(s) from lifecycle worker pods since the create"
+            }
 
             # L3: a user token, even a superadmin's, and no credential are refused on the
             # lifecycle routes; nothing changes.
             $refused = @()
             foreach ($route in 'export', 'transitions', 'purge') {
                 $body = if ($route -eq 'transitions') { @{ to_state = 'suspended'; reason = 'drill'; actor_user_id = $actor } } else { @{} }
-                $u = Call POST "/internal/v1/tenants/$TenantId/$route" $body $token
-                $n = Call POST "/internal/v1/tenants/$TenantId/$route" $body $null
-                $refused += "$route user $($u.Status) $(Problem $u), none $($n.Status) $(Problem $n)"
+                $u = Invoke-DrillApi POST "/internal/v1/tenants/$TenantId/$route" $body $token
+                $n = Invoke-DrillApi POST "/internal/v1/tenants/$TenantId/$route" $body $null
+                $refused += "$route user $($u.Status) $(Get-DrillProblem $u), none $($n.Status) $(Get-DrillProblem $n)"
                 $ok = $u.Status -eq 401 -and $n.Status -eq 401
                 if (-not $ok) { break }
             }
-            $state = LastState (History $TenantId $token)
-            Check 'L3' 'a superadmin user token and no credential are refused on export, transitions and purge; state unchanged' ($ok -and $state -eq 'active (no transition)') "$($refused -join '; '); state $state"
+            $state = Get-DrillLastState (Get-DrillHistory -Id $TenantId -Token $token)
+            Add-DrillResult 'L3' 'a superadmin user token and no credential are refused on export, transitions and purge; state unchanged' ($ok -and $state -eq 'active (no transition)') "$($refused -join '; '); state $state"
 
             # L4: the System tenant is never offboarded.
-            $r = Call POST "/v1/admin/tenants/$(Get-VxSystemTenantId)/offboard" @{} $token
-            Check 'L4' 'offboarding the System tenant is refused' ($r.Status -eq 400 -and (Problem $r) -eq 'system-tenant') "HTTP $($r.Status) $(Problem $r)"
+            $r = Invoke-DrillApi POST "/v1/admin/tenants/$(Get-VxSystemTenantId)/offboard" @{} $token
+            Add-DrillResult 'L4' 'offboarding the System tenant is refused' ($r.Status -eq 400 -and (Get-DrillProblem $r) -eq 'system-tenant') "HTTP $($r.Status) $(Get-DrillProblem $r)"
 
             # L5, L6: offboarding starts once.
-            $r = Call POST "/v1/admin/tenants/$TenantId/offboard" @{ reason = 'T1a live drill' } $token
+            $r = Invoke-DrillApi POST "/v1/admin/tenants/$TenantId/offboard" @{ reason = 'T1a live drill' } $token
             $wf = Get-VxField $r.Json 'workflow_id'
-            Check 'L5' 'offboarding the test tenant starts its workflow' ($r.Status -eq 202 -and $wf -eq "tenant-offboard-$TenantId") "HTTP $($r.Status), workflow $wf, run $(Get-VxField $r.Json 'run_id')"
-            $r2 = Call POST "/v1/admin/tenants/$TenantId/offboard" @{} $token
-            Check 'L6' 'a second offboarding of it is refused' ($r2.Status -eq 409 -and (Problem $r2) -eq 'offboarding-exists') "HTTP $($r2.Status) $(Problem $r2)"
+            Add-DrillResult 'L5' 'offboarding the test tenant starts its workflow' ($r.Status -eq 202 -and $wf -eq "tenant-offboard-$TenantId") "HTTP $($r.Status), workflow $wf, run $(Get-VxField $r.Json 'run_id')"
+            $r2 = Invoke-DrillApi POST "/v1/admin/tenants/$TenantId/offboard" @{} $token
+            Add-DrillResult 'L6' 'a second offboarding of it is refused' ($r2.Status -eq 409 -and (Get-DrillProblem $r2) -eq 'offboarding-exists') "HTTP $($r2.Status) $(Get-DrillProblem $r2)"
 
             # L7: the worker exported and suspended it (through the worker's own identity).
             $h = @()
-            for ($i = 0; $i -lt 12; $i++) { Start-Sleep -Seconds 5; $h = History $TenantId $token; if ((LastState $h) -eq 'suspended') { break } }
+            for ($i = 0; $i -lt 12; $i++) { Start-Sleep -Seconds 5; $h = Get-DrillHistory -Id $TenantId -Token $token; if ((Get-DrillLastState $h) -eq 'suspended') { break } }
             $last = if ($h.Count) { $h[-1] } else { $null }
             $ok7 = $last -and (Get-VxField $last 'to_state') -eq 'suspended' -and (Get-VxField $last 'transitioned_by') -eq $actor -and (Get-VxField $last 'reason') -eq 'tenant offboarding'
-            Check 'L7' 'within 60 s the workflow suspended it, as the requesting admin, with the fixed reason' ([bool]$ok7) "state $(LastState $h); by $(if ($last) { Get-VxField $last 'transitioned_by' }); reason '$(if ($last) { Get-VxField $last 'reason' })'; grace ends $(if ($last) { Get-VxField $last 'grace_period_ends_at' })"
+            Add-DrillResult 'L7' 'within 60 s the workflow suspended it, as the requesting admin, with the fixed reason' ([bool]$ok7) "state $(Get-DrillLastState $h); by $(if ($last) { Get-VxField $last 'transitioned_by' }); reason '$(if ($last) { Get-VxField $last 'reason' })'; grace ends $(if ($last) { Get-VxField $last 'grace_period_ends_at' })"
         }
     }
 
@@ -190,6 +198,13 @@ try {
     $out = Join-Path $EvidenceDir "drill-$($Step.ToLowerInvariant())-$stampOut.txt"
     Set-Content -Path $out -Value $lines -Encoding utf8
     Write-Host "wrote $out"
+}
+catch {
+    # A credential must never reach the console through an error message
+    # (2026-10-06: a parameter-binding error printed the access token).
+    $m = $_.Exception.Message
+    foreach ($secret in @($token, $sa.login.password)) { if ($secret) { $m = $m.Replace([string]$secret, '<redacted>') } }
+    throw $m
 }
 finally {
     Stop-VxAuthPortForward
