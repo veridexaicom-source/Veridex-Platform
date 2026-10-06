@@ -41,3 +41,45 @@ jobs:
           if [ -n "$files" ]; then echo "$files"; exit 1; fi
       - run: go vet ./...
       - run: go test ./...
+
+  image:
+    name: Build images (no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t nats-jetstream:ci .
+      - run: docker build --target drill -t nats-jetstream-drill:ci .
+
+  # Publishes only the live drill image (cmd/drill), BY DIGEST: the Job in
+  # kubernetes/platform/messaging/nats/ pins the digest this run's summary
+  # prints. The reconciler/mover image is not published here. Only the
+  # runner's own docker CLI touches the registry (same as temporal-worker.yml).
+  publish-drill:
+    name: Publish drill image
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/nats-jetstream-drill
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          docker build --target drill \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label org.opencontainers.image.revision=${{ github.sha }} \
+            -t "$IMAGE:sha-${{ github.sha }}" .
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:sha-${{ github.sha }}"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:sha-${{ github.sha }}")
+          echo "Published \`$ref\` (tag sha-${{ github.sha }})" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
