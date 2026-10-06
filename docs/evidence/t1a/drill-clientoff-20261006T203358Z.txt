@@ -1,0 +1,14 @@
+plan: T1a tenant lifecycle
+step: ClientOff
+captured_utc: 20261006T203358Z
+repo_commit: c41385b7cd21616e4e4a0ef236fd7b7b3b1f065a
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+auth_service_image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:620d049086ee3f330b2efe27716ebd0de31bb269e1349a277ae9e71beb525be3
+lifecycle_worker_image: ghcr.io/veridexaicom-source/veridex-temporal-worker@sha256:359dff693cdc55e91de65b2a91c6496e6c08fe25627afcb34b4fc87e4afef19c
+captured_by: owner (break-glass), script scripts/Invoke-T1aLifecycleDrill.ps1
+proof_class: live_runtime
+result: PASS
+limitations: provisioning is observed through its active-ids call (the worker metrics are not scraped yet, D10); the 30-day timer and the purge are proven in CI (simulated time and dev server), not live; the shared internal API key is not tried live (it is not readable without break-glass Secret access), only in the router tests.
+
+PASS  R1  with the Temporal client off, offboarding answers 503 and changes nothing  [HTTP 503 temporal-unavailable; state suspended -> suspended]
+
