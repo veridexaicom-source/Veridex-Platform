@@ -636,7 +636,9 @@ at 40 and not dirty, and no `access_token_cutoffs` table.
 | auth-service integration (-race), CI runs 37318252807 and 37327086376 | D11, D12, D15-D17, EG15, EG16, EG22, EG23 | integration | `d2d20cc5`, `8d8d5c3d` | N/A (not deployed) | CI Postgres 16 and Redis 7 | 2026-10-05 | `PASS` |
 | `docs/evidence/unit-52/fa1-closure-2026-10-06.md` | FA-1 closure | static | `c1f35fdf` | N/A | N/A | 2026-10-06 | `PASS` |
 | `docs/evidence/unit-52/d13-live-2026-10-06.md` (D13 live via `cc829de`) | D13, EG17 (partly), EG19 (metric half) | live_runtime | `112bafb` | `66e0a62f...3da2` | netcup production, auth-service `veridex-auth` | 2026-10-06 06:42Z-07:20Z | `PARTIAL` |
-| Not yet produced | D6-D10, D14, EG7-EG14, EG18, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
+| D14 alerts, #510 (`9663e70a`): rule tests on the pinned vmalert-tool; live in vmalert from 2026-10-06 11:31:15Z, all four quiet | D14, EG18, EG19 (alert half) | unit; live_runtime | `9663e70a` | N/A | netcup production, vmalert | 2026-10-06 11:23Z-11:31Z | `PASS` |
+| `docs/evidence/unit-52/d6-live-2026-10-06.md` | D6, EG7 (Traefik half), EG11, EG12 | live_runtime | `c68b7e99` | Traefik v3.7.13 `sha256:96780238...d199` | netcup production, `kube-system` | 2026-10-06 14:33Z-14:45Z | `PASS` |
+| Not yet produced | D7-D10, EG8-EG10, EG13, EG14, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
