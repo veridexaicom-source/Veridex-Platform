@@ -954,6 +954,67 @@ data:
               class: availability
             annotations:
               summary: "Temporal's authorizer is erroring -- calls are refused; see docs/runbooks/temporal-authorization.md"
+      # Tenant lifecycle (T1a plan D10, docs/runbooks/temporal-tenant-lifecycle.md).
+      # Failures come from Temporal Server's own workflow outcome counters
+      # (scraped by job temporal-server, Temporal namespace as
+      # exported_namespace); the reconcile's freshness from the lifecycle
+      # worker's gauge. An offboarding that fails includes one an admin
+      # cancelled by re-activating the tenant: the runbook says how to tell.
+      - name: temporal-lifecycle
+        interval: 60s
+        rules:
+          - alert: TemporalLifecycleWorkerDown
+            expr: >-
+              (sum(up{job="temporal-worker-lifecycle"}) == 0) or absent(up{job="temporal-worker-lifecycle"})
+            for: 5m
+            labels:
+              severity: P2
+              class: availability
+            annotations:
+              summary: "No tenant lifecycle worker is scraped -- offboarding and provisioning runs wait on their queue (docs/runbooks/temporal-tenant-lifecycle.md)"
+          - alert: TenantOffboardingFailed
+            expr: >-
+              sum by (exported_namespace) (
+                increase({__name__=~"workflow_(failed|timeout|terminate)(_total)?", job="temporal-server", workflowType="TenantOffboardingWorkflow"}[10m])
+              ) > 0
+            for: 0m
+            labels:
+              severity: P2
+              class: tenant-lifecycle
+            annotations:
+              summary: "A tenant offboarding run ended without completing (failed, timed out or terminated) -- nothing after the failed step ran; check whether an admin re-activated the tenant (docs/runbooks/temporal-tenant-lifecycle.md)"
+          - alert: TenantProvisioningFailed
+            expr: >-
+              sum by (exported_namespace, workflowType) (
+                increase({__name__=~"workflow_(failed|timeout|terminate)(_total)?", job="temporal-server", workflowType=~"TenantProvisioningWorkflow|TenantProvisioningReconcileWorkflow"}[10m])
+              ) > 0
+            for: 0m
+            labels:
+              severity: P3
+              class: tenant-lifecycle
+            annotations:
+              summary: "{{ $labels.workflowType }} ended without completing -- the hourly reconcile retries provisioning; see docs/runbooks/temporal-tenant-lifecycle.md"
+          # The gauge is per process and starts at 0, so "> 0" keeps a fresh
+          # pod from looking stale; TenantReconcileNeverSucceeded covers a
+          # reconcile that never succeeds after a restart.
+          - alert: TenantReconcileStale
+            expr: >-
+              (time() - max(veridex_tenant_reconcile_last_success_timestamp_seconds{job="temporal-worker-lifecycle"} > 0)) > 7200
+            for: 5m
+            labels:
+              severity: P3
+              class: tenant-lifecycle
+            annotations:
+              summary: "The tenant provisioning reconcile has not completed for over 2 hours (hourly Schedule tenant-provisioning-reconcile) -- docs/runbooks/temporal-tenant-lifecycle.md"
+          - alert: TenantReconcileNeverSucceeded
+            expr: >-
+              max(veridex_tenant_reconcile_last_success_timestamp_seconds{job="temporal-worker-lifecycle"}) == 0
+            for: 2h
+            labels:
+              severity: P3
+              class: tenant-lifecycle
+            annotations:
+              summary: "No tenant provisioning reconcile has completed in the 2 hours since the lifecycle workers started -- docs/runbooks/temporal-tenant-lifecycle.md"
       - name: auth-audit
         interval: 60s
         rules:

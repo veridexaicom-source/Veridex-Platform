@@ -324,6 +324,18 @@ data:
         relabel_configs:
           - target_label: namespace
             replacement: veridex-workers
+      # The tenant lifecycle worker (T1a plan D10): its reconcile-freshness
+      # gauge (veridex_tenant_reconcile_last_success_timestamp_seconds) and
+      # up. Own job, so its alerts never mix with the heartbeat worker's.
+      # The temporal-worker-lifecycle CNP admits vmagent on 9090.
+      - job_name: temporal-worker-lifecycle
+        dns_sd_configs:
+          - names: ["temporal-worker-lifecycle-metrics.veridex-workers.svc.cluster.local"]
+            type: A
+            port: 9090
+        relabel_configs:
+          - target_label: namespace
+            replacement: veridex-workers
       # Temporal Server's own authorization metrics (client-auth plan TA-3,
       # D15). Per-pod discovery through the chart's headless Services; the
       # temporal-server CiliumNetworkPolicy admits vmagent on 9090. Only the
@@ -351,7 +363,10 @@ data:
             target_label: temporal_service
         metric_relabel_configs:
           - source_labels: [__name__]
-            regex: "service_errors_(unauthorized|authorize_failed)(_total)?|service_authorization_latency_(bucket|count|sum)"
+            # T1a D10 adds the workflow outcome counters (labels workflowType
+            # and Temporal's namespace as exported_namespace): a handful of
+            # series per workflow type, read by the temporal-lifecycle alerts.
+            regex: "service_errors_(unauthorized|authorize_failed)(_total)?|service_authorization_latency_(bucket|count|sum)|workflow_(failed|timeout|terminate)(_total)?"
             action: keep
       - job_name: etcd
         kubernetes_sd_configs:
