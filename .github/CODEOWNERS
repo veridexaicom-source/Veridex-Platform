@@ -1,10 +1,10 @@
 # Governance and automation require independent repository-owner review.
-/AGENTS.md @veridexaicom-source @caribrefresh-source
-/CLAUDE.md @veridexaicom-source @caribrefresh-source
-/.claude/ @veridexaicom-source @caribrefresh-source
-/.github/ @veridexaicom-source @caribrefresh-source
-/docs/governance/ @veridexaicom-source @caribrefresh-source
-/docs/planning-standard.md @veridexaicom-source @caribrefresh-source
-/docs/templates/ @veridexaicom-source @caribrefresh-source
-/scripts/lint-plan-*.py @veridexaicom-source @caribrefresh-source
-/scripts/lint-pr-governance.py @veridexaicom-source @caribrefresh-source
+/AGENTS.md @veridexaicom-source
+/CLAUDE.md @veridexaicom-source
+/.claude/ @veridexaicom-source
+/.github/ @veridexaicom-source
+/docs/governance/ @veridexaicom-source
+/docs/planning-standard.md @veridexaicom-source
+/docs/templates/ @veridexaicom-source
+/scripts/lint-plan-*.py @veridexaicom-source
+/scripts/lint-pr-governance.py @veridexaicom-source
