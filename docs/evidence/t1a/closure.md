@@ -28,6 +28,17 @@ Live at 20:46Z:
 | EG11 alerts fire and the runbook exists | PASS | integration + live_runtime | vmalert-tool tests; live, TenantProvisioningFailed fired on real failures and cleared; runbook `docs/runbooks/temporal-tenant-lifecycle.md` |
 | EG12 rollback works | PASS | live_runtime | step 4: client off gave 503 `temporal-unavailable`, state unchanged (`drill-clientoff-20261006T203358Z.txt`); client back on (#535) |
 
+## Owner confirmations (Temporal web UI, 2026-10-06 20:41 EDT / 2026-10-07 00:41Z)
+
+- **The offboarding survived every restart:** `tenant-offboard-988a5ffb-…`
+  is **Running** with run ID `01a11176-8d34-7e2c-8a58-60a1a3413d13`, the run
+  drill step L5 started. The same run went through the lifecycle worker
+  rolls (14:58Z, 23:3xZ) and the two auth-service rolls of step 4.
+- **The System-tenant fix (#499/#500) holds:** the only failed runs are the
+  two System-tenant provisioning runs (05:00Z and 06:00Z, before the fix
+  shipped at 06:42Z). Every hourly reconcile since has completed, through
+  `tenant-provisioning-reconcile-2026-10-07T00:00:00Z`.
+
 ## Findings during T1a (all fixed)
 
 | Finding | Fix |
@@ -47,7 +58,6 @@ order.
 | Item | Owner | When |
 | --- | --- | --- |
 | Drill tenant `988a5ffb…` is deprovisioned and purged (no users) about 2026-11-05 unless re-activated | Platform | on 2026-11-05 |
-| The step-3 check that the run stays Running needs a look in the Temporal UI (read-only access cannot see workflow status) | owner | any time |
 | Offboarding export computes a checksum only; the data is not delivered | Platform | before the first production offboarding |
 | Provisioning v1 does no real provisioning | ingestion-service plan | v2 |
 | "Offboarding open past grace + 1 day" has no metric (runbook check) | Operations | Loki alerting |
