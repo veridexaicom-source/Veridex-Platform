@@ -1,5 +1,5 @@
 {
-  "enabledMcpjsonServers": ["github", "kubernetes", "postgres", "fetch", "filesystem", "prometheus", "loki", "playwright", "chrome"],
+  "enabledMcpjsonServers": ["github", "kubernetes", "postgres", "fetch", "filesystem", "prometheus", "loki", "playwright", "chrome", "context7"],
   "hooks": {
     "PreToolUse": [
       {
