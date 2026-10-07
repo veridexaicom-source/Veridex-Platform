@@ -640,7 +640,8 @@ at 40 and not dirty, and no `access_token_cutoffs` table.
 | `docs/evidence/unit-52/d6-live-2026-10-06.md` | D6, EG7 (Traefik half), EG11, EG12 | live_runtime | `c68b7e99` | Traefik v3.7.13 `sha256:96780238...d199` | netcup production, `kube-system` | 2026-10-06 14:33Z-14:45Z | `PASS` |
 | `docs/evidence/unit-52/d7-live-2026-10-06.md` | D7, EG7 (probe half) | live_runtime | `ea144c8b` | whoami `sha256:20068979...37ab` | netcup production, `veridex-policy-test` | 2026-10-06 20:23Z-20:27Z | `PASS` |
 | `docs/evidence/unit-52/d8-live-20261007T051109Z.txt` (owner run) | D8, EG8 (all but expiry), EG9, EG10 | live_runtime | `60c43ca4` | auth-service `sha256:d95ed931...c710`; Traefik `sha256:96780238...d199` | netcup production, probe route in `veridex-policy-test` | 2026-10-07 05:1xZ | `PASS` (16 of 16) |
-| Not yet produced | D9, D10, EG8 (expiry, needs -WaitForExpiry), EG13, EG14, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
+| `docs/evidence/unit-52/d8-live-20261007T070253Z.txt` (owner run, `-WaitForExpiry`) | D8, EG8 (with expiry), EG9, EG10 | live_runtime | `36c5b03f` | auth-service `sha256:d95ed931...c710`; Traefik `sha256:96780238...d199` | netcup production, probe route in `veridex-policy-test` | 2026-10-07 06:4xZ-07:02Z | `PASS` (17 of 17) |
+| Not yet produced | D9, D10, EG13, EG14, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
