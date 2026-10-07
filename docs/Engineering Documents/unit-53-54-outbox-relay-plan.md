@@ -807,6 +807,8 @@ After a revert:
 | Evidence | D/EG | Proof class | Commit | Image digest | Target identity | UTC window | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `docs/evidence/unit-54/plan-review-2026-10-06.md` | Plan revisions 1, 2 and 3 | review | `2396b4a`, `304c3ef`, `ceaee49` | N/A | N/A | 2026-10-06 | `FAIL` three times (fixable); applied in revisions 2, 3 and 4 |
+| `docs/evidence/unit-54/d1-d3-local-2026-10-06.md` | D1–D3; EG1, EG5, EG8, EG16 (park subset) | integration (local) | `fe27c0d` | N/A | postgres:18 18.6, local container | 2026-10-06 | `PASS`; 12/12 review defects caught by mutation |
+| `docs/evidence/unit-54/d4-local-2026-10-06.md` | D4; EG2, EG3, EG4, EG6, EG7 | integration (local; same suite in CI run 37575163970) | `ec95df2` | N/A | postgres:18 18.6 (CI-pinned digest) + embedded nats-server 2.14.7 | 2026-10-06/07 | `PASS`; 5/5 relay defects caught by mutation |
 | `docs/evidence/unit-54/integration-<date>.md` | D7, D8, D14, EG1–EG11, EG15–EG17 | integration/static | Pending | N/A | CI runner, digest-pinned `postgres:18` and `nats-server` 2.14.7 | Pending | Pending |
 | `docs/evidence/unit-54/adopter-<date>.md` | D11, D13, EG12, EG14 | integration | Pending | Pending | CI runner | Pending | Pending |
 
