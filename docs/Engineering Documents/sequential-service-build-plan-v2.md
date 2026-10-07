@@ -29,8 +29,9 @@ rehearsed, and production sign-off is recorded.
 
 ## 2. Preconditions and Dependencies
 
-- The repository owner approves this proposed revision and resolves conflicts
-  through append-only decisions in `docs/evidence/gate-ledger.md`.
+- The repository owner approved this revision on 2026-10-07 (ledger O42) and
+  resolves later conflicts through append-only decisions in
+  `docs/evidence/gate-ledger.md`.
 - D1 establishes the intended Git revision, cluster UID, API identity, node
   inventory, canonical namespaces, and evidence root before live observations.
 - SOPS + age is the only Git secret mechanism; bootstrap key custody remains
@@ -160,9 +161,12 @@ ADRs and unit-level acceptance details in D1 remain mandatory.
 
 ### 7.2 Coded
 
-Substantive automation, infrastructure manifests, the website, and Auth Service
-exist. The repository contains no substantive service directory other than
-`services/auth-service`; planned application capabilities remain Not yet coded.
+Substantive automation, infrastructure manifests, the website, Auth Service
+(`services/auth-service`), the NATS JetStream declarations service
+(`services/nats-jetstream`), the Temporal worker (`services/temporal-worker`), and
+the outbox library (`packages/go/outbox`) exist. No file-manager, ingestion,
+preview, sync, notification, OCR, NLP, embedding, ranking, search, or metadata
+service source exists; those capabilities remain Not yet coded.
 
 ### 7.3 Declared
 
@@ -192,7 +196,7 @@ tests pass against the tested revision and immutable runtime inputs.
 | Observability and audit (24–34) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | Monitoring declarations exist; live collection not assessed |
 | Stateful data and messaging (38–50) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | CNPG, MinIO, NATS, Redis and Temporal declarations exist; other stores incomplete |
 | Identity and event contracts (51–54) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | Auth source and declaration exist; relay/outbox closure not established |
-| Intake and document processing (55–68) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Architecture/plan records only; no substantive service source found |
+| Intake and document processing (55–68) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Source exists only for the Temporal worker (unit 66, `services/temporal-worker`); no other unit in 55–68 has substantive service source |
 | Authorization, governance and HITL (69–78) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Placeholder GitOps paths do not qualify |
 | Search, RAG and AI safety (79–85, 94–96) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Architecture/plan records only |
 | Compliance and operational services (86–93) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Runbook/evidence work exists; service capability not established |
@@ -329,12 +333,15 @@ reference. It is `DOCUMENTED` input, not current-cluster proof.
 with a phase 0–7 numbering. Its "Built/Running" statuses, 40–50% coverage
 estimates, node capacity, OpenTofu/Terraform, Velero, and CPX32 statements do not
 transfer to this target and are `UNKNOWN` here. Its capability gaps are adopted as
-requirements only. Repository evidence (`VERIFIED`, 2026-10-07, `services/`): the
-only substantive service source is `services/auth-service`, so every file-manager
-capability below, except the auth items, is Not yet coded. `auth-service` source
-already contains password reset, TOTP/WebAuthn MFA, SSO, SCIM, and API-key
-handlers; their live state is `UNKNOWN` until D6 evidence exists. Group
-management was not found in a source search and stays `UNKNOWN`.
+requirements only. Repository evidence (`VERIFIED`, 2026-10-07, `origin/main` at
+`23e733d59`): `services/` holds `auth-service`, `nats-jetstream`, and
+`temporal-worker`, and `packages/go/outbox` holds the outbox library. None of them
+implements a file-manager, preview, sync, notification, OCR, search, or metadata
+capability, so every file-manager capability below, except the auth items, is Not
+yet coded. `auth-service` source already contains password reset, TOTP/WebAuthn
+MFA, SSO, SCIM, API-key, session, and group handlers (`admin_group.go`); their
+live state is `UNKNOWN` until D6 evidence exists, and group-based ACL integration
+is not verified.
 
 **Decision.** The owner chose the source's Option A (evolve the platform, no
 parallel file manager, no fork) on 2026-10-07; it is ledger decision O41. No new unit, deliverable, or gate is created; unit
@@ -350,9 +357,11 @@ IDs are stable and the file-manager scope is carried by existing units.
 | F9 | Search API (filters, content, saved searches) | 79 Search Service, 80 Search Gateway | D9 / EG9 |
 | F8 | Share links (expiry, password, download limit, revoke) | 57 File Manager; external exposure gated by 98 | D7, D11 / EG7, EG11 |
 | F15–F17, F19, F20 | Password reset, MFA, OIDC, groups, API-key self-service | 51 Auth Service (already in source; groups open) | D6 / EG6 |
-| F18 | SAML | No unit; needs a federation ADR | Unassigned |
+| F18 | SAML | 51 Auth Service for supported behavior only (archived plan unit 51); no new SAML build without a federation ADR | D6 / EG6 |
 | F4, F14, F29 | File browser, dashboard, admin dashboard frontend | No unit; not in the 1–102 sequence | Unassigned |
-| F24, F26, F28 | Duplicate detection, compress/extract, file-event webhooks | Unit owner to be decided; webhooks sit in D10 | Unassigned |
+| F24 | Duplicate detection | 57 File Manager (archived plan unit 57) | D7 / EG7 |
+| F26 | Compress/extract | No unit scope; deferred | None |
+| F28 | File-event webhooks | 87 Webhook Delivery Service (archived plan unit 87) | D10 / EG10 |
 | F22, F31–F33 | Video transcoding, AI analysis, copilot, automation | AI analysis is D9; the rest are out of scope | D9 / EG9 |
 
 **Rules carried over from this plan.**
@@ -373,8 +382,9 @@ IDs are stable and the file-manager scope is carried by existing units.
   follows D6 → D7 → D8 → D9 with the existing gates; durations are `ASSUMED`.
 
 **Open items for the owner.** (1) Assign a unit or decision for the file-browser
-frontend, SAML, and F24/F26/F28; the plan cannot add units. (2) Confirm unit 75
-as owner of tags/metadata/favorites/comments/locking.
+and dashboard frontend (F4, F14, F29) and decide whether compress/extract (F26)
+stays deferred; the plan cannot add units. (2) Confirm unit 75 as owner of
+tags/metadata/favorites/comments/locking.
 
 ## 9. Failure Model
 
