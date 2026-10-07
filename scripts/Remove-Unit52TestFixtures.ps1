@@ -135,8 +135,18 @@ try {
     $nonce = if ($all.Count -eq 1) { $all[0] } else { $null }
     $before = $null
     $lastMinutes = -1
+    $fxIds = ''
     if ($nonce) {
         $before = Get-Inventory $nonce
+        # The ids, kept so the retained audit rows can be counted after the
+        # tenant and users are gone (the inventory finds them through those
+        # rows, so its "after" audit counts are always 0).
+        $fxIds = (Sql @"
+\set nonce '$nonce'
+WITH t AS (SELECT id FROM tenants WHERE slug = 'unit52-test-' || :'nonce')
+SELECT coalesce(string_agg(id::text, ','), '') FROM (SELECT id FROM t UNION ALL SELECT id FROM users WHERE tenant_id IN (SELECT id FROM t)) ids;
+"@).Trim()
+        if ($fxIds -notmatch '^([0-9a-f-]{36})(,[0-9a-f-]{36})*$') { throw "Could not read the fixture ids ('$fxIds'); refusing to continue." }
         # Every user in the fixture tenant must be one of the two fixture emails.
         $q = @"
 \set nonce '$nonce'
@@ -221,6 +231,16 @@ COMMIT;
     $left = @((Invoke-VxNative $Bw @('list', 'items', '--search', 'unit52-test') 'Could not list Bitwarden items.') | ConvertFrom-Json |
         Where-Object { $_.name -match $itemRe })
     $after = if ($nonce) { Get-Inventory $nonce } else { $null }
+    if ($fxIds) {
+        $audit = ((Sql @"
+\set ids '$fxIds'
+SELECT (SELECT count(*) FROM audit_logs WHERE tenant_id = ANY(string_to_array(:'ids', ',')::uuid[]) OR user_id = ANY(string_to_array(:'ids', ',')::uuid[]))
+    || '|' ||
+       (SELECT count(*) FROM audit_intake WHERE tenant_id = ANY(string_to_array(:'ids', ',')::uuid[]) OR user_id = ANY(string_to_array(:'ids', ',')::uuid[]));
+"@).Trim()) -split '\|'
+        $after['RETAINED audit_logs'] = [int]$audit[0]
+        $after['RETAINED audit_intake'] = [int]$audit[1]
+    }
     $remaining = if ($after) { @($after.Keys | Where-Object { $_ -notlike 'RETAINED*' -and $after[$_] -ne 0 }) } else { @() }
     $strays = [int](Sql "SELECT count(*) FROM tenants WHERE slug LIKE '%unit52-test%' OR name LIKE '%unit52-test%';").Trim()
     $ok = ($left.Count -eq 0 -and $remaining.Count -eq 0 -and $strays -eq 0)
@@ -238,7 +258,7 @@ COMMIT;
     $lines.Add('limitations: raw SQL as the postgres superuser bypasses the audit log, so this run is in the break-glass log, not the audit table; audit_logs and audit_intake rows for the fixtures remain by design (immutable); Redis was not read, its keys are covered by the quiet-period guard and their TTLs (at most 15 minutes), and an unaudited failed login after the last audited event is not covered; Bitwarden items were moved to the trash, not purged; other tenants were not read; tables with no tenant or user column (idempotency keys, jobs) cannot be attributed to the fixtures and were not examined.')
     $lines.Add('')
     if ($nonce) {
-        $lines.Add('rows before / after (retained rows are expected to stay):')
+        $lines.Add('rows before / after (retained rows are expected to stay; their after counts use the ids captured before the delete):')
         foreach ($k in $before.Keys) { $lines.Add(("  {0,-38} {1,5} / {2,5}" -f $k, $before[$k], $after[$k])) }
         $lines.Add("last audited fixture activity before the run: $(if ($lastMinutes -lt 0) { 'none recorded' } else { "$lastMinutes minute(s)" }) (quiet period required: $QuietMinutes)")
     } else {
