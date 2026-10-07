@@ -40,6 +40,7 @@ jobs:
       auth: ${{ steps.filter.outputs.auth }}
       spread: ${{ steps.filter.outputs.spread }}
       forwardauth: ${{ steps.filter.outputs.forwardauth }}
+      outbox: ${{ steps.filter.outputs.outbox }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
     steps:
@@ -559,3 +560,60 @@ jobs:
       # leave the second replica Pending when only one node can take it.
       - name: Exercise the temporal-worker spread rule
         run: bash scripts/test-temporal-worker-spread.sh
+
+  # Units 53-54 plan D10: fmt, vet, module verification and the full
+  # packages/go/outbox suite, database tests included, against a pinned
+  # PostgreSQL 18 (the CNPG image's major version). Lives here, not in a
+  # path-filtered workflow, so it can be a required check: on a PR that does
+  # not touch the library it reports "skipped", which satisfies the rule. The
+  # database tests fail rather than skip without OUTBOX_TEST_DATABASE_URL, and
+  # the last step fails the job if any test skipped.
+  outbox:
+    name: Outbox library (PostgreSQL 18 integration)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.outbox == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/go/outbox
+    services:
+      postgres:
+        # postgres:18 = 18.6-1.pgdg13+2, pinned by index digest; the same
+        # image the local D1-D3 evidence ran against.
+        image: postgres@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+        env:
+          POSTGRES_PASSWORD: outbox-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      OUTBOX_TEST_DATABASE_URL: postgres://postgres:outbox-ci@127.0.0.1:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/go/outbox/go.mod
+          cache-dependency-path: packages/go/outbox/go.sum
+      - run: go mod download && go mod verify
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then echo "$files"; exit 1; fi
+      - run: go vet ./...
+      - name: Server is PostgreSQL 18
+        run: |
+          v=$(docker exec "${{ job.services.postgres.id }}" psql -U postgres -tAc "SHOW server_version_num")
+          echo "server_version_num=$v"
+          [ "$v" -ge 180000 ] && [ "$v" -lt 190000 ]
+      - name: go test (database tests included; -short is not used)
+        run: go test -count=1 -v ./... 2>&1 | tee test.log; exit "${PIPESTATUS[0]}"
+      - name: No test was skipped
+        run: |
+          if grep -E '^\s*--- SKIP' test.log; then echo "a test skipped"; exit 1; fi
+          grep -c -E '^\s*--- PASS' test.log
+
