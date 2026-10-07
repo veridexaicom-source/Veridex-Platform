@@ -1,0 +1,197 @@
+-- Transactional outbox (packages/go/outbox/CONTRACT.md; plan
+-- docs/Engineering Documents/unit-53-54-outbox-relay-plan.md section 8.2).
+-- Rendered by outbox.RenderMigration with this service's role names. Run it
+-- as the table owner (the service's migration role): the owner policy below
+-- names CURRENT_USER.
+--
+-- Roles are CNPG managed roles in the service's Cluster spec; this migration
+-- only grants and revokes. Application role: {{.App}}. Relay role:
+-- {{.Relay}}. Operator role (NOLOGIN, granted to named per-person logins
+-- for a breakglass session only): {{.Operator}}.
+
+CREATE TABLE public.outbox (
+    id uuid PRIMARY KEY
+        CONSTRAINT outbox_id_v7 CHECK (uuid_extract_version(id) = 7),
+    tenant_id uuid NOT NULL,
+    aggregate_type text NOT NULL
+        CONSTRAINT outbox_aggregate_type_format CHECK (aggregate_type ~ '^[a-z][a-z0-9_-]{0,62}$'),
+    aggregate_id uuid NOT NULL,
+    event_type text NOT NULL
+        CONSTRAINT outbox_event_type_format CHECK (event_type ~ '^[A-Za-z][A-Za-z0-9_-]{0,62}(\.[A-Za-z0-9_-]{1,63}){0,3}$'),
+    envelope_version smallint NOT NULL DEFAULT 1
+        CONSTRAINT outbox_envelope_version CHECK (envelope_version = 1),
+    subject text NOT NULL
+        CONSTRAINT outbox_subject_rule CHECK (length(subject) <= 255 AND subject = 'veridex.' || aggregate_type || '.' || event_type),
+    data jsonb NOT NULL
+        CONSTRAINT outbox_data_shape CHECK (jsonb_typeof(data) = 'object' AND octet_length(data::text) <= 16384),
+    occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    published_at timestamptz NULL,
+    attempt_count integer NOT NULL DEFAULT 0
+        CONSTRAINT outbox_attempt_count_nonneg CHECK (attempt_count >= 0),
+    next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    last_error_class text NULL
+        CONSTRAINT outbox_error_class CHECK (last_error_class IN ('timeout', 'no_stream', 'nats_error', 'unknown')),
+    last_error text NULL
+        CONSTRAINT outbox_last_error_len CHECK (octet_length(last_error) <= 1024),
+    parked_at timestamptz NULL,
+    CONSTRAINT outbox_published_after_occurred CHECK (published_at IS NULL OR published_at >= occurred_at)
+);
+
+-- Both claim lanes (fresh: attempt_count = 0; retry: attempt_count > 0).
+CREATE INDEX outbox_claim ON public.outbox (attempt_count, next_attempt_at, id)
+    WHERE published_at IS NULL AND parked_at IS NULL;
+CREATE INDEX outbox_retention ON public.outbox (published_at)
+    WHERE published_at IS NOT NULL;
+
+-- Update guard. Applies to every role, including the owner (who can still
+-- disable it: a recorded residual risk). It is what makes the delete-only
+-- policy and the claim rules hold: published_at is set once, to now;
+-- next_attempt_at is never deferred more than 2 minutes; attempt_count only
+-- steps by one; parked_at changes only inside the park functions; the
+-- business columns never change.
+CREATE FUNCTION public.outbox_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.tenant_id, NEW.aggregate_type, NEW.aggregate_id, NEW.event_type,
+           NEW.envelope_version, NEW.subject, NEW.data, NEW.occurred_at)
+       IS DISTINCT FROM
+       ROW(OLD.id, OLD.tenant_id, OLD.aggregate_type, OLD.aggregate_id, OLD.event_type,
+           OLD.envelope_version, OLD.subject, OLD.data, OLD.occurred_at) THEN
+        RAISE EXCEPTION 'outbox: business columns are immutable' USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD.published_at IS NOT NULL AND NEW.published_at IS DISTINCT FROM OLD.published_at THEN
+        RAISE EXCEPTION 'outbox: published_at is final' USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD.published_at IS NULL AND NEW.published_at IS NOT NULL
+       AND abs(extract(epoch FROM NEW.published_at - clock_timestamp())) > 5 THEN
+        RAISE EXCEPTION 'outbox: published_at must be the current time' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.next_attempt_at IS DISTINCT FROM OLD.next_attempt_at
+       AND NEW.next_attempt_at > clock_timestamp() + interval '2 minutes' THEN
+        RAISE EXCEPTION 'outbox: next_attempt_at more than 2 minutes ahead' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.attempt_count NOT IN (OLD.attempt_count, OLD.attempt_count + 1) THEN
+        RAISE EXCEPTION 'outbox: attempt_count may only step by one' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.parked_at IS DISTINCT FROM OLD.parked_at
+       AND coalesce(current_setting('outbox.park', true), '') <> 'on' THEN
+        RAISE EXCEPTION 'outbox: parked_at changes only through outbox_park/outbox_unpark' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER outbox_guard BEFORE UPDATE ON public.outbox
+    FOR EACH ROW EXECUTE FUNCTION public.outbox_guard();
+
+ALTER TABLE public.outbox ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.outbox FORCE ROW LEVEL SECURITY;
+
+-- Default and bulk privileges (e.g. auth-service 031) fire at CREATE TABLE,
+-- so revoke everything first, then grant exactly what is needed.
+REVOKE ALL ON public.outbox FROM PUBLIC, {{.App}}, {{.Relay}}, {{.Operator}};
+GRANT INSERT (id, tenant_id, aggregate_type, aggregate_id, event_type, subject, data)
+    ON public.outbox TO {{.App}};
+GRANT SELECT, DELETE ON public.outbox TO {{.Relay}};
+GRANT UPDATE (published_at, attempt_count, next_attempt_at, last_error_class, last_error)
+    ON public.outbox TO {{.Relay}};
+
+-- Application: insert only, for the current tenant, with a fresh UUIDv7. The
+-- time bound lives here, not in a CHECK, so an owner-run restore can reload
+-- old rows (plan R3-02).
+CREATE POLICY outbox_tenant_insert ON public.outbox FOR INSERT TO {{.App}}
+    WITH CHECK (
+        tenant_id = current_setting('app.current_tenant_id')::uuid
+        AND uuid_extract_timestamp(id) BETWEEN clock_timestamp() - interval '5 minutes'
+                                           AND clock_timestamp() + interval '1 minute'
+    );
+-- Relay: read all rows (the parked-row gauge needs them); update only
+-- unpublished, unparked rows; the explicit WITH CHECK lets a row become
+-- published (plan R3-01); delete only published rows past retention.
+CREATE POLICY outbox_relay_select ON public.outbox FOR SELECT TO {{.Relay}} USING (true);
+CREATE POLICY outbox_relay_update ON public.outbox FOR UPDATE TO {{.Relay}}
+    USING (published_at IS NULL AND parked_at IS NULL)
+    WITH CHECK (parked_at IS NULL);
+CREATE POLICY outbox_relay_delete ON public.outbox FOR DELETE TO {{.Relay}}
+    USING (published_at IS NOT NULL AND published_at < clock_timestamp() - interval '7 days');
+-- Owner: FORCE ROW LEVEL SECURITY applies to the owner too; the park
+-- functions run as the owner and need to see rows.
+CREATE POLICY outbox_owner_all ON public.outbox TO CURRENT_USER USING (true) WITH CHECK (true);
+
+-- Park audit: append-only for every role except an owner who drops the
+-- triggers (recorded residual risk). No foreign key to outbox: it would block
+-- retention.
+CREATE TABLE public.outbox_park_audit (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    outbox_id uuid NOT NULL,
+    action text NOT NULL CONSTRAINT outbox_park_audit_action CHECK (action IN ('park', 'unpark')),
+    actor text NOT NULL,
+    reason text NOT NULL CONSTRAINT outbox_park_audit_reason CHECK (btrim(reason) <> ''),
+    ticket text NOT NULL CONSTRAINT outbox_park_audit_ticket CHECK (btrim(ticket) <> ''),
+    at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+REVOKE ALL ON public.outbox_park_audit FROM PUBLIC, {{.App}}, {{.Relay}}, {{.Operator}};
+
+CREATE FUNCTION public.outbox_park_audit_append_only() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    RAISE EXCEPTION 'outbox_park_audit is append-only' USING ERRCODE = 'insufficient_privilege';
+END
+$$;
+CREATE TRIGGER outbox_park_audit_no_change BEFORE UPDATE OR DELETE ON public.outbox_park_audit
+    FOR EACH ROW EXECUTE FUNCTION public.outbox_park_audit_append_only();
+CREATE TRIGGER outbox_park_audit_no_truncate BEFORE TRUNCATE ON public.outbox_park_audit
+    FOR EACH STATEMENT EXECUTE FUNCTION public.outbox_park_audit_append_only();
+
+-- Park and unpark. SECURITY DEFINER with an empty search_path and
+-- schema-qualified names (defeats pg_temp shadowing); EXECUTE for the
+-- operator role only; actor is always session_user (the person's login).
+CREATE FUNCTION public.outbox_park(p_id uuid, p_reason text, p_ticket text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+    v_id uuid;
+BEGIN
+    IF coalesce(btrim(p_reason), '') = '' OR coalesce(btrim(p_ticket), '') = '' THEN
+        RAISE EXCEPTION 'outbox_park: reason and ticket are required' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    SELECT o.id INTO v_id FROM public.outbox o
+        WHERE o.id = p_id AND o.published_at IS NULL AND o.parked_at IS NULL
+        FOR UPDATE NOWAIT;
+    IF v_id IS NULL THEN
+        RAISE EXCEPTION 'outbox_park: no unpublished, unparked row %', p_id USING ERRCODE = 'no_data_found';
+    END IF;
+    PERFORM set_config('outbox.park', 'on', true);
+    UPDATE public.outbox SET parked_at = clock_timestamp() WHERE id = p_id;
+    PERFORM set_config('outbox.park', '', true);
+    INSERT INTO public.outbox_park_audit (outbox_id, action, actor, reason, ticket)
+        VALUES (p_id, 'park', session_user, p_reason, p_ticket);
+END
+$$;
+
+CREATE FUNCTION public.outbox_unpark(p_id uuid, p_reason text, p_ticket text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+    v_id uuid;
+BEGIN
+    IF coalesce(btrim(p_reason), '') = '' OR coalesce(btrim(p_ticket), '') = '' THEN
+        RAISE EXCEPTION 'outbox_unpark: reason and ticket are required' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    SELECT o.id INTO v_id FROM public.outbox o
+        WHERE o.id = p_id AND o.published_at IS NULL AND o.parked_at IS NOT NULL
+        FOR UPDATE NOWAIT;
+    IF v_id IS NULL THEN
+        RAISE EXCEPTION 'outbox_unpark: no parked, unpublished row %', p_id USING ERRCODE = 'no_data_found';
+    END IF;
+    PERFORM set_config('outbox.park', 'on', true);
+    UPDATE public.outbox SET parked_at = NULL, next_attempt_at = clock_timestamp() WHERE id = p_id;
+    PERFORM set_config('outbox.park', '', true);
+    INSERT INTO public.outbox_park_audit (outbox_id, action, actor, reason, ticket)
+        VALUES (p_id, 'unpark', session_user, p_reason, p_ticket);
+END
+$$;
+
+-- Default privileges (e.g. ALTER DEFAULT PRIVILEGES ... ON FUNCTIONS) fire
+-- at CREATE FUNCTION, like the table defaults: revoke from every role.
+REVOKE ALL ON FUNCTION public.outbox_park(uuid, text, text) FROM PUBLIC, {{.App}}, {{.Relay}}, {{.Operator}};
+REVOKE ALL ON FUNCTION public.outbox_unpark(uuid, text, text) FROM PUBLIC, {{.App}}, {{.Relay}}, {{.Operator}};
+GRANT EXECUTE ON FUNCTION public.outbox_park(uuid, text, text) TO {{.Operator}};
+GRANT EXECUTE ON FUNCTION public.outbox_unpark(uuid, text, text) TO {{.Operator}};

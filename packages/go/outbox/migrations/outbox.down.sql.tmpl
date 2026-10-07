@@ -1,0 +1,8 @@
+-- Development only. Adopters never migrate down in production (plan 14.3):
+-- this drops every unpublished event.
+DROP FUNCTION IF EXISTS public.outbox_unpark(uuid, text, text);
+DROP FUNCTION IF EXISTS public.outbox_park(uuid, text, text);
+DROP TABLE IF EXISTS public.outbox_park_audit;
+DROP FUNCTION IF EXISTS public.outbox_park_audit_append_only();
+DROP TABLE IF EXISTS public.outbox;
+DROP FUNCTION IF EXISTS public.outbox_guard();
