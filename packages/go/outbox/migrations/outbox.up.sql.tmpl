@@ -109,8 +109,7 @@ CREATE POLICY outbox_tenant_insert ON public.outbox FOR INSERT TO {{.App}}
 -- published (plan R3-01); delete only published rows past retention.
 CREATE POLICY outbox_relay_select ON public.outbox FOR SELECT TO {{.Relay}} USING (true);
 CREATE POLICY outbox_relay_update ON public.outbox FOR UPDATE TO {{.Relay}}
-    USING (published_at IS NULL AND parked_at IS NULL)
-    WITH CHECK (parked_at IS NULL);
+    USING (published_at IS NULL AND parked_at IS NULL);
 CREATE POLICY outbox_relay_delete ON public.outbox FOR DELETE TO {{.Relay}}
     USING (published_at IS NOT NULL AND published_at < clock_timestamp() - interval '7 days');
 -- Owner: FORCE ROW LEVEL SECURITY applies to the owner too; the park
