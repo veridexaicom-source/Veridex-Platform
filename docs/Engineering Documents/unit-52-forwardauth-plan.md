@@ -641,7 +641,8 @@ at 40 and not dirty, and no `access_token_cutoffs` table.
 | `docs/evidence/unit-52/d7-live-2026-10-06.md` | D7, EG7 (probe half) | live_runtime | `ea144c8b` | whoami `sha256:20068979...37ab` | netcup production, `veridex-policy-test` | 2026-10-06 20:23Z-20:27Z | `PASS` |
 | `docs/evidence/unit-52/d8-live-20261007T051109Z.txt` (owner run) | D8, EG8 (all but expiry), EG9, EG10 | live_runtime | `60c43ca4` | auth-service `sha256:d95ed931...c710`; Traefik `sha256:96780238...d199` | netcup production, probe route in `veridex-policy-test` | 2026-10-07 05:1xZ | `PASS` (16 of 16) |
 | `docs/evidence/unit-52/d8-live-20261007T070253Z.txt` (owner run, `-WaitForExpiry`) | D8, EG8 (with expiry), EG9, EG10 | live_runtime | `36c5b03f` | auth-service `sha256:d95ed931...c710`; Traefik `sha256:96780238...d199` | netcup production, probe route in `veridex-policy-test` | 2026-10-07 06:4xZ-07:02Z | `PASS` (17 of 17) |
-| Not yet produced | D9, D10, EG13, EG14, EG20, EG21, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
+| `docs/evidence/unit-52/fixture-cleanup-20261007T081009Z.txt` (owner run) | EG21 | live_runtime | `b3b90d2a` | N/A | netcup production, auth database | 2026-10-07 08:10Z | `PASS` (nothing remains; the "RETAINED audit_logs 19 / 0" after-count is an artifact of counting through the deleted rows, as in unit 51 finding 12: no audit row is deleted, and the script now re-counts by the ids it captured) |
+| Not yet produced | D9, D10, EG13, EG14, EG20, EG24 | N/A | N/A | N/A | N/A | N/A | `PARTIAL` |
 
 ---
 
