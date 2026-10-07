@@ -1,6 +1,6 @@
 # Agent Personas
 
-Specialist personas that play a single role with a single perspective. Each persona is a Markdown file consumed as a system prompt by your harness (Claude Code, Cursor, Copilot, etc.).
+Specialist personas that play a single role with a single perspective. Each persona is a Markdown file consumed as instructions by a compatible harness (Codex, Claude Code, Kilo Code, Cursor, Copilot, etc.). Roles are capabilities, not permanent assignments to a vendor or model.
 
 | Persona | Role | Best for |
 |---------|------|----------|
@@ -103,7 +103,16 @@ Why this fails:
 3. A persona may invoke skills (the *how*).
 4. Every persona file ends with a "Composition" block stating where it fits.
 
-## Claude Code interop
+## Harness interoperability
+
+The same planning or review role may be performed by any compatible agent that
+can load the repository instructions and return the required artifact. A
+tool-specific adapter may map a persona to its own command, mode, or subagent
+mechanism, but it must not change the role's responsibilities or weaken
+repository policy. Record the acting role in the output; recording the harness
+or model is optional provenance.
+
+### Claude Code
 
 The personas in this repo are designed to work as Claude Code subagents and as Agent Teams teammates without modification:
 

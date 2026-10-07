@@ -72,8 +72,8 @@ jobs:
       TEST_OWNER_DATABASE_URL: postgres://authuser:test@localhost:15432/authtest?sslmode=disable
       TEST_REDIS_ADDR: localhost:16379
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/auth-service/go.mod
           cache-dependency-path: services/auth-service/go.sum
@@ -131,7 +131,7 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/veridex-auth-service
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build
         run: |
           docker build \

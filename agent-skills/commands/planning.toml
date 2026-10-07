@@ -12,5 +12,10 @@ Read the existing spec (SPEC.md or equivalent) and the relevant codebase section
 5. Add checkpoints between phases
 6. Present the plan for human review
 
-Save the plan to tasks/plan.md and task list to tasks/todo.md.
+Before choosing an output path or format, read the repository's AGENTS.md and
+planning policy. Repository-local instructions take precedence over this
+generic command. In Veridex-Platform, create every new or materially revised
+plan from docs/templates/plan-and-phase-template.md and follow
+docs/planning-standard.md; do not substitute tasks/plan.md or tasks/todo.md for
+the required plan artifact.
 """

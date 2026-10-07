@@ -3,6 +3,9 @@
 All new plans and phase plans in this repository must use the canonical
 [plan and phase template](templates/plan-and-phase-template.md). This includes
 architecture, implementation, migration, gap-closure, and multi-phase plans.
+The rule is tool-neutral: a human or any approved planning agent may author the
+plan. Conformance is determined by repository policy and validation, not by
+which model or harness produced it.
 
 ## Applicability
 
