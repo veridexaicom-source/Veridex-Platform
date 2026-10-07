@@ -268,11 +268,24 @@ def addendum_units(addendum: str) -> dict[int, int]:
 
 def fm_errors(plan: str, addendum: str) -> list[str]:
     errors: list[str] = []
-    section = fm_section(plan)
-    gap_table = section.split("Every source gap F1-F33 appears in exactly one row.")[1].split("**Rules carried over")[0]
-    objectives = section.split("#### 8.7.1")[1].split("#### 8.7.2")[0]
-    tasks = section.split("#### 8.7.3")[1].split("**Preview security rule")[0]
-    gates = section.split("#### 8.7.4")[1].split("#### 8.7.5")[0]
+    try:
+        section = fm_section(plan)
+    except ValueError:
+        return ["Sections 8.6 and 8.7 are missing"]
+
+    def between(start: str, end: str) -> str:
+        head, found, rest = section.partition(start)
+        if not found or end not in rest:
+            errors.append(f"structure marker missing: {start!r} ... {end!r}")
+            return ""
+        return rest.split(end)[0]
+
+    gap_table = between("Every source gap F1-F33 appears in exactly one row.", "**Rules carried over")
+    objectives = between("#### 8.7.1", "#### 8.7.2")
+    tasks = between("#### 8.7.3", "**Preview security rule")
+    gates = between("#### 8.7.4", "#### 8.7.5")
+    if errors:
+        return errors
     units = addendum_units(addendum)
 
     seen: dict[str, int] = {}
@@ -368,6 +381,8 @@ FM_MUTATIONS = {
     "drop objective O-04": cut_row(r"^\| O-04 "),
     "undefined parent gate": cut(r"\| 57 \| EG7 \|", "| 57 | EG99 |"),
     "weaken EG7 crosswalk": cut(r"(?<=file-operation, browser, share, notification, preview, and duplicate-detection tests \()Section 8\.7\.4"),
+    "remove the task crosswalk heading": cut(r"#### 8\.7\.3 Task and deliverable crosswalk"),
+    "remove section 8.6": cut(r"### 8\.6 Enterprise File Manager Capability Integration"),
     "remap F30 to the wrong unit": cut(r"(?<=\| )61 OCR Service(?= \| D7)", "57 OCR Service"),
     "drop the malware-scan owner from T-05.1": cut(r"\| 58, 56 \| EG7 \|", "| 58 | EG7 |"),
     "reverse 56/58 order": swap_units,
