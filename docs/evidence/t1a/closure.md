@@ -1,9 +1,8 @@
 # T1a tenant lifecycle: closure record (2026-10-06)
 
-**Result: built and verified live, except EG6.** All 12 deliverables are
-live, and 11 of 12 exit gates pass. **EG6 is open:** the live network
-probes have not run; its policies are proven only on an isolated k3s in CI.
-The plan stays `ACTIVE` until EG6 passes.
+**Result: COMPLETE. Built and verified live, all 12 exit gates PASS**
+(EG6 closed at 2026-10-06 23:39Z by live probes, `eg6.md`). All 12
+deliverables are live.
 
 Plan: `docs/Engineering Documents/t1a-tenant-lifecycle-plan.md`.
 
@@ -21,7 +20,7 @@ Live at 20:46Z:
 | EG3 workflows correct and replay-safe | PASS | unit | `eg3.md`; 4 recorded histories |
 | EG4 one effect per tenant | PASS | integration | `eg4.md` (dev server); live finding: the System tenant, fixed by #499 |
 | EG5 manifests pass the worker lint and the k3s schema check | PASS | isolated_runtime | CI on #492 |
-| **EG6 network paths are least privilege** | **OPEN** | isolated_runtime only | CI "Declared network policies" on #492. Live probes from a labelled and an unlabelled pod: not run |
+| EG6 network paths are least privilege | PASS | live_runtime | `eg6.md`: 14/14 PostSync probe checks at `9da82be`. The lifecycle worker reaches only the frontend 7233 and auth-service 8080 (refused: internal frontend 7236, 7243, web, NATS, auth PostgreSQL and Redis, the Kubernetes API, the internet); an unlabelled pod reaches neither |
 | EG7 both clients connected and authorized live | PASS | live_runtime | drill L5/L7 (auth-service started the run; the worker suspended the tenant); 0 Temporal refusals |
 | EG8 adversarial live checks | PASS | live_runtime | drill L3 (a superadmin user token and no credential get 401 on export, transitions and purge) and L4 (System tenant 400). The shared internal key is tried in tests only |
 | EG9 provisioning works live | PASS | live_runtime | drill L1/L2; hourly reconciles since 2026-10-06 05:00Z |
@@ -47,7 +46,6 @@ order.
 
 | Item | Owner | When |
 | --- | --- | --- |
-| EG6 live probes (labelled and unlabelled pods to auth-service 8080 and the frontend 7233) | Platform | to close T1a |
 | Drill tenant `988a5ffb…` is deprovisioned and purged (no users) about 2026-11-05 unless re-activated | Platform | on 2026-11-05 |
 | The step-3 check that the run stays Running needs a look in the Temporal UI (read-only access cannot see workflow status) | owner | any time |
 | Offboarding export computes a checksum only; the data is not delivered | Platform | before the first production offboarding |
