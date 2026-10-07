@@ -1,0 +1,10 @@
+# Governance and automation require independent repository-owner review.
+/AGENTS.md @veridexaicom-source
+/CLAUDE.md @veridexaicom-source
+/.claude/ @veridexaicom-source
+/.github/ @veridexaicom-source
+/docs/governance/ @veridexaicom-source
+/docs/planning-standard.md @veridexaicom-source
+/docs/templates/ @veridexaicom-source
+/scripts/lint-plan-*.py @veridexaicom-source
+/scripts/lint-pr-governance.py @veridexaicom-source

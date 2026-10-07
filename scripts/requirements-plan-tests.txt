@@ -1,0 +1,7 @@
+# Pinned dependencies for the plan-template and plan-integrity unit tests.
+# Kept separate so non-plan pull requests do not install a test framework.
+pytest==7.4.3
+iniconfig==2.1.0
+packaging==25.0
+pluggy==1.6.0
+colorama==0.4.6

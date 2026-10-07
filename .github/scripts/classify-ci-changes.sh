@@ -2,7 +2,7 @@
 set -euo pipefail
 
 output=${GITHUB_OUTPUT:-/dev/stdout}
-keys=(all site namespace monitoring argocd o10 vm_route rbac yaml ansible minio)
+keys=(all plan site namespace monitoring argocd o10 vm_route rbac yaml ansible minio)
 for key in "${keys[@]}"; do printf '%s=false\n' "$key" >> "$output"; done
 
 if [[ ${EVENT_NAME:-} == workflow_dispatch ]]; then
@@ -20,6 +20,7 @@ fi
 declare -A hit
 while IFS= read -r path; do
   [[ "$path" == .github/workflows/ci.yml || "$path" == .github/scripts/classify-ci-changes.sh ]] && hit[all]=1
+  [[ "$path" == AGENTS.md || "$path" == CLAUDE.md || "$path" == docs/planning-standard.md || "$path" == docs/templates/* || "$path" == docs/governance/* || "$path" == "docs/Engineering Documents/"* || "$path" == scripts/lint-plan-* || "$path" == scripts/lint-pr-governance.py || "$path" == tests/test_lint_plan_* || "$path" == tests/test_lint_pr_governance.py || "$path" == .github/PULL_REQUEST_TEMPLATE.md || "$path" == .github/ISSUE_TEMPLATE/* || "$path" == .github/CODEOWNERS ]] && hit[plan]=1
   [[ "$path" == apps/site/* ]] && hit[site]=1
   [[ "$path" == kubernetes/* || "$path" == gitops/* || "$path" == docs/architecture/* || "$path" == scripts/lint-namespace* || "$path" == scripts/lint-appproject-* || "$path" == scripts/lint-wave6-* || "$path" == scripts/lint-network-policy-* || "$path" == scripts/check-o10-* || "$path" == tests/test_namespace* || "$path" == tests/test_appproject* || "$path" == tests/test_wave6_* || "$path" == tests/test_network_policy_* || "$path" == tests/test_check_o10_* || "$path" == tests/test_o10_drift_check.py ]] && hit[namespace]=1
   [[ "$path" == kubernetes/infrastructure/monitoring/* || "$path" == scripts/lint-monitoring-* || "$path" == scripts/validate-monitoring-* || "$path" == scripts/irm-bootstrap.py || "$path" == scripts/check-alert-delivery.py || "$path" == tests/test_check_alert_delivery.py || "$path" == scripts/lint-kustomization-* || "$path" == tests/test_monitoring_* || "$path" == tests/test_irm_bootstrap.py || "$path" == tests/test_kustomization_complete.py ]] && hit[monitoring]=1
