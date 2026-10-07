@@ -7,9 +7,10 @@ and what it may rely on. The plan holds the reasons, the review history and
 the exit gates.
 
 Implemented here: the table, roles and controls (`migrations/`), the
-privilege check (`VerifyPrivileges`), the schema registry and `Write`.
-The relay, the retention sweep, metrics and the adoption guide are later
-deliverables (D4–D6, D11). Until they exist, nothing publishes.
+privilege check (`VerifyPrivileges`), the schema registry and `Write`
+(D1–D3), and the relay (`NewRelay`, `Relay.Run`; D4). The retention sweep,
+metrics and the adoption guide are later deliverables (D5, D6, D11). No
+service runs the relay yet, so nothing publishes in production.
 
 ## 1. What a service gets
 
@@ -107,8 +108,7 @@ through migrations and breakglass.
 
 ## 5. Envelope on the wire
 
-The relay (D4) publishes this envelope. It is fixed here so consumers can be
-written now:
+The relay (D4) publishes this envelope:
 
 ```json
 {
@@ -146,3 +146,38 @@ functions **before** the migration, and attack:
 - the owner, for the guard trigger and the audit table.
 
 Every defect found in the plan's three review passes is a test.
+
+## 7. Running the relay (D4)
+
+```go
+r, err := outbox.NewRelay(outbox.RelayConfig{
+    DB:      relayPool,             // a pgxpool logged in as <service>_outbox_relay
+    NATSURL: url, NATSUser: user, NATSPassword: pw,
+    NATSOptions: []nats.Option{nats.RootCAs(caFile)},
+})
+go r.Run(ctx) // returns when ctx is cancelled
+```
+
+- **Connection.** The relay opens its **own** NATS connection, with:
+  - inbox `_INBOX_<user>`;
+  - its own JetStream context, with a 5 s per-message ack timeout.
+
+  Never give it a shared connection.
+- **Each loop:**
+  - It leases up to 100 fresh rows and up to 20 retries in one short
+    statement.
+  - It publishes outside any transaction.
+  - One goroutine marks results:
+    - an ack, or an ack flagged `Duplicate`, sets `published_at`;
+    - a failure records `timeout`, `no_stream` or `nats_error`, plus a backoff
+      of `min(2^attempt, 60) s` with up to 10 s of jitter.
+- **Breaker.** After 20 consecutive failures, a subject is left alone for
+  30 s, then probed with one row. Its rows stay unpublished and keep counting
+  toward the alerts.
+- **Stopping.** A normal stop waits up to one ack timeout for in-flight
+  publishes. Rows it leased but could not mark are claimed again after the
+  30 s lease.
+- **Defaults.** All of the above are defaults. `RelayConfig` refuses a lease
+  or backoff beyond the guard trigger's 2-minute limit.
+- **Stats.** `Relay.Stats()` returns the counters that D6 will export.
+
