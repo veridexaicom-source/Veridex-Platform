@@ -1,0 +1,32 @@
+gate: unit-52
+check: plan D8, live ForwardAuth through Traefik (EG8, EG9, EG10)
+captured_utc: 20261007T070253Z
+repo_commit: 36c5b03f5bc5bdf234c3632ebe1a638db24b72e5
+target_identity: kube-system namespace UID d7d8a462-c503-49ed-a1e0-899f372f9465
+auth_service_image: ghcr.io/veridexaicom-source/veridex-auth-service@sha256:d95ed931506c75e3cac6d31d924b4fb60566fb780464c0ff7945a4f006b7c710
+traefik_image: traefik:v3.7.13@sha256:96780238b1bbda5a9bb997f4307ce69e798ad1cf6eb7f2dcc0a440823467d199
+fixture_set: unit52-test-937341ad
+captured_by: owner (break-glass), script scripts/Test-ForwardAuthLive.ps1
+proof_class: live_runtime
+result: PASS (every check)
+limitations: JTI revocation is not exercised live (it needs an admin impersonation fixture, excluded by O35 Q3; handler tests cover it, EG15); expiry only with -WaitForExpiry; "backend not called" is Traefik's per-service counter for the probe route, read from every Traefik pod; requests come from inside the cluster on the internal entrypoint, so public-entrypoint behaviour (TLS, HTTP/2) is not covered (unit 98).
+
+PASS ctrl  a valid token reaches the backend and the counter moves  [status 200, backend calls 8 -> 9]
+PASS EG9   admitted with its own user and tenant  [X-User-Id and X-Tenant-Id are the token's own]
+PASS EG9   a plain X-Request-ID is passed on  [X-Request-Id 'unit52-rid-1']
+PASS EG9   spoofed identity headers  [status 200]
+PASS EG9   lower-case spoofed headers  [status 200]
+PASS EG9   duplicated spoofed headers  [status 200]
+PASS EG9   underscore spellings  [status 200]
+PASS EG9   Connection: X-User-ID leaves every identity header or none  [status 200; present: X-User-Id,X-Tenant-Id,X-Roles,X-Pii-Clearance]
+PASS EG9   an odd X-Request-ID is replaced with a generated one  [X-Request-Id '5a82c27b-a9f8-4509-af01-dabc1c0450f7']
+PASS EG8   absent token  [status 401, backend calls 15 -> 15]
+PASS EG8   malformed token  [status 401, backend calls 15 -> 15]
+PASS EG8   signature-tampered token  [status 401, backend calls 15 -> 15]
+PASS EG8   alg=none token  [status 401, backend calls 15 -> 15]
+PASS EG8   user-revoked token (admin cutoff)  [status 401, backend calls 16 -> 16]
+PASS EG10  the probe client cannot call the echo backend directly  [status 0, curl exit 28]
+PASS EG10  a pod in another namespace cannot call the echo backend directly  [status 0, curl exit 28]
+PASS EG8   expired token (911 s after login)  [status 401, backend calls 16 -> 16]
+
+PASS  all 17 checks passed
