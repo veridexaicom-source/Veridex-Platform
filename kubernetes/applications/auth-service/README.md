@@ -4,7 +4,7 @@ Build-plan unit 51 (`docs/Engineering Documents/sequential-service-build-plan.md
 Namespace `veridex-auth` (active; owner `platform-security`).
 
 **Status: verified, and unit 51 is closed (2026-10-05)**, on image
-`3f6e398a`. Now runs `620d0490` (`75824e6c` plus the tenant lockout, #525), on top of `75824e6c` (`66e0a62f` plus the offboard wiring fix, #515) (`a4f25883`'s OIDC client secrets and
+`3f6e398a`. Now runs `d95ed931` (`620d0490` plus revocation checks on its own routes, #540), on top of `620d0490` (`75824e6c` plus the tenant lockout, #525), on top of `75824e6c` (`66e0a62f` plus the offboard wiring fix, #515) (`a4f25883`'s OIDC client secrets and
 migration 040, plus T1a D1-D4; see "Image" below), whose live
 re-validation is pending. Declared by Application `auth-service`
 (`gitops/applications/auth-service.yaml`, sync wave 4, ordering decision O15).
@@ -52,8 +52,11 @@ Velero (gate ledger O5: one restore mechanism per data set).
 
 ## Prerequisites before enabling
 
-1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:620d049086ee3f330b2efe27716ebd0de31bb269e1349a277ae9e71beb525be3`
-   (`75824e6c` plus #525, from `main` 8d901e5: a tenant that leaves active
+1. **Image.** Private package `ghcr.io/veridexaicom-source/veridex-auth-service@sha256:d95ed931506c75e3cac6d31d924b4fb60566fb780464c0ff7945a4f006b7c710`
+   (`620d0490` plus #540, from `main` 6f2a473: auth-service's own routes
+   enforce revocations, failing closed with 503; no migration, so rolling
+   back to `620d0490` is a plain digest revert.)
+   (`620d0490`: `75824e6c` plus #525, from `main` 8d901e5: a tenant that leaves active
    locks out its users; no migration, so rolling back to `75824e6c` is a
    plain digest revert.)
    (`75824e6c`: `66e0a62f` plus #515, from `main` 64a4c3b; no migration, so rolling back to
