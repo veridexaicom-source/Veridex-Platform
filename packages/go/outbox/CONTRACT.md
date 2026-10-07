@@ -8,9 +8,11 @@ the exit gates.
 
 Implemented here: the table, roles and controls (`migrations/`), the
 privilege check (`VerifyPrivileges`), the schema registry and `Write`
-(D1–D3), and the relay (`NewRelay`, `Relay.Run`; D4). The retention sweep,
-metrics and the adoption guide are later deliverables (D5, D6, D11). No
-service runs the relay yet, so nothing publishes in production.
+(D1–D3), the relay (`NewRelay`, `Relay.Run`; D4), the retention sweep
+(`RunRetention`, `SweepOnce`; D5), the subject check (`cmd/check-subjects`;
+D9) and an idempotent consumer fixture (`internal/fixtureconsumer`; D14).
+Metrics and the adoption guide are later deliverables (D6, D11). No service
+runs the relay yet, so nothing publishes in production.
 
 ## 1. What a service gets
 
@@ -180,4 +182,41 @@ go r.Run(ctx) // returns when ctx is cancelled
 - **Defaults.** All of the above are defaults. `RelayConfig` refuses a lease
   or backoff beyond the guard trigger's 2-minute limit.
 - **Stats.** `Relay.Stats()` returns the counters that D6 will export.
+
+## 8. Retention (D5)
+
+Run `outbox.RunRetention(ctx, relayPool, time.Hour, logger)` beside the
+relay. It deletes published rows older than 7 days, in batches of 1,000. The
+database's delete policy refuses anything else, so a sweep can never remove
+an unpublished or parked row.
+
+## 9. Subject check in CI (D9)
+
+1. Write the registry's subjects to a file, one per line, using
+   `Registry.Subjects()`.
+2. Run:
+
+   ```text
+   go run ./packages/go/outbox/cmd/check-subjects \
+       -declarations services/nats-jetstream/declarations \
+       -user <service NATS user> -subjects <file>
+   ```
+
+It exits 1 unless every subject:
+
+- is held by exactly one declared stream;
+- is in the service's own publish list;
+- is in no other declared user's list.
+
+## 10. Consumers
+
+A consumer must:
+
+- write a processed-event marker, keyed by envelope `id`, and its effect in
+  **one** transaction;
+- acknowledge only after that commit;
+- skip the effect when the marker already exists.
+
+`internal/fixtureconsumer` is the tested reference for this pattern. It is
+not a production consumer.
 
