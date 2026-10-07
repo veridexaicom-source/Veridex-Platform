@@ -5,7 +5,7 @@
 **Decision of record:** gate ledger O5 (2026-09-17): SOPS + age is the single secret mechanism; Sealed Secrets is not adopted. `.claude/CLAUDE.md` §6.
 **Owning layers (§5):** Ansible owns the Argo CD install and its bootstrap secrets (`ansible/roles/argocd-bootstrap`); Argo CD cannot manage its own repo-server. Git owns encrypted manifests, including the root-reachable `sops-age-validation` child Application that proves decryption after the Ansible bootstrap is enabled.
 
-## 1. Truth-model status (`docs/Engineering Documents/sequential-service-build-plan.md` §1)
+## 1. Truth-model status (`docs/Engineering Documents/archive/sequential-service-build-plan.md` §1)
 
 | Component | Specified | Coded | Declared | Reconciled | Running | Verified |
 | --- | --- | --- | --- | --- | --- | --- |

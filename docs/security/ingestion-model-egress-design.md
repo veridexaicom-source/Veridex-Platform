@@ -21,7 +21,7 @@ step, or a mistake. A missing or unknown label must fail closed.
 | --- | --- |
 | Namespaces use a default-deny egress baseline with DNS only. | `VERIFIED` (`kubernetes/cluster/auth-safeguards/05-netpol-baseline.yaml`) |
 | No external model provider is approved in this repository. | `VERIFIED` (search) |
-| A self-hosted model server (Ollama) is planned only as an optional provider, deployed only with a selected model, immutable provenance, a resource budget, and an inference test (unit 50). | `DOCUMENTED` (`sequential-service-build-plan.md`) |
+| A self-hosted model server (Ollama) is planned only as an optional provider, deployed only with a selected model, immutable provenance, a resource budget, and an inference test (unit 50). | `DOCUMENTED` (`archive/sequential-service-build-plan.md`) |
 | Agents are separate principals whose claims carry `actor_type: agent`. | `VERIFIED` (D98 schema) |
 
 ## Design

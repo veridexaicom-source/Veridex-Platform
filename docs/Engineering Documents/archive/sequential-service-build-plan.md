@@ -1,5 +1,7 @@
 # Sequential Service Build Plan
 
+> **SUPERSEDED (2026-10-07).** Superseded by [`sequential-service-build-plan-v2.md`](../sequential-service-build-plan-v2.md) (ledger O42). Kept as the historical 2026-09-20 record, with the body unchanged apart from this banner; unit IDs 1–102 are stable and still resolve here. Execution order lives in [`sequential-build-unit-sequence-addendum.md`](../sequential-build-unit-sequence-addendum.md).
+
 **Status:** Corrected after 11 adversarial review iterations  
 **Purpose:** Canonical, dependency-ordered GitOps build ledger for the Document Intelligence Platform  
 **Evidence date:** 2026-09-15  
