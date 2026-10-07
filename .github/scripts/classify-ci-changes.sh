@@ -2,7 +2,7 @@
 set -euo pipefail
 
 output=${GITHUB_OUTPUT:-/dev/stdout}
-keys=(all site plan namespace monitoring argocd vm_route rbac yaml ansible minio object declared auth spread forwardauth)
+keys=(all site plan namespace monitoring argocd vm_route rbac yaml ansible minio object declared auth spread forwardauth outbox)
 for key in "${keys[@]}"; do printf '%s=false\n' "$key" >> "$output"; done
 
 if [[ ${EVENT_NAME:-} == workflow_dispatch ]]; then
@@ -39,6 +39,8 @@ while IFS= read -r path; do
   # spread: the temporal-workers manifests and their two isolated-k3s tests
   # (the spread rule and the EG5 schema check).
   [[ "$path" == kubernetes/applications/temporal-workers/* || "$path" == scripts/test-temporal-worker-spread.sh || "$path" == scripts/test-temporal-workers-schema.sh ]] && hit[spread]=1
+  # outbox: the shared outbox library and its PostgreSQL 18 suite (units 53-54).
+  [[ "$path" == packages/go/outbox/* ]] && hit[outbox]=1
 done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
 
 if [[ ${hit[all]:-0} == 1 ]]; then
