@@ -145,7 +145,7 @@ to IS-8. Nothing is built: there is no `docs/evidence/unit-55/` (VERIFIED).
   53-54).
 - The `veridex-apps` and `veridex-workers` namespace bundles are reconciled.
   `veridex-workers` is done; `veridex-apps` is UNKNOWN here.
-- The K3s-HA source revision and its licensing/provenance are recorded
+- The K3s-HA source revision and its licensing/provenance are recorded <!-- provider-drift-ok: read-only source platform reference, nothing deployed there -->
   before any code is ported.
 - No production or tenant content until IS-8 closes.
 
