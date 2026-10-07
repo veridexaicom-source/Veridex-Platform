@@ -1,0 +1,41 @@
+name: PR governance
+
+# The PR body is part of the contract (maturity claims), so it is re-validated
+# whenever it is edited. ci.yml runs the same linter on code pushes but is not
+# triggered by body edits, so a body edited after a green run was never
+# re-checked. This workflow is deliberately tiny so an edit does not re-run
+# the cluster tests.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-governance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: PR governance contract
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate pull-request governance contract
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          python3 scripts/lint-pr-governance.py "$RUNNER_TEMP/pr-body.md"
