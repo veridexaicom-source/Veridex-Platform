@@ -209,7 +209,7 @@ REQUIRED_PHRASES = (
 # Owners that must not drift: a unit that is cited, exists, and is still wrong.
 # Each is either security-critical (T-05.1 needs the unit 56 malware scan) or was
 # omitted once before (F30). Keys are the first identifier in the row.
-EXPECTED_OWNERS = {"F30": 61, "F9": 79, "F28": 87, "F24": 67, "T-05.1": 56, "T-05.4": 93, "T-03.1": 98}
+EXPECTED_OWNERS = {"F30": 61, "F9": 79, "F28": 87, "F24": 57, "F18": 51, "T-05.3": 57, "T-05.1": 56, "T-05.4": 93, "T-03.1": 98}
 # Parent gates that must name the source-gate crosswalk they now carry.
 CROSSWALKED_PARENTS = ("EG6", "EG7", "EG8")
 
@@ -383,6 +383,7 @@ FM_MUTATIONS = {
     "weaken EG7 crosswalk": cut(r"(?<=file-operation, browser, share, notification, preview, and duplicate-detection tests \()Section 8\.7\.4"),
     "remove the task crosswalk heading": cut(r"#### 8\.7\.3 Task and deliverable crosswalk"),
     "remove section 8.6": cut(r"### 8\.6 Enterprise File Manager Capability Integration"),
+    "move duplicate detection away from unit 57": cut(r"(?<=authoritative checksums \| )57(?= \| EG7)", "67"),
     "remap F30 to the wrong unit": cut(r"(?<=\| )61 OCR Service(?= \| D7)", "57 OCR Service"),
     "drop the malware-scan owner from T-05.1": cut(r"\| 58, 56 \| EG7 \|", "| 58 | EG7 |"),
     "reverse 56/58 order": swap_units,

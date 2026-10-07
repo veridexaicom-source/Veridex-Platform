@@ -30,8 +30,9 @@ rehearsed, and production sign-off is recorded.
 
 ## 2. Preconditions and Dependencies
 
-- The repository owner approves this proposed revision and resolves conflicts
-  through append-only decisions in `docs/evidence/gate-ledger.md`.
+- The repository owner approved this revision on 2026-10-07 (ledger O42) and
+  resolves later conflicts through append-only decisions in
+  `docs/evidence/gate-ledger.md`.
 - D1 establishes the intended Git revision, cluster UID, API identity, node
   inventory, canonical namespaces, and evidence root before live observations.
 - SOPS + age is the only Git secret mechanism; bootstrap key custody remains
@@ -161,9 +162,12 @@ ADRs and unit-level acceptance details in D1 remain mandatory.
 
 ### 7.2 Coded
 
-Substantive automation, infrastructure manifests, the website, and Auth Service
-exist. The repository contains no substantive service directory other than
-`services/auth-service`; planned application capabilities remain Not yet coded.
+Substantive automation, infrastructure manifests, the website, Auth Service
+(`services/auth-service`), the NATS JetStream declarations service
+(`services/nats-jetstream`), the Temporal worker (`services/temporal-worker`), and
+the outbox library (`packages/go/outbox`) exist. No file-manager, ingestion,
+preview, sync, notification, OCR, NLP, embedding, ranking, search, or metadata
+service source exists; those capabilities remain Not yet coded.
 
 ### 7.3 Declared
 
@@ -193,7 +197,7 @@ tests pass against the tested revision and immutable runtime inputs.
 | Observability and audit (24–34) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | Monitoring declarations exist; live collection not assessed |
 | Stateful data and messaging (38–50) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | CNPG, MinIO, NATS, Redis and Temporal declarations exist; other stores incomplete |
 | Identity and event contracts (51–54) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | Auth source and declaration exist; relay/outbox closure not established |
-| Intake and document processing (55–68) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Architecture/plan records only; no substantive service source found |
+| Intake and document processing (55–68) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Source exists only for the Temporal worker (unit 66, `services/temporal-worker`); no other unit in 55–68 has substantive service source |
 | Authorization, governance and HITL (69–78) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Placeholder GitOps paths do not qualify |
 | Search, RAG and AI safety (79–85, 94–96) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Architecture/plan records only |
 | Compliance and operational services (86–93) | Yes | No | No | Unknown | Unknown | Unknown | `Verified` | Runbook/evidence work exists; service capability not established |
@@ -373,11 +377,11 @@ Every source gap F1-F33 appears in exactly one row.
 | F12, F13, F27 | Persisted notifications, activity feed, email dispatch | 60 Notification Service | D7 / EG7 | Adopted |
 | F15, F16, F19, F20 | Password reset, MFA (TOTP, recovery codes, optional WebAuthn), groups, API-key self-service | 51 Auth Service | D6 / EG6 | Adopted; source exists, live state `UNKNOWN` |
 | F17 | OIDC/OAuth federation | 51 Auth Service (SSO source exists); federation bundle stays dormant | D6 / EG6 | Deferred; see Section 8.7.5 |
-| F18 | SAML | No unit; dormant federation decision | None | Unassigned |
+| F18 | SAML | 51 Auth Service for supported behavior only (archived plan unit 51); no new SAML build before the federation decision | D6 / EG6 | Deferred |
 | F22 | Video transcoding | No unit scope | None | Deferred |
-| F24 | Duplicate detection | 67 Data Consistency Service | D7 / EG7 | Proposed |
+| F24 | Duplicate detection | 57 File Manager (archived plan unit 57) | D7 / EG7 | Adopted |
 | F26 | Compress/extract | No unit scope; archive extraction needs risk scanning and a capacity plan | None | Deferred |
-| F28 | File-event webhooks | 87 Webhook Delivery Service | D10 / EG10 | Proposed |
+| F28 | File-event webhooks | 87 Webhook Delivery Service (archived plan unit 87) | D10 / EG10 | Adopted |
 | F29 | Admin dashboard frontend | 51 Auth Service admin surface plus the APIs of the owning services | D6-D8 / EG6-EG8 | Proposed |
 | F30 | OCR for all documents | 61 OCR Service | D7 / EG7 | Adopted |
 | F31 | AI document analysis | 81-85 RAG services with 94-96 safety controls | D9 / EG9 | Adopted |
@@ -409,7 +413,7 @@ Every source gap F1-F33 appears in exactly one row.
 gate-ledger entry before the plan treats it as settled.
 
 1. Confirm or change the **Proposed** owners: unit 57 for the browser surface
-   (F4, F14), unit 75 for F10, F11, F23, F25, unit 67 for F24, unit 87 for F28,
+   (F4, F14), unit 75 for F10, F11, F23, F25,
    and unit 51 plus owning-service APIs for F29.
 2. Decide whether SAML, LDAP, and OIDC federation (F17, F18) join one dormant
    identity-platform evaluation, as Section 8.7.5 proposes.
@@ -441,7 +445,7 @@ D1 and the applicable parent gate prove them on this target.
 | O-02 File Browser Frontend | Browser route, tree, grid/list, drag-and-drop upload with progress, context actions, breadcrumbs, native preview, ZIP flow, E2E tests | 57 client surface; 58 Preview; 59 Client Sync | D7 / EG7 | Adopted; resolves the unowned frontend as a Proposed owner |
 | O-03 Enterprise Collaboration | Share links, search, tags and metadata, favorites, notifications, activity, dashboard | 57 sharing and client surface; 79-80 search; 75 metadata; 60 notifications | D7-D9, D11 / EG7-EG9, EG11 | Adopted across existing owners |
 | O-04 Authentication Hardening | Password reset, TOTP with recovery codes, optional WebAuthn, groups and ACL integration, API-key self-service | 51 Auth Service | D6 / EG6 | Adopted; federation deferred |
-| O-05 Premium and Administration | Office preview, comments, duplicate detection, locking, admin UI, email, file webhooks | 58 Preview; 75 Metadata; 67 Data Consistency; 51 admin surface; 60 Notifications; 87 Webhook Delivery | D6-D8, D10 / EG6-EG8, EG10 | Adopted except the deferred items below |
+| O-05 Premium and Administration | Office preview, comments, duplicate detection, locking, admin UI, email, file webhooks | 58 Preview; 75 Metadata; 57 duplicate detection; 51 admin surface; 60 Notifications; 87 Webhook Delivery | D6-D8, D10 / EG6-EG8, EG10 | Adopted except the deferred items below |
 
 Gap F30 (OCR for all documents) maps to unit 61, D7, EG7; the source's O-05 scope
 lists it as out of scope because it assumed a separate OCR pipeline, and unit 61
@@ -505,7 +509,7 @@ is traceability, not permission to close several tasks with one test.
 | T-04.4-T-04.5 | D-04.4.1-D-04.5.1 | Groups, membership, ACL integration, admin group UI; API-key self-service and UI | 51 | EG6 |
 | T-05.1 | D-05.1.1 | Asynchronous Office conversion (see the security rule below), immutable cache keyed by source checksum, GitOps manifest, NetworkPolicy, architecture document | 58, 56 | EG7 |
 | T-05.2 | D-05.2.1 | Tenant-scoped comments and real-time updates | 75 | EG8 |
-| T-05.3 | D-05.3.1 | Restart-safe duplicate detection over authoritative checksums | 67 | EG7 |
+| T-05.3 | D-05.3.1 | Restart-safe duplicate detection over authoritative checksums | 57 | EG7 |
 | T-05.4 | D-05.4.1 | Lock lifecycle with expiry; legal-hold separation (see the lock rule below); concurrency and expiry tests | 75, 93 | EG8, EG10 |
 | T-05.5 | D-05.5.1 | Authorized admin dashboard with live tenant, user, group, storage, policy, audit, and health data | 51, 57 | EG6-EG8 |
 | T-05.6 | D-05.6.1 | Idempotent SMTP notification dispatcher | 60 | EG7 |
