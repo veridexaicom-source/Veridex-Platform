@@ -321,11 +321,11 @@ Material status claims in implementation records must be labeled `VERIFIED`,
 
 ### 8.6 Enterprise File Manager Capability Integration
 
-Input: `K3s-HA/eng-design/Enterprise File Manager - Platform Gap Analysis &
+Input: `K3s-HA/eng-design/Enterprise File Manager - Platform Gap Analysis & <!-- provider-drift-ok: historical source platform reference -->
 Integration Plan.md` (DOC-INTEL-FILEMGR-GAP-001 v1.0, 2026-07-03), a read-only
 reference. It is `DOCUMENTED` input, not current-cluster proof.
 
-**Basis and corrections.** The source analysed the earlier Hetzner K3s-HA platform
+**Basis and corrections.** The source analysed the earlier Hetzner K3s-HA platform <!-- provider-drift-ok: historical source platform reference -->
 with a phase 0–7 numbering. Its "Built/Running" statuses, 40–50% coverage
 estimates, node capacity, OpenTofu/Terraform, Velero, and CPX32 statements do not
 transfer to this target and are `UNKNOWN` here. Its capability gaps are adopted as
