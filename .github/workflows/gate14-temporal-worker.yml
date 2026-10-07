@@ -49,8 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: tools/gate14-temporal-worker/go.mod
           cache-dependency-path: tools/gate14-temporal-worker/go.sum
@@ -70,8 +70,8 @@ jobs:
       run:
         working-directory: tools/gate14-c5-harness
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: tools/gate14-c5-harness/go.mod
           cache-dependency-path: tools/gate14-c5-harness/go.sum
@@ -93,7 +93,7 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/gate14-temporal-worker
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build
         run: |
           docker build \
