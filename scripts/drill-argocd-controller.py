@@ -4,26 +4,34 @@
     python scripts/drill-argocd-controller.py --self-test
     python scripts/drill-argocd-controller.py preflight --context veridex-netcup \
         --drift-target configmap/NAME --drift-app APP
-    python scripts/drill-argocd-controller.py e1|e2 --context veridex-netcup \
+    python scripts/drill-argocd-controller.py e1 --context veridex-netcup \
         --breakglass-kubeconfig PATH --drift-target configmap/NAME --drift-app APP \
         --authorization REF
+    python scripts/drill-argocd-controller.py e2 ... --e1-evidence DIR
 
 `preflight` only reads. `e1` and `e2` change the live control plane and refuse to
 start without `--authorization REF` (the owner's recorded authorization) and a
-break-glass kubeconfig path. This script was written and tested against a fake
-cluster only; it has not been run live.
+break-glass kubeconfig path. `e2` also needs `--e1-evidence DIR`, a PASS e1 run of
+the last 24 hours. This script was written and tested against a fake cluster only;
+it has not been run live.
 
 Observation always uses the read-only context. The break-glass kubeconfig is used
-for exactly three actions and nothing else (`check_mutation`):
+for exactly three actions and nothing else (`check_mutation`), and only after the
+kube-system UID read through that same file equals the expected one:
   1. delete pod argocd-application-controller-0 -n argocd
   2. scale statefulset argocd-application-controller -n argocd --replicas=0|1
   3. delete <kind>/<name> -n veridex-policy-test, only for the declared drift target
 
-Safety: reads refuse Secrets, impersonation and --raw; the kube-system UID is
-checked first (exit 2 on mismatch, nothing written); the outage is capped at
-OUTAGE_CAP_S and replicas are restored to 1 in a `finally`; an existing evidence
-directory is never overwritten (exit 3). The break-glass file is never read or
-printed by this script: its path is only handed to kubectl.
+Safety: reads refuse Secrets anywhere in the arguments, impersonation, --raw and
+any flag that redirects the call to another server or user; the outage ends by a
+deadline (OUTAGE_CAP_S minus RESTORE_MARGIN_S), with a short kubectl timeout while
+the controller is down; replicas are restored to 1 in a `finally` (retried and
+confirmed by a read) for errors, Ctrl-C, SIGTERM and SIGHUP, and a loud message
+names the restore command if that fails; evidence is always written, also for a
+partial run; an existing evidence directory is never overwritten (exit 3). A kill
+-9 or power loss cannot be handled: use the restore command in the plan. The
+break-glass file is never read or printed by this script: its path is only handed
+to kubectl.
 """
 
 from __future__ import annotations
@@ -33,6 +41,7 @@ import datetime
 import hashlib
 import json
 import pathlib
+import signal
 import subprocess
 import sys
 import time
@@ -48,20 +57,22 @@ EXPECTED_APPS = 28
 READY_LIMIT_S = 120
 RECONCILE_LIMIT_S = 300
 OUTAGE_CAP_S = 300
+RESTORE_MARGIN_S = 45
 REPAIR_LIMIT_S = 300
 DEFAULT_DWELL_S = 60
 POLL_S = 5
+KUBECTL_TIMEOUT_S = 120
+OUTAGE_KUBECTL_TIMEOUT_S = 30
+RESTORE_ATTEMPTS = 3
+E1_MAX_AGE_S = 24 * 3600
 
 READ_VERBS = {"get", "version"}
-BAD_FLAGS = ("--as", "--as-group", "--as-uid", "--token", "--raw", "--kubeconfig", "--context")
+BAD_FLAGS = ("--as", "--as-group", "--as-uid", "--token", "--raw", "--kubeconfig", "--context", "--user",
+             "--cluster", "--server", "-s", "--certificate-authority", "--client-certificate", "--client-key",
+             "--username", "--password", "--insecure-skip-tls-verify", "--tls-server-name")
 FORBIDDEN_KINDS = {"secret", "secrets"}
-# Kinds a drift target may never be: anything stateful, cluster-scoped or credential-bearing.
-FORBIDDEN_DRIFT_KINDS = {"secret", "secrets", "namespace", "namespaces", "pvc", "persistentvolumeclaim",
-                         "persistentvolumeclaims", "pv", "persistentvolume", "persistentvolumes",
-                         "deployment", "statefulset", "daemonset", "pod", "application", "applications",
-                         "appproject", "appprojects", "serviceaccount", "role", "rolebinding",
-                         "clusterrole", "clusterrolebinding", "networkpolicy", "resourcequota"}
-ALLOWED_DRIFT_KINDS = {"configmap", "service", "cronjob"}
+# Only a ConfigMap may be the drift target: nothing stateful, cluster-scoped, workload-like or credential-bearing.
+ALLOWED_DRIFT_KINDS = {"configmap"}
 
 
 class Refused(Exception):
@@ -70,18 +81,24 @@ class Refused(Exception):
 
 # ---------------------------------------------------------------- guards (tested)
 
+def _kind_tokens(token: str) -> set[str]:
+    """Every kind named by one positional token such as `pods,secrets`, `secret/x` or `secrets.v1`."""
+    return {part.split("/")[0].split(".")[0].lower() for part in token.split(",") if part}
+
+
 def check_read(args: tuple[str, ...]) -> None:
     if not args:
         raise Refused("no arguments")
     if args[0] not in READ_VERBS:
         raise Refused(f"refusing non-read verb {args[0]!r}")
     for a in args:
-        if a in BAD_FLAGS or any(a.startswith(f + "=") for f in BAD_FLAGS):
+        if a in BAD_FLAGS or any(a.startswith(f + "=") for f in BAD_FLAGS if f.startswith("--")):
             raise Refused(f"refusing flag {a!r}")
-    if args[0] == "get" and len(args) > 1:
-        kinds = {kind.split("/")[0].split(".")[0].lower() for kind in args[1].split(",")}
-        if kinds & FORBIDDEN_KINDS:
-            raise Refused(f"refusing to read {args[1]!r}")
+    if args[0] == "get":
+        # Check every non-flag token, wherever it sits (`get -n ns secrets` must not slip through).
+        for a in args[1:]:
+            if not a.startswith("-") and _kind_tokens(a) & FORBIDDEN_KINDS:
+                raise Refused(f"refusing to read {a!r}")
 
 
 def parse_drift_target(value: str) -> tuple[str, str]:
@@ -89,8 +106,8 @@ def parse_drift_target(value: str) -> tuple[str, str]:
     kind = kind.lower()
     if not sep or not name or "/" in name or name.startswith("-") or " " in value:
         raise Refused(f"drift target must be kind/name, got {value!r}")
-    if kind in FORBIDDEN_DRIFT_KINDS or kind not in ALLOWED_DRIFT_KINDS:
-        raise Refused(f"drift kind {kind!r} is not allowed")
+    if kind not in ALLOWED_DRIFT_KINDS:
+        raise Refused(f"drift kind {kind!r} is not allowed (only configmap)")
     return kind, name
 
 
@@ -114,22 +131,38 @@ class Kube:
     def __init__(self, context: str, breakglass: str | None, drift: tuple[str, str] | None):
         self.context, self.breakglass, self.drift = context, breakglass, drift
         self.mutations: list[str] = []
+        self.bg_verified = False
+        self.timeout = KUBECTL_TIMEOUT_S
 
     def _run(self, cmd: list[str]) -> tuple[int, str, str]:
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout)
         except subprocess.TimeoutExpired:
-            return 124, "", "kubectl timed out after 120 s"
+            return 124, "", f"kubectl timed out after {self.timeout} s"
         return p.returncode, p.stdout, p.stderr
 
     def read(self, *args: str) -> tuple[int, str, str]:
         check_read(args)
         return self._run(["kubectl", "--context", self.context, *args])
 
-    def mutate(self, *args: str) -> tuple[int, str, str]:
-        check_mutation(args, self.drift)
+    def verify_breakglass(self) -> None:
+        """The break-glass file must point at the expected cluster before it may change anything."""
         if not self.breakglass:
             raise Refused("no break-glass kubeconfig given")
+        rc, out, _ = self._run(["kubectl", "--kubeconfig", self.breakglass, "get", "namespace", "kube-system",
+                                "-o", "json"])
+        try:
+            uid = json.loads(out)["metadata"]["uid"] if rc == 0 else None
+        except (ValueError, KeyError):
+            uid = None
+        if uid != EXPECTED_UID:
+            raise Refused("break-glass kubeconfig does not point at the expected cluster")
+        self.bg_verified = True
+
+    def mutate(self, *args: str) -> tuple[int, str, str]:
+        check_mutation(args, self.drift)
+        if not self.breakglass or not self.bg_verified:
+            raise Refused("break-glass kubeconfig not verified against the target cluster")
         self.mutations.append(" ".join(args))
         return self._run(["kubectl", "--kubeconfig", self.breakglass, *args])
 
@@ -144,6 +177,10 @@ class Kube:
 
 def utc_now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
+
+
+def stamp(t: datetime.datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def parse_time(value: str | None) -> datetime.datetime | None:
@@ -161,6 +198,7 @@ def summarize_apps(apps: dict) -> dict:
     for a in apps.get("items", []):
         st = a.get("status", {})
         op = st.get("operationState") or {}
+        resources = st.get("resources") or []
         out[a["metadata"]["name"]] = {
             "sync": (st.get("sync") or {}).get("status"),
             "health": (st.get("health") or {}).get("status"),
@@ -170,7 +208,8 @@ def summarize_apps(apps: dict) -> dict:
             "opPhase": op.get("phase"),
             "opRunning": op.get("phase") == "Running",
             "opAutomated": bool(((op.get("operation") or {}).get("initiatedBy") or {}).get("automated")),
-            "outOfSyncResources": sum(1 for r in st.get("resources") or [] if r.get("status") == "OutOfSync"),
+            "outOfSyncResources": sum(1 for r in resources if r.get("status") == "OutOfSync"),
+            "resourceCount": len(resources),
         }
     return out
 
@@ -193,6 +232,13 @@ def stable_pod_uids(pods: dict) -> list[str]:
     return sorted(out)
 
 
+def pvc_states(pvcs: dict) -> list[str]:
+    """PVC identity and whether it is being deleted: a prune of a PVC in use shows as Terminating."""
+    return sorted(f"{p['metadata']['namespace']}/{p['metadata']['name']}:{p['metadata']['uid']}:"
+                  f"{'deleting' if p['metadata'].get('deletionTimestamp') else 'live'}"
+                  for p in pvcs.get("items", []))
+
+
 def pod_ready(pod: dict) -> bool:
     return any(c.get("type") == "Ready" and c.get("status") == "True"
                for c in pod.get("status", {}).get("conditions") or [])
@@ -204,24 +250,40 @@ def snapshot(kube: Kube, main_sha: str) -> dict:
         workloads += kube.json("get", kind, "-A")["items"]
     sts = kube.json("get", "statefulset", CONTROLLER_STS, "-n", ARGO_NS)
     pods = kube.json("get", "pods", "-A")
+    pvcs = kube.json("get", "persistentvolumeclaims", "-A")
     apps = summarize_apps(kube.json("get", "applications.argoproj.io", "-n", ARGO_NS))
     controller = next((p for p in pods["items"] if p["metadata"]["namespace"] == ARGO_NS
                        and p["metadata"]["name"] == CONTROLLER_POD), None)
     return {
-        "taken": utc_now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "taken": stamp(utc_now()),
         "main_sha": main_sha,
         "apps": apps,
+        "resource_counts": {n: a["resourceCount"] for n, a in apps.items()},
         "generations": workload_generations(workloads),
         "pod_uids": stable_pod_uids(pods),
+        "pvcs": pvc_states(pvcs),
         "sts_spec_sha256": sha(sts["spec"]),
         "sts_replicas": sts["spec"].get("replicas"),
         "controller_ready": bool(controller and pod_ready(controller)),
+        "controller_uid": (controller or {}).get("metadata", {}).get("uid"),
         "controller_node": (controller or {}).get("spec", {}).get("nodeName"),
     }
 
 
+def drift_tracked_by(annotation: str, kind: str, name: str) -> str | None:
+    """Argo CD annotation tracking id `app:group/Kind:namespace/name`; None unless it names this object."""
+    app, _, rest = annotation.partition(":")
+    parts = rest.split(":")
+    if not app or len(parts) != 2:
+        return None
+    gk, nsname = parts
+    if gk.split("/")[-1].lower() != kind or nsname != f"{DRIFT_NS}/{name}":
+        return None
+    return app
+
+
 def preflight_checks(snap: dict, apps_expected: int, uid: str, main_sha_now: str,
-                     drift_present: bool, drift_tracked_by: str | None, drift_app: str) -> dict:
+                     drift_present: bool, tracked_by: str | None, drift_app: str) -> dict:
     apps = snap["apps"]
     revs = {a["revision"] for a in apps.values()}
     return {
@@ -229,25 +291,31 @@ def preflight_checks(snap: dict, apps_expected: int, uid: str, main_sha_now: str
         "app_count": {"pass": len(apps) == apps_expected, "count": len(apps)},
         "all_synced_healthy": {"pass": bool(apps) and all(a["sync"] == "Synced" and a["health"] == "Healthy"
                                                            for a in apps.values())},
-        "one_revision_equal_main": {"pass": len(revs) == 1 and next(iter(revs)) == snap["main_sha"] == main_sha_now,
+        "one_revision_equal_main": {"pass": bool(main_sha_now) and len(revs) == 1
+                                    and next(iter(revs)) == snap["main_sha"] == main_sha_now,
                                     "revisions": sorted(r or "" for r in revs)},
         "nothing_out_of_sync": {"pass": all(a["outOfSyncResources"] == 0 for a in apps.values())},
         "no_operation_running": {"pass": not any(a["opRunning"] for a in apps.values())},
         "controller_ready": {"pass": snap["controller_ready"] and snap["sts_replicas"] == 1,
                              "node": snap["controller_node"]},
+        "no_pvc_deleting": {"pass": not any(p.endswith(":deleting") for p in snap["pvcs"])},
         "drift_target_present": {"pass": drift_present},
-        "drift_target_tracked": {"pass": drift_tracked_by == drift_app, "tracked_by": drift_tracked_by},
+        "drift_target_tracked": {"pass": tracked_by is not None and tracked_by == drift_app, "tracked_by": tracked_by},
     }
 
 
 def compare_snapshots(before: dict, after: dict) -> dict:
-    """EG3: nothing but the controller changed. A moved `main` makes the result INVALID."""
-    if before["main_sha"] != after["main_sha"]:
-        return {"result": "INVALID", "reason": "origin/main moved during the window"}
+    """EG3: nothing but the controller changed. A moved or unknown `main` makes the result INVALID."""
+    if not before["main_sha"] or before["main_sha"] != after["main_sha"]:
+        return {"result": "INVALID", "reason": "origin/main moved or could not be read during the window"}
     gen_diff = sorted(set(before["generations"]) ^ set(after["generations"]))
     pod_diff = sorted(set(before["pod_uids"]) ^ set(after["pod_uids"]))
-    ok = not gen_diff and not pod_diff
-    return {"result": "PASS" if ok else "FAIL", "generation_changes": gen_diff, "pod_changes": pod_diff}
+    pvc_diff = sorted(set(before["pvcs"]) ^ set(after["pvcs"]))
+    res_diff = sorted(n for n in set(before["resource_counts"]) | set(after["resource_counts"])
+                      if before["resource_counts"].get(n) != after["resource_counts"].get(n))
+    ok = not (gen_diff or pod_diff or pvc_diff or res_diff)
+    return {"result": "PASS" if ok else "FAIL", "generation_changes": gen_diff, "pod_changes": pod_diff,
+            "pvc_changes": pvc_diff, "resource_count_changes": res_diff}
 
 
 def reconciled_after(apps: dict, moment: datetime.datetime) -> bool:
@@ -269,20 +337,26 @@ class Clock:
         self.sleep, self.now = sleep, now
 
 
-def wait_until(clock: Clock, predicate, limit_s: int):
+def wait_until(clock: Clock, predicate, limit_s: float):
     """Poll predicate until true; return (ok, seconds waited)."""
     start = clock.now()
     while True:
         if predicate():
             return True, (clock.now() - start).total_seconds()
-        if (clock.now() - start).total_seconds() >= limit_s:
-            return False, (clock.now() - start).total_seconds()
-        clock.sleep(POLL_S)
+        waited = (clock.now() - start).total_seconds()
+        if waited >= limit_s:
+            return False, waited
+        clock.sleep(min(POLL_S, max(limit_s - waited, 0)) or POLL_S)
 
 
-def controller_ready_now(kube: Kube) -> bool:
+def controller_pod(kube: Kube) -> dict | None:
     rc, out, _ = kube.read("get", "pod", CONTROLLER_POD, "-n", ARGO_NS, "-o", "json")
-    return rc == 0 and pod_ready(json.loads(out))
+    return json.loads(out) if rc == 0 else None
+
+
+def controller_running(kube: Kube) -> bool:
+    pod = controller_pod(kube)
+    return bool(pod and pod_ready(pod))
 
 
 def apps_now(kube: Kube) -> dict:
@@ -291,57 +365,91 @@ def apps_now(kube: Kube) -> dict:
 
 def run_e1(kube: Kube, clock: Clock, main_sha) -> dict:
     before = snapshot(kube, main_sha())
+    old_uid = before["controller_uid"]
     t0 = clock.now()
     rc, _, err = kube.mutate("delete", "pod", CONTROLLER_POD, "-n", ARGO_NS)
     if rc != 0:
-        return {"experiment": "E1", "result": "FAIL", "reason": f"delete failed: {err.strip()}"}
-    # The old pod can still report Ready for a moment: wait for it to go, then for the new one.
-    wait_until(clock, lambda: not controller_ready_now(kube), 60)
-    ready, ready_s = wait_until(clock, lambda: controller_ready_now(kube), READY_LIMIT_S)
+        return {"experiment": "E1", "result": "FAIL", "reason": f"delete failed: {err.strip()}", "before": before}
+
+    def replaced_and_ready() -> bool:
+        pod = controller_pod(kube)
+        # A new pod (new UID) must be Ready: an untouched old pod proves nothing.
+        return bool(pod and pod_ready(pod) and pod["metadata"]["uid"] != old_uid)
+
+    ready, _ = wait_until(clock, replaced_and_ready, READY_LIMIT_S)
+    ready_s = (clock.now() - t0).total_seconds()  # from the delete command, as the plan SLI says
     back = clock.now()
     reconciled, rec_s = wait_until(clock, lambda: reconciled_after(apps_now(kube), back), RECONCILE_LIMIT_S)
     green, _ = wait_until(clock, lambda: all_green(apps_now(kube)), 60)
     after = snapshot(kube, main_sha())
     cmp_ = compare_snapshots(before, after)
-    ok = ready and reconciled and green and cmp_["result"] == "PASS"
+    ok = ready and ready_s <= READY_LIMIT_S and reconciled and green and cmp_["result"] == "PASS"
     result = "INVALID" if cmp_["result"] == "INVALID" else ("PASS" if ok else "FAIL")
-    return {"experiment": "E1", "result": result, "started": t0.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    return {"experiment": "E1", "result": result, "started": stamp(t0),
             "ready_s": round(ready_s, 1), "ready_limit_s": READY_LIMIT_S, "ready": ready,
             "reconciled_s": round(rec_s, 1), "reconciled_limit_s": RECONCILE_LIMIT_S, "reconciled": reconciled,
             "all_green_after": green, "eg3": cmp_, "before": before, "after": after}
 
 
-def restore_controller(kube: Kube) -> bool:
-    """Idempotent: scale to 1 (a no-op when already 1)."""
-    rc, _, _ = kube.mutate("scale", "statefulset", CONTROLLER_STS, "-n", ARGO_NS, "--replicas=1")
-    return rc == 0
+def restore_controller(kube: Kube, clock: Clock) -> bool:
+    """Scale to 1 and confirm by a read; retried. Idempotent (a no-op when already 1)."""
+    for attempt in range(1, RESTORE_ATTEMPTS + 1):
+        try:
+            kube.mutate("scale", "statefulset", CONTROLLER_STS, "-n", ARGO_NS, "--replicas=1")
+            rc, out, _ = kube.read("get", "statefulset", CONTROLLER_STS, "-n", ARGO_NS, "-o", "json")
+            if rc == 0 and json.loads(out)["spec"].get("replicas") == 1:
+                return True
+        except (Refused, ValueError, KeyError, OSError):
+            pass
+        clock.sleep(POLL_S * attempt)
+    print(f"RESTORE FAILED: the controller may still be at 0 replicas. Run now: kubectl --kubeconfig <break-glass> "
+          f"-n {ARGO_NS} scale statefulset {CONTROLLER_STS} --replicas=1", file=sys.stderr)
+    return False
 
 
 def run_e2(kube: Kube, clock: Clock, main_sha, drift_app: str, dwell_s: int = DEFAULT_DWELL_S) -> dict:
     kind, name = kube.drift
     before = snapshot(kube, main_sha())
     outage_start = clock.now()
-    restored = False
+    deadline = outage_start + datetime.timedelta(seconds=OUTAGE_CAP_S - RESTORE_MARGIN_S)
     drift_deleted = False
+    absent_during = False
     reason = None
+    interrupt: BaseException | None = None
+    kube.timeout = OUTAGE_KUBECTL_TIMEOUT_S  # a hung kubectl must not eat the outage budget
     try:
         rc, _, err = kube.mutate("scale", "statefulset", CONTROLLER_STS, "-n", ARGO_NS, "--replicas=0")
         if rc != 0:
             raise RuntimeError(f"scale to 0 failed: {err.strip()}")
-        wait_until(clock, lambda: not controller_ready_now(kube), 60)
+        remaining = (deadline - clock.now()).total_seconds()
+        down, _ = wait_until(clock, lambda: not controller_running(kube), min(60, max(remaining, 0)))
+        if not down:
+            raise RuntimeError("controller still running after scale to 0; no outage, drift not created")
+        if clock.now() >= deadline:
+            raise RuntimeError("no time left in the outage window; drift not created")
         rc, _, err = kube.mutate("delete", kind, name, "-n", DRIFT_NS)
         drift_deleted = rc == 0
         if not drift_deleted:
             raise RuntimeError(f"drift delete failed: {err.strip()}")
-        dwell = min(dwell_s, OUTAGE_CAP_S - 30)
-        clock.sleep(max(dwell, 0))
-    except Exception as exc:  # noqa: BLE001 - the restore below must run for any failure
+        remaining = (deadline - clock.now()).total_seconds()
+        clock.sleep(max(min(dwell_s, remaining), 0))
+        # While the controller is down the target must still be gone, or the outage proved nothing.
+        absent_during = kube.read("get", kind, name, "-n", DRIFT_NS)[0] != 0
+        if not absent_during:
+            raise RuntimeError("drift target present at the end of the outage; not an outage proof")
+    except BaseException as exc:  # noqa: BLE001 - the restore below must run for any failure or interrupt
         reason = f"{type(exc).__name__}: {exc}"
+        if not isinstance(exc, Exception):
+            interrupt = exc
     finally:
-        restored = restore_controller(kube)
-    outage_s = (clock.now() - outage_start).total_seconds()
+        restored = restore_controller(kube, clock)
+        kube.timeout = KUBECTL_TIMEOUT_S
+    outage_end = clock.now()
+    outage_s = (outage_end - outage_start).total_seconds()
+    if interrupt is not None:
+        raise interrupt
+    ready, ready_s = wait_until(clock, lambda: controller_running(kube), READY_LIMIT_S) if restored else (False, 0)
     back = clock.now()
-    ready, ready_s = wait_until(clock, lambda: controller_ready_now(kube), READY_LIMIT_S) if restored else (False, 0)
 
     def repaired() -> bool:
         return kube.read("get", kind, name, "-n", DRIFT_NS)[0] == 0
@@ -350,35 +458,59 @@ def run_e2(kube: Kube, clock: Clock, main_sha, drift_app: str, dwell_s: int = DE
     app = apps_now(kube).get(drift_app, {})
     finished = parse_time(app.get("opFinishedAt"))
     # The repairing operation must be automated and must have finished after the controller returned.
-    automated = bool(app.get("opAutomated")) and finished is not None and finished >= back
+    automated = bool(app.get("opAutomated")) and finished is not None and finished >= outage_end
     green, _ = wait_until(clock, lambda: all_green(apps_now(kube)), 60) if restored else (False, 0)
     after = snapshot(kube, main_sha())
     cmp_ = compare_snapshots(before, after)
-    # Pods of the controller are excluded from the pod set; replicas and spec are checked by EG6.
-    ok = (reason is None and restored and ready and fixed and automated and green
+    ok = (reason is None and restored and absent_during and ready and fixed and automated and green
           and outage_s <= OUTAGE_CAP_S and cmp_["result"] == "PASS")
     result = "INVALID" if cmp_["result"] == "INVALID" else ("PASS" if ok else "FAIL")
     return {"experiment": "E2", "result": result, "reason": reason, "outage_s": round(outage_s, 1),
-            "outage_cap_s": OUTAGE_CAP_S, "restored": restored, "ready": ready, "ready_s": round(ready_s, 1),
-            "drift_repaired": fixed, "repair_s": round(fix_s, 1), "repair_limit_s": REPAIR_LIMIT_S,
-            "repair_by_automation": automated, "all_green_after": green, "eg3": cmp_,
-            "returned": back.strftime("%Y-%m-%dT%H:%M:%SZ"), "before": before, "after": after}
+            "outage_cap_s": OUTAGE_CAP_S, "restored": restored, "drift_absent_during_outage": absent_during,
+            "ready": ready, "ready_s": round(ready_s, 1), "drift_repaired": fixed, "repair_s": round(fix_s, 1),
+            "repair_limit_s": REPAIR_LIMIT_S, "repair_by_automation": automated, "all_green_after": green,
+            "eg3": cmp_, "returned": stamp(back), "before": before, "after": after}
 
 
 def end_state(kube: Kube, preflight_snap: dict, main_sha) -> dict:
     snap = snapshot(kube, main_sha())
-    ok = (snap["sts_replicas"] == 1 and snap["controller_ready"]
-          and snap["sts_spec_sha256"] == preflight_snap["sts_spec_sha256"])
+    drift_present = kube.read("get", kube.drift[0], kube.drift[1], "-n", DRIFT_NS)[0] == 0
+    spec_same = snap["sts_spec_sha256"] == preflight_snap["sts_spec_sha256"]
+    green = all_green(snap["apps"])
+    ok = snap["sts_replicas"] == 1 and snap["controller_ready"] and spec_same and green and drift_present
     return {"result": "PASS" if ok else "FAIL", "replicas": snap["sts_replicas"],
-            "spec_unchanged": snap["sts_spec_sha256"] == preflight_snap["sts_spec_sha256"],
+            "controller_ready": snap["controller_ready"], "spec_unchanged": spec_same,
+            "all_green": green, "drift_target_present": drift_present,
             "break_glass_actions": list(kube.mutations)}
+
+
+def check_e1_evidence(path: pathlib.Path, now: datetime.datetime) -> str | None:
+    """None when `path` holds an unmodified PASS e1 run that is recent; else the reason it is not."""
+    try:
+        sums = json.loads((path / "SHA256SUMS.json").read_text(encoding="utf-8"))
+        raw = (path / "e1.json").read_bytes()
+        if sums.get("e1.json") != hashlib.sha256(raw).hexdigest():
+            return "e1.json does not match SHA256SUMS.json"
+        e1 = json.loads(raw)
+        pre = json.loads((path / "preflight.json").read_bytes())
+        if sums.get("preflight.json") != hashlib.sha256((path / "preflight.json").read_bytes()).hexdigest():
+            return "preflight.json does not match SHA256SUMS.json"
+    except (OSError, ValueError):
+        return "e1 evidence is missing or unreadable"
+    if e1.get("result") != "PASS":
+        return "e1 did not PASS"
+    if not pre.get("checks", {}).get("target_uid", {}).get("pass"):
+        return "e1 ran against another cluster"
+    started = parse_time(e1.get("started"))
+    if started is None or (now - started).total_seconds() > E1_MAX_AGE_S:
+        return "e1 evidence is older than 24 hours"
+    return None
 
 
 # ---------------------------------------------------------------- evidence and CLI
 
 def write_evidence(out_root: pathlib.Path, files: dict) -> pathlib.Path:
-    stamp = utc_now().strftime("%Y%m%dT%H%M%SZ")
-    out = out_root / f"drill-{stamp}"
+    out = out_root / f"drill-{utc_now().strftime('%Y%m%dT%H%M%SZ')}"
     if out.exists():
         raise SystemExit(f"{out} exists; refusing to overwrite")
     out.mkdir(parents=True)
@@ -394,7 +526,10 @@ def write_evidence(out_root: pathlib.Path, files: dict) -> pathlib.Path:
 def git_main_sha() -> str:
     p = subprocess.run(["git", "ls-remote", "origin", "refs/heads/main"], capture_output=True, text=True,
                        cwd=REPO, timeout=60)
-    return p.stdout.split()[0] if p.returncode == 0 and p.stdout.strip() else ""
+    sha_ = p.stdout.split()[0] if p.returncode == 0 and p.stdout.strip() else ""
+    if not sha_:
+        raise RuntimeError("could not read origin/main")
+    return sha_
 
 
 def cluster_uid(kube: Kube) -> str:
@@ -406,10 +541,12 @@ def drift_tracking(kube: Kube) -> tuple[bool, str | None]:
     rc, out, _ = kube.read("get", kind, name, "-n", DRIFT_NS, "-o", "json")
     if rc != 0:
         return False, None
-    meta = json.loads(out)["metadata"]
-    label = (meta.get("labels") or {}).get("app.kubernetes.io/instance")
-    ann = (meta.get("annotations") or {}).get("argocd.argoproj.io/tracking-id", "")
-    return True, (ann.split(":")[0] if ann else label)
+    ann = (json.loads(out)["metadata"].get("annotations") or {}).get("argocd.argoproj.io/tracking-id", "")
+    return True, drift_tracked_by(ann, kind, name)
+
+
+def _raise_on_signal(signum, _frame):
+    raise KeyboardInterrupt(f"signal {signum}")
 
 
 def main(argv=None) -> int:
@@ -421,6 +558,7 @@ def main(argv=None) -> int:
     ap.add_argument("--drift-target")
     ap.add_argument("--drift-app")
     ap.add_argument("--authorization", help="reference of the owner's recorded authorization")
+    ap.add_argument("--e1-evidence", help="directory of a PASS e1 run (required for e2)")
     ap.add_argument("--dwell", type=int, default=DEFAULT_DWELL_S)
     ap.add_argument("--out", default=DEFAULT_OUT)
     args = ap.parse_args(argv)
@@ -434,30 +572,65 @@ def main(argv=None) -> int:
     except Refused as exc:
         print(exc, file=sys.stderr)
         return 2
-    if args.command != "preflight" and (not args.authorization or not args.breakglass_kubeconfig):
+    live = args.command != "preflight"
+    if live and (not args.authorization or not args.breakglass_kubeconfig):
         print("e1/e2 need --authorization and --breakglass-kubeconfig", file=sys.stderr)
         return 2
+    if args.command == "e2":
+        problem = check_e1_evidence(pathlib.Path(args.e1_evidence), utc_now()) if args.e1_evidence \
+            else "e2 needs --e1-evidence"
+        if problem:
+            print(problem, file=sys.stderr)
+            return 2
     kube = Kube(args.context, args.breakglass_kubeconfig, drift)
     uid = cluster_uid(kube)
     if uid != EXPECTED_UID:
         print(f"target UID mismatch: {uid}", file=sys.stderr)
         return 2
+    if live:
+        try:
+            kube.verify_breakglass()
+        except Refused as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        for name in ("SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), _raise_on_signal)
     clock = Clock()
-    main_sha = git_main_sha
-    snap0 = snapshot(kube, main_sha())
+    snap0 = snapshot(kube, git_main_sha())
     present, tracked = drift_tracking(kube)
-    pre = preflight_checks(snap0, EXPECTED_APPS, uid, main_sha(), present, tracked, args.drift_app)
+    pre = preflight_checks(snap0, EXPECTED_APPS, uid, git_main_sha(), present, tracked, args.drift_app)
     files = {"preflight.json": {"checks": pre, "snapshot": snap0, "authorization": args.authorization}}
     ok = all(c["pass"] for c in pre.values())
-    if args.command != "preflight" and ok:
-        run = run_e1 if args.command == "e1" else (lambda k, c, m: run_e2(k, c, m, args.drift_app, args.dwell))
-        files[f"{args.command}.json"] = run(kube, clock, main_sha)
-        files["end-state.json"] = end_state(kube, snap0, main_sha)
-        ok = files[f"{args.command}.json"]["result"] == "PASS" and files["end-state.json"]["result"] == "PASS"
-    elif args.command != "preflight":
+    interrupted: BaseException | None = None
+    if live and ok:
+        exp = args.command
+        try:
+            if exp == "e1":
+                files["e1.json"] = run_e1(kube, clock, git_main_sha)
+            else:
+                files["e2.json"] = run_e2(kube, clock, git_main_sha, args.drift_app, args.dwell)
+        except BaseException as exc:  # noqa: BLE001 - always record a partial run
+            files[f"{exp}.json"] = {"experiment": exp.upper(), "result": "ERROR", "reason": f"{type(exc).__name__}: {exc}",
+                                    "break_glass_actions": list(kube.mutations)}
+            if not isinstance(exc, Exception):
+                interrupted = exc
+        try:
+            files["end-state.json"] = end_state(kube, snap0, git_main_sha)
+        except BaseException as exc:  # noqa: BLE001
+            files["end-state.json"] = {"result": "ERROR", "reason": f"{type(exc).__name__}: {exc}",
+                                       "break_glass_actions": list(kube.mutations)}
+        ok = files[f"{exp}.json"]["result"] == "PASS" and files["end-state.json"]["result"] == "PASS"
+    elif live:
         print("preflight failed; nothing was changed", file=sys.stderr)
+    files["verdict.json"] = {"command": args.command, "overall": "PASS" if ok else "FAIL",
+                             "preflight": all(c["pass"] for c in pre.values()),
+                             "experiment": files.get(f"{args.command}.json", {}).get("result"),
+                             "end_state": files.get("end-state.json", {}).get("result")}
     out = write_evidence(REPO / args.out, files)
     print(f"{args.command}: {'PASS' if ok else 'FAIL'} -> {out}")
+    if interrupted is not None:
+        return 130
     return 0 if ok else 1
 
 

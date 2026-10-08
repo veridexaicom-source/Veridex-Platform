@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -10,11 +11,13 @@ spec = importlib.util.spec_from_file_location(
 d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
 
+REAL_CLOCK = d.Clock
 UTC = datetime.timezone.utc
 T0 = datetime.datetime(2026, 10, 9, 12, 0, 0, tzinfo=UTC)
+OLD = T0 - datetime.timedelta(days=1)
 MAIN = "f" * 40
-REAL_CLOCK = d.Clock
 DRIFT = ("configmap", "drill-target")
+TRACK = "policy-test:/ConfigMap:veridex-policy-test/drill-target"
 
 
 def iso(t):
@@ -22,51 +25,75 @@ def iso(t):
 
 
 class FakeCluster:
-    """Tiny simulation of the Argo CD control plane. Time moves only through sleep()."""
+    """Small simulation of the Argo CD control plane. Time moves only through sleep().
+
+    Options switch on one failure each, so a test can show the harness notices it.
+    """
 
     def __init__(self, uid=d.EXPECTED_UID, fail_scale0=False, heal=True, ready_after=20, heal_after=10,
-                 stuck_controller=False, mutate_workload_on_restart=False):
+                 stuck_running=False, mutate_workload=False, delete_noop=False, stale_reconcile=False,
+                 unsynced_after=False, manual_op=False, stale_op=False, resource_change=False,
+                 pvc_deleting=False, drift_delete_noop=False, restore_noop=False, restore_flaky=False,
+                 drift_delete_fails=False, delete_pod_fails=False):
         self.now = T0
         self.uid = uid
         self.replicas = 1
-        self.ctl_up_at = T0 - datetime.timedelta(hours=1)  # pod ready since
-        self.ctl_down = False
+        self.ctl_up_at = T0 - datetime.timedelta(hours=1)
+        self.pod_gone_at = None
+        self.ctl_uid = "ctl-0"
+        self.n = 0
         self.target_exists = True
-        self.heal, self.ready_after, self.heal_after = heal, ready_after, heal_after
-        self.fail_scale0, self.stuck = fail_scale0, stuck_controller
-        self.mutate_workload = mutate_workload_on_restart
-        self.deploy_gen = 1
         self.returned_at = None
         self.calls = []
+        self.scale1_calls = 0
+        self.__dict__.update(heal=heal, ready_after=ready_after, heal_after=heal_after, fail_scale0=fail_scale0,
+                             stuck_running=stuck_running, mutate_workload=mutate_workload, delete_noop=delete_noop,
+                             stale_reconcile=stale_reconcile, unsynced_after=unsynced_after, manual_op=manual_op,
+                             stale_op=stale_op, resource_change=resource_change, pvc_deleting=pvc_deleting,
+                             drift_delete_noop=drift_delete_noop, restore_noop=restore_noop,
+                             restore_flaky=restore_flaky, drift_delete_fails=drift_delete_fails,
+                             delete_pod_fails=delete_pod_fails)
+        self.deploy_gen = 1
+        self.on_delete_drift = None
 
-    # clock
     def clock(self):
         return REAL_CLOCK(sleep=self.sleep, now=lambda: self.now)
 
     def sleep(self, s):
         self.now += datetime.timedelta(seconds=s)
 
-    # state
+    def _new_pod(self):
+        self.n += 1
+        self.ctl_uid = f"ctl-{self.n}"
+        self.ctl_up_at = self.now + datetime.timedelta(seconds=self.ready_after)
+        self.returned_at = self.ctl_up_at
+
+    def controller_exists(self):
+        if self.replicas == 0:
+            return self.stuck_running or (self.pod_gone_at is not None and self.now < self.pod_gone_at)
+        return True
+
     def controller_ready(self):
-        if self.replicas == 0 or self.stuck and self.returned_at:
-            return False
+        if self.replicas == 0:
+            return self.controller_exists()
         return self.now >= self.ctl_up_at
 
-    def reconciled_at(self):
-        if not self.controller_ready():
-            return iso(T0 - datetime.timedelta(hours=1))
-        return iso(max(self.ctl_up_at, self.now - datetime.timedelta(seconds=1)))
+    def back(self):
+        return self.returned_at is not None and self.replicas == 1 and self.now >= self.returned_at
 
     def healed(self):
-        return self.heal and self.returned_at and self.now >= self.returned_at + datetime.timedelta(seconds=self.heal_after)
+        return self.heal and self.back() and self.now >= self.returned_at + datetime.timedelta(seconds=self.heal_after)
 
     def handle(self, argv):
         self.calls.append(argv)
         if argv[:2] == ["delete", "pod"]:
-            self.ctl_up_at = self.now + datetime.timedelta(seconds=self.ready_after)
-            self.returned_at = self.ctl_up_at
-            if self.mutate_workload:
-                self.deploy_gen += 1
+            if self.delete_pod_fails:
+                return 1, "", "forbidden"
+            if not self.delete_noop:
+                self._new_pod()
+                if self.mutate_workload:
+                    self.deploy_gen += 1
+                self.sleep(30)  # kubectl delete waits for the termination grace period
             return 0, "", ""
         if argv[:2] == ["scale", "statefulset"]:
             n = int(argv[-1].split("=")[1])
@@ -74,24 +101,40 @@ class FakeCluster:
                 if self.fail_scale0:
                     return 1, "", "forbidden"
                 self.replicas = 0
-            elif self.replicas == 0:
-                self.replicas = 1
-                self.ctl_up_at = self.now + datetime.timedelta(seconds=self.ready_after)
-                self.returned_at = self.ctl_up_at
+                self.pod_gone_at = self.now + datetime.timedelta(seconds=5)
+            else:
+                self.scale1_calls += 1
+                if self.restore_noop or (self.restore_flaky and self.scale1_calls == 1):
+                    return 0, "", ""
+                if self.replicas == 0:
+                    self.replicas = 1
+                    self._new_pod()
             return 0, "", ""
         if argv[0] == "delete":
-            self.target_exists = False
+            if self.on_delete_drift:
+                self.on_delete_drift()
+            if self.drift_delete_fails:
+                return 1, "", "boom"
+            if not self.drift_delete_noop:
+                self.target_exists = False
             return 0, "", ""
         if argv[:2] == ["get", "namespace"]:
             return 0, json.dumps({"metadata": {"uid": self.uid}}), ""
         if argv[:2] == ["get", "pod"] and argv[2] == d.CONTROLLER_POD:
-            return 0, json.dumps(self._pod(d.CONTROLLER_POD, "argocd", "ctl", self.controller_ready())), ""
+            if not self.controller_exists():
+                return 1, "", "NotFound"
+            return 0, json.dumps(self._pod(d.CONTROLLER_POD, "argocd", self.ctl_uid, self.controller_ready())), ""
         if argv[:2] == ["get", "pods"]:
             items = [self._pod("echo", "veridex-policy-test", "u1", True),
                      self._pod("job-pod", "veridex-policy-test", "u2", True, owner="Job")]
-            if self.replicas:
-                items.append(self._pod(d.CONTROLLER_POD, "argocd", "ctl", self.controller_ready()))
+            if self.controller_exists():
+                items.append(self._pod(d.CONTROLLER_POD, "argocd", self.ctl_uid, self.controller_ready()))
             return 0, json.dumps({"items": items}), ""
+        if argv[:2] == ["get", "persistentvolumeclaims"]:
+            meta = {"namespace": "veridex-database", "name": "data-0", "uid": "pvc-1"}
+            if self.pvc_deleting and self.back():
+                meta["deletionTimestamp"] = iso(self.now)
+            return 0, json.dumps({"items": [{"metadata": meta}]}), ""
         if argv[0] == "get" and argv[1] in ("deployments", "statefulsets", "daemonsets"):
             items = []
             if argv[1] == "deployments":
@@ -105,8 +148,10 @@ class FakeCluster:
             exists = self.target_exists or self.healed()
             if self.healed():
                 self.target_exists = True
-            return (0, json.dumps({"metadata": {"name": DRIFT[1], "annotations": {
-                "argocd.argoproj.io/tracking-id": "policy-test:/ConfigMap:ns/drill-target"}}}), "") if exists else (1, "", "NotFound")
+            if not exists:
+                return 1, "", "NotFound"
+            return 0, json.dumps({"metadata": {"name": DRIFT[1], "annotations": {
+                "argocd.argoproj.io/tracking-id": TRACK}}}), ""
         raise AssertionError(f"fake cluster: unhandled {argv}")
 
     def _pod(self, name, ns, uid, ready, owner=None):
@@ -117,29 +162,50 @@ class FakeCluster:
                 "status": {"conditions": [{"type": "Ready", "status": "True" if ready else "False"}]}}
 
     def _app(self, i):
-        finished = iso(self.returned_at + datetime.timedelta(seconds=self.heal_after)) if self.returned_at else iso(T0 - datetime.timedelta(days=1))
-        return {"metadata": {"name": f"app-{i}" if i else "policy-test"},
-                "status": {"sync": {"status": "Synced", "revision": MAIN}, "health": {"status": "Healthy"},
-                           "reconciledAt": self.reconciled_at(),
+        name = "policy-test" if i == 0 else f"app-{i}"
+        back = self.back()
+        reconciled = iso(OLD) if self.stale_reconcile else (
+            iso(max(self.ctl_up_at, self.now - datetime.timedelta(seconds=1))) if self.controller_ready()
+            else iso(OLD))
+        finished = iso(OLD) if (self.stale_op or not self.returned_at) else iso(self.returned_at + datetime.timedelta(seconds=self.heal_after))
+        sync = "OutOfSync" if (self.unsynced_after and back and i == 3) else "Synced"
+        extra = 1 if (self.resource_change and back) else 0
+        return {"metadata": {"name": name},
+                "status": {"sync": {"status": sync, "revision": MAIN}, "health": {"status": "Healthy"},
+                           "reconciledAt": reconciled,
+                           "resources": [{"status": "Synced"}] * (3 + extra),
                            "operationState": {"phase": "Succeeded", "finishedAt": finished,
-                                              "operation": {"initiatedBy": {"automated": True}}}}}
+                                              "operation": {"initiatedBy": {"automated": not self.manual_op}}}}}
 
 
 class FakeKube(d.Kube):
-    def __init__(self, cluster, breakglass="/dev/null", drift=DRIFT):
+    def __init__(self, cluster, breakglass="/bg", drift=DRIFT, bg_cluster=None):
         super().__init__("ctx", breakglass, drift)
-        self.cluster = cluster
+        self.cluster, self.bg_cluster = cluster, bg_cluster
 
     def _run(self, cmd):
-        argv = [a for a in cmd[1:]]
+        argv = list(cmd[1:])
+        target = self.cluster
+        if argv[0] == "--kubeconfig":
+            target = self.bg_cluster or self.cluster
         if argv[0] in ("--context", "--kubeconfig"):
             argv = argv[2:]
-        return self.cluster.handle(argv)
+        return target.handle(argv)
 
 
 def make(**kw):
     c = FakeCluster(**kw)
-    return c, FakeKube(c)
+    k = FakeKube(c)
+    k.verify_breakglass()
+    return c, k
+
+
+def run_e2(k, c, **kw):
+    return d.run_e2(k, c.clock(), lambda: MAIN, "policy-test", **kw)
+
+
+def run_e1(k, c):
+    return d.run_e1(k, c.clock(), lambda: MAIN)
 
 
 # ---------------------------------------------------------------- guards
@@ -148,10 +214,12 @@ def make(**kw):
     ("delete", "pod", "other-pod", "-n", "argocd"),
     ("delete", "pod", d.CONTROLLER_POD, "-n", "kube-system"),
     ("scale", "statefulset", d.CONTROLLER_STS, "-n", "argocd", "--replicas=2"),
+    ("scale", "statefulset", d.CONTROLLER_STS, "--replicas=0", "-n", "argocd"),
     ("scale", "deployment", "argocd-server", "-n", "argocd", "--replicas=0"),
     ("delete", "namespace", "veridex-policy-test"),
     ("delete", "configmap", "other", "-n", "veridex-policy-test"),
     ("delete", "configmap", "drill-target", "-n", "veridex-auth"),
+    ("delete", "cm", "drill-target", "-n", "veridex-policy-test"),
     ("patch", "statefulset", d.CONTROLLER_STS, "-n", "argocd", "-p", "{}"),
     ("exec", "-n", "argocd", d.CONTROLLER_POD, "--", "sh"),
 ])
@@ -165,23 +233,34 @@ def test_mutation_guard_allows_exactly_three():
     d.check_mutation(("scale", "statefulset", d.CONTROLLER_STS, "-n", "argocd", "--replicas=0"), None)
     d.check_mutation(("scale", "statefulset", d.CONTROLLER_STS, "-n", "argocd", "--replicas=1"), None)
     d.check_mutation(("delete", "configmap", "drill-target", "-n", "veridex-policy-test"), DRIFT)
-    with pytest.raises(d.Refused):  # a drift target is only allowed when declared
+    with pytest.raises(d.Refused):
         d.check_mutation(("delete", "configmap", "drill-target", "-n", "veridex-policy-test"), None)
 
 
 @pytest.mark.parametrize("args", [
     ("get", "secrets", "-n", "argocd"), ("get", "secret/x", "-n", "argocd"), ("get", "pods,secrets", "-A"),
+    ("get", "-n", "argocd", "secrets"), ("get", "-A", "secret"), ("get", "-n", "argocd", "Secrets.v1"),
     ("get", "pods", "--as=admin"), ("get", "pods", "--as", "admin"), ("get", "--raw", "/api"),
-    ("get", "pods", "--token=x"), ("get", "pods", "--kubeconfig=/x"), ("delete", "pod", "x"),
-    ("logs", "x"), ("apply", "-f", "x"),
+    ("get", "pods", "--token=x"), ("get", "pods", "--kubeconfig=/x"), ("get", "pods", "--user=x"),
+    ("get", "pods", "--server=https://x"), ("get", "pods", "-s", "https://x"), ("get", "pods", "--cluster=x"),
+    ("get", "pods", "--insecure-skip-tls-verify"), ("get", "pods", "--client-key=/k"), ("delete", "pod", "x"),
+    ("logs", "x"), ("apply", "-f", "x"), (),
 ])
 def test_read_guard_refuses(args):
     with pytest.raises(d.Refused):
         d.check_read(args)
 
 
+def test_read_guard_allows_the_reads_the_harness_makes():
+    for a in [("get", "pods", "-A", "-o", "json"), ("get", "namespace", "kube-system", "-o", "json"),
+              ("get", "pod", d.CONTROLLER_POD, "-n", "argocd", "-o", "json"), ("version",),
+              ("get", "persistentvolumeclaims", "-A", "-o", "json")]:
+        d.check_read(a)
+
+
 @pytest.mark.parametrize("target", ["secret/x", "namespace/x", "pvc/x", "deployment/x", "application/x", "noslash",
-                                    "configmap/", "configmap/a/b", "configmap/-x", "node/x", "role/x"])
+                                    "configmap/", "configmap/a/b", "configmap/-x", "node/x", "role/x",
+                                    "service/x", "cronjob/x", "cm/x"])
 def test_drift_target_refused(target):
     with pytest.raises(d.Refused):
         d.parse_drift_target(target)
@@ -191,198 +270,554 @@ def test_drift_target_allowed():
     assert d.parse_drift_target("ConfigMap/x") == ("configmap", "x")
 
 
-def test_mutation_needs_breakglass():
+# ---------------------------------------------------------------- break-glass identity
+
+def test_mutation_needs_a_verified_breakglass():
     c = FakeCluster()
+    k = FakeKube(c)
+    with pytest.raises(d.Refused):
+        k.mutate("delete", "pod", d.CONTROLLER_POD, "-n", "argocd")
     with pytest.raises(d.Refused):
         FakeKube(c, breakglass=None).mutate("delete", "pod", d.CONTROLLER_POD, "-n", "argocd")
-    assert c.calls == []
+    assert not any(a[0] in ("delete", "scale") for a in c.calls)
+
+
+def test_breakglass_pointing_at_another_cluster_is_refused():
+    read_cluster, other = FakeCluster(), FakeCluster(uid="some-other-cluster")
+    k = FakeKube(read_cluster, bg_cluster=other)
+    with pytest.raises(d.Refused):
+        k.verify_breakglass()
+    with pytest.raises(d.Refused):
+        k.mutate("scale", "statefulset", d.CONTROLLER_STS, "-n", "argocd", "--replicas=0")
+    assert not any(a[0] in ("delete", "scale") for a in other.calls + read_cluster.calls)
+
+
+def test_breakglass_unreadable_or_garbage_is_refused():
+    c = FakeCluster()
+    k = FakeKube(c)
+    k._run = lambda cmd: (1, "", "no such file")
+    with pytest.raises(d.Refused):
+        k.verify_breakglass()
+    k._run = lambda cmd: (0, "not json", "")
+    with pytest.raises(d.Refused):
+        k.verify_breakglass()
 
 
 # ---------------------------------------------------------------- helpers
 
-def test_compare_snapshots_flags_changes_and_main_move():
-    a = {"main_sha": "a", "generations": ["x:1"], "pod_uids": ["p:1"]}
+def snap(**over):
+    base = {"main_sha": "a", "generations": ["x:1"], "pod_uids": ["p:1"], "pvcs": ["ns/p:1:live"],
+            "resource_counts": {"app": 3}}
+    base.update(over)
+    return base
+
+
+def test_compare_snapshots():
+    a = snap()
     assert d.compare_snapshots(a, dict(a))["result"] == "PASS"
-    assert d.compare_snapshots(a, {**a, "generations": ["x:2"]})["result"] == "FAIL"
-    assert d.compare_snapshots(a, {**a, "pod_uids": []})["result"] == "FAIL"
-    assert d.compare_snapshots(a, {**a, "main_sha": "b"})["result"] == "INVALID"
+    assert d.compare_snapshots(a, snap(generations=["x:2"]))["result"] == "FAIL"
+    assert d.compare_snapshots(a, snap(pod_uids=[]))["result"] == "FAIL"
+    assert d.compare_snapshots(a, snap(pvcs=["ns/p:1:deleting"]))["result"] == "FAIL"
+    assert d.compare_snapshots(a, snap(pvcs=[]))["result"] == "FAIL"
+    assert d.compare_snapshots(a, snap(resource_counts={"app": 2}))["result"] == "FAIL"
+    assert d.compare_snapshots(a, snap(resource_counts={"app": 3, "new": 1}))["result"] == "FAIL"
+    assert d.compare_snapshots(a, snap(main_sha="b"))["result"] == "INVALID"
+    assert d.compare_snapshots(snap(main_sha=""), snap(main_sha=""))["result"] == "INVALID"
 
 
-def test_stable_pod_uids_skips_job_pods_and_controller():
+def test_stable_pod_uids_and_pvc_states():
     c = FakeCluster()
-    uids = d.stable_pod_uids(json.loads(c.handle(["get", "pods", "-A"])[1]))
-    assert uids == ["veridex-policy-test/echo:u1"]
+    assert d.stable_pod_uids(json.loads(c.handle(["get", "pods", "-A"])[1])) == ["veridex-policy-test/echo:u1"]
+    c.pvc_deleting, c.returned_at, c.replicas = True, T0 - datetime.timedelta(minutes=1), 1
+    assert d.pvc_states(json.loads(c.handle(["get", "persistentvolumeclaims", "-A"])[1])) == \
+        ["veridex-database/data-0:pvc-1:deleting"]
+
+
+def test_summarize_apps_counts_resource_level_out_of_sync():
+    apps = {"items": [{"metadata": {"name": "a"}, "status": {
+        "sync": {"status": "Synced"}, "health": {"status": "Healthy"},
+        "resources": [{"status": "Synced"}, {"status": "OutOfSync"}]}}]}
+    s = d.summarize_apps(apps)["a"]
+    assert s["outOfSyncResources"] == 1 and s["resourceCount"] == 2
+
+
+@pytest.mark.parametrize("ann,app", [
+    (TRACK, "policy-test"),
+    ("other:/ConfigMap:veridex-policy-test/drill-target", "other"),
+])
+def test_drift_tracked_by_accepts(ann, app):
+    assert d.drift_tracked_by(ann, "configmap", "drill-target") == app
+
+
+@pytest.mark.parametrize("ann", ["", "garbage", "policy-test:/Service:veridex-policy-test/drill-target",
+                                 "policy-test:/ConfigMap:veridex-policy-test/other",
+                                 "policy-test:/ConfigMap:veridex-auth/drill-target",
+                                 ":/ConfigMap:veridex-policy-test/drill-target", "a:b:c:d"])
+def test_drift_tracked_by_rejects(ann):
+    assert d.drift_tracked_by(ann, "configmap", "drill-target") is None
 
 
 def test_preflight_catches_each_precondition():
     c, k = make()
-    snap = d.snapshot(k, MAIN)
+    base = d.snapshot(k, MAIN)
 
-    def run(**over):
-        s = json.loads(json.dumps(snap))
-        for key, val in over.items():
-            s[key] = val
-        return d.preflight_checks(s, d.EXPECTED_APPS, d.EXPECTED_UID, MAIN, True, "policy-test", "policy-test")
+    def run(s=None, uid=d.EXPECTED_UID, main=MAIN, present=True, tracked="policy-test", n=d.EXPECTED_APPS):
+        return d.preflight_checks(s or base, n, uid, main, present, tracked, "policy-test")
 
     assert all(v["pass"] for v in run().values())
-    assert not run(controller_ready=False)["controller_ready"]["pass"]
-    bad = json.loads(json.dumps(snap["apps"])); bad["app-1"]["sync"] = "OutOfSync"
-    assert not run(apps=bad)["all_synced_healthy"]["pass"]
-    bad = json.loads(json.dumps(snap["apps"])); bad["app-1"]["outOfSyncResources"] = 1
-    assert not run(apps=bad)["nothing_out_of_sync"]["pass"]
-    bad = json.loads(json.dumps(snap["apps"])); bad["app-1"]["opRunning"] = True
-    assert not run(apps=bad)["no_operation_running"]["pass"]
-    assert not d.preflight_checks(snap, d.EXPECTED_APPS, "wrong", MAIN, True, "policy-test", "policy-test")["target_uid"]["pass"]
-    assert not d.preflight_checks(snap, d.EXPECTED_APPS, d.EXPECTED_UID, "0" * 40, True, "policy-test", "policy-test")["one_revision_equal_main"]["pass"]
-    assert not d.preflight_checks(snap, d.EXPECTED_APPS, d.EXPECTED_UID, MAIN, True, "other-app", "policy-test")["drift_target_tracked"]["pass"]
-    assert not d.preflight_checks(snap, d.EXPECTED_APPS, d.EXPECTED_UID, MAIN, False, None, "policy-test")["drift_target_present"]["pass"]
+
+    def mod(path, value):
+        s = json.loads(json.dumps(base))
+        path(s, value)
+        return s
+
+    assert not run(mod(lambda s, v: s.update(controller_ready=v), False))["controller_ready"]["pass"]
+    assert not run(mod(lambda s, v: s.update(sts_replicas=v), 0))["controller_ready"]["pass"]
+    assert not run(mod(lambda s, v: s["apps"]["app-1"].update(sync=v), "OutOfSync"))["all_synced_healthy"]["pass"]
+    assert not run(mod(lambda s, v: s["apps"]["app-1"].update(health=v), "Degraded"))["all_synced_healthy"]["pass"]
+    assert not run(mod(lambda s, v: s["apps"]["app-1"].update(outOfSyncResources=v), 1))["nothing_out_of_sync"]["pass"]
+    assert not run(mod(lambda s, v: s["apps"]["app-1"].update(opRunning=v), True))["no_operation_running"]["pass"]
+    assert not run(mod(lambda s, v: s["apps"]["app-1"].update(revision=v), "e" * 40))["one_revision_equal_main"]["pass"]
+    assert not run(mod(lambda s, v: s.update(pvcs=v), ["ns/p:1:deleting"]))["no_pvc_deleting"]["pass"]
+    assert not run(uid="wrong")["target_uid"]["pass"]
+    assert not run(main="0" * 40)["one_revision_equal_main"]["pass"]
+    assert not run(main="")["one_revision_equal_main"]["pass"]
+    assert not run(tracked="other-app")["drift_target_tracked"]["pass"]
+    assert not run(tracked=None)["drift_target_tracked"]["pass"]
+    assert not run(present=False)["drift_target_present"]["pass"]
+    assert not run(n=27)["app_count"]["pass"]
+    assert not run(mod(lambda s, v: s["apps"].pop("app-1"), None))["app_count"]["pass"]
+    assert not run(mod(lambda s, v: s.update(apps=v), {}))["all_synced_healthy"]["pass"]
 
 
-# ---------------------------------------------------------------- experiments
+# ---------------------------------------------------------------- E1
 
 def test_e1_passes_on_healthy_recovery():
     c, k = make()
-    r = d.run_e1(k, c.clock(), lambda: MAIN)
-    assert r["result"] == "PASS" and r["ready"] and r["reconciled"]
+    r = run_e1(k, c)
+    assert r["result"] == "PASS" and r["ready"] and r["reconciled"] and r["all_green_after"]
     assert k.mutations == ["delete pod argocd-application-controller-0 -n argocd"]
+
+
+def test_e1_ready_time_counts_from_the_delete():
+    c, k = make(ready_after=100)
+    r = run_e1(k, c)
+    assert r["result"] == "PASS" and r["ready_s"] >= 100
 
 
 def test_e1_fails_when_controller_is_slow():
     c, k = make(ready_after=400)
-    assert d.run_e1(k, c.clock(), lambda: MAIN)["result"] == "FAIL"
+    r = run_e1(k, c)
+    assert r["result"] == "FAIL" and not r["ready"]
 
 
-def test_e1_fails_on_collateral_change():
-    c, k = make(mutate_workload_on_restart=True)
-    r = d.run_e1(k, c.clock(), lambda: MAIN)
-    assert r["result"] == "FAIL" and r["eg3"]["generation_changes"]
+def test_e1_fails_when_ready_but_over_limit():
+    c, k = make(ready_after=125)
+    assert run_e1(k, c)["result"] == "FAIL"
+
+
+def test_e1_fails_when_the_pod_was_not_replaced():
+    c, k = make(delete_noop=True)
+    assert run_e1(k, c)["result"] == "FAIL"
+
+
+def test_e1_fails_when_delete_fails():
+    c, k = make(delete_pod_fails=True)
+    r = run_e1(k, c)
+    assert r["result"] == "FAIL" and "delete failed" in r["reason"]
+
+
+def test_e1_fails_when_reconciliation_does_not_resume():
+    c, k = make(stale_reconcile=True)
+    r = run_e1(k, c)
+    assert r["result"] == "FAIL" and not r["reconciled"]
+
+
+def test_e1_fails_when_an_app_is_not_green_afterwards():
+    c, k = make(unsynced_after=True)
+    r = run_e1(k, c)
+    assert r["result"] == "FAIL" and not r["all_green_after"]
+
+
+@pytest.mark.parametrize("opt,key", [("mutate_workload", "generation_changes"), ("pvc_deleting", "pvc_changes"),
+                                     ("resource_change", "resource_count_changes")])
+def test_e1_fails_on_collateral_change(opt, key):
+    c, k = make(**{opt: True})
+    r = run_e1(k, c)
+    assert r["result"] == "FAIL" and r["eg3"][key]
 
 
 def test_e1_invalid_when_main_moves():
     c, k = make()
-    shas = iter([MAIN, "1" * 40, "1" * 40, "1" * 40])
+    shas = iter([MAIN])
     r = d.run_e1(k, c.clock(), lambda: next(shas, "1" * 40))
     assert r["result"] == "INVALID"
 
 
+# ---------------------------------------------------------------- E2
+
 def test_e2_passes_and_restores():
     c, k = make()
-    r = d.run_e2(k, c.clock(), lambda: MAIN, "policy-test")
+    r = run_e2(k, c)
     assert r["result"] == "PASS", r
     assert r["outage_s"] <= d.OUTAGE_CAP_S and c.replicas == 1 and r["repair_by_automation"]
+    assert r["drift_absent_during_outage"] and r["restored"]
     assert k.mutations[0].endswith("--replicas=0") and k.mutations[-1].endswith("--replicas=1")
+    assert k.mutations[1] == "delete configmap drill-target -n veridex-policy-test"
 
 
-def test_e2_restores_replicas_when_drift_delete_fails():
+def test_e2_outage_never_exceeds_the_cap_even_with_a_huge_dwell():
     c, k = make()
-    orig = c.handle
-    c.handle = lambda argv: (1, "", "boom") if argv[0] == "delete" else orig(argv)
-    r = d.run_e2(k, c.clock(), lambda: MAIN, "policy-test")
+    r = run_e2(k, c, dwell_s=10_000)
+    assert r["outage_s"] <= d.OUTAGE_CAP_S and r["result"] == "PASS"
+
+
+def test_e2_dwell_counts_time_already_spent():
+    c, k = make()
+    r = run_e2(k, c, dwell_s=d.OUTAGE_CAP_S - 30)
+    assert r["outage_s"] <= d.OUTAGE_CAP_S - d.RESTORE_MARGIN_S + 10
+
+
+def test_e2_aborts_without_touching_drift_when_controller_never_stops():
+    c, k = make(stuck_running=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and "still running" in r["reason"] and r["restored"]
+    assert not any(a[0] == "delete" for a in c.calls)
+
+
+def test_e2_fails_when_drift_was_not_actually_removed():
+    c, k = make(drift_delete_noop=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and not r["drift_absent_during_outage"] and r["restored"]
+
+
+def test_e2_fails_when_drift_delete_fails_and_restores():
+    c, k = make(drift_delete_fails=True)
+    r = run_e2(k, c)
     assert r["result"] == "FAIL" and r["restored"] and c.replicas == 1
-
-
-def test_e2_restores_replicas_on_unexpected_exception():
-    c, k = make()
-    orig = c.handle
-
-    def boom(argv):
-        if argv[0] == "delete":
-            raise OSError("network down")
-        return orig(argv)
-
-    c.handle = boom
-    r = d.run_e2(k, c.clock(), lambda: MAIN, "policy-test")
-    assert r["restored"] and c.replicas == 1 and "OSError" in r["reason"]
-
-
-def test_e2_scale_to_zero_failure_still_runs_restore_and_fails():
-    c, k = make(fail_scale0=True)
-    r = d.run_e2(k, c.clock(), lambda: MAIN, "policy-test")
-    assert r["result"] == "FAIL" and r["restored"]
-    assert not any(a[:2] == ["delete", "configmap"] for a in c.calls)
 
 
 def test_e2_fails_when_drift_is_not_repaired():
     c, k = make(heal=False)
-    r = d.run_e2(k, c.clock(), lambda: MAIN, "policy-test")
+    r = run_e2(k, c)
     assert r["result"] == "FAIL" and not r["drift_repaired"]
 
 
-def test_e2_dwell_is_capped_below_outage_limit():
+def test_e2_fails_when_the_repair_was_manual():
+    c, k = make(manual_op=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and not r["repair_by_automation"]
+
+
+def test_e2_fails_when_the_repairing_operation_is_stale():
+    c, k = make(stale_op=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and not r["repair_by_automation"]
+
+
+def test_e2_fails_when_an_app_is_not_green_afterwards():
+    c, k = make(unsynced_after=True)
+    assert run_e2(k, c)["result"] == "FAIL"
+
+
+def test_e2_fails_on_collateral_change():
+    c, k = make(pvc_deleting=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and r["eg3"]["pvc_changes"]
+
+
+def test_e2_scale_to_zero_failure_still_restores_and_fails():
+    c, k = make(fail_scale0=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and r["restored"]
+    assert not any(a[0] == "delete" for a in c.calls)
+
+
+def test_e2_restores_on_unexpected_exception():
     c, k = make()
-    r = d.run_e2(k, c.clock(), lambda: MAIN, "policy-test", dwell_s=10_000)
-    assert r["outage_s"] <= d.OUTAGE_CAP_S
+    c.on_delete_drift = lambda: (_ for _ in ()).throw(OSError("network down"))
+    r = run_e2(k, c)
+    assert r["restored"] and c.replicas == 1 and "OSError" in r["reason"] and r["result"] == "FAIL"
+
+
+def test_e2_restores_on_interrupt_and_reraises():
+    c, k = make()
+    c.on_delete_drift = lambda: (_ for _ in ()).throw(KeyboardInterrupt("signal 15"))
+    with pytest.raises(KeyboardInterrupt):
+        run_e2(k, c)
+    assert c.replicas == 1
+
+
+def test_e2_failed_restore_is_loud_and_fails(capsys):
+    c, k = make(restore_noop=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and not r["restored"]
+    assert c.scale1_calls == d.RESTORE_ATTEMPTS
+
+
+def test_e2_failed_restore_message_names_the_command(capsys):
+    c, k = make(restore_noop=True)
+    run_e2(k, c)
+    err = capsys.readouterr().err
+    assert "RESTORE FAILED" in err and "--replicas=1" in err
+
+
+def test_restore_retries_until_confirmed():
+    c, k = make(restore_flaky=True)
+    c.replicas = 0
+    assert d.restore_controller(k, c.clock()) and c.replicas == 1 and c.scale1_calls == 2
 
 
 def test_restore_is_idempotent():
     c, k = make()
-    assert d.restore_controller(k) and d.restore_controller(k) and c.replicas == 1
+    assert d.restore_controller(k, c.clock()) and d.restore_controller(k, c.clock()) and c.replicas == 1
 
 
-def test_end_state_detects_spec_change_and_wrong_replicas():
+def test_e2_uses_a_short_kubectl_timeout_only_during_the_outage():
     c, k = make()
-    snap = d.snapshot(k, MAIN)
-    assert d.end_state(k, snap, lambda: MAIN)["result"] == "PASS"
+    seen = []
+    orig = k._run
+    k._run = lambda cmd: (seen.append((cmd[3:5], k.timeout)), orig(cmd))[1]
+    run_e2(k, c)
+    assert k.timeout == d.KUBECTL_TIMEOUT_S
+    assert any(t == d.OUTAGE_KUBECTL_TIMEOUT_S for _, t in seen)
+
+
+# ---------------------------------------------------------------- end state
+
+def test_end_state_detects_each_deviation():
+    c, k = make()
+    base = d.snapshot(k, MAIN)
+    assert d.end_state(k, base, lambda: MAIN)["result"] == "PASS"
+    altered = dict(base, sts_spec_sha256="different")
+    assert d.end_state(k, altered, lambda: MAIN)["result"] == "FAIL"
+    c.target_exists, c.heal = False, False
+    assert d.end_state(k, base, lambda: MAIN)["result"] == "FAIL"
+    c.target_exists, c.heal = True, True
     c.replicas = 0
-    assert d.end_state(k, snap, lambda: MAIN)["result"] == "FAIL"
+    assert d.end_state(k, base, lambda: MAIN)["result"] == "FAIL"
+    c.replicas = 1
+    c.ctl_up_at = T0 + datetime.timedelta(hours=1)
+    assert d.end_state(k, base, lambda: MAIN)["result"] == "FAIL"
+    c.ctl_up_at = T0 - datetime.timedelta(hours=1)
+    c.unsynced_after, c.returned_at = True, T0 - datetime.timedelta(minutes=5)
+    assert d.end_state(k, base, lambda: MAIN)["result"] == "FAIL"
 
 
-# ---------------------------------------------------------------- CLI and evidence
+# ---------------------------------------------------------------- e1 evidence for e2
 
-def test_e1_cli_refuses_without_authorization(capsys):
-    assert d.main(["e1", "--context", "x", "--drift-target", "configmap/a", "--drift-app", "p"]) == 2
+def write_e1(tmp_path, result="PASS", started=T0, uid_ok=True, tamper=False):
+    files = {"e1.json": {"result": result, "started": iso(started)},
+             "preflight.json": {"checks": {"target_uid": {"pass": uid_ok}}}}
+    out = d.write_evidence(tmp_path, files)
+    if tamper:
+        (out / "e1.json").write_bytes(b'{"result": "PASS", "started": "' + iso(started).encode() + b'", "x": 1}\n')
+    return out
 
 
-def test_cli_refuses_forbidden_drift_target():
+def test_e1_evidence_accepts_a_recent_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(d, "utc_now", lambda: T0)
+    assert d.check_e1_evidence(write_e1(tmp_path), T0 + datetime.timedelta(hours=1)) is None
+
+
+@pytest.mark.parametrize("kw,now_h", [({"result": "FAIL"}, 1), ({"uid_ok": False}, 1), ({"tamper": True}, 1),
+                                      ({}, 25)])
+def test_e1_evidence_rejects(tmp_path, monkeypatch, kw, now_h):
+    monkeypatch.setattr(d, "utc_now", lambda: T0)
+    assert d.check_e1_evidence(write_e1(tmp_path, **kw), T0 + datetime.timedelta(hours=now_h))
+
+
+def test_e1_evidence_missing(tmp_path):
+    assert d.check_e1_evidence(tmp_path / "nope", T0)
+
+
+# ---------------------------------------------------------------- CLI
+
+CLI = ["--context", "x", "--drift-target", "configmap/drill-target", "--drift-app", "policy-test"]
+LIVE = ["--authorization", "REF", "--breakglass-kubeconfig", "/bg"]
+
+
+@pytest.fixture
+def cli(monkeypatch, tmp_path):
+    state = {"cluster": FakeCluster(), "bg": None, "signals": []}
+
+    def factory(ctx, bg, drift):
+        return FakeKube(state["cluster"], bg, drift, bg_cluster=state["bg"])
+
+    monkeypatch.setattr(d, "Kube", factory)
+    monkeypatch.setattr(d, "git_main_sha", lambda: MAIN)
+    monkeypatch.setattr(d, "REPO", tmp_path)
+    monkeypatch.setattr(d, "Clock", lambda: state["cluster"].clock())
+    monkeypatch.setattr(d.signal, "signal", lambda sig, h: state["signals"].append(sig))
+    state["tmp"] = tmp_path
+    return state
+
+
+def mutated(c):
+    return any(a[0] in ("delete", "scale") for a in c.calls)
+
+
+def evidence(cli_state):
+    dirs = list((cli_state["tmp"] / d.DEFAULT_OUT).glob("drill-*"))
+    return dirs[0] if dirs else None
+
+
+def test_cli_exits_2_on_wrong_uid(cli):
+    cli["cluster"] = FakeCluster(uid="not-ours")
+    assert d.main(["e1", *CLI, *LIVE]) == 2
+    assert not mutated(cli["cluster"]) and evidence(cli) is None
+
+
+def test_cli_exits_2_when_breakglass_points_elsewhere(cli):
+    cli["bg"] = FakeCluster(uid="elsewhere")
+    assert d.main(["e1", *CLI, *LIVE]) == 2
+    assert not mutated(cli["cluster"]) and not mutated(cli["bg"])
+
+
+def test_cli_failed_preflight_changes_nothing(cli):
+    cli["cluster"].target_exists = False
+    assert d.main(["e1", *CLI, *LIVE]) == 1
+    assert not mutated(cli["cluster"])
+    assert (evidence(cli) / "preflight.json").exists() and (evidence(cli) / "verdict.json").exists()
+
+
+def test_cli_preflight_command_never_mutates(cli):
+    assert d.main(["preflight", *CLI]) == 0
+    assert not mutated(cli["cluster"]) and cli["signals"] == []
+
+
+def test_cli_live_commands_need_authorization_and_breakglass(cli):
+    assert d.main(["e1", *CLI]) == 2
+    assert d.main(["e1", *CLI, "--authorization", "REF"]) == 2
+    assert not mutated(cli["cluster"])
+
+
+def test_cli_e2_needs_valid_e1_evidence(cli, tmp_path):
+    assert d.main(["e2", *CLI, *LIVE]) == 2
+    assert d.main(["e2", *CLI, *LIVE, "--e1-evidence", str(tmp_path / "missing")]) == 2
+    assert not mutated(cli["cluster"])
+
+
+def test_cli_refuses_forbidden_drift_target(cli):
     assert d.main(["preflight", "--context", "x", "--drift-target", "secret/a", "--drift-app", "p"]) == 2
 
 
+def test_cli_e1_end_to_end(cli):
+    assert d.main(["e1", *CLI, *LIVE]) == 0
+    out = evidence(cli)
+    verdict = json.loads((out / "verdict.json").read_text())
+    assert verdict["overall"] == "PASS" and verdict["end_state"] == "PASS" and verdict["experiment"] == "PASS"
+    sums = json.loads((out / "SHA256SUMS.json").read_text())
+    assert set(sums) == {"preflight.json", "e1.json", "end-state.json", "verdict.json"}
+    assert all(hashlib.sha256((out / n).read_bytes()).hexdigest() == h for n, h in sums.items())
+    assert len(cli["signals"]) >= 1
+
+
+def test_cli_e2_end_to_end_after_e1(cli, monkeypatch):
+    e1_root = cli["tmp"] / "e1ev"
+    monkeypatch.setattr(d, "utc_now", lambda: T0)
+    e1 = write_e1(e1_root)
+    assert d.main(["e2", *CLI, *LIVE, "--e1-evidence", str(e1)]) == 0
+    assert json.loads((evidence(cli) / "verdict.json").read_text())["experiment"] == "PASS"
+
+
+def test_cli_interrupt_writes_partial_evidence_and_restores(cli, monkeypatch):
+    e1 = write_e1(cli["tmp"] / "e1ev")
+    monkeypatch.setattr(d, "utc_now", lambda: T0)
+    cli["cluster"].on_delete_drift = lambda: (_ for _ in ()).throw(KeyboardInterrupt("signal 15"))
+    assert d.main(["e2", *CLI, *LIVE, "--e1-evidence", str(e1)]) == 130
+    out = [p for p in (cli["tmp"] / d.DEFAULT_OUT).glob("drill-*")][0]
+    assert json.loads((out / "e2.json").read_text())["result"] == "ERROR"
+    assert cli["cluster"].replicas == 1
+    assert (out / "end-state.json").exists() and (out / "verdict.json").exists()
+
+
+def test_cli_unexpected_error_still_records_evidence(cli):
+    orig = cli["cluster"].handle
+    cli["cluster"].handle = lambda argv: (_ for _ in ()).throw(OSError("api gone")) if (
+        argv[:2] == ["get", "applications.argoproj.io"] and cli["cluster"].returned_at) else orig(argv)
+    assert d.main(["e1", *CLI, *LIVE]) == 1
+    out = evidence(cli)
+    assert json.loads((out / "e1.json").read_text())["result"] == "ERROR"
+    assert json.loads((out / "verdict.json").read_text())["overall"] == "FAIL"
+
+
 def test_evidence_never_overwrites(tmp_path, monkeypatch):
-    fixed = datetime.datetime(2026, 10, 9, 12, 0, 0, tzinfo=UTC)
-    monkeypatch.setattr(d, "utc_now", lambda: fixed)
+    monkeypatch.setattr(d, "utc_now", lambda: T0)
     out = d.write_evidence(tmp_path, {"a.json": {"x": 1}})
     sums = json.loads((out / "SHA256SUMS.json").read_text())
-    assert sums["a.json"] == __import__("hashlib").sha256((out / "a.json").read_bytes()).hexdigest()
+    assert sums["a.json"] == hashlib.sha256((out / "a.json").read_bytes()).hexdigest()
     with pytest.raises(SystemExit):
         d.write_evidence(tmp_path, {"a.json": {"x": 1}})
 
 
-def _patch_cli(monkeypatch, cluster, tmp_path):
-    monkeypatch.setattr(d, "Kube", lambda ctx, bg, drift: FakeKube(cluster, bg, drift))
-    monkeypatch.setattr(d, "git_main_sha", lambda: MAIN)
-    monkeypatch.setattr(d, "REPO", tmp_path)
-    monkeypatch.setattr(d, "Clock", lambda: cluster.clock())  # never sleep for real, even under a mutation
+def test_git_main_sha_failure_raises(monkeypatch):
+    class P:
+        returncode, stdout = 1, ""
+    monkeypatch.setattr(d.subprocess, "run", lambda *a, **k: P())
+    with pytest.raises(RuntimeError):
+        d.git_main_sha()
 
 
-def test_cli_exits_2_on_wrong_uid_and_changes_nothing(monkeypatch, tmp_path):
-    c = FakeCluster(uid="not-ours")
-    _patch_cli(monkeypatch, c, tmp_path)
-    rc = d.main(["e2", "--context", "x", "--drift-target", "configmap/drill-target", "--drift-app", "policy-test",
-                 "--authorization", "REF", "--breakglass-kubeconfig", "/x"])
-    assert rc == 2 and not any(a[0] in ("delete", "scale") for a in c.calls)
-    assert not (tmp_path / d.DEFAULT_OUT).exists()
+# ---------------------------------------------------------------- gaps found by mutation testing and Tier 2 review
+
+def test_e1_fails_when_ready_inside_the_wait_but_over_the_limit():
+    # kubectl delete returns after the 30 s grace, so the wait window starts 30 s after the delete was issued.
+    c, k = make(ready_after=140)
+    r = run_e1(k, c)
+    assert r["ready"] and r["ready_s"] > d.READY_LIMIT_S and r["result"] == "FAIL"
 
 
-def test_cli_failed_preflight_changes_nothing(monkeypatch, tmp_path):
-    c = FakeCluster()
-    c.target_exists = False  # drift target absent: EG1 fails
-    _patch_cli(monkeypatch, c, tmp_path)
-    rc = d.main(["e1", "--context", "x", "--drift-target", "configmap/drill-target", "--drift-app", "policy-test",
-                 "--authorization", "REF", "--breakglass-kubeconfig", "/x"])
-    assert rc == 1 and not any(a[0] in ("delete", "scale") for a in c.calls)
-    assert list((tmp_path / d.DEFAULT_OUT).glob("drill-*/preflight.json"))
+def test_reconciled_and_green_are_never_vacuous():
+    assert not d.reconciled_after({}, T0)
+    assert not d.all_green({})
+    assert not d.all_green({"a": {"sync": "Synced", "health": "Degraded"}})
+    assert not d.all_green({"a": {"sync": "OutOfSync", "health": "Healthy"}})
+    assert d.all_green({"a": {"sync": "Synced", "health": "Healthy"}})
 
 
-def test_cli_preflight_command_never_mutates(monkeypatch, tmp_path):
-    c = FakeCluster()
-    _patch_cli(monkeypatch, c, tmp_path)
-    rc = d.main(["preflight", "--context", "x", "--drift-target", "configmap/drill-target", "--drift-app", "policy-test"])
-    assert rc == 0 and not any(a[0] in ("delete", "scale") for a in c.calls)
+def test_summarize_apps_reads_a_running_operation():
+    apps = {"items": [{"metadata": {"name": "a"}, "status": {"operationState": {"phase": "Running"}}}]}
+    assert d.summarize_apps(apps)["a"]["opRunning"] is True
 
 
-def test_cli_e1_end_to_end_passes(monkeypatch, tmp_path):
-    c = FakeCluster()
-    _patch_cli(monkeypatch, c, tmp_path)
-    rc = d.main(["e1", "--context", "x", "--drift-target", "configmap/drill-target", "--drift-app", "policy-test",
-                 "--authorization", "REF", "--breakglass-kubeconfig", "/x"])
-    assert rc == 0
+def test_preflight_refuses_an_unreadable_main_even_if_revisions_are_blank():
+    c, k = make()
+    s = d.snapshot(k, "")
+    for a in s["apps"].values():
+        a["revision"] = ""
+    assert not d.preflight_checks(s, d.EXPECTED_APPS, d.EXPECTED_UID, "", True, "policy-test",
+                                  "policy-test")["one_revision_equal_main"]["pass"]
+
+
+def test_cli_exits_2_on_wrong_uid_even_when_breakglass_is_right(cli):
+    cli["cluster"] = FakeCluster(uid="not-ours")
+    cli["bg"] = FakeCluster()
+    assert d.main(["e1", *CLI, *LIVE]) == 2
+    assert not mutated(cli["cluster"]) and not mutated(cli["bg"])
+
+
+def test_cli_refuses_a_live_run_without_authorization_even_with_breakglass(cli):
+    assert d.main(["e1", *CLI, "--breakglass-kubeconfig", "/bg"]) == 2
+    assert not mutated(cli["cluster"])
+
+
+def test_cli_overall_fails_when_end_state_fails(cli, monkeypatch):
+    monkeypatch.setattr(d, "end_state", lambda *a, **k: {"result": "FAIL"})
+    assert d.main(["e1", *CLI, *LIVE]) == 1
+    assert json.loads((evidence(cli) / "verdict.json").read_text())["overall"] == "FAIL"
+
+
+def test_e2_fails_when_the_outage_runs_over_the_cap(monkeypatch):
+    c, k = make()
+    orig = d.restore_controller
+    monkeypatch.setattr(d, "restore_controller", lambda kube, clock: (clock.sleep(400), orig(kube, clock))[1])
+    r = run_e2(k, c)
+    assert r["outage_s"] > d.OUTAGE_CAP_S and r["result"] == "FAIL"
+
+
+def test_e1_evidence_rejects_a_tampered_preflight(tmp_path, monkeypatch):
+    monkeypatch.setattr(d, "utc_now", lambda: T0)
+    out = write_e1(tmp_path)
+    (out / "preflight.json").write_bytes(b'{"checks": {"target_uid": {"pass": true}}, "x": 1}' + bytes([10]))
+    assert "preflight.json" in d.check_e1_evidence(out, T0)
