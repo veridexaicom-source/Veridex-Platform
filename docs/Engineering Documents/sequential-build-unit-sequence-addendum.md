@@ -161,3 +161,13 @@ This serialization is conservative. Independent units may be developed in
 parallel, but promotion evidence must respect every prerequisite and the listed
 barriers. Argo sync order alone is not evidence that a preceding unit is Running
 or Verified.
+
+## Unit register
+
+One row per expanded unit (`docs/plan-and-phase-standard.md` Section 2). A unit
+without a row has not been expanded. Status comes only from the linked packet,
+status record or closure record.
+
+| Unit | Packet or record | Status | Effective maturity | Last verified revision | Updated (UTC) |
+| --- | --- | --- | --- | --- | --- |
+| 11 | [unit-11-node-identity-plan.md](unit-11-node-identity-plan.md) | `PLANNED` | `Coded` | Not yet verified | 2026-10-08 |
