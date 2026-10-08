@@ -154,7 +154,7 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
 - Gate 22's MinIO KMS incident steps and Gate 21's B2 key handling. They consume this mechanism but are separate gates.
 - SOPS use in Ansible host secrets (`community.sops`). O5 names it as a second layer; it is a separate change.
 - Key rotation procedure (specified after first delivery).
-- Reflector (unit 16), which is not approved in CLAUDE.md §6. Units 17 (Vault) and 18 (Vaultwarden) are withdrawn (gate-ledger O43).
+- Units 16 (Reflector), 17 (Vault) and 18 (Vaultwarden) are withdrawn (gate-ledger O43, O44).
 
 ## 9. Decisions needed before Coded
 

@@ -14,7 +14,7 @@
 | Supersedes | `docs/Engineering Documents/archive/sequential-service-build-plan.md` (the historical 2026-09-20 record; body unchanged apart from a superseded banner, moved to `archive/`; ledger O42) |
 
 This revision retains the historical plan's stable unit identifiers 1–102. Units
-17, 18 and 35–37 remain withdrawn and are never reused. The identifiers are sequencing
+16, 17, 18, 23 and 35–37 remain withdrawn and are never reused; units 21 and 22 are deferred. The identifiers are sequencing
 references, not maturity claims and not authorization to deploy. The complete
 dependency-valid execution order is maintained in
 [`sequential-build-unit-sequence-addendum.md`](sequential-build-unit-sequence-addendum.md).
@@ -54,7 +54,7 @@ legal compliance, and adoption of optional components without an approved ADR.
 
 ### 3.1 In Scope
 
-- The full active sequence represented by stable units 1–16, 19–34 and 38–102.
+- The full active sequence represented by stable units 1–15, 19–20, 24–34 and 38–102.
 - Repository architecture, source, tests, GitOps declarations, live
   reconciliation, workload readiness, functional verification, recovery, and
   controlled external activation.
@@ -65,6 +65,8 @@ legal compliance, and adoption of optional components without an approved ADR.
 
 - Units 35–37 (Velero), which remain withdrawn by the governing decision.
 - Units 17 (Vault) and 18 (Vaultwarden), withdrawn by gate-ledger decision O43.
+- Units 16 (Reflector) and 23 (Headlamp), withdrawn by gate-ledger decision O44.
+- Units 21 (CrowdSec) and 22 (KEDA control plane), deferred by gate-ledger decision O44; they have no execution position until an ADR adopts them.
 - Treating the historical source-cluster inventory as current-cluster proof.
 - Creating production credentials or approving production release through this
   document alone.
@@ -124,7 +126,7 @@ legal compliance, and adoption of optional components without an approved ADR.
 | --- | --- | --- | --- | --- | --- |
 | D1 | Units 1–2: target baseline, architecture reconciliation, ledger authority, canonical namespaces, capacity and optional-component decisions | contract/evidence | Platform Architecture | `docs/evidence/`; `docs/architecture/` | None |
 | D2 | Units 3–12: Argo ownership, namespaces, RBAC, Cilium/DNS/node identity, Longhorn, and recovery-safe cluster substrate | manifest/runbook/evidence | Platform/SRE | `ansible/`; `gitops/bootstrap/`; `gitops/infrastructure/`; `kubernetes/cluster/`; `kubernetes/infrastructure/` | D1 |
-| D3 | Units 13–23: certificates, SOPS + age, ingress, policy integrations, KEDA, and explicit ADRs for Reflector/CrowdSec/Headlamp | contract/manifest/test | Security/Platform | `docs/security/`; `gitops/infrastructure/`; `kubernetes/infrastructure/` | D2 |
+| D3 | Units 13–15 and 19–20: certificates, SOPS + age, and ingress (units 16–18 and 23 withdrawn, units 21–22 deferred; O43, O44) | contract/manifest/test | Security/Platform | `docs/security/`; `gitops/infrastructure/`; `kubernetes/infrastructure/` | D2 |
 | D4 | Units 24–34: audit, Loki, immutable transport, VictoriaMetrics stack, alerting, dashboards, and resource metrics | manifest/test/evidence | Observability/SRE | `gitops/infrastructure/monitoring/`; `kubernetes/infrastructure/monitoring/`; `docs/operations/` | D2, D3 |
 | D5 | Units 38–50: CNPG, migrations, MinIO, NATS, Redis, Temporal, search stores, graph store, and optional model runtime with native backup contracts | contract/code/manifest/test | Data Platform/SRE | `gitops/platform/`; `kubernetes/platform/`; `gitops/vendor/` | D2, D3, D4 |
 | D6 | Units 51–54: Auth Service, delayed ForwardAuth activation, transactional outbox, and one relay ownership contract | code/manifest/test | Identity/Application Platform | `services/auth-service/`; `kubernetes/applications/auth-service/`; `gitops/applications/auth-service.yaml` | D5 |
@@ -194,7 +196,7 @@ tests pass against the tested revision and immutable runtime inputs.
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Decisions and cluster substrate (1–12) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | Historical plan; `ansible/`; `gitops/bootstrap/`; fresh D1 evidence required |
-| Security, secrets, ingress and controls (13–23) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | `docs/security/`; `gitops/infrastructure/`; ADR gaps remain |
+| Security, secrets, ingress and controls (13–15, 19–20) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | `docs/security/`; `gitops/infrastructure/`; ADR gaps remain |
 | Observability and audit (24–34) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | Monitoring declarations exist; live collection not assessed |
 | Stateful data and messaging (38–50) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | CNPG, MinIO, NATS, Redis and Temporal declarations exist; other stores incomplete |
 | Identity and event contracts (51–54) | Yes | Partial | Partial | Unknown | Unknown | Unknown | `Verified` | Auth source and declaration exist; relay/outbox closure not established |
@@ -268,7 +270,7 @@ flowchart TD
 ```
 
 Ownership boundaries must be recorded in architecture decisions. Optional
-Reflector, CrowdSec, Headlamp, Qdrant, Meilisearch, Memgraph,
+CrowdSec, KEDA, Qdrant, Meilisearch, Memgraph,
 and Ollama capabilities are adopted only by ADR; otherwise a superseding ledger
 revision records their disposition without reusing identifiers.
 

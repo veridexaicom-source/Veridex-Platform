@@ -6,9 +6,9 @@
 **Historical source:** [`archive/sequential-service-build-plan.md`](archive/sequential-service-build-plan.md) (superseded)
 
 This addendum accounts for all 102 immutable unit IDs. The first table contains
-the 97 active units in dependency-valid execution order. Execution position is
+the 93 active units in dependency-valid execution order. Execution position is
 not the unit ID: IDs remain stable for historical references and evidence.
-Units 17, 18 and 35–37 are withdrawn and appear in the separate registry after the active
+Units 16, 17, 18, 23 and 35–37 are withdrawn, and units 21 and 22 are deferred, and appear in the separate registry after the active
 sequence; they are not executable prerequisites.
 
 An earlier unit reaching a repository-only state does not authorize later units
@@ -35,88 +35,84 @@ governing document.
 | 13 | 15 | Canonical secret mechanism: SOPS + age | D3 |
 | 14 | 13 | cert-manager CRDs/controller | D3 |
 | 15 | 14 | Route 53 DNS-01 and the `letsencrypt-dns` issuer | D3 |
-| 16 | 16 | Reflector | D3 |
-| 17 | 19 | Traefik data plane | D3 |
-| 18 | 20 | Traefik configuration | D3 |
-| 19 | 42 | MinIO | D5 |
-| 20 | 25 | Loki | D4 |
-| 21 | 21 | CrowdSec | D3 |
-| 22 | 27 | VictoriaMetrics/VMSingle | D4 |
-| 23 | 32 | kube-state-metrics | D4 |
-| 24 | 34 | node-exporter | D4 |
-| 25 | 28 | VMAgent | D4 |
-| 26 | 33 | metrics-server | D4 |
-| 27 | 22 | KEDA control plane | D3 |
-| 28 | 23 | Headlamp | D3 |
-| 29 | 24 | Audit policy | D4 |
-| 30 | 26 | Fluent Bit audit pipeline and WORM transport foundation | D4 |
-| 31 | 30 | Alertmanager and Alert Sink | D4 |
-| 32 | 29 | VMAlert | D4 |
-| 33 | 31 | Grafana | D4 |
-| 34 | 38 | CloudNativePG operator | D5 |
-| 35 | 39 | PostgreSQL CNPG cluster | D5 |
-| 36 | 40 | PostgreSQL backup/PITR | D5 |
-| 37 | 41 | Migration Runner | D5 |
-| 38 | 43 | NATS chart/service | D5 |
-| 39 | 44 | NATS supplemental manifests | D5 |
-| 40 | 45 | Redis | D5 |
-| 41 | 46 | Temporal Server | D5 |
-| 42 | 47 | Qdrant | D5 |
-| 43 | 48 | Meilisearch | D5 |
-| 44 | 49 | Memgraph | D5 |
-| 45 | 50 | Ollama | D5 |
-| 46 | 51 | Auth Service | D6 |
-| 47 | 52 | Traefik ForwardAuth activation | D6 |
-| 48 | 53 | Transactional Outbox contract | D6 |
-| 49 | 54 | Outbox Relay ownership decision and implementation | D6 |
-| 50 | 56 | ClamAV ingestion capability | D7 |
-| 51 | 69 | Processing Authorization Mode Contracts | D8 |
-| 52 | 74 | Governance Service | D8 |
-| 53 | 75 | Metadata Service | D8 |
-| 54 | 76 | Policy Service | D8 |
-| 55 | 70 | Processing Authorization Service | D8 |
-| 56 | 77 | Rule Service | D8 |
-| 57 | 78 | HITL Service | D8 |
-| 58 | 55 | Ingestion Service | D7 |
-| 59 | 57 | File Manager | D7 |
-| 60 | 58 | Preview Service | D7 |
-| 61 | 59 | Client Sync Service | D7 |
-| 62 | 60 | Notification Service | D7 |
-| 63 | 61 | OCR Service | D7 |
-| 64 | 62 | NLP Preprocessing Service | D7 |
-| 65 | 63 | Embedding Service | D7 |
-| 66 | 64 | Cross-Encoder Service | D7 |
-| 67 | 65 | Enrichment compatibility boundary | D7 |
-| 68 | 71 | Processing Authorization Reconciler | D8 |
-| 69 | 72 | Processing Authorization Mode Service | D8 |
-| 70 | 73 | Processing Authorization Mode Health | D8 |
-| 71 | 66 | Temporal Workers | D7 |
-| 72 | 67 | Data Consistency Service | D7 |
-| 73 | 68 | Marker Worker disposition gate | D7 |
-| 74 | 79 | Search Service | D9 |
-| 75 | 80 | Search Gateway | D9 |
-| 76 | 81 | LiteLLM Gateway | D9 |
-| 77 | 82 | RAG Retriever | D9 |
-| 78 | 83 | RAG Re-Ranker | D9 |
-| 79 | 94 | Prompt-Injection Detection | D9 |
-| 80 | 96 | LLM Input/Output PII Redaction | D9 |
-| 81 | 84 | RAG Context Builder | D9 |
-| 82 | 95 | LLM Output Moderation | D9 |
-| 83 | 85 | RAG Orchestrator | D9 |
-| 84 | 86 | WORM Audit Shipping completion | D10 |
-| 85 | 87 | Webhook Delivery Service | D10 |
-| 86 | 88 | Billing Service | D10 |
-| 87 | 89 | RLHF Pipeline | D10 |
-| 88 | 90 | Model and Embedding Drift Monitor | D10 |
-| 89 | 91 | Backup Orchestrator | D10 |
-| 90 | 92 | Automated Restore Validation | D10 |
-| 91 | 93 | GDPR Deletion Orchestrator | D10 |
-| 92 | 97 | Workload scaling policies | D11 |
-| 93 | 98 | External-route activation | D11 |
-| 94 | 99 | End-to-end document workflow | D11 |
-| 95 | 100 | Orphan cleanup decision: ingress-nginx | D11 |
-| 96 | 101 | Orphan cleanup decision: kube-prometheus-stack | D11 |
-| 97 | 102 | Production sign-off | D12 |
+| 16 | 19 | Traefik data plane | D3 |
+| 17 | 20 | Traefik configuration | D3 |
+| 18 | 42 | MinIO | D5 |
+| 19 | 25 | Loki | D4 |
+| 20 | 27 | VictoriaMetrics/VMSingle | D4 |
+| 21 | 32 | kube-state-metrics | D4 |
+| 22 | 34 | node-exporter | D4 |
+| 23 | 28 | VMAgent | D4 |
+| 24 | 33 | metrics-server | D4 |
+| 25 | 24 | Audit policy | D4 |
+| 26 | 26 | Fluent Bit audit pipeline and WORM transport foundation | D4 |
+| 27 | 30 | Alertmanager and Alert Sink | D4 |
+| 28 | 29 | VMAlert | D4 |
+| 29 | 31 | Grafana | D4 |
+| 30 | 38 | CloudNativePG operator | D5 |
+| 31 | 39 | PostgreSQL CNPG cluster | D5 |
+| 32 | 40 | PostgreSQL backup/PITR | D5 |
+| 33 | 41 | Migration Runner | D5 |
+| 34 | 43 | NATS chart/service | D5 |
+| 35 | 44 | NATS supplemental manifests | D5 |
+| 36 | 45 | Redis | D5 |
+| 37 | 46 | Temporal Server | D5 |
+| 38 | 47 | Qdrant | D5 |
+| 39 | 48 | Meilisearch | D5 |
+| 40 | 49 | Memgraph | D5 |
+| 41 | 50 | Ollama | D5 |
+| 42 | 51 | Auth Service | D6 |
+| 43 | 52 | Traefik ForwardAuth activation | D6 |
+| 44 | 53 | Transactional Outbox contract | D6 |
+| 45 | 54 | Outbox Relay ownership decision and implementation | D6 |
+| 46 | 56 | ClamAV ingestion capability | D7 |
+| 47 | 69 | Processing Authorization Mode Contracts | D8 |
+| 48 | 74 | Governance Service | D8 |
+| 49 | 75 | Metadata Service | D8 |
+| 50 | 76 | Policy Service | D8 |
+| 51 | 70 | Processing Authorization Service | D8 |
+| 52 | 77 | Rule Service | D8 |
+| 53 | 78 | HITL Service | D8 |
+| 54 | 55 | Ingestion Service | D7 |
+| 55 | 57 | File Manager | D7 |
+| 56 | 58 | Preview Service | D7 |
+| 57 | 59 | Client Sync Service | D7 |
+| 58 | 60 | Notification Service | D7 |
+| 59 | 61 | OCR Service | D7 |
+| 60 | 62 | NLP Preprocessing Service | D7 |
+| 61 | 63 | Embedding Service | D7 |
+| 62 | 64 | Cross-Encoder Service | D7 |
+| 63 | 65 | Enrichment compatibility boundary | D7 |
+| 64 | 71 | Processing Authorization Reconciler | D8 |
+| 65 | 72 | Processing Authorization Mode Service | D8 |
+| 66 | 73 | Processing Authorization Mode Health | D8 |
+| 67 | 66 | Temporal Workers | D7 |
+| 68 | 67 | Data Consistency Service | D7 |
+| 69 | 68 | Marker Worker disposition gate | D7 |
+| 70 | 79 | Search Service | D9 |
+| 71 | 80 | Search Gateway | D9 |
+| 72 | 81 | LiteLLM Gateway | D9 |
+| 73 | 82 | RAG Retriever | D9 |
+| 74 | 83 | RAG Re-Ranker | D9 |
+| 75 | 94 | Prompt-Injection Detection | D9 |
+| 76 | 96 | LLM Input/Output PII Redaction | D9 |
+| 77 | 84 | RAG Context Builder | D9 |
+| 78 | 95 | LLM Output Moderation | D9 |
+| 79 | 85 | RAG Orchestrator | D9 |
+| 80 | 86 | WORM Audit Shipping completion | D10 |
+| 81 | 87 | Webhook Delivery Service | D10 |
+| 82 | 88 | Billing Service | D10 |
+| 83 | 89 | RLHF Pipeline | D10 |
+| 84 | 90 | Model and Embedding Drift Monitor | D10 |
+| 85 | 91 | Backup Orchestrator | D10 |
+| 86 | 92 | Automated Restore Validation | D10 |
+| 87 | 93 | GDPR Deletion Orchestrator | D10 |
+| 88 | 97 | Workload scaling policies | D11 |
+| 89 | 98 | External-route activation | D11 |
+| 90 | 99 | End-to-end document workflow | D11 |
+| 91 | 100 | Orphan cleanup decision: ingress-nginx | D11 |
+| 92 | 101 | Orphan cleanup decision: kube-prometheus-stack | D11 |
+| 93 | 102 | Production sign-off | D12 |
 
 ## Withdrawn unit registry
 
@@ -130,6 +126,10 @@ and no downstream unit may depend on them.
 | 37 | Velero resources and schedules | Withdrawn by gate-ledger decision O5 |
 | 17 | Vault | Withdrawn by gate-ledger decision O43; SOPS + age remains the single secret mechanism |
 | 18 | Vaultwarden | Withdrawn by gate-ledger decision O43; not a platform component |
+| 16 | Reflector | Withdrawn by gate-ledger decision O44; certificates are issued per namespace |
+| 23 | Headlamp | Withdrawn by gate-ledger decision O44; kubectl and the Argo CD UI remain the operator surfaces |
+| 21 | CrowdSec | Deferred by gate-ledger decision O44; decide by ADR before the unit 98 external-route gate |
+| 22 | KEDA control plane | Deferred by gate-ledger decision O44; revisit at unit 97 if measurements show a need |
 
 ## Ordering constraints represented
 
