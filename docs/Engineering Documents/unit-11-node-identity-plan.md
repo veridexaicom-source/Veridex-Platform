@@ -50,7 +50,7 @@ approved threshold.
   implementation ahead of promotion). D3 and D4 (live) wait for the unit 1
   target lock, unless the owner records an exception (open decision OD-3).
 - No netcup cloud controller manager exists. k3s runs with
-  `disable-cloud-controller: true` and without `cloud-provider=external`.
+  `disable-cloud-controller: true` and without the external cloud-provider setting.
   `VERIFIED` in `ansible/roles/k3s-server/templates/config.yaml.j2` (lines
   27–31) and `ansible/roles/k3s-agent/templates/config.yaml.j2` (lines 16–20,
   comment only; no such key is set).
@@ -130,7 +130,7 @@ to how k3s or kube-vip is configured.
 - Treating the unretained 2026-10-08 observation in Section 2 as evidence.
 - Clearing a taint, editing a node or changing `node-ip` by hand (`kubectl
   taint`, `kubectl edit`) to make a check pass. A fault is fixed in Ansible.
-- Setting `cloud-provider=external` or installing any cloud controller.
+- Setting the external cloud-provider setting or installing any cloud controller.
 - Allowlisting a production literal instead of reading it from the register.
 - A graceful `systemctl stop` presented as the hard power-off in D4.
 - The agent powering off a node. Only the owner does that (Gate 5 precedent).
@@ -231,7 +231,7 @@ Verified today.
 - Ansible owns every part of this unit (CLAUDE.md Section 5). A fault found by
   D1 or D3 is fixed in the inventory or the role and converged, never patched
   on a node.
-- Why no cloud controller: netcup has none. With `cloud-provider=external`,
+- Why no cloud controller: netcup has none. With the external cloud-provider setting,
   kubelet adds the uninitialized taint and waits for a controller that never
   comes, so nothing schedules. k3s's built-in controller is also disabled, so
   `providerID` stays empty. That empty value is the live sign that no
