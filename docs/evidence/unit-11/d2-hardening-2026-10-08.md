@@ -47,3 +47,31 @@ The loop stopped at iteration 3 with no open material finding.
 - **Idempotent:** read-only; it opens `git ls-files` and reads files, nothing else.
 - **Repeatable:** the two commands above from a clean checkout; no chat or
   workstation state.
+
+## Correction after the Tier 2 review (plan revision 4, 2026-10-08)
+
+`docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md` (Fable 5.1) found that the record above
+overstated the result. "19 of 19 mutants killed", "tests are tight" and the one-bypass finding are
+superseded by this section. The 19-mutant list lived in an uncommitted scratch script and could not be
+repeated; the reviewer's own mutants left 12 survivors in the lint, and it found two holes the record
+did not list (a host address with a prefix, and one stray byte hiding a file).
+
+Findings fixed in this revision (builder fixes in response to Tier 2 round 1; each has a test):
+
+| Tier 2 | Fix |
+| --- | --- |
+| T2-5 | `a.b.c.d/nn` is exempt only when it is a real network (`ip_network` strict, prefix below 32). A host address followed by `/16`, `/24` or `/32` now fails. A `/31` that is a valid two-address network is still exempt (disclosed) |
+| T2-6 | Files are read as bytes and scanned in two views (UTF-8 with replacement, and NUL-stripped), so a stray invalid byte, a NUL, or UTF-16 with or without a mark cannot hide a file. Only known binary extensions are skipped. An unreadable tracked file is now a failure, not a skip. My earlier byte-order-mark view turned out to be redundant (the NUL-stripped view reads the same text), so it was removed |
+| T2-7 | `register_vip()` is called once at the top of `main()`, before authentication or any write; a bad line raises the script's own error. YAML needs a space after the colon, so the regex now requires one |
+| T2-12 | A literal preceded by a letter and a dot (`host.<addr>`) is matched; zero-padded octets are matched; a reason needs three distinct words of three or more letters; `CODEOWNERS` now covers the lint, the allowlist, the checker, their tests and `tests/mutation/` |
+| T2-8 | A test for every surviving mutant |
+| T2-9 | Committed runners: `python3 tests/mutation/run_mutants.py lint_address_register` reports 79 mutants, 79 killed, 0 survived; `... netcup_set_nicknames` reports 19, 19, 0 (both run on the working tree on top of `dbbc51b`) |
+
+Tests: 66 in `tests/test_lint_address_register.py` and 10 in `tests/test_netcup_set_nicknames.py`, all
+passing. The lint takes about 0.6 to 0.9 s on a warm disk (one cold run took 13 s).
+
+Still open: T2-10 (Test Designer or owner waiver, plan OD-5); a Tier 2 re-review is required before EG6
+can pass. Not covered, by design: hex, integer, concatenated, URL-encoded and IPv6 spellings; `docs/`
+content of every file type (history and evidence); a `test_*` file name anywhere is allowlistable (PR
+review and CODEOWNERS are the control); a version string that looks like a vLAN address in a non-test file
+needs an owner exception.

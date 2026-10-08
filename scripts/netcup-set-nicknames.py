@@ -56,12 +56,29 @@ _spec.loader.exec_module(nd)
 GROUP_VARS = HERE.parent / "ansible" / "inventory" / "production" / "group_vars" / "all.yml"
 
 
-def register_vip(path: Path = GROUP_VARS) -> str:
-    """kubevip_vip from the address register; raise rather than guess."""
-    found = re.findall(r'(?m)^kubevip_vip:\s*"?([0-9.]+)"?\s*$', path.read_text(encoding="utf-8"))
+# YAML needs a space after the colon; read_text() already turns CRLF into LF.
+VIP_LINE = re.compile(r"""(?m)^kubevip_vip:[ \t]+(?:"([^"\n]*)"|'([^'\n]*)'|([^\s#"']+))[ \t]*(?:#.*)?$""")
+
+
+def register_vip(path: Path | None = None) -> str:
+    """kubevip_vip from the address register; raise DiscoveryError rather than guess.
+
+    Called once at the top of main(), before authentication and any write, so a bad
+    register line cannot leave the account half changed.
+    """
+    path = path or GROUP_VARS
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise nd.DiscoveryError(f"{path}: cannot read the address register ({exc.__class__.__name__})") from exc
+    found = [next(g for g in match.groups() if g is not None) for match in VIP_LINE.finditer(text)]
     if len(found) != 1:
         raise nd.DiscoveryError(f"{path}: expected one kubevip_vip line, found {len(found)}")
-    return str(ipaddress.IPv4Address(found[0]))
+    try:
+        return str(ipaddress.IPv4Address(found[0]))
+    except ValueError as exc:
+        raise nd.DiscoveryError(f"{path}: kubevip_vip is not an IPv4 address") from exc
+
 
 # SCP server id -> (role, index). Explicit rather than inferred from machine
 # type, so the role decision is recorded in Git rather than re-derived.
@@ -134,6 +151,7 @@ def main() -> int:
     ap.add_argument("--token-cache", default=str(nd.DEFAULT_TOKEN_CACHE))
     args = ap.parse_args()
 
+    vip = register_vip()  # before authentication and any write (unit 11 D2)
     token = nd.authenticate(Path(args.token_cache))
     servers = nd.api_get("/servers", token) or []
     by_id = {s["id"]: s for s in servers}
@@ -187,7 +205,6 @@ def main() -> int:
         changed += 1
 
     # Gate 0.4: the kube-vip VIP must not be assigned to any interface.
-    vip = register_vip()
     conflicts = []
     for sid in by_id:
         for iface in nd.api_get(f"/servers/{sid}/interfaces", token) or []:

@@ -10,18 +10,27 @@ assigned by us and defined only in the address register
 ansible/inventory/production/hosts.yml. A copy anywhere else drifts silently when the
 register changes.
 
-Rule 9   A dotted IPv4 literal inside the register's private_network_cidr, not
-         written as a network (`a.b.c.d/nn`), in any tracked file outside docs/ and
-         the two register files, fails unless the allowlist names that file and
-         literal.
-Rule 10  An allowlist entry fails when it has no reason, names a file that is not a
-         test file, names a literal outside the network, repeats another entry, or
-         no longer matches its file (no stale or blanket entries).
+Rule 9   A dotted IPv4 literal inside the register's private_network_cidr in any
+         tracked file outside docs/ and the register files fails unless the allowlist
+         names that file and literal. `a.b.c.d/nn` is exempt only when it is a network
+         (ip_network strict, prefix below 32): a host address followed by `/16`, and any
+         `/32`, is a host address. Files are read as bytes and scanned in up to two views (UTF-8
+         with replacement, and, when the file holds NUL bytes, the same with the NULs
+         removed so UTF-16 with or without a mark is read), so one stray byte cannot hide a file; only files with a known
+         binary extension are skipped. Octets written with leading zeros count.
+Rule 10  An allowlist entry fails when it has no reason (three distinct words of three
+         or more letters), names a file that is not a test file, names a literal outside
+         the network, has other than three non-empty tab-separated fields, repeats
+         another entry, or no longer matches its file. An unreadable allowlist fails.
 Rule 11  If private_network_cidr cannot be read from the register, the lint fails.
 
 docs/ is excluded: it holds dated evidence and history that quote live addresses.
 Allowlist: scripts/address-register-allowlist.txt, one `path<TAB>literal<TAB>reason`
 per line; `#` starts a comment line. Exit 0 pass, 1 fail. Read-only.
+
+Not covered (a drift guard, not a security boundary): hex, integer, concatenated,
+URL-encoded and IPv6 spellings; docs/ content of every file type; a `test_*` file name
+anywhere is accepted for the allowlist.
 """
 
 from __future__ import annotations
@@ -39,7 +48,11 @@ HOSTS = "ansible/inventory/production/hosts.yml"
 ALLOWLIST = "scripts/address-register-allowlist.txt"
 EXCLUDED_FILES = {GROUP_VARS, HOSTS, ALLOWLIST}
 EXCLUDED_PREFIXES = ("docs/",)
-IPV4 = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?!\.?\d)(?!/\d)")
+BINARY_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".woff", ".woff2", ".ttf", ".otf",
+                     ".eot", ".pdf", ".zip", ".gz", ".tgz", ".tar", ".jar", ".bin", ".so", ".dll", ".exe", ".pyc")
+# Not preceded by a digit or a digit and a dot (so a longer dotted number is not cut), not followed
+# by another group; an optional /nn is captured so networks can be told from hosts.
+IPV4 = re.compile(r"(?<!\d)(?<!\d\.)(\d{1,3}(?:\.\d{1,3}){3})(?!\.?\d)(?:/(\d{1,2}))?")
 CIDR_LINE = re.compile(r'(?m)^private_network_cidr:\s*"?([0-9./]+)"?\s*$')
 
 
@@ -64,18 +77,36 @@ def register_network(repo: pathlib.Path) -> tuple[ipaddress.IPv4Network | None, 
         return None, [f"rule 11: private_network_cidr {found[0]!r} is not a network: {exc}"]
 
 
+def is_network_notation(address: ipaddress.IPv4Address, prefix: str | None) -> bool:
+    """True for `a.b.c.d/nn` written as a network: no host bits set and a prefix below 32."""
+    if prefix is None:
+        return False
+    try:
+        return ipaddress.IPv4Network(f"{address}/{prefix}", strict=True).prefixlen < 32
+    except ValueError:
+        return False
+
+
 def literals_in(text: str, network: ipaddress.IPv4Network) -> list[tuple[int, str]]:
     """(line number, literal) for every host literal inside the network."""
     hits = []
     for lineno, line in enumerate(text.splitlines(), 1):
         for match in IPV4.finditer(line):
-            try:
-                address = ipaddress.IPv4Address(match.group(1))
-            except ValueError:
+            octets = match.group(1).split(".")
+            if any(int(o) > 255 for o in octets):
                 continue
-            if address in network:
+            address = ipaddress.IPv4Address(".".join(str(int(o)) for o in octets))
+            if address in network and not is_network_notation(address, match.group(2)):
                 hits.append((lineno, match.group(1)))
     return hits
+
+
+def text_views(data: bytes) -> list[str]:
+    """Every reading of a file's bytes that could hide an address from a plain UTF-8 scan."""
+    views = [data.decode("utf-8", errors="replace")]
+    if b"\0" in data:
+        views.append(data.replace(b"\0", b"").decode("utf-8", errors="replace"))
+    return views
 
 
 def tracked_files(repo: pathlib.Path) -> list[str]:
@@ -83,24 +114,12 @@ def tracked_files(repo: pathlib.Path) -> list[str]:
     return sorted(f for f in out.decode("utf-8").split("\0") if f)
 
 
-def read_text(repo: pathlib.Path, path: str) -> str | None:
-    """File text, or None for binary or unreadable files."""
-    try:
-        data = (repo / path).read_bytes()
-    except OSError:
+def read_bytes(repo: pathlib.Path, path: str) -> bytes | None:
+    """File bytes; None for a directory (submodule) or a file deleted from the working tree."""
+    target = repo / path
+    if target.is_dir() or not target.exists():
         return None
-    # PowerShell writes UTF-16 with a byte-order mark; its NUL bytes are not binary.
-    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-        try:
-            return data.decode("utf-16")
-        except UnicodeDecodeError:
-            return None
-    if b"\0" in data:
-        return None
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
+    return target.read_bytes()
 
 
 def load_allowlist(repo: pathlib.Path, network: ipaddress.IPv4Network) -> tuple[set[tuple[str, str]], list[str]]:
@@ -122,8 +141,8 @@ def load_allowlist(repo: pathlib.Path, network: ipaddress.IPv4Network) -> tuple[
             failures.append(f"rule 10: {where}: need `path<TAB>literal<TAB>reason`, all non-empty")
             continue
         path, literal, reason = (p.strip() for p in parts)
-        if len(set(re.findall(r"[a-z]+", reason.lower()))) < 3:
-            failures.append(f"rule 10: {where}: reason must be at least three distinct words")
+        if len(set(re.findall(r"[a-z]{3,}", reason.lower()))) < 3:
+            failures.append(f"rule 10: {where}: reason must be at least three distinct words of three or more letters")
         if not is_test_file(path):
             failures.append(f"rule 10: {where}: {path} is not a test file; read the address from the register")
         try:
@@ -147,12 +166,17 @@ def check(repo: pathlib.Path) -> list[str]:
     files = tracked_files(repo)
     present = set(files)
     for path in files:
-        if path in EXCLUDED_FILES or path.startswith(EXCLUDED_PREFIXES):
+        if path in EXCLUDED_FILES or path.startswith(EXCLUDED_PREFIXES) or path.lower().endswith(BINARY_EXTENSIONS):
             continue
-        text = read_text(repo, path)
-        if text is None:
+        try:
+            data = read_bytes(repo, path)
+        except OSError as exc:
+            failures.append(f"rule 9: cannot read {path}: {exc.__class__.__name__}")
             continue
-        for lineno, literal in literals_in(text, network):
+        if data is None:
+            continue
+        hits = {hit for view in text_views(data) for hit in literals_in(view, network)}
+        for lineno, literal in sorted(hits):
             if (path, literal) in allowed:
                 used.add((path, literal))
             else:

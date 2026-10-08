@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("lar", REPO / "scripts" / "lint-address-register.py")
@@ -83,8 +84,9 @@ class BaselineTests(Base):
         self.assert_passes()  # both contain HOST
 
     def test_network_notation_passes(self):
+        # Only a real network is exempt: no host bits set and a prefix below /32.
         self.f.write("ansible/roles/firewall/defaults/main.yml", f'trusted: ["{NET}"]\n')
-        self.f.write("kubernetes/policy.yaml", "cidr: 192.0.2.0/16\n")
+        self.f.write("kubernetes/policy.yaml", "a: 192.0.2.0/25\nb: 192.0.2.128/25\nc: 192.0.2.0/30\nd: 192.0.2.10/31\n")
         self.assert_passes()
 
     def test_address_outside_network_passes(self):
@@ -118,6 +120,38 @@ class BaselineTests(Base):
         self.f.write("tests/test_x.py", f"FIXTURE = '{HOST}'\nassert '{HOST}'\n")
         self.f.allow("# comment", T.join(["tests/test_x.py", HOST, GOOD_REASON]))
         self.assert_passes()
+
+
+    def test_binary_extensions_are_skipped_in_any_case(self):
+        for name in ("a.png", "b.PNG", "c.gz", "d.Pyc"):
+            with self.subTest(name):
+                self.f.write(f"assets/{name}", b"\0" + HOST.encode())
+        self.assert_passes()
+
+    def test_deleted_and_directory_entries_are_skipped(self):
+        self.f.write("scripts/gone.py", f"x = '{HOST}'\n")
+        (self.f.root / "scripts/gone.py").unlink()
+        self.f.write("scripts/sub", f"x = '{HOST}'\n")
+        (self.f.root / "scripts/sub").unlink()
+        (self.f.root / "scripts/sub").mkdir()  # a submodule shows up as a directory
+        self.assert_passes()
+
+    def test_docs_exclusion_is_for_the_docs_directory_only(self):
+        self.f.write("docs/x.md", f"{HOST}\n")
+        self.f.write("docsx/y.py", f"x = '{HOST}'\n")
+        failures = self.f.failures()
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("docsx/y.py", failures[0])
+
+    def test_lines_are_numbered_from_one(self):
+        self.f.write("scripts/a.py", f"x = '{HOST}'\n")
+        self.assert_fails("rule 9: scripts/a.py:1:")
+
+    def test_clean_files_are_not_reported_on_other_lines(self):
+        self.f.write("scripts/a.py", f"ok = 1\nvip = '{HOST}'\nok = 2\n")
+        failures = self.f.failures()
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("scripts/a.py:2:", failures[0])
 
 
 class Rule9Tests(Base):
@@ -164,6 +198,92 @@ class Rule9Tests(Base):
         self.assert_fails("198.51.100.10")
 
 
+    # Tier 2 T2-5: a host address with a prefix is still a host address.
+    def test_host_address_with_a_prefix_fails(self):
+        for suffix in ("/16", "/24", "/32", "/8", "/0", "/33", "/99"):
+            with self.subTest(suffix):
+                self.f.write("scripts/x.sh", f"addr {HOST}{suffix}\n")
+                self.assert_fails("rule 9: scripts/x.sh:1")
+
+    def test_network_address_with_a_host_prefix_fails(self):
+        self.f.write("scripts/x.sh", "net 192.0.2.0/32\n")
+        self.assert_fails("rule 9")
+
+    def test_network_with_host_bits_set_fails(self):
+        self.f.write("scripts/x.sh", "net 192.0.2.64/25\n")
+        self.assert_fails("rule 9")
+
+    def test_prefix_digits_do_not_hide_a_following_literal(self):
+        self.f.write("scripts/x.sh", f"a 192.0.2.0/25 b {HOST}\n")
+        self.assert_fails(HOST)
+
+    # Tier 2 T2-6: nothing about a file's bytes may hide an address.
+    def test_stray_bytes_do_not_hide_a_file(self):
+        for label, tail in (("invalid utf-8", b"\xff"), ("nul", b"\0"), ("both", b"\xff\0\xfe")):
+            with self.subTest(label):
+                self.f.write("scripts/x.sh", f"ip={HOST}\n".encode() + tail)
+                self.assert_fails("rule 9: scripts/x.sh:1")
+
+    def test_utf16_without_a_mark_is_scanned(self):
+        for codec in ("utf-16-le", "utf-16-be"):
+            with self.subTest(codec):
+                self.f.write("scripts/ps.txt", f"vip = {HOST}\n".encode(codec))
+                self.assert_fails("rule 9: scripts/ps.txt:1")
+
+    def test_unknown_extension_with_nul_is_scanned(self):
+        self.f.write("assets/blob.dat", b"\0\1" + HOST.encode())
+        self.assert_fails("rule 9: assets/blob.dat")
+
+    def test_one_literal_is_reported_once_across_views(self):
+        self.f.write("scripts/x.sh", f"ip={HOST}\n".encode() + b"\0")
+        self.assertEqual(len(self.f.failures()), 1, self.f.failures())
+
+    # Tier 2 T2-12: dot-prefixed and zero-padded spellings.
+    def test_dot_prefixed_literal_fails(self):
+        self.f.write("scripts/x.sh", f"host.{HOST}\n")
+        self.assert_fails("rule 9")
+
+    def test_longer_dotted_numbers_are_not_addresses(self):
+        self.f.write("scripts/v.txt", "5.192.0.2.10\n192.0.2.10.5\n192.0.2.1234\n")
+        self.assert_passes()
+
+    def test_zero_padded_octets_fail(self):
+        for text in ("192.000.002.010", "192.0.2.010", "192.00.2.10"):
+            with self.subTest(text):
+                self.f.write("scripts/x.sh", f"ip {text}\n")
+                self.assert_fails("rule 9")
+
+    def test_octets_above_255_are_not_addresses(self):
+        self.f.write("scripts/x.sh", "ip 192.0.2.256 and 192.0.2.300\n")
+        self.assert_passes()
+
+    def test_two_literals_on_one_line_are_both_checked(self):
+        self.f.write("tests/test_x.py", f"A = '{HOST}'; B = '192.0.2.11'\n")
+        self.f.allow(T.join(["tests/test_x.py", HOST, GOOD_REASON]))
+        self.assert_fails("192.0.2.11")
+
+    def test_allowlist_needs_the_exact_path(self):
+        self.f.write("tests/test_x.py", f"A = '{HOST}'\n")
+        self.f.allow(T.join(["test_x.py", HOST, GOOD_REASON]))
+        failures = self.f.failures()
+        self.assertTrue(any("rule 9: tests/test_x.py" in x for x in failures), failures)
+
+    def test_unreadable_tracked_file_fails_and_scanning_continues(self):
+        self.f.write("scripts/a.py", "x = 1\n")
+        self.f.write("scripts/b.py", f"vip = '{HOST}'\n")
+        real = lar.read_bytes
+
+        def reader(repo, path):
+            if path == "scripts/a.py":
+                raise PermissionError("denied")
+            return real(repo, path)
+
+        with mock.patch.object(lar, "read_bytes", reader):
+            failures = self.f.failures()
+        self.assertTrue(any("cannot read scripts/a.py" in x for x in failures), failures)
+        self.assertTrue(any("scripts/b.py" in x for x in failures), failures)
+
+
 class Rule10Tests(Base):
     def setUp(self):
         super().setUp()
@@ -198,7 +318,7 @@ class Rule10Tests(Base):
 
     def test_wildcard_literal(self):
         self.f.allow(T.join(["tests/test_x.py", "192.0.2.*", GOOD_REASON]))
-        self.assert_fails("rule 10")
+        self.assert_fails("not a host address inside")
 
     def test_duplicate_entry(self):
         entry = T.join(["tests/test_x.py", HOST, GOOD_REASON])
@@ -214,6 +334,47 @@ class Rule10Tests(Base):
         self.f.allow(T.join(["tests/test_x.py", HOST, GOOD_REASON]),
                      T.join(["tests/test_gone.py", HOST, GOOD_REASON]))
         self.assert_fails("file is not tracked")
+
+
+    # Tier 2 T2-8 and T2-12.
+    def test_reason_needs_three_distinct_words_of_three_letters(self):
+        for reason in ("fixture parser", "a b c", "abc abc abc", "ok ok ok", "one two"):
+            with self.subTest(reason):
+                self.f.allow(T.join(["tests/test_x.py", HOST, reason]))
+                self.assert_fails("three distinct words")
+        self.f.allow(T.join(["tests/test_x.py", HOST, "three distinct words"]))
+        self.assert_passes()
+
+    def test_entry_with_four_fields_fails(self):
+        self.f.allow(T.join(["tests/test_x.py", HOST, GOOD_REASON, "extra"]))
+        self.assert_fails("rule 10")
+
+    def test_entry_with_empty_path_fails(self):
+        self.f.allow(T.join(["", HOST, GOOD_REASON]))
+        self.assert_fails("all non-empty")
+
+    def test_blank_and_indented_comment_lines_are_ignored(self):
+        self.f.allow("", "   # an indented comment", "\t", T.join(["tests/test_x.py", HOST, GOOD_REASON]))
+        self.assert_passes()
+
+    def test_unreadable_allowlist_fails(self):
+        self.f.write(lar.ALLOWLIST, "x\n")
+        (self.f.root / lar.ALLOWLIST).unlink()
+        (self.f.root / lar.ALLOWLIST).mkdir()
+        self.assert_fails("cannot read")
+
+    def test_missing_allowlist_is_fine(self):
+        self.assertFalse((self.f.root / lar.ALLOWLIST).exists())
+        self.f.write("tests/test_x.py", "x = 1\n")
+        self.assert_passes()
+
+    def test_which_paths_count_as_tests(self):
+        for path in ("tests/x.py", "tests/sub/x.txt", "a/test_x.py", "a/b_test.py", "a/b_test.go", "test_top.py"):
+            with self.subTest(path):
+                self.assertTrue(lar.is_test_file(path))
+        for path in ("scripts/a.py", "testing/a.py", "a/testx.py", "a/b_test.sh", "tests_old/a.py", "a/b_test.pyc"):
+            with self.subTest(path):
+                self.assertFalse(lar.is_test_file(path))
 
 
 class Rule11Tests(Base):
@@ -239,6 +400,43 @@ class Rule11Tests(Base):
             self.assertEqual(lar.main(["--repo", str(self.f.root)]), 0)
             self.f.write("scripts/a.py", f"vip = '{HOST}'\n")
             self.assertEqual(lar.main(["--repo", str(self.f.root)]), 1)
+
+
+class HelperTests(unittest.TestCase):
+    NETWORK = lar.ipaddress.IPv4Network(NET)
+
+    def test_is_network_notation(self):
+        address = lar.ipaddress.IPv4Address
+        self.assertFalse(lar.is_network_notation(address("192.0.2.0"), None))
+        self.assertTrue(lar.is_network_notation(address("192.0.2.0"), "24"))
+        self.assertTrue(lar.is_network_notation(address("192.0.2.128"), "25"))
+        self.assertFalse(lar.is_network_notation(address("192.0.2.0"), "32"))
+        self.assertFalse(lar.is_network_notation(address("192.0.2.10"), "24"))
+        self.assertFalse(lar.is_network_notation(address("192.0.2.0"), "33"))
+
+    def test_literals_in(self):
+        text = f"a\n{HOST} {OTHER}\nb 192.0.2.0/24 192.0.2.11/32\n"
+        self.assertEqual(lar.literals_in(text, self.NETWORK), [(2, HOST), (3, "192.0.2.11")])
+
+    def test_text_views(self):
+        self.assertEqual(lar.text_views(b"plain"), ["plain"])
+        bom = b"\xff\xfe" + "ab".encode("utf-16-le")
+        self.assertEqual(len(lar.text_views(bom)), 2)
+        self.assertTrue(lar.text_views(bom)[1].endswith("ab"))
+        self.assertEqual(lar.text_views(b"a\0b")[1], "ab")
+        self.assertEqual(lar.text_views(b"a\xffb")[0], "a�b")
+        self.assertEqual(len(lar.text_views(b"abc")), 1)
+
+    def test_not_a_git_repository_is_a_reported_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / lar.GROUP_VARS).parent.mkdir(parents=True)
+            (root / lar.GROUP_VARS).write_text(f'private_network_cidr: "{NET}"\n', encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = lar.main(["--repo", str(root)])
+        self.assertEqual(code, 1)
+        self.assertIn("cannot list tracked files", out.getvalue())
 
 
 if __name__ == "__main__":

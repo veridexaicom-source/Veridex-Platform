@@ -137,7 +137,7 @@ jobs:
       - name: Lint vLAN addresses outside the register (unit 11 D2)
         run: |
           python3 scripts/lint-address-register.py
-          python3 -m unittest tests/test_lint_address_register.py
+          python3 -m unittest tests/test_lint_address_register.py tests/test_netcup_set_nicknames.py
 
       - name: Validate kustomization completeness
         run: |
