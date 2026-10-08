@@ -132,7 +132,7 @@ and no downstream unit may depend on them.
 | 21 | CrowdSec | Deferred by gate-ledger decision O44; decide by ADR before the unit 98 external-route gate |
 | 22 | KEDA control plane | Deferred by gate-ledger decision O44; revisit at unit 97 if measurements show a need |
 
-In the four rows above for units 16, 23, 21 and 22 the owner's instruction (O44) is only "drop" (16, 23) or "defer" (21, 22). The reasons, the decide-by points and the revisit points after the semicolons are builder-proposed and have not been separately confirmed by the owner.
+In the six rows above for units 17, 18, 16, 23, 21 and 22 the owner's instruction (O43, O44) is only "drop" (17, 18, 16, 23) or "defer" (21, 22). The reasons, the decide-by points and the revisit points after the semicolons are builder-proposed and have not been separately confirmed by the owner.
 
 ## Ordering constraints represented
 
