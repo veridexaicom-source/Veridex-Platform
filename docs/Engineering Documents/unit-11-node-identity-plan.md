@@ -4,14 +4,14 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` (revision 2) |
+| Status | `APPROVED` (revision 2); revision 3 `PROPOSED` |
 | Plan ID | `VERIDEX-UNIT-11-NODE-IDENTITY` |
-| Plan revision | `2` (revision 1: PR #571 commit `da6d674`) |
+| Plan revision | `3` (revision 2 approved; revision 1: PR #571 commit `da6d674`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` `2.0.1` |
 | Owner | Platform/SRE |
-| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead |
+| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3: `Pending` |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-08 (revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
+| Last revised | 2026-10-08 (revision 3, found while building D1: check 4 already exists in `scripts/validate-inventory.py`; D1 reads the inventory directly instead of through `ansible-inventory`; live mode checks the target UID; static mode also rejects Jinja includes and k3s config drop-ins. Revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
 | Target | netcup production cluster, `kube-system` namespace UID recorded in `verify_cluster_expected_kube_system_uid` (`ansible/inventory/production/group_vars/all.yml`); five inventory hosts in `ansible/inventory/production/hosts.yml` |
 | Governing decisions | `docs/Engineering Documents/sequential-service-build-plan-v2.md` (IS-1, deliverable D2, EG2; ledger O42); `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (position 3); `docs/evidence/gate-ledger.md`; `.claude/CLAUDE.md` Sections 2, 5, 12 |
 | Parent plan/register | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (Unit register, unit 11) |
@@ -145,8 +145,8 @@ to how k3s or kube-vip is configured.
 
 | Process | Owner | Trigger | Inputs | Outputs | Failure destination | Change |
 | --- | --- | --- | --- | --- | --- | --- |
-| P1 Node identity check (static) | Platform/SRE | Every CI run | k3s templates; `ansible-inventory --list` JSON | Pass/fail report | CI failure | `NEW` |
-| P2 Node identity check (live) | Platform/SRE | Operator run (D3, D4, before units that depend on node identity) | `kubectl get nodes -o json`; inventory JSON | Pass/fail report, no credentials | Operator; unit stays below Verified | `NEW` |
+| P1 Node identity check (static) | Platform/SRE | Every CI run | k3s templates; files under `ansible/` | Pass/fail report | CI failure | `NEW` |
+| P2 Node identity check (live) | Platform/SRE | Operator run (D3, D4, before units that depend on node identity) | `kubectl get namespace kube-system -o json`; `kubectl get nodes -o json`; `hosts.yml`; `group_vars/all.yml` | Pass/fail report, no credentials | Operator; unit stays below Verified | `NEW` |
 | P3 Address-register lint | Platform/SRE | Every CI run | Tracked files; register CIDR; allowlist | Pass/fail | CI failure | `NEW` |
 | P4 kube-vip VIP failover | Platform/SRE (Ansible `roles/kubevip`) | Lease holder loss | Lease `plndr-cp-lock` | New holder announces the VIP by ARP | Operator; Section 9 | Unchanged; proved by D4 |
 
@@ -171,7 +171,7 @@ to how k3s or kube-vip is configured.
 
 | ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | A read-only checker passes on the repository and on correct node JSON, and fails on each planted fault | Code + test | Platform/SRE | `scripts/check-node-identity.py`, `tests/test_check_node_identity.py`, `.github/workflows/ci.yml` | None | B | M | Test Designer (not the D1 builder) | Baseline pass; one mutation per check in Section 8.4; malformed input exits 2 | Coded (verification tooling) | EG1, EG6 | Pytest and CI log at merged SHA; `unit` | Revert the PR | Every Section 8.4 check has a failing mutation; static mode passes from a clean checkout in CI |
+| D1 | A read-only checker passes on the repository and on correct node JSON, and fails on each planted fault | Code + test | Platform/SRE | `scripts/check-node-identity.py`, `tests/test_check_node_identity.py`, `.github/workflows/ci.yml` | None | B | M | Test Designer (not the D1 builder) | Baseline pass; one mutation per D1 check in Section 8.4 (1–3, 5–8 and the target guard); malformed input exits 2 | Coded (verification tooling) | EG1, EG6 | Pytest and CI log at merged SHA; `unit` | Revert the PR | Every D1 check in Section 8.4 has a failing mutation; static mode passes from a clean checkout in CI |
 | D2 | CI rejects any vLAN host address outside the register, and no production literal remains | Code + test + fix | Platform/SRE | `scripts/lint-address-register.py`, `scripts/address-register-allowlist.txt`, `tests/test_lint_address_register.py`, `.github/workflows/ci.yml`, the three files in Section 2 | None | B | M | Test Designer (not the D2 builder) | Baseline pass; mutations in Section 8.4; stale allowlist entry fails | Coded | EG2, EG6 | Pytest and CI log at merged SHA; `unit` | Revert the PR | Lint passes on main with only fixture entries allowlisted, each with a reason |
 | D3 | The live cluster passes the checker and the VIP checks at the locked target | Evidence | Platform/SRE | `docs/evidence/unit-11/d3-live-<UTC date>.md` | D1 | B | M | Verifier (read-only) | D1 live mode; `verify-cluster.yml --tags gate4,gate5` | Verified (part) | EG3, EG4 | Evidence file; `live_runtime` | Nothing to revert (read-only) | Both runs PASS at a recorded target UID, SHA and UTC window |
 | D4 | The API returns through the VIP after a hard power-off of the holder, and identity holds after recovery | Evidence (drill) | Repository owner (power action); Platform/SRE (observation) | `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D1, D3 | A | L | Repository owner (Tier 4) | Sustained VIP probe; new holder; node rejoins; 3 etcd voters; D1 live mode after recovery | Verified | EG5 | Evidence file; `live_runtime` | Power the node back on (Section 14) | Interruption within the OD-2 threshold and every post-recovery check PASS |
@@ -254,24 +254,30 @@ Verified today.
 
 ### 8.2 State and Data Model
 
-No durable state. Inputs are the k3s templates, inventory JSON
-(`ansible-inventory -i ansible/inventory/production/hosts.yml --list`, which
-merges `group_vars`; `DOCUMENTED` Ansible behavior, the builder confirms it
-includes `private_network_cidr`, `private_node_allocation_block` and
-`kubevip_vip`), `kubectl get nodes -o json`, and the allowlist file. The
-allowlist has one entry per line: `path<TAB>literal<TAB>reason`.
+No durable state. D1 inputs are the k3s templates, the files under
+`ansible/`, `hosts.yml` and `group_vars/all.yml` read directly with PyYAML
+(pinned in `scripts/requirements-lint.txt`), and the operator's `kubectl get`
+output. Reading the inventory directly is safe because
+`scripts/validate-inventory.py` already fails CI if any other file overrides
+`private_ip` or defines hosts. (`ansible-inventory --list` does merge
+`group_vars`: `VERIFIED` 2026-10-08 from WSL; revision 3 does not use it, so the
+checker needs no Ansible install.) D2's allowlist has one entry per line:
+`path<TAB>literal<TAB>reason`.
 
 ### 8.3 API and Event Contracts
 
-- `check-node-identity.py static --inventory <json>` and
-  `check-node-identity.py live --inventory <json> --nodes <json>`.
+- `check-node-identity.py static` and
+  `check-node-identity.py live --kube-system <json> --nodes <json>`, where the
+  inputs are `kubectl get namespace kube-system -o json` and
+  `kubectl get nodes -o json`. Live mode compares the kube-system UID with
+  `verify_cluster_expected_kube_system_uid` first and checks no node when it
+  differs.
 - Exit codes: 0 pass, 1 one or more checks failed, 2 unreadable or malformed
   input. Output: one line per check with `PASS`/`FAIL` and the node name. It
   prints node names and vLAN addresses only, never `ansible_host` or any
   public address.
-- Static mode needs `ansible-inventory`, so its CI step runs in the existing
-  Ansible step (`.github/workflows/ci.yml`, after the inventory graph), and it
-  runs on every change to `ansible/` or to D1 itself.
+- Static mode and the tests need only the standard library and PyYAML, so
+  they run on every PR in the always-on "Fast validations" job.
 - `lint-address-register.py` takes no arguments, scans `git ls-files`, exits 0
   or 1. It needs only the standard library, so it runs on every CI run.
 
@@ -283,11 +289,18 @@ D1 static checks (each with a mutation test):
 2. Neither template sets `cloud-provider` as a key or inside any `*-arg` list
    (comments ignored).
 3. Both templates set `node-name: {{ inventory_hostname }}` and
-   `node-ip: {{ private_ip }}`; the server also sets `advertise-address:
-   {{ private_ip }}`. A literal address fails.
+   `node-ip: {{ private_ip }}`, each exactly once; the server also sets
+   `advertise-address: {{ private_ip }}`. A literal address fails. No other
+   line names an identity setting (`node-ip`, `node-name`,
+   `hostname-override`, `advertise-address`, `node-external-ip`,
+   `bind-address`, `provider-id`), no template pulls in another template, and
+   no file under `ansible/` mentions the k3s `config.yaml.d` drop-in
+   directory, which k3s would merge over the template.
 4. Inventory: every k3s host has a `private_ip`; all are unique; all are inside
    `private_node_allocation_block`; the VIP is inside `private_network_cidr`,
-   outside the node block, and equal to no host address.
+   outside the node block, and equal to no host address. Already enforced on
+   every PR by `scripts/validate-inventory.py` (`VERIFIED`, lines 20–27 and
+   269–310), so D1 does not repeat it.
 
 D1 live checks (each with a mutation test):
 
@@ -389,9 +402,9 @@ labels where they matter.
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | The checker passes the repository and correct node JSON, and fails every planted fault | D1; INV 1, 2, 4 | Coded (tooling) | `python3 -m pytest -q tests/test_check_node_identity.py`; static mode in CI | unit | All pass; one failing mutation per check 1–8; malformed input exits 2 | D1 pytest and CI log at merged SHA | Change to D1, a k3s template or the inventory | `PENDING` |
+| EG1 | The checker passes the repository and correct node JSON, and fails every planted fault | D1; INV 1, 2, 4 | Coded (tooling) | `python3 -m unittest tests/test_check_node_identity.py`; static mode in CI; `scripts/validate-inventory.py` for check 4 | unit | All pass; one failing mutation per check 1–3 and 5–8 and the target guard; malformed input exits 2 | D1 pytest and CI log at merged SHA | Change to D1, a k3s template or the inventory | `PENDING` |
 | EG2 | The lint passes main and fails every planted literal | D2; INV 3 | Coded | `python3 -m pytest -q tests/test_lint_address_register.py`; lint in CI | unit | All pass; one failing mutation per rule 9–11; no production file allowlisted | D2 pytest and CI log at merged SHA | Change to D2, allowlist or register | `PENDING` |
-| EG3 | The live cluster has no uninitialized taint and node identity matches the register | D3; INV 1, 2, 6 | Verified (part) | `kubectl get nodes -o json` and `ansible-inventory --list` into D1 live mode | live_runtime | PASS on all checks 5–8 at the locked target UID | D3 evidence file | New SHA of D1, templates or inventory; any node join, rebuild or rename; target change | `PENDING` |
+| EG3 | The live cluster has no uninitialized taint and node identity matches the register | D3; INV 1, 2, 6 | Verified (part) | `kubectl get namespace kube-system -o json` and `kubectl get nodes -o json` into D1 live mode | live_runtime | PASS on all checks 5–8 at the locked target UID | D3 evidence file | New SHA of D1, templates or inventory; any node join, rebuild or rename; target change | `PENDING` |
 | EG4 | One control-plane node holds the VIP and the API answers through it | D3; INV 5, 6 | Running (C3), Verified (part) | `ansible-playbook playbooks/verify-cluster.yml --tags gate4,gate5` (ANSIBLE_CONFIG set); `kube-vip-ds` ready count | live_runtime | Play PASS; desired = ready = 3 | D3 evidence file | kube-vip version or config change; control-plane node change | `PENDING` |
 | EG5 | After a hard power-off of the VIP holder, the API returns through the VIP within the threshold, and identity holds after recovery | D4; INV 1, 2, 5 | Verified | Gate 5 method: identify holder, sustained probe, owner power-off, measure, new holder, power-on, etcd voters, then D1 live mode | live_runtime | Interruption within OD-2; new holder in `k3s_servers`; 3 non-learner voters; D1 live PASS | D4 evidence file | kube-vip version, lease timings, control-plane membership or k3s version change | `PENDING` |
 | EG6 | A Tier 2 adversarial review of D1 and D2 ends with no open material finding | D1, D2; INV 3, 6 | Coded | Standard Section 9 loop (≤ 3 builder iterations), then Tier 2 review | unit | Zero open material findings | Review report path, citing D1 and D2 | Any D1 or D2 change after review | `PENDING` |
@@ -455,12 +468,12 @@ Open decisions (owner):
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CI log for D1 | D1 / EG1 | 2 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
-| CI log for D2 | D2 / EG2 | 2 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
-| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 2 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
-| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 2 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
-| Tier 2 review report | D1, D2 / EG6 | 2 | unit | Pending | N/A | N/A | Pending | Tier 2 reviewer | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
-| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 2 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
+| CI log for D1 | D1 / EG1 | 3 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
+| CI log for D2 | D2 / EG2 | 3 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
+| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 3 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
+| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 3 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
+| Tier 2 review report | D1, D2 / EG6 | 3 | unit | Pending | N/A | N/A | Pending | Tier 2 reviewer | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
+| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 3 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
 
 ### Closure Readiness and Verdict Reference
 
