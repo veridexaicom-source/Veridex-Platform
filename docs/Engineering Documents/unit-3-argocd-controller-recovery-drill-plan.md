@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` 2026-10-08 for plan and harness (D1) only. The live drill (D2) is not authorized; it needs a separate explicit authorization under `.claude/CLAUDE.md` section 12. The PVC prune question in 8.1 remains `UNKNOWN` and must be answered before that authorization |
 | Plan ID | `AR-1` |
 | Plan revision | `1` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
-| Approver | Pending (repository owner) |
+| Approver | Repository owner, 2026-10-08 ("I approve", in session) |
 | Created | 2026-10-08 |
 | Last revised | 2026-10-08 |
 | Target | netcup production cluster, kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, namespace `argocd`, StatefulSet `argocd-application-controller` |
@@ -219,7 +219,7 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier A (live
 | EG1 | Preflight is clean | D2, INV-1, INV-6 | Running | Harness `preflight` | live_runtime | 28/28 Synced and Healthy at one revision equal to `origin/main`; no Application has an OutOfSync resource, so a restart has nothing to prune; controller 1/1 and its node recorded; no sync operation running; target UID matches; drift target is tracked and disposable | `docs/evidence/unit-3/drill-<UTC stamp>/preflight.json` | New revision, target or window | `PENDING` |
 | EG2 | E1: controller returns and resumes reconciling | D2, INV-1 | Verified | Delete pod; poll with read-only identity | live_runtime | Ready within 120 s; all 28 apps reconciled within 300 s; 28/28 Synced and Healthy after | `e1.json` | Controller image, config or node change | `PENDING` |
 | EG3 | Neither experiment changes anything else | D2, INV-1 | Verified | Compare snapshots before and after | live_runtime | Zero generation changes; zero other pod deletions; `origin/main` SHA unchanged; otherwise INVALID, not PASS | `e1.json`, `e2.json` | Same as EG2 | `PENDING` |
-| EG4 | E2: drift made during the outage is repaired without manual sync | D2, INV-2, INV-3 | Verified | Scale to 0; delete target; scale to 1; poll | live_runtime | Outage at most 300 s; target recreated within 300 s of return; the Application's `operationState.initiatedBy.automated` is true and no sync was issued by a user | `e2.json` | Self-heal setting change on the owning app | `PENDING` |
+| EG4 | E2: drift made during the outage is repaired without manual sync | D2, INV-2, INV-3 | Verified | Scale to 0; delete target; scale to 1; poll | live_runtime | Outage at most 300 s; target recreated within 300 s of return; the Application's `operationState.operation.initiatedBy.automated` is true and `operationState.finishedAt` is after the controller returned | `e2.json` | Self-heal setting change on the owning app | `PENDING` |
 | EG5 | Outage visibility is recorded | D2, INV-6 | Verified | Query VictoriaMetrics (read-only route; `ASSUMED` usable by the read-only identity, to be proven at preflight) for `argocd_app_info` and vmalert state across the E2 window | live_runtime | Record exists; any alert gap is written to residual risks. A missing alert is a finding, not a failure | `visibility.json` | Alert rule change | `PENDING` |
 | EG6 | Clean end state | D2, INV-2, INV-5 | Verified | Compare end state with preflight | live_runtime | Replicas 1; StatefulSet spec hash equal to preflight; no residue; no Secret read; break-glass use logged | `end-state.json` | None | `PENDING` |
 | EG7 | The harness fails closed | D1, INV-4 | Coded | Fake `kubectl` tests plus mutation tests | unit | Refuses wrong UID, forbidden verbs, Secret reads, impersonation and `--raw`; restores replicas on exception and on timeout; restore is idempotent | `tests/test_drill_argocd_controller.py` output | Harness change | `PENDING` |
