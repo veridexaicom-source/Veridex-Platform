@@ -80,3 +80,14 @@ The live cluster state; k3s precedence behavior (only Ansible variable precedenc
 WSL); CI results at the merged commit (the reviewer saw the check states, not the logs); symlink, submodule
 and LFS handling (reasoned, not tested); kube-vip, D3, D4, D5 and OD-4. With T2-5 and T2-6 open, the D2
 lint is a drift guard, not a security boundary.
+
+## Correction: reviewer identity (appended 2026-10-08, after the re-review)
+
+The header above names the reviewer "Claude Fable 5.1, Tier 2". That was copied from the reviewer's own
+statement and from the launch request (`model: fable`); the builder did not verify it. When the re-review was launched the same way,
+the session transcript showed it ran on `claude-sonnet-5-5`, the builder's model, so the launch override
+is not reliable. The first review's transcript could not be read afterwards (its output file is empty),
+so its model is **unverified**; the session model had been switched to Sonnet immediately before it was
+launched, which makes a same-model run likely. Treat the first review as **Tier 1** (separate context,
+model unverified) until proven otherwise. Its findings stand on their own evidence: the builder
+reproduced T2-3 to T2-6, and every finding was fixed with a test. It does not count toward EG6.
