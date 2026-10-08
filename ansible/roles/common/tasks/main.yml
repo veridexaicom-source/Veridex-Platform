@@ -41,7 +41,7 @@
       - private_prefix_length | int == 16
     fail_msg: >-
       private_prefix_length is {{ private_prefix_length }}, expected 16.
-      At /24 the kube-vip VIP ({{ kubevip_vip | default('10.2.0.100') }})
+      At /24 the kube-vip VIP ({{ kubevip_vip | default('kubevip_vip, unset in the address register') }})
       falls outside the node subnet, so ARP for it cannot resolve and the
       API endpoint breaks. Verified live: a /16 installs the on-link route
       10.2.0.0/16 dev {{ vlan_interface }}, which covers the VIP.

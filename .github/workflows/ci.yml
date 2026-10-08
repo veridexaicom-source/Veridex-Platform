@@ -130,6 +130,15 @@ jobs:
           python3 scripts/check-node-identity.py static
           python3 -m unittest tests/test_check_node_identity.py
 
+      # Unit 11 D2 (plan EG2): no vLAN host address is written outside the
+      # address register. The lint reads the network from the register and
+      # allows only listed test fixtures. Runs on every PR inside this
+      # required job.
+      - name: Lint vLAN addresses outside the register (unit 11 D2)
+        run: |
+          python3 scripts/lint-address-register.py
+          python3 -m unittest tests/test_lint_address_register.py
+
       - name: Validate kustomization completeness
         run: |
           python3 -m unittest tests/test_kustomization_complete.py

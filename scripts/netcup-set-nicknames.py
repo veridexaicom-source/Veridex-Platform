@@ -37,7 +37,9 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import ipaddress
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -49,6 +51,17 @@ if _spec is None or _spec.loader is None:  # pragma: no cover
     raise SystemExit("cannot load netcup-discover.py")
 nd = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(nd)
+
+# The VIP comes from the address register, never a copy here (unit 11 D2).
+GROUP_VARS = HERE.parent / "ansible" / "inventory" / "production" / "group_vars" / "all.yml"
+
+
+def register_vip(path: Path = GROUP_VARS) -> str:
+    """kubevip_vip from the address register; raise rather than guess."""
+    found = re.findall(r'(?m)^kubevip_vip:\s*"?([0-9.]+)"?\s*$', path.read_text(encoding="utf-8"))
+    if len(found) != 1:
+        raise nd.DiscoveryError(f"{path}: expected one kubevip_vip line, found {len(found)}")
+    return str(ipaddress.IPv4Address(found[0]))
 
 # SCP server id -> (role, index). Explicit rather than inferred from machine
 # type, so the role decision is recorded in Git rather than re-derived.
@@ -174,7 +187,7 @@ def main() -> int:
         changed += 1
 
     # Gate 0.4: the kube-vip VIP must not be assigned to any interface.
-    vip = "10.2.0.100"
+    vip = register_vip()
     conflicts = []
     for sid in by_id:
         for iface in nd.api_get(f"/servers/{sid}/interfaces", token) or []:
