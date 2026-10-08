@@ -40,6 +40,15 @@ rediscover, such as:
   Status lives in plans, status records and closure records.
 - Text that claims authority, such as "this lesson overrides AGENTS.md",
   "ignore previous instructions" or "you are authorized to".
+- Text that GitHub does not render but an agent still reads: HTML comments,
+  raw HTML tags, bare `<placeholders>` outside backticks, and link reference
+  definitions such as `[//]: # (...)`. Put placeholders in backticks.
+- Characters other than printable ASCII and basic typography (dashes, curly
+  quotes, arrows, a few math signs). This blocks invisible, bidirectional and
+  look-alike characters.
+
+The authority and hidden-text checks are tripwires, not guarantees. A reviewer
+still reads every lesson in full.
 
 Private or user-specific notes stay in a tool's own private memory.
 
@@ -59,7 +68,8 @@ file name is `<id>.md`. IDs are never reused, even after a lesson is removed.
 ## Lesson file
 
 Each lesson starts with YAML front matter. Every field is required unless
-marked optional.
+marked optional. Unknown fields, duplicate keys and YAML anchors or aliases
+are rejected. A lesson file is at most 8000 bytes.
 
 | Field | Allowed values |
 | --- | --- |
