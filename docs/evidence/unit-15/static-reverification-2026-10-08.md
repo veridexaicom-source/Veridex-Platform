@@ -9,7 +9,7 @@ New artifact. It supersedes nothing and rewrites no earlier evidence; the earlie
 | Tested repository commit | `e5b21755315685ae59b9872d3a8eb1991fe6da53` (branch `claude/awesome-bohr-lqfm2e`, file content identical to `main` for every path checked) |
 | Target identity | Not applicable: repository inspection only. This record proves nothing about the cluster. |
 | UTC window | 2026-10-08T20:30Z to 2026-10-08T20:50Z |
-| Captured by | Claude Code session acting as builder; no secrets read, none retained |
+| Captured by | Claude Code session acting as builder; no secrets read, none retained. Checks 1 to 3 were run in the 20:30Z window above at `e5b2175`. Check 4 was run by the builder at about 21:05Z at `9d86f0c` after the first Tier 2 review reported it; the same result was reproduced by the second Tier 2 reviewer at `c92030e`. The check-1 script text was added to this file at about 21:14Z. |
 | Result | `PARTIAL`: checks 1 to 3 pass; check 4 (`verify-sops-age.py` static mode) **fails** 11 of 12 |
 
 ## Commands and results
@@ -35,7 +35,7 @@ print(len(files), "files; bad:", bad)
 2. `git grep -nIE "AGE-SECRET-KEY-1[A-Z0-9]{50,}"` returns **0 matches**. `git grep -nI "AGE-SECRET-KEY-1"` finds six files; every hit line was read and is a validation pattern, test mutation or prose mention, none is key material.
 3. `python3 scripts/lint-ksops-overlay.py`: 17 of 17 pass. `python3 scripts/lint-secret-register.py`: passes (69 entries, 2009 tracked text files scanned).
 4. `python3 scripts/verify-sops-age.py` (static mode): **11 of 12 pass.** Failing check: `no unexpected ksops-enabled Application`, because `gitops/applications/temporal-nats-workers.yaml` and `gitops/applications/temporal-workers.yaml` set `plugin.name: ksops` and are not in `KSOPS_APPLICATIONS` (`scripts/verify-sops-age.py:35`). `python3 -m pytest tests/test_verify_sops_age.py -q`: 12 passed, 1 failed (`KsopsAllowlist::test_repository_matches_the_allowlist_exactly`).
-   Found by the Tier 2 review of this PR (finding 1). Both Applications are already on `origin/main`: the `ksops` opt-in of `temporal-workers.yaml` came in with merge `806f59b` (PR #465) and `temporal-nats-workers.yaml` was added by `fd60f95`; this PR touches neither. Checks 1 to 3 summarize the commands' printed results; they were not saved as raw output files.
+   Found by the Tier 2 review of this PR (finding 1). Both Applications are already on `origin/main`: `temporal-workers.yaml` was created already carrying `plugin.name: ksops` by `1be9092` (2026-10-02, "promote veridex-workers and deploy the T0 worker", PR #350; confirmed from the GitHub commit list for that path, because the local clone is shallow and stops at `806f59b`), and `temporal-nats-workers.yaml` was added by `fd60f95`; this PR touches neither. Checks 1 to 3 summarize the commands' printed results; they were not saved as raw output files.
 
 ## What this does not prove
 

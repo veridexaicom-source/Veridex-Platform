@@ -115,7 +115,7 @@ governing document.
 | 92 | 101 | Orphan cleanup decision: kube-prometheus-stack | D11 |
 | 93 | 102 | Production sign-off | D12 |
 
-## Withdrawn unit registry
+## Withdrawn and deferred unit registry
 
 These identifiers remain reserved for provenance. They have no execution position
 and no downstream unit may depend on them.

@@ -9,6 +9,8 @@
 
 Source: `docs/Engineering Documents/archive/sequential-service-build-plan.md` §1.
 
+**Historical snapshot, 2026-09-20.** The table below is kept as written and is superseded by the status line at the top of this file and by section 7 of `docs/Engineering Documents/unit-15-sops-age-plan.md`. Where they differ (for example Reconciled, Running and key custody), the status line and the plan control.
+
 | Component | Specified | Coded | Declared | Reconciled | Running | Verified |
 | --- | --- | --- | --- | --- | --- | --- |
 | age key pairs (cluster key, recovery key) | this doc | n/a | n/a | n/a | custody complete | recovery test pending |
