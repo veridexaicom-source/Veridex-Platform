@@ -163,7 +163,7 @@ The machine contract defines the dependency DAG. A wave advances only on digest-
 
 ### 9.1 Binding crosswalk to the sequential service ledger
 
-This strategy does not replace or reorder `docs/Engineering Documents/sequential-service-build-plan.md`. W-waves are site-map acceptance groupings; numbered service units remain the infrastructure and service promotion order.
+This strategy does not replace or reorder `docs/Engineering Documents/archive/sequential-service-build-plan.md`. W-waves are site-map acceptance groupings; numbered service units remain the infrastructure and service promotion order.
 
 | Site-map wave | Sequential-ledger prerequisite |
 | --- | --- |

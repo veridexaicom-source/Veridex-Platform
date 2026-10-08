@@ -1,6 +1,6 @@
 # auth-service
 
-Build-plan unit 51 (`docs/Engineering Documents/sequential-service-build-plan.md`).
+Build-plan unit 51 (`docs/Engineering Documents/archive/sequential-service-build-plan.md`).
 Namespace `veridex-auth` (active; owner `platform-security`).
 
 **Status: verified, and unit 51 is closed (2026-10-05)**, on image
