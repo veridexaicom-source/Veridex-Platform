@@ -33,7 +33,6 @@ Failover command: `kubectl cnpg promote -n data-plane <cluster-name> <target-pod
 ## 5. Backup Freshness (RPO)
 From /backup-validation:
 - CNPG: WAL archive < 5 min old → RPO = 5 min
-- Vaultwarden: daily backup → RPO = 24h
 
 ## 6. ArgoCD Recovery (GitOps)
 ```
@@ -64,7 +63,6 @@ Verify: Full node rebuild is a single playbook run. All roles are idempotent.
 | Control-plane quorum loss | 0 (etcd snapshot) | 20-30 min |
 | Full cluster loss | 5 min (WAL) | 45-60 min |
 | Postgres data loss | 5 min (WAL) | 15-30 min PITR |
-| Vaultwarden data loss | 24h (daily backup) | 5 min restore |
 
 ## Report
 HA node count, VIP reachability, CNPG replica count, backup freshness, estimated RTO per scenario.

@@ -28,30 +28,23 @@ kubectl exec -n data-plane deployment/dip-minio -- \
 ```
 Pass: WAL files present and recent. Base backup present.
 
-## 4. Vaultwarden Backup
-```
-kubectl get cronjob -n vaultwarden -o wide 2>/dev/null || kubectl get cronjob | grep vault
-kubectl get job -n vaultwarden --sort-by='.metadata.creationTimestamp' | tail -3
-```
-Pass: Last Vaultwarden backup job Completed within 24h.
-
-## 5. etcd Snapshot
+## 4. etcd Snapshot
 ```
 ansible k3s_servers -i ansible/inventory/production/hosts.yml -m shell -a \
   "ls -lh /var/lib/rancher/k3s/server/db/snapshots/" --limit 1 2>/dev/null | tail -5
 ```
 Pass: Snapshot file exists, modified within last 24h (K3s default: every 12h).
 
-## 6. Audit Log S3 Archive
+## 5. Audit Log S3 Archive
 ```
 kubectl get job -A | grep audit-rclone | tail -5
 ```
 Pass: rclone sync job Completed recently.
 
-## 7. Recovery Time Estimate
+## 6. Recovery Time Estimate
 Based on CNPG setup:
 - PITR to any point: restore base + WAL replay (RPO ~5min, RTO ~15-30min for 10GB)
 - Full restore from S3: depends on backup size and network bandwidth
 
 ## Report
-CNPG backup age, WAL continuity, MinIO storage health, Vaultwarden backup age, etcd snapshot age.
+CNPG backup age, WAL continuity, MinIO storage health, etcd snapshot age.

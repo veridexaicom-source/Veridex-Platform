@@ -190,7 +190,7 @@ TASKS = {f"T-0{o}.{t}" for o, n in TASK_COUNTS.items() for t in range(1, n + 1)}
 DELIVERABLES = {f"D-0{o}.{t}.1" for o, n in TASK_COUNTS.items() for t in range(1, n + 1)}
 GATE_COUNTS = {"A": 4, "B": 4, "C": 5, "D": 4, "E": 4, "F": 2}
 GATES = {f"EG-{w}{n}" for w, c in GATE_COUNTS.items() for n in range(1, c + 1)}
-WITHDRAWN = {35, 36, 37}
+WITHDRAWN = {17, 18, 35, 36, 37}
 
 # Ordering claims the addendum makes for this scope: (earlier unit, later unit).
 ADDENDUM_ORDER = [(56, 58), (53, 57), (54, 57), (75, 57), (48, 79), (48, 80), (61, 79)]
