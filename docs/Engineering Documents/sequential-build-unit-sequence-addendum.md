@@ -1,6 +1,6 @@
 # Sequential Build Unit Sequence — Addendum
 
-**Status:** Approved supporting index (repository owner, 2026-10-07; ledger O42)  
+**Status:** Approved supporting index (repository owner, 2026-10-07; ledger O42); the Enterprise File Manager ordering constraints added on 2026-10-07 are PROPOSED until the repository owner approves the pull request that carries them  
 **Created:** 2026-10-06  
 **Governing document:** [`sequential-service-build-plan-v2.md`](sequential-service-build-plan-v2.md)  
 **Historical source:** [`archive/sequential-service-build-plan.md`](archive/sequential-service-build-plan.md) (superseded)
@@ -140,6 +140,20 @@ and no downstream unit may depend on them.
   unauthorized production processing.
 - Units 94 and 96 precede unit 84; unit 95 precedes unit 85.
 - Unit 92 precedes external-route activation at unit 98.
+- Enterprise File Manager scope (governing plan Sections 8.6 and 8.7) is carried
+  by existing units and adds no unit or position:
+  - Unit 56 precedes unit 58, so Office conversion is never enabled before the
+    malware scan is Verified.
+  - Units 53 and 54 precede unit 57, so file operations publish events through a
+    proven outbox and relay.
+  - Unit 75 precedes unit 57 for tag, favorite, comment, and lock behavior; unit
+    48 precedes units 79 and 80; unit 61 precedes unit 79 for OCR text indexing.
+  - Share links activate only after units 51-54, unit 92, and the unit 98
+    external-route gate.
+  - Unit 60 follows unit 51, so password-reset mail uses a bounded provider
+    contract until unit 60 exists; this is not a precedence edge.
+  - Source identifiers (F1-F33, O-00 to O-05, T-*, D-*.*.*, EG-A* to EG-F*) never
+    replace unit IDs, and they are not execution positions.
 - Unit 102 is terminal and depends on every other active unit; a missing or
   non-Verified predecessor blocks sign-off.
 
