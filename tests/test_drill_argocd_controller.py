@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 import pathlib
+import signal
 
 import pytest
 
@@ -34,7 +35,9 @@ class FakeCluster:
                  stuck_running=False, mutate_workload=False, delete_noop=False, stale_reconcile=False,
                  unsynced_after=False, manual_op=False, stale_op=False, resource_change=False,
                  pvc_deleting=False, drift_delete_noop=False, restore_noop=False, restore_flaky=False,
-                 drift_delete_fails=False, delete_pod_fails=False):
+                 drift_delete_fails=False, delete_pod_fails=False, op_lag=3, reconciled_before_return=False,
+                 restore_ready_after=None, slow_scale0_s=0, op_phase="Succeeded", op_during_outage=False,
+                 interrupt_on_scale1=False, pod_read_error=False, drift_read_error=False, scale_down_on_pod_delete=False):
         self.now = T0
         self.uid = uid
         self.replicas = 1
@@ -52,7 +55,13 @@ class FakeCluster:
                              stale_op=stale_op, resource_change=resource_change, pvc_deleting=pvc_deleting,
                              drift_delete_noop=drift_delete_noop, restore_noop=restore_noop,
                              restore_flaky=restore_flaky, drift_delete_fails=drift_delete_fails,
-                             delete_pod_fails=delete_pod_fails)
+                             delete_pod_fails=delete_pod_fails, op_lag=op_lag,
+                             reconciled_before_return=reconciled_before_return,
+                             restore_ready_after=restore_ready_after, slow_scale0_s=slow_scale0_s,
+                             op_phase=op_phase, op_during_outage=op_during_outage,
+                             interrupt_on_scale1=interrupt_on_scale1, pod_read_error=pod_read_error,
+                             drift_read_error=drift_read_error, scale_down_on_pod_delete=scale_down_on_pod_delete)
+        self.interrupted = False
         self.deploy_gen = 1
         self.on_delete_drift = None
 
@@ -62,10 +71,10 @@ class FakeCluster:
     def sleep(self, s):
         self.now += datetime.timedelta(seconds=s)
 
-    def _new_pod(self):
+    def _new_pod(self, ready_after=None):
         self.n += 1
         self.ctl_uid = f"ctl-{self.n}"
-        self.ctl_up_at = self.now + datetime.timedelta(seconds=self.ready_after)
+        self.ctl_up_at = self.now + datetime.timedelta(seconds=self.ready_after if ready_after is None else ready_after)
         self.returned_at = self.ctl_up_at
 
     def controller_exists(self):
@@ -89,6 +98,8 @@ class FakeCluster:
         if argv[:2] == ["delete", "pod"]:
             if self.delete_pod_fails:
                 return 1, "", "forbidden"
+            if self.scale_down_on_pod_delete:
+                self.replicas = 0  # something else scaled the controller down during E1
             if not self.delete_noop:
                 self._new_pod()
                 if self.mutate_workload:
@@ -102,13 +113,17 @@ class FakeCluster:
                     return 1, "", "forbidden"
                 self.replicas = 0
                 self.pod_gone_at = self.now + datetime.timedelta(seconds=5)
+                self.sleep(self.slow_scale0_s)  # a slow API call
             else:
                 self.scale1_calls += 1
+                if self.interrupt_on_scale1 and not self.interrupted:
+                    self.interrupted = True
+                    signal.raise_signal(signal.SIGINT)  # a second Ctrl-C while the restore is running
                 if self.restore_noop or (self.restore_flaky and self.scale1_calls == 1):
                     return 0, "", ""
                 if self.replicas == 0:
                     self.replicas = 1
-                    self._new_pod()
+                    self._new_pod(self.restore_ready_after)
             return 0, "", ""
         if argv[0] == "delete":
             if self.on_delete_drift:
@@ -121,6 +136,8 @@ class FakeCluster:
         if argv[:2] == ["get", "namespace"]:
             return 0, json.dumps({"metadata": {"uid": self.uid}}), ""
         if argv[:2] == ["get", "pod"] and argv[2] == d.CONTROLLER_POD:
+            if self.pod_read_error:
+                return 124, "", "kubectl timed out after 30 s"
             if not self.controller_exists():
                 return 1, "", "NotFound"
             return 0, json.dumps(self._pod(d.CONTROLLER_POD, "argocd", self.ctl_uid, self.controller_ready())), ""
@@ -145,11 +162,13 @@ class FakeCluster:
         if argv[:2] == ["get", "applications.argoproj.io"]:
             return 0, json.dumps({"items": [self._app(i) for i in range(d.EXPECTED_APPS)]}), ""
         if argv[0] == "get" and argv[1] == DRIFT[0]:
+            if self.drift_read_error:
+                return 124, "", "kubectl timed out after 30 s"
             exists = self.target_exists or self.healed()
             if self.healed():
                 self.target_exists = True
             if not exists:
-                return 1, "", "NotFound"
+                return 1, "", 'Error from server (NotFound): configmaps "drill-target" not found'
             return 0, json.dumps({"metadata": {"name": DRIFT[1], "annotations": {
                 "argocd.argoproj.io/tracking-id": TRACK}}}), ""
         raise AssertionError(f"fake cluster: unhandled {argv}")
@@ -164,17 +183,27 @@ class FakeCluster:
     def _app(self, i):
         name = "policy-test" if i == 0 else f"app-{i}"
         back = self.back()
-        reconciled = iso(OLD) if self.stale_reconcile else (
+        reconciled = iso(OLD) if self.stale_reconcile else iso(self.ctl_up_at - datetime.timedelta(seconds=5)) if (
+            self.reconciled_before_return and self.returned_at) else (
             iso(max(self.ctl_up_at, self.now - datetime.timedelta(seconds=1))) if self.controller_ready()
             else iso(OLD))
-        finished = iso(OLD) if (self.stale_op or not self.returned_at) else iso(self.returned_at + datetime.timedelta(seconds=self.heal_after))
+        phase, finished = "Succeeded", iso(OLD)
+        if self.op_during_outage:
+            finished = iso(T0 + datetime.timedelta(seconds=30))
+        elif not (self.stale_op or not self.returned_at):
+            object_back = self.returned_at + datetime.timedelta(seconds=self.heal_after)
+            done = object_back + datetime.timedelta(seconds=self.op_lag)
+            if self.now >= done:
+                phase, finished = self.op_phase, iso(done)
+            elif self.now >= object_back:
+                phase, finished = "Running", None  # the object exists, the operation is not recorded yet
         sync = "OutOfSync" if (self.unsynced_after and back and i == 3) else "Synced"
         extra = 1 if (self.resource_change and back) else 0
         return {"metadata": {"name": name},
                 "status": {"sync": {"status": sync, "revision": MAIN}, "health": {"status": "Healthy"},
                            "reconciledAt": reconciled,
                            "resources": [{"status": "Synced"}] * (3 + extra),
-                           "operationState": {"phase": "Succeeded", "finishedAt": finished,
+                           "operationState": {"phase": phase, "finishedAt": finished,
                                               "operation": {"initiatedBy": {"automated": not self.manual_op}}}}}
 
 
@@ -182,15 +211,21 @@ class FakeKube(d.Kube):
     def __init__(self, cluster, breakglass="/bg", drift=DRIFT, bg_cluster=None):
         super().__init__("ctx", breakglass, drift)
         self.cluster, self.bg_cluster = cluster, bg_cluster
+        self.timeouts, self.bg_calls = [], []
 
     def _run(self, cmd):
         argv = list(cmd[1:])
-        target = self.cluster
+        self.timeouts.append(self.timeout)
         if argv[0] == "--kubeconfig":
             target = self.bg_cluster or self.cluster
-        if argv[0] in ("--context", "--kubeconfig"):
-            argv = argv[2:]
-        return target.handle(argv)
+            if argv[2:4] == ["config", "current-context"]:
+                return 0, "bg-ctx\n", ""
+            assert argv[2] == "--context" and argv[3] == "bg-ctx", f"break-glass call without its pinned context: {argv}"
+            self.bg_calls.append(argv[4:])
+            return target.handle(argv[4:])
+        assert argv[0] == "--context", argv
+        assert argv[2] not in ("delete", "scale"), f"mutation sent through the read-only context: {argv}"
+        return self.cluster.handle(argv[2:])
 
 
 def make(**kw):
@@ -359,7 +394,7 @@ def test_drift_tracked_by_rejects(ann):
 
 def test_preflight_catches_each_precondition():
     c, k = make()
-    base = d.snapshot(k, MAIN)
+    base = d.snapshot(k, MAIN, c.now)
 
     def run(s=None, uid=d.EXPECTED_UID, main=MAIN, present=True, tracked="policy-test", n=d.EXPECTED_APPS):
         return d.preflight_checks(s or base, n, uid, main, present, tracked, "policy-test")
@@ -575,12 +610,10 @@ def test_restore_is_idempotent():
 
 def test_e2_uses_a_short_kubectl_timeout_only_during_the_outage():
     c, k = make()
-    seen = []
-    orig = k._run
-    k._run = lambda cmd: (seen.append((cmd[3:5], k.timeout)), orig(cmd))[1]
+    k.timeouts.clear()
     run_e2(k, c)
     assert k.timeout == d.KUBECTL_TIMEOUT_S
-    assert any(t == d.OUTAGE_KUBECTL_TIMEOUT_S for _, t in seen)
+    assert d.OUTAGE_KUBECTL_TIMEOUT_S in k.timeouts and d.KUBECTL_TIMEOUT_S in k.timeouts
 
 
 # ---------------------------------------------------------------- end state
@@ -606,9 +639,11 @@ def test_end_state_detects_each_deviation():
 
 # ---------------------------------------------------------------- e1 evidence for e2
 
-def write_e1(tmp_path, result="PASS", started=T0, uid_ok=True, tamper=False):
+def write_e1(tmp_path, result="PASS", started=T0, uid_ok=True, tamper=False, end="PASS", overall="PASS",
+             target="configmap/drill-target", app="policy-test"):
     files = {"e1.json": {"result": result, "started": iso(started)},
-             "preflight.json": {"checks": {"target_uid": {"pass": uid_ok}}}}
+             "preflight.json": {"checks": {"target_uid": {"pass": uid_ok}}, "drift_target": target, "drift_app": app},
+             "end-state.json": {"result": end}, "verdict.json": {"command": "e1", "overall": overall}}
     out = d.write_evidence(tmp_path, files)
     if tamper:
         (out / "e1.json").write_bytes(b'{"result": "PASS", "started": "' + iso(started).encode() + b'", "x": 1}\n')
@@ -617,18 +652,23 @@ def write_e1(tmp_path, result="PASS", started=T0, uid_ok=True, tamper=False):
 
 def test_e1_evidence_accepts_a_recent_pass(tmp_path, monkeypatch):
     monkeypatch.setattr(d, "utc_now", lambda: T0)
-    assert d.check_e1_evidence(write_e1(tmp_path), T0 + datetime.timedelta(hours=1)) is None
+    assert d.check_e1_evidence(write_e1(tmp_path), T0 + datetime.timedelta(hours=1), *TARGET) is None
+
+
+TARGET = ("configmap/drill-target", "policy-test")
 
 
 @pytest.mark.parametrize("kw,now_h", [({"result": "FAIL"}, 1), ({"uid_ok": False}, 1), ({"tamper": True}, 1),
-                                      ({}, 25)])
+                                      ({}, 25), ({"end": "FAIL"}, 1), ({"overall": "FAIL"}, 1),
+                                      ({"target": "configmap/other"}, 1), ({"app": "other-app"}, 1),
+                                      ({"started": T0 + datetime.timedelta(hours=3)}, 0)])
 def test_e1_evidence_rejects(tmp_path, monkeypatch, kw, now_h):
     monkeypatch.setattr(d, "utc_now", lambda: T0)
-    assert d.check_e1_evidence(write_e1(tmp_path, **kw), T0 + datetime.timedelta(hours=now_h))
+    assert d.check_e1_evidence(write_e1(tmp_path, **kw), T0 + datetime.timedelta(hours=now_h), *TARGET)
 
 
 def test_e1_evidence_missing(tmp_path):
-    assert d.check_e1_evidence(tmp_path / "nope", T0)
+    assert d.check_e1_evidence(tmp_path / "nope", T0, *TARGET)
 
 
 # ---------------------------------------------------------------- CLI
@@ -648,6 +688,7 @@ def cli(monkeypatch, tmp_path):
     monkeypatch.setattr(d, "git_main_sha", lambda: MAIN)
     monkeypatch.setattr(d, "REPO", tmp_path)
     monkeypatch.setattr(d, "Clock", lambda: state["cluster"].clock())
+    monkeypatch.setattr(d, "utc_now", lambda: state["cluster"].now)
     monkeypatch.setattr(d.signal, "signal", lambda sig, h: state["signals"].append(sig))
     state["tmp"] = tmp_path
     return state
@@ -710,20 +751,20 @@ def test_cli_e1_end_to_end(cli):
     sums = json.loads((out / "SHA256SUMS.json").read_text())
     assert set(sums) == {"preflight.json", "e1.json", "end-state.json", "verdict.json"}
     assert all(hashlib.sha256((out / n).read_bytes()).hexdigest() == h for n, h in sums.items())
-    assert len(cli["signals"]) >= 1
+    assert signal.SIGTERM in cli["signals"]
+    for name in ("SIGHUP", "SIGBREAK"):  # whichever exists on this platform
+        if hasattr(signal, name):
+            assert getattr(signal, name) in cli["signals"]
 
 
 def test_cli_e2_end_to_end_after_e1(cli, monkeypatch):
-    e1_root = cli["tmp"] / "e1ev"
-    monkeypatch.setattr(d, "utc_now", lambda: T0)
-    e1 = write_e1(e1_root)
+    e1 = write_e1(cli["tmp"] / "e1ev")
     assert d.main(["e2", *CLI, *LIVE, "--e1-evidence", str(e1)]) == 0
     assert json.loads((evidence(cli) / "verdict.json").read_text())["experiment"] == "PASS"
 
 
 def test_cli_interrupt_writes_partial_evidence_and_restores(cli, monkeypatch):
     e1 = write_e1(cli["tmp"] / "e1ev")
-    monkeypatch.setattr(d, "utc_now", lambda: T0)
     cli["cluster"].on_delete_drift = lambda: (_ for _ in ()).throw(KeyboardInterrupt("signal 15"))
     assert d.main(["e2", *CLI, *LIVE, "--e1-evidence", str(e1)]) == 130
     out = [p for p in (cli["tmp"] / d.DEFAULT_OUT).glob("drill-*")][0]
@@ -820,4 +861,202 @@ def test_e1_evidence_rejects_a_tampered_preflight(tmp_path, monkeypatch):
     monkeypatch.setattr(d, "utc_now", lambda: T0)
     out = write_e1(tmp_path)
     (out / "preflight.json").write_bytes(b'{"checks": {"target_uid": {"pass": true}}, "x": 1}' + bytes([10]))
-    assert "preflight.json" in d.check_e1_evidence(out, T0)
+    assert "preflight.json" in d.check_e1_evidence(out, T0, *TARGET)
+
+
+# ---------------------------------------------------------------- Tier 2 round 2 findings
+
+def test_a_second_interrupt_during_the_restore_does_not_abandon_it():
+    c, k = make(interrupt_on_scale1=True)
+    c.on_delete_drift = lambda: (_ for _ in ()).throw(KeyboardInterrupt("first Ctrl-C"))
+    with pytest.raises(KeyboardInterrupt):
+        run_e2(k, c)
+    assert c.replicas == 1 and c.interrupted
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler  # handlers put back
+
+
+def test_an_interrupt_during_a_plain_restore_is_deferred_then_reported():
+    c, k = make(interrupt_on_scale1=True)
+    c.replicas = 0
+    assert d.restore_controller(k, c.clock()) and c.replicas == 1 and k.deferred_interrupt
+
+
+def test_e2_reports_an_interrupt_that_arrived_only_during_the_restore():
+    c, k = make(interrupt_on_scale1=True)
+    with pytest.raises(KeyboardInterrupt):
+        run_e2(k, c)
+    assert c.replicas == 1
+
+
+def test_restore_survives_garbage_and_os_errors_in_the_confirming_read():
+    c, k = make()
+    c.replicas = 0
+    reads = iter([(0, "not json", ""), (0, json.dumps({"spec": {"replicas": 0}}), "")])
+    orig = k.read
+
+    def flaky(*a):
+        if a[:2] == ("get", "statefulset"):
+            try:
+                return next(reads)
+            except StopIteration:
+                return orig(*a)
+        return orig(*a)
+
+    k.read = flaky
+    assert d.restore_controller(k, c.clock()) and c.replicas == 1
+
+
+def test_cli_prints_the_restore_command_when_replicas_end_not_one(cli, capsys):
+    cli["cluster"].restore_noop = True
+    e1 = write_e1(cli["tmp"] / "e1ev")
+    assert d.main(["e2", *CLI, *LIVE, "--e1-evidence", str(e1)]) == 1
+    assert "RESTORE FAILED" in capsys.readouterr().err
+
+
+def test_e2_waits_for_the_operation_record_after_the_object_returns():
+    c, k = make(op_lag=12)  # longer than one poll
+    r = run_e2(k, c)
+    assert r["result"] == "PASS" and r["repair_by_automation"]
+
+
+def test_e2_fails_when_the_operation_never_succeeds():
+    c, k = make(op_phase="Failed")
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and not r["repair_by_automation"]
+
+
+def test_e2_fails_when_the_only_operation_ran_during_the_outage():
+    c, k = make(op_during_outage=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and not r["repair_by_automation"]
+
+
+def test_a_slow_scale_to_zero_leaves_no_time_for_the_drift_and_aborts():
+    c, k = make(slow_scale0_s=250)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and "no time left" in r["reason"] and r["restored"]
+    assert not any(a[0] == "delete" for a in c.calls)
+
+
+def test_the_down_wait_stops_at_the_deadline():
+    c, k = make(stuck_running=True, slow_scale0_s=190)  # 5 s of the 195 s budget left
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and "still running" in r["reason"]
+    assert r["outage_s"] <= d.OUTAGE_CAP_S - d.RESTORE_MARGIN_S + 30  # not the full 60 s wait
+
+
+def test_the_margin_covers_three_slow_calls():
+    assert d.RESTORE_MARGIN_S >= 3 * d.OUTAGE_KUBECTL_TIMEOUT_S
+
+
+@pytest.mark.parametrize("opt", ["pod_read_error", "drift_read_error"])
+def test_a_read_error_is_not_taken_as_proof_of_an_outage(opt):
+    c, k = make(**{opt: True})
+    r = run_e2(k, c)
+    assert r["result"] in ("FAIL", "ERROR") and r["restored"] and "cannot" in (r["reason"] or "")
+    assert r["result"] != "PASS"
+
+
+def test_dwell_outside_the_allowed_range_is_refused(cli):
+    for dwell in ("-1", str(d.MAX_DWELL_S + 1)):
+        assert d.main(["e1", *CLI, *LIVE, "--dwell", dwell]) == 2
+    assert not mutated(cli["cluster"])
+
+
+def test_e1_requires_a_reconcile_after_the_controller_returned():
+    c, k = make(reconciled_before_return=True)
+    r = run_e1(k, c)
+    assert r["result"] == "FAIL" and not r["reconciled"]
+
+
+def test_e2_fails_when_the_controller_never_becomes_ready_again():
+    c, k = make(restore_ready_after=500)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and not r["ready"]
+
+
+def test_every_mutation_names_the_pinned_breakglass_context():
+    c, k = make()
+    run_e1(k, c)
+    assert k.bg_calls and k.bg_context == "bg-ctx"
+
+
+def test_breakglass_is_verified_again_right_before_each_experiment():
+    c, k = make()
+    seen = []
+    orig = k.verify_breakglass
+    k.verify_breakglass = lambda: (seen.append(1), orig())[1]
+    run_e1(k, c)
+    run_e2(k, c)
+    assert len(seen) == 2
+
+
+def test_preflight_clock_and_reconcile_age_checks():
+    c, k = make()
+    base = d.snapshot(k, MAIN, c.now)
+
+    def chk(**over):
+        s = dict(base, **over)
+        return d.preflight_checks(s, d.EXPECTED_APPS, d.EXPECTED_UID, MAIN, True, "policy-test",
+                                  "policy-test")["clock_and_reconcile_age"]["pass"]
+
+    assert chk()
+    assert not chk(min_reconcile_age_s=-300)  # server time ahead of this machine
+    assert not chk(max_reconcile_age_s=d.MAX_RECONCILE_AGE_S + 1)
+    assert not chk(min_reconcile_age_s=None, max_reconcile_age_s=None)
+
+
+def test_the_kubectl_timeout_reaches_subprocess(monkeypatch):
+    seen = {}
+
+    class R:
+        returncode, stdout, stderr = 0, "{}", ""
+
+    monkeypatch.setattr(d.subprocess, "run", lambda cmd, **kw: (seen.update(kw), R())[1])
+    k = d.Kube("ctx", "/bg", DRIFT)
+    k.timeout = 7
+    k.read("get", "pods", "-A")
+    assert seen["timeout"] == 7
+
+
+def test_real_kube_mutation_command_line_uses_kubeconfig_and_context(monkeypatch):
+    calls = []
+
+    class R:
+        returncode, stdout, stderr = 0, json.dumps({"metadata": {"uid": d.EXPECTED_UID}}), ""
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        r = R()
+        if cmd[3:5] == ["config", "current-context"]:
+            r.stdout = "bg-ctx\n"
+        return r
+
+    monkeypatch.setattr(d.subprocess, "run", run)
+    k = d.Kube("readctx", "/bg", DRIFT)
+    k.verify_breakglass()
+    k.mutate("delete", "pod", d.CONTROLLER_POD, "-n", "argocd")
+    assert calls[-1][:5] == ["kubectl", "--kubeconfig", "/bg", "--context", "bg-ctx"]
+    k.read("get", "pods", "-A")
+    assert calls[-1][:3] == ["kubectl", "--context", "readctx"]
+
+
+@pytest.mark.parametrize("args", [("get", "pods", "-shttps://evil"), ("get", "-f", "https://evil/x.yaml"),
+                                  ("get", "-k", "dir"), ("get", "--filename=x")])
+def test_read_guard_blocks_more_redirecting_forms(args):
+    with pytest.raises(d.Refused):
+        d.check_read(args)
+
+
+def test_breakglass_without_a_current_context_is_refused():
+    c = FakeCluster()
+    k = FakeKube(c)
+    k._run = lambda cmd: (0, "\n", "")
+    with pytest.raises(d.Refused):
+        k.verify_breakglass()
+
+
+def test_cli_prints_the_restore_command_when_e1_ends_with_the_controller_down(cli, capsys):
+    cli["cluster"].scale_down_on_pod_delete = True  # no restore step runs in E1, so only main can warn
+    assert d.main(["e1", *CLI, *LIVE]) == 1
+    assert "RESTORE FAILED" in capsys.readouterr().err
