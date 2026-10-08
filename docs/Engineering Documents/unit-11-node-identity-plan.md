@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` (revision 2); revision 3 `PROPOSED` |
+| Status | `APPROVED` (revision 3) |
 | Plan ID | `VERIDEX-UNIT-11-NODE-IDENTITY` |
-| Plan revision | `3` (revision 2 approved; revision 1: PR #571 commit `da6d674`) |
+| Plan revision | `3` (revision 1: PR #571 commit `da6d674`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` `2.0.1` |
 | Owner | Platform/SRE |
-| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3: `Pending` |
+| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3 approved in session 2026-10-08 ("approve plan revision 3") with the same authorization scope |
 | Created | 2026-10-08 |
 | Last revised | 2026-10-08 (revision 3, found while building D1: check 4 already exists in `scripts/validate-inventory.py`; D1 reads the inventory directly instead of through `ansible-inventory`; live mode checks the target UID; static mode also rejects Jinja includes and k3s config drop-ins. Revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
 | Target | netcup production cluster, `kube-system` namespace UID recorded in `verify_cluster_expected_kube_system_uid` (`ansible/inventory/production/group_vars/all.yml`); five inventory hosts in `ansible/inventory/production/hosts.yml` |
