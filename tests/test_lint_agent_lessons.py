@@ -172,7 +172,7 @@ MUTATIONS = [
     ("source path missing", lambda f: f.edit(f"{ID}.md", 'source: "#123"', "source: docs/evidence/none.md"), "does not exist"),
     # Rule 6: prohibited content.
     ("github token", lambda f: f.edit(f"{ID}.md", "Run it once", "ghp_" + "A1b2" * 9 + " Run it once"), "GitHub token"),
-    ("pem block", lambda f: f.edit(f"{ID}.md", "Run it once", "-----BEGIN OPENSSH PRIVATE KEY-----\nRun it once"), "PEM block"),
+    ("pem block", lambda f: f.edit(f"{ID}.md", "Run it once", "-----BEGIN CERTIFICATE-----\nRun it once"), "PEM block"),
     ("age key", lambda f: f.edit(f"{ID}.md", "Run it once", "AGE-SECRET-KEY-1QQQ Run it once"), "age secret key"),
     ("credential in url", lambda f: f.edit(f"{ID}.md", "Run it once", "https://bob:hunter22@example.org Run it once"), "credential in URL"),
     ("credential assignment", lambda f: f.edit(f"{ID}.md", "Run it once", "password=hunter2hunter2 Run it once"), "credential assignment"),
