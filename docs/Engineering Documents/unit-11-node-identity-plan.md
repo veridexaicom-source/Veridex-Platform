@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` (revision 2) |
 | Plan ID | `VERIDEX-UNIT-11-NODE-IDENTITY` |
 | Plan revision | `2` (revision 1: PR #571 commit `da6d674`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` `2.0.1` |
 | Owner | Platform/SRE |
-| Approver | `Pending` (repository owner) |
+| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead |
 | Created | 2026-10-08 |
 | Last revised | 2026-10-08 (revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
 | Target | netcup production cluster, `kube-system` namespace UID recorded in `verify_cluster_expected_kube_system_uid` (`ansible/inventory/production/group_vars/all.yml`); five inventory hosts in `ansible/inventory/production/hosts.yml` |
