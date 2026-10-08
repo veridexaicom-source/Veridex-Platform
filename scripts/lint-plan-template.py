@@ -39,7 +39,7 @@ REQUIRED_HEADINGS = (
 
 EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
 CANONICAL_STANDARD = "plan-and-phase-standard.md"
-COMPATIBILITY_POINTERS = {"planning-standard.md", "plan-and-phase-template.md"}
+COMPATIBILITY_POINTERS = {"planning-standard.md"}
 CANONICAL_MARKERS = (
     "| Plan ID |",
     "| Standard version |",

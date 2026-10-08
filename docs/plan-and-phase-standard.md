@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
-| Version | `2.0.0` |
+| Version | `2.0.1` |
 | Status | `PROPOSED` — becomes `ACTIVE` when this version is merged to the protected default branch |
 | Owner | Platform Engineering |
 | Effective date | Merge date of this version on the protected default branch |
@@ -635,12 +635,10 @@ consume or rewrite a prior verdict.
 
 ## 13. Compatibility paths
 
-The former files remain as pointers only:
-
-- `docs/planning-standard.md`
-- `docs/templates/plan-and-phase-template.md`
-
-They MUST NOT contain independent requirements. New policy and scaffold changes
+`docs/planning-standard.md` remains as a pointer only, because released plans
+cite it. It MUST NOT contain independent requirements. The former
+`docs/templates/plan-and-phase-template.md` was removed in version 2.0.1; its
+scaffold is Section 12. New policy and scaffold changes
 belong only in this document.
 
 ## 14. Agent-Team risk tiers

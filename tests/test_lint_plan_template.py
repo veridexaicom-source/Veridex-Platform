@@ -36,12 +36,10 @@ def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
 
 
 def test_compatibility_files_are_pointers_only() -> None:
-    expected = {
-        Path("docs/planning-standard.md"): "[Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md)\n",
-        Path("docs/templates/plan-and-phase-template.md"): "[Canonical Plan, Phase, and Unit Build Standard](../plan-and-phase-standard.md#12-canonical-plan-and-phase-scaffold)\n",
-    }
-    for path, content in expected.items():
-        assert path.read_text(encoding="utf-8") == content
+    pointer = Path("docs/planning-standard.md")
+    assert pointer.read_text(encoding="utf-8") == "[Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md)\n"
+    # The scaffold lives only in the standard; a second template copy must not return.
+    assert not Path("docs/templates/plan-and-phase-template.md").exists()
 
 
 def test_canonical_standard_contains_complete_evidence_contract() -> None:
