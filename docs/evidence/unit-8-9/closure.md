@@ -25,6 +25,15 @@ Maturity: Specified, Coded, Declared, Running, Verified. Reconciled: exempt (Ans
 2. Flow contents are not stored, only counts.
 3. U8-4 depends on the `policy-test-hubble` CronJob staying healthy.
 
+## Evidence record
+
+- Commit: `origin/main` `f23c51c`; this closure is on branch `docs/units-3-12-closure`.
+- Target identity: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, context `veridex-netcup`.
+- Observed (UTC): 2026-10-08; the Hubble capture is stamped 18:40:58Z and the other live reads were taken in the same session.
+- Result: PASS 7 of 7.
+- Failure path: the capture fails closed on an identity mismatch (exit 2) and on any failed check; no relay kill test was run.
+- Limitation: point-in-time read-only observation; see the residual risks above for what was not tested.
+
 ## Rollback
 
 Revert the commit that added this file and the capture directory. Nothing in the cluster changes.

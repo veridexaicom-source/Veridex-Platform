@@ -21,6 +21,15 @@ Maturity: all six states.
 2. Longhorn images are tag-pinned, not digest-pinned (unit 1 finding 2).
 3. A restore of a Longhorn backup was not re-run here.
 
+## Evidence record
+
+- Commit: `origin/main` `f23c51c`; this closure is on branch `docs/units-3-12-closure`.
+- Target identity: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, context `veridex-netcup`.
+- Observed (UTC): 2026-10-08; the Hubble capture is stamped 18:40:58Z and the other live reads were taken in the same session.
+- Result: Met.
+- Failure path: gate 12 replica and node-failure tests.
+- Limitation: point-in-time read-only observation; see the residual risks above for what was not tested.
+
 ## Rollback
 
 Revert the commit that added this file. Nothing in the cluster changes.

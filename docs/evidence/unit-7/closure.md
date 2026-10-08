@@ -21,6 +21,15 @@ Maturity: Specified, Coded, Declared, Running, Verified (gate 6). Reconciled: ex
 2. Default-deny and deterministic egress rules are namespace-scoped later work (gates 30, 32, 34), not proven cluster-wide here.
 3. Cilium agents show 1 restart each on 3 nodes; not root-caused here.
 
+## Evidence record
+
+- Commit: `origin/main` `f23c51c`; this closure is on branch `docs/units-3-12-closure`.
+- Target identity: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, context `veridex-netcup`.
+- Observed (UTC): 2026-10-08; the Hubble capture is stamped 18:40:58Z and the other live reads were taken in the same session.
+- Result: Met with gaps.
+- Failure path: gate 6 EG36 connectivity test with disclosed failures; gate 5 hard power-off drill (7.451 s API interruption, recovered).
+- Limitation: point-in-time read-only observation; see the residual risks above for what was not tested.
+
 ## Rollback
 
 Revert the commit that added this file. Nothing in the cluster changes.

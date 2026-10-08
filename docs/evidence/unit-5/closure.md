@@ -20,6 +20,15 @@ Maturity: Specified, Coded, Declared, Reconciled, Running, Verified.
 1. These namespaces carry no quota or LimitRange and no `restricted` enforcement: `argocd`, `kube-system`, `cilium-secrets`, `cert-manager`, `longhorn-system`, `monitoring`, `site`, `veridex-access` (and the Kubernetes defaults). Several run privileged or host-level components by design. Gate 32 did not require them. Not tested here.
 2. Labels were read live; the namespace validator was not re-run in this closure.
 
+## Evidence record
+
+- Commit: `origin/main` `f23c51c`; this closure is on branch `docs/units-3-12-closure`.
+- Target identity: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, context `veridex-netcup`.
+- Observed (UTC): 2026-10-08; the Hubble capture is stamped 18:40:58Z and the other live reads were taken in the same session.
+- Result: Met.
+- Failure path: unit 2 closure adversarial test (a forbidden namespace name was rejected); gate 32 negative admission tests.
+- Limitation: point-in-time read-only observation; see the residual risks above for what was not tested.
+
 ## Rollback
 
 Revert the commit that added this file. Nothing in the cluster changes.

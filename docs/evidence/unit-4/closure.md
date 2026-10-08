@@ -20,6 +20,15 @@ Maturity: Specified, Coded, Declared, Reconciled, Running, Verified.
 1. Gate 10 passed on an operator override of its stop condition (writable repo key). That is the unit 3 blocker, not a unit 4 failure; see the summary file.
 2. The plan wording names `k3s-ha-root`, `infra`, `observability`, `secrets`. Live names are the Veridex ones. The plan text was not edited.
 
+## Evidence record
+
+- Commit: `origin/main` `f23c51c`; this closure is on branch `docs/units-3-12-closure`.
+- Target identity: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, context `veridex-netcup`.
+- Observed (UTC): 2026-10-08; the Hubble capture is stamped 18:40:58Z and the other live reads were taken in the same session.
+- Result: Met.
+- Failure path: gate 10 EG56 (a hand patch was reverted by self-heal); gate 10 EG52 (denied sync and delete).
+- Limitation: point-in-time read-only observation; see the residual risks above for what was not tested.
+
 ## Rollback
 
 Revert the commit that added this file. Nothing in the cluster changes.
