@@ -1,0 +1,19 @@
+{
+  "checks": {
+    "U8-1 cilium agent on every node": "PASS",
+    "U8-2 cilium-envoy on every node": "PASS",
+    "U8-3 hubble-peer ready on every node": "PASS",
+    "U8-4 flow visibility through hubble-relay": "PASS",
+    "U9-1 hubble-relay replicas ready": "PASS",
+    "U9-2 hubble-relay ready endpoint": "PASS",
+    "U9-3 hubble-relay not crash-looping": "PASS"
+  },
+  "errors": {},
+  "files_sha256": {
+    "checks.json": "5ce25c3fabd1878e949984a70a5f963f60a76d22a9d63713555a0ae8e988afe7",
+    "identity.json": "2efc652d77d59244a1e9c1492be5268f40c2f4372fcacc1ff025c64b8a661537"
+  },
+  "result": "PASS",
+  "unit8": "PASS",
+  "unit9": "PASS"
+}

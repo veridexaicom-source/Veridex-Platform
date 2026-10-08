@@ -1,0 +1,77 @@
+{
+  "U8-1 cilium agent on every node": {
+    "desired": 5,
+    "missing_nodes": [],
+    "nodes": 5,
+    "not_ready_nodes": [],
+    "pass": true,
+    "ready": 5
+  },
+  "U8-2 cilium-envoy on every node": {
+    "desired": 5,
+    "missing_nodes": [],
+    "nodes": 5,
+    "not_ready_nodes": [],
+    "pass": true,
+    "ready": 5
+  },
+  "U8-3 hubble-peer ready on every node": {
+    "endpoints": 5,
+    "pass": true,
+    "ready": 5,
+    "ready_nodes": [
+      "veridex-agent-1",
+      "veridex-agent-2",
+      "veridex-server-1",
+      "veridex-server-2",
+      "veridex-server-3"
+    ]
+  },
+  "U8-4 flow visibility through hubble-relay": {
+    "age_minutes": 2.8,
+    "finished_utc": "2026-10-08T18:38:10Z",
+    "flow_nodes": [
+      "veridex-agent-1",
+      "veridex-agent-2",
+      "veridex-server-1",
+      "veridex-server-2",
+      "veridex-server-3"
+    ],
+    "name": "policy-test-hubble-29858075",
+    "pass": true,
+    "pass_marker": true,
+    "recent": true,
+    "succeeded": true,
+    "verdicts": {
+      "DROPPED": 26,
+      "FORWARDED": 1510
+    }
+  },
+  "U9-1 hubble-relay replicas ready": {
+    "desired": 1,
+    "pass": true,
+    "ready": 1
+  },
+  "U9-2 hubble-relay ready endpoint": {
+    "endpoints": 1,
+    "pass": true,
+    "ready": 1,
+    "ready_nodes": [
+      "veridex-agent-1"
+    ]
+  },
+  "U9-3 hubble-relay not crash-looping": {
+    "containers": [
+      {
+        "container": "hubble-relay",
+        "lastTerminatedUtc": "2026-09-19T13:21:44Z",
+        "pod": "hubble-relay-666d75c98f-xcqkd",
+        "ready": true,
+        "restartCount": 1,
+        "terminatedWithinWindow": false
+      }
+    ],
+    "pass": true,
+    "window_minutes": 60
+  }
+}
