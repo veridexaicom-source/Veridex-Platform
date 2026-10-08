@@ -4,14 +4,14 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` (revision 3) |
+| Status | `APPROVED` (revision 4) |
 | Plan ID | `VERIDEX-UNIT-11-NODE-IDENTITY` |
-| Plan revision | `3` (revision 1: PR #571 commit `da6d674`) |
+| Plan revision | `4` (revision 1: PR #571 commit `da6d674`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` `2.0.1` |
 | Owner | Platform/SRE |
-| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3 approved in session 2026-10-08 ("approve plan revision 3") with the same authorization scope |
+| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3 approved in session 2026-10-08 ("approve plan revision 3") with the same authorization scope. Revision 4 approved in session 2026-10-08 ("approve fixes and plan rev 4"): authorizes fixing the Tier 2 findings in D1 and D2, writing revision 4, and a Tier 2 re-review; it does not authorize D3 or D4 |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-08 (revision 3, found while building D1: check 4 already exists in `scripts/validate-inventory.py`; D1 reads the inventory directly instead of through `ansible-inventory`; live mode checks the target UID; static mode also rejects Jinja includes and k3s config drop-ins. Revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
+| Last revised | 2026-10-08 (revision 4, from the Tier 2 review `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md`: D1 gains checks 12–14 and output redaction (T2-1 to T2-4, T2-14); D2 rule 9 closes the host-with-prefix and stray-byte holes and the nickname script reads the register before any write (T2-5 to T2-7); mutation runners are committed and EG1/EG2 require zero surviving mutants (T2-8, T2-9); plan text corrections (T2-13); new open decision OD-5 (T2-10). Revision 3, found while building D1: check 4 already exists in `scripts/validate-inventory.py`; D1 reads the inventory directly instead of through `ansible-inventory`; live mode checks the target UID; static mode also rejects Jinja includes and k3s config drop-ins. Revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
 | Target | netcup production cluster, `kube-system` namespace UID recorded in `verify_cluster_expected_kube_system_uid` (`ansible/inventory/production/group_vars/all.yml`); five inventory hosts in `ansible/inventory/production/hosts.yml` |
 | Governing decisions | `docs/Engineering Documents/sequential-service-build-plan-v2.md` (IS-1, deliverable D2, EG2; ledger O42); `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (position 3); `docs/evidence/gate-ledger.md`; `.claude/CLAUDE.md` Sections 2, 5, 12 |
 | Parent plan/register | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (Unit register, unit 11) |
@@ -64,7 +64,7 @@ approved threshold.
   server also sets `advertise-address: {{ private_ip }}`. `VERIFIED` in the same
   files.
 - The address register is `ansible/inventory/production/group_vars/all.yml`
-  (lines 67–88: node block, VIP, `/16` prefix) plus `private_ip` per host in
+  (lines 67–88: node block and `/16` prefix; line 107: the VIP) plus `private_ip` per host in
   `ansible/inventory/production/hosts.yml`. `VERIFIED`.
 - kube-vip runs as the `kube-vip-ds` DaemonSet written by Ansible into the k3s
   auto-deploy manifest directory (`ansible/roles/kubevip`), image tag `v1.2.3`,
@@ -105,11 +105,14 @@ to how k3s or kube-vip is configured.
 ### 3.1 In Scope
 
 - D1: a read-only node identity checker with a static mode (templates and
-  inventory) and a live mode (node JSON against inventory), plus mutation tests
-  and a CI step for the static mode.
+  the files under `ansible/`) and a live mode (node JSON against inventory),
+  plus mutation tests, a committed mutation runner and a CI step for the static
+  mode.
 - D2: an address-register lint in CI, an allowlist for test fixtures with a
-  reason per entry, and removal of the three production literals listed in
-  Section 2.
+  reason per entry, removal of the three production literals listed in
+  Section 2 (the nickname script reads the register before it changes
+  anything), a committed mutation runner and CODEOWNERS coverage for the lint,
+  the allowlist and the checker.
 - D3: one retained, read-only live run of D1 and of `verify-cluster` tags
   `gate4,gate5` against the locked target.
 - D4: one owner-performed hard power-off drill of the current VIP holder,
@@ -171,8 +174,8 @@ to how k3s or kube-vip is configured.
 
 | ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | A read-only checker passes on the repository and on correct node JSON, and fails on each planted fault | Code + test | Platform/SRE | `scripts/check-node-identity.py`, `tests/test_check_node_identity.py`, `.github/workflows/ci.yml` | None | B | M | Test Designer (not the D1 builder) | Baseline pass; one mutation per D1 check in Section 8.4 (1–3, 5–8 and the target guard); malformed input exits 2 | Coded (verification tooling) | EG1, EG6 | Pytest and CI log at merged SHA; `unit` | Revert the PR | Every D1 check in Section 8.4 has a failing mutation; static mode passes from a clean checkout in CI |
-| D2 | CI rejects any vLAN host address outside the register, and no production literal remains | Code + test + fix | Platform/SRE | `scripts/lint-address-register.py`, `scripts/address-register-allowlist.txt`, `tests/test_lint_address_register.py`, `.github/workflows/ci.yml`, the three files in Section 2 | None | B | M | Test Designer (not the D2 builder) | Baseline pass; mutations in Section 8.4; stale allowlist entry fails | Coded | EG2, EG6 | Pytest and CI log at merged SHA; `unit` | Revert the PR | Lint passes on main with only fixture entries allowlisted, each with a reason |
+| D1 | A read-only checker passes on the repository and on correct node JSON, and fails on each planted fault | Code + test | Platform/SRE | `scripts/check-node-identity.py`, `tests/test_check_node_identity.py`, `tests/mutation/run_mutants.py`, `tests/mutation/mutants_check_node_identity.py`, `.github/workflows/ci.yml` | None | B | M | Test Designer (not the D1 builder) | Baseline pass; one mutation per D1 check in Section 8.4 (1–3, 5–8, 12–14, the target guard and output redaction); malformed input exits 2; the committed mutation run reports no surviving mutant | Coded (verification tooling) | EG1, EG6 | Pytest and CI log at merged SHA; `unit` | Revert the PR | Every D1 check in Section 8.4 has a failing mutation; the mutation run has no survivor; static mode passes from a clean checkout in CI |
+| D2 | CI rejects any vLAN host address outside the register, and no production literal remains | Code + test + fix | Platform/SRE | `scripts/lint-address-register.py`, `scripts/address-register-allowlist.txt`, `tests/test_lint_address_register.py`, `tests/test_netcup_set_nicknames.py`, `tests/mutation/mutants_lint_address_register.py`, `.github/workflows/ci.yml`, `.github/CODEOWNERS`, the three files in Section 2 | D1 | B | M | Test Designer (not the D2 builder) | Baseline pass; mutations for rules 9–11 in Section 8.4 including the host-with-prefix, stray-byte and BOM-less UTF-16 cases; stale allowlist entry fails; the nickname script reads the register before any write; the committed mutation run reports no surviving mutant | Coded | EG2, EG6 | Pytest and CI log at merged SHA; `unit` | Revert the PR | Lint passes on main with only fixture entries allowlisted, each with a reason; the mutation run has no survivor |
 | D3 | The live cluster passes the checker and the VIP checks at the locked target | Evidence | Platform/SRE | `docs/evidence/unit-11/d3-live-<UTC date>.md` | D1 | B | M | Verifier (read-only) | D1 live mode; `verify-cluster.yml --tags gate4,gate5` | Verified (part) | EG3, EG4 | Evidence file; `live_runtime` | Nothing to revert (read-only) | Both runs PASS at a recorded target UID, SHA and UTC window |
 | D4 | The API returns through the VIP after a hard power-off of the holder, and identity holds after recovery | Evidence (drill) | Repository owner (power action); Platform/SRE (observation) | `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D1, D3 | A | L | Repository owner (Tier 4) | Sustained VIP probe; new holder; node rejoins; 3 etcd voters; D1 live mode after recovery | Verified | EG5 | Evidence file; `live_runtime` | Power the node back on (Section 14) | Interruption within the OD-2 threshold and every post-recovery check PASS |
 | D5 | The unit has a closure record and a correct register row | Closure record | Platform/SRE | `docs/evidence/unit-11/closure-<UTC date>.md`, addendum register | D1, D2, D3, D4 | C | S | Repository owner | Static check against standard Section 10 | Verified (recorded) | EG7 | Closure record; `static` | Append a reopen record; never edit | Every Section 10 field present; register row matches the record |
@@ -273,9 +276,12 @@ checker needs no Ansible install.) D2's allowlist has one entry per line:
   `verify_cluster_expected_kube_system_uid` first and checks no node when it
   differs.
 - Exit codes: 0 pass, 1 one or more checks failed, 2 unreadable or malformed
-  input. Output: one line per check with `PASS`/`FAIL` and the node name. It
-  prints node names and vLAN addresses only, never `ansible_host` or any
-  public address.
+  input. Output: one `FAIL:` line per failed check naming the check and the
+  node, then a one-line summary (`PASS` or `FAIL (n finding(s))`). It prints node
+  names and addresses inside the register network only; any other reported
+  address is shown as `<outside register network>`, and `ansible_host` is never
+  read. Input files may be UTF-8, UTF-8 with a byte-order mark, or UTF-16 (the
+  PowerShell 5.1 redirect form); any other shape exits 2.
 - Static mode and the tests need only the standard library and PyYAML, so
   they run on every PR in the always-on "Fast validations" job.
 - `lint-address-register.py` takes no arguments, scans `git ls-files`, exits 0
@@ -295,7 +301,29 @@ D1 static checks (each with a mutation test):
    `hostname-override`, `advertise-address`, `node-external-ip`,
    `bind-address`, `provider-id`), no template pulls in another template, and
    no file under `ansible/` mentions the k3s `config.yaml.d` drop-in
-   directory, which k3s would merge over the template.
+   directory, which k3s would merge over the template. Revision 4 closes the
+   spellings the text match missed through checks 12 and 14 below.
+12. Identity is set only in the templates. No file under `ansible/` outside
+    the two templates names `INSTALL_K3S_EXEC`, `K3S_NODE_NAME`, `K3S_NODE_IP`,
+    `K3S_NODE_EXTERNAL_IP`, `--node-ip`, `--node-name`, `--node-external-ip`,
+    `--hostname-override`, `--kubelet-arg` or the cloud-provider flag, or an
+    `Environment=K3S_` line, except the lines the checker's reviewed allowlist
+    names with a reason (k3s flags and environment override `config.yaml`).
+    Comment-only lines are ignored.
+13. `private_ip`, `inventory_hostname` and `ansible_host` are defined only in
+    the register files. A `key:` or `name=` definition of any of them anywhere
+    else under `ansible/` (play `vars:`, role `defaults/` or `vars/`,
+    `set_fact`, extra vars, Jinja `set`) fails, because Ansible lets play and
+    role variables override inventory host variables (`VERIFIED` in WSL
+    2026-10-08).
+14. Template structure. After removing Jinja block tags and replacing each
+    `{{ ... }}` with a placeholder, each template must parse as YAML with no
+    duplicate key; its top-level keys must all be in the checker's reviewed
+    key list; every entry of a `*-arg` list must start with a reviewed argument
+    name; no required key (check 1 and 3) may sit inside a Jinja block; and a
+    backslash inside a quoted value fails. A new key or argument therefore
+    needs a one-line edit to the checker, which a reviewer confirms does not
+    set node identity.
 4. Inventory: every k3s host has a `private_ip`; all are unique; all are inside
    `private_node_allocation_block`; the VIP is inside `private_network_cidr`,
    outside the node block, and equal to no host address. Already enforced on
@@ -309,18 +337,31 @@ D1 live checks (each with a mutation test):
 6. No node has a taint with key `node.cloudprovider.kubernetes.io/uninitialized`,
    at any effect.
 7. Each node has exactly one `InternalIP`, equal to its `private_ip`; no
-   `ExternalIP`.
+   `ExternalIP`. A reported address outside `private_network_cidr` is never
+   printed.
 8. `spec.providerID` is absent or empty on every node.
 
 D2 lint rules (each with a mutation test):
 
-9. A dotted IPv4 literal inside the register's `private_network_cidr`, not
-   followed by `/<prefix>`, in any tracked file outside `docs/` and the two
-   register files, fails unless allowlisted. Covered file types: all text files.
-10. An allowlist entry without a reason, outside a test path, or whose literal
-    no longer appears in its file, fails (no stale or blanket entries).
+9. A dotted IPv4 literal inside the register's `private_network_cidr` in any
+   tracked file outside `docs/` and the register files fails unless
+   allowlisted. `a.b.c.d/nn` is exempt only when it is a network
+   (`ip_network(strict=True)`, prefix below 32): `10.2.1.10/16` and any `/32`
+   are host addresses and fail. Files are scanned as bytes, in three views
+   (UTF-8 with replacement, NUL-stripped for UTF-16, and a UTF-16 byte-order
+   mark decode), so one stray byte cannot hide a file; only files with a known
+   binary extension are skipped. A literal preceded by a letter and a dot
+   (`host.10.2.1.10`) is matched.
+10. An allowlist entry without a reason (three distinct words of three or
+    more letters), outside a test path, with other than three non-empty
+    tab-separated fields, or whose literal no longer appears in its file, fails
+    (no stale or blanket entries). An unreadable allowlist fails.
 11. The register CIDR is read from `all.yml`; if it cannot be read, the lint
     fails rather than passing.
+
+D2 also changes `scripts/netcup-set-nicknames.py` so that `register_vip()` runs
+once at the top of `main()`, before authentication and any write, and a
+malformed register value raises the script's own error, not a traceback.
 
 All checks are read-only and stateless, so reruns give the same result for the
 same inputs. Order does not matter.
@@ -336,8 +377,8 @@ voters (Gate 5 precedent).
 
 | Deliverable | Immutable | Idempotent | Repeatable |
 | --- | --- | --- | --- |
-| D1 IIR | Python standard library only; CI runs it at the merged SHA | Read-only; no writes anywhere | `python3 -m pytest -q tests/test_check_node_identity.py` and the static command from a clean checkout |
-| D2 IIR | Standard library only; the allowlist is versioned | Read-only | `python3 scripts/lint-address-register.py` from a clean checkout |
+| D1 IIR | Python standard library only; CI runs it at the merged SHA | Read-only; no writes anywhere | `python3 -m unittest tests/test_check_node_identity.py`, `python3 tests/mutation/run_mutants.py check_node_identity` and the static command from a clean checkout |
+| D2 IIR | Standard library only; the allowlist is versioned | Read-only | `python3 scripts/lint-address-register.py` and `python3 tests/mutation/run_mutants.py lint_address_register` from a clean checkout |
 | D3 IIR | Evidence is append-only, bound to SHA and target UID | Read-only; rerun gives a new dated file, never an edit | Commands recorded in full in the evidence file |
 | D4 IIR | Append-only evidence | Not idempotent by nature (a power-off). Control: one drill per authorization, owner-performed, with a recorded stop rule (Section 14) | Method follows Gate 5's seven steps, recorded in the evidence |
 | D5 IIR | Append-only closure record | Reopen creates a new record | Section 10 field list |
@@ -402,12 +443,12 @@ labels where they matter.
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | The checker passes the repository and correct node JSON, and fails every planted fault | D1; INV 1, 2, 4 | Coded (tooling) | `python3 -m unittest tests/test_check_node_identity.py`; static mode in CI; `scripts/validate-inventory.py` for check 4 | unit | All pass; one failing mutation per check 1–3 and 5–8 and the target guard; malformed input exits 2 | D1 pytest and CI log at merged SHA | Change to D1, a k3s template or the inventory | `PENDING` |
-| EG2 | The lint passes main and fails every planted literal | D2; INV 3 | Coded | `python3 -m pytest -q tests/test_lint_address_register.py`; lint in CI | unit | All pass; one failing mutation per rule 9–11; no production file allowlisted | D2 pytest and CI log at merged SHA | Change to D2, allowlist or register | `PENDING` |
+| EG1 | The checker passes the repository and correct node JSON, and fails every planted fault | D1; INV 1, 2, 4 | Coded (tooling) | `python3 -m unittest tests/test_check_node_identity.py`; `python3 tests/mutation/run_mutants.py check_node_identity`; static mode in CI; `scripts/validate-inventory.py` for check 4 | unit | All pass; one failing mutation per check 1–3, 5–8 and 12–14, the target guard and output redaction; the mutation run reports zero survivors; malformed input exits 2 | D1 test and mutation output and CI log at merged SHA | Change to D1, a k3s template or the inventory | `PENDING` |
+| EG2 | The lint passes main and fails every planted literal | D2; INV 3 | Coded | `python3 -m unittest tests/test_lint_address_register.py tests/test_netcup_set_nicknames.py`; `python3 tests/mutation/run_mutants.py lint_address_register`; lint in CI | unit | All pass; one failing mutation per rule 9–11 and per Tier 2 case; the mutation run reports zero survivors; no production file allowlisted | D2 test and mutation output and CI log at merged SHA | Change to D2, allowlist or register | `PENDING` |
 | EG3 | The live cluster has no uninitialized taint and node identity matches the register | D3; INV 1, 2, 6 | Verified (part) | `kubectl get namespace kube-system -o json` and `kubectl get nodes -o json` into D1 live mode | live_runtime | PASS on all checks 5–8 at the locked target UID | D3 evidence file | New SHA of D1, templates or inventory; any node join, rebuild or rename; target change | `PENDING` |
 | EG4 | One control-plane node holds the VIP and the API answers through it | D3; INV 5, 6 | Running (C3), Verified (part) | `ansible-playbook playbooks/verify-cluster.yml --tags gate4,gate5` (ANSIBLE_CONFIG set); `kube-vip-ds` ready count | live_runtime | Play PASS; desired = ready = 3 | D3 evidence file | kube-vip version or config change; control-plane node change | `PENDING` |
 | EG5 | After a hard power-off of the VIP holder, the API returns through the VIP within the threshold, and identity holds after recovery | D4; INV 1, 2, 5 | Verified | Gate 5 method: identify holder, sustained probe, owner power-off, measure, new holder, power-on, etcd voters, then D1 live mode | live_runtime | Interruption within OD-2; new holder in `k3s_servers`; 3 non-learner voters; D1 live PASS | D4 evidence file | kube-vip version, lease timings, control-plane membership or k3s version change | `PENDING` |
-| EG6 | A Tier 2 adversarial review of D1 and D2 ends with no open material finding | D1, D2; INV 3, 6 | Coded | Standard Section 9 loop (≤ 3 builder iterations), then Tier 2 review | unit | Zero open material findings | Review report path, citing D1 and D2 | Any D1 or D2 change after review | `PENDING` |
+| EG6 | A Tier 2 adversarial review of D1 and D2 ends with no open material finding | D1, D2; INV 3, 6 | Coded | Standard Section 9 loop (≤ 3 builder iterations), then Tier 2 review; a re-review is required after the revision 4 fixes | unit | Zero open material findings | `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md` (first review: MERGE AFTER FIXES, findings T2-1 to T2-14) and the re-review report | Any D1 or D2 change after the latest review | `PENDING` |
 | EG7 | The closure record is complete and matches the register | D5 | Verified (recorded) | Compare record to standard Section 10 and 12.1 | static | Every field present; register row matches; OD-4 resolved (pin made or dated deferral recorded) | D5 closure record | Any reopen | `PENDING` |
 
 Minimum review tier: EG5 Tier 4 (owner performs the power action); EG6 Tier 2.
@@ -452,6 +493,8 @@ revert: CI is green on main.
 | kube-vip pinned by tag, not digest (IIR immutability gap) | Medium | Tag `v1.2.3` recorded; `imagePullPolicy: IfNotPresent` | Platform/SRE | OD-4 decision | Separate change |
 | No approved API interruption threshold exists (Gate 5 measured about 7.45 s) | Medium | D4 cannot pass until OD-2 is decided | Repository owner | Before D4 | NI-1 |
 | Rule 9 may flag a four-part version string that looks like a vLAN address in a non-test file, which the allowlist cannot accept | Low | Word-boundary match inside the register CIDR only; a real case needs an owner exception, never a blanket allowlist | Platform/SRE | D2 merge | NI-1 |
+| D2 matches only dotted IPv4 literals; hex, integer, concatenated, URL-encoded and IPv6 spellings, `docs/` content of every file type, and a `test_*` file name anywhere are not covered | Low | Disclosed; the lint is a drift guard, not a security boundary; PR review and CODEOWNERS cover the allowlist | Platform/SRE | Unit closure | NI-1 |
+| D1 static is a reviewed-list check: a template edit that adds a key or argument needs a checker edit | Low | Intended; the reviewer confirms the new key does not set node identity | Platform/SRE | Unit closure | NI-1 |
 | D1 trusts the operator to pipe real `kubectl` output | Low | Evidence records the full command and target UID; Verifier reruns | Platform/SRE | Unit closure | NI-1 |
 
 Open decisions (owner):
@@ -463,17 +506,22 @@ Open decisions (owner):
 - OD-3: withdrawn in revision 2. Units 1–2 are closed, so nothing to decide.
 - OD-4: pin kube-vip by digest now (separate high-risk change) or record a
   dated deferral. Unit 1 closure finding 2 assigns this to unit 11.
+- OD-5: the plan names a Test Designer (not the builder) as gate-test owner for
+  D1 and D2, and none has acted (Tier 2 finding T2-10). Either an independent
+  Test Designer pass is recorded, or the owner records a scoped waiver. EG1 and
+  EG2 cannot be marked `PASS` before one of the two.
 
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CI log for D1 | D1 / EG1 | 3 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
-| CI log for D2 | D2 / EG2 | 3 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
-| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 3 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
-| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 3 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
-| Tier 2 review report | D1, D2 / EG6 | 3 | unit | Pending | N/A | N/A | Pending | Tier 2 reviewer | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
-| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 3 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
+| CI log for D1 | D1 / EG1 | 4 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
+| CI log for D2 | D2 / EG2 | 4 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
+| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 4 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
+| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 4 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
+| `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md` (first review, reviewed #572 `b78034a8` and #576 `b1aa1827`) | D1, D2 / EG6 | 3 | unit | `b78034a8`, `b1aa1827` | N/A | N/A | 2026-10-08 about 20:22–20:38 | Tier 2 reviewer (Fable 5.1) | Standard Section 9 | Git blob | Permanent | `PARTIAL` (MERGE AFTER FIXES) | No review proves correctness; invalidated by the revision 4 fixes |
+| Tier 2 re-review report | D1, D2 / EG6 | 4 | unit | Pending | N/A | N/A | Pending | Tier 2 reviewer | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
+| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 4 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
 
 ### Closure Readiness and Verdict Reference
 
