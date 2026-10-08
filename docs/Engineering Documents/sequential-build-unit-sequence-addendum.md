@@ -8,8 +8,9 @@
 This addendum accounts for all 102 immutable unit IDs. The first table contains
 the 93 active units in dependency-valid execution order. Execution position is
 not the unit ID: IDs remain stable for historical references and evidence.
-Units 16, 17, 18, 23 and 35–37 are withdrawn, and units 21 and 22 are deferred, and appear in the separate registry after the active
-sequence; they are not executable prerequisites.
+Units 16, 17, 18, 23 and 35–37 are withdrawn and units 21 and 22 are deferred.
+All of them appear in the separate registry after the active sequence; they are
+not executable prerequisites.
 
 An earlier unit reaching a repository-only state does not authorize later units
 to skip maturity states. At every row, promotion still requires the cumulative
