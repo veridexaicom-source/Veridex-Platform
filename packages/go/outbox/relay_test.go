@@ -31,7 +31,11 @@ type natsEnv struct {
 	admin jetstream.JetStream
 }
 
-func newNATS(t *testing.T) *natsEnv {
+func newNATS(t *testing.T) *natsEnv { return newNATSDup(t, 2*time.Minute) }
+
+// newNATSDup starts the server; DOCUMENT gets the given duplicate window and
+// a 1 h max_age (a duplicate window may not exceed max_age).
+func newNATSDup(t *testing.T, dup time.Duration) *natsEnv {
 	t.Helper()
 	opts := &server.Options{
 		JetStream: true, StoreDir: t.TempDir(), Host: "127.0.0.1", Port: -1,
@@ -66,7 +70,7 @@ func newNATS(t *testing.T) *natsEnv {
 	}
 	ctx := context.Background()
 	for name, subj := range map[string]string{"DOCUMENT": "veridex.document.>", "REFUSED": "veridex.refused.>"} {
-		if _, err := js.CreateStream(ctx, jetstream.StreamConfig{Name: name, Subjects: []string{subj}, Duplicates: 2 * time.Minute, Storage: jetstream.FileStorage}); err != nil {
+		if _, err := js.CreateStream(ctx, jetstream.StreamConfig{Name: name, Subjects: []string{subj}, Duplicates: dup, MaxAge: time.Hour, Storage: jetstream.FileStorage}); err != nil {
 			t.Fatal(err)
 		}
 	}
