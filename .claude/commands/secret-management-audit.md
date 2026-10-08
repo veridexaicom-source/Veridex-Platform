@@ -50,12 +50,5 @@ kubectl get secret -A -o json | \
 ```
 Review: Secrets older than 90 days should be evaluated for rotation.
 
-## 8. Vaultwarden Backup
-```
-kubectl get cronjob -n vaultwarden 2>/dev/null || kubectl get cronjob | grep vault
-kubectl get job | grep vault | tail -3
-```
-Pass: Vaultwarden backup CronJob scheduled and last job Completed.
-
 ## Report
 Git scan clean, SOPS coverage, ESO sync status, rotation candidates.

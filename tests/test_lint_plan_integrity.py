@@ -190,7 +190,9 @@ TASKS = {f"T-0{o}.{t}" for o, n in TASK_COUNTS.items() for t in range(1, n + 1)}
 DELIVERABLES = {f"D-0{o}.{t}.1" for o, n in TASK_COUNTS.items() for t in range(1, n + 1)}
 GATE_COUNTS = {"A": 4, "B": 4, "C": 5, "D": 4, "E": 4, "F": 2}
 GATES = {f"EG-{w}{n}" for w, c in GATE_COUNTS.items() for n in range(1, c + 1)}
-WITHDRAWN = {35, 36, 37}
+WITHDRAWN = {16, 17, 18, 23, 35, 36, 37}
+DEFERRED = {21, 22}  # no execution position until an ADR adopts them
+INACTIVE = WITHDRAWN | DEFERRED
 
 # Ordering claims the addendum makes for this scope: (earlier unit, later unit).
 ADDENDUM_ORDER = [(56, 58), (53, 57), (54, 57), (75, 57), (48, 79), (48, 80), (61, 79)]
@@ -309,8 +311,8 @@ def fm_errors(plan: str, addendum: str) -> list[str]:
     for block, column in ((gap_table, 2), (objectives, 2), (tasks, 3)):
         for row in table_rows(block)[1:]:
             cited = unit_numbers(re.sub(r"[A-Za-z]\d+|\bUnit\b", " ", row[column]))
-            errors += [f"withdrawn unit {u} cited: {row[column]}" for u in sorted(cited & WITHDRAWN)]
-            errors += [f"unknown unit {u} cited: {row[column]}" for u in sorted(cited - set(units) - WITHDRAWN)]
+            errors += [f"withdrawn unit {u} cited: {row[column]}" for u in sorted(cited & INACTIVE)]
+            errors += [f"unknown unit {u} cited: {row[column]}" for u in sorted(cited - set(units) - INACTIVE)]
 
     for key, unit in EXPECTED_OWNERS.items():
         owner_rows = [r for b, c in ((gap_table, 2), (tasks, 3)) for r in table_rows(b)[1:] if key in numbered_ids(r[0])]
@@ -337,7 +339,7 @@ def fm_errors(plan: str, addendum: str) -> list[str]:
     for earlier, later in ADDENDUM_ORDER:
         if not (earlier in units and later in units and units[earlier] < units[later]):
             errors.append(f"addendum must place unit {earlier} before unit {later}")
-    if not WITHDRAWN.isdisjoint(units):
+    if not INACTIVE.isdisjoint(units):
         errors.append("withdrawn unit appears in the active sequence")
     return errors
 

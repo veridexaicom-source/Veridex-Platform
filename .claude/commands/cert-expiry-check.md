@@ -30,9 +30,9 @@ for cert in data['items']:
 
 ## 3. ClusterIssuer Health
 ```
-kubectl get clusterissuer -o custom-columns='NAME:.metadata.name,READY:.status.conditions[0].status,REASON:.status.conditions[0].reason'
+kubectl get clusterissuer -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,REASON:.status.conditions[?(@.type=="Ready")].reason'
 ```
-Pass: `letsencrypt-dns` Ready=True.
+Pass: `letsencrypt-prod` and `letsencrypt-staging` Ready=True. (The plan's unit 14 title says `letsencrypt-dns`; the issuers in `kubernetes/infrastructure/cert-manager/clusterissuers.yaml` are these two, both using Route 53 DNS-01.)
 
 ## 4. Live TLS Check (External Endpoints)
 ```
