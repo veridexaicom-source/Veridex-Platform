@@ -6,7 +6,7 @@ New artifact. It supersedes nothing and rewrites no earlier evidence; the earlie
 | --- | --- |
 | Plan | `docs/Engineering Documents/unit-15-sops-age-plan.md`, revision 1.0.0 (deliverable D2, Exit Gate EG2) |
 | Proof class | `static` |
-| Tested repository commit | `e5b21755315685ae59b9872d3a8eb1991fe6da53` (branch `claude/awesome-bohr-lqfm2e`, file content identical to `main` for every path checked) |
+| Tested repository commit | Checks 1 to 3: `e5b21755315685ae59b9872d3a8eb1991fe6da53`. Check 4: `9d86f0cb295fd289764e3d7b3e5afeb8c433a742`, reproduced by Tier 2 reviewers at `c92030e43de7616d9e6720729c10069aa70794d9` and `be9ec836e734730403fc213a9929b8768f47ff28`. Branch `claude/awesome-bohr-lqfm2e`; file content identical to `main` for every path checked |
 | Target identity | Not applicable: repository inspection only. This record proves nothing about the cluster. |
 | UTC window | 2026-10-08T20:30Z to 2026-10-08T20:50Z |
 | Captured by | Claude Code session acting as builder; no secrets read, none retained. Checks 1 to 3 were run in the 20:30Z window above at `e5b2175`. Check 4 was run by the builder at about 21:05Z at `9d86f0c` after the first Tier 2 review reported it; the same result was reproduced by the second Tier 2 reviewer at `c92030e`. The check-1 script text was added to this file at about 21:14Z. |
