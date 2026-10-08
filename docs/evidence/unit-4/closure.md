@@ -18,7 +18,7 @@ Maturity: Specified, Coded, Declared, Reconciled, Running, Verified.
 ## Residual risks
 
 1. Gate 10 passed on an operator override of its stop condition (writable repo key). That is the unit 3 blocker, not a unit 4 failure; see the summary file.
-2. The plan wording names `k3s-ha-root`, `infra`, `observability`, `secrets`. Live names are the Veridex ones. The plan text was not edited.
+2. The plan wording names a different set of root application names from the source platform. Live names are the Veridex ones. The plan text was not edited.
 
 ## Evidence record
 
