@@ -38,7 +38,7 @@ Pass: All ArgoCD pods Running. No Application in `Degraded` or `Unknown` state.
 ## 6. cert-manager
 ```
 kubectl get pods -n cert-manager
-kubectl get clusterissuer letsencrypt-dns -o jsonpath='{.status.conditions[0].type}'
+kubectl get clusterissuer letsencrypt-prod -o jsonpath='{.status.conditions[0].type}'
 ```
 Pass: All pods Running. ClusterIssuer `Ready`.
 

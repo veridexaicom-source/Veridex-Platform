@@ -25,13 +25,11 @@ kubectl annotate certificate <cert-name> -n <namespace> cert-manager.io/issue-on
 kubectl describe certificate <cert-name> -n <namespace> | grep -A5 'Status\|Message'
 ```
 
-## 4. Rotate letsencrypt-dns ClusterIssuer Credentials
-If DNS-01 credentials need rotation (none exist yet: veridexeai.com DNS is at Squarespace, which offers no DNS API, so no DNS-01 issuer is configured):
+## 4. Rotate Route 53 DNS-01 Credentials
+Both ClusterIssuers (`letsencrypt-staging`, `letsencrypt-prod`) read Secret `route53-credentials` in `cert-manager`. Today that Secret is `manual_only`: applied directly, no manifest in Git (`docs/security/secret-register.yml`). Migrating it to SOPS is a pending deliverable of `docs/Engineering Documents/unit-15-sops-age-plan.md` (D6); until then rotation is a recorded emergency-style mutation, not a GitOps change.
 ```
-# Update the secret referenced by the ClusterIssuer
-kubectl get clusterissuer letsencrypt-dns -o yaml | grep secretName
-kubectl edit secret <dns-secret-name> -n cert-manager
-# Or update the SOPS-encrypted source in Git and let Argo CD reconcile
+kubectl get clusterissuer letsencrypt-prod -o yaml | grep -A2 secretAccessKeySecretRef
+# Rotation steps: docs/security/route53-dns01.md (deactivate old AWS key, issue a new one, replace the Secret).
 ```
 After rotation: trigger re-issue on a test cert to verify DNS-01 still works.
 
