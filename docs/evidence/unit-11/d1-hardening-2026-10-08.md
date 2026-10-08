@@ -47,3 +47,28 @@ open material finding.
   writes nothing (`ReadOnlyTests` enforces it on the source).
 - **Repeatable:** the two commands above from a clean checkout; no chat or
   workstation state.
+
+## Correction after the Tier 2 review (plan revision 4, 2026-10-08)
+
+`docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md` (Fable 5.1) found that the record above
+overstated the result. The statements "16 of 16 mutants killed", "no new finding" and "tests are
+tight" are superseded by this section. The 16-mutant list lived in an uncommitted scratch script, so
+the count could not be repeated; the reviewer's own 66 mutants left 18 survivors.
+
+Findings fixed in this revision (builder fixes in response to Tier 2 round 1; each has a test):
+
+| Tier 2 | Fix |
+| --- | --- |
+| T2-1 | New check 12: no file under `ansible/` may name `INSTALL_K3S_EXEC`, `K3S_NODE_*`, `Environment=K3S_`, the node identity flags or the cloud-provider setting, except through the reviewed allowlist (empty today). Running it on the real tree exposed a false positive in my first pattern (`k3s_node_register_*` Ansible variables matched case-insensitively); environment names are now case-sensitive |
+| T2-2 | New check 13: `private_ip`, `inventory_hostname`, `ansible_host` and `ansible_ssh_host` may be defined only in the register files |
+| T2-3 | New check 14: each template is parsed as YAML after removing Jinja, with duplicate keys rejected; keys and `*-arg` entries must come from the reviewed lists; no backslash; no required key inside a Jinja block |
+| T2-4 | An address outside the register network is printed as `<outside register network>`; the providerID value and UIDs are no longer printed |
+| T2-8 | A test for every surviving mutant |
+| T2-9 | `tests/mutation/run_mutants.py` and `mutants_check_node_identity.py` are committed: `python3 tests/mutation/run_mutants.py check_node_identity` reports 127 mutants, 127 killed, 0 survived, 0 stale (run on the working tree on top of `8d21eca`) |
+| T2-14 | UTF-16 and UTF-8-with-mark input accepted; deep nesting and wrongly shaped input exit 2 |
+
+Tests: 108 in `tests/test_check_node_identity.py`, all passing.
+
+Still open: T2-10 (Test Designer or owner waiver, plan OD-5); a Tier 2 re-review of the fixed code is
+required before EG6 can pass; inline comment text such as `# node-name` on a key line is a known false
+positive of the line checks (Low, fails closed).
