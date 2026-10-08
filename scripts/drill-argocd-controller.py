@@ -27,8 +27,8 @@ any flag that redirects the call to another server or user; the outage ends by a
 deadline (OUTAGE_CAP_S minus RESTORE_MARGIN_S), with a short kubectl timeout while
 the controller is down; replicas are restored to 1 in a `finally` (retried and
 confirmed by a read) for errors, Ctrl-C, SIGTERM and SIGHUP, and a loud message
-names the restore command if that fails; evidence is always written, also for a
-partial run; an existing evidence directory is never overwritten (exit 3). A kill
+names the restore command if that fails; evidence is written, also for a
+partial run (not when the terminal hangs up and the restore also fails); an existing evidence directory is never overwritten (exit 3). A kill
 -9 or power loss cannot be handled: use the restore command in the plan. The
 break-glass file is never read or printed by this script: its path is only handed
 to kubectl.
