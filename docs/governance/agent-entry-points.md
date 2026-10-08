@@ -11,6 +11,6 @@ and review are roles; they are not permanently assigned to a vendor or model.
 | Cursor/Copilot/other harnesses | `AGENTS.md` | Use a thin adapter if automatic discovery is unavailable. |
 
 Tool adapters may add invocation syntax, but may not redefine repository
-policy. A planning agent must follow `docs/planning-standard.md`; a review
-agent must independently inspect the plan, diff, tests, security, failure
-paths, rollback, and maturity evidence.
+policy. A planning agent must follow `docs/plan-and-phase-standard.md`; a
+review agent must independently inspect the plan, diff, tests, security,
+failure paths, rollback, and maturity evidence.

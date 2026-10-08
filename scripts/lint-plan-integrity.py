@@ -23,6 +23,10 @@ PHASE_RE = re.compile(r"(?m)^# Phase ([A-Z]{2,6})-(\d+)\b")
 PHASE_FILE_RE = re.compile(r"^[a-z]{2,6}-(\d+)$")
 
 
+def without_fenced_code(text: str) -> str:
+    return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
+
+
 def cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
@@ -47,6 +51,7 @@ def section_body(block: str, heading: str) -> str:
 
 
 def check_text(text: str) -> list[str]:
+    text = without_fenced_code(text)
     errors: list[str] = []
     lines = text.splitlines()
 
@@ -59,8 +64,8 @@ def check_text(text: str) -> list[str]:
         row = cells(line)
         if number in deliverables:
             errors.append(f"D{number}: duplicate deliverable row")
-        if len(row) != 6:
-            errors.append(f"D{number}: expected 6 columns, found {len(row)}")
+        if len(row) not in {6, 15}:
+            errors.append(f"D{number}: expected legacy 6 or canonical 15 columns, found {len(row)}")
             continue
         deliverables[number] = expand(row[5], "D", errors, f"D{number} depends-on")
     if not deliverables:
@@ -75,13 +80,14 @@ def check_text(text: str) -> list[str]:
         row = cells(line)
         if number in gates:
             errors.append(f"EG{number}: duplicate gate row")
-        if len(row) != 6:
-            errors.append(f"EG{number}: expected 6 columns, found {len(row)}")
+        if len(row) not in {6, 10}:
+            errors.append(f"EG{number}: expected legacy 6 or canonical 10 columns, found {len(row)}")
             continue
-        proof = row[3]
+        proof = row[3] if len(row) == 6 else row[5]
         if proof not in PROOF_CLASSES:
             errors.append(f"EG{number}: proof class '{proof}' is not one of {sorted(PROOF_CLASSES)}")
-        gates[number] = (proof, expand(row[5], "D", errors, f"EG{number} evidence"))
+        evidence_cell = row[5] if len(row) == 6 else row[2]
+        gates[number] = (proof, expand(evidence_cell, "D", errors, f"EG{number} evidence"))
 
     max_d, max_eg = max(deliverables), max(gates, default=0)
     for number in range(1, max_d + 1):
@@ -224,8 +230,8 @@ def load_plan(path: Path) -> str:
 
 
 def check(path: Path) -> list[str]:
-    if "templates" in path.parts:
-        return []  # Templates hold placeholder IDs, not a real plan.
+    if path.name in {"plan-and-phase-standard.md", "planning-standard.md"} or "templates" in path.parts:
+        return []  # Standards and compatibility templates contain placeholder IDs.
     try:
         text = load_plan(master_for(path))
     except (OSError, UnicodeError) as exc:

@@ -15,7 +15,7 @@ Read the existing spec (SPEC.md or equivalent) and the relevant codebase section
 Before choosing an output path or format, read the repository's AGENTS.md and
 planning policy. Repository-local instructions take precedence over this
 generic command. In Veridex-Platform, create every new or materially revised
-plan from docs/templates/plan-and-phase-template.md and follow
-docs/planning-standard.md; do not substitute tasks/plan.md or tasks/todo.md for
-the required plan artifact.
+plan from the canonical scaffold and follow the build lifecycle in
+docs/plan-and-phase-standard.md; do not substitute tasks/plan.md or
+tasks/todo.md for the required plan artifact.
 """

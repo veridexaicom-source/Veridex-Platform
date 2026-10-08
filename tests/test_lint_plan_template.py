@@ -11,12 +11,13 @@ SPEC.loader.exec_module(lint_plan_template)
 
 
 def test_canonical_template_passes() -> None:
-    path = Path("docs/templates/plan-and-phase-template.md")
+    path = Path("docs/plan-and-phase-standard.md")
     assert lint_plan_template.check(path) == []
 
 
 def test_missing_maturity_definition_fails(tmp_path: Path) -> None:
-    source = Path("docs/templates/plan-and-phase-template.md").read_text(encoding="utf-8")
+    standard = Path("docs/plan-and-phase-standard.md")
+    source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
     docs = tmp_path / "docs"
     docs.mkdir()
     candidate = docs / "new-service-plan.md"
@@ -34,4 +35,116 @@ def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
     assert lint_plan_template.check(candidate) == []
 
 
+def test_compatibility_files_are_pointers_only() -> None:
+    expected = {
+        Path("docs/planning-standard.md"): "[Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md)\n",
+        Path("docs/templates/plan-and-phase-template.md"): "[Canonical Plan, Phase, and Unit Build Standard](../plan-and-phase-standard.md#12-canonical-plan-and-phase-scaffold)\n",
+    }
+    for path, content in expected.items():
+        assert path.read_text(encoding="utf-8") == content
 
+
+def test_canonical_standard_contains_complete_evidence_contract() -> None:
+    source = Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8")
+    for field in ("Plan revision", "Tested commit", "Commands", "Limitations"):
+        assert field in source
+    assert "## 3. Required build lifecycle" in source
+    assert "## 10. Closure rule" in source
+
+
+def test_headings_inside_fence_do_not_satisfy_plan_contract(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "fenced-plan.md"
+    candidate.parent.mkdir()
+    headings = "\n".join(f"## {i}. {heading}" for i, heading in enumerate(lint_plan_template.REQUIRED_HEADINGS, 1))
+    maturity = "\n".join(lint_plan_template.MATURITY_LINES)
+    candidate.write_text(f"# Fenced Plan\n\n```markdown\n{headings}\n{maturity}\n```\n", encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("missing required section" in error for error in errors)
+
+
+def test_canonical_scaffold_must_be_a_markdown_fence(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    candidate = docs / "plan-and-phase-standard.md"
+    candidate.write_text("# Standard\n\n## 12. Canonical plan and phase scaffold\n", encoding="utf-8")
+    assert "canonical scaffold is missing or malformed" in lint_plan_template.check(candidate)
+
+
+def test_every_phase_requires_all_sections(tmp_path: Path) -> None:
+    source = lint_plan_template.validation_text(
+        Path("docs/plan-and-phase-standard.md"),
+        Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8"),
+    )
+    second = source.replace("## 9. Failure Model\n", "## 9. Missing Failure Model\n", 1)
+    candidate = tmp_path / "docs" / "two-phase-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(source + "\n" + second, encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("Failure Model appears 1 times; Objective appears 2 times" in error for error in errors)
+
+
+def test_maturity_definitions_must_be_in_each_maturity_section(tmp_path: Path) -> None:
+    source = lint_plan_template.validation_text(
+        Path("docs/plan-and-phase-standard.md"),
+        Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8"),
+    )
+    definition = "- **Running:** desired workloads are available and Services have ready EndpointSlices.\n"
+    candidate = tmp_path / "docs" / "misplaced-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(source.replace(definition, "", 1) + "\n" + definition, encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("Capability Maturity section 1 missing exact definition" in error for error in errors)
+
+
+def test_canonical_plan_missing_new_contract_field_fails(tmp_path: Path) -> None:
+    standard = Path("docs/plan-and-phase-standard.md")
+    source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
+    marker = "| Validity/revalidation triggers |"
+    assert marker in source
+    candidate = tmp_path / "docs" / "canonical-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(source.replace(marker, "| Validity |", 1), encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("Validity/revalidation triggers" in error for error in errors)
+
+
+def test_legacy_plan_is_not_forced_into_new_schema() -> None:
+    legacy = Path("docs/Engineering Documents/enterprise-ingestion-service-plan.md")
+    if legacy.is_file():
+        assert lint_plan_template.check(legacy) == []
+
+
+def test_new_legacy_shaped_plan_is_rejected() -> None:
+    legacy = Path("docs/Engineering Documents/enterprise-ingestion-service-plan.md")
+    if legacy.is_file():
+        errors = lint_plan_template.check(legacy, require_canonical=True)
+        assert "new plan must declare the canonical Standard version" in errors
+
+
+
+def legacy_two_phase_plan() -> tuple[str, str]:
+    """The scaffold without a Standard version, repeated once with its definitions removed."""
+    standard = Path("docs/plan-and-phase-standard.md")
+    source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
+    source = "\n".join(line for line in source.splitlines() if not line.startswith("| Standard version |")) + "\n"
+    second = source
+    for line in lint_plan_template.MATURITY_LINES:
+        second = second.replace(line + "\n", "")
+    return source, second
+
+
+def test_legacy_plan_states_definitions_once(tmp_path: Path) -> None:
+    first, second = legacy_two_phase_plan()
+    candidate = tmp_path / "docs" / "legacy-two-phase-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(first + "\n" + second, encoding="utf-8")
+    assert lint_plan_template.check(candidate) == []
+
+
+def test_legacy_plan_missing_a_definition_fails(tmp_path: Path) -> None:
+    first, second = legacy_two_phase_plan()
+    definition = lint_plan_template.MATURITY_LINES[4]
+    candidate = tmp_path / "docs" / "legacy-broken-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(first.replace(definition, "") + "\n" + second, encoding="utf-8")
+    assert f"missing exact maturity definition: {definition}" in lint_plan_template.check(candidate)
