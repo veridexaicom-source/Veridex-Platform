@@ -9,7 +9,7 @@
 | Created | 2026-10-07 |
 | Last revised | 2026-10-07 |
 | Target | GitHub repository `veridexaicom-source/Veridex-Platform` |
-| Governing decisions | Root `AGENTS.md`; `docs/planning-standard.md` |
+| Governing decisions | Root `AGENTS.md`; `docs/plan-and-phase-standard.md` |
 | Supersedes | None |
 
 ## 1. Objective
@@ -78,7 +78,7 @@ least-privilege automation, and opt-in autonomous review/build integrations.
 
 | ID | Deliverable | Type | Owner | Repository path | Depends on |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Reviewed governance baseline and validation suite | policy/test | Platform | `AGENTS.md`, `docs/planning-standard.md`, `docs/templates/`, `scripts/`, `tests/`, CI | None |
+| D1 | Reviewed governance baseline and validation suite | policy/test | Platform | `AGENTS.md`, `docs/plan-and-phase-standard.md`, compatibility pointers, `scripts/`, `tests/`, CI | None |
 | D2 | Tool-neutral instruction discovery and role adapters | policy/docs | Platform | `CLAUDE.md`, `docs/governance/agent-entry-points.md` | D1 |
 | D3 | Issue, PR, ownership, artifact-authority, and review contracts | policy/templates | Platform | `.github/`, `docs/governance/` | D1-D2 |
 | D4 | Evidence-backed maturity-claim PR validator and tests | code/test | Platform | `scripts/lint-pr-governance.py`, tests, CI | D3 |

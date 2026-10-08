@@ -404,3 +404,40 @@ def test_file_manager_guard_catches_broken_documents(name: str) -> None:
     broken_plan, broken_addendum = FM_MUTATIONS[name](plan, addendum)
     assert (broken_plan, broken_addendum) != (plan, addendum), f"mutation {name!r} changed nothing"
     assert fm_errors(broken_plan, broken_addendum), f"guard missed: {name}"
+
+
+def test_canonical_standard_placeholders_are_ignored() -> None:
+    standard = Path("docs/plan-and-phase-standard.md")
+    assert standard.is_file()
+    assert lint_plan_integrity.check(standard) == []
+
+
+def test_canonical_table_widths_are_accepted() -> None:
+    text = lint_plan_integrity.load_plan(PLAN)
+    deliverable = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    gate = next(line for line in text.splitlines() if line.startswith("| EG1 |"))
+    canonical_deliverable = "| " + " | ".join(
+        lint_plan_integrity.cells(deliverable)
+        + ["A", "L", "Test Author", "tests", "Specified", "EG1", "evidence", "rollback", "closed"]
+    ) + " |"
+    gate_cells = lint_plan_integrity.cells(gate)
+    canonical_gate = (
+        f"| EG1 | assertion | {gate_cells[5]} | Specified | command | {gate_cells[3]} | threshold | evidence | revision change | PASS |"
+    )
+    mutated_text = text.replace(deliverable, canonical_deliverable, 1).replace(gate, canonical_gate, 1)
+    errors = lint_plan_integrity.check_text(mutated_text)
+    assert not any("columns" in error or "proof class" in error for error in errors)
+
+
+def test_noncanonical_table_widths_fail() -> None:
+    text = lint_plan_integrity.load_plan(PLAN)
+    deliverable = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    broken = "| " + " | ".join(lint_plan_integrity.cells(deliverable) + ["unexpected"]) + " |"
+    errors = lint_plan_integrity.check_text(text.replace(deliverable, broken, 1))
+    assert any("expected legacy 6 or canonical 15 columns" in error for error in errors)
+
+
+def test_rows_inside_fence_do_not_affect_integrity() -> None:
+    text = lint_plan_integrity.load_plan(PLAN)
+    fenced = text + "\n```markdown\n| D999 | fake | code | owner | path | None |\n| EG999 | fake | test | static | pass | D999 |\n```\n"
+    assert lint_plan_integrity.check_text(fenced) == lint_plan_integrity.check_text(text)

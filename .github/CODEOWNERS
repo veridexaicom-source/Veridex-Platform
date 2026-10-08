@@ -4,6 +4,7 @@
 /.claude/ @veridexaicom-source
 /.github/ @veridexaicom-source
 /docs/governance/ @veridexaicom-source
+/docs/plan-and-phase-standard.md @veridexaicom-source
 /docs/planning-standard.md @veridexaicom-source
 /docs/templates/ @veridexaicom-source
 /scripts/lint-plan-*.py @veridexaicom-source

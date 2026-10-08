@@ -38,14 +38,41 @@ REQUIRED_HEADINGS = (
 )
 
 EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
+CANONICAL_STANDARD = "plan-and-phase-standard.md"
+COMPATIBILITY_POINTERS = {"planning-standard.md", "plan-and-phase-template.md"}
+CANONICAL_MARKERS = (
+    "| Plan ID |",
+    "| Standard version |",
+    "| ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |",
+    "| Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |",
+    "### 8.6 Immutable, Idempotent, and Repeatable Delivery",
+    "### 8.7 Agent-Team Loop Charter",
+    "| ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |",
+    "| Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |",
+    "### Closure Readiness and Verdict Reference",
+)
+
+
+def without_fenced_code(text: str) -> str:
+    return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
+
+
+def validation_text(path: Path, text: str) -> str:
+    if path.name != CANONICAL_STANDARD:
+        return without_fenced_code(text)
+    section = text.split("## 12. Canonical plan and phase scaffold", 1)
+    if len(section) != 2:
+        return ""
+    match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", section[1])
+    return match.group(1) if match else ""
 
 
 def is_plan(path: Path, text: str) -> bool:
     if path.suffix.lower() != ".md" or "docs" not in path.parts:
         return False
-    if path.name == "planning-standard.md":
+    if path.name in COMPATIBILITY_POINTERS:
         return False
-    if path.name == "plan-and-phase-template.md":
+    if path.name == CANONICAL_STANDARD:
         return True
     if any(part.lower() in EXCLUDED_PARTS for part in path.parts):
         return False
@@ -56,7 +83,7 @@ def is_plan(path: Path, text: str) -> bool:
     return bool(re.search(r"(?im)^#(?:#)?\s+(?:phase\b|.*\bplan\b)", opening))
 
 
-def check(path: Path) -> list[str]:
+def check(path: Path, require_canonical: bool = False) -> list[str]:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
@@ -64,23 +91,59 @@ def check(path: Path) -> list[str]:
     if not is_plan(path, text):
         return []
 
-    errors: list[str] = []
-    for line in MATURITY_LINES:
-        if line not in text:
-            errors.append(f"missing exact maturity definition: {line}")
+    text = validation_text(path, text)
+    if not text:
+        return ["canonical scaffold is missing or malformed"]
 
-    headings = {
-        match.group(1).strip()
-        for match in re.finditer(r"(?m)^##\s+(?:\d+\.\s+)?(.+?)\s*$", text)
-    }
+    errors: list[str] = []
+    if require_canonical and "| Standard version |" not in text:
+        errors.append("new plan must declare the canonical Standard version")
+    heading_matches = list(re.finditer(r"(?m)^##\s+(?:\d+\.\s+)?(.+?)\s*$", text))
+    heading_counts: dict[str, int] = {}
+    for match in heading_matches:
+        heading = match.group(1).strip()
+        heading_counts[heading] = heading_counts.get(heading, 0) + 1
+    phase_count = heading_counts.get("Objective", 0)
+    if phase_count == 0:
+        errors.append("missing required section: Objective")
     for heading in REQUIRED_HEADINGS:
-        if heading not in headings:
+        count = heading_counts.get(heading, 0)
+        if count == 0 and heading != "Objective":
             errors.append(f"missing required section: {heading}")
+        elif phase_count and count != phase_count:
+            errors.append(
+                f"section count mismatch: {heading} appears {count} times; Objective appears {phase_count} times"
+            )
+
+    canonical = "| Standard version |" in text
+    if canonical:
+        maturity_sections = re.findall(
+            r"(?ms)^##\s+7\.\s+Capability Maturity\s*$(.*?)(?=^##\s+|\Z)", text
+        )
+        for index, body in enumerate(maturity_sections, start=1):
+            for line in MATURITY_LINES:
+                if line not in body:
+                    errors.append(f"Capability Maturity section {index} missing exact definition: {line}")
+    else:
+        # Plans that predate the canonical standard state the definitions once.
+        for line in MATURITY_LINES:
+            if line not in text:
+                errors.append(f"missing exact maturity definition: {line}")
+
+    if canonical:
+        for marker in CANONICAL_MARKERS:
+            if marker not in text:
+                errors.append(f"canonical-standard plan missing required marker: {marker}")
     return errors
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--require-canonical",
+        action="store_true",
+        help="Require the canonical schema; use for newly added plan files",
+    )
     parser.add_argument("paths", nargs="*", help="Changed files to inspect")
     args = parser.parse_args()
 
@@ -89,7 +152,7 @@ def main() -> int:
         path = Path(raw)
         if not path.is_file():
             continue
-        errors = check(path)
+        errors = check(path, require_canonical=args.require_canonical)
         if errors:
             failures[path] = errors
 
@@ -103,7 +166,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
     print(
-        "Use docs/templates/plan-and-phase-template.md. Historical documents "
+        "Use the canonical scaffold in docs/plan-and-phase-standard.md. Historical documents "
         "need not change unless they are modified or superseded.",
         file=sys.stderr,
     )

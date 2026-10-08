@@ -197,7 +197,9 @@ jobs:
         run: |
           base=${BASE_SHA:-HEAD^}
           mapfile -t changed < <(git diff --name-only --diff-filter=AM "$base" "$HEAD_SHA" -- 'docs/**/*.md')
+          mapfile -t added < <(git diff --name-only --diff-filter=A "$base" "$HEAD_SHA" -- 'docs/**/*.md')
           python3 scripts/lint-plan-template.py "${changed[@]}"
+          python3 scripts/lint-plan-template.py --require-canonical "${added[@]}"
           python3 scripts/lint-plan-integrity.py "${changed[@]}"
 
       - name: Validate pull-request governance contract
