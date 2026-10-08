@@ -6,12 +6,12 @@
 | --- | --- |
 | Status | `DRAFT` |
 | Plan ID | `VERIDEX-UNIT-11-NODE-IDENTITY` |
-| Plan revision | `1` |
+| Plan revision | `2` (revision 1: PR #571 commit `da6d674`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` `2.0.1` |
 | Owner | Platform/SRE |
 | Approver | `Pending` (repository owner) |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-08 |
+| Last revised | 2026-10-08 (revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
 | Target | netcup production cluster, `kube-system` namespace UID recorded in `verify_cluster_expected_kube_system_uid` (`ansible/inventory/production/group_vars/all.yml`); five inventory hosts in `ansible/inventory/production/hosts.yml` |
 | Governing decisions | `docs/Engineering Documents/sequential-service-build-plan-v2.md` (IS-1, deliverable D2, EG2; ledger O42); `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (position 3); `docs/evidence/gate-ledger.md`; `.claude/CLAUDE.md` Sections 2, 5, 12 |
 | Parent plan/register | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (Unit register, unit 11) |
@@ -43,12 +43,17 @@ approved threshold.
 
 ## 2. Preconditions and Dependencies
 
-- Units 1–2 (IS-1 D1: target baseline and context lock) are the only earlier
-  units in the sequence. No evidence for them exists: `VERIFIED` 2026-10-08,
-  `docs/evidence/sequential-build/` holds only `tier2-pr560-2026-10-07.md`, no
-  `is-1/eg-01/` manifest. D1 and D2 may be built now (IS-1 Section 2 allows
-  implementation ahead of promotion). D3 and D4 (live) wait for the unit 1
-  target lock, unless the owner records an exception (open decision OD-3).
+- Units 1–2 (IS-1 D1) are the only earlier units in the sequence. Both are
+  closed: unit 1 on 2026-10-06 (`docs/evidence/unit-1/closure.md`, capture
+  `20261006T125353Z/`, target UID equal to the register value) and unit 2
+  (`docs/evidence/unit-2/closure.md`). `VERIFIED` in Git on `origin/main`.
+  Revision 1 of this plan wrongly said no evidence existed; it searched only
+  `docs/evidence/sequential-build/`. The unit 1 capture is evidence of its
+  2026-10-06 window, not of this unit's run: D3 re-checks the target UID itself.
+- Unit 1 closure finding 2 assigns kube-vip's tag-only image pin to this unit.
+  This plan keeps the pin as owner decision OD-4 (it changes a running
+  control-plane component, CLAUDE.md Section 12), and EG7 cannot pass until
+  the pin is made or the owner records a dated deferral.
 - No netcup cloud controller manager exists. k3s runs with
   `disable-cloud-controller: true` and without the external cloud-provider setting.
   `VERIFIED` in `ansible/roles/k3s-server/templates/config.yaml.j2` (lines
@@ -115,6 +120,7 @@ to how k3s or kube-vip is configured.
 
 - Pinning the kube-vip image by digest (today it is pinned by tag). It changes
   a running control-plane component; owner decision OD-4, its own change.
+  Unit 1 assigned it here, so closure needs the pin or a recorded deferral.
 - A continuous alert for the taint or address drift. Needs kube-state-metrics
   (unit 32) and VMAlert (unit 29); recorded in Section 15.
 - Any change to the k3s or kube-vip configuration. The configuration is already
@@ -389,7 +395,7 @@ labels where they matter.
 | EG4 | One control-plane node holds the VIP and the API answers through it | D3; INV 5, 6 | Running (C3), Verified (part) | `ansible-playbook playbooks/verify-cluster.yml --tags gate4,gate5` (ANSIBLE_CONFIG set); `kube-vip-ds` ready count | live_runtime | Play PASS; desired = ready = 3 | D3 evidence file | kube-vip version or config change; control-plane node change | `PENDING` |
 | EG5 | After a hard power-off of the VIP holder, the API returns through the VIP within the threshold, and identity holds after recovery | D4; INV 1, 2, 5 | Verified | Gate 5 method: identify holder, sustained probe, owner power-off, measure, new holder, power-on, etcd voters, then D1 live mode | live_runtime | Interruption within OD-2; new holder in `k3s_servers`; 3 non-learner voters; D1 live PASS | D4 evidence file | kube-vip version, lease timings, control-plane membership or k3s version change | `PENDING` |
 | EG6 | A Tier 2 adversarial review of D1 and D2 ends with no open material finding | D1, D2; INV 3, 6 | Coded | Standard Section 9 loop (≤ 3 builder iterations), then Tier 2 review | unit | Zero open material findings | Review report path, citing D1 and D2 | Any D1 or D2 change after review | `PENDING` |
-| EG7 | The closure record is complete and matches the register | D5 | Verified (recorded) | Compare record to standard Section 10 and 12.1 | static | Every field present; register row matches | D5 closure record | Any reopen | `PENDING` |
+| EG7 | The closure record is complete and matches the register | D5 | Verified (recorded) | Compare record to standard Section 10 and 12.1 | static | Every field present; register row matches; OD-4 resolved (pin made or dated deferral recorded) | D5 closure record | Any reopen | `PENDING` |
 
 Minimum review tier: EG5 Tier 4 (owner performs the power action); EG6 Tier 2.
 
@@ -432,7 +438,6 @@ revert: CI is green on main.
 | No continuous alert for the uninitialized taint or address drift; detection only when D1 runs | Medium | Run D1 live before each dependent unit (7, 10, 3, 12) and after any node change | Platform/SRE | Units 29 and 32 | Unit 29 (VMAlert) |
 | kube-vip pinned by tag, not digest (IIR immutability gap) | Medium | Tag `v1.2.3` recorded; `imagePullPolicy: IfNotPresent` | Platform/SRE | OD-4 decision | Separate change |
 | No approved API interruption threshold exists (Gate 5 measured about 7.45 s) | Medium | D4 cannot pass until OD-2 is decided | Repository owner | Before D4 | NI-1 |
-| Live work waits on units 1–2 | Medium | D1/D2 proceed; D3/D4 blocked | Repository owner | OD-3 | NI-1 |
 | Rule 9 may flag a four-part version string that looks like a vLAN address in a non-test file, which the allowlist cannot accept | Low | Word-boundary match inside the register CIDR only; a real case needs an owner exception, never a blanket allowlist | Platform/SRE | D2 merge | NI-1 |
 | D1 trusts the operator to pipe real `kubectl` output | Low | Evidence records the full command and target UID; Verifier reruns | Platform/SRE | Unit closure | NI-1 |
 
@@ -442,20 +447,20 @@ Open decisions (owner):
   loss) or accept a weaker drill. A weaker drill cannot claim EG5.
 - OD-2: the API interruption threshold for EG5. Proposal: 30 s (about four
   times the Gate 5 measurement). `ASSUMED` acceptable; the owner decides.
-- OD-3: wait for units 1–2 before D3/D4, or record a scoped exception that
-  uses the `verify-cluster` target UID as the lock for this unit only.
-- OD-4: pin kube-vip by digest now (separate high-risk change) or defer.
+- OD-3: withdrawn in revision 2. Units 1–2 are closed, so nothing to decide.
+- OD-4: pin kube-vip by digest now (separate high-risk change) or record a
+  dated deferral. Unit 1 closure finding 2 assigns this to unit 11.
 
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CI log for D1 | D1 / EG1 | 1 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
-| CI log for D2 | D2 / EG2 | 1 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
-| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 1 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
-| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 1 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
-| Tier 2 review report | D1, D2 / EG6 | 1 | unit | Pending | N/A | N/A | Pending | Tier 2 reviewer | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
-| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 1 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
+| CI log for D1 | D1 / EG1 | 2 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
+| CI log for D2 | D2 / EG2 | 2 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
+| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 2 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
+| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 2 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
+| Tier 2 review report | D1, D2 / EG6 | 2 | unit | Pending | N/A | N/A | Pending | Tier 2 reviewer | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
+| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 2 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
 
 ### Closure Readiness and Verdict Reference
 
