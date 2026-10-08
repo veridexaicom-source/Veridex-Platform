@@ -115,10 +115,10 @@ def test_missing_phase_file_fails(tmp_path: Path) -> None:
     assert any("D42: not assigned to any phase" in e for e in errors)
 
 
-def test_template_placeholders_are_ignored() -> None:
-    template = Path("docs/templates/plan-and-phase-template.md")
-    if not template.is_file():
-        pytest.skip("plan template not present")
+def test_template_placeholders_are_ignored(tmp_path: Path) -> None:
+    template = tmp_path / "docs" / "templates" / "example-template.md"
+    template.parent.mkdir(parents=True)
+    template.write_text("# Example Plan\n\n| D1 | [placeholder] | code | owner | path | D99 |\n", encoding="utf-8")
     assert lint_plan_integrity.check(template) == []
 
 
