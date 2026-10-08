@@ -10,20 +10,37 @@ New artifact. It supersedes nothing and rewrites no earlier evidence; the earlie
 | Target identity | Not applicable: repository inspection only. This record proves nothing about the cluster. |
 | UTC window | 2026-10-08T20:30Z to 2026-10-08T20:50Z |
 | Captured by | Claude Code session acting as builder; no secrets read, none retained |
-| Result | `PASS` for the three static checks below |
+| Result | `PARTIAL`: checks 1 to 3 pass; check 4 (`verify-sops-age.py` static mode) **fails** 11 of 12 |
 
 ## Commands and results
 
-1. `git ls-files '*.enc.yaml'`, then for every document in each file: parse YAML, read `sops.age[].recipient`, and require `sops.mac`.
-   Recipients required: exactly the two in `.sops.yaml` (`age1an645sns...ern0x` and `age1u9zkv6lw...0udv`).
-   Result: **34 files, 0 deviations.** Every file carries both recipients and a MAC.
-2. `git grep -nIE "AGE-SECRET-KEY-1[A-Z0-9]{50,}"` (a full private-key string).
-   Result: **0 matches.** `git grep -nI "AGE-SECRET-KEY-1"` finds six files; every hit line was read: each is a validation pattern, test mutation or prose mention (for example `ansible/roles/argocd-bootstrap/tasks/main.yml:314`), none is key material.
-3. `python3 scripts/lint-ksops-overlay.py`: **17 of 17 pass.** `python3 scripts/lint-secret-register.py`: passes (69 entries, 2009 tracked text files scanned).
+Check 1, exact script (run with `python3 -I -`, in the repository root):
+
+```python
+import subprocess, yaml
+cl = "age1an645sns0sw985nafluqfeeq34a0yyswn94d2tdq675e7fmv65eq2ern0x"
+rc = "age1u9zkv6lwmzkrad3lht0lfua9rdhld0sqzfkd5m7n5qnqdfnmgqgqsz0udv"
+files = subprocess.check_output(["git", "ls-files", "*.enc.yaml"], text=True).split()
+bad = []
+for f in files:
+    for d in (x for x in yaml.safe_load_all(open(f)) if x):
+        s = d.get("sops", {})
+        rec = {a["recipient"] for a in s.get("age", [])}
+        if rec != {cl, rc} or "mac" not in s:
+            bad.append((f, rec))
+print(len(files), "files; bad:", bad)
+```
+
+1. Result: `34 files; bad: []`. Every file carries both recipients and a MAC.
+2. `git grep -nIE "AGE-SECRET-KEY-1[A-Z0-9]{50,}"` returns **0 matches**. `git grep -nI "AGE-SECRET-KEY-1"` finds six files; every hit line was read and is a validation pattern, test mutation or prose mention, none is key material.
+3. `python3 scripts/lint-ksops-overlay.py`: 17 of 17 pass. `python3 scripts/lint-secret-register.py`: passes (69 entries, 2009 tracked text files scanned).
+4. `python3 scripts/verify-sops-age.py` (static mode): **11 of 12 pass.** Failing check: `no unexpected ksops-enabled Application`, because `gitops/applications/temporal-nats-workers.yaml` and `gitops/applications/temporal-workers.yaml` set `plugin.name: ksops` and are not in `KSOPS_APPLICATIONS` (`scripts/verify-sops-age.py:35`). `python3 -m pytest tests/test_verify_sops_age.py -q`: 12 passed, 1 failed (`KsopsAllowlist::test_repository_matches_the_allowlist_exactly`).
+   Found by the Tier 2 review of this PR (finding 1). Both Applications are already on `origin/main`: the `ksops` opt-in of `temporal-workers.yaml` came in with merge `806f59b` (PR #465) and `temporal-nats-workers.yaml` was added by `fd60f95`; this PR touches neither. Checks 1 to 3 summarize the commands' printed results; they were not saved as raw output files.
 
 ## What this does not prove
 
 - Not Reconciled, Running or Verified. No cluster was read.
 - Not that either private key can decrypt anything. The recovery key has never decrypted a committed file independently (`docs/security/sops-age.md` section 4.5, decision D2).
+- Invariant 4 (only reviewed Applications may select `ksops`) does **not** hold today: see check 4.
 - `scripts/test-sops-age.py` (isolated Argo CD) was not rerun: this environment has no container runtime. Its last result is the 2026-09-20 record in `sops-age.md` section 11.
 - Check 2 covers tracked files only. Untracked files, Git history and other workstations were not searched.

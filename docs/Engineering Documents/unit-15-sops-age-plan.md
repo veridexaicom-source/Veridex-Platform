@@ -45,7 +45,7 @@ Unit 15 reaches `Verified` when both statements hold on the identified target:
 
 ## 3. Scope
 
-In: D1-D7. Out: withdrawn units, Ansible host secrets, key rotation and the Gate 21 and 22 steps listed in 3.2.
+In: D1-D8. Out: withdrawn units, Ansible host secrets, key rotation and the Gate 21 and 22 steps listed in 3.2.
 
 ### 3.1 In Scope
 
@@ -54,6 +54,7 @@ In: D1-D7. Out: withdrawn units, Ansible host secrets, key rotation and the Gate
 - Live revalidation of the decrypt path at the current revision (D3).
 - Replacing the lost recovery-key escrow and proving an independent decrypt (D4, D5).
 - Migrating the two `manual_only` Secrets that waited for this mechanism (D6).
+- Resolving the two unreviewed `ksops` Applications found by the static verifier (D8).
 - Closure record (D7).
 
 ### 3.2 Out of Scope
@@ -83,7 +84,7 @@ In: D1-D7. Out: withdrawn units, Ansible host secrets, key rotation and the Gate
 1. Every committed SOPS file is encrypted to exactly the two recipients in `.sops.yaml`.
 2. No private key appears in Git, a log, evidence or chat.
 3. The cluster key is mounted only in the `ksops` sidecar, never in the main `argocd-repo-server` container.
-4. Only reviewed Applications may select `plugin.name: ksops`.
+4. Only reviewed Applications may select `plugin.name: ksops`. Not true today: see D8.
 5. Losing the cluster key alone leaves Git decryptable through the recovery key; this holds only after D5 passes.
 
 ## 6. Deliverables
@@ -92,11 +93,12 @@ In: D1-D7. Out: withdrawn units, Ansible host secrets, key rotation and the Gate
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | The spec's status block states the six states truthfully and links this plan | runbook | Platform Engineering | `docs/security/sops-age.md` | None | C | M | Independent reviewer | `lint-plan-template`, `lint-plan-integrity` | Specified (validates) | EG1 | Merged diff; `static` | Revert the PR | EG1 `PASS` |
 | D2 | Static facts re-proved at the current revision | evidence | Platform Engineering | `docs/evidence/unit-15/static-reverification-2026-10-08.md` | None | C | M | Independent reviewer | Recipient and MAC scan of all `.enc.yaml`; private-key scan; `lint-ksops-overlay`; `lint-secret-register` | Coded, Declared (validates) | EG2 | The evidence file; `static` | Delete nothing; a later file supersedes | EG2 `PASS` |
-| D3 | Live decrypt path revalidated at the current `main` revision | evidence | Platform Engineering (operator) | `docs/evidence/unit-15/live-verification-<UTC>.md` | D2 | A | L | Independent security reviewer | `python3 scripts/verify-sops-age.py` against the target; negative cases: wrong key, tampered file, unlisted Application | Reconciled, Running, Verified (functional) | EG3 | Script output; `live_runtime` | No cluster change; read-only | EG3 `PASS` on the exact revision |
+| D3 | Live decrypt path revalidated at the current `main` revision | evidence | Platform Engineering (operator) | `docs/evidence/unit-15/live-verification-<UTC>.md` | D2 | A | L | Independent security reviewer | `python3 scripts/verify-sops-age.py` against the target; negative cases: wrong key, tampered file, unlisted Application | Running, Verified (functional); refreshes Reconciled | EG3 | Script output; `live_runtime` | No cluster change; read-only | EG3 `PASS` on the exact revision |
 | D4 | A held recovery key whose custody is documented and tested to be readable | runbook and operator action | Repository owner and a second custodian | `docs/evidence/unit-15/recovery-escrow-<date>.md`; `.sops.yaml` if re-keyed | None | A | L | Independent security reviewer | Custody attestation; read-back test of the medium; if re-keyed, decrypt of every file with the new recipients | Specified (validates) | EG4 | Attestation; `integration` | Option B: revert the re-key commit; files encrypted before it stay readable by the cluster key | EG4 `PASS` |
 | D5 | The recovery key independently decrypts a committed file | evidence | Platform Engineering with the second custodian | `docs/evidence/unit-15/recovery-decrypt-<UTC>.md` | D4 | A | L | Independent security reviewer | Decrypt the committed canary with the recovery key on a machine that has no cluster key; compare to the cluster-key result by hash only | Verified (recovery) | EG5 | Command, hash of result, no plaintext; `integration` | None needed; read-only | EG5 `PASS` |
 | D6 | `route53-credentials` and `grafana-admin-credentials` managed as SOPS manifests | manifest | Platform Engineering | `kubernetes/infrastructure/cert-manager/`, `kubernetes/infrastructure/monitoring/`, `docs/security/secret-register.yml` | D3 (live check) | A | L | Independent security reviewer | Render check; both issuers `Ready`; Grafana login; negative: Application without `ksops` cannot render them | Declared, Reconciled, Running | EG6 | Argo capture; `live_runtime` | Remove the manifests; re-apply the Secrets directly as an authorized emergency mutation | EG6 `PASS` and register entries no longer `manual_only` |
-| D7 | Unit 15 closure record | evidence | Platform Engineering | `docs/evidence/unit-15/closure.md` | D3, D5 | C | L | Repository owner | Section 10 checks | Verified | EG7 | The record | Append a reopen record | Verdict `PASS` |
+| D7 | Unit 15 closure record | evidence | Platform Engineering | `docs/evidence/unit-15/closure.md` | D3, D5, D8 | C | L | Repository owner | Section 10 checks | Verified | EG7 | The record | Append a reopen record | Verdict `PASS` |
+| D8 | Only reviewed Applications select `ksops`: `temporal-workers` and `temporal-nats-workers` are either security-reviewed and added to `KSOPS_APPLICATIONS`, or stop using the plugin | manifest and test | Platform Engineering | `scripts/verify-sops-age.py`; `gitops/applications/temporal-workers.yaml`; `gitops/applications/temporal-nats-workers.yaml` | D2 | A | L | Independent security reviewer | `python3 scripts/verify-sops-age.py` (static) 12 of 12; `pytest tests/test_verify_sops_age.py`; negative: an unlisted Application makes the verifier fail | Declared (validates) | EG8 | Script output; `static` | Revert the allowlist or manifest change | EG8 `PASS` and the owner has recorded the decision |
 
 ## 7. Capability Maturity
 
@@ -120,8 +122,9 @@ validation plan; ledger O5 records the decision. `VERIFIED` by reading both.
 bootstrap key-delivery tasks, `scripts/lint-ksops-overlay.py`,
 `scripts/test-sops-age.py`, `scripts/test-argocd-ksops.py` and
 `scripts/verify-sops-age.py` exist. `VERIFIED`: 34 `.enc.yaml` files carry both
-recipients and a MAC; `lint-ksops-overlay` passes 17 of 17
-(`docs/evidence/unit-15/static-reverification-2026-10-08.md`).
+recipients and a MAC; `lint-ksops-overlay` passes 17 of 17; `verify-sops-age.py`
+static mode passes 11 of 12 and fails on two unreviewed `ksops` Applications
+(`docs/evidence/unit-15/static-reverification-2026-10-08.md`, check 4).
 
 ### 7.3 Declared
 
@@ -135,7 +138,9 @@ so it is not an Argo CD Application. `VERIFIED` statically.
 The 2026-10-06 baseline capture lists `sops-age-validation` Synced/Healthy at
 `f17bd1f0339d984d9676534a6dfab16a7a1f4b1e`
 (`docs/evidence/unit-1/20261006T125353Z/argocd-applications.json`). `DOCUMENTED`.
-Observation is two days old; D3 refreshes it.
+Observation is two days old. The claim stands because
+`git diff --stat f17bd1f 9d86f0c -- .sops.yaml ansible/roles/argocd-bootstrap gitops/ kubernetes/cluster/sops-age-validation`
+is empty (`VERIFIED`): none of the paths that define this Application changed. D3 refreshes it.
 
 ### 7.5 Running
 
@@ -154,7 +159,8 @@ D3 and D5 pass.
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
 | KSOPS decrypt path (sidecar, key delivery, validation Application) | Yes | Yes | Yes | Yes | No | No | `Verified` | `Reconciled` | `docs/evidence/unit-15/static-reverification-2026-10-08.md`; `docs/evidence/unit-1/20261006T125353Z/argocd-applications.json`; Running revalidation owed by D3 |
-| `.sops.yaml` recipients and age key pair custody | Yes | Yes | N/A | N/A | N/A | No | `Verified` | `Coded` | Static re-verification; Declared, Reconciled and Running are repository and operator-workstation state with no cluster object, so `N/A`; the alternative proof is the D5 decrypt |
+| `.sops.yaml` recipients (repository configuration) | Yes | Yes | N/A | N/A | N/A | No | `Verified` | `Coded` | Static re-verification. Declared, Reconciled and Running are `N/A`: the file is read by tooling and has no workload; the alternative proof is that the cluster key decrypts through the Argo CD path (D3) and the recovery key decrypts (D5) |
+| Cluster-key delivery (Ansible-owned Secret mounted only in the `ksops` sidecar) | Yes | Yes | N/A | N/A | No | No | `Verified` | `Coded` | `ansible/roles/argocd-bootstrap/tasks/main.yml` (key Secret and overlay), `lint-ksops-overlay` 17 of 17. Declared and Reconciled are `N/A`: Ansible, not Argo CD, owns the Secret by design (`sops-age.md` section 4.3), so there is no Argo `Application`; the alternative mechanism is the D3 check that only the sidecar mounts the key. Running: `No` until D3 |
 | Recovery-key escrow | Yes | N/A | N/A | N/A | N/A | No | `Verified` | `Specified` | `docs/evidence/unit-15/escrow-media-format-incident.md`; `key-custody-attestation.md`; custody `UNKNOWN`; no code or cluster object applies, so `N/A`; the proof is D5 |
 | Migration of `manual_only` Secrets to SOPS | Yes | No | No | No | No | No | `Verified` | `Specified` | `docs/security/secret-register.yml` (`route53-credentials`, `grafana-admin-credentials`) |
 
@@ -252,12 +258,13 @@ record), `ASSUMED`, `UNKNOWN`.
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | EG1 | The spec status block matches the six-state table and links this plan | D1 | Specified | Read the diff; `python3 scripts/lint-plan-template.py` | static | Linters pass; reviewer agrees | Merged PR | Any edit to the status block | `PENDING` |
-| EG2 | Every `.enc.yaml` has exactly the two recipients and a MAC, and no private key is tracked | D2, INV1, INV2 | Coded, Declared | Scan in the evidence file; `lint-ksops-overlay`; `lint-secret-register` | static | 0 deviations; 17 of 17 and the register pass | `docs/evidence/unit-15/static-reverification-2026-10-08.md` | A new `.enc.yaml`, a `.sops.yaml` change, a new tracked-file pattern | `PASS` |
-| EG3 | The decrypt path works at the current revision and refuses the three bad cases | D3, INV3, INV4 | Reconciled, Running, Verified | `python3 scripts/verify-sops-age.py` plus negative cases | live_runtime | All checks pass; Application Synced/Healthy at the tested revision | `docs/evidence/unit-15/live-verification-<UTC>.md` | New `main` revision touching the overlay or `.sops.yaml`; new repo-server image digest; new target | `PENDING` |
+| EG2 | Every `.enc.yaml` has exactly the two recipients and a MAC, no private key is tracked, and the static verifier passes | D2, INV1, INV2, INV4 | Coded, Declared | Scan in the evidence file; `lint-ksops-overlay`; `lint-secret-register`; `verify-sops-age.py` static; `tests/test_verify_sops_age.py` | static | 0 deviations; 17 of 17; register passes; verifier 12 of 12 | `docs/evidence/unit-15/static-reverification-2026-10-08.md` | A new `.enc.yaml`, a `.sops.yaml` change, a new `ksops` Application | `FAIL` (verifier 11 of 12; closes with D8) |
+| EG3 | The decrypt path works at the current revision and refuses the three bad cases | D3, INV3, INV4 | Running, Verified; refreshes Reconciled | `python3 scripts/verify-sops-age.py` plus negative cases | live_runtime | All checks pass; Application Synced/Healthy at the tested revision | `docs/evidence/unit-15/live-verification-<UTC>.md` | New `main` revision touching the overlay or `.sops.yaml`; new repo-server image digest; new target | `PENDING` |
 | EG4 | The recovery key is held on a medium that reads back, with two named custodians | D4 | Specified | Read-back test; attestation | integration | Test passes; attestation complete | `docs/evidence/unit-15/recovery-escrow-<date>.md` | Any medium change | `BLOCKED` on the owner decision |
 | EG5 | The recovery key alone decrypts a committed file to the same result as the cluster key | D5, INV5 | Verified | Decrypt the canary with the recovery key off-cluster; compare hashes | integration | Hashes match; no plaintext retained | `docs/evidence/unit-15/recovery-decrypt-<UTC>.md` | Any recipient change; 90 days | `BLOCKED` on EG4 |
 | EG6 | The two `manual_only` Secrets render from Git and both issuers and Grafana work | D6 (migration) | Declared, Reconciled, Running | Argo capture; issuer `Ready`; Grafana login; unlisted Application cannot render them | live_runtime | All pass | Argo capture and test record | New revision; key rotation | `PENDING` |
-| EG7 | Closure record exists and states what it does not prove | D7 | Verified | Section 10 of the standard | static | EG1 to EG6 `PASS`; reviewer independent | `docs/evidence/unit-15/closure.md` | Any reopened gate | `PENDING` |
+| EG7 | Closure record exists and states what it does not prove | D7 | Verified | Section 10 of the standard | static | EG1 to EG6 and EG8 `PASS`; reviewer independent | `docs/evidence/unit-15/closure.md` | Any reopened gate | `PENDING` |
+| EG8 | No Application selects `ksops` unless reviewed and listed | D8, INV4 | Declared | `python3 scripts/verify-sops-age.py` static; `pytest tests/test_verify_sops_age.py`; add an unlisted Application and confirm failure | static | Verifier 12 of 12; the negative case fails closed | `docs/evidence/unit-15/ksops-allowlist-<date>.md` | Any new `plugin.name: ksops` | `PENDING` |
 
 ## 14. Rollback
 
@@ -269,7 +276,7 @@ cluster.
 
 ### 14.2 Application and GitOps Reversal
 
-D1 to D2, D7: revert the PR. D4 option B: revert the re-key commit. D6: remove
+D1 to D2, D7: before merge, revert the PR; after merge, append a superseding record, because committed evidence is append-only. D8: revert the allowlist or manifest commit. D4 option B: revert the re-key commit. D6: remove
 the new manifests, then re-apply the two Secrets directly, recorded as an
 emergency mutation with reason, scope, blast radius and expiry (CLAUDE.md
 section 4).
@@ -297,6 +304,10 @@ evidence file.
 | The cluster key has a single holder; losing the workstation and the cluster loses all secrets | High | Cluster copy delivered by the Ansible bootstrap | Repository owner | With D5 | D4 |
 | `route53-credentials` and `grafana-admin-credentials` are still applied by hand | Medium | Both recorded `manual_only` in the register with a review date | Platform Engineering | With D6 | D6 (migration) |
 | Running evidence is tied to a superseded revision | Medium | Argo status from 2026-10-06 shows Synced/Healthy | Platform Engineering | With D3 | D3 (live check) |
+| Two `ksops` Applications (`temporal-workers`, `temporal-nats-workers`) are not in the verifier's allowlist, so invariant 4 fails and the static verifier reports 11 of 12 | High | None: both are on `main` and decrypt with the cluster key | Platform Engineering with an independent security reviewer | Owner to set | D8 |
+| Decrypted manifests are held in Argo CD's Redis cache and repo-server API (accepted 2026-09-20, `sops-age.md` section 5) | Medium | Redis auth, no persistence, ClusterIP only, allowlisted clients | Platform Engineering | Review with D3 | D3 |
+| No key rotation procedure exists | Medium | Keys are unrotated since 2026-09-20 | Platform Engineering | Specify after D5 | After D5 |
+| `docs/security/secret-register.yml` says Argo CD cannot decrypt SOPS yet, which is now false and is the stated reason for two `manual_only` Secrets | Low | Register entries carry a review date | Platform Engineering | With D6 | D6 |
 | `scripts/test-sops-age.py` was not rerun in this environment | Low | Last pass 2026-09-20 at the pinned digests | Platform Engineering | With D3 | D3 (live check) |
 
 ## 16. Evidence Manifest
@@ -304,12 +315,12 @@ evidence file.
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `docs/evidence/unit-15/static-reverification-2026-10-08.md` | D2, EG2 | 1.0.0 | `static` | `e5b21755315685ae59b9872d3a8eb1991fe6da53` | N/A | N/A (repository only) | 2026-10-08T20:30Z to 20:50Z | Claude Code session (builder) | Recipient scan; `git grep`; `lint-ksops-overlay.py`; `lint-secret-register.py` | Immutable by append-only path | Life of the repository | `PASS` | Proves nothing about the cluster or the recovery key |
-| `docs/evidence/unit-15/live-verification.md` (2026-09-21) | EG3 (superseded by D3) | Predates this plan | `live_runtime` | `f6e3f7be8775afd1240e7d116272c8b092e02aa1` | Argo CD `sha256:dd3f47d5...` | Cluster identity listed in the file | 2026-09-21T01:44Z | Operator | `verify-sops-age.py` | Immutable by append-only path | Life of the repository | `PASS` | Revision has changed; counts only as history |
+| `docs/evidence/unit-15/live-verification.md` (2026-09-21) | EG3 (superseded by D3) | Predates this plan | `live_runtime` | `f6e3f7be8775afd1240e7d116272c8b092e02aa1` | None recorded in this file (the Argo CD digest `sha256:dd3f47d5...` is in `step1-baseline.txt` and `sops-age.md` section 3) | Node names only; no kube-system UID recorded | 2026-09-21T01:44Z | `verify-sops-age.py` run; operator identity not recorded in the file | `verify-sops-age.py` | Immutable by append-only path | Life of the repository | `PASS` | Revision has changed; weak target identity; counts only as history |
 | `docs/evidence/unit-1/20261006T125353Z/argocd-applications.json` | Preconditions | Predates this plan | `live_runtime` | `f17bd1f0339d984d9676534a6dfab16a7a1f4b1e` | N/A | `veridex-netcup` per its identity file | 2026-10-06T12:53Z | Operator | `capture-unit1-baseline.py` | `a92703a1738dc17b54bb68799f2be1655ccbaceebf060a34e4bdb73d50c7d8be` | Life of the repository | `PASS` | Shows Application state only, not workload readiness |
 
 ### Closure Readiness and Verdict Reference
 
-- Mandatory Exit Gates: EG2 `PASS`; EG1, EG3, EG6, EG7 `PENDING`; EG4, EG5 `BLOCKED`
+- Mandatory Exit Gates: EG2 `FAIL`; EG1, EG3, EG6, EG7, EG8 `PENDING`; EG4, EG5 `BLOCKED`
 - Required capability maturity: not met (effective maturity `Reconciled`, required `Verified`)
 - Rollback viability: documented in section 14; not yet exercised
 - Residual-risk authorization: Pending (repository owner)
