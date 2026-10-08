@@ -130,7 +130,7 @@ to how k3s or kube-vip is configured.
 - Treating the unretained 2026-10-08 observation in Section 2 as evidence.
 - Clearing a taint, editing a node or changing `node-ip` by hand (`kubectl
   taint`, `kubectl edit`) to make a check pass. A fault is fixed in Ansible.
-- Setting the external cloud-provider setting or installing any cloud controller.
+- Turning on the external cloud-provider setting or installing any cloud controller.
 - Allowlisting a production literal instead of reading it from the register.
 - A graceful `systemctl stop` presented as the hard power-off in D4.
 - The agent powering off a node. Only the owner does that (Gate 5 precedent).
