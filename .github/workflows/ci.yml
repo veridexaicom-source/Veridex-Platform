@@ -101,6 +101,15 @@ jobs:
           python3 -m unittest tests/test_new_ghcr_pull_secret.py
           python3 -m unittest tests/test_rotate_auth_jwt_key.py
 
+      # Shared agent lessons (docs/governance/agent-lessons-plan.md D2/EG2).
+      # Runs on every PR, not only when agent-lessons/ changes: deleting a
+      # path that an active lesson names must fail here until the lesson is
+      # updated or retired.
+      - name: Lint shared agent lessons
+        run: |
+          python3 scripts/lint-agent-lessons.py
+          python3 -m unittest tests/test_lint_agent_lessons.py
+
       # Worker plan EG5 (policy half): every temporal-workers image pinned by
       # digest, Pod Security restricted, no API token, resources set. Runs on
       # every PR inside this required job; the schema half is the
