@@ -48,7 +48,7 @@ k3s_etcd_snapshot_retention: 48
 # condition names.
 #
 # Setting this to true adds a second listener on the node's own node-ip --
-# VERIFIED live 2026-09-15: 10.2.1.11:2381 alongside the existing
+# VERIFIED live 2026-09-15: veridex-server-2's private_ip:2381 alongside the existing
 # 127.0.0.1:2381, i.e. the private vLAN address, NOT 0.0.0.0 and never the
 # public interface. The endpoint is unauthenticated, which is why access is
 # further constrained at the firewall (roles/firewall: the vLAN is already
