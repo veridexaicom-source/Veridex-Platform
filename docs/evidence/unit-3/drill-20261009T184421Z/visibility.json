@@ -1,0 +1,177 @@
+{
+ "app_info_series": {
+  "query": "count(argocd_app_info)",
+  "rc": 0,
+  "result": [
+   {
+    "metric": {},
+    "first": [
+     1791571080,
+     "28"
+    ],
+    "last": [
+     1791571740,
+     "28"
+    ],
+    "n": 41,
+    "distinct": [
+     "28"
+    ]
+   }
+  ]
+ },
+ "app_info_synced": {
+  "query": "count(argocd_app_info{sync_status=\"Synced\"})",
+  "rc": 0,
+  "result": [
+   {
+    "metric": {},
+    "first": [
+     1791571080,
+     "28"
+    ],
+    "last": [
+     1791571740,
+     "28"
+    ],
+    "n": 41,
+    "distinct": [
+     "28"
+    ]
+   }
+  ]
+ },
+ "controller_up": {
+  "query": "count(up{job=~\".*argocd.*controller.*\"}) or count(up{namespace=\"argocd\"})",
+  "rc": 0,
+  "result": []
+ },
+ "alerts_firing": {
+  "query": "count(ALERTS{alertstate=\"firing\",alertname=~\"Argo.*\"}) or vector(0)",
+  "rc": 0,
+  "result": [
+   {
+    "metric": {},
+    "first": [
+     1791571080,
+     "0"
+    ],
+    "last": [
+     1791571800,
+     "0"
+    ],
+    "n": 49,
+    "distinct": [
+     "0"
+    ]
+   }
+  ]
+ },
+ "all_firing_names": {
+  "query": "count by (alertname) (ALERTS{alertstate=\"firing\"})",
+  "rc": 0,
+  "result": [
+   {
+    "metric": {
+     "alertname": "Watchdog"
+    },
+    "first": [
+     1791571080,
+     "1"
+    ],
+    "last": [
+     1791571650,
+     "1"
+    ],
+    "n": 39,
+    "distinct": [
+     "1"
+    ]
+   }
+  ]
+ },
+ "window": {
+  "outage_start_approx": "2026-10-09T18:42:45Z",
+  "returned": "2026-10-09T18:43:53Z",
+  "queried_by": "read-only identity via vm-readonly (kubectl get --raw)",
+  "captured": "2026-10-09T18:48:14.374912Z"
+ },
+ "sample_age_s": {
+  "query": "max(time() - timestamp(argocd_app_info))",
+  "max_age_s": 59.2,
+  "points_over_20s": [
+   [
+    1791571230,
+    29.2
+   ],
+   [
+    1791571245,
+    44.2
+   ],
+   [
+    1791571260,
+    59.2
+   ],
+   [
+    1791571290,
+    29.2
+   ],
+   [
+    1791571305,
+    44.2
+   ],
+   [
+    1791571320,
+    59.2
+   ],
+   [
+    1791571350,
+    29.2
+   ],
+   [
+    1791571365,
+    44.2
+   ],
+   [
+    1791571380,
+    59.2
+   ],
+   [
+    1791571470,
+    29.2
+   ],
+   [
+    1791571485,
+    44.2
+   ],
+   [
+    1791571500,
+    59.2
+   ],
+   [
+    1791571530,
+    29.2
+   ],
+   [
+    1791571545,
+    44.2
+   ],
+   [
+    1791571560,
+    59.2
+   ],
+   [
+    1791571590,
+    29.2
+   ],
+   [
+    1791571605,
+    44.2
+   ],
+   [
+    1791571620,
+    59.2
+   ]
+  ]
+ }
+}
