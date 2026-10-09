@@ -131,3 +131,7 @@ It maps findings to plan text and planned tests. Nothing in a `PLAN` row is buil
 ## Update 2026-10-09 (D6 and D7 built)
 
 D6 (`rendered` and `host` modes) and D7 (CI render of both templates for five hosts, rule 15b parity) are built and tested at Tier 0; see `d6-d7-build-2026-10-09.md`. Effect on the rows above: T4-2, T4-3 and T4-5 move from `PLAN` to built for the rendered half (D7 renders with Ansible's own precedence and D6 judges the result); the running-file half stays with D9, which is not built. T4-1 and T4-4 stay `PLAN` (they depend on D9 and the deferred deploy-time guard). Nothing here is reviewed by a model that wrote none of the code, and CI has not yet run the D7 job on the pushed head.
+
+## Update 2026-10-09 (D9 built)
+
+D9 (read-only node-object checks 5-10 and the per-node host check, `verify-cluster --tags gate4`) is built and tested at Tier 0; see `d9-build-2026-10-09.md`. Effect: T4-1 and T4-4 (writers and unit text on a running node) now have a check that reads the running files, but only after the fact and only against fixtures; they stay `PLAN` for the deploy-time half (the deferred packet) and are not closed. D9 has never run on a real node, its unit-shape assumption is unverified, and its YAML has no mutation result.
