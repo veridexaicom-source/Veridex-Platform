@@ -160,7 +160,7 @@ class Checks:
 
 
 def one(path: Path) -> dict:
-    docs = [d for d in yaml.safe_load_all((ROOT / path).read_text(encoding="utf-8")) if isinstance(d, dict)]
+    docs = [d for d in yaml.load_all((ROOT / path).read_text(encoding="utf-8"), Loader=_YAML_LOADER) if isinstance(d, dict)]
     if len(docs) != 1:
         raise ValueError(f"{path} must contain exactly one document")
     return docs[0]
@@ -239,8 +239,12 @@ def discover_ksops(root: Path) -> Discovery:
         if not base.is_dir():
             found.errors.append(f"{top}/ is missing")
             continue
-        for path in sorted(p for p in base.rglob("*") if p.is_file()):
+        for path in sorted(base.rglob("*")):
             rel = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                found.errors.append(f"{rel}: a symlink is not reviewable (fail closed); the scan and Argo CD may follow it differently")
+            if not path.is_file():
+                continue
             if path.suffix.lower() in JSONNET_SUFFIXES:
                 found.errors.append(f"{rel}: a jsonnet file is not reviewable (fail closed)")
             if top == "gitops" and path.name.lower() in RENDER_FILE_NAMES:
@@ -330,14 +334,14 @@ def ksops_allowlist_diff(found: set[tuple[str, str]], allowed: frozenset = KSOPS
 
 
 def ksops_recipients(root: Path) -> set[str]:
-    rule = yaml.safe_load((root / ".sops.yaml").read_text(encoding="utf-8"))["creation_rules"][0]
+    rule = yaml.load((root / ".sops.yaml").read_text(encoding="utf-8"), Loader=_YAML_LOADER)["creation_rules"][0]
     return {x.strip() for x in rule["age"].split(",")}
 
 
 def check_ksops_shapes(root: Path, apps: dict, shape: dict = KSOPS_SHAPE) -> list[str]:
     """Each allowlisted Application must match its reviewed shape exactly, not only by name."""
     errors: list[str] = []
-    project = yaml.safe_load((root / PROJECT_PATH).read_text(encoding="utf-8"))
+    project = yaml.load((root / PROJECT_PATH).read_text(encoding="utf-8"), Loader=_YAML_LOADER)
     repos = (project.get("spec") or {}).get("sourceRepos") or []
     if len(repos) != 1:
         return [f"{PROJECT_PATH.as_posix()}: sourceRepos must name exactly this repository"]
@@ -393,7 +397,7 @@ def _check_tree(root: Path, directory: Path, namespace: str, recipients: set[str
         for doc in _load_documents(generator, errors, rel(generator)):
             annotation = ((doc.get("metadata") or {}).get("annotations") or {}).get(FUNCTION_ANNOTATION) if isinstance(doc, dict) else None
             try:
-                function = yaml.safe_load(annotation) if isinstance(annotation, str) else None
+                function = yaml.load(annotation, Loader=_YAML_LOADER) if isinstance(annotation, str) else None
             except yaml.YAMLError:
                 function = None
             if not isinstance(doc, dict) or doc.get("apiVersion") != "viaduct.ai/v1" or doc.get("kind") != "ksops" \
@@ -435,8 +439,8 @@ def _check_input(where: str, secret, namespace: str, recipients: set[str], error
     encrypted_only = bool(values) and all(v == "" or str(v).startswith("ENC[") for v in values.values()) and any(str(v).startswith("ENC[") for v in values.values())
     if not sealed or not encrypted_only:
         errors.append(f"{where}: not sealed to both recipients with a MAC and encrypted values only")
-    if not isinstance(secret, dict) or secret.get("kind") != "Secret" or (secret.get("metadata") or {}).get("namespace", namespace) != namespace:
-        errors.append(f"{where}: input must be a Secret in {namespace}")
+    if not isinstance(secret, dict) or secret.get("kind") != "Secret" or (secret.get("metadata") or {}).get("namespace") != namespace:
+        errors.append(f"{where}: input must be a Secret with metadata.namespace explicitly {namespace}")
 
 
 def static(checks: Checks) -> None:
@@ -470,12 +474,12 @@ def static(checks: Checks) -> None:
     checks.add("every ksops tree runs only the reviewed generator on sealed inputs", not tree_errors, "; ".join(tree_errors))
 
     generator = one(SOURCE / "ksops-generator.yaml")
-    fn = yaml.safe_load(generator["metadata"]["annotations"]["config.kubernetes.io/function"])
+    fn = yaml.load(generator["metadata"]["annotations"]["config.kubernetes.io/function"], Loader=_YAML_LOADER)
     files = generator.get("files", [])
     checks.add("only the ksops executable is requested", fn == {"exec": {"path": "ksops"}})
     checks.add("generator inputs are existing encrypted YAML files", bool(files) and all(f.endswith(".enc.yaml") and (ROOT / SOURCE / f).is_file() for f in files), str(files))
 
-    workload_docs = [d for d in yaml.safe_load_all((ROOT / SOURCE / "workload.yaml").read_text(encoding="utf-8")) if isinstance(d, dict)]
+    workload_docs = [d for d in yaml.load_all((ROOT / SOURCE / "workload.yaml").read_text(encoding="utf-8"), Loader=_YAML_LOADER) if isinstance(d, dict)]
     deploy = next(d for d in workload_docs if d["kind"] == "Deployment")
     service = next(d for d in workload_docs if d["kind"] == "Service")
     labels = deploy["spec"]["template"]["metadata"]["labels"]

@@ -25,8 +25,8 @@ Role: builder. This record is repository inspection and local test output; it pr
   - Static mode now has 16 checks (was 12). The plan and `docs/security/sops-age.md` still say 12; those texts are not
     revised here.
 - `tests/test_verify_sops_age.py` (C4): 38 new tests against a copy of the real reviewed trees, one per reviewer case
-  A2 to A14 plus A15 and A16, and more (see below). 80 tests in the file: 13 existing, 38 from the first build and 29 from the
-  second-review fixes.
+  A2 to A14 plus A15 and A16, and more (see below). 86 tests in the file: 13 existing, 38 from the first build, 29 from the
+  second-review fixes and 6 from the third-review fixes.
 - `.github/workflows/ci.yml` (C5): step "Verify the ksops allowlist and its adversarial tests" in the required
   `Fast validations` job, with no path filter. PyYAML is already installed there by an earlier step.
 - `docs/security/secret-register.yml` (C6): the `veridex-workers` `ghcr-pull` entry no longer says no other pod uses it.
@@ -36,7 +36,7 @@ Role: builder. This record is repository inspection and local test output; it pr
 | Command | Result |
 | --- | --- |
 | `python3 scripts/verify-sops-age.py` | 16 of 16 checks passed |
-| `python3 -m unittest tests/test_verify_sops_age.py` (the CI command) | 80 tests, OK, about 57 s |
+| `python3 -m unittest tests/test_verify_sops_age.py` (the CI command) | 86 tests, OK; 57 s to 171 s locally depending on machine load |
 | the same three cases with the libyaml loader removed | OK (fallback loader behaves the same) |
 | `python3 scripts/lint-secret-register.py` | passed |
 | `lint-provider-drift.py`, `validate-inventory.py`, `lint-ksops-overlay.py` | passed (17 of 17 for the overlay) |
@@ -105,6 +105,32 @@ Builder hardening on top of the review:
   `resources`, `generators`, `namespace`, `commonAnnotations` and `labels`; no tree escapes its reviewed directory; no
   `.jsonnet` file exists; every Application's kustomization graph stays under `kubernetes/`.
 
+## Third review (incomplete) and the fixes (2026-10-09)
+
+The third reviewer was asked to red-team the fixes with at least 15 new attacks. It ran none: a safety classifier stopped one of
+its turns partway through and it did not go on to the exploit-building part (`claude-opus-5-5`, from its own system prompt). An
+earlier attempt on a different model failed on a usage-credit error before reporting. So **no independent reviewer has executed
+attacks against commit `57f92e4`**; the builder's own attacks and mutation tests are the only attack evidence for the fixes. The
+reviewer's code reading produced these findings:
+
+| Finding | Fix | Test |
+| --- | --- | --- |
+| 2 (medium): the strict loader was not used for `.sops.yaml`, the project file and the canary files | every repository read in the script uses the strict loader | `test_a_repeated_key_in_sops_yaml_*`, `test_ksops_recipients_rejects_a_repeated_key_on_its_own`, `test_a_repeated_key_in_the_project_file_*` |
+| 3 (low): an input Secret without `metadata.namespace` passed | every input must name the reviewed namespace explicitly | `test_an_input_without_an_explicit_namespace_is_rejected` |
+| 4 (low, `ASSUMED`): symlinks may differ between Windows and Linux scans | any symlink under `gitops/` or `kubernetes/` fails | `test_a_symlinked_*` |
+| 5 (info): the scan covers directories the root Application excludes | none needed; this is stricter than Argo CD | none |
+| 1 (high, `ASSUMED`): the `veridex` AppProject allows all namespaced kinds and the `argocd` destination for every Application | **not fixed here**: it is outside this PR and is the repository owner's decision | none |
+
+A mutation test of the three fixes (four mutants) caught three; the survivor was the `.sops.yaml` read inside
+`ksops_recipients`, shadowed in the command-line test by an earlier strict read. It now has its own direct test and is caught.
+
+Finding 1 limits what this verifier can claim. Someone who can merge to `main` (0 required approvals) could use an Application
+in the `argocd` namespace without selecting `ksops` at all. The verifier controls which Applications may use the `ksops`
+plugin and what their trees render; it is not, on its own, a boundary against that person reaching the age key or the decrypted
+values. The reviewer's suggestions, none done here: remove `argocd` from the `veridex` project's destinations or give the root
+Application its own narrow project; add an admission policy so only the repo-server sidecar can mount the age-key Secret;
+require at least one review with code-owner review on `gitops/**`, `kubernetes/**`, `.sops.yaml` and this script.
+
 ## Limits and what remains
 
 - EG8 is not yet `PASS`. It needs a CI run that executes both commands on the merge commit, and the owner's recorded
@@ -129,4 +155,5 @@ Builder hardening on top of the review:
   (`ansible/roles/argocd-bootstrap/templates/ksops-repo-server-overlay.yaml.j2`), so kustomize's default restriction on
   files outside the build root applies. The verifier no longer relies on that for ksops trees: resource files and
   directories must stay inside the reviewed tree.
-- Running the verifier and the tests takes about 57 s locally; the CI duration on a Linux runner is not yet measured.
+- The tests copy `gitops/` and `kubernetes/` (about 4 MB) per case and take 57 s to 171 s locally depending on load; the CI
+  duration on a Linux runner is not yet measured, and the required job has a 15-minute timeout.

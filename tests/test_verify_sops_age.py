@@ -412,7 +412,7 @@ class KsopsReviewedShapeAndTrees(unittest.TestCase):
         doc = yaml.safe_load((self.root / rel).read_text(encoding="utf-8"))
         doc["metadata"]["namespace"] = "argocd"
         self.write(rel, yaml.safe_dump(doc))
-        self.assertRejected("tree", "must be a Secret in")
+        self.assertRejected("tree", "must be a Secret with metadata.namespace explicitly")
 
     def test_an_uppercase_extension_does_not_hide_an_application(self) -> None:
         self.write("gitops/applications/SNEAKY.YAML", self.APP.format(name="sneaky", path=self.NATS))
@@ -649,6 +649,50 @@ class KsopsSecondReviewAdversarial(unittest.TestCase):
     def test_a_repeated_key_in_a_kustomization_is_rejected(self) -> None:
         self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "namespace: veridex-workers\nnamespace: veridex-workers\ngenerators:\n")
         self.rejected_by("tree", "unparseable")
+
+    # -- third review: strict loader everywhere, explicit input namespace, symlinks --
+
+    def test_a_repeated_key_in_sops_yaml_stops_the_cli(self) -> None:
+        self.edit(".sops.yaml", "creation_rules:\n", "creation_rules:\n")
+        text = (self.root / ".sops.yaml").read_text(encoding="utf-8")
+        (self.root / ".sops.yaml").write_text(text + "creation_rules: []\n", encoding="utf-8", newline="\n")
+        result = self.cli()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("duplicate key", result.stdout + result.stderr)
+
+    def test_ksops_recipients_rejects_a_repeated_key_on_its_own(self) -> None:
+        text = (self.root / ".sops.yaml").read_text(encoding="utf-8")
+        (self.root / ".sops.yaml").write_text(text + "creation_rules: []\n", encoding="utf-8", newline="\n")
+        with self.assertRaises(yaml.YAMLError):
+            MODULE.ksops_recipients(self.root)
+
+    def test_a_repeated_key_in_the_project_file_stops_the_cli(self) -> None:
+        path = self.root / "gitops/projects/veridex.yaml"
+        path.write_text(path.read_text(encoding="utf-8") + "spec:\n  sourceRepos: []\n", encoding="utf-8", newline="\n")
+        result = self.cli()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("duplicate key", result.stdout + result.stderr)
+
+    def test_an_input_without_an_explicit_namespace_is_rejected(self) -> None:
+        rel = f"{self.NATS}/nats-jetstream-credentials.enc.yaml"
+        doc = yaml.safe_load((self.root / rel).read_text(encoding="utf-8"))
+        del doc["metadata"]["namespace"]
+        (self.root / rel).write_text(yaml.safe_dump(doc), encoding="utf-8", newline="\n")
+        self.rejected_by("tree", "metadata.namespace explicitly")
+
+    def _symlink(self, link: Path, target: Path) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=target.is_dir())
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks cannot be created in this environment")
+
+    def test_a_symlinked_file_under_gitops_is_rejected(self) -> None:
+        self._symlink(self.root / "gitops/applications/link.yaml", self.root / "gitops/applications/site.yaml")
+        self.rejected_by("discovery", "a symlink is not reviewable")
+
+    def test_a_symlinked_directory_under_kubernetes_is_rejected(self) -> None:
+        self._symlink(self.root / "kubernetes/applications/site-link", self.root / "kubernetes/applications/site")
+        self.rejected_by("discovery", "a symlink is not reviewable")
 
 
 if __name__ == "__main__":
