@@ -1,6 +1,6 @@
 # Unit 11: finding closure matrix (2026-10-09)
 
-- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 8.
+- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 9 (supersedes the revision 8 version of this matrix).
 - **Purpose:** one place that shows, for every finding from the reviews so far, where the plan closes it, which deliverable and Exit Gate carry it, and which test proves it. A finding is not closed by plan text alone: the "State" column says whether it is closed in code, in plan text only, or open. `PLAN` means the design is written in revision 8 and nothing is built; no maturity state moves.
 - **Role:** planning agent (Sonnet 5.5). Static record, proof class `static`. It proves no behaviour.
 - **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-).
@@ -10,10 +10,10 @@
 | ID | Plan section | Deliverable and gate | Test that will prove it | State |
 | --- | --- | --- | --- | --- |
 | R7-1 shared render file vs the restart notify | 8.1 "shared render file": no `notify` in the shared file; a separate `Request k3s restart` task with `changed_when` and `notify`; `include_tasks` carries no keyword (3.3) | D7, D8; EG9, EG10 | CI test: the real write notifies the handler and the controller render never does (EG9) | `PLAN` (mechanism `ASSUMED` until D7 proves it on 2.21.4) |
-| R7-2 check mode and `include_role` delegation | 8.1: `include_tasks` with `apply: {delegate_to: localhost, become: false, check_mode: false}`; tempfile `check_mode: false`; new read-only commands `check_mode: false` | D7, D8; EG9, EG10 | Controller tests run (A) in check mode and normal mode | `PLAN` |
-| R7-3 stale node object | 8.1 (C): fresh Lease `renewTime` later than the restart mark, retried within the existing budget, fail not pass; (C) sits where the old membership assert sits | D8, D9; EG10, EG11 | Synthetic node JSON with a stale Lease; fixed-timestamp unit tests | `PLAN` (Lease as heartbeat `ASSUMED`) |
+| R7-2 check mode and `include_role` delegation | 8.1: inside a role `include_tasks` with `apply: {delegate_to: localhost, become: false, check_mode: false}`; D7 (a playbook) uses `include_role` with `tasks_from` and no delegation; owner/group `omit` on a render (R8-1); new read-only commands `check_mode: false` | D7, D8; EG9, EG10 | Controller tests run (A) in check mode and normal mode on the pinned 2.21.4; the iteration 1 reviewer already tested the `apply` and check-mode parts | `PLAN` (partly tested by the reviewer) |
+| R7-3 stale node object | 8.1 (C): Lease `renewTime` and Ready `lastHeartbeatTime` later than the unit's `ExecMainStartTimestamp` read after the flush, `MainPID` changed when a restart was expected, retried within the existing budget, fail not pass (R8-5); (C) sits where the old membership assert sits | D8, D9; EG10, EG11 | Synthetic node JSON with a stale Lease; fixed-timestamp unit tests | `PLAN` (Lease as heartbeat `ASSUMED`) |
 | R7-4 (B) not tied to what k3s starts with | 8.1 (B), (D), 8.4 R8: whitelist `ExecStart`, one reviewed drop-in, every environment file listed by `EnvironmentFiles`, `DefaultEnvironment`; SNAPSHOT 1 and SNAPSHOT 2 compare; no write between (B) and (D) (rule 15) | D6 `host`, D8; EG8, EG13 | Scratch-host faults: write between (B) and (D), extra env file name, changed `ExecStart`; D1 rule 15 mutants | `PLAN` (unit shape `ASSUMED` until EG13) |
-| R7-5 "clean run changes nothing" false | 8.6, 8.1: `changed_when: false` on tempfile, cleanup, render and read-only tasks; `diff: false` | D7, D8; EG9, EG10, EG12 | Second run reports no change from the new tasks | `PLAN` |
+| R7-5 "clean run changes nothing" false | 8.6, 8.1: `changed_when: false` on tempfile, cleanup and read-only tasks; on the shared task `changed_when: _k3s_config_write.changed and k3s_render_dest is not defined` (R8-2); `diff: false`, with its effect on `--check --diff` stated | D7, D8; EG9, EG10, EG12 | Second run reports no change from the new tasks | `PLAN` |
 | R7-6 weak check-mode criterion | 3.1 D10, EG12: empty `changed` set for every task of both roles, or owner-approved expected changes; 8.1 says the unit is covered by (B) and D9, not by check mode | D10; EG12 | D10 evidence | `PLAN` |
 | R7-7 bad file left on disk, rollback unexercised | 8.1 restore: `backup: true` and a `rescue:` that restores the previous file; Section 9, 14.4; 15 records live restore as scratch-host only | D8; EG13 | Scratch-host test: failing (B) after a changed write restores the file and queues no restart | `PLAN` |
 | R7-8 C4 Verified without failure tests | 7.6, 13: new EG13 (`isolated_runtime`, scratch host), C4 `Verified` only when EG10, EG13 and EG12 pass; OD-9 for the host | D8; EG13 | Scratch-host test | `PLAN` (needs OD-9) |
@@ -21,7 +21,25 @@
 | R7-10 taints and labels unconstrained | 8.4 R9 | D6; EG8 | One failing case per taint and label violation | `PLAN` |
 | R7-11 stale object with correct addresses | 8.1 (C): node-name set equals inventory and no other node object has this address; invariant 2 | D8, D9; EG10, EG11 | Synthetic JSON: renamed node, duplicate address | `PLAN` |
 | R7-12 scope widens the unit | 3, 6, 15: D8 and D10 conditional on OD-8, with consequences stated | owner | none (a decision) | `PLAN`; owner decision OD-8 open |
-| R7-13 low items | 2 and 13 triggers (installer URL or k3s version change); 15 dated expiries; invariant 6 reworded; OD-7 consequences | various | none (text) | `PLAN` |
+| R7-13 low items | 2 and 13 triggers (installer URL or k3s version change); 15: every row now has a date (R8-13); invariant 6 reworded and made true for D9 (R8-3); OD-7 consequences | various | none (text) | `PLAN` |
+
+## R8 findings (hardening-loop iteration 1 on revision 8) — closed in revision 9 text
+
+| ID | Plan section | Deliverable and gate | Test that will prove it | State |
+| --- | --- | --- | --- | --- |
+| R8-1 controller render fails on `chown` | 8.1 shared render task: `owner`/`group` `omit` when `k3s_render_dest` is defined | D7, D8; EG9, EG10 | D7 and D8 (A) run on a runner and controller without root | `PLAN` (fix tested by the reviewer on 2.21.4) |
+| R8-2 render reported `changed` every run | 8.1: `changed_when` and `backup` keyed on `k3s_render_dest`; 8.6 | D7, D8; EG9, EG10, EG12 | Second run reports no change from the new tasks; the real write still notifies | `PLAN` (fix tested by the reviewer) |
+| R8-3 D7 and D9 cannot use the in-role include | 8.1: D7 `include_role` with `tasks_from`; D9 judges each host's own `config.yaml`, no render; invariant 6 | D7, D9; EG9, EG11 | D7 job on 2.21.4; D9 fixture host tree | `PLAN` |
+| R8-4 (C) breaks a fresh bring-up | 8.1 (C) and invariant 2: no Ready, no full set in D8; D9 and D3 keep both | D8, D9; EG10, EG11 | Bring-up cases pass (C): incomplete set, not-Ready node | `PLAN` |
+| R8-5 restart mark taken before the restart | 8.1 (C): `ExecMainStartTimestamp` and `MainPID` after the flush | D8; EG10, EG13 | Fixed-timestamp unit tests; scratch-host run | `PLAN` (Lease semantics `ASSUMED`) |
+| R8-6 SNAPSHOT 2 fails on a first install | 8.1 (D): listing covers only `config.yaml*`, names only | D8; EG13 | Scratch-host clean first install | `PLAN` |
+| R8-7 order text contradicts the real roles | 8.1 order: real order kept; (A) at the top of the role | D8; EG10 | D1 rule 15 mutants | `PLAN` |
+| R8-8 missing optional env files, `ExecStartPre`, distro drop-ins | 8.1 (B), 8.4 R8: `stat` first, optional files empty, whitelists recorded by EG13 | D6 `host`, D8; EG8, EG13 | Fixture host tree with a missing optional file | `PLAN` (unit shape `ASSUMED`) |
+| R8-9 secrets in slurp output | 8.1 (B), 11, 3.3: `no_log: true` on every slurp, snapshot and checker task | D8, D9; EG10, EG13 | Test: `K3S_TOKEN` and `etcd-s3-*` values absent at `-vvv` | `PLAN` |
+| R8-10 rescue unspecified | 8.1 restore: block span, guard on `ansible_failed_task.name` and `backup_file is defined`; 9, 15: unit and env files not restored | D8; EG13 | Scratch-host restore test | `PLAN` |
+| R8-11 rule 15 fails on the current tree | 8.4 rule 15: tasks with write modules on exact paths, reviewed exempt list | D1; EG1 | Rule 15 baseline on the real tree plus mutants | `PLAN` |
+| R8-12 scratch host has no register | 8.3, OD-9: `--register-file`, `tests/fixtures/unit-11-scratch/` | D6, D8; EG13 | Scratch run with its own inventory | `PLAN` (needs OD-9) |
+| R8-13 low items | 15 dated rows; 8.1 `diff: false` effect and tempfile mode; 7.6 and OD-8 wording | various | none (text) | `PLAN` |
 
 ## T4 findings (review of head `7a8d91f`)
 
@@ -48,7 +66,7 @@
 
 ## T2 and T2R findings
 
-Closed in code across revisions 4–6 (see `d1-hardening-2026-10-08.md`, `d2-hardening-2026-10-08.md` and `d1-d2-revision6-hardening-2026-10-09.md`), with these still open and carried in Section 15: T2-10 (OD-5, no Test Designer pass), T2R-7 (disclosed false positives), the `test_*` allowlist exemption and the padded-reason gap in rule 10.
+Closed in code across revisions 4–6 for T2-1 to T2-9, T2-11 to T2-14 and T2R-1 to T2R-6, T2R-8 and T2R-9 (see `d1-hardening-2026-10-08.md`, `d2-hardening-2026-10-08.md` and `d1-d2-revision6-hardening-2026-10-09.md`), with these still open and carried in Section 15: T2-10 (OD-5, no Test Designer pass), T2R-7 (disclosed false positives), the `test_*` allowlist exemption and the padded-reason gap in rule 10.
 
 ## What this matrix does not prove
 
