@@ -355,6 +355,16 @@ class FunctionalTests(unittest.TestCase):
         (unit_dir / "k3s.service.env").unlink()
         self.fails("required environment file")
 
+    def test_an_unreviewed_directive_in_the_reviewed_drop_in_fails(self):
+        override = self.fx / AGENT / "systemd" / "k3s-agent.service.d" / "override.conf"
+        override.write_text(override.read_text(encoding="utf-8") + "ExecStart=/bin/true\n", encoding="utf-8")
+        self.fails("reviewed directive")
+
+    def test_an_identity_flag_in_the_unit_file_fails(self):
+        unit = self.fx / SERVER / "systemd" / "k3s.service"
+        unit.write_text(unit.read_text(encoding="utf-8") + "ExecStartPost=/bin/true --node-ip=1.2.3.4\n", encoding="utf-8")
+        self.fails("the unit file")
+
     def test_a_wrong_node_name_in_the_config_fails(self):
         config = self.fx / AGENT / "rancher" / "config.yaml"
         config.write_text(config.read_text(encoding="utf-8").replace(f"node-name: {AGENT}", "node-name: renamed"), encoding="utf-8")
