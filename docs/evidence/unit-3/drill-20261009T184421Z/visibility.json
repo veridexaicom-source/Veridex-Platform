@@ -91,10 +91,11 @@
   ]
  },
  "window": {
-  "outage_start_approx": "2026-10-09T18:42:45Z",
+  "outage_start_approx": "2026-10-09T18:42:32Z",
   "returned": "2026-10-09T18:43:53Z",
   "queried_by": "read-only identity via vm-readonly (kubectl get --raw)",
-  "captured": "2026-10-09T18:48:14.374912Z"
+  "captured": "2026-10-09T18:48:14.374912Z",
+  "range": "2026-10-09T18:38:00Z/18:50:00Z step 15s"
  },
  "sample_age_s": {
   "query": "max(time() - timestamp(argocd_app_info))",
@@ -173,5 +174,6 @@
     59.2
    ]
   ]
- }
+ },
+ "reading": "count(argocd_app_info) has no data 18:43:15-18:44:00 (45 of 49 steps); sample_age_s is a 60 s scrape sawtooth and is not an outage signal; no Argo alert fired"
 }
