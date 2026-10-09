@@ -235,7 +235,7 @@ class ParityTests(unittest.TestCase):
                     end = text.index("- name: Check whether the agent is already installed")
                     body = text[start:end].rstrip("\n")
                     indented = "\n".join(("    " + line if line else line) for line in body.split("\n"))
-                    wrapped = f"- name: Wrapped\n  block: []\n  {key}:\n{indented}\n\n"
+                    wrapped = f"- name: Wrapped\n  {key}:\n{indented}\n\n"
                     (root / AGENT_TASKS).write_text(text[:start] + wrapped + text[end:], encoding="utf-8", newline="\n")
                     code, out = run_parity(root)
                     self.assertEqual(code, 0, out)
