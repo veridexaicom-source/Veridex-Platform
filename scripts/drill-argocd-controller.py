@@ -356,7 +356,8 @@ def preflight_checks(snap: dict, apps_expected: int, uid: str, main_sha_now: str
 
 
 # E2 scales the controller StatefulSet to 0 and back to 1. Each scale is a spec change, so its metadata.generation
-# rises by exactly 1 per scale (observed live 2026-10-09: 1 -> 3). Only that object, only that amount.
+# rises by exactly 1 per scale (observed live 2026-10-09: 1 -> 3, docs/evidence/unit-3/drill-20261009T171832Z/e2.json).
+# Only that object, only that amount.
 E2_CONTROLLER_GENERATION_DELTA = 2
 CONTROLLER_GEN_KEY = f"StatefulSet/{ARGO_NS}/{CONTROLLER_STS}"
 

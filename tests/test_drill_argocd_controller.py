@@ -1271,3 +1271,16 @@ def test_e1_does_not_get_the_allowance():
     c, k = make()
     r = run_e1(k, c)
     assert r["eg3"]["generation_changes"] == []  # a pod delete does not change the StatefulSet generation
+
+
+def test_allowance_rejects_a_missing_generation_and_a_colon_in_the_name():
+    a = snap(generations=[f"{CTL}:1"])
+    assert d.compare_snapshots(a, snap(generations=[f"{CTL}:None"]), 2)["result"] == "FAIL"
+    a = snap(generations=["StatefulSet/argocd/argocd-application-controller:x:1"])
+    assert d.compare_snapshots(a, snap(generations=["StatefulSet/argocd/argocd-application-controller:x:3"]), 2)["result"] == "FAIL"
+
+
+def test_e2_scale0_failure_shows_no_generation_change_and_fails():
+    c, k = make(fail_scale0=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and r["eg3"]["generation_changes"] == []
