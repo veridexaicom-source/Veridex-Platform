@@ -127,3 +127,7 @@ Closed in code across revisions 4–6 for T2-1 to T2-9, T2-11 to T2-14 and T2R-1
 ## What this matrix does not prove
 
 It maps findings to plan text and planned tests. Nothing in a `PLAN` row is built or tested. The hardening loop stopped at its cap of five iterations at revision 12 (no Critical or High finding at iteration 5); revision 13 corrects the iteration 5 findings and has had no review. A review by a model that wrote none of the code (Section 13, EG6) and the builds of D6 to D10 are still owed.
+
+## Update 2026-10-09 (D6 and D7 built)
+
+D6 (`rendered` and `host` modes) and D7 (CI render of both templates for five hosts, rule 15b parity) are built and tested at Tier 0; see `d6-d7-build-2026-10-09.md`. Effect on the rows above: T4-2, T4-3 and T4-5 move from `PLAN` to built for the rendered half (D7 renders with Ansible's own precedence and D6 judges the result); the running-file half stays with D9, which is not built. T4-1 and T4-4 stay `PLAN` (they depend on D9 and the deferred deploy-time guard). Nothing here is reviewed by a model that wrote none of the code, and CI has not yet run the D7 job on the pushed head.
