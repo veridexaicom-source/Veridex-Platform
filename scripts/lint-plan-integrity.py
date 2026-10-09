@@ -239,10 +239,27 @@ def check(path: Path) -> list[str]:
     return check_text(text)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("paths", nargs="*", help="Plan files to inspect")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Accept an empty path list (for a CI step whose changed-file list may be empty)",
+    )
+    args = parser.parse_args(argv)
+
+    # A run that names no file checks nothing and would print "passed"; refuse it so the
+    # mistake of running the linter without a plan path cannot look like a pass.
+    if not args.paths and not args.allow_empty:
+        print("Plan integrity check: no plan path given, so nothing was checked. "
+              "Pass the plan file(s), or --allow-empty from a CI step whose list may be empty.",
+              file=sys.stderr)
+        return 2
+    missing = [raw for raw in args.paths if not Path(raw).exists()]
+    if missing:
+        print(f"Plan integrity check: path not found: {', '.join(missing)}", file=sys.stderr)
+        return 2
 
     failures: dict[Path, list[str]] = {}
     seen: set[Path] = set()

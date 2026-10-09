@@ -137,15 +137,31 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
     return errors
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--require-canonical",
         action="store_true",
         help="Require the canonical schema; use for newly added plan files",
     )
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Accept an empty path list (for a CI step whose changed-file list may be empty)",
+    )
     parser.add_argument("paths", nargs="*", help="Changed files to inspect")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    # A run that names no file checks nothing and would print "passed"; refuse it.
+    if not args.paths and not args.allow_empty:
+        print("Plan template check: no path given, so nothing was checked. "
+              "Pass the file(s), or --allow-empty from a CI step whose list may be empty.",
+              file=sys.stderr)
+        return 2
+    missing = [raw for raw in args.paths if not Path(raw).exists()]
+    if missing:
+        print(f"Plan template check: path not found: {', '.join(missing)}", file=sys.stderr)
+        return 2
 
     failures: dict[Path, list[str]] = {}
     for raw in args.paths:
