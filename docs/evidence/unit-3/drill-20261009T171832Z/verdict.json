@@ -1,0 +1,7 @@
+{
+  "command": "e2",
+  "end_state": "PASS",
+  "experiment": "FAIL",
+  "overall": "FAIL",
+  "preflight": true
+}
