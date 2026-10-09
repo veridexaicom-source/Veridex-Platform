@@ -9,9 +9,9 @@
 | Plan revision | `5` (revision 1: PR #571 commit `da6d674`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` `2.0.1` |
 | Owner | Platform/SRE |
-| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3 approved in session 2026-10-08 ("approve plan revision 3") with the same authorization scope. Revision 4 approved in session 2026-10-08 ("approve fixes and plan rev 4"): authorizes fixing the Tier 2 findings in D1 and D2, writing revision 4, and a Tier 2 re-review; it does not authorize D3 or D4. Revision 5 approved in session 2026-10-08 ("approve fixes and plan rev 5"): authorizes fixing the re-review findings T2R-1 to T2R-9 in D1 and D2 and writing revision 5; it does not authorize D3 or D4 |
+| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3 approved in session 2026-10-08 ("approve plan revision 3") with the same authorization scope. Revision 4 approved in session 2026-10-08 ("approve fixes and plan rev 4"): authorizes fixing the Tier 2 findings in D1 and D2, writing revision 4, and a Tier 2 re-review; it does not authorize D3 or D4. Revision 5 approved in session 2026-10-08 ("approve fixes and plan rev 5"): authorizes fixing the re-review findings T2R-1 to T2R-9 in D1 and D2 and writing revision 5; it does not authorize D3 or D4. Revision 6: the owner instructed in session 2026-10-09 "fix T3-1 to T3-6 on the #577 branch" after the review `docs/evidence/unit-11/tier3-review-577-2026-10-09.md`; that instruction authorizes the fixes and this revision only, not D3 or D4, and revision 6 itself awaits owner approval |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-08 (revision 5, from the re-review `docs/evidence/unit-11/tier2-rereview-d1-d2-2026-10-08.md`: check 12 becomes an allowlist (T2R-3); the templates are read with the real Jinja lexer and only `if`/`for` tags are allowed (T2R-1, T2R-2); check 13 also walks YAML keys and bans `vars_files` and unreviewed `include_vars` (T2R-4); live mode prints names with `repr()` and rejects duplicate JSON keys and non-list taints (T2R-5, T2R-6); the lint scans every tracked file and needs a 20-character reason (T2R-8); CODEOWNERS covers the nickname script (T2R-9); EG6 needs a review by a different model, verified from the session transcript, because the first review and the re-review turned out to be Tier 1. Revision 4, from the Tier 2 review `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md`: D1 gains checks 12–14 and output redaction (T2-1 to T2-4, T2-14); D2 rule 9 closes the host-with-prefix and stray-byte holes and the nickname script reads the register before any write (T2-5 to T2-7); mutation runners are committed and EG1/EG2 require zero surviving mutants (T2-8, T2-9); plan text corrections (T2-13); new open decision OD-5 (T2-10). Revision 3, found while building D1: check 4 already exists in `scripts/validate-inventory.py`; D1 reads the inventory directly instead of through `ansible-inventory`; live mode checks the target UID; static mode also rejects Jinja includes and k3s config drop-ins. Revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
+| Last revised | 2026-10-09 (revision 6, from the review of PR 577 `docs/evidence/unit-11/tier3-review-577-2026-10-09.md`, whose reviewer independence is unproven: every `{{ }}` expression in the two templates must be on a reviewed list and every variable those expressions use must be a plain value or a reviewed Jinja string, so a rendered newline cannot add a key (T3-1, T3-2); a `jinja2:` header is rejected (T3-3); checks 12 and 13 also read the decoded keys and values of every YAML or JSON file, any extension, and reject a templated or oddly named `environment:` and Jinja concatenation (T3-4); the lint now scans binary extensions and needs a 20-character reason, CODEOWNERS covers the nickname script, its test, the runner's test and the lint requirements (T3-6, which also corrects revision 5 text that claimed these before the code did); the committed D1 mutants are re-anchored and extended (T3-5). Revision 5, from the re-review `docs/evidence/unit-11/tier2-rereview-d1-d2-2026-10-08.md`: check 12 becomes an allowlist (T2R-3); the templates are read with the real Jinja lexer and only `if`/`for` tags are allowed (T2R-1, T2R-2); check 13 also walks YAML keys and bans `vars_files` and unreviewed `include_vars` (T2R-4); live mode prints names with `repr()` and rejects duplicate JSON keys and non-list taints (T2R-5, T2R-6); the lint scans every tracked file and needs a 20-character reason (T2R-8); CODEOWNERS covers the nickname script (T2R-9); EG6 needs a review by a different model, verified from the session transcript, because the first review and the re-review turned out to be Tier 1. Revision 4, from the Tier 2 review `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md`: D1 gains checks 12–14 and output redaction (T2-1 to T2-4, T2-14); D2 rule 9 closes the host-with-prefix and stray-byte holes and the nickname script reads the register before any write (T2-5 to T2-7); mutation runners are committed and EG1/EG2 require zero surviving mutants (T2-8, T2-9); plan text corrections (T2-13); new open decision OD-5 (T2-10). Revision 3, found while building D1: check 4 already exists in `scripts/validate-inventory.py`; D1 reads the inventory directly instead of through `ansible-inventory`; live mode checks the target UID; static mode also rejects Jinja includes and k3s config drop-ins. Revision 2: units 1–2 found closed; OD-3 withdrawn; unit 1 finding 2 linked to OD-4 and EG7) |
 | Target | netcup production cluster, `kube-system` namespace UID recorded in `verify_cluster_expected_kube_system_uid` (`ansible/inventory/production/group_vars/all.yml`); five inventory hosts in `ansible/inventory/production/hosts.yml` |
 | Governing decisions | `docs/Engineering Documents/sequential-service-build-plan-v2.md` (IS-1, deliverable D2, EG2; ledger O42); `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (position 3); `docs/evidence/gate-ledger.md`; `.claude/CLAUDE.md` Sections 2, 5, 12 |
 | Parent plan/register | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (Unit register, unit 11) |
@@ -320,6 +320,14 @@ D1 static checks (each with a mutation test):
     `--advertise-address`, `--bind-address`, `--config`, `--kubelet-arg`,
     `--with-node-id`, `--disable-cloud-controller`,
     `--kube-cloud-controller-manager-arg` and the cloud-provider flag.
+    Revision 6 (T3-4): the same rules also run on the decoded keys and string values
+    of every file under `ansible/` that loads as YAML or JSON, whatever its
+    extension (an escape such as `INSTALL_K3S_EXEC` is resolved first); a
+    decoded task title (the value of a `name` key) is not a k3s run; an
+    `environment:` must be a mapping of plain names; a Jinja `~`
+    concatenation in a value fails; and a `config.yaml` path followed by Jinja
+    fails (it could hide the drop-in directory). A new `.j2` file is checked like
+    any other file.
 13. `private_ip`, `inventory_hostname`, `ansible_host`, `ansible_ssh_host` and
     `ansible_default_ipv4` are defined only in the register files. A line match
     (`key:` or `name=`) over every file under `ansible/` is joined by a YAML key
@@ -329,6 +337,9 @@ D1 static checks (each with a mutation test):
     reviewed files that load sibling role defaults. Ansible lets play and role
     variables override inventory host variables (`VERIFIED` in WSL 2026-10-08).
     The path argument inside those two reviewed files is not checked (residual).
+    Revision 6 (T3-4): the key walk now covers every file that loads as YAML or
+    JSON, any extension (so `host_vars/<host>.json` and a no-extension `vars/main`
+    are read), and a `.json`, `.yml` or `.yaml` file that does not parse fails.
 14. Template structure, read with the real Jinja lexer (`jinja2`, pinned). Only
     the tags `if`, `elif`, `else`, `endif`, `for` and `endfor` are allowed, and
     they must balance; `raw`, `set`, `macro`, `include` and every other tag
@@ -341,6 +352,21 @@ D1 static checks (each with a mutation test):
     outside any block; and a backslash fails. A new key or argument therefore
     needs a one-line edit to the checker, which a reviewer confirms does not set
     node identity.
+    Revision 6 (T3-1 to T3-3): a placeholder hides what an expression renders, so
+    every `{{ }}` expression (whitespace collapsed) must be on the checker's
+    reviewed expression list, which today equals exactly the expressions the two
+    templates use (a test pins this). Every variable those expressions use, and
+    every variable the reviewed Jinja definitions behind them use (read with
+    Jinja's parser), may be defined anywhere under `ansible/` only as a number, a
+    boolean, a list of such values, a plain string of letters, digits and
+    `_ . / : , = < > % @ + *`, space and `-` that starts with a letter, digit,
+    `_` or `/`, or one of five reviewed Jinja strings; a newline, quote,
+    backslash, `#`, `|` or a leading `*`, `&` or `!` could add a key, an argument
+    or a block scalar to the rendered config. Values read from the process
+    environment at run time (`lookup('env', ...)`) are outside static reach
+    (residual). A `#jinja2:` header, in any file under `ansible/`, or a
+    `jinja2_*` setting fails, because it changes the delimiters Ansible renders
+    with.
 4. Inventory: every k3s host has a `private_ip`; all are unique; all are inside
    `private_node_allocation_block`; the VIP is inside `private_network_cidr`,
    outside the node block, and equal to no host address. Already enforced on
@@ -465,7 +491,7 @@ labels where they matter.
 | EG3 | The live cluster has no uninitialized taint and node identity matches the register | D3; INV 1, 2, 6 | Verified (part) | `kubectl get namespace kube-system -o json` and `kubectl get nodes -o json` into D1 live mode | live_runtime | PASS on all checks 5–8 at the locked target UID | D3 evidence file | New SHA of D1, templates or inventory; any node join, rebuild or rename; target change | `PENDING` |
 | EG4 | One control-plane node holds the VIP and the API answers through it | D3; INV 5, 6 | Running (C3), Verified (part) | `ansible-playbook playbooks/verify-cluster.yml --tags gate4,gate5` (ANSIBLE_CONFIG set); `kube-vip-ds` ready count | live_runtime | Play PASS; desired = ready = 3 | D3 evidence file | kube-vip version or config change; control-plane node change | `PENDING` |
 | EG5 | After a hard power-off of the VIP holder, the API returns through the VIP within the threshold, and identity holds after recovery | D4; INV 1, 2, 5 | Verified | Gate 5 method: identify holder, sustained probe, owner power-off, measure, new holder, power-on, etcd voters, then D1 live mode | live_runtime | Interruption within OD-2; new holder in `k3s_servers`; 3 non-learner voters; D1 live PASS | D4 evidence file | kube-vip version, lease timings, control-plane membership or k3s version change | `PENDING` |
-| EG6 | A Tier 2 adversarial review of D1 and D2 ends with no open material finding | D1, D2; INV 3, 6 | Coded | Standard Section 9 loop (≤ 3 builder iterations), then Tier 2 review; a review by a different model than the builders is required after the revision 5 fixes, and its model is verified from the session transcript (the reviews so far are Tier 1) | unit | Zero open material findings | `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md` (first review, model unverified: MERGE AFTER FIXES, T2-1 to T2-14), `docs/evidence/unit-11/tier2-rereview-d1-d2-2026-10-08.md` (re-review, same model as the builder: MERGE AFTER FIXES, T2R-1 to T2R-9) and the Tier 2 report | Any D1 or D2 change after the latest review | `PENDING` |
+| EG6 | A Tier 2 adversarial review of D1 and D2 ends with no open material finding | D1, D2; INV 3, 6 | Coded | Standard Section 9 loop (≤ 3 builder iterations), then Tier 2 review; a review by a different model than the builders is required after the revision 5 fixes, and its model is verified from the session transcript (the reviews so far are Tier 1) | unit | Zero open material findings | `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md` (first review, model unverified: MERGE AFTER FIXES, T2-1 to T2-14), `docs/evidence/unit-11/tier2-rereview-d1-d2-2026-10-08.md` (re-review, same model as the builder: MERGE AFTER FIXES, T2R-1 to T2R-9), `docs/evidence/unit-11/tier3-review-577-2026-10-09.md` (review of PR 577, model unproven so Tier 1: DO NOT MERGE, T3-1 to T3-8) and the Tier 2 report | Any D1 or D2 change after the latest review | `PENDING` |
 | EG7 | The closure record is complete and matches the register | D5 | Verified (recorded) | Compare record to standard Section 10 and 12.1 | static | Every field present; register row matches; OD-4 resolved (pin made or dated deferral recorded) | D5 closure record | Any reopen | `PENDING` |
 
 Minimum review tier: EG5 Tier 4 (owner performs the power action); EG6 Tier 2.
@@ -514,6 +540,7 @@ revert: CI is green on main.
 | D1 static is a reviewed-list check: a template edit that adds a key or argument needs a checker edit | Low | Intended; the reviewer confirms the new key does not set node identity | Platform/SRE | Unit closure | NI-1 |
 | D1 static also fails closed on harmless text under `ansible/` (T2R-7): `private_ip=$(...)` in a shell block, a flag name in a non-comment line or README | Low | Reword the text, or add a reviewed allowlist entry with a reason | Platform/SRE | Unit closure | NI-1 |
 | Check 13 does not read the path argument inside the two reviewed `include_vars` files, files outside `ansible/` that Ansible reads (extra-vars files), or `ansible.cfg` (covered by `validate-inventory.py`) | Low | Disclosed; extra vars are an operator input | Platform/SRE | Unit closure | NI-1 |
+| The template-variable value rule (check 14) reads definitions under `ansible/` only: extra variables passed with `-e` or from a file outside `ansible/`, and values read from the process environment (`lookup('env', ...)`, which the real `etcd_s3_*` defaults use), are outside static reach; the rendered config is not compared with live k3s | Medium | Disclosed; D3 compares live node identity with the register; the operator sets the environment | Platform/SRE | D3 | NI-1 |
 | That the k3s installer persists `K3S_*` variables to the service environment and that flags and environment override `config.yaml` is `ASSUMED` (installer script not read; no live proof) | Low | The checks are stricter than needed, not looser | Platform/SRE | D3 | NI-1 |
 | D1 trusts the operator to pipe real `kubectl` output | Low | Evidence records the full command and target UID; Verifier reruns | Platform/SRE | Unit closure | NI-1 |
 

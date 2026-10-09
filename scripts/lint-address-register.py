@@ -16,10 +16,11 @@ Rule 9   A dotted IPv4 literal inside the register's private_network_cidr in any
          (ip_network strict, prefix below 32): a host address followed by `/16`, and any
          `/32`, is a host address. Files are read as bytes and scanned in up to two views (UTF-8
          with replacement, and, when the file holds NUL bytes, the same with the NULs
-         removed so UTF-16 with or without a mark is read), so one stray byte cannot hide a file; only files with a known
-         binary extension are skipped. Octets written with leading zeros count.
-Rule 10  An allowlist entry fails when it has no reason (three distinct words of three
-         or more letters), names a file that is not a test file, names a literal outside
+         removed so UTF-16 with or without a mark is read), so one stray byte cannot hide a file; every tracked
+         file is scanned, whatever its extension (a binary file that happens to hold a dotted number needs an
+         allowlist entry like any other). Octets written with leading zeros count.
+Rule 10  An allowlist entry fails when it has no reason (at least 20 characters and three
+         distinct words of three or more letters), names a file that is not a test file, names a literal outside
          the network, has other than three non-empty tab-separated fields, repeats
          another entry, or no longer matches its file. An unreadable allowlist fails.
 Rule 11  If private_network_cidr cannot be read from the register, the lint fails.
@@ -48,8 +49,7 @@ HOSTS = "ansible/inventory/production/hosts.yml"
 ALLOWLIST = "scripts/address-register-allowlist.txt"
 EXCLUDED_FILES = {GROUP_VARS, HOSTS, ALLOWLIST}
 EXCLUDED_PREFIXES = ("docs/",)
-BINARY_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".woff", ".woff2", ".ttf", ".otf",
-                     ".eot", ".pdf", ".zip", ".gz", ".tgz", ".tar", ".jar", ".bin", ".so", ".dll", ".exe", ".pyc")
+MIN_REASON_LENGTH = 20
 # Not preceded by a digit or a digit and a dot (so a longer dotted number is not cut), not followed
 # by another group; an optional /nn is captured so networks can be told from hosts.
 IPV4 = re.compile(r"(?<!\d)(?<!\d\.)(\d{1,3}(?:\.\d{1,3}){3})(?!\.?\d)(?:/(\d{1,2}))?")
@@ -141,8 +141,9 @@ def load_allowlist(repo: pathlib.Path, network: ipaddress.IPv4Network) -> tuple[
             failures.append(f"rule 10: {where}: need `path<TAB>literal<TAB>reason`, all non-empty")
             continue
         path, literal, reason = (p.strip() for p in parts)
-        if len(set(re.findall(r"[a-z]{3,}", reason.lower()))) < 3:
-            failures.append(f"rule 10: {where}: reason must be at least three distinct words of three or more letters")
+        if len(reason) < MIN_REASON_LENGTH or len(set(re.findall(r"[a-z]{3,}", reason.lower()))) < 3:
+            failures.append(f"rule 10: {where}: reason must be at least {MIN_REASON_LENGTH} characters and three "
+                            f"distinct words of three or more letters")
         if not is_test_file(path):
             failures.append(f"rule 10: {where}: {path} is not a test file; read the address from the register")
         try:
@@ -166,7 +167,7 @@ def check(repo: pathlib.Path) -> list[str]:
     files = tracked_files(repo)
     present = set(files)
     for path in files:
-        if path in EXCLUDED_FILES or path.startswith(EXCLUDED_PREFIXES) or path.lower().endswith(BINARY_EXTENSIONS):
+        if path in EXCLUDED_FILES or path.startswith(EXCLUDED_PREFIXES):
             continue
         try:
             data = read_bytes(repo, path)

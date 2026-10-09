@@ -112,9 +112,10 @@ class BaselineTests(Base):
         self.f.write("scripts/scratch.py", f"x = '{HOST}'\n", add=False)
         self.assert_passes()
 
-    def test_binary_file_is_skipped(self):
+    def test_binary_file_is_scanned(self):
+        # Review of PR 577, T3-6: the plan says every tracked file, whatever its extension.
         self.f.write("assets/blob.bin", b"\0\1" + HOST.encode())
-        self.assert_passes()
+        self.assert_fails("rule 9: assets/blob.bin")
 
     def test_allowlisted_fixture_passes(self):
         self.f.write("tests/test_x.py", f"FIXTURE = '{HOST}'\nassert '{HOST}'\n")
@@ -122,10 +123,18 @@ class BaselineTests(Base):
         self.assert_passes()
 
 
-    def test_binary_extensions_are_skipped_in_any_case(self):
-        for name in ("a.png", "b.PNG", "c.gz", "d.Pyc"):
+    def test_former_binary_extensions_are_scanned_in_any_case(self):
+        for name in ("a.png", "b.PNG", "c.gz", "d.Pyc", "e.pyc", "f.PYC", "nodes.bin", "g.BIN", "config.PDF", "h.pdf",
+                     "x.exe", "y.so", "z.jar", "w.GZ"):
             with self.subTest(name):
                 self.f.write(f"assets/{name}", b"\0" + HOST.encode())
+                self.assert_fails(f"rule 9: assets/{name}")
+                (self.f.root / "assets" / name).unlink()
+                subprocess.run(["git", "-C", str(self.f.root), "rm", "-q", "--cached", f"assets/{name}"], check=True)
+
+    def test_binary_file_can_be_allowlisted_only_as_a_test_file(self):
+        self.f.write("tests/test_blob.bin", b"\0" + HOST.encode())
+        self.f.allow(T.join(["tests/test_blob.bin", HOST, GOOD_REASON]))
         self.assert_passes()
 
     def test_deleted_and_directory_entries_are_skipped(self):
@@ -345,6 +354,33 @@ class Rule10Tests(Base):
         self.f.allow(T.join(["tests/test_x.py", HOST, "three distinct words"]))
         self.assert_passes()
 
+    def test_reason_needs_twenty_characters(self):
+        # Review of PR 577, T3-6: three short words used to pass although the plan says 20 characters.
+        for reason in ("aaa bbb ccc", "one two three", "fixture for a test", "abc def ghi jkl mn", "abc def ghi jkl mno"):
+            self.assertLess(len(reason), 20)
+            with self.subTest(reason):
+                self.f.allow(T.join(["tests/test_x.py", HOST, reason]))
+                self.assert_fails("at least 20 characters")
+        reason = "abc def ghi jkl mnop"
+        self.assertEqual(len(reason), 20)
+        self.f.allow(T.join(["tests/test_x.py", HOST, reason]))
+        self.assert_passes()
+        self.assertEqual(lar.MIN_REASON_LENGTH, 20)
+
+    def test_twenty_characters_of_one_word_still_fail(self):
+        self.f.allow(T.join(["tests/test_x.py", HOST, "abcabcabcabcabcabcabc"]))
+        self.assert_fails("three distinct words")
+
+    def test_long_reasons_still_need_three_distinct_words_of_three_letters(self):
+        for reason in ("abcabcabc defdefdef x yy", "abcabcabc abcabcabc defdefdef", "a b c d e f g h i j k l m n",
+                       "ab cd ef gh ij kl mn op qr"):
+            self.assertGreaterEqual(len(reason), 20)
+            with self.subTest(reason):
+                self.f.allow(T.join(["tests/test_x.py", HOST, reason]))
+                self.assert_fails("three distinct words")
+        self.f.allow(T.join(["tests/test_x.py", HOST, "abcabcabc defdefdef ghighighi"]))
+        self.assert_passes()
+
     def test_entry_with_four_fields_fails(self):
         self.f.allow(T.join(["tests/test_x.py", HOST, GOOD_REASON, "extra"]))
         self.assert_fails("rule 10")
@@ -441,3 +477,24 @@ class HelperTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodeownersTests(unittest.TestCase):
+    """Review of PR 577, T3-6 (and T2R-9): the files that decide what CI accepts as a node address
+    and the files that test them need the owner's review, as the unit 11 plan says."""
+
+    REQUIRED = (
+        "/scripts/check-node-identity.py", "/scripts/lint-address-register.py",
+        "/scripts/address-register-allowlist.txt", "/scripts/netcup-set-nicknames.py",
+        "/scripts/requirements-lint.txt", "/tests/test_check_node_identity.py",
+        "/tests/test_lint_address_register.py", "/tests/test_netcup_set_nicknames.py",
+        "/tests/test_run_mutants.py", "/tests/mutation/",
+    )
+
+    def test_every_unit_11_file_has_an_owner(self):
+        text = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "CODEOWNERS").read_text(encoding="utf-8")
+        owned = {line.split()[0] for line in text.splitlines() if line.strip() and not line.startswith("#")}
+        for path in self.REQUIRED:
+            with self.subTest(path):
+                self.assertIn(path, owned)
+                self.assertTrue((pathlib.Path(__file__).resolve().parents[1] / path.lstrip("/")).exists(), path)

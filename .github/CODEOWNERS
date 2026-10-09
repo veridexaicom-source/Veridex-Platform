@@ -17,3 +17,9 @@
 /tests/test_check_node_identity.py @veridexaicom-source
 /tests/test_lint_address_register.py @veridexaicom-source
 /tests/mutation/ @veridexaicom-source
+# Review of PR 577, T3-6: the nickname script reads the register, its tests and the mutation
+# runner's own tests, and the lint requirements file pins the libraries the checker runs on.
+/scripts/netcup-set-nicknames.py @veridexaicom-source
+/tests/test_netcup_set_nicknames.py @veridexaicom-source
+/tests/test_run_mutants.py @veridexaicom-source
+/scripts/requirements-lint.txt @veridexaicom-source
