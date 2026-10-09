@@ -5,8 +5,8 @@
 # affects no workload. The drill deletes it while the controller is stopped and
 # expects Argo CD (self-heal, application `policy-test`) to recreate it.
 #
-# It must NOT carry veridex.io/policy-test-run: test cleanup deletes by that
-# label and would remove the drill target.
+# It must NOT carry veridex.io/policy-test-run: that label marks resources a
+# policy-test run owns and may clean up.
 apiVersion: v1
 kind: ConfigMap
 metadata:
