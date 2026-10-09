@@ -19,53 +19,84 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 APP_PATH = Path("gitops/infrastructure/sops-age-validation.yaml")
 SOURCE = Path("kubernetes/cluster/sops-age-validation")
+PROJECT_PATH = Path("gitops/projects/veridex.yaml")
+KSOPS_PLUGIN = {"name": "ksops"}
+# The libyaml loader is the same safe grammar, about ten times faster; PyYAML wheels ship it.
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+FUNCTION_ANNOTATION = "config.kubernetes.io/function"
+MANIFEST_SUFFIXES = (".yaml", ".yml", ".json")
+KSOPS_GENERATOR_FIELDS = {"apiVersion", "kind", "metadata", "files"}
+# Kustomization fields that can run or pull code other than the one reviewed ksops
+# generator. None is used by any ksops tree today, so none is allowed in one.
+KUSTOMIZE_FORBIDDEN = ("transformers", "validators", "components", "helmCharts", "helmGlobals", "openapi", "configurations", "crds")
 # The exact set of Argo CD Applications permitted to render through the ksops
-# config-management plugin, as (manifest path, Application name). ksops is the
-# only path by which an Application makes argocd-repo-server decrypt with the
-# cluster age key, so adding an entry is a security review, not a convenience
-# edit. Each entry below was reviewed on 2026-09-22 for the same controls:
-# plugin exactly {"name": "ksops"} with no env or parameters; project veridex;
-# a ksops-generator.yaml requesting only the ksops executable; and generator
-# inputs that are existing .enc.yaml files sealed to both .sops.yaml recipients
-# with only encrypted values. nats (Gate 14) was reviewed against the same
-# controls on 2026-09-23 and its one input, nats-users.enc.yaml, decrypts with
-# the cluster key and carries the test-only-O10 credential class. redis-cache
-# (Gate 14) was reviewed the same day against the same controls; its one
-# input, redis-cache-users.enc.yaml, is also test-only-O10.
-KSOPS_APPLICATIONS = frozenset({
-    ("gitops/infrastructure/sops-age-validation.yaml", "sops-age-validation"),
-    ("gitops/platform/cnpg/cluster.yaml", "main-cnpg"),
-    ("gitops/platform/minio/application.yaml", "minio"),
-    ("gitops/platform/nats/application.yaml", "nats"),
-    ("gitops/platform/redis/application.yaml", "redis-cache"),
+# config-management plugin. ksops is the only path by which an Application makes
+# argocd-repo-server decrypt with the cluster age key, so adding an entry is a
+# security review, not a convenience edit. Each key is (manifest path, name) and
+# each value is the reviewed shape (source path, destination namespace): the
+# verifier requires the Application to match it exactly -- one source, this
+# repository, targetRevision main, plugin exactly {"name": "ksops"}, project
+# veridex -- and checks the tree it renders (see check_ksops_trees).
+#
+# Entries up to auth-service were reviewed on 2026-09-22 and later for the same
+# controls: plugin exactly {"name": "ksops"} with no env or parameters; project
+# veridex; a ksops-generator.yaml requesting only the ksops executable; and
+# generator inputs that are existing .enc.yaml files sealed to both .sops.yaml
+# recipients with only encrypted values. The two veridex-workers entries were
+# reviewed by an independent reviewer on 2026-10-09
+# (docs/evidence/unit-15/d8-review-verdict-2026-10-09.md, ledger O46).
+KSOPS_SHAPE = {
+    ("gitops/infrastructure/sops-age-validation.yaml", "sops-age-validation"): ("kubernetes/cluster/sops-age-validation", "veridex-policy-test"),
+    ("gitops/platform/cnpg/cluster.yaml", "main-cnpg"): ("kubernetes/platform/databases/cluster", "veridex-database"),
+    ("gitops/platform/minio/application.yaml", "minio"): ("kubernetes/platform/object-storage", "veridex-object"),
+    # nats (Gate 14) was reviewed on 2026-09-23 against the same controls. Inputs:
+    # nats-users, nats-jetstream-credentials and ghcr-pull.
+    ("gitops/platform/nats/application.yaml", "nats"): ("kubernetes/platform/messaging/nats", "veridex-messaging"),
+    # redis-cache (Gate 14) was reviewed the same day. Inputs: redis-cache-users
+    # and ghcr-pull.
+    ("gitops/platform/redis/application.yaml", "redis-cache"): ("kubernetes/platform/cache/redis", "veridex-derived"),
     # Gate 14, O12: Temporal's dedicated CNPG Cluster. Same reviewed shape as
     # main-cnpg; one input, temporal-credentials.enc.yaml, test-only-O10.
-    ("gitops/platform/cnpg/temporal-cluster.yaml", "temporal-cnpg"),
-    # Gate 14, O12: Temporal Server. Same reviewed shape; one input,
-    # temporal-db-credentials.enc.yaml, test-only-O10.
-    ("gitops/platform/temporal/application.yaml", "temporal"),
+    ("gitops/platform/cnpg/temporal-cluster.yaml", "temporal-cnpg"): ("kubernetes/platform/databases/temporal", "veridex-database"),
+    # Gate 14, O12: Temporal Server. Same reviewed shape; three generators in
+    # three resource directories, one input each: db-credentials/
+    # (temporal-db-credentials), ui-basic-auth/ (temporal-ui-basic-auth) and
+    # web-ghcr-pull/ (temporal-web-ghcr-pull).
+    ("gitops/platform/temporal/application.yaml", "temporal"): ("kubernetes/platform/workflow/temporal", "veridex-messaging"),
     # P1 receiver (PR #188): Alertmanager's Grafana IRM webhook URL. One
     # input, alertmanager-irm-webhook.enc.yaml, produced by irm-bootstrap.yml.
-    ("gitops/infrastructure/monitoring/monitoring-app.yaml", "monitoring"),
+    ("gitops/infrastructure/monitoring/monitoring-app.yaml", "monitoring"): ("kubernetes/infrastructure/monitoring", "monitoring"),
     # Unit 51, O15: auth-service's CNPG Cluster and Redis in veridex-auth.
-    # Reviewed 2026-09-25 against the same controls; both use plugin exactly
-    # {"name": "ksops"}, project veridex, and a generator requesting only the
-    # ksops executable. Inputs, each sealed to both .sops.yaml recipients with
-    # a MAC and no plaintext value: auth-cnpg-b2-writer.enc.yaml and
-    # auth-db-owner-credentials.enc.yaml and auth-db-app-credentials.enc.yaml
-    # (auth-cnpg); auth-redis-users.enc.yaml (auth-redis). All four are generated by scripts/new-auth-secrets.py or
+    # Reviewed 2026-09-25 against the same controls. Inputs, each sealed to
+    # both .sops.yaml recipients with a MAC and no plaintext value:
+    # auth-cnpg-b2-writer.enc.yaml, auth-db-owner-credentials.enc.yaml and
+    # auth-db-app-credentials.enc.yaml (auth-cnpg); auth-redis-users.enc.yaml
+    # (auth-redis). Generated by scripts/new-auth-secrets.py or
     # scripts/New-AuthCnpgB2Writer.ps1 and registered in the secret register.
-    ("gitops/platform/cnpg/auth-cluster.yaml", "auth-cnpg"),
-    ("gitops/platform/redis/auth-redis.yaml", "auth-redis"),
-    # Unit 51 stage 2b, O15: auth-service itself. Same controls; nine
-    # inputs, all generated by scripts/new-auth-secrets.py and registered in
-    # the secret register: auth-db-credentials, auth-redis-credentials,
-    # auth-audit-key, auth-jwt-signing-key, auth-mfa-key,
-    # auth-internal-service-key, auth-rag-orchestrator-internal-key and
-    # (--app-role, RLS design phase 1) auth-db-app-url; plus ghcr-pull from
-    # scripts/new-ghcr-pull-secret.py.
-    ("gitops/applications/auth-service.yaml", "auth-service"),
-})
+    ("gitops/platform/cnpg/auth-cluster.yaml", "auth-cnpg"): ("kubernetes/platform/databases/auth", "veridex-auth"),
+    ("gitops/platform/redis/auth-redis.yaml", "auth-redis"): ("kubernetes/platform/cache/auth-redis", "veridex-auth"),
+    # Unit 51 stage 2b, O15: auth-service itself. Same controls; twelve inputs,
+    # registered in the secret register: auth-db-credentials,
+    # auth-redis-credentials, auth-audit-key, auth-jwt-signing-key,
+    # auth-mfa-key, auth-sso-key, auth-internal-service-key,
+    # auth-rag-orchestrator-internal-key, auth-db-app-url, audit-worm-writer
+    # and audit-worm-reader (each register entry names its generator), plus
+    # ghcr-pull from scripts/new-ghcr-pull-secret.py.
+    ("gitops/applications/auth-service.yaml", "auth-service"): ("kubernetes/applications/auth-service", "veridex-auth"),
+    # Unit 66 T0, O21, reviewed 2026-10-09 (D8): the Temporal worker host in
+    # veridex-workers. One input, ghcr-pull.enc.yaml, the image pull token for
+    # the private worker image. It is the same classic token as the other
+    # ghcr-pull Secrets and so can read every private package of its account.
+    ("gitops/applications/temporal-workers.yaml", "temporal-workers"): ("kubernetes/applications/temporal-workers", "veridex-workers"),
+    # Wave 5, reviewed 2026-10-09 (D8): the NATS dead-letter mover in
+    # veridex-workers. One input, nats-jetstream-credentials.enc.yaml, the
+    # deadletter-mover NATS password. Cross-Application dependency: the mover's
+    # ServiceAccount pulls its image with the ghcr-pull Secret that
+    # temporal-workers renders, so removing that input stops the mover's next
+    # image pull.
+    ("gitops/applications/temporal-nats-workers.yaml", "temporal-nats-workers"): ("kubernetes/applications/temporal-nats-workers", "veridex-workers"),
+}
+KSOPS_APPLICATIONS = frozenset(KSOPS_SHAPE)
 EXPECTED_NODES = {
     "veridex-agent-1", "veridex-agent-2", "veridex-server-1",
     "veridex-server-2", "veridex-server-3",
@@ -92,6 +123,52 @@ def one(path: Path) -> dict:
     return docs[0]
 
 
+class Discovery:
+    """What discover_ksops found: the ksops-enabled Applications and every reason to distrust the scan."""
+
+    def __init__(self) -> None:
+        self.apps: dict = {}  # (manifest path, name) -> Application document
+        self.errors: list = []
+
+
+def _load_documents(path: Path, errors: list, label: str | None = None) -> list:
+    """Parse a manifest file, failing closed: an unparseable file is an error, never skipped."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        docs = [json.loads(text)] if path.suffix == ".json" else list(yaml.load_all(text, Loader=_YAML_LOADER))
+    except Exception as exc:  # noqa: BLE001 -- anything unreadable must fail the check
+        errors.append(f"{label or path.as_posix()}: unparseable ({type(exc).__name__})")
+        return []
+    return [d for d in docs if d is not None]
+
+
+def _flatten(doc, where: str, errors: list, depth: int = 0):
+    """Yield the objects in a document, unwrapping kind: List and any *List wrapper."""
+    if isinstance(doc, dict) and isinstance(doc.get("kind"), str) and doc["kind"].endswith("List") and "items" in doc:
+        if depth > 8 or not isinstance(doc["items"], list):
+            errors.append(f"{where}: unusable List")
+            return
+        for item in doc["items"]:
+            yield from _flatten(item, where, errors, depth + 1)
+    elif isinstance(doc, dict):
+        yield doc
+
+
+def _sources(spec: dict) -> list[dict]:
+    return [s for s in [spec.get("source")] + list(spec.get("sources") or []) if isinstance(s, dict)]
+
+
+def _selects_ksops(source: dict) -> bool:
+    """True when a source can reach the ksops plugin: named, templated, or left to auto-discovery."""
+    if "plugin" not in source:
+        return False
+    plugin = source["plugin"]
+    if not isinstance(plugin, dict):
+        return True
+    name = plugin.get("name")
+    return name in (None, "") or name == "ksops" or "{{" in str(name)
+
+
 def _ksops_specs(doc: dict) -> list[dict]:
     """The Application specs a document declares: its own, or an ApplicationSet's template."""
     if doc.get("kind") == "Application":
@@ -101,29 +178,158 @@ def _ksops_specs(doc: dict) -> list[dict]:
     return []
 
 
-def ksops_applications(root: Path) -> set[tuple[str, str]]:
-    """Every (manifest path, name) under gitops/ that renders through ksops.
+def discover_ksops(root: Path) -> Discovery:
+    """Find every route to the ksops plugin in the files Argo CD would apply.
 
-    Reads spec.source and every entry of multi-source spec.sources, in both
-    .yaml and .yml files, and ApplicationSet templates -- each is a way an
-    unreviewed Application could reach the plugin.
+    Scans .yaml, .yml and .json under gitops/ and kubernetes/, unwraps List objects,
+    and fails closed on anything it cannot vouch for: an unparseable file, any
+    ApplicationSet, an Application rendered outside gitops/ (for example by another
+    Application), a duplicate (file, name), or an Application whose source is not
+    the root gitops/ directory or a kubernetes/ directory.
     """
-    found: set[tuple[str, str]] = set()
-    files = sorted({*(root / "gitops").rglob("*.yaml"), *(root / "gitops").rglob("*.yml")})
-    for path in files:
-        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
-            if not isinstance(doc, dict):
-                continue
-            for spec in _ksops_specs(doc):
-                sources = [spec.get("source") or {}] + list(spec.get("sources") or [])
-                if any(((s or {}).get("plugin") or {}).get("name") == "ksops" for s in sources):
-                    found.add((path.relative_to(root).as_posix(), str((doc.get("metadata") or {}).get("name"))))
+    found = Discovery()
+    for top in ("gitops", "kubernetes"):
+        base = root / top
+        if not base.is_dir():
+            continue
+        for path in sorted(p for p in base.rglob("*") if p.suffix.lower() in MANIFEST_SUFFIXES and p.is_file()):
+            rel = path.relative_to(root).as_posix()
+            for doc in (d for raw in _load_documents(path, found.errors, rel) for d in _flatten(raw, rel, found.errors)):
+                kind = doc.get("kind")
+                name = str((doc.get("metadata") or {}).get("name"))
+                if kind == "ApplicationSet":
+                    found.errors.append(f"{rel}: ApplicationSet {name} is not reviewed (fail closed)")
+                if kind not in ("Application", "ApplicationSet"):
+                    continue
+                if kind == "Application" and top != "gitops":
+                    found.errors.append(f"{rel}: Application {name} is declared outside gitops/ (fail closed)")
+                    continue
+                specs = _ksops_specs(doc)
+                if kind == "Application":
+                    for src in _sources(specs[0]):
+                        spath = str(src.get("path", ""))
+                        if spath != "gitops" and not spath.startswith("kubernetes/"):
+                            found.errors.append(f"{rel}: Application {name} renders from {spath!r}, outside kubernetes/ and the root gitops/ (fail closed)")
+                if any(_selects_ksops(src) for spec in specs for src in _sources(spec)):
+                    if (rel, name) in found.apps:
+                        found.errors.append(f"{rel}: more than one ksops Application named {name}")
+                    found.apps[(rel, name)] = doc
     return found
+
+
+def ksops_applications(root: Path) -> set[tuple[str, str]]:
+    """Every (manifest path, name) that renders through ksops."""
+    return set(discover_ksops(root).apps)
 
 
 def ksops_allowlist_diff(found: set[tuple[str, str]], allowed: frozenset = KSOPS_APPLICATIONS) -> tuple[list, list]:
     """(unexpected, missing), each sorted. The control holds only if both are empty."""
     return sorted(set(found) - allowed), sorted(allowed - set(found))
+
+
+def ksops_recipients(root: Path) -> set[str]:
+    rule = yaml.safe_load((root / ".sops.yaml").read_text(encoding="utf-8"))["creation_rules"][0]
+    return {x.strip() for x in rule["age"].split(",")}
+
+
+def check_ksops_shapes(root: Path, apps: dict, shape: dict = KSOPS_SHAPE) -> list[str]:
+    """Each allowlisted Application must match its reviewed shape exactly, not only by name."""
+    errors: list[str] = []
+    project = yaml.safe_load((root / PROJECT_PATH).read_text(encoding="utf-8"))
+    repos = (project.get("spec") or {}).get("sourceRepos") or []
+    if len(repos) != 1:
+        return [f"{PROJECT_PATH.as_posix()}: sourceRepos must name exactly this repository"]
+    for key in sorted(set(apps) & set(shape)):
+        path, namespace = shape[key]
+        spec = apps[key].get("spec") or {}
+        want = {"repoURL": repos[0], "targetRevision": "main", "path": path, "plugin": KSOPS_PLUGIN}
+        if spec.get("sources") or spec.get("source") != want:
+            errors.append(f"{key[0]}: source differs from the reviewed shape (one source, {path}, targetRevision main, plugin exactly ksops)")
+        if spec.get("project") != "veridex" or (spec.get("destination") or {}).get("namespace") != namespace:
+            errors.append(f"{key[0]}: project or destination namespace differs from the reviewed shape (veridex, {namespace})")
+    return errors
+
+
+def check_ksops_trees(root: Path, apps: dict, recipients: set[str], shape: dict = KSOPS_SHAPE) -> list[str]:
+    """Each allowlisted tree may run only the reviewed ksops generator, on sealed same-directory inputs."""
+    errors: list[str] = []
+    for key in sorted(set(apps) & set(shape)):
+        path, namespace = shape[key]
+        _check_tree(root, root / path, namespace, recipients, errors, set())
+    return errors
+
+
+def _check_tree(root: Path, directory: Path, namespace: str, recipients: set[str], errors: list, seen: set) -> None:
+    directory = directory.resolve()
+    if directory in seen:
+        return
+    seen.add(directory)
+
+    def rel(p: Path) -> str:
+        try:
+            return p.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            return p.as_posix()
+
+    kfile = next((directory / n for n in ("kustomization.yaml", "kustomization.yml", "Kustomization") if (directory / n).is_file()), None)
+    if kfile is None:
+        errors.append(f"{rel(directory)}: no kustomization")
+        return
+    docs = _load_documents(kfile, errors, rel(kfile))
+    kustomization = docs[0] if docs and isinstance(docs[0], dict) else {}
+    namespace = kustomization.get("namespace") or namespace
+    for name in KUSTOMIZE_FORBIDDEN:
+        if kustomization.get(name):
+            errors.append(f"{rel(kfile)}: '{name}' is not allowed in a ksops tree")
+    reviewed: set[Path] = set()
+    for entry in kustomization.get("generators") or []:
+        generator = (directory / entry).resolve() if isinstance(entry, str) else None
+        if generator is None or generator.parent != directory or not generator.is_file():
+            errors.append(f"{rel(kfile)}: generator {entry!r} must be a file in the same directory")
+            continue
+        reviewed.add(generator)
+        for doc in _load_documents(generator, errors, rel(generator)):
+            annotation = ((doc.get("metadata") or {}).get("annotations") or {}).get(FUNCTION_ANNOTATION) if isinstance(doc, dict) else None
+            try:
+                function = yaml.safe_load(annotation) if isinstance(annotation, str) else None
+            except yaml.YAMLError:
+                function = None
+            if not isinstance(doc, dict) or doc.get("apiVersion") != "viaduct.ai/v1" or doc.get("kind") != "ksops" \
+                    or set(doc) - KSOPS_GENERATOR_FIELDS or function != {"exec": {"path": "ksops"}}:
+                errors.append(f"{rel(generator)}: generator is not exactly the reviewed ksops exec")
+                continue
+            for item in doc.get("files") or []:
+                source = (directory / item).resolve() if isinstance(item, str) else None
+                if source is None or not item.startswith("./") or not item.endswith(".enc.yaml") or source.parent != directory or not source.is_file():
+                    errors.append(f"{rel(generator)}: input {item!r} must be ./<name>.enc.yaml in the same directory")
+                    continue
+                for secret in _load_documents(source, errors, rel(source)):
+                    _check_input(rel(source), secret, namespace, recipients, errors)
+    for sibling in sorted(directory.iterdir()):
+        if sibling.is_file() and sibling.suffix.lower() in MANIFEST_SUFFIXES and sibling.resolve() not in reviewed \
+                and FUNCTION_ANNOTATION in sibling.read_text(encoding="utf-8", errors="replace"):
+            errors.append(f"{rel(sibling)}: KRM function annotation outside the reviewed generator")
+    for entry in kustomization.get("resources") or []:
+        if not isinstance(entry, str) or "://" in entry or entry.startswith("github.com"):
+            errors.append(f"{rel(kfile)}: remote or unusable resource {entry!r}")
+        elif (directory / entry).is_dir():
+            target = (directory / entry).resolve()
+            if not target.is_relative_to((root / "kubernetes").resolve()):
+                errors.append(f"{rel(kfile)}: resource directory {entry!r} is outside kubernetes/, where discovery looks for stray Applications")
+                continue
+            _check_tree(root, target, namespace, recipients, errors, seen)
+
+
+def _check_input(where: str, secret, namespace: str, recipients: set[str], errors: list) -> None:
+    sops = (secret.get("sops") or {}) if isinstance(secret, dict) else {}
+    values = ((secret.get("data") or {}) | (secret.get("stringData") or {})) if isinstance(secret, dict) else {}
+    sealed = {a.get("recipient") for a in sops.get("age") or []} == recipients and bool(sops.get("mac"))
+    # sops leaves an empty value unencrypted, so allow "" beside at least one ENC[ value.
+    encrypted_only = bool(values) and all(v == "" or str(v).startswith("ENC[") for v in values.values()) and any(str(v).startswith("ENC[") for v in values.values())
+    if not sealed or not encrypted_only:
+        errors.append(f"{where}: not sealed to both recipients with a MAC and encrypted values only")
+    if not isinstance(secret, dict) or secret.get("kind") != "Secret" or (secret.get("metadata") or {}).get("namespace", namespace) != namespace:
+        errors.append(f"{where}: input must be a Secret in {namespace}")
 
 
 def static(checks: Checks) -> None:
@@ -144,9 +350,15 @@ def static(checks: Checks) -> None:
     checks.add("validation Application targets the canary directory", source.get("path") == SOURCE.as_posix())
     checks.add("validation Application tracks main", source.get("targetRevision") == "main")
 
-    unexpected, missing = ksops_allowlist_diff(ksops_applications(ROOT))
+    discovery = discover_ksops(ROOT)
+    unexpected, missing = ksops_allowlist_diff(set(discovery.apps))
     checks.add("no unexpected ksops-enabled Application", not unexpected, str(unexpected))
     checks.add("every reviewed ksops Application is present", not missing, str(missing))
+    checks.add("ksops discovery is complete and fails closed", not discovery.errors, "; ".join(discovery.errors))
+    shape_errors = check_ksops_shapes(ROOT, discovery.apps)
+    checks.add("every reviewed ksops Application matches its reviewed shape", not shape_errors, "; ".join(shape_errors))
+    tree_errors = check_ksops_trees(ROOT, discovery.apps, expected)
+    checks.add("every ksops tree runs only the reviewed generator on sealed inputs", not tree_errors, "; ".join(tree_errors))
 
     generator = one(SOURCE / "ksops-generator.yaml")
     fn = yaml.safe_load(generator["metadata"]["annotations"]["config.kubernetes.io/function"])
