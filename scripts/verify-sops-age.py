@@ -21,6 +21,7 @@ APP_PATH = Path("gitops/infrastructure/sops-age-validation.yaml")
 SOURCE = Path("kubernetes/cluster/sops-age-validation")
 PROJECT_PATH = Path("gitops/projects/veridex.yaml")
 KSOPS_PLUGIN = {"name": "ksops"}
+DESTINATION_SERVER = "https://kubernetes.default.svc"
 # The libyaml loader is the same safe grammar, about ten times faster; PyYAML wheels ship it.
 _BASE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -70,6 +71,28 @@ KSOPS_GENERATOR_FIELDS = {"apiVersion", "kind", "metadata", "files"}
 # because the sidecar runs kustomize with --enable-alpha-plugins --enable-exec and a transformer can copy or move
 # the decrypted Secret.
 KUSTOMIZE_ALLOWED_KEYS = frozenset({"apiVersion", "kind", "resources", "generators", "namespace", "commonAnnotations", "labels"})
+# The only kustomization `labels` entry any ksops tree uses (surveyed 2026-10-09). `includeSelectors: false` matters: true
+# would rewrite selectors, and `fields` or `includeTemplates` would widen what a label touches.
+KUSTOMIZE_ALLOWED_LABELS = [{"pairs": {"app.kubernetes.io/part-of": "veridex"}, "includeSelectors": False}]
+# commonAnnotations may carry only an Argo CD sync wave. Any other annotation can change how Argo CD syncs or prunes a
+# resource (sync-options, hook, compare-options), so none is allowed in a ksops tree.
+KUSTOMIZE_ALLOWED_ANNOTATIONS = frozenset({"argocd.argoproj.io/sync-wave"})
+# The Application object itself. Everything the 13 reviewed Applications use, and nothing else: the shape check used to bind
+# only source, project and destination.namespace, so destination.server or .name, the Application's own namespace, annotations,
+# finalizers and sync policy could change without a failure.
+APPLICATION_TOP_KEYS = frozenset({"apiVersion", "kind", "metadata", "spec"})
+APPLICATION_METADATA_KEYS = frozenset({"name", "namespace", "annotations", "finalizers"})
+APPLICATION_ANNOTATIONS = frozenset({"argocd.argoproj.io/sync-wave"})
+APPLICATION_FINALIZERS = ["resources-finalizer.argocd.argoproj.io"]
+APPLICATION_SPEC_KEYS = frozenset({"project", "source", "destination", "syncPolicy", "ignoreDifferences"})
+APPLICATION_SYNC_KEYS = frozenset({"automated", "retry", "syncOptions"})
+APPLICATION_SYNC_OPTIONS = frozenset({"CreateNamespace=false", "RespectIgnoreDifferences=true"})
+APPLICATION_RETRY = {"limit": 5, "backoff": {"duration": "15s", "factor": 2, "maxDuration": "3m"}}
+# The one reviewed ignoreDifferences block: auth-service's replica count (an HPA owns it). Any other Application, or any other
+# content, hides drift and fails.
+APPLICATION_IGNORE_DIFFERENCES = {
+    "auth-service": [{"group": "apps", "kind": "Deployment", "name": "auth-service", "jsonPointers": ["/spec/replicas"]}],
+}
 # Function annotations kyaml honours, beyond the one the generator uses.
 FUNCTION_MARKERS = (FUNCTION_ANNOTATION, "config.k8s.io/function", "configFn")
 # The exact set of Argo CD Applications permitted to render through the ksops
@@ -338,6 +361,47 @@ def ksops_recipients(root: Path) -> set[str]:
     return {x.strip() for x in rule["age"].split(",")}
 
 
+def check_application_fields(key: tuple, app: dict, namespace: str) -> list[str]:
+    """Bind every field of a reviewed Application, not only its source."""
+    errors: list[str] = []
+    where = key[0]
+    name = key[1]
+    metadata = app.get("metadata") or {}
+    spec = app.get("spec") or {}
+    for extra in sorted(set(app) - APPLICATION_TOP_KEYS):
+        errors.append(f"{where}: unreviewed top-level key {extra!r}")
+    for extra in sorted(set(metadata) - APPLICATION_METADATA_KEYS):
+        errors.append(f"{where}: unreviewed metadata key {extra!r}")
+    if metadata.get("namespace") != "argocd":
+        errors.append(f"{where}: metadata.namespace must be argocd")
+    annotations = metadata.get("annotations") or {}
+    if not isinstance(annotations, dict) or set(annotations) - APPLICATION_ANNOTATIONS:
+        errors.append(f"{where}: only {sorted(APPLICATION_ANNOTATIONS)} is allowed in metadata.annotations")
+    if "finalizers" in metadata and metadata["finalizers"] != APPLICATION_FINALIZERS:
+        errors.append(f"{where}: metadata.finalizers must be exactly {APPLICATION_FINALIZERS}")
+    for extra in sorted(set(spec) - APPLICATION_SPEC_KEYS):
+        errors.append(f"{where}: unreviewed spec key {extra!r}")
+    destination = spec.get("destination")
+    if destination != {"server": DESTINATION_SERVER, "namespace": namespace}:
+        errors.append(f"{where}: spec.destination must be exactly {{server: {DESTINATION_SERVER}, namespace: {namespace}}} (no destination.name)")
+    sync = spec.get("syncPolicy")
+    if not isinstance(sync, dict):
+        errors.append(f"{where}: spec.syncPolicy must be a mapping")
+    else:
+        for extra in sorted(set(sync) - APPLICATION_SYNC_KEYS):
+            errors.append(f"{where}: unreviewed syncPolicy key {extra!r}")
+        if sync.get("automated") != {"prune": True, "selfHeal": True}:
+            errors.append(f"{where}: syncPolicy.automated must be exactly {{prune: true, selfHeal: true}}")
+        options = sync.get("syncOptions") or []
+        if not isinstance(options, list) or set(options) - APPLICATION_SYNC_OPTIONS:
+            errors.append(f"{where}: syncPolicy.syncOptions may use only {sorted(APPLICATION_SYNC_OPTIONS)} (never CreateNamespace=true, Replace, Prune=false, Delete=false or similar)")
+        if "retry" in sync and sync["retry"] != APPLICATION_RETRY:
+            errors.append(f"{where}: syncPolicy.retry differs from the reviewed {APPLICATION_RETRY}")
+    if spec.get("ignoreDifferences") != APPLICATION_IGNORE_DIFFERENCES.get(name):
+        errors.append(f"{where}: spec.ignoreDifferences differs from the reviewed value (only auth-service may have one)")
+    return errors
+
+
 def check_ksops_shapes(root: Path, apps: dict, shape: dict = KSOPS_SHAPE) -> list[str]:
     """Each allowlisted Application must match its reviewed shape exactly, not only by name."""
     errors: list[str] = []
@@ -353,6 +417,7 @@ def check_ksops_shapes(root: Path, apps: dict, shape: dict = KSOPS_SHAPE) -> lis
             errors.append(f"{key[0]}: source differs from the reviewed shape (one source, {path}, targetRevision main, plugin exactly ksops)")
         if spec.get("project") != "veridex" or (spec.get("destination") or {}).get("namespace") != namespace:
             errors.append(f"{key[0]}: project or destination namespace differs from the reviewed shape (veridex, {namespace})")
+        errors += check_application_fields(key, apps[key], namespace)
     return errors
 
 
@@ -385,6 +450,12 @@ def _check_tree(root: Path, directory: Path, namespace: str, recipients: set[str
     kustomization = docs[0] if docs and isinstance(docs[0], dict) else {}
     for name in sorted(set(kustomization) - KUSTOMIZE_ALLOWED_KEYS):
         errors.append(f"{rel(kfile)}: kustomization key {name!r} is not in the allowed set {sorted(KUSTOMIZE_ALLOWED_KEYS)} for a ksops tree")
+    if "labels" in kustomization and kustomization["labels"] != KUSTOMIZE_ALLOWED_LABELS:
+        errors.append(f"{rel(kfile)}: kustomization labels must be exactly {KUSTOMIZE_ALLOWED_LABELS}")
+    if "commonAnnotations" in kustomization:
+        common = kustomization["commonAnnotations"]
+        if not isinstance(common, dict) or set(common) - KUSTOMIZE_ALLOWED_ANNOTATIONS:
+            errors.append(f"{rel(kfile)}: commonAnnotations may carry only {sorted(KUSTOMIZE_ALLOWED_ANNOTATIONS)}")
     if kustomization.get("namespace") not in (None, namespace):
         errors.append(f"{rel(kfile)}: kustomization namespace {kustomization.get('namespace')!r} differs from the reviewed destination {namespace!r}")
     reviewed: set[Path] = set()

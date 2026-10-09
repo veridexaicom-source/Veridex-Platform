@@ -25,8 +25,8 @@ Role: builder. This record is repository inspection and local test output; it pr
   - Static mode now has 16 checks (was 12). The plan and `docs/security/sops-age.md` still say 12; those texts are not
     revised here.
 - `tests/test_verify_sops_age.py` (C4): 38 new tests against a copy of the real reviewed trees, one per reviewer case
-  A2 to A14 plus A15 and A16, and more (see below). 86 tests in the file: 13 existing, 38 from the first build, 29 from the
-  second-review fixes and 6 from the third-review fixes.
+  A2 to A14 plus A15 and A16, and more (see below). 110 tests in the file: 13 existing, 38 from the first build, 29 from the
+  second-review fixes, 6 from the third-review fixes and the rest from the Tier 2 gap closure.
 - `.github/workflows/ci.yml` (C5): step "Verify the ksops allowlist and its adversarial tests" in the required
   `Fast validations` job, with no path filter. PyYAML is already installed there by an earlier step.
 - `docs/security/secret-register.yml` (C6): the `veridex-workers` `ghcr-pull` entry no longer says no other pod uses it.
@@ -36,7 +36,7 @@ Role: builder. This record is repository inspection and local test output; it pr
 | Command | Result |
 | --- | --- |
 | `python3 scripts/verify-sops-age.py` | 16 of 16 checks passed |
-| `python3 -m unittest tests/test_verify_sops_age.py` (the CI command) | 86 tests, OK; 57 s to 171 s locally depending on machine load |
+| `python3 -m unittest tests/test_verify_sops_age.py` (the CI command) | 110 tests, OK; 1 to 5 minutes locally depending on machine load |
 | the same three cases with the libyaml loader removed | OK (fallback loader behaves the same) |
 | `python3 scripts/lint-secret-register.py` | passed |
 | `lint-provider-drift.py`, `validate-inventory.py`, `lint-ksops-overlay.py` | passed (17 of 17 for the overlay) |
@@ -131,6 +131,37 @@ values. The reviewer's suggestions, none done here: remove `argocd` from the `ve
 Application its own narrow project; add an admission policy so only the repo-server sidecar can mount the age-key Secret;
 require at least one review with code-owner review on `gitops/**`, `kubernetes/**`, `.sops.yaml` and this script.
 
+## Tier 2 adversarial review (incomplete) and the gaps it named (2026-10-09)
+
+The owner asked for a Tier 2 adversarial review on `claude-opus-5-5`. It stopped after the reading phase, again before any attack
+was run (a safety classifier ended its response), so **it is the second incomplete red-team pass and no independent reviewer has
+executed an attack against these fixes**. It recorded observations from reading only; the builder closed the two that were
+actionable. A third model (Fable) had earlier failed on a usage-credit error before reporting.
+
+| Gap named by the reader | Fix | Tests |
+| --- | --- | --- |
+| `check_ksops_shapes` bound only source, project and `destination.namespace`; `destination.server` or `.name`, the Application's own namespace, annotations, finalizers, `syncPolicy` and `ignoreDifferences` could change unnoticed | `check_application_fields` binds every field of a reviewed Application to the values the 13 Applications use today: top-level, metadata and spec key sets; `metadata.namespace: argocd`; annotations only the sync wave; finalizers only the resources finalizer; `destination` exactly `{server, namespace}`; `syncPolicy` keys, `automated` exactly `{prune: true, selfHeal: true}`, `syncOptions` only `CreateNamespace=false` and `RespectIgnoreDifferences=true`, `retry` exactly the reviewed value; `ignoreDifferences` only on `auth-service` and exactly the replica-count block | `test_the_destination_*`, `test_a_different_*`, `test_an_extra_*`, `test_a_sync_*`, `test_an_added_finalizer_*`, `test_create_namespace_true_*`, `test_changed_*`, `test_ignore_differences_*`, `test_removed_ignore_*`, `test_the_cli_rejects_a_destination_change` |
+| `labels` and `commonAnnotations` are allowed kustomization keys but their values were not checked | `labels` must equal the one entry the trees use (`part-of: veridex`, `includeSelectors: false`); `commonAnnotations` may carry only the sync wave | `test_selector_rewriting_*`, `test_extra_label_*`, `test_label_fields_*`, `test_labels_added_*`, `test_common_annotations_*`, `test_the_reviewed_common_annotation_is_accepted` |
+
+A mutation test of these controls (15 mutants, each disabling one rule in a copy of the verifier, run against the new tests) caught all 15. The
+harness is a scratch script and is not committed.
+
+Why the values matter, checked with real kustomize (`kubectl kustomize`, embedded v5.7.1, `VERIFIED` on plain Secret and Deployment
+resources): `commonAnnotations` and `labels` are written onto every resource including a Secret, `includeSelectors: true` rewrites a
+Deployment's `matchLabels`, and an annotation such as `argocd.argoproj.io/hook: PreSync` or `sync-options: Prune=false,Delete=false`
+lands on the resource, where Argo CD reads it. That the same holds for the output of the ksops generator is `ASSUMED`: the
+generator's output is a kustomize resource like any other, but it was not run (running it needs the age key).
+
+Survey before writing the rules (read-only, `VERIFIED`): the 13 Applications use only `project`, `source`, `destination`, `syncPolicy`
+and one `ignoreDifferences`; `destination` has exactly `server` and `namespace`; the only annotation is the sync wave; one has the
+resources finalizer; 2 of the 13 have no `syncOptions` and 2 have no `retry`, so those are optional, not required. Of the 13 trees,
+three carry `labels` or `commonAnnotations`, all with the reviewed values.
+
+Parser-differential attacks run by the builder against `c4ccb61` (15 cases, throwaway copies, same result under the pure-Python YAML
+loader): 11 caught; 4 missed and judged not exploitable (`ASSUMED`, Argo CD matches plugin names and `kind` exactly): plugin name
+`'ksops '`, `KSOPS`, a list-valued name, and `kind: application`. A 6000-deep nested-bracket file crashes the libyaml C parser (process
+death, a non-zero exit, so fail-closed but with no message).
+
 ## Limits and what remains
 
 - EG8 is not yet `PASS`. It needs a CI run that executes both commands on the merge commit, and the owner's recorded
@@ -156,4 +187,4 @@ require at least one review with code-owner review on `gitops/**`, `kubernetes/*
   files outside the build root applies. The verifier no longer relies on that for ksops trees: resource files and
   directories must stay inside the reviewed tree.
 - The tests copy `gitops/` and `kubernetes/` (about 4 MB) per case and take 57 s to 171 s locally depending on load; the CI
-  duration on a Linux runner is not yet measured, and the required job has a 15-minute timeout.
+  duration on a Linux runner for the previous commit was 7 m 46 s for the whole required job, which has a 15-minute timeout.

@@ -694,6 +694,120 @@ class KsopsSecondReviewAdversarial(unittest.TestCase):
         self._symlink(self.root / "kubernetes/applications/site-link", self.root / "kubernetes/applications/site")
         self.rejected_by("discovery", "a symlink is not reviewable")
 
+    # -- Tier 2 reading: every Application field and every label or annotation value is bound ------
+
+    TW = "gitops/applications/temporal-workers.yaml"
+    TW_TREE = "kubernetes/applications/temporal-workers"
+
+    def test_the_destination_name_instead_of_the_server_is_rejected(self) -> None:
+        self.edit(self.TW, "    server: https://kubernetes.default.svc\n", "    name: in-cluster\n")
+        self.rejected_by("shape", "spec.destination must be exactly")
+
+    def test_a_different_destination_server_is_rejected(self) -> None:
+        self.edit(self.TW, "server: https://kubernetes.default.svc", "server: https://attacker.invalid:6443")
+        self.rejected_by("shape", "spec.destination must be exactly")
+
+    def test_an_extra_destination_key_is_rejected(self) -> None:
+        self.edit(self.TW, "    namespace: veridex-workers\n  syncPolicy:", "    namespace: veridex-workers\n    name: other\n  syncPolicy:")
+        self.rejected_by("shape", "spec.destination must be exactly")
+
+    def test_a_different_application_namespace_is_rejected(self) -> None:
+        self.edit(self.TW, "  name: temporal-workers\n  namespace: argocd\n", "  name: temporal-workers\n  namespace: kube-system\n")
+        self.rejected_by("shape", "metadata.namespace must be argocd")
+
+    def test_a_sync_annotation_other_than_the_wave_is_rejected(self) -> None:
+        self.edit(self.TW, '    argocd.argoproj.io/sync-wave: "5"\n', '    argocd.argoproj.io/sync-wave: "5"\n    argocd.argoproj.io/sync-options: Prune=false\n')
+        self.rejected_by("shape", "is allowed in metadata.annotations")
+
+    def test_an_added_finalizer_is_rejected(self) -> None:
+        self.edit(self.TW, "  namespace: argocd\n  annotations:", "  namespace: argocd\n  finalizers:\n    - example.invalid/hold\n  annotations:")
+        self.rejected_by("shape", "metadata.finalizers must be exactly")
+
+    def test_an_extra_metadata_key_is_rejected(self) -> None:
+        self.edit(self.TW, "  namespace: argocd\n  annotations:", "  namespace: argocd\n  labels:\n    x: y\n  annotations:")
+        self.rejected_by("shape", "unreviewed metadata key")
+
+    def test_an_extra_spec_key_is_rejected(self) -> None:
+        self.edit(self.TW, "spec:\n  project: veridex\n", "spec:\n  project: veridex\n  revisionHistoryLimit: 1\n")
+        self.rejected_by("shape", "unreviewed spec key")
+
+    def test_an_extra_top_level_key_is_rejected(self) -> None:
+        self.edit(self.TW, "spec:\n  project: veridex\n", "status: {}\nspec:\n  project: veridex\n")
+        self.rejected_by("shape", "unreviewed top-level key")
+
+    def test_create_namespace_true_is_rejected(self) -> None:
+        self.edit(self.TW, "CreateNamespace=false", "CreateNamespace=true")
+        self.rejected_by("shape", "syncOptions may use only")
+
+    def test_a_replace_or_no_prune_sync_option_is_rejected(self) -> None:
+        for option in ("Replace=true", "Prune=false", "Delete=false", "ServerSideApply=true"):
+            with self.subTest(option=option):
+                self.tearDown()
+                self.setUp()
+                self.edit(self.TW, "      - CreateNamespace=false\n", f"      - CreateNamespace=false\n      - {option}\n")
+                self.rejected_by("shape", "syncOptions may use only")
+
+    def test_an_extra_sync_policy_key_is_rejected(self) -> None:
+        self.edit(self.TW, "  syncPolicy:\n    automated:", "  syncPolicy:\n    managedNamespaceMetadata:\n      labels: {x: y}\n    automated:")
+        self.rejected_by("shape", "unreviewed syncPolicy key")
+
+    def test_changed_automation_is_rejected(self) -> None:
+        self.edit(self.TW, "      prune: true\n", "      prune: false\n")
+        self.rejected_by("shape", "syncPolicy.automated must be exactly")
+
+    def test_a_changed_retry_policy_is_rejected(self) -> None:
+        self.edit(self.TW, "      limit: 5\n", "      limit: 500\n")
+        self.rejected_by("shape", "syncPolicy.retry differs")
+
+    def test_ignore_differences_on_another_application_is_rejected(self) -> None:
+        self.edit(self.TW, "  syncPolicy:\n    automated:", "  ignoreDifferences:\n    - group: \"\"\n      kind: Secret\n      jsonPointers:\n        - /data\n  syncPolicy:\n    automated:")
+        self.rejected_by("shape", "spec.ignoreDifferences differs")
+
+    def test_changed_ignore_differences_on_auth_service_is_rejected(self) -> None:
+        self.edit("gitops/applications/auth-service.yaml", "        - /spec/replicas\n", "        - /spec/replicas\n        - /spec/template\n")
+        self.rejected_by("shape", "spec.ignoreDifferences differs")
+
+    def test_removed_ignore_differences_on_auth_service_is_rejected(self) -> None:
+        path = self.root / "gitops/applications/auth-service.yaml"
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        del doc["spec"]["ignoreDifferences"]
+        path.write_text(yaml.safe_dump(doc), encoding="utf-8", newline="\n")
+        self.rejected_by("shape", "spec.ignoreDifferences differs")
+
+    def test_selector_rewriting_labels_are_rejected(self) -> None:
+        self.edit(f"{self.TW_TREE}/kustomization.yaml", "includeSelectors: false", "includeSelectors: true")
+        self.rejected_by("tree", "kustomization labels must be exactly")
+
+    def test_extra_label_pairs_are_rejected(self) -> None:
+        self.edit(f"{self.TW_TREE}/kustomization.yaml", "      app.kubernetes.io/part-of: veridex\n", "      app.kubernetes.io/part-of: veridex\n      injected: x\n")
+        self.rejected_by("tree", "kustomization labels must be exactly")
+
+    def test_label_fields_or_template_flags_are_rejected(self) -> None:
+        self.edit(f"{self.TW_TREE}/kustomization.yaml", "    includeSelectors: false\n", "    includeSelectors: false\n    includeTemplates: true\n")
+        self.rejected_by("tree", "kustomization labels must be exactly")
+
+    def test_labels_added_to_a_tree_that_had_none_are_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "labels:\n  - pairs: {x: y}\n    includeSelectors: true\ngenerators:\n")
+        self.rejected_by("tree", "kustomization labels must be exactly")
+
+    def test_common_annotations_other_than_the_wave_are_rejected(self) -> None:
+        for key in ("argocd.argoproj.io/hook", "argocd.argoproj.io/sync-options", "argocd.argoproj.io/compare-options"):
+            with self.subTest(key=key):
+                self.tearDown()
+                self.setUp()
+                self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", f"commonAnnotations:\n  {key}: x\ngenerators:\n")
+                self.rejected_by("tree", "commonAnnotations may carry only")
+
+    def test_the_reviewed_common_annotation_is_accepted(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "commonAnnotations:\n  argocd.argoproj.io/sync-wave: \"-2\"\ngenerators:\n")
+        self.assertEqual(self.errors()["tree"], [])
+
+    def test_the_cli_rejects_a_destination_change(self) -> None:
+        self.edit(self.TW, "server: https://kubernetes.default.svc", "server: https://attacker.invalid:6443")
+        result = self.cli()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL  every reviewed ksops Application matches its reviewed shape", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
