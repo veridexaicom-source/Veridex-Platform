@@ -20,7 +20,7 @@ MUTANTS = [
     ("main: checker failure ignored", "            if checker.returncode != 0:\n                failed += 1", "            if checker.returncode != 0:\n                pass"),
     ("main: checker input error passes", "            if checker.returncode != 0:", "            if checker.returncode == 1:"),
     ("main: wrong role passed to the checker", '"--role", role, "--node-name", name, "--node-ip", ip', '"--role", "server", "--node-name", name, "--node-ip", ip'),
-    ("main: wrong address passed to the checker", '"--node-name", name, "--node-ip", ip, "--file", str(path)', '"--node-name", name, "--node-ip", "10.2.1.10", "--file", str(path)'),
+    ("main: wrong address passed to the checker", '"--node-name", name, "--node-ip", ip, "--file", str(path)', '"--node-name", name, "--node-ip", "192.0.2.1", "--file", str(path)'),
     ("main: unexpected files tolerated", "        if extra:\n            print", "        if False:\n            print"),
     ("main: failures exit 0", "        return 1 if failed else 0", "        return 0"),
     ("main: directory not removed", "        shutil.rmtree(target, ignore_errors=True)", "        pass"),
