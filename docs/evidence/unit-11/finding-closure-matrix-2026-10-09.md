@@ -1,9 +1,9 @@
 # Unit 11: finding closure matrix (2026-10-09)
 
-- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 10 (supersedes the earlier versions of this matrix).
+- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 11 (supersedes the earlier versions of this matrix).
 - **Purpose:** one place that shows, for every finding from the reviews so far, where the plan closes it, which deliverable and Exit Gate carry it, and which test proves it. A finding is not closed by plan text alone: the "State" column says whether it is closed in code, in plan text only, or open. `PLAN` means the design is written in revision 8 and nothing is built; no maturity state moves.
 - **Role:** planning agent (Sonnet 5.5). Static record, proof class `static`. It proves no behaviour.
-- **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-), `plan-rev8-review-iteration1-2026-10-09.md` (R8-), `plan-rev9-review-iteration2-2026-10-09.md` (R9-).
+- **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-), `plan-rev8-review-iteration1-2026-10-09.md` (R8-), `plan-rev9-review-iteration2-2026-10-09.md` (R9-), `plan-rev10-review-iteration3-2026-10-09.md` (R10-).
 
 ## R7 findings (plan revision 7 review) — closed in revision 8 text
 
@@ -52,6 +52,21 @@
 | R9-5 rule 15 contradicts the design, misses agent paths | 8.4 rule 15: separate task files `guard-render.yml`, `guard-files.yml`, `guard-node.yml`; agent patterns added | D1, D8; EG1 | Rule 15 baseline on the real tree and mutants | `PLAN` |
 | R9-6 optional env file form | 8.1 (B): `(ignore_errors=yes)` form | D6 `host`; EG8 | Fixture with an optional file | `PLAN` |
 | R9-7 stale text | Document Control, manifest revision labels, matrix rows, independence note, 8.1 | none (text) | none | `PLAN` |
+
+## R10 findings (hardening-loop iteration 3 on revision 10) — closed in revision 11 text
+
+| ID | Plan section | Deliverable and gate | Test that will prove it | State |
+| --- | --- | --- | --- | --- |
+| R10-1 `backup: true` breaks (B) and loops the restore | 8.1 (B), (D): only `*.conf` names count in the drop-in listing and both snapshots | D8; EG13 | Scratch-host case: a legitimate `override.conf` change on a correct node passes with its backup copy present | `PLAN` (failure shown by the reviewer on 2.21.4) |
+| R10-2 false `-vvv` no-token claim | 8.1 output hygiene, 11, 3.3, 15: claim narrowed to runs with the installer skipped and verbosity below 3; evidence captured below `-vvv`; dated residual | D8, D10; EG10, EG12, EG13 | Leak test at each (B) task with the installer skipped | `PLAN` (token print shown by the reviewer) |
+| R10-3 freshness reads stale values on agents | 8.1 (C): `MainPID` change and `ActiveState` not `deactivating` inside the `until` when a restart is expected; `@` stripped; `man systemctl` cited (`DOCUMENTED`) | D8; EG10, EG13 | Fixed-timestamp unit tests; scratch-host agent restart | `PLAN` (node systemd 255 `ASSUMED`) |
+| R10-4 rule 15 flags the firewall role and the plan's own rescue | 8.4 rule 15: exact k3s unit paths, restore tasks reviewed by name, `shell` not parsed, script output recorded in EG1 evidence | D1; EG1 | Rule 15 baseline on the real tree | `PLAN` |
+| R10-5 wrong recovery path | 8.1 Restore, 15: no existing procedure; manual, owner-authorized path prototyped by EG13 | D8; EG13 | EG13 prototype | `PLAN` |
+| R10-6 `no_log` hides the checker reason | 8.1 output hygiene: rescue prints only `.msg` and the checker's `stdout_lines` | D8; EG10, EG13 | Leak and readability tests | `PLAN` |
+| R10-7 EG6 loophole | 2 independence note, 13 EG6: model that wrote none of the code, whatever the harness | EG6 | Review record model check | `PLAN` |
+| R10-8 plan too large, D8 keeps changing | 3 provisional-design paragraph; OD-10 (split D8/D10 into their own plan, prototype first); recommendation stated | owner | none (a decision) | `PLAN`; owner decision OD-10 open |
+| R10-9 `_k3s_b_started` leaks between plays | 8.1 Restore: set `false` at the start of the block | D8; EG13 | Second-play test | `PLAN` |
+| R10-10 consistency | D9 row Exit Gate column; (C) server/agent read split; "move daemon-reload" wording | D9, D8 | Reference check script | `PLAN` |
 
 ## T4 findings (review of head `7a8d91f`)
 
