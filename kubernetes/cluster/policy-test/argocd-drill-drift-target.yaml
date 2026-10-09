@@ -1,0 +1,19 @@
+# Unit 3 / AR-1 D3: the disposable drift target for the Argo CD controller
+# recovery drill (docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md).
+#
+# Nothing mounts or reads this ConfigMap, so deleting it during the drill
+# affects no workload. The drill deletes it while the controller is stopped and
+# expects Argo CD (self-heal, application `policy-test`) to recreate it.
+#
+# It must NOT carry veridex.io/policy-test-run: test cleanup deletes by that
+# label and would remove the drill target.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-drill-drift-target
+  namespace: veridex-policy-test
+  labels:
+    app.kubernetes.io/name: argocd-drill-drift-target
+    app.kubernetes.io/part-of: veridex-unit-3-drill
+data:
+  purpose: disposable drift target for the Argo CD controller recovery drill

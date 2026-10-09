@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` 2026-10-08 for plan and harness (D1) only. The live drill (D2) is not authorized; it needs a separate explicit authorization under `.claude/CLAUDE.md` section 12. The PVC prune question in 8.1 remains `UNKNOWN` and must be answered before that authorization |
+| Status | `APPROVED` 2026-10-08 for plan and harness (D1). Live drill (D2) authorized by the repository owner on 2026-10-09 in session ("I authorize live drill under .claude/CLAUDE.md §12"); scope, blast radius and expiry are in 8.1. The PVC prune question in 8.1 is answered from Git (low risk); two live reads remain, both covered by EG1 preflight |
 | Plan ID | `AR-1` |
 | Plan revision | `1` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
@@ -152,6 +152,10 @@ Rejected alternatives: GitOps-delivered Job with delete rights (grants standing 
 Why a restart should be safe, `ASSUMED` until D2: on start the controller rebuilds its cache and compares Git to live. With Git equal to live it should change nothing. A failed manifest render is a comparison error, not an empty desired state, so it should not prune. EG3 tests this.
 
 Worst case if that assumption is wrong: 27 applications prune, among them `main-cnpg`, `auth-cnpg` and `minio`, which own stateful objects. Whether a prune could remove a PVC is `UNKNOWN`. The owner should confirm this before authorizing; the control is the EG1 requirement that nothing is OutOfSync.
+
+PVC prune answer (2026-10-09, `VERIFIED` against `origin/main` manifests; live reads still open): the MinIO and NATS PVCs come from StatefulSet `volumeClaimTemplates` that carry no Argo labels or annotations, and no CNPG `Cluster` sets `inheritedMetadata`, so Argo CD does not track those PVCs and cannot prune them. The only PVCs declared in Git are `loki-pvc.yaml` and `vmsingle-pvc.yaml`, both `Prune=false,Delete=false`. Risk: low. Still `UNKNOWN`: the live `application.resourceTrackingMethod` in `argocd-cm`, and whether any live PVC carries a tracking marker. EG1 records every PVC and requires nothing OutOfSync.
+
+Section 12 authorization (owner, 2026-10-09, in session): scope is E1 and E2 only, using the three allowed actions above; blast radius is the Argo CD application controller (reconciliation pauses for at most 300 s) and the drift ConfigMap `argocd-drill-drift-target` (D3); rollback is section 14; expiry is 24 hours after the merge of D3, after which a new authorization is needed. Preconditions: D3 merged and tracked by `policy-test`, `main` frozen for the window, the owner at the keyboard for break-glass steps.
 
 ### 8.2 State and Data Model
 
