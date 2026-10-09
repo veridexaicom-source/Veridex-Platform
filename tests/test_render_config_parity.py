@@ -370,7 +370,8 @@ class RenderJobTests(unittest.TestCase):
     def test_a_second_run_reports_no_change(self):
         target = self.root / "out"
         target.mkdir()
-        env = dict(os.environ, ANSIBLE_CONFIG=str(self.root / "ansible/ansible.cfg"))
+        env = dict(os.environ, ANSIBLE_CONFIG=str(self.root / "ansible/ansible.cfg"),
+                   ANSIBLE_ROLES_PATH=str(self.root / "ansible/roles"))
         for _ in range(2):
             result = subprocess.run([ANSIBLE, "playbooks/render-k3s-config.yml", "-e", f"render_dir={target}"],
                                     cwd=self.root / "ansible", env=env, capture_output=True, text=True)
@@ -411,13 +412,15 @@ class RenderJobTests(unittest.TestCase):
         self.attack("ansible/playbooks/render-k3s-config.yml", "hosts: k3s_servers:k3s_agents", "hosts: k3s_servers")
 
     def test_a_relative_render_directory_is_refused(self):
-        env = dict(os.environ, ANSIBLE_CONFIG=str(self.root / "ansible/ansible.cfg"))
+        env = dict(os.environ, ANSIBLE_CONFIG=str(self.root / "ansible/ansible.cfg"),
+                   ANSIBLE_ROLES_PATH=str(self.root / "ansible/roles"))
         result = subprocess.run([ANSIBLE, "playbooks/render-k3s-config.yml", "-e", "render_dir=relative/dir"],
                                 cwd=self.root / "ansible", env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
 
     def test_a_missing_render_directory_variable_is_refused(self):
-        env = dict(os.environ, ANSIBLE_CONFIG=str(self.root / "ansible/ansible.cfg"))
+        env = dict(os.environ, ANSIBLE_CONFIG=str(self.root / "ansible/ansible.cfg"),
+                   ANSIBLE_ROLES_PATH=str(self.root / "ansible/roles"))
         result = subprocess.run([ANSIBLE, "playbooks/render-k3s-config.yml"],
                                 cwd=self.root / "ansible", env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
@@ -460,6 +463,7 @@ FAKE = """import json, os, pathlib, stat, sys
 args = sys.argv[1:]
 target = pathlib.Path([a for a in args if a.startswith("render_dir=")][0].split("=", 1)[1])
 json.dump({"env": sorted(os.environ), "cwd": os.getcwd(), "cfg": os.environ.get("ANSIBLE_CONFIG"),
+           "roles": os.environ.get("ANSIBLE_ROLES_PATH"),
            "mode": stat.S_IMODE(os.stat(target).st_mode), "args": args}, open(os.environ["FAKE_LOG"], "w"))
 mode = os.environ.get("FAKE_MODE", "fail")
 if mode == "fail":
@@ -520,6 +524,12 @@ class RenderScriptFakeTests(unittest.TestCase):
         self.assertEqual(pathlib.Path(logged["cwd"]).resolve(), (REPO / "ansible").resolve())
         self.assertEqual(pathlib.Path(logged["cfg"]).resolve(), (REPO / "ansible" / "ansible.cfg").resolve())
         self.assertIn("playbooks/render-k3s-config.yml", logged["args"])
+
+    def test_a_relative_roles_path_in_the_environment_is_replaced_by_the_repository_roles(self):
+        self.run_script("fail", {"ANSIBLE_ROLES_PATH": "ansible/roles"})
+        roles = self.logged()["roles"]
+        self.assertEqual(pathlib.Path(roles).resolve(), (REPO / "ansible" / "roles").resolve())
+        self.assertTrue(pathlib.Path(roles).is_absolute())
 
     @unittest.skipIf(os.name == "nt", "POSIX permissions")
     def test_the_render_directory_is_private(self):

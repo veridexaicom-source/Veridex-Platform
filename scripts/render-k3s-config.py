@@ -40,6 +40,7 @@ def inventory_hosts(repo: pathlib.Path) -> list[tuple[str, str, str]]:
 def render(repo: pathlib.Path, ansible_playbook: str, target: pathlib.Path) -> int:
     env = {key: value for key, value in os.environ.items() if key not in SECRET_ENV}
     env["ANSIBLE_CONFIG"] = str(repo / "ansible" / "ansible.cfg")
+    env["ANSIBLE_ROLES_PATH"] = str(repo / "ansible" / "roles")  # CI sets a relative one that breaks under cwd=ansible/
     env["ANSIBLE_NOCOLOR"] = "1"
     result = subprocess.run(
         [ansible_playbook, PLAYBOOK, "-e", f"render_dir={target}"],

@@ -11,6 +11,7 @@ MUTANTS = [
     ("secrets: access key kept", 'SECRET_ENV = ("K3S_TOKEN", "ETCD_S3_ACCESS_KEY", "ETCD_S3_SECRET_KEY")', 'SECRET_ENV = ("K3S_TOKEN", "ETCD_S3_SECRET_KEY")'),
     ("secrets: secret key kept", 'SECRET_ENV = ("K3S_TOKEN", "ETCD_S3_ACCESS_KEY", "ETCD_S3_SECRET_KEY")', 'SECRET_ENV = ("K3S_TOKEN", "ETCD_S3_ACCESS_KEY")'),
     ("secrets: environment not filtered", "env = {key: value for key, value in os.environ.items() if key not in SECRET_ENV}", "env = dict(os.environ)"),
+    ("render: roles path left to the environment", '    env["ANSIBLE_ROLES_PATH"] = str(repo / "ansible" / "roles")', "    pass"),
     ("render: ansible config not set", '    env["ANSIBLE_CONFIG"] = str(repo / "ansible" / "ansible.cfg")', "    pass"),
     ("render: runs in the repo root", 'cwd=repo / "ansible", env=env', "cwd=repo, env=env"),
     ("render: failure tolerated", "    if result.returncode != 0:\n        print(\"RENDER FAILED", "    if False:\n        print(\"RENDER FAILED"),
