@@ -13,10 +13,12 @@ A spec is tests/mutation/mutants_<name>.py with:
 The runner never touches the working tree. It clones the repository HEAD into one
 temporary clone per job, overlays the working tree's modified and untracked files
 (so unreleased work is mutated too), checks that the unmutated tests pass, then
-applies one mutant at a time in a clone and runs the tests. A mutant is KILLED when
-the tests fail or time out, SURVIVED when they pass, and STALE when its `old` text
-does not occur exactly once (the list is out of date). Exit 0 only when every
-mutant is killed and none is stale. Unit 11 plan: docs/Engineering Documents/
+applies one mutant at a time in a clone and runs the tests. A mutant is KILLED only when
+the tests fail; SURVIVED when they pass; STALE when its `old` text does not occur exactly
+once (the list is out of date); NOOP when `new` equals `old`; INVALID when the mutated
+source does not compile (a syntax error proves nothing); TIMEOUT when the tests hang (a
+hang is not a kill); BASELINE when the unmutated tests fail in that clone. Exit 0 only
+when every mutant is KILLED. Unit 11 plan: docs/Engineering Documents/
 unit-11-node-identity-plan.md (EG1, EG2; Tier 2 finding T2-9).
 """
 
@@ -32,9 +34,12 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-REPO = pathlib.Path(__file__).resolve().parents[2]
-SPEC_DIR = pathlib.Path(__file__).resolve().parent
-TIMEOUT_SECONDS = 600
+sys.dont_write_bytecode = True  # loading a spec must not leave __pycache__ in the repository it reads
+
+# MUTANTS_REPO lets the runner's own tests point it at a small throwaway repository.
+REPO = pathlib.Path(os.environ.get("MUTANTS_REPO") or pathlib.Path(__file__).resolve().parents[2])
+SPEC_DIR = REPO / "tests" / "mutation" if os.environ.get("MUTANTS_REPO") else pathlib.Path(__file__).resolve().parent
+TIMEOUT_SECONDS = int(os.environ.get("MUTANTS_TIMEOUT") or 600)
 
 
 def load_spec(name: str):
@@ -70,15 +75,15 @@ def read_lf(path: pathlib.Path) -> str:
     return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
-def run_tests(clone: pathlib.Path, tests: list[str]) -> bool:
-    """True when the tests pass."""
+def run_tests(clone: pathlib.Path, tests: list[str]) -> str:
+    """"pass", "fail" or "timeout"."""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     try:
         result = subprocess.run([sys.executable, "-m", "unittest", *tests], cwd=clone, env=env,
                                 capture_output=True, timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        return False
-    return result.returncode == 0
+        return "timeout"
+    return "pass" if result.returncode == 0 else "fail"
 
 
 def main() -> int:
@@ -108,23 +113,30 @@ def main() -> int:
             make_clone(clone)
             clones.append(clone)
         original = read_lf(clones[0] / spec.TARGET)
-        if not run_tests(clones[0], list(spec.TESTS)):
-            print("BASELINE FAILED: the unmutated tests do not pass; fix them before mutating")
-            return 2
 
         def apply(job: int, mutant: tuple[str, str, str]) -> tuple[str, str]:
             name, old, new = mutant
             if original.count(old) != 1:
                 return name, f"STALE (anchor occurs {original.count(old)} times)"
+            if new == old:
+                return name, "NOOP"
+            mutated = original.replace(old, new, 1)
+            try:
+                compile(mutated, spec.TARGET, "exec")
+            except (SyntaxError, ValueError):
+                return name, "INVALID"
             clone = clones[job]
-            (clone / spec.TARGET).write_bytes(original.replace(old, new, 1).encode("utf-8"))
-            killed = not run_tests(clone, list(spec.TESTS))
+            (clone / spec.TARGET).write_bytes(mutated.encode("utf-8"))
+            outcome = run_tests(clone, list(spec.TESTS))
             (clone / spec.TARGET).write_bytes(original.encode("utf-8"))
-            return name, "KILLED" if killed else "SURVIVED"
+            return name, {"fail": "KILLED", "pass": "SURVIVED", "timeout": "TIMEOUT"}[outcome]
 
         # One worker per clone; each takes every jobs-th mutant, so no clone is shared.
         def worker(job: int) -> list[tuple[int, tuple[str, str]]]:
-            return [(i, apply(job, mutants[i])) for i in range(job, len(mutants), jobs)]
+            mine = list(range(job, len(mutants), jobs))
+            if mine and run_tests(clones[job], list(spec.TESTS)) != "pass":
+                return [(i, (mutants[i][0], "BASELINE")) for i in mine]
+            return [(i, apply(job, mutants[i])) for i in mine]
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             collected = [item for chunk in pool.map(worker, range(jobs)) for item in chunk]
@@ -134,11 +146,10 @@ def main() -> int:
 
     for name, verdict in results:
         print(f"{verdict:9} {name}")
-    survived = [n for n, v in results if v == "SURVIVED"]
-    stale = [n for n, v in results if v.startswith("STALE")]
-    killed = sum(1 for _, v in results if v == "KILLED")
-    print(f"mutants: {len(results)}  killed: {killed}  survived: {len(survived)}  stale: {len(stale)}")
-    return 0 if not survived and not stale else 1
+    count = lambda verdict: sum(1 for _, v in results if v.startswith(verdict))
+    print(f"mutants: {len(results)}  killed: {count('KILLED')}  survived: {count('SURVIVED')}  stale: {count('STALE')}"
+          f"  noop: {count('NOOP')}  invalid: {count('INVALID')}  timeout: {count('TIMEOUT')}  baseline: {count('BASELINE')}")
+    return 0 if count("KILLED") == len(results) else 1
 
 
 if __name__ == "__main__":

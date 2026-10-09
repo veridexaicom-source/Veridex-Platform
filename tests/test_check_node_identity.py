@@ -183,9 +183,6 @@ class StaticTests(unittest.TestCase):
     def test_indented_duplicate_key(self):
         self.assert_fails("agent", AGENT + "\nextra:\n  node-ip: 192.0.2.50\n", "node-ip")
 
-    def test_jinja_include(self):
-        self.assert_fails("agent", AGENT + "\n{% include 'more.j2' %}\n", "another template")
-
     def test_drop_in_directory_under_ansible(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -211,12 +208,6 @@ class StaticTests(unittest.TestCase):
 
     def test_agent_must_not_set_advertise_address(self):
         self.assert_fails("agent", AGENT + "\nadvertise-address: {{ ansible_host }}\n", "outside its required key")
-
-    def test_every_jinja_include_form_fails(self):
-        for tag in ("{% include 'x' %}", "{%- include 'x' -%}", "{% import 'x' as y %}",
-                    "{% from 'x' import y %}", "{% extends 'x' %}"):
-            with self.subTest(tag):
-                self.assert_fails("agent", AGENT + f"\n{tag}\n", "another template")
 
     def test_multiline_jinja_comment_is_ignored(self):
         text = AGENT + "\n{# first line\n " + EXTERNAL + "\n last line #}\n"
@@ -423,7 +414,7 @@ class LiveTests(unittest.TestCase):
                                                                 f"a1: {{private_ip: {PUBLIC}}}"), encoding="utf-8")
         code, out, err = self.live()
         self.assertEqual(code, 1)
-        self.assertIn("check 7: a1", out)
+        self.assertIn("check 7: 'a1'", out)
         self.assertIn(cni.OUTSIDE, out)
         self.assertNotIn(PUBLIC, out + err)
 
@@ -475,6 +466,103 @@ class LiveTests(unittest.TestCase):
         code, out, err = self.live(nodes)
         self.assertEqual(code, 0, out + err)
 
+    # Re-review T2R-5: a hostile node name or taint effect cannot add or forge output lines.
+    def test_hostile_node_name_cannot_forge_an_output_line(self):
+        for name in ("x\nPASS: node identity live", "x\r\nPASS: node identity live", "x\x1b[2Jboom", "x\u2028y"):
+            with self.subTest(name):
+                nodes = self.mutated(lambda i: i.append(node(name, "192.0.2.99")))
+                code, out, err = self.live(nodes)
+                self.assertEqual(code, 1)
+                for line in out.splitlines():
+                    self.assertTrue(line.startswith(("FAIL:", "node identity live: FAIL")), repr(line))
+                self.assertNotIn("\x1b", out + err)
+
+    def test_long_node_name_is_shortened(self):
+        nodes = self.mutated(lambda i: i.append(node("n" * 50000, "192.0.2.99")))
+        code, out, _ = self.live(nodes)
+        self.assertEqual(code, 1)
+        self.assertLess(max(len(line) for line in out.splitlines()), 200)
+        self.assertIn("...", out)
+
+    def test_hostile_taint_effect_is_clipped_and_escaped(self):
+        taint = {"key": TAINT, "effect": "x\nPASS: node identity live" + "y" * 500}
+        code, out, _ = self.live(self.mutated(lambda i: i[2]["spec"].setdefault("taints", []).append(taint)))
+        self.assertEqual(code, 1)
+        self.assertLess(max(len(line) for line in out.splitlines()), 300)
+        for line in out.splitlines():
+            self.assertTrue(line.startswith(("FAIL:", "node identity live: FAIL")), repr(line))
+
+    def test_clip(self):
+        self.assertEqual(cni.clip("abc"), "'abc'")
+        self.assertEqual(cni.clip("a\nb"), "'a\\nb'")
+        self.assertEqual(cni.clip(None), "'None'")
+        long = cni.clip("z" * 1000)
+        self.assertEqual(len(long), cni.NAME_LIMIT)
+        self.assertTrue(long.endswith("..."))
+        self.assertEqual(len(cni.clip("z" * (cni.NAME_LIMIT - 2))), cni.NAME_LIMIT)  # exactly at the limit: not shortened
+
+    # Re-review T2R-6: input shapes that must stop the run instead of passing.
+    def test_duplicate_json_keys_exit_2(self):
+        dup_spec = json.dumps(GOOD_NODES).replace('"spec": {}', '"spec": {}, "spec": {"taints": []}', 1)
+        self.assertIn('"spec": {}, "spec"', dup_spec)
+        code, _, err = self.live(raw_nodes=dup_spec)
+        self.assertEqual(code, 2, err)
+        self.assertIn("ValueError", err)
+        code, _, err = self.live_bytes(json.dumps(GOOD_NODES).encode("utf-8"),
+                                       b'{"kind": "Namespace", "kind": "Namespace"}')
+        self.assertEqual(code, 2, err)
+
+    def test_duplicate_key_hiding_a_taint_is_not_a_pass(self):
+        raw = ('{"items": [{"kind": "Node", "metadata": {"name": "s1"}, '
+               f'"spec": {{"taints": [{{"key": "{TAINT}", "effect": "NoSchedule"}}]}}, "spec": {{}}, '
+               '"status": {"addresses": [{"type": "InternalIP", "address": "192.0.2.10"}]}}]}')
+        self.assertEqual(self.live(raw_nodes=raw)[0], 2)
+
+    def test_non_list_taints_exit_2(self):
+        for value in ("NoSchedule", {"key": TAINT}, 5, True):
+            with self.subTest(repr(value)):
+                code, _, err = self.live(self.mutated(lambda i: i[1]["spec"].update(taints=value)))
+                self.assertEqual(code, 2, err)
+                self.assertIn("spec.taints is not a list", err)
+
+    def test_null_taints_are_fine(self):
+        code, out, err = self.live(self.mutated(lambda i: i[1]["spec"].update(taints=None)))
+        self.assertEqual(code, 0, out + err)
+
+    def test_unreadable_inputs_exit_2(self):
+        for label in ("nodes", "namespace", "hosts", "group_vars"):
+            with self.subTest(label):
+                self.setUp()
+                (self.root / "nodes.json").write_text(json.dumps(GOOD_NODES), encoding="utf-8")
+                (self.root / "ns.json").write_text(json.dumps(GOOD_NS), encoding="utf-8")
+                target = {"nodes": self.root / "nodes.json", "namespace": self.root / "ns.json",
+                          "hosts": self.root / cni.HOSTS_FILE, "group_vars": self.root / cni.GROUP_VARS_FILE}[label]
+                target.unlink()
+                target.mkdir()
+                code, _, err = run(["--repo", str(self.root), "live", "--kube-system", str(self.root / "ns.json"),
+                                    "--nodes", str(self.root / "nodes.json")])
+                self.assertEqual(code, 2, err)
+                self.assertIn("INPUT ERROR", err)
+
+    def test_null_sections_are_findings_not_crashes(self):
+        # (label, mutation, expected exit code): a null spec or null taints is just "no taints".
+        for label, mutate, expected in (("metadata", lambda i: i[0].update(metadata=None), 1),
+                                        ("spec", lambda i: i[1].update(spec=None), 0),
+                                        ("status", lambda i: i[1].update(status=None), 1),
+                                        ("addresses", lambda i: i[1]["status"].update(addresses=None), 1),
+                                        ("taints", lambda i: i[1]["spec"].update(taints=None), 0)):
+            with self.subTest(label):
+                code, out, err = self.live(self.mutated(mutate))
+                self.assertEqual(code, expected, out + err)
+                self.assertNotIn("Traceback", err)
+        code, out, _ = self.live(self.mutated(lambda i: i[0].update(metadata=None)))
+        self.assertIn("check 5", out)
+
+    def test_non_dict_addresses_are_ignored(self):
+        nodes = self.mutated(lambda i: i[1]["status"]["addresses"].extend(["x", 5, None, {"type": "Other"}]))
+        code, out, err = self.live(nodes)
+        self.assertEqual(code, 0, out + err)
+
     def test_missing_pyyaml_exits_2(self):
         with mock.patch.object(cni, "yaml", None):
             code, _, err = self.live()
@@ -483,20 +571,121 @@ class LiveTests(unittest.TestCase):
 
 
 class StructureTests(unittest.TestCase):
-    """Check 14 (Tier 2 T2-3): the template must parse and use only reviewed keys and arguments."""
+    """Check 14 (Tier 2 T2-3, re-review T2R-1 and T2R-2): the templates are read with the real
+    Jinja lexer, may use only balanced if/for tags, must parse as YAML and use reviewed keys."""
 
-    def bad(self, role, text, needle="check 14"):
-        failures = cni.check_structure(role, text)
-        self.assertTrue(failures, "mutation passed")
+    def bad(self, role, text, needle):
+        failures = cni.check_template(role, text)
+        self.assertTrue(failures, f"mutation passed: {needle}")
         self.assertTrue(any(needle in f for f in failures), failures)
 
     def test_real_templates_pass(self):
-        self.assertEqual(cni.check_structure("server", SERVER), [])
-        self.assertEqual(cni.check_structure("agent", AGENT), [])
+        self.assertEqual(cni.check_template("server", SERVER), [])
+        self.assertEqual(cni.check_template("agent", AGENT), [])
 
     def with_arg(self, entry):
         return AGENT.replace("kubelet-arg:\n", f"kubelet-arg:\n{entry}\n")
 
+    # --- re-review T2R-1: a string literal that looks like a comment opener
+    def test_comment_opener_inside_a_string_does_not_hide_keys(self):
+        for opener, closer in (("{#", "#}"), ("{% raw %}", "{% endraw %}")):
+            with self.subTest(opener):
+                attack = (f"{{{{ ('{opener}')|replace('{opener}','') }}}}\nkube-controller-manager-arg:\n"
+                          f"  - \"{CP}=external\"\nnode-external-ip: 8.8.8.8\n{{# end #}}")
+                for role, base in (("server", SERVER), ("agent", AGENT)):
+                    marker = "node-label:" if role == "agent" else "etcd-snapshot-retention:"
+                    text = base.replace(marker, f"x-hide: {attack}\n{marker}", 1)
+                    self.assertNotEqual(text, base)
+                    self.bad(role, text, "node-external-ip")
+                    self.bad(role, text, "reviewed key list")
+
+    def test_comment_closer_inside_a_string_does_not_end_a_comment_early(self):
+        text = AGENT + "\n{# start #}\nx: {{ '#}' }}\n{# end\n node-external-ip: 8.8.8.8\n#}\n"
+        # the second comment really is a comment to Jinja, so nothing is hidden or revealed
+        self.assertEqual(cni.check_template("agent", text), cni.check_template("agent", AGENT + "\nx: {{ '#}' }}\n"))
+
+    def test_tag_opener_inside_a_string_is_not_a_tag(self):
+        text = AGENT + "\nx: {{ '{% endif %}' }}\n"
+        self.assertEqual([f for f in cni.check_template("agent", text) if "Jinja" in f], [])
+
+    # --- re-review T2R-2: tags that hide a required key
+    def test_every_disallowed_tag_fails(self):
+        for tag in ("set x", "macro m()", "call m()", "filter upper", "with a=1", "block b", "autoescape true",
+                    "do 1", "trans", "include 'x'", "import 'x' as y", "from 'x' import y", "extends 'x'",
+                    "for_unknown", "endset", "endmacro"):
+            with self.subTest(tag):
+                text = AGENT.replace("node-ip: {{ private_ip }}", f"{{% {tag} %}}\nnode-ip: {{{{ private_ip }}}}\n")
+                self.bad("agent", text, "not allowed" if not tag.split()[0] in cni.INCLUDE_TAGS else "another template")
+
+    def test_include_forms_name_the_problem(self):
+        for tag in ("{% include 'x' %}", "{%- include 'x' -%}", "{% import 'x' as y %}", "{% from 'x' import y %}",
+                    "{% extends 'x' %}"):
+            with self.subTest(tag):
+                self.bad("agent", AGENT + f"\n{tag}\n", "pulls in another template")
+
+    def test_set_block_cannot_hide_a_required_key(self):
+        text = AGENT.replace("node-ip: {{ private_ip }}", "{% set x %}\nnode-ip: {{ private_ip }}\n{% endset %}")
+        self.bad("agent", text, "not allowed")
+
+    def test_comment_wrapped_endif_cannot_hide_a_required_key(self):
+        text = AGENT.replace("node-ip: {{ private_ip }}",
+                             "{% if false %}\n{# {% endif %} #}\nnode-ip: {{ private_ip }}\n{% endif %}")
+        self.bad("agent", text, "sits inside a Jinja block")
+
+    def test_raw_block_cannot_hide_a_required_key(self):
+        text = AGENT.replace("node-ip: {{ private_ip }}",
+                             "{% if false %}{% raw %}{% endif %}{% endraw %}\nnode-ip: {{ private_ip }}\n{% endif %}")
+        self.bad("agent", text, "`raw` block")
+
+    def test_unbalanced_and_misplaced_tags_fail(self):
+        cases = {
+            "{% endif %}": "unbalanced `endif`",
+            "{% endfor %}": "unbalanced `endfor`",
+            "{% if a %}\n{% endfor %}": "unbalanced `endfor`",
+            "{% for a in b %}\n{% endif %}": "unbalanced `endif`",
+            "{% elif a %}": "`elif` outside an `if`",
+            "{% for a in b %}\n{% elif a %}\n{% endfor %}": "`elif` outside an `if`",
+            "{% else %}": "`else` outside a block",
+            "{% if a %}": "unclosed `if` block",
+            "{% for a in b %}": "unclosed `for` block",
+            "{% if a %}\n{% if b %}\n{% endif %}": "unclosed `if` block",
+        }
+        for tail, needle in cases.items():
+            with self.subTest(tail):
+                self.bad("agent", AGENT + f"\n{tail}\n", needle)
+
+    def test_syntax_errors_fail_instead_of_crashing(self):
+        cases = {"{# never closed": "does not lex", "{{ never closed": "unclosed Jinja construct",
+                 "{% if never closed": "unclosed Jinja construct", "{% if a %}{% endif": "unclosed Jinja construct"}
+        for tail, needle in cases.items():
+            with self.subTest(tail):
+                self.bad("agent", AGENT + f"\n{tail}\n", needle)
+
+    def test_allowed_blocks_pass_with_whitespace_control_and_else(self):
+        text = AGENT + ("\n# a comment keeps the YAML valid\n{%- if a -%}\n{%- elif b -%}\n{%- else -%}\n{%- endif -%}\n"
+                        "{% for a in b %}\n{% else %}\n{% endfor %}\n")
+        self.assertEqual(cni.check_template("agent", text), [])
+
+    def test_required_key_inside_a_block_fails(self):
+        for opener, closer, needle in (("{% if false %}", "{% endif %}", "sits inside a Jinja block"),
+                                       ("{% for x in y %}", "{% endfor %}", "sits inside a Jinja block"),
+                                       ("{%- if false -%}", "{%- endif -%}", "`node-ip`")):
+            with self.subTest(opener):
+                text = AGENT.replace("node-ip: {{ private_ip }}", f"{opener}\nnode-ip: {{{{ private_ip }}}}\n{closer}")
+                self.bad("agent", text, needle)
+        text = SERVER.replace("disable-cloud-controller: true",
+                              "{% if false %}\ndisable-cloud-controller: true\n{% endif %}")
+        self.bad("server", text, "sits inside a Jinja block")
+
+    def test_required_key_twice_one_inside_a_block_fails(self):
+        text = AGENT + "\n{% if a %}\nnode-ip: {{ private_ip }}\n{% endif %}\n"
+        self.bad("agent", text, "appears 2 times")
+
+    def test_closed_blocks_before_a_key_do_not_count(self):
+        text = "{% if a %}\n{% else %}\n{% endif %}\n{% for b in c %}\n{% endfor %}\n" + AGENT
+        self.assertEqual(cni.check_template("agent", text), [])
+
+    # --- the YAML half
     def test_escaped_spellings_of_the_setting_fail(self):
         self.bad("agent", self.with_arg('  - "cloud\\x2dprovider=ext"'), "backslash")
         self.bad("agent", self.with_arg('  - "cloud\\u002dprovider=ext"'), "backslash")
@@ -507,13 +696,16 @@ class StructureTests(unittest.TestCase):
         self.bad("agent", self.with_arg('  - "{{ extra_kubelet_arg }}"'), "reviewed argument name")
         self.bad("agent", self.with_arg('  - "{{ a\n }}=ext"'), "reviewed argument name")
 
+    def test_placeholder_text_is_not_a_reviewed_argument(self):
+        self.bad("agent", self.with_arg(f"  - {cni.PLACEHOLDER}=x"), "reviewed argument name")
+
     def test_unreviewed_keys_and_argument_lists_fail(self):
         self.bad("agent", AGENT + "\nwith-node-id: true\n", "reviewed key list")
         self.bad("agent", AGENT + "\nkube-cloud-controller-manager-arg:\n  - x=y\n", "reviewed key list")
         self.bad("agent", AGENT + "\nkube-cloud-controller-manager-arg:\n  - x=y\n", "is not reviewed")
         self.bad("server", SERVER + "\ndisable-cloud-controller-extra: true\n", "reviewed key list")
 
-    def test_server_key_is_not_reviewed_for_the_other_role(self):
+    def test_other_roles_keys_are_not_reviewed(self):
         self.bad("agent", AGENT + "\ndisable-cloud-controller: true\n", "reviewed key list")
         self.bad("server", SERVER + "\nnode-label:\n  - a=b\n", "reviewed key list")
 
@@ -531,21 +723,9 @@ class StructureTests(unittest.TestCase):
     def test_reviewed_argument_of_the_other_list_fails(self):
         self.bad("agent", self.with_arg("  - enable-admission-plugins=x"), "reviewed argument name")
 
-    def test_required_key_inside_a_jinja_block_fails(self):
-        for opener, closer in (("{% if false %}", "{% endif %}"), ("{%- if false -%}", "{%- endif -%}"),
-                               ("{% for x in y %}", "{% endfor %}")):
-            with self.subTest(opener):
-                text = AGENT.replace("node-ip: {{ private_ip }}", f"{opener}\nnode-ip: {{{{ private_ip }}}}\n{closer}")
-                self.bad("agent", text, "sits inside a Jinja block")
-        text = SERVER.replace("disable-cloud-controller: true", "{% if false %}\ndisable-cloud-controller: true\n{% endif %}")
-        self.bad("server", text, "sits inside a Jinja block")
-
-    def test_closed_and_else_blocks_before_a_key_do_not_count(self):
-        text = "{% if a %}\n{% else %}\n{% endif %}\n{% for b in c %}\n{% endfor %}\n" + AGENT
-        self.assertEqual(cni.check_structure("agent", text), [])
-
     def test_duplicate_keys_fail_including_escaped_duplicates(self):
-        self.bad("agent", AGENT + "\nnode-ip: x\n", "does not parse")
+        self.bad("agent", AGENT + "\nnode-ip: x\n", "appears 2 times")
+        self.bad("agent", AGENT + "\nnode-label: x\n", "does not parse")
         self.bad("agent", AGENT + '\n"node\\x2dip": x\n', "backslash")
 
     def test_unparsable_and_non_mapping_templates_fail(self):
@@ -556,26 +736,49 @@ class StructureTests(unittest.TestCase):
         self.bad("server", SERVER.replace('write-kubeconfig-mode: "0600"', 'write-kubeconfig-mode: "06\\x30"'),
                  "backslash")
 
-    def test_check_template_includes_the_structure_check(self):
-        failures = cni.check_template("agent", AGENT + "\nwith-node-id: true\n")
-        self.assertTrue(any(f.startswith("check 14") for f in failures), failures)
-
-    def test_missing_pyyaml_is_an_input_error(self):
+    def test_missing_libraries_are_input_errors(self):
+        with mock.patch.object(cni, "jinja2", None):
+            with self.assertRaises(cni.InputError):
+                cni.check_template("agent", AGENT)
         with mock.patch.object(cni, "yaml", None):
             with self.assertRaises(cni.InputError):
-                cni.check_structure("agent", AGENT)
+                cni.check_template("agent", AGENT)
 
-    def test_jinja_depth(self):
-        text = "{% if a %}{%- for b in c -%}K{% endfor %}L{% endif %}M"
-        self.assertEqual(cni.jinja_depth_at(text, text.index("K")), 2)
-        self.assertEqual(cni.jinja_depth_at(text, text.index("L")), 1)
-        self.assertEqual(cni.jinja_depth_at(text, text.index("M")), 0)
-        self.assertEqual(cni.jinja_depth_at("{% set x = 1 %}K", 15), 0)
-        self.assertEqual(cni.jinja_depth_at("{% endif %}{% if a %}K", 21), 1)  # a stray end never goes negative
+    def test_reviewed_lists_are_pinned(self):
+        self.assertEqual(cni.ALLOWED_TAGS, {"if", "elif", "else", "endif", "for", "endfor"})
+        self.assertEqual(cni.INCLUDE_TAGS, {"include", "import", "from", "extends"})
+        self.assertEqual(cni.ARG_NAMES, {
+            "kubelet-arg": {"system-reserved", "kube-reserved", "eviction-hard", "resolv-conf"},
+            "kube-apiserver-arg": {"enable-admission-plugins", "audit-policy-file", "audit-log-path",
+                                   "audit-log-maxage", "audit-log-maxbackup", "audit-log-maxsize"}})
+        self.assertEqual(cni.TOP_LEVEL_KEYS["agent"], {"server", "node-name", "node-ip", "node-label", "kubelet-arg"})
+        self.assertEqual(cni.TOP_LEVEL_KEYS["server"], {
+            "cluster-init", "server", "node-name", "node-ip", "advertise-address", "write-kubeconfig-mode",
+            "flannel-backend", "disable-network-policy", "disable-kube-proxy", "cluster-cidr", "service-cidr",
+            "disable-cloud-controller", "disable", "tls-san", "secrets-encryption", "etcd-snapshot-schedule-cron",
+            "etcd-snapshot-retention", "etcd-expose-metrics", "etcd-s3", "etcd-s3-endpoint", "etcd-s3-bucket",
+            "etcd-s3-folder", "etcd-s3-access-key", "etcd-s3-secret-key", "kubelet-arg", "kube-apiserver-arg",
+            "node-taint"})
+        self.assertEqual(cni.IDENTITY_OVERRIDES, ("node-ip", "node-name", "hostname-override", "advertise-address",
+                                                   "node-external-ip", "bind-address", "provider-id"))
+        self.assertEqual(set(cni.REQUIRED_KEYS["server"]), {"disable-cloud-controller", "node-name", "node-ip",
+                                                             "advertise-address"})
+        self.assertEqual(set(cni.REQUIRED_KEYS["agent"]), {"node-name", "node-ip"})
 
-    def test_template_yaml(self):
-        text = "a: {{ x }}\n{# one\n two #}\n{% if a\n %}\nb: {{ y\n }}\n"
-        self.assertEqual(cni.template_yaml(text).split(), ["a:", "JINJA", "b:", "JINJA"])
+    def test_real_templates_use_every_reviewed_top_level_key(self):
+        for role, text in (("server", SERVER), ("agent", AGENT)):
+            document = cni.parse_unique("".join(cni.jinja_views(role, text).yaml))
+            self.assertEqual(set(document), cni.TOP_LEVEL_KEYS[role])
+
+    # --- the views themselves
+    def test_views(self):
+        text = "a: {{ x }}\n{# one\n two #}\n{% if c %}\nb: {{ y\n }}\n{% endif %}\nc: 1\n"
+        views = cni.jinja_views("agent", text)
+        self.assertEqual(views.failures, [])
+        self.assertEqual("".join(views.yaml).split(), ["a:", "JINJA", "b:", "JINJA", "c:", "1"])
+        self.assertIn("{{ x }}", "".join(views.raw))
+        self.assertNotIn("b:", "".join(views.top))
+        self.assertEqual("".join(views.top).count("\n"), "".join(views.yaml).count("\n"))
 
     def test_parse_unique(self):
         self.assertEqual(cni.parse_unique("a: 1\nb: 2\n"), {"a": 1, "b": 2})
@@ -584,9 +787,12 @@ class StructureTests(unittest.TestCase):
 
 
 class ScanAnsibleTests(unittest.TestCase):
-    """Checks 12 and 13 and the drop-in rule (Tier 2 T2-1, T2-2)."""
+    """Checks 12 and 13 and the drop-in rule (Tier 2 T2-1, T2-2; re-review T2R-3, T2R-4)."""
 
-    TASK = "ansible/roles/x/tasks/main.yml"
+    TASK = "ansible/roles/x/files/run.sh"  # line checks; YAML checks pass YML explicitly
+    YML = "ansible/roles/x/tasks/main.yml"
+    SERVER_INSTALL = ("ansible/roles/k3s-server/tasks/main.yml", 'cmd: "curl -sfL {{ k3s_install_url }} | sh -"')
+    AGENT_INSTALL = ("ansible/roles/k3s-agent/tasks/main.yml", 'cmd: "curl -sfL {{ k3s_agent_install_url }} | sh -"')
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -610,62 +816,170 @@ class ScanAnsibleTests(unittest.TestCase):
         self.assertTrue(any(needle in f for f in failures), (content, failures))
         return failures
 
+    def assert_clean(self, content, rel=None):
+        self.put(rel or self.TASK, content)
+        self.assertEqual(self.failures(), [], content)
+
     def test_baseline_passes(self):
         self.assertEqual(self.failures(), [])
         self.assertEqual(cni.run_static(self.root), [])
 
-    def test_check12_flags_every_identity_source(self):
-        for content in ("INSTALL_K3S_EXEC: server", "K3S_NODE_IP: x", "K3S_NODE_NAME: x", "K3S_NODE_EXTERNAL_IP: x",
-                        "exec: k3s server --node-ip=1", "exec: k3s --node-name n", "--node-external-ip x",
-                        "--hostname-override n", "--kubelet-arg x", "Environment=K3S_TOKEN=x",
-                        f"flag {CP} x", "--NODE-IP=1", f"x: {CP.upper()}"):
+    # --- check 12 (an allowlist)
+    def test_check12_flags_every_k3s_name_that_is_not_allowed(self):
+        for name in ("K3S_CONFIG_FILE", "K3S_KUBELET_ARG", "K3S_NODE_IP", "K3S_NODE_NAME", "K3S_NODE_EXTERNAL_IP",
+                     "K3S_CLOUD_PROVIDER", "INSTALL_K3S_EXEC", "INSTALL_K3S_BIN_DIR", "INSTALL_K3S_CHANNEL",
+                     "K3S_TOKEN_FILE", "K3S_URL2", "INSTALL_K3S_SKIP_ENABLE", "K3S_DATA_DIR"):
+            for form in (f"{name}: x", f"Environment={name}=x", f"export {name}=x"):
+                with self.subTest(form):
+                    self.assert_flagged(form + "\n", "check 12")
+
+    def test_check12_allows_exactly_the_four_real_names(self):
+        for name in sorted(cni.ALLOWED_K3S_NAMES):
+            with self.subTest(name):
+                self.assert_clean(f"{name}: x\nEnvironment={name}=y\n")
+        self.assertEqual(cni.ALLOWED_K3S_NAMES, {"K3S_TOKEN", "K3S_URL", "INSTALL_K3S_VERSION", "INSTALL_K3S_SKIP_START"})
+
+    def test_check12_ignores_lower_case_ansible_variables_and_comments(self):
+        for content in ("k3s_node_register_retries: 5", "k3s_node_name: x", "k3s_kubelet_arg: x",
+                        "# INSTALL_K3S_EXEC is not used here", "   # K3S_NODE_IP", "{# --node-ip #}"):
+            with self.subTest(content):
+                self.assert_clean(content + "\n")
+
+    def test_check12_flags_every_identity_flag(self):
+        for flag in ("--node-ip=1", "--node-name n", "--node-external-ip x", "--hostname-override n",
+                     "--advertise-address x", "--bind-address x", "--config /tmp/x", "--kubelet-arg x",
+                     "--with-node-id", "--disable-cloud-controller=false", "--kube-cloud-controller-manager-arg=x",
+                     "--NODE-IP=1", "--" + CP + "=x"):
+            with self.subTest(flag):
+                self.assert_flagged(f"opts: {flag}\n", "check 12")
+
+    def test_check12_cloud_provider_text_outside_a_flag_is_flagged(self):
+        self.assert_flagged(f"x: {CP.upper()}\n", "check 12")
+        self.assert_flagged(f"flag {CP} x\n", "check 12")
+
+    def test_check12_flags_unreviewed_exec_lines(self):
+        for content in ("shell: sh -s - -i 8.8.8.8", "cmd: curl x | sh -s - -i 1", "cmd: curl x | sh", "cmd: curl x |sh -",
+                        "cmd: curl x | bash -s - --foo", "cmd: curl x | sudo sh -", "cmd: curl x | zsh", "cmd: x | ksh",
+                        "ExecStart=/usr/local/bin/k3s server -i 1", "ExecStartPre=/bin/true", "execstart=x",
+                        "EnvironmentFile=/etc/x", "cmd: k3s server --foo", "cmd: k3s agent", "msg: k3s server failed",
+                        "cmd: bash -s - -i 1"):
             with self.subTest(content):
                 self.assert_flagged(content + "\n", "check 12")
 
-    def test_check12_ignores_ansible_variable_names_and_comments(self):
-        for content in ("k3s_node_register_retries: 5", "INSTALL_K3S_SKIP_START: 'true'", "INSTALL_K3S_VERSION: v1",
-                        "# INSTALL_K3S_EXEC is not used here", "   # K3S_NODE_IP", "{# --node-ip #}"):
+    def test_check12_allows_only_the_two_reviewed_installer_lines(self):
+        for rel, line in (self.SERVER_INSTALL, self.AGENT_INSTALL):
+            with self.subTest(rel):
+                self.assert_clean(f"  {line}  \n", rel=rel)
+                self.assert_flagged(line + "\n", "check 12", rel=self.TASK)  # same line, other file
+                self.assert_flagged(line.replace("| sh -", "| sh - -i 8.8.8.8") + "\n", "check 12", rel=rel)
+                self.assert_flagged(line + "\nshell: curl x | sh\n", "check 12", rel=rel)
+                self.put(rel, "")
+                self.put(self.TASK, "")
+        self.assertEqual(cni.ALLOWED_EXEC_LINES, {self.SERVER_INSTALL, self.AGENT_INSTALL})
+
+    def test_check12_ignores_task_titles_but_not_other_k3s_runs(self):
+        for content in ("- name: Install the k3s agent", "  name: Write the k3s server config", "name: k3s server"):
             with self.subTest(content):
-                self.put(self.TASK, content + "\n")
-                self.assertEqual(self.failures(), [])
+                self.assert_clean(content + "\n")
+        self.assert_flagged("- name: x\n  shell: k3s server\n", "check 12")
 
     def test_check12_does_not_apply_to_the_templates_themselves(self):
         server = self.root / cni.SERVER_TEMPLATE
-        server.write_text(server.read_text(encoding="utf-8") + "x: --node-ip\n", encoding="utf-8")
+        server.write_text(server.read_text(encoding="utf-8") + "x: --node-ip K3S_NODE_IP | sh\n", encoding="utf-8")
         self.assertEqual(self.failures(), [])
 
     def test_check12_allowlist_is_by_file_and_text(self):
-        self.put(self.TASK, "K3S_NODE_IP: x\n")
+        self.put(self.TASK, "--node-ip=1\n")
         self.assertTrue(self.failures())
-        with mock.patch.object(cni, "ALLOWED_IDENTITY_SOURCES", frozenset({(self.TASK, "K3S_NODE_IP")})):
+        with mock.patch.object(cni, "ALLOWED_IDENTITY_SOURCES", frozenset({(self.TASK, "--node-ip")})):
             self.assertEqual(self.failures(), [])
-            self.put(self.TASK, "K3S_NODE_IP: x\nK3S_NODE_NAME: y\n")
-            self.assertTrue(any("K3S_NODE_NAME" in f for f in self.failures()))
+            self.put(self.TASK, "--node-ip=1 --node-name=2\n")
+            self.assertTrue(any("--node-name" in f for f in self.failures()))
             self.put(self.TASK, "")
-            self.put("ansible/roles/y/tasks/main.yml", "K3S_NODE_IP: x\n")
+            self.put("ansible/roles/y/tasks/main.yml", "--node-ip=1\n")
             self.assertTrue(any("roles/y" in f for f in self.failures()))
 
+    def test_check12_reports_every_match_on_a_line(self):
+        failures = self.assert_flagged("K3S_NODE_IP K3S_NODE_NAME --node-ip --node-name\n", "check 12")
+        text = " ".join(failures)
+        for token in ("K3S_NODE_IP", "K3S_NODE_NAME", "--node-ip", "--node-name"):
+            self.assertIn(token, text)
+
+    # --- check 13
     def test_check13_flags_every_definition_form(self):
         for content in ('vars:\n  private_ip: "{{ ansible_host }}"', "vars: {private_ip: x}",
                         "- set_fact:\n    inventory_hostname: x", "shell: ansible-playbook -e private_ip=1.2.3.4 x",
                         "{% set inventory_hostname = 'x' %}", "ansible_host: 1.2.3.4", '"private_ip": "x"',
-                        "ansible_ssh_host: x", "  - private_ip: x", "vars: {a: 1, private_ip: x}"):
+                        "ansible_ssh_host: x", "  - private_ip: x", "vars: {a: 1, private_ip: x}",
+                        "ansible_default_ipv4: x"):
             with self.subTest(content):
                 self.assert_flagged(content + "\n", "check 13")
+
+    def test_check13_yaml_key_walk_sees_what_a_line_match_misses(self):
+        for label, content in (("explicit flow key", "vars: { ? private_ip : x }\n"),
+                               ("complex key", "vars:\n  ? private_ip\n  : x\n"),
+                               ("nested", "a:\n  b:\n    - c:\n        ansible_host: x\n"),
+                               ("second document", "a: 1\n---\nvars:\n  private_ip: x\n")):
+            with self.subTest(label):
+                failures = self.assert_flagged(content, "check 13", rel=self.YML)
+                self.assertTrue(any("(YAML key)" in f or "defines" in f for f in failures), failures)
+
+    def test_check13_flags_keys_that_hold_a_jinja_expression(self):
+        for content in ("vars:\n  \"{{ 'private' ~ '_ip' }}\": x\n", "vars:\n  \"a{% if b %}c{% endif %}\": x\n"):
+            with self.subTest(content):
+                self.assert_flagged(content, "holds a Jinja expression", rel=self.YML)
+
+    def test_check13_unparsable_yaml_fails(self):
+        self.assert_flagged("a: [unclosed\n", "does not parse", rel=self.YML)
+        self.assert_flagged("? [a, b]\n: 1\n", "does not parse", rel="ansible/roles/y/vars/main.yaml")
+
+    def test_check13_key_walk_only_reads_yaml_files(self):
+        self.assert_clean("[unclosed: yaml\n", rel="ansible/roles/x/files/script.sh")
+        self.assert_clean("a: [unclosed\n", rel="ansible/roles/x/templates/x.yml.j2")
+
+    def test_check13_vars_files_and_include_vars(self):
+        self.assert_flagged("vars_files:\n  - /tmp/evil.yml\n", "vars_files")
+        self.assert_flagged("- ansible.builtin.include_vars:\n    file: /tmp/evil.yml\n", "include_vars")
+        self.put(self.TASK, "")
+        for rel in sorted(cni.ALLOWED_INCLUDE_VARS):
+            with self.subTest(rel):
+                self.assert_clean("- ansible.builtin.include_vars:\n    file: x\n", rel=rel)
+                self.assert_flagged("vars_files:\n  - x\n", "vars_files", rel=rel)
+                self.put(rel, "")
+        self.assertEqual(cni.ALLOWED_INCLUDE_VARS, {"ansible/roles/etcd-s3-backup/tasks/main.yml",
+                                                    "ansible/roles/verify-cluster/tasks/main.yml"})
 
     def test_check13_allows_uses_comments_and_lookalikes(self):
         for content in ("node-ip: {{ private_ip }}", "when: private_ip == 'x'", "when: private_ip != 'x'",
                         "# private_ip: x", "msg: private_ip is {{ private_ip }}", "my_private_ip: x",
-                        "ansible_host_extra: x", "my_private_ip=1", "when: inventory_hostname in groups['a']"):
+                        "ansible_host_extra: x", "my_private_ip=1", "when: inventory_hostname in groups['a']",
+                        "k: \"{{ lookup('env', 'X') }}\""):
             with self.subTest(content):
-                self.put(self.TASK, content + "\n")
-                self.assertEqual(self.failures(), [])
+                self.assert_clean(content + "\n")
 
-    def test_check13_applies_to_other_inventories_but_not_the_register(self):
+    def test_check13_applies_to_other_inventories_but_not_the_register_files(self):
         self.assert_flagged("all:\n  hosts:\n    h: {private_ip: 1.2.3.4}\n", "check 13",
                             rel="ansible/inventory/staging/hosts.yml")
         self.put("ansible/inventory/staging/hosts.yml", "")
-        self.assertEqual(self.failures(), [])  # the fixture register itself defines private_ip
+        for rel in sorted(cni.REGISTER_FILES):
+            with self.subTest(rel):
+                self.put(rel, "private_ip: x\nansible_host: y\nvars: {inventory_hostname: z}\n")
+                self.assertEqual(self.failures(), [])
+        self.assertEqual(cni.REGISTER_FILES, {cni.HOSTS_FILE, cni.GROUP_VARS_FILE})
+
+    def test_check13_reports_every_match_on_a_line(self):
+        failures = self.assert_flagged("vars: {private_ip: 1, ansible_host: 2}\n", "check 13")
+        text = " ".join(failures)
+        self.assertIn("`private_ip`", text)
+        self.assertIn("`ansible_host`", text)
+
+    def test_identity_variable_list_is_pinned(self):
+        self.assertEqual(cni.IDENTITY_VARIABLES, ("private_ip", "inventory_hostname", "ansible_host",
+                                                   "ansible_ssh_host", "ansible_default_ipv4"))
+
+    # --- the drop-in rule, locations, encodings, failures
+    def test_drop_in_directory_is_flagged(self):
+        self.assert_flagged("dest: /etc/rancher/k3s/" + cni.DROP_IN + "/10-x.yaml\n", cni.DROP_IN)
 
     def test_failures_name_the_file_and_line(self):
         failures = self.assert_flagged("a: 1\nINSTALL_K3S_EXEC: x\n", "check 12")
@@ -684,7 +998,7 @@ class ScanAnsibleTests(unittest.TestCase):
         self.assertEqual(cni.decode_text(b"\xfe\xff" + "ab".encode("utf-16-be")), "ab")
         self.assertEqual(cni.decode_text("ab".encode("utf-16-le")), "ab")
         self.assertEqual(cni.decode_text(b"a\0b"), "ab")
-        self.assertEqual(cni.decode_text(b"a\xffb"), "a�b")
+        self.assertEqual(cni.decode_text(b"a\xffb"), "a\ufffdb")
 
     def test_scan_covers_nested_files_but_not_pycache(self):
         self.assert_flagged("INSTALL_K3S_EXEC\n", "check 12", rel="ansible/a/b/c/d/e/file.txt")
@@ -696,6 +1010,22 @@ class ScanAnsibleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             with self.assertRaises(cni.InputError):
                 cni.scan_ansible(pathlib.Path(empty))
+
+    def test_unreadable_file_is_an_input_error(self):
+        self.put(self.TASK, "a: 1\n")
+        with mock.patch.object(pathlib.Path, "read_bytes", side_effect=PermissionError("denied")):
+            with self.assertRaises(cni.InputError):
+                cni.scan_ansible(self.root)
+        with mock.patch.object(pathlib.Path, "read_bytes", side_effect=PermissionError("denied")):
+            code, _, err = run(["--repo", str(self.root), "static"])
+        self.assertEqual(code, 2, err)
+
+    def test_unreadable_template_is_an_input_error(self):
+        template = self.root / cni.AGENT_TEMPLATE
+        template.unlink()
+        template.mkdir()
+        with self.assertRaises(cni.InputError):
+            cni.run_static(self.root)
 
     def test_cli_exit_codes(self):
         code, out, _ = run(["--repo", str(self.root), "static"])
