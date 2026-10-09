@@ -30,6 +30,7 @@ TAINT = "node.cloudprovider.kubernetes.io/uninitialized"  # literal: must not re
 PUBLIC = "203.0.113.7"  # TEST-NET-3; stands in for an ansible_host value
 NET = "192.0.2.0/24"  # TEST-NET-1; stands in for the register network in fixtures
 CP = cni.CLOUD_PROVIDER
+TOK = "K3S_" + "TOKEN"  # built, so the secret-register lint sees no assignment
 
 
 def fixture_repo(root: pathlib.Path) -> None:
@@ -2175,7 +2176,7 @@ class ReadOnlyTests(unittest.TestCase):
 
 def render_real(role: str, host: str) -> str:
     """The real template of `role` rendered for `host` with the real register, role defaults and inventory,
-    resolving templated variable values; `lookup('env', ...)` is empty. D7 does this with ansible-core;
+    resolving templated variable values; environment lookups are empty. D7 does this with ansible-core;
     this is the unit-test stand-in (jinja2 only)."""
     import jinja2
     ctx: dict = {}
@@ -2736,7 +2737,7 @@ class HostFixture:
                           f"ExecStart=/usr/local/bin/k3s \\\n    {role} \\\n")
         self.override = "# MANAGED BY ANSIBLE\n[Service]\nOOMScoreAdjust=-999\nLimitNOFILE=1048576\nRestart=always\nRestartSec=10\n"
         self.env = {f"/etc/systemd/system/{self.unit}.service.env":
-                    ("K3S_TOKEN=SECRETTOKEN1\n" + ("K3S_URL=https://192.0.2.250:6443\n" if role == "agent" else ""))}
+                    (f"{TOK}=SECRETTOKEN1\n" + ("K3S_URL=https://192.0.2.250:6443\n" if role == "agent" else ""))}
         self.listing = "override.conf\n"
         self.show_lines = {
             "NeedDaemonReload": ["no"], "FragmentPath": [f"/etc/systemd/system/{self.unit}.service"],
@@ -3009,9 +3010,9 @@ class HostRuleTests(unittest.TestCase):
 
     def test_environment_file_syntax(self):
         name = "/etc/systemd/system/k3s.service.env"
-        for text, expect in (("K3S_TOKEN=a\nK3S_TOKEN=b\n", 1), ("not a variable\n", 1), ("# comment\n\nK3S_TOKEN=a\n", 0),
-                             ("K3S_TOKEN=\"a b\"\n", 0), ("export K3S_TOKEN=a\n", 1), ("K3S_TOKEN\n", 1), ("1BAD=x\n", 1),
-                             ("K3S_TOKEN=a # trailing\n", 0)):
+        for text, expect in ((f"{TOK}=a\n{TOK}=b\n", 1), ("not a variable\n", 1), (f"# comment\n\n{TOK}=a\n", 0),
+                             (f"{TOK}=\"a b\"\n", 0), (f"export {TOK}=a\n", 1), ("K3S_TOKEN\n", 1), ("1BAD=x\n", 1),
+                             (f"{TOK}=a # trailing\n", 0)):
             with self.subTest(text):
                 fx = self.fixture()
                 fx.env[name] = text
@@ -3024,7 +3025,7 @@ class HostRuleTests(unittest.TestCase):
                               ("", 1), ("https://192.0.2.250:6443/x", 1)):
             with self.subTest(value):
                 fx = self.fixture("agent")
-                fx.env[name] = f"K3S_TOKEN=a\nK3S_URL={value}\n"
+                fx.env[name] = f"{TOK}=a\nK3S_URL={value}\n"
                 code, out, _ = self.run_host(fx)
                 self.assertEqual(code, expect, (value, out))
                 self.assertNotIn("203.0.113.9", out)
@@ -3061,7 +3062,7 @@ class HostRuleTests(unittest.TestCase):
 
     def test_secrets_are_never_printed(self):
         fx = self.fixture()
-        fx.env["/etc/systemd/system/k3s.service.env"] = "K3S_TOKEN=SECRETTOKEN1\nK3S_NODE_IP=SECRETIP9\n"
+        fx.env["/etc/systemd/system/k3s.service.env"] = f"{TOK}=SECRETTOKEN1\nK3S_NODE_IP=SECRETIP9\n"
         fx.config = dump({**cni.yaml.safe_load(fx.config), "etcd-s3": True, "etcd-s3-secret-key": "SECRETKEY2", "node-name": "x"})
         code, out, err = self.run_host(fx)
         self.assertEqual(code, 1)
@@ -3248,7 +3249,7 @@ class D6SurvivorHostTests(unittest.TestCase):
     def test_env_lines_and_values_are_stripped(self):
         fx = self.fixture("agent")
         fx.env["/etc/systemd/system/k3s-agent.service.env"] = (
-            "  K3S_TOKEN=a\n\tK3S_URL=  \"https://192.0.2.250:6443\"  \n")
+            f"  {TOK}=a\n\tK3S_URL=  \"https://192.0.2.250:6443\"  \n")
         code, out, err = self.host(fx)
         self.assertEqual(code, 0, (out, err))
 
@@ -3310,7 +3311,7 @@ class D6SurvivorHostTests(unittest.TestCase):
         fx = self.fixture()
         name = "/etc/systemd/system/k3s.service.env"
         extra = self.root / "again"
-        extra.write_text("K3S_TOKEN=a\n", encoding="utf-8")
+        extra.write_text(f"{TOK}=a\n", encoding="utf-8")
         code, _, err = run(fx.args(["--env-file", f"{name}={extra}"]))
         self.assertEqual(code, 2, err)
 

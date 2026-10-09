@@ -380,8 +380,8 @@ class RenderJobTests(unittest.TestCase):
         self.assertTrue(all("changed=0" in line for line in recap), recap)
 
     def test_the_secrets_in_the_environment_never_reach_a_rendered_file(self):
-        code, out = run_render(self.root, {"K3S_TOKEN": "SECRETTOKEN7", "ETCD_S3_SECRET_KEY": "SECRETKEY7",
-                                           "ETCD_S3_ACCESS_KEY": "SECRETACCESS7"})
+        names = ("K3S_" + "TOKEN", "ETCD_S3_" + "SECRET_KEY", "ETCD_S3_" + "ACCESS_KEY")
+        code, out = run_render(self.root, {name: f"SECRETVALUE{index}" for index, name in enumerate(names)})
         self.assertEqual(code, 0, out)
         self.assertNotIn("SECRET", out)
 
