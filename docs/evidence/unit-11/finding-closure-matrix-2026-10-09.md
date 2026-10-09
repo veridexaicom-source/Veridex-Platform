@@ -1,9 +1,9 @@
 # Unit 11: finding closure matrix (2026-10-09)
 
-- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 11 (supersedes the earlier versions of this matrix).
+- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 12 (supersedes the earlier versions of this matrix).
 - **Purpose:** one place that shows, for every finding from the reviews so far, where the plan closes it, which deliverable and Exit Gate carry it, and which test proves it. A finding is not closed by plan text alone: the "State" column says whether it is closed in code, in plan text only, or open. `PLAN` means the design is written in revision 8 and nothing is built; no maturity state moves.
 - **Role:** planning agent (Sonnet 5.5). Static record, proof class `static`. It proves no behaviour.
-- **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-), `plan-rev8-review-iteration1-2026-10-09.md` (R8-), `plan-rev9-review-iteration2-2026-10-09.md` (R9-), `plan-rev10-review-iteration3-2026-10-09.md` (R10-).
+- **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-), `plan-rev8-review-iteration1-2026-10-09.md` (R8-), `plan-rev9-review-iteration2-2026-10-09.md` (R9-), `plan-rev10-review-iteration3-2026-10-09.md` (R10-), `plan-rev11-review-iteration4-2026-10-09.md` (R11-).
 
 ## R7 findings (plan revision 7 review) — closed in revision 8 text
 
@@ -67,6 +67,19 @@
 | R10-8 plan too large, D8 keeps changing | 3 provisional-design paragraph; OD-10 (split D8/D10 into their own plan, prototype first); recommendation stated | owner | none (a decision) | `PLAN`; owner decision OD-10 open |
 | R10-9 `_k3s_b_started` leaks between plays | 8.1 Restore: set `false` at the start of the block | D8; EG13 | Second-play test | `PLAN` |
 | R10-10 consistency | D9 row Exit Gate column; (C) server/agent read split; "move daemon-reload" wording | D9, D8 | Reference check script | `PLAN` |
+
+## R11 findings (hardening-loop iteration 4 on revision 11) — closed in revision 12 text
+
+| ID | Plan section | Deliverable and gate | Test that will prove it | State |
+| --- | --- | --- | --- | --- |
+| R11-1 D7 edits production roles without high-risk treatment | 3.1 D7 and D8, 6 D7 row, 8.1 stages: D7 owns new `render-config.yml` files that no `main.yml` includes, edits neither role, and keeps each equal to the real template task by a parity test; D8 alone moves the real write | D7, D8; EG9, EG10 | Parity test passes on the real tree and fails on a planted difference (EG9) | `PLAN` |
+| R11-2 rule 15 dependency cycle | 8.4: rule 15 split into 15a (D1, valid today), 15b (D7), 15c (D8); EG1 covers 15a only | D1, D7, D8; EG1, EG9, EG10 | 15a baseline on the real tree; 15b parity; 15c includes and order | `PLAN` |
+| R11-3 `no_log` does not hide `msg` | 8.1 Failure messages: ban secrets in `msg`/`fail_msg`; leak test per task | D8; EG10, EG13 | Leak test at each task of (A) to (D) and the rescues | `PLAN` (behaviour shown by the reviewer on 2.21.4) |
+| R11-4 spoofable exemption, missing path patterns | 8.4 15a: list keyed on file, module, task name and exact `dest`; patterns `k3s_config_dir`, `k3s_agent_config_dir`, `kubelet_resolv_conf_path` | D1; EG1 | 15a mutants: a spoofed task name and variable-path writers are flagged | `PLAN` |
+| R11-5 Section 12 facts scattered, expected-change list after the fact | 12.1 box; 3.1 D10 and EG12: the expected-change list is committed and approved before the check-mode run | D8, D10; EG12 | D10 evidence | `PLAN` |
+| R11-6 no way to show the checker's `FAIL:` lines | 8.1 Failure messages: each guard file's rescue prints `stdout_lines`; (D) is an assert on hashes without `no_log` | D8; EG10 | Readability test | `PLAN` |
+| R11-7 stale text | EG6 row; 3.1 (B); Section 2 version note | none (text) | none | `PLAN` |
+| R11-8 new `register`s for `_k3s_restart_expected` | 3.1 D8 | D8; EG10 | none (text) | `PLAN` |
 
 ## T4 findings (review of head `7a8d91f`)
 

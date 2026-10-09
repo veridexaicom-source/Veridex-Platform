@@ -4,20 +4,20 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` (revision 11, awaiting owner approval; revision 5 was the last approved revision) |
+| Status | `DRAFT` (revision 12, awaiting owner approval; revision 5 was the last approved revision) |
 | Plan ID | `VERIDEX-UNIT-11-NODE-IDENTITY` |
-| Plan revision | `11` (revision 1: PR #571 commit `da6d674`; revision 6: PR #577 commit `7a8d91f`; revision 7: `ab68d5e`; revision 8: `52fb639`; revision 9: `2671c7b`; revision 10: `5f13f69`) |
+| Plan revision | `12` (revision 1: PR #571 commit `da6d674`; revision 6: PR #577 commit `7a8d91f`; revision 7: `ab68d5e`; revision 8: `52fb639`; revision 9: `2671c7b`; revision 10: `5f13f69`; revision 11: `b72b77d`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` `2.0.1` |
 | Owner | Platform/SRE |
-| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3 approved in session 2026-10-08 ("approve plan revision 3") with the same authorization scope. Revision 4 approved ("approve fixes and plan rev 4"): authorizes fixing the Tier 2 findings in D1 and D2, writing revision 4, and a Tier 2 re-review. Revision 5 approved ("approve fixes and plan rev 5"): authorizes fixing T2R-1 to T2R-9 and writing revision 5. Revision 6: the owner instructed "fix T3-1 to T3-6 on the #577 branch" (2026-10-09); revision 6 was never approved. Revision 7: the owner instructed "i authorize the rewrite of the plan using context 7" (2026-10-09). Revision 8: the owner instructed "proceed with the best methodology to ensure all fixes done" (2026-10-09) after the review `docs/evidence/unit-11/plan-rev7-review-2026-10-09.md`. Revisions 9 to 11 are the same instruction applied to the iteration 1 to 3 reviews `docs/evidence/unit-11/plan-rev8-review-iteration1-2026-10-09.md`, `plan-rev9-review-iteration2-2026-10-09.md` and `plan-rev10-review-iteration3-2026-10-09.md`. Those instructions authorize writing and hardening plan text only. Building D6 to D10, changing the k3s or verify-cluster roles, creating or using a scratch host, and any run against the cluster each need separate owner approval, and D8 and D10 are built only if the owner decides OD-8 "build" |
+| Approver | Repository owner — approved revision 2 in session 2026-10-08 ("approve rev 2"). Authorizes building D1 and D2 only; D3 and D4 need separate go-ahead. Revision 3 approved in session 2026-10-08 ("approve plan revision 3") with the same authorization scope. Revision 4 approved ("approve fixes and plan rev 4"): authorizes fixing the Tier 2 findings in D1 and D2, writing revision 4, and a Tier 2 re-review. Revision 5 approved ("approve fixes and plan rev 5"): authorizes fixing T2R-1 to T2R-9 and writing revision 5. Revision 6: the owner instructed "fix T3-1 to T3-6 on the #577 branch" (2026-10-09); revision 6 was never approved. Revision 7: the owner instructed "i authorize the rewrite of the plan using context 7" (2026-10-09). Revision 8: the owner instructed "proceed with the best methodology to ensure all fixes done" (2026-10-09) after the review `docs/evidence/unit-11/plan-rev7-review-2026-10-09.md`. Revisions 9 to 12 are the same instruction applied to the iteration 1 to 4 reviews `docs/evidence/unit-11/plan-rev8-review-iteration1-2026-10-09.md`, `plan-rev9-review-iteration2-2026-10-09.md`, `plan-rev10-review-iteration3-2026-10-09.md` and `plan-rev11-review-iteration4-2026-10-09.md`. Those instructions authorize writing and hardening plan text only. Building D6 to D10, changing the k3s or verify-cluster roles, creating or using a scratch host, and any run against the cluster each need separate owner approval, and D8 and D10 are built only if the owner decides OD-8 "build" |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-09 (revision 11, from hardening-loop iteration 3 on revision 10, `docs/evidence/unit-11/plan-rev10-review-iteration3-2026-10-09.md` (R10-1 to R10-10, verdict REJECT, reviewer `claude-opus-5-5` verified from its transcript, tested on ansible-core 2.21.4 and systemd 259): the drop-in check compares only `*.conf` names so the `backup: true` copy of `override.conf` no longer fails (B) and loops the restore (R10-1); the false claim that a `-vvv` run shows no `K3S_TOKEN` is withdrawn, because the existing installer task prints it, and the exposure becomes a dated residual with evidence captured below `-vvv` (R10-2); freshness waits for `MainPID` to change and `ActiveState` to leave `deactivating` whenever a restart is expected, strips the `@` from `--timestamp=unix` and cites `man systemctl` (R10-3); rule 15 uses exact k3s unit paths, lists the rescue's restore tasks and no longer claims it passes (R10-4); the recovery path for installer-written files is stated as manual and owner-authorized, because `maintain-node.yml` restarts nothing (R10-5); the rescue prints only `.msg` and the checker's `stdout_lines` (R10-6); EG6 needs a model that wrote none of the code whatever the harness (R10-7); new owner decision OD-10 recommends splitting D8 and D10 into their own plan and prototyping on the scratch host first (R10-8); `_k3s_b_started` is reset at the start of the block (R10-9); cross-reference and wording fixes (R10-10). Revision 10, from hardening-loop iteration 2 on revision 9, `docs/evidence/unit-11/plan-rev9-review-iteration2-2026-10-09.md` (R9-1 to R9-7, reviewer `claude-opus-5-5` verified from its transcript, tested on ansible-core 2.21.4): the rescue ends with an unconditional `fail` and its restore tasks are guarded by a fact set at the start of (B), so a failure that is not at (B) cannot be swallowed (R9-1); `daemon-reload` moves before (B) and (B) requires `NeedDaemonReload=no` and compares the drop-in directory on disk, because `systemctl show` is stale until a reload (R9-2); freshness uses `--timestamp=unix`, retries until the unit has started, is split into two retry tasks for agents and skips the `MainPID` rule in check mode (R9-3); the installer runs whenever the unit is not active, not only when k3s is not installed (R9-4); the D8 tasks live in their own task files so rule 15 no longer contradicts the design, and its patterns cover the agent paths (R9-5); the optional-file form printed by `systemctl show` is stated (R9-6); stale text, matrix rows and the independence note are corrected (R9-7). Revision 9, from hardening-loop iteration 1 on revision 8, `docs/evidence/unit-11/plan-rev8-review-iteration1-2026-10-09.md` (R8-1 to R8-13, reviewer `claude-opus-5-5` verified from its transcript, behaviour tested on the pinned ansible-core 2.21.4): the controller render sets owner and group only for the real write (R8-1); the shared task reports `changed` only for the real write and keeps `backup` for it only (R8-2); D7 uses `include_role` with `tasks_from`, and D9 judges each host's own `config.yaml` instead of rendering (R8-3); step (C) no longer requires Ready or the full node set, which would block a first build (R8-4); freshness uses the unit's `ExecMainStartTimestamp` and `MainPID` (R8-5); the snapshot listing covers only `config.yaml*` (R8-6); the existing task order is kept (R8-7); optional environment files, `ExecStartPre` and distro drop-ins are handled (R8-8); every slurp and checker task is `no_log` (R8-9); the restore block, its guard and its residual are specified (R8-10); rule 15 is limited to write tasks on exact paths (R8-11); the scratch host has its own inventory and register (R8-12); every residual-risk row is dated and wording is made consistent (R8-13). Revision 8, from the adversarial review of revision 7, `docs/evidence/unit-11/plan-rev7-review-2026-10-09.md` (R7-1 to R7-13, reviewer `claude-sonnet-5-5` verified from its transcript). Every finding is closed in the plan text and traced to a section, deliverable and test in `docs/evidence/unit-11/finding-closure-matrix-2026-10-09.md`: the shared render file carries no restart notify and the real write notifies through its own task (R7-1); the controller render uses `include_tasks` with `apply` and its own check-mode setting, not `include_role` (R7-2); the node check waits for a fresh node Lease and replaces the old membership test at the existing position (R7-3); the written files are snapshotted and re-compared, the unit check is a whitelist and reads every environment file (R7-4); new tasks report no change (R7-5); the check-mode criterion covers every task and an expected-change list (R7-6); a failed check restores the previous file from `backup: true` (R7-7); C4 reaches Verified only with a scratch-host test (R7-8, new EG13, OD-9); the include in `main.yml` takes no keywords and D9 also reads host files (R7-9); D6 constrains taints and labels (R7-10); the node check asserts the node set and no duplicate address (R7-11); D8 and D10 depend on owner decision OD-8 (R7-12); dated expiries, an exact invariant 6 and OD-7 consequences (R7-13). Revision 7, from `docs/evidence/unit-11/tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-1 to T4-8): D1 static frozen as a drift guard and D6–D10 added. Earlier revisions: see Git history and the review records in `docs/evidence/unit-11/`) |
+| Last revised | 2026-10-09 (revision 12, from hardening-loop iteration 4 on revision 11, `docs/evidence/unit-11/plan-rev11-review-iteration4-2026-10-09.md` (R11-1 to R11-8, verdict APPROVE AFTER FIXES, reviewer `claude-opus-5-5` verified from its transcript, tested on ansible-core 2.21.4): D7 no longer edits the production k3s roles; it owns new `render-config.yml` files that no `main.yml` includes and a parity test that keeps each one equal to the role's real template task, and the move of the real write into the shared file belongs to D8 only (R11-1); rule 15 is split into 15a (D1, valid on today's tree), 15b (D7, parity) and 15c (D8, includes and order), which removes the D1-D7/D8-D6-D1 dependency cycle (R11-2); `no_log` does not hide a failed task's `msg` on 2.21.4, so templated values are banned in the failure messages of the guard tasks and each guard file has a rescue that prints only the checker's `stdout_lines` (R11-3, R11-6); the exemption list of rule 15 is keyed on file, module, task name and exact `dest`, with more path patterns (R11-4); one CLAUDE.md Section 12 summary for D8 and D10 and an expected-change list committed before the check-mode run (R11-5); stale text fixed (R11-7); the new `register`s that `_k3s_restart_expected` needs are stated (R11-8). Revision 11, from hardening-loop iteration 3 on revision 10, `docs/evidence/unit-11/plan-rev10-review-iteration3-2026-10-09.md` (R10-1 to R10-10, verdict REJECT, reviewer `claude-opus-5-5` verified from its transcript, tested on ansible-core 2.21.4 and systemd 259): the drop-in check compares only `*.conf` names so the `backup: true` copy of `override.conf` no longer fails (B) and loops the restore (R10-1); the false claim that a `-vvv` run shows no `K3S_TOKEN` is withdrawn, because the existing installer task prints it, and the exposure becomes a dated residual with evidence captured below `-vvv` (R10-2); freshness waits for `MainPID` to change and `ActiveState` to leave `deactivating` whenever a restart is expected, strips the `@` from `--timestamp=unix` and cites `man systemctl` (R10-3); rule 15 uses exact k3s unit paths, lists the rescue's restore tasks and no longer claims it passes (R10-4); the recovery path for installer-written files is stated as manual and owner-authorized, because `maintain-node.yml` restarts nothing (R10-5); the rescue prints only `.msg` and the checker's `stdout_lines` (R10-6); EG6 needs a model that wrote none of the code whatever the harness (R10-7); new owner decision OD-10 recommends splitting D8 and D10 into their own plan and prototyping on the scratch host first (R10-8); `_k3s_b_started` is reset at the start of the block (R10-9); cross-reference and wording fixes (R10-10). Revision 10, from hardening-loop iteration 2 on revision 9, `docs/evidence/unit-11/plan-rev9-review-iteration2-2026-10-09.md` (R9-1 to R9-7, reviewer `claude-opus-5-5` verified from its transcript, tested on ansible-core 2.21.4): the rescue ends with an unconditional `fail` and its restore tasks are guarded by a fact set at the start of (B), so a failure that is not at (B) cannot be swallowed (R9-1); `daemon-reload` moves before (B) and (B) requires `NeedDaemonReload=no` and compares the drop-in directory on disk, because `systemctl show` is stale until a reload (R9-2); freshness uses `--timestamp=unix`, retries until the unit has started, is split into two retry tasks for agents and skips the `MainPID` rule in check mode (R9-3); the installer runs whenever the unit is not active, not only when k3s is not installed (R9-4); the D8 tasks live in their own task files so rule 15 no longer contradicts the design, and its patterns cover the agent paths (R9-5); the optional-file form printed by `systemctl show` is stated (R9-6); stale text, matrix rows and the independence note are corrected (R9-7). Revision 9, from hardening-loop iteration 1 on revision 8, `docs/evidence/unit-11/plan-rev8-review-iteration1-2026-10-09.md` (R8-1 to R8-13, reviewer `claude-opus-5-5` verified from its transcript, behaviour tested on the pinned ansible-core 2.21.4): the controller render sets owner and group only for the real write (R8-1); the shared task reports `changed` only for the real write and keeps `backup` for it only (R8-2); D7 uses `include_role` with `tasks_from`, and D9 judges each host's own `config.yaml` instead of rendering (R8-3); step (C) no longer requires Ready or the full node set, which would block a first build (R8-4); freshness uses the unit's `ExecMainStartTimestamp` and `MainPID` (R8-5); the snapshot listing covers only `config.yaml*` (R8-6); the existing task order is kept (R8-7); optional environment files, `ExecStartPre` and distro drop-ins are handled (R8-8); every slurp and checker task is `no_log` (R8-9); the restore block, its guard and its residual are specified (R8-10); rule 15 is limited to write tasks on exact paths (R8-11); the scratch host has its own inventory and register (R8-12); every residual-risk row is dated and wording is made consistent (R8-13). Revision 8, from the adversarial review of revision 7, `docs/evidence/unit-11/plan-rev7-review-2026-10-09.md` (R7-1 to R7-13, reviewer `claude-sonnet-5-5` verified from its transcript). Every finding is closed in the plan text and traced to a section, deliverable and test in `docs/evidence/unit-11/finding-closure-matrix-2026-10-09.md`: the shared render file carries no restart notify and the real write notifies through its own task (R7-1); the controller render uses `include_tasks` with `apply` and its own check-mode setting, not `include_role` (R7-2); the node check waits for a fresh node Lease and replaces the old membership test at the existing position (R7-3); the written files are snapshotted and re-compared, the unit check is a whitelist and reads every environment file (R7-4); new tasks report no change (R7-5); the check-mode criterion covers every task and an expected-change list (R7-6); a failed check restores the previous file from `backup: true` (R7-7); C4 reaches Verified only with a scratch-host test (R7-8, new EG13, OD-9); the include in `main.yml` takes no keywords and D9 also reads host files (R7-9); D6 constrains taints and labels (R7-10); the node check asserts the node set and no duplicate address (R7-11); D8 and D10 depend on owner decision OD-8 (R7-12); dated expiries, an exact invariant 6 and OD-7 consequences (R7-13). Revision 7, from `docs/evidence/unit-11/tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-1 to T4-8): D1 static frozen as a drift guard and D6–D10 added. Earlier revisions: see Git history and the review records in `docs/evidence/unit-11/`) |
 | Target | netcup production cluster, `kube-system` namespace UID recorded in `verify_cluster_expected_kube_system_uid` (`ansible/inventory/production/group_vars/all.yml`); five inventory hosts in `ansible/inventory/production/hosts.yml` |
 | Governing decisions | `docs/Engineering Documents/sequential-service-build-plan-v2.md` (IS-1, deliverable D2, EG2; ledger O42); `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (position 3); `docs/evidence/gate-ledger.md`; `.claude/CLAUDE.md` Sections 2, 5, 12 |
 | Parent plan/register | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` (Unit register, unit 11) |
 | Supersedes | None. Earlier revisions of this file are in Git history. Historical source: `docs/Engineering Documents/archive/sequential-service-build-plan.md` unit 11 (line 79); historical evidence `docs/evidence/gates/gate-04/closure.md` and `docs/evidence/gates/gate-05/closure.md` stay unchanged |
 
-Planner role: planning agent. Provenance: Claude Code (Sonnet 5.5 for revisions 8 to 11; Opus 5.5 for revision 7). This plan
+Planner role: planning agent. Provenance: Claude Code (Sonnet 5.5 for revisions 8 to 12; Opus 5.5 for revision 7). This plan
 authorizes nothing. D3 is a read-only live run and needs the owner's go-ahead.
 D4 is a destructive drill (CLAUDE.md Section 12) and needs its own explicit
 authorization. D8 and D10 change and run the k3s roles, which CLAUDE.md
@@ -25,8 +25,8 @@ Section 12 lists as high risk, and need explicit authorization.
 
 Independence note for EG6: models that wrote or reviewed code or text here so
 far: Opus 5.5 wrote the original D1 commit `b78034a` and plan revision 7 and
-ran the T3 and T4 reviews and the hardening-loop iterations 1 to 3; Sonnet 5.5
-wrote the revision 4–6 checker and lint fixes, plan revisions 8 to 11 and the
+ran the T3 and T4 reviews and the hardening-loop iterations 1 to 4; Sonnet 5.5
+wrote the revision 4–6 checker and lint fixes, plan revisions 8 to 12 and the
 revision 7 plan review. A review that can
 satisfy EG6 for D6–D9 must use a model that wrote none of the code under
 review, verified from the saved subagent transcript, whatever the harness (a
@@ -131,14 +131,16 @@ shows the API back through the VIP within the approved threshold.
   `lib/ansible/modules/template.py`, which extends the `validate` and `backup`
   fragments, and the 2.10 template and copy module pages). Not yet tried with
   2.21.4.
-- Behaviour reported by the plan reviewer on ansible-core 2.20.1 in WSL
-  (reported, not re-run by the planner; the pin is 2.21.4, so each item is
-  re-proved in D7 and D8's tests): under `--check`, `tempfile` is skipped and a
-  delegated `template` does not write its file; `delegate_to` is not a valid
-  attribute of `include_role`; `include_role` with `apply:` loads role
-  defaults and inventory variables; `tempfile` and `file state=absent` report
-  `changed` on every run unless `changed_when: false` is set. `become` on a
-  delegated controller task was not tested.
+- Behaviour first reported by the plan reviewer on ansible-core 2.20.1 in WSL
+  and re-tested on the pinned 2.21.4 by the hardening-loop reviewers of
+  iterations 1 to 4 (so each is `VERIFIED` by a reviewer's run, not by the
+  planner; D7 and D8's tests re-prove them): under `--check`, `tempfile` is
+  skipped and a delegated `template` does not write its file; `delegate_to` is
+  not a valid attribute of `include_role`; `include_role` with `apply:` loads
+  role defaults and inventory variables; `tempfile` and `file state=absent`
+  report `changed` on every run unless `changed_when: false` is set.
+  `become: false` in `apply` overrides the play's `become: true` (tested; a
+  controller that needs a sudo password was not tested).
 - Review history. D1 and D2 have had four adversarial reviews
   (`tier2-review-d1-d2-2026-10-08.md` T2-1..14, `tier2-rereview-d1-d2-2026-10-08.md`
   T2R-1..9, `tier3-review-577-2026-10-09.md` T3-1..8,
@@ -183,7 +185,7 @@ their own plan.
 
 - D1: the read-only node identity checker's static mode (a drift guard with a
   frozen rule set) and live mode, its tests, the committed mutation runner and
-  the CI step. Remaining D1 work is the T4-6, T4-8 and rule 15 items in
+  the CI step. Remaining D1 work is the T4-6, T4-8 and rule 15a items in
   Section 8.4.
 - D2: the address-register lint, its allowlist, the three production literals
   removed, the nickname script reading the register first, the committed
@@ -197,11 +199,17 @@ their own plan.
   a `host` mode that judges the files on one node: the written config, the
   absence of `config.yaml.d`, the k3s unit, its drop-ins and its environment
   files (rule R8).
-- D7: a CI job that renders both templates for every inventory host through
-  the roles' own shared `render-config.yml` task file (by `include_role` with
-  `tasks_from`, `connection: local`) with the pinned ansible-core and the real
-  inventory, into a temporary directory on the runner, and runs D6 `rendered`
-  on each. The reviewers' attack inputs become fixtures of this job.
+- D7: a CI job that renders both templates for every inventory host with the
+  pinned ansible-core and the real inventory, into a temporary directory on
+  the runner, and runs D6 `rendered` on each. The job uses a new task file
+  `render-config.yml` in each role (by `include_role` with `tasks_from`,
+  `connection: local`). D7 does not edit either `main.yml`: nothing in a role
+  includes `render-config.yml` until D8, so D7 changes no production role. The
+  template task in `render-config.yml` is a copy of the role's real config
+  template task, and a parity test (rule 15b) fails when the two differ in any
+  option other than `dest`, `owner`, `group`, `backup`, `register`,
+  `changed_when`, `diff` and `notify`. The reviewers' attack inputs become
+  fixtures of this job.
 - D8 (only if OD-8 is "build"): deploy-time checks in `roles/k3s-server` and
   `roles/k3s-agent`, in the order of Section 8.1:
   (A) render on the controller with the real deploy-time values and run D6
@@ -209,8 +217,8 @@ their own plan.
   (B) after the role's last file write and the existing `daemon-reload`,
   require `NeedDaemonReload=no`, run D6 `host` on the node, then
   record a snapshot (SHA-256 of `config.yaml`, the unit, the drop-in and every
-  environment file, the names of `config.yaml*` and the `*.conf` names of the
-  unit's drop-in directory);
+  environment file, the names of `config.yaml*` (without the `backup: true`
+  copies) and the `*.conf` names of the unit's drop-in directory);
   (C) after the restart and the existing registration wait, replace the old
   node-address membership assert with an exact check of this node's object,
   its freshness (later than the unit's own start time, read as a Unix
@@ -218,7 +226,12 @@ their own plan.
   full node set;
   (D) after (C), snapshot again and fail if anything differs from (B);
   and a rescue that restores the previous config and drop-in from
-  `backup: true` copies when (B) fails.
+  `backup: true` copies when (B) fails. D8 is also the deliverable that moves
+  the real config write into the shared `render-config.yml` (and adds the
+  restart-request task) and that adds a `register` to the audit-policy,
+  resolver and `override.conf` tasks, which have none today, so that
+  `_k3s_restart_expected` can be computed (R11-8). It changes no rendered
+  value.
 - D9: the node-object check (with Ready and the full node set, which D8 (C)
   cannot require during a build) and a read-only host check (D6 `host`, which
   applies D6 `rendered` to each host's own `config.yaml`; no render) in
@@ -227,7 +240,9 @@ their own plan.
   converging anything.
 - D10 (only if OD-8 is "build"): the rollout of D8 to the cluster: a check-mode
   run (`--check --diff`) of both install playbooks with an empty `changed` set
-  for every task of both roles, or only owner-approved expected changes; then a
+  for every task of both roles, or only changes on an expected-change list that
+  is committed to the repository and approved by the owner before the
+  check-mode run; then a
   normal run under the existing `serial: 1` and `any_errors_fatal: true`; then
   a second normal run that reports no change from the new tasks; with retained
   evidence.
@@ -288,7 +303,7 @@ their own plan.
 | P2 Node identity check (live) | Platform/SRE | Operator run (D3, D4) | `kubectl get namespace kube-system -o json`; `kubectl get nodes -o json`; `hosts.yml`; `group_vars/all.yml` | Pass/fail report, no credentials | Operator; unit stays below Verified | `NEW` (D1) |
 | P3 Address-register lint | Platform/SRE | Every CI run | Tracked files; register CIDR; allowlist | Pass/fail | CI failure | `NEW` (D2) |
 | P4 kube-vip VIP failover | Platform/SRE (Ansible `roles/kubevip`) | Lease holder loss | Lease `plndr-cp-lock` | New holder announces the VIP by ARP | Operator; Section 9 | Unchanged; proved by D4 |
-| P5 CI render of the k3s config | Platform/SRE | Every CI run that touches `ansible/`, `scripts/check-node-identity.py` or the job itself | Real inventory; shared `render-config.yml`; pinned ansible-core | One rendered config per host and a D6 verdict for each | CI failure | `NEW` (D7) |
+| P5 CI render of the k3s config | Platform/SRE | Every CI run that touches `ansible/`, `scripts/check-node-identity.py` or the job itself | Real inventory; `render-config.yml` (parity-checked copy of the real template task); pinned ansible-core | One rendered config per host and a D6 verdict for each | CI failure | `NEW` (D7) |
 | P6 Deploy-time identity guard | Platform/SRE (Ansible `roles/k3s-server`, `roles/k3s-agent`) | Every run of the install playbooks | Rendered config; written files; node object | Play continues, or fails before restart ((A), (B)) or after it ((C), (D)) on the first node | Operator; rollout stops (`serial: 1`, `any_errors_fatal`) | `NEW` (D8, only if OD-8 "build") |
 | P7 Read-only identity verification | Platform/SRE (`roles/verify-cluster`) | `verify-cluster.yml --tags gate4` | Node objects; host files; inventory | Pass/fail | Operator | `CHANGED` (D9) |
 
@@ -329,7 +344,7 @@ their own plan.
 | D4 | The API returns through the VIP after a hard power-off of the holder, and identity holds after recovery | Evidence (drill) | Repository owner (power action); Platform/SRE (observation) | `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D1, D3 | A | L | Repository owner (Tier 4) | Sustained VIP probe; new holder; node rejoins; 3 etcd voters; D1 live mode after recovery | Verified | EG5 | Evidence file; `live_runtime` | Power the node back on (Section 14) | Interruption within the OD-2 threshold and every post-recovery check PASS |
 | D5 | The unit has a closure record and a correct register row | Closure record | Platform/SRE | `docs/evidence/unit-11/closure-<UTC date>.md`, addendum register | D1–D4, D6, D7, D9 and (if built) D8, D10 | C | S | Repository owner | Static check against standard Section 10 | Verified (recorded) | EG7 | Closure record; `static` | Append a reopen record; never edit | Every Section 10 field present; register row matches the record |
 | D6 | One rendered k3s config and the files on one node can each be judged by a single rule set | Code + test | Platform/SRE | `scripts/check-node-identity.py` (`rendered` and `host` modes), `tests/test_check_node_identity.py`, `tests/mutation/mutants_check_node_identity.py` | D1 | B | M | Test Designer (not the D6 builder) | Baseline pass on renders of the real templates and on a fixture host tree; one failing case per rule R1–R10 in Section 8.4; every T3 and T4 render result fails; malformed YAML, duplicate keys, a non-mapping and an unreadable file exit 2; zero surviving mutants | Coded (verification tooling) | EG8, EG6 | Unit test and mutation output at merged SHA; `unit` | Revert the PR | Every rule has a failing case; no survivor |
-| D7 | CI renders both templates for every inventory host through the shared render task and rejects identity drift | Code + CI + test | Platform/SRE | `ansible/roles/k3s-server/tasks/render-config.yml`, `ansible/roles/k3s-agent/tasks/render-config.yml`, `ansible/playbooks/render-k3s-config.yml`, `scripts/render-k3s-config.sh` (or `.py`), `tests/fixtures/unit-11-render/`, `.github/workflows/ci.yml` | D6 | B | M | Test Designer (not the D7 builder) | Baseline: the real tree renders five configs and all pass; each reviewer attack applied to a temporary copy of the repository (T3-1 to T3-4, T4-1 to T4-5 where they reach a render) makes the job fail; the real write still notifies its handler and the controller render never does; the job needs no network and no host; a second run reports no change from the new tasks | Coded | EG9, EG6 | CI log at merged SHA; attack fixture results; `integration` | Revert the PR (removes the job and moves the template task back into `main.yml`) | Real tree passes; every applicable attack fixture fails; runs from a clean checkout with only `ansible/requirements-python.txt` |
+| D7 | CI renders both templates for every inventory host with the pinned ansible-core and rejects identity drift, without changing any production role | Code + CI + test | Platform/SRE | `ansible/roles/k3s-server/tasks/render-config.yml` (new, not included by `main.yml`), `ansible/roles/k3s-agent/tasks/render-config.yml` (new, same), `ansible/playbooks/render-k3s-config.yml`, `scripts/render-k3s-config.sh` (or `.py`), `tests/fixtures/unit-11-render/`, `.github/workflows/ci.yml`; neither role's `main.yml` is edited | D6 | B | M | Test Designer (not the D7 builder) | Baseline: the real tree renders five configs and all pass; each reviewer attack applied to a temporary copy of the repository (T3-1 to T3-4, T4-1 to T4-5 where they reach a render) makes the job fail; the parity test (rule 15b) passes on the real tree and fails on a planted difference in a template option; the job needs no network and no host; a second run reports no change from the new tasks | Coded | EG9, EG6 | CI log at merged SHA; attack fixture results; `integration` | Revert the PR (removes the job and the two new task files; no role was changed) | Real tree passes; every applicable attack fixture fails; the parity test works both ways; runs from a clean checkout with only `ansible/requirements-python.txt` |
 | D8 | The k3s roles stop before restart when the rendered or written files are wrong, and stop after restart when this node's object, its freshness or its address uniqueness is wrong, and restore the previous file | Ansible role change + test | Platform/SRE | `ansible/roles/k3s-server/tasks/main.yml`, `ansible/roles/k3s-agent/tasks/main.yml`, the render task files from D7, `tests/fixtures/unit-11-render/`, `tests/fixtures/unit-11-host/` | D6, D7 | A | L | Test Designer (not the D8 builder) | Controller tests: (A) cases (attack fixtures, check mode on and off, temp directory removed after a failing run); synthetic node JSON for (C); scratch-host tests (EG13) for (B), (D) and the restore | Coded | EG10, EG13, EG6 | Test output at merged SHA; `integration` and `isolated_runtime` | Revert the PR | Every case fails at the expected step; a clean run reports no change from the new tasks; the restore test passes |
 | D9 | `verify-cluster --tags gate4` proves invariants 1, 2 and 7 for every node, read-only | Ansible role change + test | Platform/SRE | `ansible/roles/verify-cluster/tasks/main.yml` | D6 | B | M | Test Designer | Synthetic node JSON as in D8 (C) plus Ready and the full node set; fixture host tree through D6 `host` (D6 `rendered` on the host's own `config.yaml`); an incomplete set and a not-Ready node fail D9 | Coded | EG11, EG6 | Test output at merged SHA; `integration` | Revert the PR | Each fault fails the tag; a clean node list and tree pass |
 | D10 | D8 is live on every node without changing the k3s configuration | Rollout + evidence | Repository owner (authorization); Platform/SRE (run) | `docs/evidence/unit-11/d10-rollout-<UTC date>.md` | D8, D9, D3, EG13 | A | L | Repository owner (Tier 4) | Check-mode run (Section 3.1), then the normal run on every node, then a second normal run, then D3 repeated | Verified (part) | EG12 | Evidence file; `live_runtime` | Revert D8, run both install playbooks in check mode to confirm no drift (Section 14) | Check-mode result as Section 3.1; normal run PASS on all five nodes; second run reports no change from the new tasks; D3 repeat PASS |
@@ -437,9 +452,13 @@ Nothing is Verified today.
   `playbook_dir`, and a missing script fails the play. D6 takes the register
   as a flag (`--register-file`, default the production `all.yml`) so a scratch
   inventory can be judged against its own register (EG13).
-- The shared render file (R7-1, R7-2, R7-9, R8-1, R8-2, R8-3). Items marked
-  "tested" were tested by the iteration 1 reviewer on ansible-core 2.21.4, the
-  pinned version, and are re-proved by D7 and D8's tests.
+- The shared render file (R7-1, R7-2, R7-9, R8-1, R8-2, R8-3, R11-1). Items
+  marked "tested" were tested by the iteration 1 reviewer on ansible-core
+  2.21.4, the pinned version, and are re-proved by D7 and D8's tests. Stages:
+  with D7 only, `render-config.yml` exists in each role but no `main.yml`
+  includes it, the real write stays where it is today and a parity test keeps
+  the copy equal to it (rule 15b); with D8, `main.yml` includes the file, the
+  copy becomes the real write and rule 15c replaces the parity test.
   - `roles/<role>/tasks/render-config.yml` holds the one
     `ansible.builtin.template` task for `config.yaml` and, for the server, the
     `set_fact` of `is_first_server` that the role sets today. The task is:
@@ -508,7 +527,7 @@ Nothing is Verified today.
   and registration waits → (C) in `guard-node.yml`, which replaces the existing
   membership assert at that position → (D) SNAPSHOT 2, compared with
   SNAPSHOT 1. No task that writes a k3s file may sit between (B) and (D); a
-  test and the D1 static rule 15 enforce that. The `systemd enabled: true` of
+  test and rule 15c enforce that. The `systemd enabled: true` of
   the start task and the handler change symlinks under
   `multi-user.target.wants`, which no snapshot covers, so they are allowed.
   The server's own registration wait runs locally on the server; an agent's
@@ -568,6 +587,20 @@ Nothing is Verified today.
     existing installer task does this today and this plan does not change it),
     so D10 and EG13 evidence is captured at verbosity below 3 and the exposure
     is a dated residual risk (Section 15).
+- Failure messages (R11-3, R11-6). On ansible-core 2.21.4 `no_log: true` hides
+  a task's result body but not the `msg` of a failing `assert` or `fail`, which
+  is printed at the default verbosity as `Task failed: Action failed: <msg>`
+  (tested by the iteration 4 reviewer on `assert`, a looped `assert`, `fail`,
+  `slurp` of a missing path and an `assert` inside a rescued block). So no task
+  of (A) to (D) or of a rescue templates a secret, a file content or a token
+  into a `msg` or `fail_msg`: those messages name only the node, the check and
+  the file path. A failing `no_log` command shows only its return code, so each
+  guard file has its own `rescue:` that prints only the checker's
+  `stdout_lines` (the checker's output is redaction-safe by design) and
+  re-fails; the (D) comparison is an `assert` on hash strings and file names
+  (not secret), without `no_log`, whose message names the files that differ.
+  The leak test covers a failure at each task of (A), (B), (C), (D) and the
+  rescues.
 - What (C) checks, deliberately less than the cluster-wide invariant, because
   nodes join one at a time and the agent role must not wait for Ready (no CNI
   until Cilium; see the header of `ansible/roles/k3s-agent/tasks/main.yml`):
@@ -722,35 +755,43 @@ add only these items and then freeze the rule set:
 - T4-8: `JINJA_HEADER` also matches the `jinja2_*: value` colon form.
 - T4-6: tests for an unreviewed expression inside `{% if %}` and for a leading
   quote in a value.
-- New rule 15 (R8-11, R9-5, R10-4): it applies to tasks, not to every file that
-  mentions a path (today `group_vars/all.yml`, the cilium and argocd-bootstrap
-  defaults, both k3s role defaults and the kube-vip template name
-  `/etc/rancher/k3s/` without writing it, and the firewall role writes
-  `/etc/systemd/system/nftables.service.d/`, which is not a k3s path). Each k3s
-  role's `main.yml` includes `render-config.yml` with no keyword other than
-  the file name, and includes the D8 task files `guard-render.yml`,
-  `guard-files.yml` and `guard-node.yml` by name (those includes may carry
-  `vars` and `apply`, because they are separate files, not the real write).
-  Any task in `ansible/` whose module is `copy`, `template`, `lineinfile`,
-  `blockinfile`, `replace`, `file`, `ini_file` or `unarchive` and whose `dest`
-  or `path` contains `k3s_config_file`, `k3s_agent_config_file`,
-  `/etc/rancher/k3s`, `/etc/systemd/system/k3s`,
-  `/etc/systemd/system/{{ k3s_service_name }}`,
-  `/etc/systemd/system/{{ k3s_agent_service_name }}` or
-  `/etc/systemd/system/k3s-agent` fails unless it is on the reviewed list,
-  identified by task name: the shared render task, the `override.conf` copy,
-  the drop-in directory task (server and agent forms), the restore tasks of
-  the rescue (their destinations are `config.yaml` and `override.conf`), and
-  the read-only tasks of (A) to (D) and D9. `shell` and `command` tasks are not
-  parsed for paths (that cannot be done statically); D8 (B) and (D) cover
-  them. Between the (B) task and the (D) task of a role only read-only tasks,
-  the start and the handler flush may appear (`systemd enabled` changes
-  symlinks under `multi-user.target.wants`, which no snapshot covers). The
-  build runs the rule as a script over the real tree, records the output in the
-  EG1 evidence and fixes the reviewed list from it; this plan does not claim
-  more than that the iteration 3 reviewer's script, with the narrower patterns
-  above, is the starting point. This is a drift signal; D8 (B) and (D) are the
-  control.
+- New rule 15, in three parts so that each part is owned by the deliverable
+  that creates what it checks (R11-2); it applies to tasks, not to every file
+  that mentions a path (today `group_vars/all.yml`, the cilium and
+  argocd-bootstrap defaults, both k3s role defaults and the kube-vip template
+  name `/etc/rancher/k3s/` without writing it, and the firewall role writes
+  `/etc/systemd/system/nftables.service.d/`, which is not a k3s path).
+  - 15a (D1, valid on today's tree): any task in `ansible/` whose module is
+    `copy`, `template`, `lineinfile`, `blockinfile`, `replace`, `file`,
+    `ini_file` or `unarchive` and whose `dest` or `path` contains
+    `k3s_config_file`, `k3s_agent_config_file`, `k3s_config_dir`,
+    `k3s_agent_config_dir`, `kubelet_resolv_conf_path`, `/etc/rancher/k3s`,
+    `/etc/systemd/system/k3s`, `/etc/systemd/system/{{ k3s_service_name }}`,
+    `/etc/systemd/system/{{ k3s_agent_service_name }}` or
+    `/etc/systemd/system/k3s-agent` fails unless it is on the reviewed list.
+    The list is keyed on the file, the module, the task name and the exact
+    `dest` or `path` string together (a name alone can be spoofed: an extra
+    task named like an existing one is not exempt; tested by the iteration 4
+    reviewer). Today it holds the existing config writes, the audit policy and
+    resolver writes, the `override.conf` copy and the drop-in directory tasks of
+    both roles. `shell` and `command` tasks are not parsed for paths (that
+    cannot be done statically); D8 (B) and (D) cover them. The build runs the
+    rule as a script over the real tree, records the output in the EG1 evidence
+    and fixes the list from it.
+  - 15b (D7): the parity test described under D7.
+  - 15c (D8, only if OD-8 is "build"): each k3s role's `main.yml` includes
+    `render-config.yml` with no keyword other than the file name and includes
+    the D8 task files `guard-render.yml`, `guard-files.yml` and
+    `guard-node.yml` by name (those includes may carry `vars` and `apply`,
+    because they are separate files, not the real write); the reviewed list of
+    15a gains the shared render task, the rescue's restore tasks (destinations
+    `config.yaml` and `override.conf`) and the read-only tasks of (A) to (D)
+    and D9, each keyed as above; between the (B) task and the (D) task of a
+    role only read-only tasks, the start and the handler flush may appear
+    (`systemd enabled` changes symlinks under `multi-user.target.wants`, which
+    no snapshot covers).
+  Rule 15 is a drift signal; D8 (B) and (D) are the control. EG1 covers 15a;
+  EG9 covers 15b; EG10 covers 15c.
 
 Check 4 (inventory) stays in `scripts/validate-inventory.py`.
 
@@ -856,7 +897,7 @@ labels where they matter.
 | A node joins with the uninitialized taint | Node object | D8 (C) stops the rollout; D1 live and D9 FAIL | Platform/SRE | Find the config source in Ansible, fix, converge that node | None yet (Section 15) |
 | A node's address differs from the register, or another node object carries it | Node object, host netplan | D8 (C) stops the rollout; D1 live and D9 FAIL | Platform/SRE | Fix inventory or `roles/common`, converge | None yet |
 | A template change or variable value would add or drop an identity key | Git | D7 CI FAIL; D8 (A) stops before any write | PR author | Fix the template or variable | CI |
-| Another task writes `config.yaml`, a drop-in, the unit or an environment file | File on host | D8 (B) stops before the start and restores the previous file; D8 (D) catches a write during the restart; D1 rule 15 flags it in CI | Platform/SRE | Remove the writer; converge | Play failure |
+| Another task writes `config.yaml`, a drop-in, the unit or an environment file | File on host | D8 (B) stops before the start and restores the previous file; D8 (D) catches a write during the restart; rule 15a flags a new writer in CI | Platform/SRE | Remove the writer; converge | Play failure |
 | D8 (B) fails after a changed write | `config.yaml` or drop-in on that node | The rescue restores the `backup: true` copy of `config.yaml` and `override.conf` where one exists; no restart is queued; a later restart reads the previous config and drop-in. A failure that is not at (B) still fails the play (the rescue ends with an unconditional `fail`). The unit and environment files are installer-written and not restored (Section 15). On a first install nothing runs yet | Platform/SRE | Fix the cause; re-run that node | Play failure |
 | D8 (C) cannot see a fresh Lease within the retry budget | None | The play fails; it does not pass on a stale object | Platform/SRE | Check the node and kubelet; re-run | Play failure |
 | D8 fails on a correct cluster (false positive) | None | Rollout stops at the first node | Platform/SRE | Fix the rule in D6 with a test; never skip the assert | Play failure |
@@ -935,22 +976,49 @@ labels where they matter.
 - Cutover and point of no return: none. D8 is reverted by PR; D4 by powering
   on.
 
+### 12.1 High-risk operation summary (CLAUDE.md Section 12) for D8 and D10
+
+This box exists so a decision-maker can read the Section 12 facts in one place.
+D4 (the power-off drill) has its own authorization and is not covered here.
+
+- Current state: the k3s roles are as in Section 2; the live cluster has five
+  nodes with correct identity (observed 2026-10-08, not retained as evidence).
+  D8 is not built and nothing has run.
+- Blast radius: D7 and D9 change no role behaviour (D9 only reads). D8 changes
+  the two k3s install roles and D10 runs them on the cluster one node at a time
+  (`serial: 1`, `any_errors_fatal`). A check-mode run changes nothing. A normal
+  run restarts k3s on a node only when a task that already notifies the
+  restart handler reports a change, as today, and the expected-change list is
+  empty for the k3s files. A failed first node stops the rollout and leaves
+  the other nodes on their old role and configuration.
+- Failure modes: Section 9 (false positive on a correct node, a restore that
+  cannot restore the unit or environment files, a bad file left for the next
+  restart, a stale node object).
+- Rollback: Section 14. Revert D8 by PR, then a check-mode run of both install
+  playbooks must show no change; the restore of `config.yaml` and
+  `override.conf` is proved on a scratch host (EG13).
+- Validation: EG10 (controller), EG13 (scratch host), EG12 (live, clean path
+  only), then D3 again.
+- Authorization: none given. D8 and D10 each need the owner's explicit approval
+  (OD-8 for building them, then a go-ahead for the first run), and the
+  expected-change list is committed and approved before the check-mode run.
+
 ## 13. Exit Gates
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | The checker's static drift guard passes the repository and live mode passes correct node JSON, and each fails its planted faults | D1; INV 1, 2, 4 | Coded (tooling) | `python3 -m unittest tests/test_check_node_identity.py`; `python3 tests/mutation/run_mutants.py check_node_identity`; static mode in CI; `scripts/validate-inventory.py` for check 4 | unit | All pass; one failing mutation per check 1–3, 5–8, 12–15, the target guard and output redaction; zero survivors, no invalid and no timed-out mutant; malformed input exits 2. EG1 does not claim that static mode finds every source of node identity | D1 test and mutation output and CI log at merged SHA | Change to D1, a k3s template or the inventory | `PENDING` |
+| EG1 | The checker's static drift guard passes the repository and live mode passes correct node JSON, and each fails its planted faults | D1; INV 1, 2, 4 | Coded (tooling) | `python3 -m unittest tests/test_check_node_identity.py`; `python3 tests/mutation/run_mutants.py check_node_identity`; static mode in CI; `scripts/validate-inventory.py` for check 4 | unit | All pass; one failing mutation per check 1–3, 5–8, 12–14, rule 15a, the target guard and output redaction; zero survivors, no invalid and no timed-out mutant; malformed input exits 2. EG1 does not claim that static mode finds every source of node identity | D1 test and mutation output and CI log at merged SHA | Change to D1, a k3s template or the inventory | `PENDING` |
 | EG2 | The lint passes main and fails every planted literal | D2; INV 3 | Coded | `python3 -m unittest tests/test_lint_address_register.py tests/test_netcup_set_nicknames.py`; the two mutation runners; lint in CI | unit | All pass; one failing mutation per rule 9–11 and per review case; zero survivors; no production file allowlisted | D2 test and mutation output and CI log at merged SHA | Change to D2, allowlist or register | `PENDING` |
 | EG3 | The live cluster has no uninitialized taint and node identity matches the register | D3; INV 1, 2, 6 | Verified (part) | `kubectl get namespace kube-system -o json` and `kubectl get nodes -o json` into D1 live mode | live_runtime | PASS on checks 5–8 at the locked target UID | D3 evidence file | New SHA of D1, templates or inventory; any node join, rebuild or rename; target change | `PENDING` |
 | EG4 | One control-plane node holds the VIP and the API answers through it | D3; INV 5, 6 | Running (C3), Verified (part) | `ansible-playbook playbooks/verify-cluster.yml --tags gate4,gate5` (ANSIBLE_CONFIG set); `kube-vip-ds` ready count | live_runtime | Play PASS; desired = ready = 3 | D3 evidence file | kube-vip version or config change; control-plane node change | `PENDING` |
 | EG5 | After a hard power-off of the VIP holder, the API returns through the VIP within the threshold, and identity holds after recovery | D4; INV 1, 2, 5 | Verified | Gate 5 method, then D1 live mode | live_runtime | Interruption within OD-2; new holder in `k3s_servers`; 3 non-learner voters; D1 live PASS | D4 evidence file | kube-vip version, lease timings, control-plane membership or k3s version change | `PENDING` |
-| EG6 | An adversarial review of D1, D2, D6, D7, D8 (if built) and D9 ends with no open material finding | D1, D2, D6–D9; INV 3, 6, 7 | Coded | Standard Section 9 loop, then a review by a model that wrote none of the code under review (or a different harness), with the model verified from the saved subagent transcript and recorded; a harness change alone never qualifies | unit | Zero open material findings; the reviewer re-runs every T3 and T4 attack against D7 and D8 | Review reports in `docs/evidence/unit-11/` (rows in Section 16) | Any change to D1, D2 or D6–D9 after the latest review | `PENDING` |
+| EG6 | An adversarial review of D1, D2, D6, D7, D8 (if built) and D9 ends with no open material finding | D1, D2, D6–D9; INV 3, 6, 7 | Coded | Standard Section 9 loop, then a review by a model that wrote none of the code under review with the model verified from the saved subagent transcript and recorded; a harness change alone never qualifies | unit | Zero open material findings; the reviewer re-runs every T3 and T4 attack against D7 and D8 | Review reports in `docs/evidence/unit-11/` (rows in Section 16) | Any change to D1, D2 or D6–D9 after the latest review | `PENDING` |
 | EG7 | The closure record is complete and matches the register | D5 | Verified (recorded) | Compare record to standard Section 10 and 12.1 | static | Every field present; register row matches; OD-4 resolved; C4 stated at its real state | D5 closure record | Any reopen | `PENDING` |
 | EG8 | The rendered-config and host checkers pass real inputs and fail every rule violation | D6; INV 2, 7 | Coded (tooling) | Unit tests; `python3 tests/mutation/run_mutants.py check_node_identity` | unit | One failing case per rule R1–R10; every T3/T4 render result fails; zero survivors; malformed input exits 2 | Test and mutation output at merged SHA | Change to D6 or a template | `PENDING` |
-| EG9 | CI renders all five host configs through the shared task with the pinned ansible-core, passes the real tree and fails every applicable reviewer attack | D7; INV 2, 7 | Coded | The D7 job in CI; the attack fixtures | integration | Five renders, five PASS; every applicable T3-1..T3-4 and T4-1..T4-5 fixture FAIL; the real write notifies and the render does not; no network used; second run reports no change from the new tasks | CI log at merged SHA | Change to a template, a role's render task, the inventory, D6, D7 or the ansible-core pin | `PENDING` |
-| EG10 | The k3s roles' controller-side and API-side checks stop at the right step for every planted fault and change nothing on a clean run | D8; INV 2, 6, 7 | Coded | Controller tests with the pinned ansible-core: (A) with every attack fixture, in check mode and normal mode, temp directory removed after a failing run; (C) with synthetic node JSON (extra `ExternalIP`, `providerID`, the taint, a second `InternalIP`, a stale Lease or Ready heartbeat, a duplicate address, a node name outside the inventory); a bring-up with an incomplete node set and a not-Ready node passes (C) | integration | Each fault fails at (A) or (C); the bring-up cases pass; a clean run reports no change from the new tasks | Test output at merged SHA | Change to D6, D8, either k3s role, the ansible-core pin, or a k3s version or installer URL change | `PENDING` |
+| EG9 | CI renders all five host configs through `render-config.yml` with the pinned ansible-core, passes the real tree and fails every applicable reviewer attack | D7; INV 2, 7 | Coded | The D7 job in CI; the attack fixtures | integration | Five renders, five PASS; every applicable T3-1..T3-4 and T4-1..T4-5 fixture FAIL; the parity test (15b) passes on the real tree and fails on a planted difference; no network used; second run reports no change from the new tasks | CI log at merged SHA | Change to a template, a role's real config template task or its `render-config.yml`, the inventory, D6, D7 or the ansible-core pin | `PENDING` |
+| EG10 | The k3s roles' controller-side and API-side checks stop at the right step for every planted fault and change nothing on a clean run | D8; INV 2, 6, 7 | Coded | Controller tests with the pinned ansible-core: the real write notifies the restart handler and the controller render never does (first install, a change, `--check`, an unchanged rerun, a failed write); (A) with every attack fixture, in check mode and normal mode, temp directory removed after a failing run; (C) with synthetic node JSON (extra `ExternalIP`, `providerID`, the taint, a second `InternalIP`, a stale Lease or Ready heartbeat, a duplicate address, a node name outside the inventory); a bring-up with an incomplete node set and a not-Ready node passes (C) | integration | Each fault fails at (A) or (C); the bring-up cases pass; a clean run reports no change from the new tasks | Test output at merged SHA | Change to D6, D8, either k3s role, the ansible-core pin, or a k3s version or installer URL change | `PENDING` |
 | EG11 | `verify-cluster --tags gate4` fails each node and host fault and passes a clean node list and tree | D9; INV 1, 2, 7 | Coded | Isolated test with synthetic node JSON and a fixture host tree | integration | Each fault FAIL, including an incomplete node set and a not-Ready node; clean PASS | Test output at merged SHA | Change to D1 live logic, D6 or D9 | `PENDING` |
-| EG12 | D8 is live on every node and the k3s configuration did not change | D10; INV 1, 2, 7 | Verified (part, C4) | Check-mode `--diff` run of both install playbooks, the normal run, a second normal run, then D3 again | live_runtime | Check-mode result as Section 3.1 (empty `changed` set for every task of both roles, or owner-approved expected changes); normal run PASS on all five nodes; second run reports no change from the new tasks; D3 repeat PASS | D10 evidence file | Any change to D8, a k3s role or the inventory; any node join, rebuild or rename; a k3s version or installer URL change | `PENDING` |
+| EG12 | D8 is live on every node and the k3s configuration did not change | D10; INV 1, 2, 7 | Verified (part, C4) | Check-mode `--diff` run of both install playbooks, the normal run, a second normal run, then D3 again | live_runtime | Check-mode result as Section 3.1 (empty `changed` set for every task of both roles, or only changes on the expected-change list committed and approved before the run); normal run PASS on all five nodes; second run reports no change from the new tasks; D3 repeat PASS | D10 evidence file | Any change to D8, a k3s role or the inventory; any node join, rebuild or rename; a k3s version or installer URL change | `PENDING` |
 | EG13 | On a disposable systemd host that is not part of the cluster, (B) and (D) fail every planted file fault, restore the previous file, and pass a clean install | D8; INV 7 | Coded, Verified (part, C4) | The D8 roles run against the scratch host from the controller with the scratch inventory and register (OD-9): clean first install (`k3s.yaml` appears between (B) and (D) and must not fail); a `lineinfile` edit of `config.yaml`; a `config.yaml.d` directory; an extra drop-in; an `ExecStart` change; an extra `K3S_` name in each environment file the unit lists; a write between (B) and (D); a drop-in written before the reload; a legitimate `override.conf` content change on a correct node (must pass, with its `backup: true` copy present); a failing (B) after a changed write; a non-(B) failure inside the block (must still fail the play) | isolated_runtime | Each fault fails at (B) or (D); after a failing (B) the previous file is back, systemd was reloaded and no restart was queued; a non-(B) failure fails the play; the clean run records the real unit shape (binary, `ExecStartPre`, drop-ins including any distro-wide one, which environment files exist and which are optional), which then fixes the R8 whitelist by a reviewed edit | Test output and the recorded unit shape at merged SHA | Change to D6 `host`, D8, either k3s role, the installer URL or the k3s version; a different base OS image for the scratch host | `PENDING` |
 
 Minimum review tier: EG5 and EG12 Tier 4 (the owner performs the power action
@@ -1076,15 +1144,15 @@ Open decisions (owner):
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CI log for D1 | D1 / EG1 | 11 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
-| CI log for D2 | D2 / EG2 | 11 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
+| CI log for D1 | D1 / EG1 | 12 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG1 | GitHub run ID | GitHub retention | Pending | No live proof |
+| CI log for D2 | D2 / EG2 | 12 | unit | Pending | N/A | N/A | Pending | CI | Section 13 EG2 | GitHub run ID | GitHub retention | Pending | No live proof |
 | `docs/evidence/unit-11/d1-d2-revision6-hardening-2026-10-09.md` | D1, D2 / EG1, EG2 | 6 | unit | `7a8d91f` | N/A | N/A | 2026-10-09 | Builder (Sonnet 5.5), Tier 0 | Recorded in the file | Git blob | Permanent | Builder evidence: 403/403, 84/84, 19/19 mutants killed | Tier 0; superseded in part by the T4 review |
-| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 11 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
-| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 11 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
-| CI log and fixture results for D6 and D7 | D6, D7 / EG8, EG9 | 11 | unit, integration | Pending | N/A | N/A | Pending | CI | Section 13 EG8, EG9 | GitHub run ID | GitHub retention | Pending | Renders with repository values only |
-| Test output for D8 (controller) and D9 | D8, D9 / EG10, EG11 | 11 | integration | Pending | N/A | N/A | Pending | CI or builder | Section 13 EG10, EG11 | GitHub run ID or Git blob | Permanent | Pending | No live proof |
-| `docs/evidence/unit-11/d8-scratch-host-<UTC date>.md` | D8 / EG13 | 11 | isolated_runtime | Pending | N/A | Scratch host identity | Pending | Platform/SRE | Section 13 EG13 | Git blob | Permanent | Pending | Needs OD-9; one OS image |
-| `docs/evidence/unit-11/d10-rollout-<UTC date>.md` | D10 / EG12 | 11 | live_runtime | Pending | N/A | Pending (UID check) | Pending | Operator + Verifier | Section 13 EG12 | Git blob | Permanent | Pending | One rollout window |
+| `docs/evidence/unit-11/d3-live-<UTC date>.md` | D3 / EG3, EG4 | 12 | live_runtime | Pending | kube-vip tag `v1.2.3` (digest UNKNOWN) | Pending (UID check) | Pending | Verifier | Section 13 EG3, EG4 | Git blob | Permanent | Pending | Window only |
+| `docs/evidence/unit-11/d4-failover-<UTC date>.md` | D4 / EG5 | 12 | live_runtime | Pending | As above | Pending | Pending | Owner + Verifier | Section 13 EG5 | Git blob | Permanent | Pending | One holder, one drill |
+| CI log and fixture results for D6 and D7 | D6, D7 / EG8, EG9 | 12 | unit, integration | Pending | N/A | N/A | Pending | CI | Section 13 EG8, EG9 | GitHub run ID | GitHub retention | Pending | Renders with repository values only |
+| Test output for D8 (controller) and D9 | D8, D9 / EG10, EG11 | 12 | integration | Pending | N/A | N/A | Pending | CI or builder | Section 13 EG10, EG11 | GitHub run ID or Git blob | Permanent | Pending | No live proof |
+| `docs/evidence/unit-11/d8-scratch-host-<UTC date>.md` | D8 / EG13 | 12 | isolated_runtime | Pending | N/A | Scratch host identity | Pending | Platform/SRE | Section 13 EG13 | Git blob | Permanent | Pending | Needs OD-9; one OS image |
+| `docs/evidence/unit-11/d10-rollout-<UTC date>.md` | D10 / EG12 | 12 | live_runtime | Pending | N/A | Pending (UID check) | Pending | Operator + Verifier | Section 13 EG12 | Git blob | Permanent | Pending | One rollout window |
 | `docs/evidence/unit-11/tier2-review-d1-d2-2026-10-08.md` | D1, D2 / EG6 | 3 | unit | `b78034a8`, `b1aa1827` | N/A | N/A | 2026-10-08 about 20:22–20:38 | Separate-context reviewer, model unverified | Standard Section 9 | Git blob | Permanent | `PARTIAL` (MERGE AFTER FIXES) | Invalidated by later fixes |
 | `docs/evidence/unit-11/tier2-rereview-d1-d2-2026-10-08.md` | D1, D2 / EG6 | 4 | unit | `9d0ffdb4`, `6e2fb166` | N/A | N/A | 2026-10-08 about 22:20–23:08 | Reviewer on `claude-sonnet-5-5`, Tier 1 | Standard Section 9 | Git blob | Permanent | `PARTIAL` (MERGE AFTER FIXES) | Same model as the builder; invalidated by later fixes |
 | `docs/evidence/unit-11/tier3-review-577-2026-10-09.md` | D1, D2 / EG6 | 5 | unit | `fb2fc9a` | N/A | N/A | 2026-10-09 | Reviewer on `claude-opus-5-5` (88 messages, verified from transcript) | Standard Section 9 | Git blob | Permanent | `FAIL` (DO NOT MERGE, T3-1..T3-8) | Shares a model with the original D1 commit; invalidated by revision 6 |
@@ -1093,9 +1161,10 @@ Open decisions (owner):
 | `docs/evidence/unit-11/plan-rev8-review-iteration1-2026-10-09.md` | plan / EG6 (plan text only) | 8 | static, integration | `52fb639` | N/A | N/A | 2026-10-09 | Reviewer on `claude-opus-5-5` (43 messages, verified from transcript); behaviour tested on ansible-core 2.21.4 | Standard Section 9 | Git blob | Permanent | `FAIL` (REJECT, R8-1..R8-13) | Same model as the revision 7 author and the original D1 commit; no real systemd host or k3s installer run |
 | `docs/evidence/unit-11/plan-rev9-review-iteration2-2026-10-09.md` | plan / EG6 (plan text only) | 9 | static, integration | `2671c7b` | N/A | N/A | 2026-10-09 | Reviewer on `claude-opus-5-5` (37 messages, verified from transcript); behaviour tested on ansible-core 2.21.4 and systemd 259 (a user unit) | Standard Section 9 | Git blob | Permanent | `PARTIAL` (APPROVE AFTER FIXES, R9-1..R9-7) | Same model as the revision 7 author, the original D1 commit and iteration 1; no real k3s installer unit tested |
 | `docs/evidence/unit-11/plan-rev10-review-iteration3-2026-10-09.md` | plan / EG6 (plan text only) | 10 | static, integration | `5f13f69` | N/A | N/A | 2026-10-09 | Reviewer on `claude-opus-5-5` (68 messages, verified from transcript); behaviour tested on ansible-core 2.21.4 and systemd 259 (a user unit) | Standard Section 9 | Git blob | Permanent | `FAIL` (REJECT, R10-1..R10-10) | Same model as iterations 1 and 2, the revision 7 author and the original D1 commit; a Fable 5.1 reviewer failed twice for lack of credits; no real k3s installer unit tested |
-| `docs/evidence/unit-11/finding-closure-matrix-2026-10-09.md` | all / EG6 | 11 | static | Pending | N/A | N/A | 2026-10-09 | Planning agent | Section 13 | Git blob | Permanent | Maps every finding to its closing section, deliverable and test | A traceability aid; it proves no behaviour |
-| EG6 review report for D1, D2, D6–D9 | D1, D2, D6–D9 / EG6 | 11 | unit | Pending | N/A | N/A | Pending | Reviewer whose model wrote none of the code | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
-| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 11 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
+| `docs/evidence/unit-11/plan-rev11-review-iteration4-2026-10-09.md` | plan / EG6 (plan text only) | 11 | static, integration | `b72b77d` | N/A | N/A | 2026-10-09 | Reviewer on `claude-opus-5-5` (37 messages, verified from transcript); behaviour tested on ansible-core 2.21.4 | Standard Section 9 | Git blob | Permanent | `PARTIAL` (APPROVE AFTER FIXES, R11-1..R11-8) | Same model as iterations 1 to 3 (Tier 1); no real k3s installer or systemd system unit tested |
+| `docs/evidence/unit-11/finding-closure-matrix-2026-10-09.md` | all / EG6 | 12 | static | Pending | N/A | N/A | 2026-10-09 | Planning agent | Section 13 | Git blob | Permanent | Maps every finding to its closing section, deliverable and test | A traceability aid; it proves no behaviour |
+| EG6 review report for D1, D2, D6–D9 | D1, D2, D6–D9 / EG6 | 12 | unit | Pending | N/A | N/A | Pending | Reviewer whose model wrote none of the code | Standard Section 9 | Git blob | Permanent | Pending | No review proves correctness |
+| `docs/evidence/unit-11/closure-<UTC date>.md` | D5 / EG7 | 12 | static | Pending | N/A | Pending | Pending | Platform/SRE | Section 13 EG7 | Git blob | Permanent | Pending | As stated in the record |
 
 ### Closure Readiness and Verdict Reference
 
