@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -223,6 +225,7 @@ class KsopsReviewedShapeAndTrees(unittest.TestCase):
         self.assertEqual(discovery.errors, [])
         self.assertEqual(MODULE.check_ksops_shapes(ROOT, discovery.apps), [])
         self.assertEqual(MODULE.check_ksops_trees(ROOT, discovery.apps, MODULE.ksops_recipients(ROOT)), [])
+        self.assertEqual(MODULE.check_application_graphs(ROOT, discovery), [])
 
     def test_the_shape_table_and_the_allowlist_are_the_same_set(self) -> None:
         self.assertEqual(MODULE.KSOPS_APPLICATIONS, frozenset(MODULE.KSOPS_SHAPE))
@@ -338,7 +341,7 @@ class KsopsReviewedShapeAndTrees(unittest.TestCase):
     def test_a11_exec_transformer_is_rejected(self) -> None:
         self.write(f"{self.WORKERS}/t.yaml", "apiVersion: example.invalid/v1\nkind: Anything\nmetadata:\n  name: t\n  annotations:\n    config.kubernetes.io/function: |\n      exec:\n        path: /bin/sh\n")
         self.edit(f"{self.WORKERS}/kustomization.yaml", "generators:\n  - ksops-generator.yaml\n", "generators:\n  - ksops-generator.yaml\ntransformers:\n  - t.yaml\n")
-        got = self.assertRejected("tree", "'transformers' is not allowed")
+        got = self.assertRejected("tree", "kustomization key 'transformers' is not in the allowed set")
         self.assertTrue(any("KRM function annotation outside" in e for e in got["tree"]))
 
     def test_a12_input_traversal_is_rejected(self) -> None:
@@ -369,16 +372,18 @@ class KsopsReviewedShapeAndTrees(unittest.TestCase):
 
     def test_remote_resource_is_rejected(self) -> None:
         self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - https://example.invalid/x.yaml\n")
-        self.assertRejected("tree", "remote or unusable resource")
+        self.assertRejected("tree", "remote, unusable or missing")
 
     def test_a_forbidden_kustomize_field_is_rejected(self) -> None:
-        for name in MODULE.KUSTOMIZE_FORBIDDEN:
+        for name in ("transformers", "validators", "components", "helmCharts", "helmGlobals", "openapi", "configurations", "crds",
+                     "patches", "patchesStrategicMerge", "patchesJson6902", "replacements", "namePrefix", "nameSuffix", "secretGenerator",
+                     "configMapGenerator", "images", "replicas", "sortOptions", "buildMetadata", "someFutureKey"):
             with self.subTest(field=name):
                 self.tearDown()
                 self.setUp()
                 path = self.root / self.NATS / "kustomization.yaml"
                 path.write_text(path.read_text(encoding="utf-8") + f"{name}:\n  - x\n", encoding="utf-8", newline="\n")
-                self.assertRejected("tree", f"'{name}' is not allowed")
+                self.assertRejected("tree", f"kustomization key '{name}' is not in the allowed set")
 
     def test_a_plaintext_value_in_an_input_is_rejected(self) -> None:
         rel = f"{self.NATS}/nats-jetstream-credentials.enc.yaml"
@@ -416,7 +421,7 @@ class KsopsReviewedShapeAndTrees(unittest.TestCase):
     def test_a_resource_directory_outside_kubernetes_is_rejected(self) -> None:
         self.write("services/x/kustomization.yaml", "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n")
         self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - ../../../services/x\n")
-        self.assertRejected("tree", "outside kubernetes/")
+        self.assertRejected("tree", "leaves the reviewed tree")
 
     # -- A16 and the removal cases -----------------------------------------
 
@@ -427,6 +432,223 @@ class KsopsReviewedShapeAndTrees(unittest.TestCase):
     def test_a_missing_project_source_repo_fails_the_shape_check(self) -> None:
         self.edit("gitops/projects/veridex.yaml", "  sourceRepos:\n    - https://github.com/veridexaicom-source/Veridex-Platform.git\n", "  sourceRepos:\n    - https://github.com/veridexaicom-source/Veridex-Platform.git\n    - https://example.invalid/other.git\n")
         self.assertRejected("shape", "sourceRepos must name exactly this repository")
+
+
+class KsopsSecondReviewAdversarial(unittest.TestCase):
+    """Cases from the second independent review of PR 581 (N1 to N10), run against a copy of the whole
+    gitops/ and kubernetes/ trees, so a route through any directory is visible. Each mutation must make a
+    check fail; the CLI cases also prove that static() and main() wire those checks into the exit code."""
+
+    NATS = "kubernetes/applications/temporal-nats-workers"
+    APP = (
+        "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: {name}\n  namespace: argocd\n"
+        "spec:\n  project: veridex\n  source:\n    repoURL: https://github.com/veridexaicom-source/Veridex-Platform.git\n"
+        "    targetRevision: attacker\n    path: {path}\n    plugin:\n      name: ksops\n"
+        "  destination:\n    server: https://kubernetes.default.svc\n    namespace: argocd\n"
+    )
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._template_dir = tempfile.TemporaryDirectory()
+        template = Path(cls._template_dir.name)
+        shutil.copy2(ROOT / ".sops.yaml", template / ".sops.yaml")
+        shutil.copytree(ROOT / "gitops", template / "gitops")
+        shutil.copytree(ROOT / "kubernetes", template / "kubernetes")
+        (template / "scripts").mkdir()
+        shutil.copy2(ROOT / "scripts" / "verify-sops-age.py", template / "scripts" / "verify-sops-age.py")
+        cls.template = template
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._template_dir.cleanup()
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name) / "repo"
+        shutil.copytree(self.template, self.root)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    def edit(self, rel: str, old: str, new: str) -> None:
+        path = self.root / rel
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text, rel)
+        path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="\n")
+
+    def errors(self) -> dict:
+        discovery = MODULE.discover_ksops(self.root)
+        unexpected, missing = MODULE.ksops_allowlist_diff(set(discovery.apps))
+        return {
+            "unexpected": unexpected,
+            "missing": missing,
+            "discovery": discovery.errors,
+            "graph": MODULE.check_application_graphs(self.root, discovery),
+            "shape": MODULE.check_ksops_shapes(self.root, discovery.apps),
+            "tree": MODULE.check_ksops_trees(self.root, discovery.apps, MODULE.ksops_recipients(self.root)),
+        }
+
+    def rejected_by(self, key: str, fragment: str) -> None:
+        got = self.errors()
+        self.assertTrue(any(fragment in str(e) for e in got[key]), f"{fragment!r} not in {key}: {got}")
+
+    def cli(self) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(self.root / "scripts" / "verify-sops-age.py")], cwd=self.root, text=True, capture_output=True, check=False)
+
+    # -- the baseline ---------------------------------------------------------
+
+    def test_the_copied_trees_pass_every_check(self) -> None:
+        self.assertEqual({k: v for k, v in self.errors().items() if v}, {})
+
+    def test_the_cli_passes_on_the_unmodified_copy(self) -> None:
+        result = self.cli()
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-1000:])
+
+    # -- N1: jsonnet ----------------------------------------------------------
+
+    def test_n1_a_jsonnet_file_under_gitops_is_rejected(self) -> None:
+        self.write("gitops/applications/rogue.jsonnet", '{ apiVersion: "argoproj.io/v1alpha1", kind: "Application" }\n')
+        self.rejected_by("discovery", "jsonnet file is not reviewable")
+
+    def test_n1_a_libsonnet_file_under_kubernetes_is_rejected(self) -> None:
+        self.write("kubernetes/applications/site/lib.libsonnet", "{}\n")
+        self.rejected_by("discovery", "jsonnet file is not reviewable")
+
+    # -- N2: a kustomization base outside the scanned trees ---------------------
+
+    def _n2(self) -> None:
+        self.write("services/evil/app.yaml", self.APP.format(name="evil", path="kubernetes/applications/temporal-nats-workers"))
+        self.write("kubernetes/applications/site/kustomization.yaml", "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - deployment.yaml\n  - ../../../services/evil\n")
+
+    def test_n2_a_base_outside_kubernetes_under_a_plain_application_is_rejected(self) -> None:
+        self._n2()
+        self.rejected_by("graph", "leaves kubernetes/")
+
+    def test_n2_the_cli_rejects_it(self) -> None:
+        self._n2()
+        result = self.cli()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL  every Application's kustomize graph stays inside kubernetes/", result.stdout)
+
+    def test_n2_a_remote_base_under_a_non_ksops_application_is_rejected(self) -> None:
+        self.write("kubernetes/applications/site/kustomization.yaml", "resources:\n  - deployment.yaml\n  - git@github.com:attacker/repo.git//evil\n")
+        self.rejected_by("graph", "remote, unusable or missing")
+
+    def test_n2_a_https_base_under_a_non_ksops_application_is_rejected(self) -> None:
+        self.write("kubernetes/applications/site/kustomization.yaml", "resources:\n  - deployment.yaml\n  - https://example.invalid/base\n")
+        self.rejected_by("graph", "remote, unusable or missing")
+
+    def test_n2_a_non_manifest_file_resource_under_a_non_ksops_application_is_rejected(self) -> None:
+        self.write("kubernetes/applications/site/hidden.txt", "kind: Application\n")
+        self.write("kubernetes/applications/site/kustomization.yaml", "resources:\n  - deployment.yaml\n  - hidden.txt\n")
+        self.rejected_by("graph", "not a scanned manifest file")
+
+    def test_a_kustomization_under_gitops_is_rejected(self) -> None:
+        self.write("gitops/kustomization.yaml", "resources: []\npatches:\n  - path: p.yaml\n")
+        self.rejected_by("discovery", "gitops/ must stay plain manifests")
+
+    def test_a_chart_under_gitops_is_rejected(self) -> None:
+        self.write("gitops/Chart.yaml", "apiVersion: v2\nname: x\nversion: 0.0.1\n")
+        self.rejected_by("discovery", "gitops/ must stay plain manifests")
+
+    # -- N3 and N4: resource entries inside a ksops tree ------------------------
+
+    def test_n3_a_txt_resource_holding_an_application_is_rejected(self) -> None:
+        self.write(f"{self.NATS}/app.txt", self.APP.format(name="smuggled", path=self.NATS))
+        self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - app.txt\n")
+        self.rejected_by("tree", "is not a scanned manifest")
+
+    def test_n3_the_cli_rejects_it(self) -> None:
+        self.write(f"{self.NATS}/app.txt", self.APP.format(name="smuggled", path=self.NATS))
+        self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - app.txt\n")
+        result = self.cli()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL  every ksops tree runs only the reviewed generator on sealed inputs", result.stdout)
+
+    def test_n3_a_resource_file_outside_the_tree_is_rejected(self) -> None:
+        self.write("kubernetes/elsewhere/x.yaml", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\n")
+        self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - ../../elsewhere/x.yaml\n")
+        self.rejected_by("tree", "leaves the reviewed tree")
+
+    def test_n3_a_missing_resource_is_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - does-not-exist.yaml\n")
+        self.rejected_by("tree", "remote, unusable or missing")
+
+    def test_n4_an_scp_style_remote_resource_is_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - git@github.com:attacker/repo.git//evil\n")
+        self.rejected_by("tree", "remote, unusable or missing")
+
+    def test_n4_a_non_string_resource_is_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "  - nats-client-egress.yaml\n", "  - nats-client-egress.yaml\n  - {a: b}\n")
+        self.rejected_by("tree", "remote, unusable or missing")
+
+    # -- N5 and N6: transformers that copy or move the decrypted Secret ----------
+
+    def test_n5_replacements_are_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "replacements:\n  - source: {kind: Secret, name: nats-jetstream-credentials, fieldPath: data.deadletter-mover-password}\n    targets:\n      - select: {kind: ConfigMap}\n        fieldPaths: [data.leak]\ngenerators:\n")
+        self.rejected_by("tree", "kustomization key 'replacements' is not in the allowed set")
+
+    def test_n6_patches_moving_the_secret_are_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "patches:\n  - target: {kind: Secret}\n    patch: |-\n      - op: replace\n        path: /metadata/namespace\n        value: kube-system\ngenerators:\n")
+        self.rejected_by("tree", "kustomization key 'patches' is not in the allowed set")
+
+    def test_n6_the_cli_rejects_a_patch(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "patches:\n  - path: p.yaml\ngenerators:\n")
+        result = self.cli()
+        self.assertEqual(result.returncode, 1)
+
+    def test_a_kustomization_namespace_that_differs_from_the_review_is_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "namespace: kube-system\ngenerators:\n")
+        self.rejected_by("tree", "differs from the reviewed destination")
+
+    def test_a_kustomization_namespace_equal_to_the_review_is_accepted(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "namespace: veridex-workers\ngenerators:\n")
+        self.assertEqual(self.errors()["tree"], [])
+
+    # -- N7, N8, N10 -------------------------------------------------------------
+
+    def test_n7_a_top_level_sequence_document_is_rejected(self) -> None:
+        self.write("gitops/applications/seq.yaml", "- kind: Application\n  metadata: {name: x}\n")
+        self.rejected_by("discovery", "top-level list document is not a manifest")
+
+    def test_n7_a_top_level_scalar_document_is_rejected(self) -> None:
+        self.write("gitops/applications/scalar.yaml", "just a string\n")
+        self.rejected_by("discovery", "top-level str document is not a manifest")
+
+    def test_n8_legacy_function_annotation_keys_in_a_sibling_file_are_rejected(self) -> None:
+        for marker in ("config.k8s.io/function", "configFn"):
+            with self.subTest(marker=marker):
+                self.tearDown()
+                self.setUp()
+                self.write(f"{self.NATS}/legacy.yaml", f"metadata:\n  annotations:\n    {marker}: |\n      exec:\n        path: ksops\n")
+                self.rejected_by("tree", "KRM function annotation outside")
+
+    def test_n10_list_shaped_secret_data_is_an_error_not_a_crash(self) -> None:
+        rel = f"{self.NATS}/nats-jetstream-credentials.enc.yaml"
+        doc = yaml.safe_load((self.root / rel).read_text(encoding="utf-8"))
+        doc["stringData"] = ["a", "b"]
+        (self.root / rel).write_text(yaml.safe_dump(doc), encoding="utf-8", newline="\n")
+        self.rejected_by("tree", "data and stringData must be mappings")
+
+    # -- parser differentials ----------------------------------------------------
+
+    def test_a_repeated_key_in_an_application_is_rejected(self) -> None:
+        text = self.APP.format(name="dup", path=self.NATS).replace("    plugin:\n      name: ksops\n", "    plugin:\n      name: benign\n    plugin:\n      name: ksops\n")
+        self.write("gitops/applications/dup.yaml", text)
+        self.rejected_by("discovery", "unparseable (ConstructorError)")
+
+    def test_a_repeated_key_in_a_json_application_is_rejected(self) -> None:
+        self.write("gitops/applications/dup.json", '{"kind": "Application", "kind": "ConfigMap", "metadata": {"name": "x"}}')
+        self.rejected_by("discovery", "unparseable")
+
+    def test_a_repeated_key_in_a_kustomization_is_rejected(self) -> None:
+        self.edit(f"{self.NATS}/kustomization.yaml", "generators:\n", "namespace: veridex-workers\nnamespace: veridex-workers\ngenerators:\n")
+        self.rejected_by("tree", "unparseable")
 
 
 if __name__ == "__main__":

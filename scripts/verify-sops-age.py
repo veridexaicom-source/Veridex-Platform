@@ -22,13 +22,56 @@ SOURCE = Path("kubernetes/cluster/sops-age-validation")
 PROJECT_PATH = Path("gitops/projects/veridex.yaml")
 KSOPS_PLUGIN = {"name": "ksops"}
 # The libyaml loader is the same safe grammar, about ten times faster; PyYAML wheels ship it.
-_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_BASE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class _StrictLoader(_BASE_LOADER):
+    """Safe loader that rejects a repeated mapping key.
+
+    PyYAML keeps the last value of a repeated key; other parsers (Argo CD's, kustomize's) may keep the first or
+    refuse the file. A manifest that reads differently to the verifier and to Argo CD is a bypass, so it fails.
+    """
+
+
+def _construct_unique_mapping(loader, node, deep=False):
+    seen = set()
+    for key_node, _value_node in node.value:
+        key = loader.construct_object(key_node, deep=True)
+        try:
+            hash(key)
+        except TypeError:
+            continue
+        if key in seen:
+            raise yaml.constructor.ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
+        seen.add(key)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+
+
+_StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping)
+_YAML_LOADER = _StrictLoader
+
+
+def _reject_duplicate_json_keys(pairs):
+    keys = [k for k, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError("duplicate key")
+    return dict(pairs)
 FUNCTION_ANNOTATION = "config.kubernetes.io/function"
 MANIFEST_SUFFIXES = (".yaml", ".yml", ".json")
+# Argo CD evaluates these in a directory source; they cannot be reviewed as YAML, so any one under a
+# scanned root fails the check (a jsonnet file could emit an Application the scan never sees).
+JSONNET_SUFFIXES = (".jsonnet", ".libsonnet")
+# Files that make Argo CD render a directory with something other than plain manifests.
+RENDER_FILE_NAMES = ("kustomization.yaml", "kustomization.yml", "kustomization", "chart.yaml")
 KSOPS_GENERATOR_FIELDS = {"apiVersion", "kind", "metadata", "files"}
-# Kustomization fields that can run or pull code other than the one reviewed ksops
-# generator. None is used by any ksops tree today, so none is allowed in one.
-KUSTOMIZE_FORBIDDEN = ("transformers", "validators", "components", "helmCharts", "helmGlobals", "openapi", "configurations", "crds")
+# The only top-level kustomization keys a ksops tree may use: exactly the set the 13 reviewed trees use today
+# (surveyed 2026-10-09). It is an allowlist, not a denylist: patches, replacements, namePrefix, secretGenerator,
+# the other builtin transformers and anything added by a later kustomize release are rejected until reviewed,
+# because the sidecar runs kustomize with --enable-alpha-plugins --enable-exec and a transformer can copy or move
+# the decrypted Secret.
+KUSTOMIZE_ALLOWED_KEYS = frozenset({"apiVersion", "kind", "resources", "generators", "namespace", "commonAnnotations", "labels"})
+# Function annotations kyaml honours, beyond the one the generator uses.
+FUNCTION_MARKERS = (FUNCTION_ANNOTATION, "config.k8s.io/function", "configFn")
 # The exact set of Argo CD Applications permitted to render through the ksops
 # config-management plugin. ksops is the only path by which an Application makes
 # argocd-repo-server decrypt with the cluster age key, so adding an entry is a
@@ -127,7 +170,8 @@ class Discovery:
     """What discover_ksops found: the ksops-enabled Applications and every reason to distrust the scan."""
 
     def __init__(self) -> None:
-        self.apps: dict = {}  # (manifest path, name) -> Application document
+        self.apps: dict = {}  # (manifest path, name) -> Application document (ksops-enabled only)
+        self.all_apps: dict = {}  # every Application under gitops/
         self.errors: list = []
 
 
@@ -135,7 +179,7 @@ def _load_documents(path: Path, errors: list, label: str | None = None) -> list:
     """Parse a manifest file, failing closed: an unparseable file is an error, never skipped."""
     try:
         text = path.read_text(encoding="utf-8")
-        docs = [json.loads(text)] if path.suffix == ".json" else list(yaml.load_all(text, Loader=_YAML_LOADER))
+        docs = [json.loads(text, object_pairs_hook=_reject_duplicate_json_keys)] if path.suffix == ".json" else list(yaml.load_all(text, Loader=_YAML_LOADER))
     except Exception as exc:  # noqa: BLE001 -- anything unreadable must fail the check
         errors.append(f"{label or path.as_posix()}: unparseable ({type(exc).__name__})")
         return []
@@ -152,6 +196,8 @@ def _flatten(doc, where: str, errors: list, depth: int = 0):
             yield from _flatten(item, where, errors, depth + 1)
     elif isinstance(doc, dict):
         yield doc
+    else:
+        errors.append(f"{where}: a top-level {type(doc).__name__} document is not a manifest (fail closed)")
 
 
 def _sources(spec: dict) -> list[dict]:
@@ -191,7 +237,14 @@ def discover_ksops(root: Path) -> Discovery:
     for top in ("gitops", "kubernetes"):
         base = root / top
         if not base.is_dir():
+            found.errors.append(f"{top}/ is missing")
             continue
+        for path in sorted(p for p in base.rglob("*") if p.is_file()):
+            rel = path.relative_to(root).as_posix()
+            if path.suffix.lower() in JSONNET_SUFFIXES:
+                found.errors.append(f"{rel}: a jsonnet file is not reviewable (fail closed)")
+            if top == "gitops" and path.name.lower() in RENDER_FILE_NAMES:
+                found.errors.append(f"{rel}: gitops/ must stay plain manifests; a kustomization or chart there would let it rewrite Applications (fail closed)")
         for path in sorted(p for p in base.rglob("*") if p.suffix.lower() in MANIFEST_SUFFIXES and p.is_file()):
             rel = path.relative_to(root).as_posix()
             for doc in (d for raw in _load_documents(path, found.errors, rel) for d in _flatten(raw, rel, found.errors)):
@@ -206,6 +259,7 @@ def discover_ksops(root: Path) -> Discovery:
                     continue
                 specs = _ksops_specs(doc)
                 if kind == "Application":
+                    found.all_apps[(rel, name)] = doc
                     for src in _sources(specs[0]):
                         spath = str(src.get("path", ""))
                         if spath != "gitops" and not spath.startswith("kubernetes/"):
@@ -215,6 +269,54 @@ def discover_ksops(root: Path) -> Discovery:
                         found.errors.append(f"{rel}: more than one ksops Application named {name}")
                     found.apps[(rel, name)] = doc
     return found
+
+
+def check_application_graphs(root: Path, discovery: Discovery) -> list[str]:
+    """Every kustomization reachable from ANY Application (ksops or not) stays inside kubernetes/.
+
+    Discovery scans gitops/ and kubernetes/. A kustomization under kubernetes/ could still name a base
+    elsewhere in the repository, and that base could hold an Application the scan never read. So each
+    reachable resource, base or component must exist, be a local path under kubernetes/, and be a
+    manifest file or a directory; a remote or scp-style reference is an error.
+    """
+    errors: list[str] = []
+    kroot = (root / "kubernetes").resolve()
+    seen: set[Path] = set()
+
+    def rel(p: Path) -> str:
+        try:
+            return p.relative_to(root.resolve()).as_posix()
+        except ValueError:
+            return p.as_posix()
+
+    def walk(directory: Path) -> None:
+        directory = directory.resolve()
+        if directory in seen:
+            return
+        seen.add(directory)
+        kfile = next((directory / n for n in ("kustomization.yaml", "kustomization.yml", "Kustomization") if (directory / n).is_file()), None)
+        if kfile is None:
+            return
+        docs = _load_documents(kfile, errors, rel(kfile))
+        kustomization = docs[0] if docs and isinstance(docs[0], dict) else {}
+        for key in ("resources", "bases", "components"):
+            for entry in kustomization.get(key) or []:
+                target = (directory / entry).resolve() if isinstance(entry, str) and "://" not in entry and not entry.startswith(("github.com", "git@")) else None
+                if target is None or not target.exists():
+                    errors.append(f"{rel(kfile)}: {key} entry {entry!r} is remote, unusable or missing (fail closed)")
+                elif not target.is_relative_to(kroot):
+                    errors.append(f"{rel(kfile)}: {key} entry {entry!r} leaves kubernetes/, where discovery cannot see what it holds (fail closed)")
+                elif target.is_dir():
+                    walk(target)
+                elif target.suffix.lower() not in MANIFEST_SUFFIXES:
+                    errors.append(f"{rel(kfile)}: {key} entry {entry!r} is not a scanned manifest file (fail closed)")
+
+    for (where, name), doc in sorted(discovery.all_apps.items()):
+        for src in _sources(doc.get("spec") or {}):
+            path = str(src.get("path", ""))
+            if path.startswith("kubernetes/"):
+                walk(root / path)
+    return errors
 
 
 def ksops_applications(root: Path) -> set[tuple[str, str]]:
@@ -255,11 +357,11 @@ def check_ksops_trees(root: Path, apps: dict, recipients: set[str], shape: dict 
     errors: list[str] = []
     for key in sorted(set(apps) & set(shape)):
         path, namespace = shape[key]
-        _check_tree(root, root / path, namespace, recipients, errors, set())
+        _check_tree(root, root / path, namespace, recipients, errors, set(), (root / path).resolve())
     return errors
 
 
-def _check_tree(root: Path, directory: Path, namespace: str, recipients: set[str], errors: list, seen: set) -> None:
+def _check_tree(root: Path, directory: Path, namespace: str, recipients: set[str], errors: list, seen: set, tree_root: Path) -> None:
     directory = directory.resolve()
     if directory in seen:
         return
@@ -277,10 +379,10 @@ def _check_tree(root: Path, directory: Path, namespace: str, recipients: set[str
         return
     docs = _load_documents(kfile, errors, rel(kfile))
     kustomization = docs[0] if docs and isinstance(docs[0], dict) else {}
-    namespace = kustomization.get("namespace") or namespace
-    for name in KUSTOMIZE_FORBIDDEN:
-        if kustomization.get(name):
-            errors.append(f"{rel(kfile)}: '{name}' is not allowed in a ksops tree")
+    for name in sorted(set(kustomization) - KUSTOMIZE_ALLOWED_KEYS):
+        errors.append(f"{rel(kfile)}: kustomization key {name!r} is not in the allowed set {sorted(KUSTOMIZE_ALLOWED_KEYS)} for a ksops tree")
+    if kustomization.get("namespace") not in (None, namespace):
+        errors.append(f"{rel(kfile)}: kustomization namespace {kustomization.get('namespace')!r} differs from the reviewed destination {namespace!r}")
     reviewed: set[Path] = set()
     for entry in kustomization.get("generators") or []:
         generator = (directory / entry).resolve() if isinstance(entry, str) else None
@@ -307,22 +409,27 @@ def _check_tree(root: Path, directory: Path, namespace: str, recipients: set[str
                     _check_input(rel(source), secret, namespace, recipients, errors)
     for sibling in sorted(directory.iterdir()):
         if sibling.is_file() and sibling.suffix.lower() in MANIFEST_SUFFIXES and sibling.resolve() not in reviewed \
-                and FUNCTION_ANNOTATION in sibling.read_text(encoding="utf-8", errors="replace"):
+                and any(marker in sibling.read_text(encoding="utf-8", errors="replace") for marker in FUNCTION_MARKERS):
             errors.append(f"{rel(sibling)}: KRM function annotation outside the reviewed generator")
     for entry in kustomization.get("resources") or []:
-        if not isinstance(entry, str) or "://" in entry or entry.startswith("github.com"):
-            errors.append(f"{rel(kfile)}: remote or unusable resource {entry!r}")
-        elif (directory / entry).is_dir():
-            target = (directory / entry).resolve()
-            if not target.is_relative_to((root / "kubernetes").resolve()):
-                errors.append(f"{rel(kfile)}: resource directory {entry!r} is outside kubernetes/, where discovery looks for stray Applications")
-                continue
-            _check_tree(root, target, namespace, recipients, errors, seen)
+        target = (directory / entry).resolve() if isinstance(entry, str) else None
+        if target is None or not target.exists():
+            errors.append(f"{rel(kfile)}: resource {entry!r} is remote, unusable or missing (fail closed)")
+        elif not target.is_relative_to(tree_root):
+            errors.append(f"{rel(kfile)}: resource {entry!r} leaves the reviewed tree {rel(tree_root)}")
+        elif target.is_dir():
+            _check_tree(root, target, namespace, recipients, errors, seen, tree_root)
+        elif target.suffix.lower() not in MANIFEST_SUFFIXES:
+            errors.append(f"{rel(kfile)}: resource file {entry!r} is not a scanned manifest (.yaml, .yml or .json)")
 
 
 def _check_input(where: str, secret, namespace: str, recipients: set[str], errors: list) -> None:
     sops = (secret.get("sops") or {}) if isinstance(secret, dict) else {}
-    values = ((secret.get("data") or {}) | (secret.get("stringData") or {})) if isinstance(secret, dict) else {}
+    raw = [secret.get("data") or {}, secret.get("stringData") or {}] if isinstance(secret, dict) else []
+    if any(not isinstance(part, dict) for part in raw):
+        errors.append(f"{where}: data and stringData must be mappings")
+        return
+    values = (raw[0] | raw[1]) if raw else {}
     sealed = {a.get("recipient") for a in sops.get("age") or []} == recipients and bool(sops.get("mac"))
     # sops leaves an empty value unencrypted, so allow "" beside at least one ENC[ value.
     encrypted_only = bool(values) and all(v == "" or str(v).startswith("ENC[") for v in values.values()) and any(str(v).startswith("ENC[") for v in values.values())
@@ -355,6 +462,8 @@ def static(checks: Checks) -> None:
     checks.add("no unexpected ksops-enabled Application", not unexpected, str(unexpected))
     checks.add("every reviewed ksops Application is present", not missing, str(missing))
     checks.add("ksops discovery is complete and fails closed", not discovery.errors, "; ".join(discovery.errors))
+    graph_errors = check_application_graphs(ROOT, discovery)
+    checks.add("every Application's kustomize graph stays inside kubernetes/", not graph_errors, "; ".join(graph_errors))
     shape_errors = check_ksops_shapes(ROOT, discovery.apps)
     checks.add("every reviewed ksops Application matches its reviewed shape", not shape_errors, "; ".join(shape_errors))
     tree_errors = check_ksops_trees(ROOT, discovery.apps, expected)

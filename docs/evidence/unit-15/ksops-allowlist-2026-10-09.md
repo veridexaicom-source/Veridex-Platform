@@ -22,10 +22,11 @@ Role: builder. This record is repository inspection and local test output; it pr
     each a Secret in the destination namespace; no transformers, validators, components, helm charts or remote
     resources; no function annotation in any other file; resource directories only under `kubernetes/`.
   - The libyaml loader is used when present (about ten times faster) and the pure-Python loader otherwise.
-  - Static mode now has 15 checks (was 12). The plan and `docs/security/sops-age.md` still say 12; those texts are not
+  - Static mode now has 16 checks (was 12). The plan and `docs/security/sops-age.md` still say 12; those texts are not
     revised here.
 - `tests/test_verify_sops_age.py` (C4): 38 new tests against a copy of the real reviewed trees, one per reviewer case
-  A2 to A14 plus A15 and A16, and more (see below). 51 tests in the file.
+  A2 to A14 plus A15 and A16, and more (see below). 80 tests in the file: 13 existing, 38 from the first build and 29 from the
+  second-review fixes.
 - `.github/workflows/ci.yml` (C5): step "Verify the ksops allowlist and its adversarial tests" in the required
   `Fast validations` job, with no path filter. PyYAML is already installed there by an earlier step.
 - `docs/security/secret-register.yml` (C6): the `veridex-workers` `ghcr-pull` entry no longer says no other pod uses it.
@@ -34,8 +35,8 @@ Role: builder. This record is repository inspection and local test output; it pr
 
 | Command | Result |
 | --- | --- |
-| `python3 scripts/verify-sops-age.py` | 15 of 15 checks passed, 1.3 s |
-| `python3 -m unittest tests/test_verify_sops_age.py` (the CI command) | 51 tests, OK, 60 s |
+| `python3 scripts/verify-sops-age.py` | 16 of 16 checks passed |
+| `python3 -m unittest tests/test_verify_sops_age.py` (the CI command) | 80 tests, OK, about 57 s |
 | the same three cases with the libyaml loader removed | OK (fallback loader behaves the same) |
 | `python3 scripts/lint-secret-register.py` | passed |
 | `lint-provider-drift.py`, `validate-inventory.py`, `lint-ksops-overlay.py` | passed (17 of 17 for the overlay) |
@@ -75,6 +76,35 @@ field, plaintext value, single recipient, missing MAC, input in another namespac
 - Reviewer's round 1 and 2 (from the verdict): the empty-string rule for sops-unencrypted values, and the completeness of
   the stray-Application scan.
 
+## Second independent review and the fixes (2026-10-09)
+
+The second reviewer (`claude-opus-5-5`, same model as the first, so the two reviews are not independent of each other in
+that respect) returned REQUEST CHANGES on commit `1ee0853`: C1, C4, C5 and C6 met, C2 and C3 partly met. Findings and fixes:
+
+| Finding | Fix | Test |
+| --- | --- | --- |
+| N1 `.jsonnet` and `.libsonnet` files are not scanned | any such file under `gitops/` or `kubernetes/` fails | `test_n1_*` |
+| N2 a kustomization base outside the scanned trees under a plain Application; the completeness claim was false | `check_application_graphs` walks every Application's kustomization graph; bases must exist, stay under `kubernetes/`, not be remote, and be manifest files or directories. Also: no kustomization file or `Chart.yaml` under `gitops/` | `test_n2_*`, `test_a_kustomization_under_gitops_*`, `test_a_chart_under_gitops_*` |
+| N3 resource files in a ksops tree are never validated | every resource must exist, stay inside the reviewed tree, and be a `.yaml`, `.yml` or `.json` file or a directory | `test_n3_*` |
+| N4 scp-style remote resource | a resource that does not exist as a local path fails (covers `git@host:...`, `https://`, non-strings) | `test_n4_*` |
+| N5, N6 `replacements` and `patches` copy or move the decrypted Secret | the kustomization check is an allowlist of the seven keys the 13 trees use; any other key fails; a set `namespace` must equal the reviewed destination | `test_n5_*`, `test_n6_*`, `test_a_kustomization_namespace_*`, the forbidden-field test over 21 keys |
+| N7 a top-level sequence or scalar document is skipped | an error | `test_n7_*` |
+| N8 only one function-annotation key is checked | also `config.k8s.io/function` and `configFn` | `test_n8_*` |
+| N10 list-shaped Secret data crashes the verifier | an error, not a crash | `test_n10_*` |
+| Low: no test covered the wiring of `static()` and `main()` | CLI tests run the script on a mutated copy and assert exit 1 and the named failing check | `test_n2_the_cli_*`, `test_n3_the_cli_*`, `test_n6_the_cli_*` |
+| Low: the PR title overstated the change | the title now says the two entries are added to the allowlist | PR #581 |
+
+Builder hardening on top of the review:
+
+- Parser differential: PyYAML keeps the last value of a repeated key, while other parsers may keep the first or refuse
+  the file, so a manifest could read differently to the verifier and to Argo CD. A repeated key in YAML or JSON now fails
+  closed (`test_a_repeated_key_*`). The real tree has no repeated key.
+- Mutation test of the new controls: 15 mutations, each disabling one control in a copy of the verifier, run against the
+  test file. 15 of 15 were caught. The harness is a scratch script and is not committed.
+- Survey before the allowlist was written (read-only, `VERIFIED`): the 13 ksops trees use only `apiVersion`, `kind`,
+  `resources`, `generators`, `namespace`, `commonAnnotations` and `labels`; no tree escapes its reviewed directory; no
+  `.jsonnet` file exists; every Application's kustomization graph stays under `kubernetes/`.
+
 ## Limits and what remains
 
 - EG8 is not yet `PASS`. It needs a CI run that executes both commands on the merge commit, and the owner's recorded
@@ -87,6 +117,16 @@ field, plaintext value, single recipient, missing MAC, input in another namespac
   `gitops/**`, `ksops` generators, `*.enc.yaml` and `.sops.yaml`; add `namespace: veridex-workers` to the
   `temporal-nats-workers` kustomization; give the mover its own pull Secret; narrow its `MSG.GET` grant; add a CMP
   `init` validator so the sidecar enforces the tree rules itself.
-- The verifier scans `gitops/` and `kubernetes/` only. It stays complete only while every Application source is the root
-  `gitops` directory or under `kubernetes/`; the discovery check now fails if one is not.
-- Running the verifier needs about 1.3 s locally and the tests about 60 s; the CI duration on a Linux runner is not yet measured.
+- Discovery scans `gitops/` and `kubernetes/`, and now also walks every kustomization reachable from ANY Application
+  (not only the `ksops` ones) and fails if a base or resource leaves `kubernetes/`, is remote or missing, or is not a
+  scanned manifest. The first version of this file claimed discovery was complete without that walk; the second review
+  showed the claim was false (N2), and this paragraph replaces it. Completeness still depends on Argo CD and kustomize
+  reading the same files the verifier reads, which is tested only through the cases below, not live.
+- A directory holding two kustomization files (B5) is not flagged: kustomize refuses to build it (`VERIFIED` on the
+  kubectl-embedded kustomize v5.7.1). The sidecar's kustomize is the one bundled in the pinned `viaductoss/ksops` image
+  and its version is `UNKNOWN`.
+- The sidecar runs `kustomize build --enable-alpha-plugins --enable-exec .` without `--load-restrictor`
+  (`ansible/roles/argocd-bootstrap/templates/ksops-repo-server-overlay.yaml.j2`), so kustomize's default restriction on
+  files outside the build root applies. The verifier no longer relies on that for ksops trees: resource files and
+  directories must stay inside the reviewed tree.
+- Running the verifier and the tests takes about 57 s locally; the CI duration on a Linux runner is not yet measured.
