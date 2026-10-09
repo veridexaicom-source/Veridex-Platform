@@ -256,10 +256,12 @@ class RenderJobTests(unittest.TestCase):
         self.assertIn("k3s render: PASS (5 hosts)", out)
 
     def test_the_temporary_directory_is_removed(self):
-        before = {p.name for p in pathlib.Path(tempfile.gettempdir()).glob("k3s-render-*")}
-        run_render(self.root)
-        after = {p.name for p in pathlib.Path(tempfile.gettempdir()).glob("k3s-render-*")}
-        self.assertEqual(after - before, set())
+        private = self.root / "tmp"
+        private.mkdir()
+        env = {"TMPDIR": str(private), "TEMP": str(private), "TMP": str(private)}
+        code, out = run_render(self.root, env)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(list(private.iterdir()), [])
 
     def test_a_second_run_reports_no_change(self):
         target = self.root / "out"
@@ -321,12 +323,15 @@ class RenderScriptTests(unittest.TestCase):
     """No ansible needed: failures of the playbook run."""
 
     def test_a_failing_playbook_command_exits_2_and_removes_the_directory(self):
-        before = {p.name for p in pathlib.Path(tempfile.gettempdir()).glob("k3s-render-*")}
-        result = subprocess.run([sys.executable, str(RENDER), "--repo", str(REPO), "--ansible-playbook",
-                                 sys.executable + "-does-not-exist"], capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        after = {p.name for p in pathlib.Path(tempfile.gettempdir()).glob("k3s-render-*")}
-        self.assertEqual(after - before, set())
+        private = pathlib.Path(tempfile.mkdtemp())
+        env = dict(os.environ, TMPDIR=str(private), TEMP=str(private), TMP=str(private))
+        try:
+            result = subprocess.run([sys.executable, str(RENDER), "--repo", str(REPO), "--ansible-playbook",
+                                     sys.executable + "-does-not-exist"], capture_output=True, text=True, env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(list(private.iterdir()), [])
+        finally:
+            shutil.rmtree(private, ignore_errors=True)
 
     def test_a_playbook_that_writes_nothing_fails_every_host(self):
         script = pathlib.Path(tempfile.mkdtemp()) / "noop.py"
