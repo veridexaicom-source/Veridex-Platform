@@ -34,3 +34,14 @@ produce the required artifact.
   a separate session or model to reduce shared-context and anchoring bias.
 - Tool-specific commands and adapter files may expose these roles, but they
   must reference this repository policy instead of redefining it.
+
+## Universal Build Phase
+
+For a request to build or complete a phase or unit, act in the **Builder** role
+and follow [`docs/build-workflow.md`](docs/build-workflow.md). That procedure
+directly inherits the authoritative
+[`docs/plan-and-phase-standard.md`](docs/plan-and-phase-standard.md).
+
+The request must identify exactly one phase or unit. Harness-specific files are
+thin discovery adapters only; they must not redefine lifecycle, maturity,
+evidence, review, authorization, or closure requirements.
