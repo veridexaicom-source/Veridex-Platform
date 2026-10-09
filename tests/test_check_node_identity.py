@@ -2172,5 +2172,935 @@ class ReadOnlyTests(unittest.TestCase):
             self.assertNotIn(forbidden, source, forbidden)
 
 
+def render_real(role: str, host: str) -> str:
+    """The real template of `role` rendered for `host` with the real register, role defaults and inventory,
+    resolving templated variable values; `lookup('env', ...)` is empty. D7 does this with ansible-core;
+    this is the unit-test stand-in (jinja2 only)."""
+    import jinja2
+    ctx: dict = {}
+    for rel in ("ansible/roles/k3s-server/defaults/main.yml", "ansible/roles/k3s-agent/defaults/main.yml",
+                "ansible/inventory/production/group_vars/all.yml"):
+        ctx.update(yaml_load(REPO / rel))
+    inventory = yaml_load(REPO / cni.HOSTS_FILE)
+    children = inventory["all"]["children"]
+    hostvars = {}
+    for group in ("k3s_servers", "k3s_agents"):
+        for name, values in children[group]["hosts"].items():
+            hostvars[name] = dict(values)
+    servers = sorted(children["k3s_servers"]["hosts"])
+    ctx.update(hostvars[host])
+    ctx.update(inventory_hostname=host, groups={"k3s_servers": servers, "k3s_agents": sorted(children["k3s_agents"]["hosts"])},
+               hostvars=hostvars, is_first_server=(host == servers[0]), lookup=lambda *_: "")
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+
+    def resolve(node):
+        if isinstance(node, str) and "{{" in node:
+            return env.from_string(node).render(**ctx)
+        if isinstance(node, list):
+            return [resolve(item) for item in node]
+        return node
+
+    for _ in range(6):
+        for key in list(ctx):
+            if key not in ("groups", "hostvars", "lookup", "inventory_hostname", "is_first_server"):
+                ctx[key] = resolve(ctx[key])
+    template = REPO / ("ansible/roles/k3s-server/templates/config.yaml.j2" if role == "server"
+                       else "ansible/roles/k3s-agent/templates/config.yaml.j2")
+    return env.from_string(template.read_text(encoding="utf-8")).render(**ctx)
+
+
+def yaml_load(path):
+    return cni.yaml.safe_load(pathlib.Path(path).read_text(encoding="utf-8"))
+
+
+D6_NET = "192.0.2.0/24"
+
+
+def d6_repo(root: pathlib.Path) -> None:
+    """A fixture repository for D6: its own register (network, api_port, VIP) and inventory."""
+    fixture_repo(root)
+    gv = root / cni.GROUP_VARS_FILE
+    gv.write_text(gv.read_text(encoding="utf-8") + 'api_port: 6443\nkubevip_vip: "192.0.2.250"\n', encoding="utf-8")
+
+
+def golden_server(first: bool = True, name: str = "s1", ip: str = "192.0.2.10") -> dict:
+    config = {
+        "cluster-init": first,
+        "node-name": name,
+        "node-ip": ip,
+        "advertise-address": ip,
+        "write-kubeconfig-mode": "0600",
+        "flannel-backend": "none",
+        "disable-network-policy": True,
+        "disable-kube-proxy": True,
+        "cluster-cidr": "10.44.0.0/16",
+        "service-cidr": "10.45.0.0/16",
+        "disable-cloud-controller": True,
+        "disable": ["traefik", "servicelb", "local-storage", "metrics-server", "coredns"],
+        "tls-san": ["192.0.2.250", "127.0.0.1", "localhost", ip],
+        "secrets-encryption": True,
+        "etcd-snapshot-schedule-cron": "0 * * * *",
+        "etcd-snapshot-retention": 48,
+        "etcd-expose-metrics": True,
+        "kubelet-arg": ["system-reserved=cpu=500m,memory=512Mi", "kube-reserved=cpu=500m,memory=512Mi",
+                        "eviction-hard=memory.available<200Mi", "resolv-conf=/etc/rancher/k3s/resolv.conf"],
+        "kube-apiserver-arg": ["enable-admission-plugins=NodeRestriction,PodSecurity",
+                               "audit-policy-file=/etc/rancher/k3s/audit-policy.yaml"],
+        "node-taint": ["node-role.kubernetes.io/control-plane=true:PreferNoSchedule"],
+    }
+    if not first:
+        config["server"] = "https://192.0.2.10:6443"
+    return config
+
+
+def golden_agent(name: str = "a1", ip: str = "192.0.2.100") -> dict:
+    return {
+        "server": "https://192.0.2.250:6443",
+        "node-name": name,
+        "node-ip": ip,
+        "node-label": ["veridex.io/role=worker", "veridex.io/cni=cilium"],
+        "kubelet-arg": ["system-reserved=cpu=250m,memory=256Mi", "resolv-conf=/etc/rancher/k3s/resolv.conf"],
+    }
+
+
+def dump(config: dict) -> str:
+    return cni.yaml.safe_dump(config, sort_keys=False)
+
+
+class RenderedRealTests(unittest.TestCase):
+    """The real templates, rendered for the five real hosts, pass every rendered rule."""
+
+    HOSTS = {"veridex-server-1": "server", "veridex-server-2": "server", "veridex-server-3": "server",
+             "veridex-agent-1": "agent", "veridex-agent-2": "agent"}
+
+    def hosts(self):
+        inventory = yaml_load(REPO / cni.HOSTS_FILE)
+        out = {}
+        for group, role in (("k3s_servers", "server"), ("k3s_agents", "agent")):
+            for name, values in inventory["all"]["children"][group]["hosts"].items():
+                out[name] = (role, values["private_ip"])
+        return out
+
+    def test_all_five_real_hosts_pass(self):
+        hosts = self.hosts()
+        self.assertEqual(len(hosts), 5)
+        for name, (role, ip) in hosts.items():
+            with self.subTest(name):
+                text = render_real(role, name)
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = pathlib.Path(tmp) / "c.yaml"
+                    path.write_text(text, encoding="utf-8")
+                    code, out, err = run(["rendered", "--role", role, "--node-name", name, "--node-ip", ip,
+                                          "--file", str(path)])
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("node identity rendered: PASS", out)
+
+    def test_a_real_config_fails_for_another_node(self):
+        hosts = self.hosts()
+        (role, ip), (other_role, other_ip) = hosts["veridex-server-2"], hosts["veridex-server-3"]
+        text = render_real("server", "veridex-server-2")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "c.yaml"
+            path.write_text(text, encoding="utf-8")
+            code, out, _ = run(["rendered", "--role", "server", "--node-name", "veridex-server-3",
+                                "--node-ip", other_ip, "--file", str(path)])
+        self.assertEqual(code, 1, out)
+        self.assertIn("R3", out)
+
+    def test_the_first_server_has_cluster_init_and_no_join_url(self):
+        text = render_real("server", "veridex-server-1")
+        config = cni.yaml.safe_load(text)
+        self.assertIs(config["cluster-init"], True)
+        self.assertNotIn("server", config)
+        other = cni.yaml.safe_load(render_real("server", "veridex-server-2"))
+        self.assertIs(other["cluster-init"], False)
+        first_ip = yaml_load(REPO / cni.HOSTS_FILE)["all"]["children"]["k3s_servers"]["hosts"]["veridex-server-1"]["private_ip"]
+        self.assertEqual(other["server"], f"https://{first_ip}:6443")
+
+    def test_reviewed_argument_names_never_include_an_identity_argument(self):
+        identity = {cni.norm_name(n) for n in cni.FORBIDDEN_NAMES} | {cni.norm_name(n) for n in cni.IDENTITY_OVERRIDES}
+        for key, names in cni.ARG_NAMES.items():
+            self.assertFalse({cni.norm_name(n) for n in names} & identity, key)
+        for role, keys in cni.TOP_LEVEL_KEYS.items():
+            self.assertFalse({cni.norm_name(k) for k in keys} & {cni.norm_name(n) for n in cni.FORBIDDEN_NAMES}, role)
+
+
+class RenderedRuleTests(unittest.TestCase):
+    """Rules R1 to R7, R9 and R10 and the input contract of `rendered` mode."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        d6_repo(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def check(self, text, role="server", name=None, ip=None, extra=()):
+        name = name or ("s1" if role == "server" else "a1")
+        ip = ip or ("192.0.2.10" if role == "server" else "192.0.2.100")
+        path = self.root / "c.yaml"
+        path.write_text(text if isinstance(text, str) else dump(text), encoding="utf-8")
+        return run(["--repo", str(self.root), "rendered", "--role", role, "--node-name", name, "--node-ip", ip,
+                    "--file", str(path), *extra])
+
+    def failing(self, config, needle, **kw):
+        code, out, err = self.check(config, **kw)
+        self.assertEqual(code, 1, (out, err))
+        self.assertTrue(any(needle in line for line in out.splitlines() if line.startswith("FAIL")), out)
+        return out
+
+    def mutated(self, base, **changes):
+        config = dict(base)
+        for key, value in changes.items():
+            key = key.replace("__", "-")
+            if value is cni:  # sentinel: delete
+                config.pop(key, None)
+            else:
+                config[key] = value
+        return config
+
+    # --- the baselines
+    def test_golden_configs_pass(self):
+        for text, role, name, ip in ((golden_server(True), "server", "s1", "192.0.2.10"),
+                                     (golden_server(False, "s2", "192.0.2.11"), "server", "s2", "192.0.2.11"),
+                                     (golden_agent(), "agent", "a1", "192.0.2.100")):
+            code, out, err = self.check(text, role, name, ip)
+            self.assertEqual(code, 0, (name, out, err))
+
+    def test_stdin_is_the_default_input(self):
+        raw = io.BytesIO(dump(golden_agent()).encode("utf-8"))
+        with mock.patch("sys.stdin", io.TextIOWrapper(raw)):
+            code, out, err = run(["--repo", str(self.root), "rendered", "--role", "agent", "--node-name", "a1",
+                                  "--node-ip", "192.0.2.100"])
+        self.assertEqual(code, 0, (out, err))
+        raw = io.BytesIO(dump(golden_agent()).encode("utf-8"))
+        with mock.patch("sys.stdin", io.TextIOWrapper(raw)):
+            code, out, err = run(["--repo", str(self.root), "rendered", "--role", "agent", "--node-name", "a1",
+                                  "--node-ip", "192.0.2.100", "--file", "-"])
+        self.assertEqual(code, 0, (out, err))
+
+    # --- input contract: exit 2, never a pass
+    def test_malformed_input_exits_2(self):
+        big = "a: " + "x" * (cni.MAX_INPUT_BYTES + 10)
+        for label, text in (("empty", ""), ("unclosed", "a: [unclosed\n"), ("list", "- a\n- b\n"), ("scalar", "just text\n"),
+                            ("two documents", dump(golden_agent()) + "---\n" + dump(golden_agent())),
+                            ("duplicate key", "node-name: a\nnode-name: b\n"), ("too big", big),
+                            ("nul", "a: 1\x00\n"), ("null document", "null\n"), ("tab indent", "a:\n\t- b\n")):
+            with self.subTest(label):
+                code, out, err = self.check(text, "agent")
+                self.assertEqual(code, 2, (label, out, err))
+                self.assertIn("INPUT ERROR", err)
+                self.assertNotIn("PASS", out)
+
+    def test_bad_bytes_exit_2(self):
+        for label, data in (("invalid utf-8", b"a: \xff\xfe\xfa\n"), ("bom only garbage", b"\xef\xbb\xbf\xff")):
+            with self.subTest(label):
+                path = self.root / "c.yaml"
+                path.write_bytes(data)
+                code, _, err = run(["--repo", str(self.root), "rendered", "--role", "agent", "--node-name", "a1",
+                                    "--node-ip", "192.0.2.100", "--file", str(path)])
+                self.assertEqual(code, 2, err)
+
+    def test_utf16_and_utf8_bom_inputs_are_accepted(self):
+        text = dump(golden_agent())
+        for label, data in (("utf-8 bom", b"\xef\xbb\xbf" + text.encode("utf-8")), ("utf-16", text.encode("utf-16"))):
+            with self.subTest(label):
+                path = self.root / "c.yaml"
+                path.write_bytes(data)
+                code, out, err = run(["--repo", str(self.root), "rendered", "--role", "agent", "--node-name", "a1",
+                                      "--node-ip", "192.0.2.100", "--file", str(path)])
+                self.assertEqual(code, 0, (out, err))
+
+    def test_unreadable_and_missing_inputs_exit_2(self):
+        code, _, err = run(["--repo", str(self.root), "rendered", "--role", "agent", "--node-name", "a1",
+                            "--node-ip", "192.0.2.100", "--file", str(self.root / "missing.yaml")])
+        self.assertEqual(code, 2, err)
+        (self.root / cni.GROUP_VARS_FILE).unlink()
+        code, _, err = self.check(golden_agent(), "agent")
+        self.assertEqual(code, 2, err)
+
+    def test_register_problems_exit_2(self):
+        gv = self.root / cni.GROUP_VARS_FILE
+        base = gv.read_text(encoding="utf-8")
+        for label, text in (("no api_port", base.replace("api_port: 6443\n", "")),
+                            ("bool api_port", base.replace("api_port: 6443", "api_port: true")),
+                            ("string api_port", base.replace("api_port: 6443", 'api_port: "6443"')),
+                            ("port zero", base.replace("api_port: 6443", "api_port: 0")),
+                            ("port too big", base.replace("api_port: 6443", "api_port: 70000")),
+                            ("no vip", base.replace('kubevip_vip: "192.0.2.250"\n', "")),
+                            ("vip outside", base.replace("192.0.2.250", "198.51.100.1")),
+                            ("vip not an address", base.replace("192.0.2.250", "not-an-ip")),
+                            ("no network", base.replace(f'private_network_cidr: "{NET}"\n', ""))):
+            with self.subTest(label):
+                gv.write_text(text, encoding="utf-8")
+                code, _, err = self.check(golden_agent(), "agent")
+                self.assertEqual(code, 2, (label, err))
+        gv.write_text(base, encoding="utf-8")
+
+    def test_inventory_problems_exit_2(self):
+        hosts = self.root / cni.HOSTS_FILE
+        hosts.write_text("all: {}\n", encoding="utf-8")
+        code, _, err = self.check(golden_agent(), "agent")
+        self.assertEqual(code, 2, err)
+
+    def test_first_server_outside_the_network_exits_2(self):
+        hosts = self.root / cni.HOSTS_FILE
+        hosts.write_text(hosts.read_text(encoding="utf-8").replace("192.0.2.10", "198.51.100.10"), encoding="utf-8")
+        code, _, err = self.check(golden_agent(), "agent")
+        self.assertEqual(code, 2, err)
+
+    def test_expected_values_are_validated(self):
+        for name, ip in (("S1", "192.0.2.10"), ("a b", "192.0.2.10"), ("s1\n", "192.0.2.10"),
+                         ("s1", "198.51.100.10"), ("s1", "not-an-ip"), ("s1", "192.0.2.256")):
+            with self.subTest((name, ip)):
+                code, _, err = self.check(golden_server(), "server", name, ip)
+                self.assertEqual(code, 2, (name, ip, err))
+        (self.root / "c.yaml").write_text(dump(golden_server()), encoding="utf-8")
+        for name, ip in (("", "192.0.2.10"), ("s1", ""), ("-s1", "192.0.2.10")):
+            with self.subTest((name, ip)):
+                code, _, err = run(["--repo", str(self.root), "rendered", "--role", "server", f"--node-name={name}",
+                                    f"--node-ip={ip}", "--file", str(self.root / "c.yaml")])
+                self.assertEqual(code, 2, err)
+
+    def test_unknown_role_is_a_usage_error(self):
+        with self.assertRaises(SystemExit):
+            with redirect_stderr(io.StringIO()):
+                cni.main(["rendered", "--role", "worker", "--node-name", "a", "--node-ip", "192.0.2.1"])
+
+    # --- R1
+    def test_r1_anchor_alias_and_tag_fail(self):
+        for label, text in (("anchor", "node-name: &a a1\nnode-ip: 192.0.2.100\n"),
+                            ("alias", "x: &a v\nnode-name: *a\n"),
+                            ("explicit tag", "node-name: !!str a1\n"),
+                            ("tagged list", "node-label: !!seq [veridex.io/a=b]\n"),
+                            ("tagged mapping", "x: !!map {a: b}\n")):
+            with self.subTest(label):
+                code, out, _ = self.check(text, "agent")
+                self.assertEqual(code, 1, (label, out))
+                self.assertIn("R1", out)
+
+    def test_r1_unknown_tag_and_merge_key_are_input_errors_never_a_pass(self):
+        for text in ("node-name: !custom a1\n", "base: &b {a: 1}\nm:\n  <<: *b\n"):
+            code, out, err = self.check(text, "agent")
+            self.assertEqual(code, 2, (text, out, err))
+            self.assertNotIn("PASS", out)
+
+    def test_r1_non_string_key_fails(self):
+        config = golden_agent()
+        config[1] = "x"
+        self.failing(config, "R1", role="agent")
+
+    # --- R2
+    def test_r2_unreviewed_and_appending_keys_fail(self):
+        for key in ("node-label+", "kubelet-arg+", "node-external-ip", "extra-key", "debug", "token"):
+            with self.subTest(key):
+                config = golden_agent()
+                config[key] = ["a=b"] if key.endswith("arg+") or key.endswith("label+") else "x"
+                self.failing(config, "R2", role="agent")
+        self.failing(self.mutated(golden_server(), **{"etcd-s3+": True}), "ends with `+`")
+
+    def test_r2_a_server_key_on_an_agent_and_the_reverse_fail(self):
+        config = golden_agent()
+        config["advertise-address"] = "192.0.2.100"
+        self.failing(config, "R2", role="agent")
+        config = golden_server()
+        config["node-label"] = ["veridex.io/a=b"]
+        self.failing(config, "R2")
+
+    def test_r2_every_required_key_is_required(self):
+        for key in sorted(set(cni.REQUIRED_KEYS["server"]) | {"cluster-init"}):
+            with self.subTest("server " + key):
+                config = golden_server()
+                del config[key]
+                self.failing(config, "R2")
+        for key in sorted(set(cni.REQUIRED_KEYS["agent"]) | {"server"}):
+            with self.subTest("agent " + key):
+                config = golden_agent()
+                del config[key]
+                self.failing(config, "R2", role="agent")
+
+    # --- R3
+    def test_r3_identity_values(self):
+        for key in ("node-name", "node-ip", "advertise-address"):
+            for bad in ("other", "192.0.2.99", "", None, 7, ["s1"]):
+                with self.subTest((key, bad)):
+                    config = golden_server()
+                    config[key] = bad
+                    self.failing(config, "R3")
+        for key in ("node-name", "node-ip"):
+            config = golden_agent()
+            config[key] = "other"
+            self.failing(config, "R3", role="agent")
+
+    def test_r3_disable_cloud_controller_must_be_the_boolean_true(self):
+        for bad in (False, "true", 1, None, "yes", [True]):
+            with self.subTest(repr(bad)):
+                self.failing(self.mutated(golden_server(), disable__cloud__controller=bad), "R3")
+
+    def test_r3_a_public_address_is_never_printed(self):
+        config = golden_server()
+        config["node-ip"] = "203.0.113.9"
+        out = self.failing(config, "R3")
+        self.assertNotIn("203.0.113.9", out)
+
+    # --- R4
+    def test_r4_every_forbidden_name_in_every_spelling(self):
+        for name in cni.FORBIDDEN_NAMES:
+            for spelled in (name, "--" + name, name.upper(), name.replace("-", "_"), "--" + name.replace("-", "_"),
+                            " " + name + " "):
+                with self.subTest((name, spelled)):
+                    config = golden_agent()
+                    config[spelled] = "x"
+                    code, out, _ = self.check(config, "agent")
+                    self.assertEqual(code, 1, out)
+                    self.assertIn("R4", out)
+
+    def test_r4_inside_argument_lists_and_nested_mappings(self):
+        for name in cni.FORBIDDEN_NAMES:
+            with self.subTest("arg " + name):
+                config = golden_agent()
+                config["kubelet-arg"] = config["kubelet-arg"] + [f"{name}=x"]
+                code, out, _ = self.check(config, "agent")
+                self.assertEqual(code, 1)
+                self.assertIn("R4", out)
+            with self.subTest("nested " + name):
+                config = golden_agent()
+                config["node-label"] = [{name: "x"}]
+                code, out, _ = self.check(config, "agent")
+                self.assertEqual(code, 1)
+                self.assertIn("R4", out)
+
+    # --- R5
+    def test_r5_argument_lists(self):
+        for label, value in (("not a list", "a=b"), ("mapping", {"a": "b"}), ("no equals", ["system-reserved"]),
+                             ("unreviewed", ["node-ip=192.0.2.100"]), ("identity", ["hostname-override=x"]),
+                             ("int entry", [1]), ("none entry", [None]), ("nested list", [["system-reserved=a"]]),
+                             ("empty name", ["=x"]), ("wrong list", ["audit-log-path=x"]),
+                             ("case", ["System-Reserved=a"])):
+            with self.subTest(label):
+                config = golden_agent()
+                config["kubelet-arg"] = value
+                self.failing(config, "R5", role="agent")
+
+    def test_r5_an_identity_argument_in_the_api_server_list_fails(self):
+        config = golden_server()
+        config["kube-apiserver-arg"] = config["kube-apiserver-arg"] + ["advertise-address=203.0.113.9"]
+        self.failing(config, "R5")
+
+    def test_r5_an_unknown_arg_list_fails_both_rules(self):
+        config = golden_agent()
+        config["kube-controller-manager-arg"] = ["x=y"]
+        code, out, _ = self.check(config, "agent")
+        self.assertEqual(code, 1)
+        self.assertIn("R2", out)
+        self.assertIn("R5", out)
+
+    def test_r5_the_message_never_prints_the_entry(self):
+        config = golden_agent()
+        config["kubelet-arg"] = ["node-ip=SECRETVALUE9"]
+        out = self.failing(config, "R5", role="agent")
+        self.assertNotIn("SECRETVALUE9", out)
+
+    # --- R6
+    def test_r6_multiline_strings(self):
+        for label, change in (("value lf", {"cluster-cidr": "10.44.0.0/16\nnode-external-ip: 1.2.3.4"}),
+                              ("value cr", {"cluster-cidr": "a\rb"}),
+                              ("in a list", {"disable": ["a\nb"]}), ("nested", {"disable": [{"k": "a\nb"}]})):
+            with self.subTest(label):
+                config = golden_server()
+                config.update(change)
+                self.failing(config, "R6")
+        config = golden_server()
+        config["a\nb"] = "x"
+        code, out, _ = self.check(config)
+        self.assertEqual(code, 1)
+        self.assertIn("R6", out)
+
+    # --- R7
+    def test_r7_cluster_init_and_server(self):
+        self.failing(golden_server(first=False, name="s1", ip="192.0.2.10"), "R7")  # first server joining
+        config = golden_server(first=True, name="s2", ip="192.0.2.11")
+        self.failing(config, "R7", name="s2", ip="192.0.2.11")  # joining server claims cluster-init
+        config = golden_server(first=True)
+        config["server"] = "https://192.0.2.10:6443"
+        self.failing(config, "R7")  # first server with a server key
+        config = golden_server(first=False, name="s2", ip="192.0.2.11")
+        del config["server"]
+        self.failing(config, "R7", name="s2", ip="192.0.2.11")  # joining server without it
+
+    def test_r7_the_url_must_be_exact(self):
+        for bad in ("https://192.0.2.10:6444", "http://192.0.2.10:6443", "https://192.0.2.11:6443",
+                    "https://192.0.2.10:6443/", "https://192.0.2.10", "https://user@192.0.2.10:6443",
+                    "https://198.51.100.1:6443", "https://192.0.2.250:6443", "192.0.2.10:6443", "", None, 6443,
+                    "https://192.0.2.10:6443?x=1", "HTTPS://192.0.2.10:6443"):
+            with self.subTest(repr(bad)):
+                config = golden_server(first=False, name="s2", ip="192.0.2.11")
+                config["server"] = bad
+                self.failing(config, "R7", name="s2", ip="192.0.2.11")
+        for bad in ("https://192.0.2.10:6443", "https://192.0.2.250:6444", "https://192.0.2.250", "https://203.0.113.9:6443", None):
+            with self.subTest("agent " + repr(bad)):
+                config = golden_agent()
+                config["server"] = bad
+                self.failing(config, "R7", role="agent")
+
+    # --- R9
+    def test_r9_taints_and_labels(self):
+        for label, value in (("other taint", ["node-role.kubernetes.io/control-plane=true:NoSchedule"]),
+                             ("uninitialized", ["node.cloudprovider.kubernetes.io/uninitialized=true:NoSchedule"]),
+                             ("two taints", ["node-role.kubernetes.io/control-plane=true:PreferNoSchedule", "a=b:NoExecute"]),
+                             ("not a list", "node-role.kubernetes.io/control-plane=true:PreferNoSchedule"),
+                             ("none", None), ("int", [3]), ("empty", [""])):
+            with self.subTest(label):
+                config = golden_server()
+                config["node-taint"] = value
+                self.failing(config, "R9")
+        for label, value in (("other prefix", ["example.com/a=b"]), ("no prefix", ["role=worker"]), ("not a list", "veridex.io/a=b"),
+                             ("int", [1]), ("lookalike", ["veridex.io.evil/a=b"]), ("capital", ["Veridex.io/a=b"])):
+            with self.subTest("label " + label):
+                config = golden_agent()
+                config["node-label"] = value
+                self.failing(config, "R9", role="agent")
+
+    def test_r9_the_uninitialized_taint_in_any_value_fails(self):
+        config = golden_server()
+        config["tls-san"] = config["tls-san"] + ["node.cloudprovider.kubernetes.io/uninitialized"]
+        self.failing(config, "R9")
+
+    # --- R10
+    def test_r10_the_s3_keys_are_all_or_none(self):
+        full = {"etcd-s3": True, "etcd-s3-endpoint": "s3.example.org", "etcd-s3-bucket": "b", "etcd-s3-folder": "f",
+                "etcd-s3-access-key": "AK", "etcd-s3-secret-key": "SK"}
+        config = golden_server()
+        config.update(full)
+        # the keys are reviewed top-level keys, so a complete set passes
+        code, out, err = self.check(config)
+        self.assertEqual(code, 0, (out, err))
+        for key in full:
+            with self.subTest("missing " + key):
+                partial = dict(config)
+                del partial[key]
+                self.failing(partial, "R10")
+        for key in list(full)[1:]:
+            with self.subTest("empty " + key):
+                bad = dict(config)
+                bad[key] = " "
+                self.failing(bad, "R10")
+        for bad in (False, "true", 1):
+            with self.subTest("etcd-s3 " + repr(bad)):
+                changed = dict(config)
+                changed["etcd-s3"] = bad
+                self.failing(changed, "R10")
+
+    def test_r10_secret_values_are_never_printed(self):
+        config = golden_server()
+        config.update({"etcd-s3": True, "etcd-s3-endpoint": "s3.example.org", "etcd-s3-bucket": "b", "etcd-s3-folder": "f",
+                       "etcd-s3-access-key": "ACCESSSENTINEL", "etcd-s3-secret-key": "SECRETSENTINEL",
+                       "node-name": "wrong"})
+        code, out, err = self.check(config)
+        self.assertEqual(code, 1)
+        self.assertNotIn("SENTINEL", out + err)
+
+    def test_every_finding_is_ascii(self):
+        config = golden_agent()
+        config["\u00e9\uff11"] = "x"
+        code, out, _ = self.check(config, "agent")
+        self.assertEqual(code, 1)
+        out.encode("ascii")
+
+    def test_pass_prints_one_summary_line(self):
+        code, out, _ = self.check(golden_agent(), "agent")
+        self.assertEqual(out.strip().splitlines(), ["node identity rendered: PASS"])
+
+    def test_findings_are_deduplicated_and_counted(self):
+        config = golden_agent()
+        config["node-name"] = "x"
+        config["node-ip"] = "y"
+        code, out, _ = self.check(config, "agent")
+        lines = out.strip().splitlines()
+        self.assertEqual(lines[-1], f"node identity rendered: FAIL ({len(lines) - 1} finding(s))")
+        self.assertEqual(len(lines) - 1, len(set(lines[:-1])))
+
+
+class HostFixture:
+    """The files of one node, as the caller (D9) would pass them."""
+
+    def __init__(self, root: pathlib.Path, role: str = "server") -> None:
+        self.root = root
+        self.role = role
+        self.unit = "k3s" if role == "server" else "k3s-agent"
+        self.name, self.ip = ("s1", "192.0.2.10") if role == "server" else ("a1", "192.0.2.100")
+        self.config = dump(golden_server() if role == "server" else golden_agent())
+        self.config_dir_absent = True
+        self.unit_text = (f"[Unit]\nDescription=Lightweight Kubernetes\n[Service]\nType=notify\n"
+                          f"EnvironmentFile=-/etc/systemd/system/{self.unit}.service.env\n"
+                          f"ExecStart=/usr/local/bin/k3s \\\n    {role} \\\n")
+        self.override = "# MANAGED BY ANSIBLE\n[Service]\nOOMScoreAdjust=-999\nLimitNOFILE=1048576\nRestart=always\nRestartSec=10\n"
+        self.env = {f"/etc/systemd/system/{self.unit}.service.env":
+                    ("K3S_TOKEN=SECRETTOKEN1\n" + ("K3S_URL=https://192.0.2.250:6443\n" if role == "agent" else ""))}
+        self.listing = "override.conf\n"
+        self.show_lines = {
+            "NeedDaemonReload": ["no"], "FragmentPath": [f"/etc/systemd/system/{self.unit}.service"],
+            "DropInPaths": [f"/etc/systemd/system/{self.unit}.service.d/override.conf"],
+            "ExecStart": [self.exec_entry(f"/usr/local/bin/k3s {role}", False)],
+            "ExecStartPre": [self.exec_entry("/sbin/modprobe br_netfilter", True), self.exec_entry("/sbin/modprobe overlay", True)],
+            "Environment": [""],
+            "EnvironmentFiles": [f"/etc/systemd/system/{self.unit}.service.env (ignore_errors=yes)"],
+            "DefaultEnvironment": [""],
+        }
+
+    @staticmethod
+    def exec_entry(argv: str, ignore: bool) -> str:
+        path = argv.split()[0]
+        return (f"{{ path={path} ; argv[]={argv} ; ignore_errors={'yes' if ignore else 'no'} ; "
+                f"start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }}")
+
+    def show(self) -> str:
+        return "\n".join(f"{key}={value}" for key, values in self.show_lines.items() for value in values) + "\n"
+
+    def args(self, extra=()):
+        def put(name, text):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            return str(path)
+
+        argv = ["--repo", str(self.root), "host", "--role", self.role, "--node-name", self.name, "--node-ip", self.ip,
+                "--config", put("config.yaml", self.config), "--show", put("show.txt", self.show()),
+                "--unit", put("unit.service", self.unit_text), "--dropin-dir-listing", put("listing.txt", self.listing)]
+        if self.config_dir_absent:
+            argv.append("--config-dir-absent")
+        if self.override is not None:
+            argv += ["--dropin", f"override.conf={put('override.conf', self.override)}"]
+        for index, (name, text) in enumerate(self.env.items()):
+            argv += ["--env-file", f"{name}={put(f'env{index}', text)}"]
+        return argv + list(extra)
+
+
+class HostRuleTests(unittest.TestCase):
+    """Rule R8 and the input contract of `host` mode."""
+
+    ROLES = ("server", "agent")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        d6_repo(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def fixture(self, role="server"):
+        return HostFixture(self.root, role)
+
+    def run_host(self, fixture, extra=()):
+        return run(fixture.args(extra))
+
+    def failing(self, fixture, needle, extra=()):
+        code, out, err = self.run_host(fixture, extra)
+        self.assertEqual(code, 1, (out, err))
+        self.assertTrue(any(needle in line for line in out.splitlines() if line.startswith("FAIL")), out)
+        return out
+
+    def test_a_clean_node_passes_for_both_roles(self):
+        for role in self.ROLES:
+            with self.subTest(role):
+                code, out, err = self.run_host(self.fixture(role))
+                self.assertEqual(code, 0, (out, err))
+                self.assertIn("node identity host: PASS", out)
+
+    def test_the_config_runs_through_the_rendered_rules(self):
+        for role in self.ROLES:
+            fx = self.fixture(role)
+            fx.config = fx.config.replace("node-name:", "node-name: other\nx:", 1) if False else dump({**cni.yaml.safe_load(fx.config), "node-name": "other"})
+            self.failing(fx, "R3")
+
+    def test_config_dir_must_be_shown_absent(self):
+        fx = self.fixture()
+        fx.config_dir_absent = False
+        self.failing(fx, "config.yaml.d")
+
+    def test_the_unit_needs_no_reload(self):
+        for value in ("yes", "", "maybe"):
+            with self.subTest(value):
+                fx = self.fixture()
+                fx.show_lines["NeedDaemonReload"] = [value]
+                self.failing(fx, "daemon-reload")
+
+    def test_every_required_show_property_is_required(self):
+        for key in ("NeedDaemonReload", "FragmentPath", "DropInPaths", "ExecStart", "Environment", "EnvironmentFiles",
+                    "DefaultEnvironment"):
+            with self.subTest(key):
+                fx = self.fixture()
+                del fx.show_lines[key]
+                self.failing(fx, key)
+
+    def test_a_repeated_single_property_fails(self):
+        fx = self.fixture()
+        fx.show_lines["FragmentPath"] = [f"/etc/systemd/system/k3s.service", "/etc/systemd/system/other.service"]
+        self.failing(fx, "repeats")
+
+    def test_the_fragment_path_is_the_installers(self):
+        for role in self.ROLES:
+            fx = self.fixture(role)
+            fx.show_lines["FragmentPath"] = ["/usr/lib/systemd/system/k3s.service"]
+            self.failing(fx, "unit file")
+
+    def test_exec_start_is_exactly_k3s_and_the_role(self):
+        for role in self.ROLES:
+            other = "agent" if role == "server" else "server"
+            for argv in (f"/usr/local/bin/k3s {other}", f"/usr/local/bin/k3s {role} --node-ip 1.2.3.4",
+                         f"/usr/local/bin/k3s {role} --config /x", f"/opt/k3s {role}", f"/usr/local/bin/k3s",
+                         f"/bin/sh -c k3s {role}", f"/usr/local/bin/k3s {role} -i 1.2.3.4"):
+                with self.subTest((role, argv)):
+                    fx = self.fixture(role)
+                    fx.show_lines["ExecStart"] = [fx.exec_entry(argv, False)]
+                    self.failing(fx, "ExecStart")
+        fx = self.fixture()
+        fx.show_lines["ExecStart"] = [fx.exec_entry("/usr/local/bin/k3s server", False)] * 2
+        self.failing(fx, "ExecStart")
+        fx = self.fixture()
+        fx.show_lines["ExecStart"] = ["{ no argv here }"]
+        self.failing(fx, "ExecStart")
+        fx = self.fixture()
+        fx.show_lines["ExecStart"] = [fx.exec_entry("/usr/local/bin/k3s server", True)]
+        self.failing(fx, "ExecStart")
+
+    def test_exec_start_pre_is_reviewed(self):
+        fx = self.fixture()
+        fx.show_lines["ExecStartPre"] = [fx.exec_entry("/bin/sh -c evil", False)]
+        self.failing(fx, "ExecStartPre")
+        fx = self.fixture()
+        fx.show_lines["ExecStartPre"] = [fx.exec_entry("/sbin/modprobe br_netfilter", False)]  # lost the `-`
+        self.failing(fx, "ExecStartPre")
+        fx = self.fixture()
+        del fx.show_lines["ExecStartPre"]
+        code, out, _ = self.run_host(fx)
+        self.assertEqual(code, 0, out)  # none is fine
+
+    def test_only_the_reviewed_drop_in_is_loaded(self):
+        for role in self.ROLES:
+            unit = "k3s" if role == "server" else "k3s-agent"
+            for paths in (f"/etc/systemd/system/{unit}.service.d/override.conf /etc/systemd/system/{unit}.service.d/zz.conf",
+                          f"/run/systemd/system/{unit}.service.d/override.conf", "/etc/systemd/system/k3s.service.d/x.conf",
+                          f"/etc/systemd/system/{unit}.service.d/evil.conf"):
+                with self.subTest((role, paths)):
+                    fx = self.fixture(role)
+                    fx.show_lines["DropInPaths"] = [paths]
+                    code, out, _ = self.run_host(fx)
+                    if role == "agent" and paths == "/etc/systemd/system/k3s.service.d/x.conf":
+                        self.assertEqual(code, 1)
+                    else:
+                        self.assertEqual(code, 1, (paths, out))
+                    self.assertIn("drop-in", out)
+        fx = self.fixture()
+        fx.show_lines["DropInPaths"] = [""]
+        code, _, _ = self.run_host(fx)
+        self.assertEqual(code, 0)
+
+    def test_a_reviewed_distro_drop_in_is_accepted_only_by_full_path(self):
+        path = "/usr/lib/systemd/system/k3s.service.d/10-distro.conf"
+        fx = self.fixture()
+        fx.show_lines["DropInPaths"] = [f"/etc/systemd/system/k3s.service.d/override.conf {path}"]
+        self.failing(fx, "drop-in")
+        with mock.patch.object(cni, "REVIEWED_DISTRO_DROPINS", frozenset({path})):
+            code, out, _ = self.run_host(fx)
+            self.assertEqual(code, 0, out)
+            fx.show_lines["DropInPaths"] = [f"/etc/systemd/system/k3s.service.d/override.conf /elsewhere/10-distro.conf"]
+            self.assertEqual(self.run_host(fx)[0], 1)
+
+    def test_environment_property_must_be_empty(self):
+        for value in ("K3S_NODE_IP=1.2.3.4", "A=b", " "):
+            with self.subTest(value):
+                fx = self.fixture()
+                fx.show_lines["Environment"] = [value]
+                code, out, _ = self.run_host(fx)
+                self.assertEqual(code, 1 if value.strip() else 0, out)
+
+    def test_default_environment_has_no_k3s_name(self):
+        fx = self.fixture()
+        fx.show_lines["DefaultEnvironment"] = ["HTTP_PROXY=x K3S_NODE_IP=1.2.3.4"]
+        self.failing(fx, "default environment")
+        fx = self.fixture()
+        fx.show_lines["DefaultEnvironment"] = ["HTTP_PROXY=http://proxy"]
+        self.assertEqual(self.run_host(fx)[0], 0)
+
+    # --- the drop-in directory on disk
+    def test_only_the_reviewed_conf_file_may_be_on_disk(self):
+        for listing, expect in (("override.conf\n", 0), ("override.conf\nzz.conf\n", 1), ("zz.conf\n", 1), ("", 1),
+                                ("override.conf\noverride.conf.4242.2026-10-09@10:00:00~\n", 0), ("override.conf\nREADME\n", 0),
+                                ("override.conf\nx.CONF\n", 0), ("override.conf\n  \n", 0)):
+            with self.subTest(repr(listing)):
+                fx = self.fixture()
+                fx.listing = listing
+                self.assertEqual(self.run_host(fx)[0], expect, listing)
+
+    def test_the_listing_is_required(self):
+        fx = self.fixture()
+        argv = fx.args()
+        index = argv.index("--dropin-dir-listing")
+        del argv[index:index + 2]
+        code, out, _ = run(argv)
+        self.assertEqual(code, 1)
+        self.assertIn("listing", out)
+
+    # --- the unit file and the drop-in
+    def test_the_unit_file_names_nothing_that_sets_identity(self):
+        for line in ("ExecStart=/usr/local/bin/k3s server --node-ip=1.2.3.4", "Environment=K3S_NODE_NAME=x",
+                     "Environment=\"X=1\"", "ExecStart=/usr/local/bin/k3s server --config /x",
+                     "ExecStart=/usr/local/bin/k3s server --hostname-override=x", "EnvironmentFile=/x K3S_CONFIG_FILE",
+                     "ExecStart=/usr/local/bin/k3s server --kubelet-arg=node-ip=1"):
+            with self.subTest(line):
+                fx = self.fixture()
+                fx.unit_text += line + "\n"
+                self.failing(fx, "the unit file")
+
+    def test_the_unit_file_is_required(self):
+        fx = self.fixture()
+        argv = fx.args()
+        index = argv.index("--unit")
+        del argv[index:index + 2]
+        code, out, _ = run(argv)
+        self.assertEqual(code, 1)
+        self.assertIn("unit file was not given", out)
+
+    def test_the_drop_in_has_only_reviewed_directives(self):
+        for line in ("Environment=K3S_NODE_IP=1.2.3.4", "ExecStart=/bin/true", "EnvironmentFile=/x", "[Unit]",
+                     "ExecStartPre=/bin/true", "OOMScoreAdjust=-999 \\", "oomscoreadjust=1", "Restart", "=x", "[Install]"):
+            with self.subTest(line):
+                fx = self.fixture()
+                fx.override += line + "\n"
+                self.failing(fx, "override.conf")
+        fx = self.fixture()
+        fx.override = ""
+        self.assertEqual(self.run_host(fx)[0], 0)
+
+    def test_an_unreviewed_drop_in_file_fails(self):
+        fx = self.fixture()
+        argv = fx.args()
+        extra = self.root / "zz.conf"
+        extra.write_text("[Service]\nRestart=always\n", encoding="utf-8")
+        code, out, _ = run(argv + ["--dropin", f"zz.conf={extra}"])
+        self.assertEqual(code, 1)
+        self.assertIn("not the reviewed one", out)
+
+    def test_drop_in_arguments_are_validated(self):
+        fx = self.fixture()
+        argv = fx.args()
+        code, _, err = run(argv + ["--dropin", "no-equals"])
+        self.assertEqual(code, 2, err)
+        extra = self.root / "x"
+        extra.write_text("", encoding="utf-8")
+        code, _, err = run(argv + ["--dropin", f"override.conf={extra}"])
+        self.assertEqual(code, 2, err)  # a name given twice
+        code, _, err = run(argv + ["--env-file", "noequals"])
+        self.assertEqual(code, 2, err)
+
+    # --- environment files
+    def test_environment_names_are_reviewed(self):
+        for role in self.ROLES:
+            name = f"/etc/systemd/system/{'k3s' if role == 'server' else 'k3s-agent'}.service.env"
+            for line in ("K3S_NODE_IP=1.2.3.4", "K3S_CONFIG_FILE=/x", "INSTALL_K3S_EXEC=server", "HTTP_PROXY=http://x",
+                         "K3S_NODE_NAME=x", "K3S_KUBELET_ARG=x", "k3s_token=x", "PATH=/bin"):
+                with self.subTest((role, line)):
+                    fx = self.fixture(role)
+                    fx.env[name] += line + "\n"
+                    self.failing(fx, "environment file")
+        fx = self.fixture("server")
+        fx.env["/etc/systemd/system/k3s.service.env"] += "K3S_URL=https://192.0.2.250:6443\n"
+        self.failing(fx, "environment file")  # K3S_URL is for agents only
+
+    def test_environment_file_syntax(self):
+        name = "/etc/systemd/system/k3s.service.env"
+        for text, expect in (("K3S_TOKEN=a\nK3S_TOKEN=b\n", 1), ("not a variable\n", 1), ("# comment\n\nK3S_TOKEN=a\n", 0),
+                             ("K3S_TOKEN=\"a b\"\n", 0), ("export K3S_TOKEN=a\n", 1), ("K3S_TOKEN\n", 1), ("1BAD=x\n", 1),
+                             ("K3S_TOKEN=a # trailing\n", 0)):
+            with self.subTest(text):
+                fx = self.fixture()
+                fx.env[name] = text
+                self.assertEqual(self.run_host(fx)[0], expect, text)
+
+    def test_the_agent_join_url_must_match(self):
+        name = "/etc/systemd/system/k3s-agent.service.env"
+        for value, expect in (("https://192.0.2.250:6443", 0), ("\"https://192.0.2.250:6443\"", 0),
+                              ("https://192.0.2.10:6443", 1), ("https://203.0.113.9:6443", 1), ("http://192.0.2.250:6443", 1),
+                              ("", 1), ("https://192.0.2.250:6443/x", 1)):
+            with self.subTest(value):
+                fx = self.fixture("agent")
+                fx.env[name] = f"K3S_TOKEN=a\nK3S_URL={value}\n"
+                code, out, _ = self.run_host(fx)
+                self.assertEqual(code, expect, (value, out))
+                self.assertNotIn("203.0.113.9", out)
+
+    def test_a_required_environment_file_must_be_given_an_optional_one_need_not(self):
+        name = "/etc/systemd/system/k3s.service.env"
+        fx = self.fixture()
+        fx.show_lines["EnvironmentFiles"] = [f"{name} (ignore_errors=no)"]
+        del fx.env[name]
+        self.failing(fx, "required environment file")
+        fx = self.fixture()
+        fx.show_lines["EnvironmentFiles"] = [f"{name} (ignore_errors=yes)"]
+        del fx.env[name]
+        self.assertEqual(self.run_host(fx)[0], 0)
+        fx = self.fixture()
+        fx.show_lines["EnvironmentFiles"] = [""]
+        self.failing(fx, "does not load it")  # a file was given that the unit does not list
+
+    def test_several_listed_files_are_each_read(self):
+        a, b = "/etc/systemd/system/k3s.service.env", "/etc/default/k3s"
+        fx = self.fixture()
+        fx.show_lines["EnvironmentFiles"] = [f"{a} (ignore_errors=yes) {b} (ignore_errors=yes)"]
+        fx.env[b] = "K3S_NODE_IP=1.2.3.4\n"
+        self.failing(fx, "environment file")
+        fx = self.fixture()
+        fx.show_lines["EnvironmentFiles"] = [f"{a} (ignore_errors=yes) {b} (ignore_errors=yes)"]
+        self.assertEqual(self.run_host(fx)[0], 0)
+
+    def test_an_unreadable_environment_files_value_fails(self):
+        fx = self.fixture()
+        fx.show_lines["EnvironmentFiles"] = ["garbage without entries"]
+        fx.env = {}
+        self.failing(fx, "EnvironmentFiles")
+
+    def test_secrets_are_never_printed(self):
+        fx = self.fixture()
+        fx.env["/etc/systemd/system/k3s.service.env"] = "K3S_TOKEN=SECRETTOKEN1\nK3S_NODE_IP=SECRETIP9\n"
+        fx.config = dump({**cni.yaml.safe_load(fx.config), "etcd-s3": True, "etcd-s3-secret-key": "SECRETKEY2", "node-name": "x"})
+        code, out, err = self.run_host(fx)
+        self.assertEqual(code, 1)
+        for secret in ("SECRETTOKEN1", "SECRETIP9", "SECRETKEY2"):
+            self.assertNotIn(secret, out + err)
+
+    def test_input_errors_in_host_mode_exit_2(self):
+        fx = self.fixture()
+        argv = fx.args()
+        index = argv.index("--show")
+        code, _, err = run(argv[:index + 1] + [str(self.root / "missing.txt")] + argv[index + 2:])
+        self.assertEqual(code, 2, err)
+        index = argv.index("--config")
+        broken = self.root / "broken.yaml"
+        broken.write_text("a: [unclosed\n", encoding="utf-8")
+        code, _, err = run(argv[:index + 1] + [str(broken)] + argv[index + 2:])
+        self.assertEqual(code, 2, err)
+        code, _, err = run(argv + ["--env-file", f"/etc/systemd/system/k3s.service.env={self.root / 'missing'}"])
+        self.assertEqual(code, 2, err)
+
+    def test_show_text_may_come_from_stdin(self):
+        fx = self.fixture()
+        argv = fx.args()
+        index = argv.index("--show")
+        argv[index + 1] = "-"
+        with mock.patch("sys.stdin", io.TextIOWrapper(io.BytesIO(fx.show().encode("utf-8")))):
+            code, out, err = run(argv)
+        self.assertEqual(code, 0, (out, err))
+
+    def test_parse_show_keeps_repeated_keys_and_ignores_other_lines(self):
+        parsed = cni.parse_show("A=1\nB=2\nA=3\nnot a property\n =x\n1x=y\nC=\r\n")
+        self.assertEqual(parsed, {"A": ["1", "3"], "B": ["2"], "C": [""]})
+
+    def test_exec_commands(self):
+        entry = HostFixture.exec_entry("/a/b c d", True)
+        self.assertEqual(cni.exec_commands([entry]), ["-/a/b c d"])
+        self.assertEqual(cni.exec_commands([HostFixture.exec_entry("/a/b", False)]), ["/a/b"])
+        self.assertEqual(cni.exec_commands(["junk"]), ["<unparsable>"])
+        self.assertEqual(cni.exec_commands([]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

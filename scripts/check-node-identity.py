@@ -18,6 +18,11 @@ static  checks 1-3 and 14 on the k3s server and agent templates (read with Jinja
         under ansible/.
 live    checks 5-8 on a node list against the inventory, after confirming the
         kube-system UID equals verify_cluster_expected_kube_system_uid.
+rendered  rules R1-R7, R9, R10 on one rendered k3s config for one node (D6):
+        python3 scripts/check-node-identity.py rendered --role server --node-name N --node-ip A --file config.yaml
+host    rule R8 and the rendered rules on the files of one node: config.yaml, the absence of
+        config.yaml.d, the unit, its drop-ins and environment files, and `systemctl show` text,
+        all given as files or standard input (D6; the checker never runs a command).
 Check 4 (inventory addresses unique, inside the node block, VIP outside it) is
 scripts/validate-inventory.py, which already runs on every PR.
 
@@ -189,6 +194,35 @@ ALLOWED_INCLUDE_VARS = frozenset({
     "ansible/roles/etcd-s3-backup/tasks/main.yml",
     "ansible/roles/verify-cluster/tasks/main.yml",
 })
+
+
+# ----------------------------------------------------------------------------------------------
+# D6 (plan section 8.4): judge one rendered k3s config and the files on one node. Rules R1 to R7,
+# R9 and R10 apply to a rendered config (`rendered` mode); R8 applies to a node's files (`host`
+# mode). One rule set, used by CI (D7) and by `verify-cluster` (D9); the checker runs no command.
+MAX_INPUT_BYTES = 1 << 20
+FORBIDDEN_NAMES = (
+    "node-external-ip", "hostname-override", "provider-id", "bind-address", "cloud-provider",
+    "with-node-id", "kube-cloud-controller-manager-arg",
+)
+REVIEWED_TAINTS = frozenset({"node-role.kubernetes.io/control-plane=true:PreferNoSchedule"})
+REVIEWED_LABEL_PREFIXES = ("veridex.io/",)
+ETCD_S3_KEYS = ("etcd-s3", "etcd-s3-endpoint", "etcd-s3-bucket", "etcd-s3-folder",
+                "etcd-s3-access-key", "etcd-s3-secret-key")
+UNIT_NAMES = {"server": "k3s", "agent": "k3s-agent"}
+# The unit shape below is ASSUMED from the k3s installer (not read here); D9's retained
+# observation of a real node fixes it by a reviewed edit, and an unknown shape fails closed.
+K3S_BINARY = "/usr/local/bin/k3s"
+REVIEWED_EXEC_START_PRE = frozenset({"-/sbin/modprobe br_netfilter", "-/sbin/modprobe overlay"})
+REVIEWED_DISTRO_DROPINS: frozenset[str] = frozenset()
+REVIEWED_DROPIN = "override.conf"
+OVERRIDE_DIRECTIVES = frozenset({"OOMScoreAdjust", "LimitNOFILE", "Restart", "RestartSec"})
+ENV_NAMES = {"server": frozenset({"K3S_TOKEN"}), "agent": frozenset({"K3S_TOKEN", "K3S_URL"})}
+NODE_NAME = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
+ENV_LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+SHOW_LINE = re.compile(r"([A-Za-z][A-Za-z0-9]*)=(.*)")
+ARGV = re.compile(r"argv\[\]=(.*?) ; ")
+ENV_FILE_ENTRY = re.compile(r"(\S+) \(ignore_errors=(yes|no)\)")
 
 
 # Rule 15a (unit 11 plan section 8.4): a task that writes a file under the k3s config or unit paths
@@ -860,6 +894,423 @@ def run_live(repo: pathlib.Path, kube_system: pathlib.Path, nodes: pathlib.Path)
                        register_network(group_vars))
 
 
+class RenderContext:
+    """What the register says about the cluster: the network, the API port, the VIP and the first server."""
+
+    def __init__(self, network, api_port: int, vip: str, first_name: str, first_ip: str) -> None:
+        self.network = network
+        self.api_port = api_port
+        self.vip = vip
+        self.first_name = first_name
+        self.first_ip = first_ip
+
+    def server_url(self) -> str:
+        """The `server:` value of a joining server: the first server's private address."""
+        return f"https://{self.first_ip}:{self.api_port}"
+
+    def agent_url(self) -> str:
+        """The `server:` value of an agent (and its K3S_URL): the API VIP."""
+        return f"https://{self.vip}:{self.api_port}"
+
+
+def norm_name(text: str) -> str:
+    return text.strip().lower().lstrip("-").replace("_", "-")
+
+
+def read_input(arg: str) -> str:
+    """Text of a file or, for `-`, standard input: at most 1 MiB, UTF-8 (with or without a mark) or
+    UTF-16 with a mark, no NUL byte. Anything else is an input error, never a pass."""
+    try:
+        if arg == "-":
+            data = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
+        else:
+            with open(arg, "rb") as handle:
+                data = handle.read(MAX_INPUT_BYTES + 1)
+    except OSError as exc:
+        raise InputError(f"cannot read {clip(arg)}: {exc.__class__.__name__}") from exc
+    if len(data) > MAX_INPUT_BYTES:
+        raise InputError(f"{clip(arg)} is larger than {MAX_INPUT_BYTES} bytes")
+    try:
+        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+            text = data.decode("utf-16")
+        else:
+            text = data.decode("utf-8-sig")
+    except UnicodeError as exc:
+        raise InputError(f"{clip(arg)} is not valid UTF-8") from exc
+    if "\0" in text:
+        raise InputError(f"{clip(arg)} contains a NUL byte")
+    return text
+
+
+def load_context(register_file: pathlib.Path, hosts_file: pathlib.Path) -> RenderContext:
+    group_vars = load_yaml(register_file)
+    network = register_network(group_vars)
+    port = group_vars.get("api_port") if isinstance(group_vars, dict) else None
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
+        raise InputError(f"{clip(str(register_file))} has no valid api_port")
+    vip = group_vars.get("kubevip_vip")
+    try:
+        if not isinstance(vip, str) or ipaddress.IPv4Address(vip) not in network:
+            raise ValueError
+    except ValueError as exc:
+        raise InputError(f"{clip(str(register_file))} has no valid kubevip_vip inside the register network") from exc
+    inventory = load_yaml(hosts_file)
+    hosts = inventory_hosts(inventory)
+    servers = inventory["all"]["children"]["k3s_servers"]["hosts"]
+    first = sorted(str(name) for name in servers)[0]
+    first_ip = hosts[first]
+    try:
+        if ipaddress.IPv4Address(first_ip) not in network:
+            raise ValueError
+    except ValueError as exc:
+        raise InputError("the first server's private_ip is not inside the register network") from exc
+    return RenderContext(network, port, vip, first, first_ip)
+
+
+def check_expected(node_name: str, node_ip: str, context: RenderContext) -> None:
+    if not isinstance(node_name, str) or not NODE_NAME.fullmatch(node_name):
+        raise InputError("--node-name is not a plain host name")
+    try:
+        if ipaddress.IPv4Address(node_ip) not in context.network:
+            raise ValueError
+    except ValueError as exc:
+        raise InputError("--node-ip is not an address inside the register network") from exc
+
+
+def parse_rendered(text: str) -> tuple[dict, list[str]]:
+    """R1: one YAML mapping, no duplicate key (an input error), no tag, anchor or alias (a finding)."""
+    require_yaml()
+    findings: list[str] = []
+    try:
+        events = list(yaml.parse(text, Loader=yaml.SafeLoader))
+    except yaml.YAMLError as exc:
+        raise InputError(f"not valid YAML: {str(exc).splitlines()[0] if str(exc) else 'error'}") from exc
+    documents = sum(isinstance(event, yaml.DocumentStartEvent) for event in events)
+    if documents != 1:
+        raise InputError(f"expected exactly one YAML document, found {documents}")
+    for event in events:
+        if isinstance(event, yaml.AliasEvent):
+            findings.append("R1: the config uses a YAML alias")
+        elif getattr(event, "anchor", None):
+            findings.append("R1: the config uses a YAML anchor")
+        if isinstance(event, (yaml.ScalarEvent, yaml.SequenceStartEvent, yaml.MappingStartEvent)) and event.tag is not None:
+            findings.append("R1: the config uses an explicit YAML tag")
+    try:
+        document = parse_unique(text)
+    except yaml.YAMLError as exc:
+        raise InputError("duplicate key or invalid YAML mapping") from exc
+    if not isinstance(document, dict):
+        raise InputError("the config is not a YAML mapping")
+    return document, list(dict.fromkeys(findings))
+
+
+def walk_strings(node):
+    """Every string key and value at any depth."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if isinstance(key, str):
+                yield key
+            yield from walk_strings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from walk_strings(item)
+    elif isinstance(node, str):
+        yield node
+
+
+def all_names(node):
+    """Every mapping key and every `name` of a `name=value` list entry, at any depth."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if isinstance(key, str):
+                yield key
+            yield from all_names(value)
+    elif isinstance(node, list):
+        for item in node:
+            if isinstance(item, str) and "=" in item:
+                yield item.split("=", 1)[0]
+            else:
+                yield from all_names(item)
+
+
+def check_rendered(role: str, document: dict, node_name: str, node_ip: str, context: RenderContext) -> list[str]:
+    """Rules R2 to R7, R9 and R10 for one rendered config of one node."""
+    failures: list[str] = []
+    reviewed = TOP_LEVEL_KEYS[role]
+    for key in document:
+        if not isinstance(key, str):
+            failures.append("R1: the config has a key that is not a string")
+            continue
+        if key.endswith("+"):
+            failures.append(f"R2: key {clip(key)} ends with `+`, which makes k3s append to an earlier file")
+        if key not in reviewed:
+            failures.append(f"R2: key {clip(key)} is not in the reviewed key list for the {role}")
+    required = set(REQUIRED_KEYS[role]) | ({"cluster-init"} if role == "server" else {"server"})
+    for key in sorted(required):
+        if key not in document:
+            failures.append(f"R2: required key `{key}` is missing")
+
+    # R3: identity values
+    if document.get("node-name") != node_name:
+        failures.append("R3: `node-name` is not the expected node name")
+    if document.get("node-ip") != node_ip:
+        failures.append("R3: `node-ip` is not the expected node address")
+    if role == "server":
+        if document.get("advertise-address") != node_ip:
+            failures.append("R3: `advertise-address` is not the expected node address")
+        if document.get("disable-cloud-controller") is not True:
+            failures.append("R3: `disable-cloud-controller` is not the boolean true")
+
+    # R4: identity names in any spelling the loader produced
+    forbidden = {norm_name(name) for name in FORBIDDEN_NAMES}
+    for name in all_names(document):
+        if norm_name(name) in forbidden:
+            failures.append(f"R4: the config names {clip(name)}, which can set node identity or the cloud provider")
+
+    # R5: argument lists
+    for key, value in document.items():
+        if not (isinstance(key, str) and key.endswith("-arg")):
+            continue
+        if not isinstance(value, list):
+            failures.append(f"R5: `{clip(key)[1:-1]}` is not a list")
+            continue
+        allowed = ARG_NAMES.get(key, frozenset())
+        for index, entry in enumerate(value):
+            if not (isinstance(entry, str) and "=" in entry and entry.split("=", 1)[0] in allowed):
+                failures.append(f"R5: entry {index} of `{clip(key)[1:-1]}` is not `name=value` of a reviewed argument")
+
+    # R6: single-line strings
+    for text in walk_strings(document):
+        if "\n" in text or "\r" in text:
+            failures.append("R6: the config holds a string that spans more than one line")
+            break
+
+    # R7: the join URL and cluster-init
+    first = node_name == context.first_name
+    if role == "server":
+        if document.get("cluster-init") is not first:
+            failures.append("R7: `cluster-init` must be true on the first server and false on the others")
+        if first:
+            if "server" in document:
+                failures.append("R7: the first server must not carry `server:`")
+        elif document.get("server") != context.server_url():
+            failures.append("R7: `server` is not the first server's join URL")
+    elif document.get("server") != context.agent_url():
+        failures.append("R7: `server` is not the API VIP join URL")
+
+    # R9: taints and labels
+    for text in walk_strings(document):
+        if UNINITIALIZED_TAINT in text:
+            failures.append("R9: the config names the uninitialized cloud-provider taint")
+            break
+    if "node-taint" in document:
+        taints = document["node-taint"]
+        if not isinstance(taints, list):
+            failures.append("R9: `node-taint` is not a list")
+        else:
+            for index, entry in enumerate(taints):
+                if entry not in REVIEWED_TAINTS:
+                    failures.append(f"R9: `node-taint` entry {index} is not a reviewed taint")
+    if "node-label" in document:
+        labels = document["node-label"]
+        if not isinstance(labels, list):
+            failures.append("R9: `node-label` is not a list")
+        else:
+            for index, entry in enumerate(labels):
+                if not (isinstance(entry, str) and entry.startswith(REVIEWED_LABEL_PREFIXES)):
+                    failures.append(f"R9: `node-label` entry {index} does not start with a reviewed prefix")
+
+    # R10: the etcd S3 keys are all there or all absent; values are never printed
+    present = [key for key in ETCD_S3_KEYS if key in document]
+    if present and len(present) != len(ETCD_S3_KEYS):
+        failures.append("R10: the `etcd-s3*` keys are not a complete set")
+    elif present:
+        if document["etcd-s3"] is not True:
+            failures.append("R10: `etcd-s3` is not the boolean true")
+        for key in ETCD_S3_KEYS[1:]:
+            value = document[key]
+            if not isinstance(value, str) or not value.strip():
+                failures.append(f"R10: `{key}` is empty")
+    return failures
+
+
+def run_rendered(args) -> list[str]:
+    context = load_context(args.register_file, args.hosts_file)
+    check_expected(args.node_name, args.node_ip, context)
+    document, findings = parse_rendered(read_input(args.file))
+    return findings + check_rendered(args.role, document, args.node_name, args.node_ip, context)
+
+
+def parse_show(text: str) -> dict[str, list[str]]:
+    """`systemctl show` text: every `Key=Value` line, repeated keys kept in order."""
+    properties: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        match = SHOW_LINE.fullmatch(line.rstrip("\r"))
+        if match:
+            properties.setdefault(match.group(1), []).append(match.group(2))
+    return properties
+
+
+def exec_commands(values: list[str]) -> list[str]:
+    """`ExecStart`-style properties as normalised command strings (`-` prefix when errors are ignored)."""
+    commands = []
+    for value in values:
+        match = ARGV.search(value)
+        if not match:
+            commands.append("<unparsable>")
+            continue
+        ignore = "ignore_errors=yes" in value
+        commands.append(("-" if ignore else "") + match.group(1).strip())
+    return commands
+
+
+def check_env_text(role: str, name: str, text: str, join_url: str) -> list[str]:
+    failures: list[str] = []
+    seen: set[str] = set()
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = ENV_LINE.fullmatch(line)
+        if not match:
+            failures.append(f"R8: environment file {clip(name)} line {number} is not NAME=value")
+            continue
+        variable, value = match.group(1), match.group(2).strip().strip("\"'")
+        if variable in seen:
+            failures.append(f"R8: environment file {clip(name)} sets {clip(variable)} twice")
+        seen.add(variable)
+        if variable not in ENV_NAMES[role]:
+            failures.append(f"R8: environment file {clip(name)} sets {clip(variable)}, which is not a reviewed variable")
+        elif variable == "K3S_URL" and value != join_url:
+            failures.append(f"R8: environment file {clip(name)} sets K3S_URL to something other than the join URL")
+    return failures
+
+
+def check_override_text(text: str) -> list[str]:
+    failures: list[str] = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")) or line == "[Service]":
+            continue
+        directive = line.split("=", 1)[0].strip() if "=" in line else ""
+        if directive not in OVERRIDE_DIRECTIVES or line.endswith("\\"):
+            failures.append(f"R8: {REVIEWED_DROPIN} line {number} is not a reviewed directive")
+    return failures
+
+
+def scan_node_text(label: str, text: str) -> list[str]:
+    """No identity flag, `--config`, `K3S_CONFIG_FILE` or other `K3S_*`/`INSTALL_K3S_*` name in a unit or
+    drop-in file (environment belongs in the environment files)."""
+    failures: list[str] = []
+    for match in IDENTITY_FLAG.finditer(text):
+        failures.append(f"R8: {label} names {clip(match.group(0))}, which can set node identity")
+    for match in K3S_NAME.finditer(text):
+        failures.append(f"R8: {label} names {clip(match.group(0))}")
+    for line in text.splitlines():
+        if line.strip().startswith("Environment="):
+            failures.append(f"R8: {label} sets Environment=")
+            break
+    return list(dict.fromkeys(failures))
+
+
+def check_host(args, context: RenderContext) -> list[str]:
+    role = args.role
+    unit = UNIT_NAMES[role]
+    failures: list[str] = []
+
+    # config.yaml and the absence of config.yaml.d
+    document, findings = parse_rendered(read_input(args.config))
+    failures += findings + check_rendered(role, document, args.node_name, args.node_ip, context)
+    if not args.config_dir_absent:
+        failures.append("R8: `config.yaml.d` was not shown to be absent")
+
+    # systemctl show
+    properties = parse_show(read_input(args.show))
+    for key in ("NeedDaemonReload", "FragmentPath", "DropInPaths", "ExecStart", "Environment",
+                "EnvironmentFiles", "DefaultEnvironment"):
+        if key not in properties:
+            failures.append(f"R8: the `systemctl show` text has no {key}")
+    single = {key: values[0] for key, values in properties.items() if len(values) == 1}
+    for key, values in properties.items():
+        if key not in ("ExecStartPre", "ExecStart") and len(values) > 1:
+            failures.append(f"R8: the `systemctl show` text repeats {key}")
+    if single.get("NeedDaemonReload", "no") != "no":
+        failures.append("R8: the unit needs a daemon-reload, so `systemctl show` is stale")
+    if "FragmentPath" in single and single["FragmentPath"] != f"/etc/systemd/system/{unit}.service":
+        failures.append("R8: the unit file is not the installer's `/etc/systemd/system` unit")
+    starts = exec_commands(properties.get("ExecStart", []))
+    if starts != [f"{K3S_BINARY} {role}"]:
+        failures.append(f"R8: `ExecStart` is not exactly `k3s {role}`")
+    for command in exec_commands(properties.get("ExecStartPre", [])):
+        if command not in REVIEWED_EXEC_START_PRE:
+            failures.append("R8: `ExecStartPre` has an entry that is not reviewed")
+    reviewed_paths = {f"/etc/systemd/system/{unit}.service.d/{REVIEWED_DROPIN}"} | set(REVIEWED_DISTRO_DROPINS)
+    for path in single.get("DropInPaths", "").split():
+        if path not in reviewed_paths:
+            failures.append(f"R8: the unit loads a drop-in that is not reviewed: {clip(path)}")
+    if single.get("Environment", "").strip() != "":
+        failures.append("R8: the unit sets Environment=")
+    for text in (single.get("DefaultEnvironment", ""),):
+        for match in K3S_NAME.finditer(text):
+            failures.append(f"R8: the manager default environment names {clip(match.group(0))}")
+
+    # the drop-in directory on disk: only *.conf files count, because systemd loads only those
+    if args.dropin_dir_listing is None:
+        failures.append("R8: the drop-in directory listing was not given")
+    else:
+        names = {line.strip() for line in read_input(args.dropin_dir_listing).splitlines() if line.strip()}
+        if {name for name in names if name.endswith(".conf")} != {REVIEWED_DROPIN}:
+            failures.append("R8: the `*.conf` files in the unit's drop-in directory are not exactly the reviewed one")
+
+    # unit file and drop-ins
+    if args.unit is None:
+        failures.append("R8: the unit file was not given")
+    else:
+        failures += scan_node_text("the unit file", read_input(args.unit))
+    given = {}
+    for entry in args.dropin or []:
+        name, _, location = entry.partition("=")
+        if not location or name in given:
+            raise InputError("--dropin must be NAME=PATH, once per name")
+        given[name] = location
+    for name, location in sorted(given.items()):
+        text = read_input(location)
+        if name == REVIEWED_DROPIN:
+            failures += check_override_text(text)
+        else:
+            failures.append(f"R8: drop-in {clip(name)} is not the reviewed one")
+        failures += scan_node_text(f"drop-in {clip(name)}", text)
+
+    # environment files: each is read only when the unit lists it
+    listed = {}
+    value = single.get("EnvironmentFiles", "")
+    for match in ENV_FILE_ENTRY.finditer(value):
+        listed[match.group(1)] = match.group(2)
+    if value.strip() and not listed:
+        failures.append("R8: the `EnvironmentFiles` value could not be read")
+    provided = {}
+    for entry in args.env_file or []:
+        name, _, location = entry.partition("=")
+        if not location or name in provided:
+            raise InputError("--env-file must be NAME=PATH, once per name")
+        provided[name] = location
+    join_url = context.agent_url()
+    for name, optional in sorted(listed.items()):
+        if name in provided:
+            failures += check_env_text(role, name, read_input(provided[name]), join_url)
+        elif optional == "no":
+            failures.append(f"R8: the required environment file {clip(name)} was not given")
+    for name in sorted(set(provided) - set(listed)):
+        failures.append(f"R8: environment file {clip(name)} was given but the unit does not load it")
+    return failures
+
+
+def run_host(args) -> list[str]:
+    context = load_context(args.register_file, args.hosts_file)
+    check_expected(args.node_name, args.node_ip, context)
+    return check_host(args, context)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", type=pathlib.Path, default=REPO, help=argparse.SUPPRESS)
@@ -869,10 +1320,38 @@ def main(argv: list[str] | None = None) -> int:
     live.add_argument("--kube-system", type=pathlib.Path, required=True,
                       help="kubectl get namespace kube-system -o json")
     live.add_argument("--nodes", type=pathlib.Path, required=True, help="kubectl get nodes -o json")
+    for name, helptext in (("rendered", "judge one rendered k3s config (rules R1-R7, R9, R10)"),
+                           ("host", "judge the files on one node (rule R8 and the rendered rules)")):
+        node = sub.add_parser(name, help=helptext)
+        node.add_argument("--role", choices=("server", "agent"), required=True)
+        node.add_argument("--node-name", required=True)
+        node.add_argument("--node-ip", required=True)
+        node.add_argument("--register-file", type=pathlib.Path, default=None,
+                          help="default: ansible/inventory/production/group_vars/all.yml of --repo")
+        node.add_argument("--hosts-file", type=pathlib.Path, default=None,
+                          help="default: ansible/inventory/production/hosts.yml of --repo")
+        if name == "rendered":
+            node.add_argument("--file", default="-", help="the rendered config, or - for standard input")
+        else:
+            node.add_argument("--config", required=True, help="config.yaml content, or - for standard input")
+            node.add_argument("--config-dir-absent", action="store_true",
+                              help="the caller found no config.yaml.d (omitting it is a finding)")
+            node.add_argument("--unit", default=None, help="the unit file content")
+            node.add_argument("--dropin", action="append", help="NAME=PATH of a drop-in file's content")
+            node.add_argument("--dropin-dir-listing", default=None, help="file names in the drop-in directory")
+            node.add_argument("--env-file", action="append", help="NAME=PATH of an environment file's content")
+            node.add_argument("--show", required=True, help="`systemctl show` text, or - for standard input")
     args = parser.parse_args(argv)
+    if args.mode in ("rendered", "host"):
+        args.register_file = args.register_file or args.repo / GROUP_VARS_FILE
+        args.hosts_file = args.hosts_file or args.repo / HOSTS_FILE
     try:
         if args.mode == "static":
             failures = run_static(args.repo)
+        elif args.mode == "rendered":
+            failures = run_rendered(args)
+        elif args.mode == "host":
+            failures = run_host(args)
         else:
             failures = run_live(args.repo, args.kube_system, args.nodes)
     except InputError as exc:
