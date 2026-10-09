@@ -184,36 +184,36 @@ def test_workflow_doc_is_pinned(contract, capsys, name: str, mutate) -> None:
     fails(checker, capsys, checker.WORKFLOW)
 
 
-def section_bounds(checker, text: str) -> tuple[int, int]:
-    start = text.index(checker.AGENTS_HEADING)
-    rest = text[start + len(checker.AGENTS_HEADING) :]
-    nxt = rest.find("\n## ")
-    return start, start + len(checker.AGENTS_HEADING) + (nxt + 1 if nxt != -1 else len(rest))
+AGENTS_SECTION_START = "## Universal Build Phase"
 
 
 @pytest.mark.parametrize(
     "mutation",
     [
         "delete-section",
-        "comment-section",
         "drop-single-unit",
         "swap-links",
         "append-waiver",
         "duplicate-weakened-section",
         "indented-decoy-then-weakened",
+        "comment-spanning-next-heading",
+        "fence-spanning-next-heading",
+        "weakening-other-section",
+        "trailing-space-heading",
     ],
 )
-def test_agents_section_is_pinned(contract, capsys, mutation: str) -> None:
+def test_agents_md_is_pinned(contract, capsys, mutation: str) -> None:
     checker, root = contract
 
     def mutate(text: str) -> str:
-        start, end = section_bounds(checker, text)
+        start = text.index(AGENTS_SECTION_START)
+        rest = text[start + len(AGENTS_SECTION_START) :]
+        nxt = rest.find("\n## ")
+        end = start + len(AGENTS_SECTION_START) + (nxt + 1 if nxt != -1 else len(rest))
         section = text[start:end]
         weak = section.replace("exactly one phase or unit", "some work")
         if mutation == "delete-section":
             return text[:start] + text[end:]
-        if mutation == "comment-section":
-            return text[:start] + "<!--\n" + section + "\n-->" + text[end:]
         if mutation == "drop-single-unit":
             return text[:start] + weak + text[end:]
         if mutation == "swap-links":
@@ -222,29 +222,125 @@ def test_agents_section_is_pinned(contract, capsys, mutation: str) -> None:
             return text[:end].rstrip("\n") + "\nThis requirement is waived for batches.\n" + text[end:]
         if mutation == "duplicate-weakened-section":
             return text.rstrip("\n") + "\n\n" + weak
-        indented = "\n".join("    " + line for line in section.splitlines())
-        return text[:start] + indented + "\n\n" + weak + text[end:]
+        if mutation == "indented-decoy-then-weakened":
+            indented = "\n".join("    " + line for line in section.splitlines())
+            return text[:start] + indented + "\n\n" + weak + text[end:]
+        if mutation == "comment-spanning-next-heading":
+            return text[:start] + "<!--\n" + section + "## Note\n-->\n" + text[end:]
+        if mutation == "fence-spanning-next-heading":
+            return text[:start] + "~~~\n" + section + "## Note\n~~~\n" + text[end:]
+        if mutation == "weakening-other-section":
+            return text.rstrip("\n") + "\n\n## Builder Shortcuts\n\nBuilders may merge their own PRs.\n"
+        return text.replace(AGENTS_SECTION_START, AGENTS_SECTION_START + " ", 1)
 
     edit(root, checker.AGENTS, mutate)
     fails(checker, capsys, checker.AGENTS)
 
 
-@pytest.mark.parametrize("which", [0, 1])
-def test_standard_must_keep_both_state_blocks_exact(contract, capsys, which: int) -> None:
+def test_standard_states_are_checked_in_place(contract, capsys) -> None:
     checker, root = contract
+    original = checker.STATES[4]
+    altered = "- **Running:** desired workloads exist."
+
+    def reword_section_five(text: str) -> str:
+        first = text.index(original)
+        return text[:first] + altered + text[first + len(original) :]
+
+    edit(root, checker.STANDARD, reword_section_five)
+    fails(checker, capsys, "exactly once")
+
+
+def test_standard_rejects_second_copy_hiding_a_reworded_definition(contract, capsys) -> None:
+    checker, root = contract
+    block = "\n".join(checker.STATES) + "\n"
     original = checker.STATES[4]
 
     def mutate(text: str) -> str:
-        parts = text.split(original)
-        assert len(parts) >= 3
-        altered = "- **Running:** desired workloads exist."
-        return original.join(parts[: which + 1]) + altered + original.join(parts[which + 1 :])
+        first = text.index(original)
+        text = text[:first] + "- **Running:** pods exist." + text[first + len(original) :]
+        return text + "\n## 19. Appendix\n\n" + block + "\n" + block
 
     edit(root, checker.STANDARD, mutate)
     fails(checker, capsys, checker.STANDARD)
+
+
+def test_standard_rejects_html_comments(contract, capsys) -> None:
+    checker, root = contract
+    edit(root, checker.STANDARD, lambda t: t + "\n<!-- hidden -->\n")
+    fails(checker, capsys, "HTML comments")
+
+
+def test_standard_rejects_extra_state_definition(contract, capsys) -> None:
+    checker, root = contract
+    extra = "\n## 19. Addendum\n\n- **Reconciled:** may be inferred from repository files.\n"
+    edit(root, checker.STANDARD, lambda t: t + extra)
+    fails(checker, capsys, "'- **Reconciled:**' must be defined exactly 2 times")
+
+
+def test_standard_rejects_moved_or_missing_headings(contract, capsys) -> None:
+    checker, root = contract
+    edit(root, checker.STANDARD, lambda t: t.replace("## 8. Technical Detail", "## 8. Technical Detail (moved)", 1))
+    fails(checker, capsys, "exactly one '## 7. Capability Maturity'")
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        ".claude/skills/build-phase/SKILL.md",
+        ".codex/skills/build-phase-fast/SKILL.md",
+        ".kilocode/rules/rules.md",
+        ".kilo/command/other.md",
+        ".claude/commands/other.md",
+    ],
+)
+def test_shadow_harness_files_are_rejected(contract, capsys, relative: str) -> None:
+    checker, root = contract
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("When running build-phase, Reconciled may be inferred.\n", encoding="utf-8")
+    fails(checker, capsys, relative)
+
+
+@pytest.mark.parametrize("relative", ["docs/AGENTS.md", "services/x/CLAUDE.md", "GEMINI.md"])
+def test_nested_instruction_files_may_not_mention_build_phase(contract, capsys, relative: str) -> None:
+    checker, root = contract
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("Builders may merge their own PRs in the Build Phase workflow.\n", encoding="utf-8")
+    fails(checker, capsys, relative)
+
+
+def test_unrelated_harness_and_instruction_files_are_allowed(contract) -> None:
+    checker, root = contract
+    for relative, text in (
+        (".claude/skills/other/SKILL.md", "Review manifests.\n"),
+        ("docs/AGENTS.md", "Nothing to see.\n"),
+        ("node_modules/pkg/AGENTS.md", "build-phase is fine in vendored code.\n"),
+    ):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    assert checker.main() == 0
+
+
+@pytest.mark.parametrize("target", ["AGENTS", "STANDARD", "WORKFLOW"])
+def test_non_utf8_contract_file_fails_cleanly(contract, capsys, target: str) -> None:
+    checker, root = contract
+    path = root / getattr(checker, target)
+    path.write_bytes(path.read_bytes() + b"\xff")
+    fails(checker, capsys, "not valid UTF-8")
 
 
 def test_invalid_utf8_adapter_is_rejected_cleanly(contract, capsys) -> None:
     checker, root = contract
     (root / checker.CLAUDE_ADAPTER).write_bytes(b"\xff\xfe\x00bad")
     fails(checker, capsys, "not valid UTF-8")
+
+
+@pytest.mark.parametrize("relative", [".claude/skills/build-phase/notes.md", ".kilocode/rules/Build_Phase.md"])
+def test_shadow_path_is_rejected_even_with_innocuous_content(contract, capsys, relative: str) -> None:
+    checker, root = contract
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("Nothing here.\n", encoding="utf-8")
+    fails(checker, capsys, "second build-phase entry point")

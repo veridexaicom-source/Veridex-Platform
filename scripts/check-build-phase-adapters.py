@@ -4,9 +4,9 @@
 Adapters are discovery layers only, so each is pinned to an exact canonical
 text instead of being screened for forbidden words: any byte of drift (extra
 rule, synonym, look-alike character, hidden comment, changed link) fails. The
-workflow doc is pinned by SHA-256 and the AGENTS.md section by exact text.
-An intentional change to any pinned file must update the pin below in the same
-reviewed change, which is the point.
+workflow doc and AGENTS.md are pinned by SHA-256, and no other harness or
+instruction file may mention build-phase. An intentional change to any pinned
+file must update the pin below in the same reviewed change, which is the point.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 STANDARD = "docs/plan-and-phase-standard.md"
 WORKFLOW = "docs/build-workflow.md"
 AGENTS = "AGENTS.md"
-AGENTS_HEADING = "## Universal Build Phase"
 CODEX_ADAPTER = ".codex/skills/build-phase/SKILL.md"
 CLAUDE_ADAPTER = ".claude/commands/build-phase.md"
 ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md", ".kilo/command/build-phase.md")
@@ -40,17 +39,17 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-AGENTS_SECTION = """## Universal Build Phase
-
-For a request to build or complete a phase or unit, act in the **Builder** role
-and follow [`docs/build-workflow.md`](docs/build-workflow.md). That procedure
-directly inherits the authoritative
-[`docs/plan-and-phase-standard.md`](docs/plan-and-phase-standard.md).
-
-The request must identify exactly one phase or unit. Harness-specific files are
-thin discovery adapters only; they must not redefine lifecycle, maturity,
-evidence, review, authorization, or closure requirements.
-"""
+AGENTS_SHA256 = "086c990bf8f59f540810da328115a607695e0f1b473b3a39a7fa196e6943188f"
+CHECKER_NAME = "scripts/check-build-phase-adapters.py"
+HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
+SKIPPED_DIRECTORIES = {".git", "node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
+INSTRUCTION_FILES = {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
+BUILD_PHASE = re.compile(r"build[-_ ]?phase", re.IGNORECASE)
+MAX_SCANNED_BYTES = 1_000_000
+STATE_SECTIONS = (
+    ("lifecycle section 5", "## 5. Mandatory capability maturity", "## 6. Numbering, dependency, and register rules"),
+    ("scaffold section 7", "## 7. Capability Maturity", "## 8. Technical Detail"),
+)
 
 TEMPLATES = {
     ".codex/skills/build-phase/SKILL.md": """---
@@ -129,6 +128,10 @@ stop at every authorization boundary.
 }
 
 
+class ContractError(Exception):
+    """A contract file could not be read as UTF-8 text."""
+
+
 def relative_target(path: str, target: str) -> str:
     """Return the POSIX relative path from an adapter's directory to target."""
     adapter_dir = (ROOT / path).parent
@@ -136,19 +139,20 @@ def relative_target(path: str, target: str) -> str:
 
 
 def read(path: str) -> str:
-    return (ROOT / path).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    try:
+        return (ROOT / path).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError as exc:
+        raise ContractError(f"{path}: is not valid UTF-8") from exc
+
+
+def sha256(path: str) -> str:
+    return hashlib.sha256(read(path).encode("utf-8")).hexdigest()
 
 
 def check_adapter(path: str, errors: list[str]) -> None:
-    file = ROOT / path
-    if file.is_symlink():
+    if (ROOT / path).is_symlink():
         errors.append(f"{path}: must be a regular file, not a symlink")
-    try:
-        text = read(path)
-    except UnicodeDecodeError:
-        errors.append(f"{path}: is not valid UTF-8")
-        return
-    if text != TEMPLATES[path]:
+    if read(path) != TEMPLATES[path]:
         errors.append(f"{path}: differs from the pinned adapter template (adapters are discovery layers only)")
     # The templates themselves must keep the contract links resolving.
     for target in (AGENTS, STANDARD, WORKFLOW):
@@ -163,30 +167,66 @@ def check_codex_directory(errors: list[str]) -> None:
         errors.append(f"{directory.relative_to(ROOT).as_posix()}: must contain only {list(CODEX_SKILL_FILES)}, found {present}")
 
 
-def check_workflow(errors: list[str]) -> None:
-    digest = hashlib.sha256(read(WORKFLOW).encode("utf-8")).hexdigest()
-    if digest != WORKFLOW_SHA256:
-        errors.append(f"{WORKFLOW}: differs from the pinned revision (update WORKFLOW_SHA256 in the same reviewed change)")
+def check_shadow_adapters(errors: list[str]) -> None:
+    """No other harness or instruction file may carry or shadow build-phase rules."""
+    pinned = {(ROOT / a).resolve() for a in ADAPTERS}
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        current = Path(dirpath)
+        dirnames[:] = [d for d in dirnames if d not in SKIPPED_DIRECTORIES]
+        in_harness = bool(current.relative_to(ROOT).parts) and current.relative_to(ROOT).parts[0] in HARNESS_DIRECTORIES
+        for name in filenames:
+            candidate = current / name
+            relative = candidate.relative_to(ROOT).as_posix()
+            if candidate.resolve() in pinned or relative == AGENTS:
+                continue
+            if not in_harness and name not in INSTRUCTION_FILES:
+                continue
+            if in_harness and BUILD_PHASE.search(relative):
+                errors.append(f"{relative}: a second build-phase entry point is not allowed")
+            elif candidate.stat().st_size <= MAX_SCANNED_BYTES:
+                if BUILD_PHASE.search(candidate.read_bytes().decode("utf-8", errors="ignore")):
+                    errors.append(f"{relative}: mentions build-phase; only the pinned adapters and AGENTS.md may")
+
+
+def check_pinned(path: str, expected: str, errors: list[str]) -> None:
+    if sha256(path) != expected:
+        errors.append(f"{path}: differs from the pinned revision (update its SHA-256 in {CHECKER_NAME} in the same reviewed change)")
+
+
+def section(text: str, start: str, end: str) -> str | None:
+    """Return the text from the single line equal to start up to the single line equal to end."""
+    lines = text.split("\n")
+    if lines.count(start) != 1 or lines.count(end) != 1:
+        return None
+    first, last = lines.index(start), lines.index(end)
+    return "\n".join(lines[first:last]) + "\n" if first < last else None
 
 
 def check_standard(errors: list[str]) -> None:
     text = read(STANDARD)
+    if "<!--" in text:
+        errors.append(f"{STANDARD}: HTML comments are not allowed (they can hide or disable definitions)")
     block = "\n".join(STATES) + "\n"
-    if text.count(block) < 2:
-        errors.append(f"{STANDARD}: the six maturity-state definitions must appear exactly and contiguously in both the lifecycle and scaffold sections")
+    for label, start, end in STATE_SECTIONS:
+        body = section(text, start, end)
+        if body is None:
+            errors.append(f"{STANDARD}: {label} must have exactly one '{start}' and one '{end}' heading, in order")
+        elif body.count(block) != 1:
+            errors.append(f"{STANDARD}: {label} must contain the six maturity-state definitions exactly once")
+    for line in STATES:
+        prefix = line.split(":**")[0] + ":**"
+        if len(re.findall("^" + re.escape(prefix), text, re.MULTILINE)) != len(STATE_SECTIONS):
+            errors.append(f"{STANDARD}: '{prefix}' must be defined exactly {len(STATE_SECTIONS)} times, found elsewhere or missing")
 
 
-def check_agents(errors: list[str]) -> None:
-    text = read(AGENTS)
-    headings = re.findall(r"^" + re.escape(AGENTS_HEADING) + r"[ \t]*$", text, re.MULTILINE)
-    if len(headings) != 1 or text.count(AGENTS_HEADING) != 1:
-        errors.append(f"{AGENTS}: must contain exactly one '{AGENTS_HEADING}' heading")
-        return
-    start = text.index(AGENTS_HEADING)
-    following = re.search(r"^## ", text[start + len(AGENTS_HEADING) :], re.MULTILINE)
-    actual = text[start : start + len(AGENTS_HEADING) + (following.start() if following else len(text))]
-    if actual.rstrip("\n") != AGENTS_SECTION.rstrip("\n"):
-        errors.append(f"{AGENTS}: '{AGENTS_HEADING}' section differs from the pinned text")
+CHECKS = (
+    lambda errors: check_pinned(WORKFLOW, WORKFLOW_SHA256, errors),
+    lambda errors: check_pinned(AGENTS, AGENTS_SHA256, errors),
+    check_standard,
+    check_codex_directory,
+    check_shadow_adapters,
+    *[(lambda errors, a=a: check_adapter(a, errors)) for a in ADAPTERS],
+)
 
 
 def main() -> int:
@@ -200,12 +240,11 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         return 1
 
-    check_standard(errors)
-    check_workflow(errors)
-    check_agents(errors)
-    check_codex_directory(errors)
-    for adapter in ADAPTERS:
-        check_adapter(adapter, errors)
+    for check in CHECKS:
+        try:
+            check(errors)
+        except ContractError as exc:
+            errors.append(str(exc))
 
     if errors:
         print("\n".join(errors), file=sys.stderr)
