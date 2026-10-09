@@ -3102,5 +3102,227 @@ class HostRuleTests(unittest.TestCase):
         self.assertEqual(cni.exec_commands([]), [])
 
 
+class D6SurvivorRenderedTests(unittest.TestCase):
+    """Tests added for survivors of the first D6 mutation pass."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        d6_repo(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def check(self, text, role="agent", name=None, ip=None):
+        name = name or ("s1" if role == "server" else "a1")
+        ip = ip or ("192.0.2.10" if role == "server" else "192.0.2.100")
+        path = self.root / "c.yaml"
+        path.write_text(text if isinstance(text, str) else dump(text), encoding="utf-8")
+        return run(["--repo", str(self.root), "rendered", "--role", role, "--node-name", name, "--node-ip", ip,
+                    "--file", str(path)])
+
+    def test_the_forbidden_names_are_this_exact_list(self):
+        self.assertEqual(sorted(cni.FORBIDDEN_NAMES), sorted([
+            "node-external-ip", "hostname-override", "provider-id", "bind-address", "cloud-provider",
+            "with-node-id", "kube-cloud-controller-manager-arg"]))
+        for name in ("bind-address", "provider-id", "with-node-id", "cloud-provider"):
+            config = golden_agent()
+            config[name] = "x"
+            code, out, _ = self.check(config)
+            self.assertEqual(code, 1)
+            self.assertIn("R4", out)
+
+    def test_two_documents_say_exactly_one_document(self):
+        code, out, err = self.check(dump(golden_agent()) + "---\n" + dump(golden_agent()))
+        self.assertEqual(code, 2)
+        self.assertTrue("exactly one" in err or "document" in err, err)
+
+    def test_non_mapping_documents_say_mapping(self):
+        for text in ("- a\n- b\n", "just text\n"):
+            code, _, err = self.check(text)
+            self.assertEqual(code, 2, err)
+            self.assertIn("mapping", err)
+
+    def test_an_alias_is_named_and_findings_are_not_repeated(self):
+        code, out, _ = self.check("x: &a v\nnode-name: *a\n")
+        self.assertEqual(code, 1)
+        self.assertIn("YAML alias", out)
+        code, out, _ = self.check("a: &p 1\nb: &q 2\nc: &r 3\n")
+        self.assertEqual(code, 1)
+        lines = [line for line in out.splitlines() if "YAML anchor" in line]
+        self.assertEqual(len(lines), 1, out)
+
+    def test_names_in_entries_split_at_the_first_equals(self):
+        config = golden_agent()
+        config["kubelet-arg"] = config["kubelet-arg"] + ["provider-id=a=b"]
+        code, out, _ = self.check(config)
+        self.assertEqual(code, 1)
+        self.assertIn("R4", out)
+
+    def test_a_non_list_argument_value_is_named(self):
+        config = golden_agent()
+        config["kubelet-arg"] = "system-reserved=cpu=250m"
+        code, out, _ = self.check(config)
+        self.assertEqual(code, 1)
+        self.assertIn("is not a list", out)
+
+    def test_an_unknown_argument_list_rejects_even_reviewed_names(self):
+        config = golden_agent()
+        config["kube-controller-manager-arg"] = ["system-reserved=cpu=1"]
+        code, out, _ = self.check(config)
+        self.assertEqual(code, 1)
+        self.assertIn("R5", out)
+
+    def test_cluster_init_must_be_the_boolean(self):
+        for bad in ("yes", 1, "true"):
+            config = golden_server(first=True)
+            config["cluster-init"] = bad
+            code, out, _ = self.check(config, "server")
+            self.assertEqual(code, 1, bad)
+            self.assertIn("R7", out)
+
+    def test_the_first_server_is_decided_by_name_not_address(self):
+        config = golden_server(first=False, name="s2", ip="192.0.2.10")
+        code, out, err = self.check(config, "server", "s2", "192.0.2.10")
+        self.assertEqual(code, 0, (out, err))
+
+    def test_label_and_taint_non_lists_are_named(self):
+        config = golden_agent()
+        config["node-label"] = "veridex.io/a=b"
+        code, out, _ = self.check(config)
+        self.assertIn("`node-label` is not a list", out)
+        config = golden_server()
+        config["node-taint"] = "x"
+        code, out, _ = self.check(config, "server")
+        self.assertIn("`node-taint` is not a list", out)
+
+    def test_s3_values_must_be_strings(self):
+        config = golden_server()
+        config.update({"etcd-s3": True, "etcd-s3-endpoint": 5, "etcd-s3-bucket": "b", "etcd-s3-folder": "f",
+                       "etcd-s3-access-key": "a", "etcd-s3-secret-key": "s"})
+        code, out, _ = self.check(config, "server")
+        self.assertEqual(code, 1)
+        self.assertIn("`etcd-s3-endpoint` is empty", out)
+
+    def test_exec_commands_strip_padding(self):
+        entry = "{ path=/a ; argv[]= /a/b c  ; ignore_errors=no ; start_time=[n/a] }"
+        self.assertEqual(cni.exec_commands([entry]), ["/a/b c"])
+
+
+class D6SurvivorHostTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        d6_repo(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def fixture(self, role="server"):
+        return HostFixture(self.root, role)
+
+    def host(self, fx, extra=()):
+        return run(fx.args(extra))
+
+    def test_the_distro_drop_in_list_is_empty_by_default(self):
+        self.assertEqual(cni.REVIEWED_DISTRO_DROPINS, frozenset())
+        for path in ("/elsewhere/10-distro.conf", "/usr/lib/systemd/system/k3s.service.d/10-distro.conf"):
+            fx = self.fixture()
+            fx.show_lines["DropInPaths"] = [f"/etc/systemd/system/k3s.service.d/override.conf {path}"]
+            code, out, _ = self.host(fx)
+            self.assertEqual(code, 1, path)
+            self.assertIn("drop-in that is not reviewed", out)
+
+    def test_the_override_directive_set_is_exact(self):
+        self.assertEqual(cni.OVERRIDE_DIRECTIVES, frozenset({"OOMScoreAdjust", "LimitNOFILE", "Restart", "RestartSec"}))
+        fx = self.fixture()
+        fx.override += "Environment=A=b\n"
+        code, out, _ = self.host(fx)
+        self.assertEqual(code, 1)
+        self.assertIn("is not a reviewed directive", out)
+
+    def test_env_lines_must_start_with_a_letter_or_underscore(self):
+        fx = self.fixture()
+        fx.env["/etc/systemd/system/k3s.service.env"] += "1BAD=x\n"
+        code, out, _ = self.host(fx)
+        self.assertEqual(code, 1)
+        self.assertIn("is not NAME=value", out)
+
+    def test_env_lines_and_values_are_stripped(self):
+        fx = self.fixture("agent")
+        fx.env["/etc/systemd/system/k3s-agent.service.env"] = (
+            "  K3S_TOKEN=a\n\tK3S_URL=  \"https://192.0.2.250:6443\"  \n")
+        code, out, err = self.host(fx)
+        self.assertEqual(code, 0, (out, err))
+
+    def test_override_comments_and_padding(self):
+        fx = self.fixture()
+        fx.override += "; a comment\nRestart =always\n"
+        code, out, err = self.host(fx)
+        self.assertEqual(code, 0, (out, err))
+
+    def test_an_indented_environment_line_in_the_unit_fails(self):
+        fx = self.fixture()
+        fx.unit_text += "   Environment=FOO=bar\n"
+        code, out, _ = self.host(fx)
+        self.assertEqual(code, 1)
+        self.assertIn("sets Environment=", out)
+
+    def test_repeated_findings_in_a_unit_are_reported_once(self):
+        fx = self.fixture()
+        fx.unit_text += "ExecStart=/x --node-ip=1\nExecStart=/y --node-ip=2\n"
+        code, out, _ = self.host(fx)
+        lines = [line for line in out.splitlines() if line.startswith("FAIL") and "node-ip" in line]
+        self.assertEqual(len(lines), len(set(lines)), out)
+
+    def test_config_parse_findings_reach_host_mode(self):
+        fx = self.fixture()
+        fx.config = "node-name: &a s1\n" + fx.config.replace("node-name: s1\n", "")
+        code, out, _ = self.host(fx)
+        self.assertEqual(code, 1)
+        self.assertIn("YAML anchor", out)
+
+    def test_exec_start_may_repeat_but_other_properties_may_not(self):
+        fx = self.fixture()
+        fx.show_lines["ExecStart"] = [fx.exec_entry("/usr/local/bin/k3s server", False)] * 2
+        code, out, _ = self.host(fx)
+        self.assertEqual(code, 1)
+        self.assertNotIn("repeats", out)
+
+    def test_listing_lines_are_stripped(self):
+        fx = self.fixture()
+        fx.listing = "  override.conf  \n"
+        code, out, err = self.host(fx)
+        self.assertEqual(code, 0, (out, err))
+
+    def test_an_empty_drop_in_path_is_an_input_error(self):
+        fx = self.fixture()
+        code, _, err = run(fx.args(["--dropin", "zz.conf="]))
+        self.assertEqual(code, 2, err)
+
+    def test_drop_in_text_is_scanned_for_identity_flags(self):
+        fx = self.fixture()
+        argv = fx.args()
+        extra = self.root / "zz.conf"
+        extra.write_text("ExecStart=/x --node-ip=1.2.3.4\n", encoding="utf-8")
+        code, out, _ = run(argv + ["--dropin", f"zz.conf={extra}"])
+        self.assertEqual(code, 1)
+        self.assertIn("which can set node identity", out)
+
+    def test_an_environment_file_name_twice_is_an_input_error(self):
+        fx = self.fixture()
+        name = "/etc/systemd/system/k3s.service.env"
+        extra = self.root / "again"
+        extra.write_text("K3S_TOKEN=a\n", encoding="utf-8")
+        code, _, err = run(fx.args(["--env-file", f"{name}={extra}"]))
+        self.assertEqual(code, 2, err)
+
+    def test_host_mode_validates_the_expected_values(self):
+        fx = self.fixture()
+        fx.name = "S1"
+        code, _, err = self.host(fx)
+        self.assertEqual(code, 2, err)
+        fx = self.fixture()
+        fx.ip = "198.51.100.10"
+        code, _, err = self.host(fx)
+        self.assertEqual(code, 2, err)
+
+
 if __name__ == "__main__":
     unittest.main()
