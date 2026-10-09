@@ -4,20 +4,20 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` 2026-10-08 for plan and harness (D1) only. The live drill (D2) is not authorized; it needs a separate explicit authorization under `.claude/CLAUDE.md` section 12. The PVC prune question in 8.1 remains `UNKNOWN` and must be answered before that authorization |
+| Status | `APPROVED` 2026-10-08 for plan and harness (D1). Live drill (D2) authorized by the repository owner on 2026-10-09 in session ("I authorize live drill under .claude/CLAUDE.md §12"); scope, blast radius and expiry are in 8.1. The PVC prune question in 8.1 is answered from Git and rated low risk, `ASSUMED` (the manifest facts are `VERIFIED`, the Argo CD, CNPG and Kubernetes behaviour is `DOCUMENTED`); two live reads remain, both covered by EG1 preflight |
 | Plan ID | `AR-1` |
 | Plan revision | `1` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
 | Approver | Repository owner, 2026-10-08 ("I approve", in session) |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-08 |
+| Last revised | 2026-10-09 |
 | Target | netcup production cluster, kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, namespace `argocd`, StatefulSet `argocd-application-controller` |
 | Governing decisions | Build plan unit 3 (archived `sequential-service-build-plan.md` section 4: "verify ... controller recovery"); `docs/evidence/sequential-build/units-3-12-closure-2026-10-08.md` (unit 3 not closed); `.claude/CLAUDE.md` sections 4, 9, 10, 12 |
 | Parent plan/register | `sequential-service-build-plan-v2.md`, unit 3, deliverable D2, Exit Gate EG2 |
 | Supersedes | None |
 
-This plan designs a drill. It authorizes nothing. Running it needs the owner's
+This plan designs a drill. It authorizes nothing by itself; the 2026-10-09 authorization is recorded in the Status row and in 8.1. Running it needs the owner's
 explicit authorization under `.claude/CLAUDE.md` section 12, recorded with
 scope, blast radius and expiry.
 
@@ -84,7 +84,7 @@ outage.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Drill harness: read-only observer, allowlisted actions, abort-and-restore | Script and tests | Platform Engineering | `scripts/drill-argocd-controller.py`, `tests/test_drill_argocd_controller.py` | None | A | M | Independent reviewer | Unit and mutation tests against a fake cluster | Coded | EG7 | unit | Revert the commit | EG7 PASS |
 | D2 | Live drill E1 and E2 with retained evidence | Evidence | Platform Engineering | `docs/evidence/unit-3/drill-<UTC stamp>/` | D1, D3 | A | L | Independent reviewer | Live E1 and E2 | Verified | EG1 to EG6 | live_runtime | Section 14 | EG1 to EG6 PASS and review recorded |
-| D3 | Dedicated drift target: one ConfigMap in `veridex-policy-test`, declared in Git, mounted by nothing | GitOps manifest | Platform Engineering | `kubernetes/cluster/policy-test/` (file name fixed when built) | None | A | S | Independent reviewer | Rendered-manifest lint; live: tracked by `policy-test` | Declared | EG1 | static | Revert the commit | EG1 PASS |
+| D3 | Dedicated drift target: one ConfigMap in `veridex-policy-test`, declared in Git, mounted by nothing | GitOps manifest | Platform Engineering | `kubernetes/cluster/policy-test/` (`argocd-drill-drift-target.yaml`) | None | A | S | Independent reviewer | Rendered-manifest lint; live: tracked by `policy-test` | Declared | EG1 | static | Revert the commit | EG1 PASS |
 
 ## 7. Capability Maturity
 
@@ -151,7 +151,16 @@ Rejected alternatives: GitOps-delivered Job with delete rights (grants standing 
 
 Why a restart should be safe, `ASSUMED` until D2: on start the controller rebuilds its cache and compares Git to live. With Git equal to live it should change nothing. A failed manifest render is a comparison error, not an empty desired state, so it should not prune. EG3 tests this.
 
-Worst case if that assumption is wrong: 27 applications prune, among them `main-cnpg`, `auth-cnpg` and `minio`, which own stateful objects. Whether a prune could remove a PVC is `UNKNOWN`. The owner should confirm this before authorizing; the control is the EG1 requirement that nothing is OutOfSync.
+Worst case if that assumption is wrong: 27 applications prune, among them `main-cnpg`, `auth-cnpg` and `minio`, which own stateful objects. Whether a prune could remove a PVC was `UNKNOWN` on 2026-10-08; see the 2026-10-09 PVC prune answer below. the control is the EG1 requirement that nothing is OutOfSync.
+
+PVC prune answer (2026-10-09, rating `ASSUMED`, risk low; the manifest facts below are `VERIFIED` against `origin/main`, the controller behaviour is `DOCUMENTED`; live reads still open). Controls found:
+1. The three CNPG `Cluster` objects (`kubernetes/platform/databases/{auth,cluster,temporal}/10-cluster.yaml`) carry `Prune=false,Delete=false`. Deleting a Cluster would delete its PVCs through owner references, so this is the main control. None sets `inheritedMetadata`, so the PVCs get no Argo tracking from us.
+2. MinIO and NATS PVCs come from StatefulSet `volumeClaimTemplates` with no Argo labels or annotations. Neither StatefulSet sets `persistentVolumeClaimRetentionPolicy`, so a pruned StatefulSet leaves its PVCs by the Kubernetes default (Retain, `DOCUMENTED`).
+3. The only PVCs declared in Git are `loki-pvc.yaml` and `vmsingle-pvc.yaml`, both `Prune=false,Delete=false`.
+4. Gap: `object-storage/01-persistentvolumes.yaml` declares four cluster-scoped MinIO PVs that Argo CD tracks without `Prune=false`. They use the Retain reclaim policy and the pv-protection finalizer, so the data should survive a prune, but the PV objects are prunable.
+Still `UNKNOWN`: the live `application.resourceTrackingMethod` in `argocd-cm` and whether any live PVC or PV carries a tracking marker. EG1 records every PVC and requires nothing OutOfSync.
+
+Section 12 authorization (owner, 2026-10-09, in session). Current state: sections 2 and 8.1. Scope: E1 and E2 only, using the three allowed actions above. Blast radius: the Argo CD application controller (intended outage cap 300 s, not enforced if the harness is killed; see section 15) and the drift ConfigMap `argocd-drill-drift-target` (D3); worst case if the restart assumption is wrong: 27 applications prune (8.1). Failure modes: section 9. Validation: section 13. Rollback: section 14. Expiry: 24 hours after the merge of D3; the absolute UTC time is written to the evidence directory at merge, and a new authorization is needed after it. Preconditions: D3 merged and tracked by `policy-test`, `main` frozen for the window, the owner at the keyboard for break-glass steps.
 
 ### 8.2 State and Data Model
 
