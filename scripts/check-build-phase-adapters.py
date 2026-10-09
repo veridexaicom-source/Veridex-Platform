@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,13 +40,15 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
+STANDARD_SHA256 = "af5da072ff8aa652b6d3624b6fbd07c4e75088b9dbb0e71b1c4d833f6af30c05"
 AGENTS_SHA256 = "086c990bf8f59f540810da328115a607695e0f1b473b3a39a7fa196e6943188f"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
-SKIPPED_DIRECTORIES = {".git", "node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
-INSTRUCTION_FILES = {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
+# Skipped only outside the harness directories; .git is skipped everywhere.
+SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
+INSTRUCTION_FILES = {"agents.md", "claude.md", "gemini.md"}  # compared case-folded
 BUILD_PHASE = re.compile(r"build[-_ ]?phase", re.IGNORECASE)
-MAX_SCANNED_BYTES = 1_000_000
+MAX_SCANNED_BYTES = 1_000_000  # larger files are an error, never skipped
 STATE_SECTIONS = (
     ("lifecycle section 5", "## 5. Mandatory capability maturity", "## 6. Numbering, dependency, and register rules"),
     ("scaffold section 7", "## 7. Capability Maturity", "## 8. Technical Detail"),
@@ -167,25 +170,65 @@ def check_codex_directory(errors: list[str]) -> None:
         errors.append(f"{directory.relative_to(ROOT).as_posix()}: must contain only {list(CODEX_SKILL_FILES)}, found {present}")
 
 
+def squash(text: str) -> str:
+    """Fold look-alike hyphens and drop invisible format characters before matching."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    return re.sub("[\u2010-\u2015\u2212]", "-", text)
+
+
+def mentions_build_phase(text: str) -> bool:
+    return bool(BUILD_PHASE.search(squash(text)))
+
+
 def check_shadow_adapters(errors: list[str]) -> None:
     """No other harness or instruction file may carry or shadow build-phase rules."""
     pinned = {(ROOT / a).resolve() for a in ADAPTERS}
+    harness = {h.casefold() for h in HARNESS_DIRECTORIES}
+    pinned_dirs = {parent for a in ADAPTERS for parent in (ROOT / a).resolve().parents}
     for dirpath, dirnames, filenames in os.walk(ROOT):
         current = Path(dirpath)
-        dirnames[:] = [d for d in dirnames if d not in SKIPPED_DIRECTORIES]
-        in_harness = bool(current.relative_to(ROOT).parts) and current.relative_to(ROOT).parts[0] in HARNESS_DIRECTORIES
+        parts = current.relative_to(ROOT).parts
+        in_harness = any(part.casefold() in harness for part in parts)
+        dirnames[:] = [
+            d
+            for d in dirnames
+            if d != ".git" and (in_harness or d.casefold() in harness or d not in SKIPPED_DIRECTORIES)
+        ]
+        for name in dirnames:
+            relative = (current / name).relative_to(ROOT).as_posix()
+            if (current / name).is_symlink() and (in_harness or name.casefold() in harness):
+                errors.append(f"{relative}: symlinked directories are not allowed under a harness directory")
+            elif (current / name).resolve() in pinned_dirs:
+                continue
+            elif (in_harness or name.casefold() in harness) and mentions_build_phase(relative):
+                errors.append(f"{relative}: a second build-phase entry point is not allowed")
         for name in filenames:
             candidate = current / name
             relative = candidate.relative_to(ROOT).as_posix()
-            if candidate.resolve() in pinned or relative == AGENTS:
+            if relative == AGENTS:
                 continue
-            if not in_harness and name not in INSTRUCTION_FILES:
+            is_instruction = name.casefold() in INSTRUCTION_FILES
+            if not in_harness and not is_instruction:
                 continue
-            if in_harness and BUILD_PHASE.search(relative):
+            if candidate.is_symlink():
+                errors.append(f"{relative}: symlinks are not allowed in harness directories or as instruction files")
+                continue
+            if candidate.resolve() in pinned:
+                continue
+            if in_harness and mentions_build_phase(relative):
                 errors.append(f"{relative}: a second build-phase entry point is not allowed")
-            elif candidate.stat().st_size <= MAX_SCANNED_BYTES:
-                if BUILD_PHASE.search(candidate.read_bytes().decode("utf-8", errors="ignore")):
-                    errors.append(f"{relative}: mentions build-phase; only the pinned adapters and AGENTS.md may")
+                continue
+            try:
+                if candidate.stat().st_size > MAX_SCANNED_BYTES:
+                    errors.append(f"{relative}: larger than {MAX_SCANNED_BYTES} bytes, which cannot be scanned")
+                    continue
+                text = candidate.read_bytes().decode("utf-8", errors="ignore")
+            except OSError as exc:
+                errors.append(f"{relative}: cannot be read ({exc.__class__.__name__})")
+                continue
+            if mentions_build_phase(text):
+                errors.append(f"{relative}: mentions build-phase; only the pinned adapters and AGENTS.md may")
 
 
 def check_pinned(path: str, expected: str, errors: list[str]) -> None:
@@ -222,6 +265,7 @@ def check_standard(errors: list[str]) -> None:
 CHECKS = (
     lambda errors: check_pinned(WORKFLOW, WORKFLOW_SHA256, errors),
     lambda errors: check_pinned(AGENTS, AGENTS_SHA256, errors),
+    lambda errors: check_pinned(STANDARD, STANDARD_SHA256, errors),
     check_standard,
     check_codex_directory,
     check_shadow_adapters,
