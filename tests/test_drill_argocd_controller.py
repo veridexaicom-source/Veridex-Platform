@@ -40,7 +40,7 @@ class FakeCluster:
                  drift_delete_fails=False, delete_pod_fails=False, op_lag=3, reconciled_before_return=False,
                  restore_ready_after=None, slow_scale0_s=0, op_phase="Succeeded", op_during_outage=False,
                  interrupt_on_scale1=False, pod_read_error=False, drift_read_error=False, scale_down_on_pod_delete=False, server_offset=0,
-                 on_apps_read=None):
+                 on_apps_read=None, sts_extra_bumps=0, mutate_on_scale=False):
         self.now = T0
         self.uid = uid
         self.replicas = 1
@@ -68,6 +68,9 @@ class FakeCluster:
         self.ctl_created = T0 - datetime.timedelta(hours=1)
         self.interrupted = False
         self.deploy_gen = 1
+        self.sts_gen = 1  # a real API server bumps generation on each spec change (scale)
+        self.sts_extra_bumps = sts_extra_bumps
+        self.mutate_on_scale = mutate_on_scale
         self.on_delete_drift = None
 
     def srv(self, when):
@@ -122,6 +125,9 @@ class FakeCluster:
                 if self.fail_scale0:
                     return 1, "", "forbidden"
                 self.replicas = 0
+                self.sts_gen += 1 + self.sts_extra_bumps
+                if self.mutate_on_scale:
+                    self.deploy_gen += 1
                 self.pod_gone_at = self.now + datetime.timedelta(seconds=5)
                 self.sleep(self.slow_scale0_s)  # a slow API call
             else:
@@ -133,6 +139,7 @@ class FakeCluster:
                     return 0, "", ""
                 if self.replicas == 0:
                     self.replicas = 1
+                    self.sts_gen += 1
                     self._new_pod(self.restore_ready_after)
             return 0, "", ""
         if argv[0] == "delete":
@@ -166,6 +173,9 @@ class FakeCluster:
             return 0, json.dumps({"items": [{"metadata": meta}]}), ""
         if argv[0] == "get" and argv[1] in ("deployments", "statefulsets", "daemonsets"):
             items = []
+            if argv[1] == "statefulsets":
+                items = [{"kind": "StatefulSet", "metadata": {"namespace": "argocd", "name": d.CONTROLLER_STS,
+                                                              "generation": self.sts_gen}}]
             if argv[1] == "deployments":
                 items = [{"kind": "Deployment", "metadata": {"namespace": "x", "name": "web", "generation": self.deploy_gen}}]
             return 0, json.dumps({"items": items}), ""
@@ -1206,3 +1216,58 @@ def test_e1_evidence_that_is_malformed_is_refused_not_a_crash(tmp_path, monkeypa
                                             "end-state.json": {"result": "PASS"},
                                             "verdict.json": {"command": "e1", "overall": "PASS"}})
     assert d.check_e1_evidence(out, T0, *TARGET)
+
+
+# ---- E2 controller generation allowance: exactly +2 on the controller StatefulSet, nothing else
+
+CTL = "StatefulSet/argocd/argocd-application-controller"
+
+
+def test_e2_passes_when_only_the_controller_generation_rose_by_two():
+    c, k = make()
+    r = run_e2(k, c)
+    assert r["result"] == "PASS" and r["eg3"]["generation_changes"] == []
+
+
+def test_compare_allows_exactly_two_on_the_controller_only():
+    a = snap(generations=[f"{CTL}:1", "x:1"])
+    assert d.compare_snapshots(a, snap(generations=[f"{CTL}:3", "x:1"]), 2)["result"] == "PASS"
+    assert d.compare_snapshots(a, a, 2)["result"] == "PASS"  # no rise is no change, not a collateral change
+    for gen in (2, 4, 5):  # one short, one extra, many extra
+        assert d.compare_snapshots(a, snap(generations=[f"{CTL}:{gen}", "x:1"]), 2)["result"] == "FAIL", gen
+    assert d.compare_snapshots(a, snap(generations=[f"{CTL}:3", "x:2"]), 2)["result"] == "FAIL"  # other object too
+    assert d.compare_snapshots(a, snap(generations=["x:1"]), 2)["result"] == "FAIL"  # controller entry vanished
+    assert d.compare_snapshots(a, snap(generations=[f"{CTL}:3", f"{CTL}:3", "x:1"]), 2)["result"] == "FAIL"
+
+
+def test_compare_still_rejects_the_controller_bump_when_no_allowance_is_given():
+    a = snap(generations=[f"{CTL}:1"])
+    assert d.compare_snapshots(a, snap(generations=[f"{CTL}:3"]))["result"] == "FAIL"  # E1 and default
+    assert d.compare_snapshots(a, snap(generations=[f"{CTL}:3"]), 0)["result"] == "FAIL"
+
+
+def test_allowance_does_not_cover_look_alike_objects():
+    a = snap(generations=["StatefulSet/argocd/argocd-application-controller-2:1"])
+    b = snap(generations=["StatefulSet/argocd/argocd-application-controller-2:3"])
+    assert d.compare_snapshots(a, b, 2)["result"] == "FAIL"
+    a = snap(generations=["Deployment/argocd/argocd-application-controller:1"])
+    b = snap(generations=["Deployment/argocd/argocd-application-controller:3"])
+    assert d.compare_snapshots(a, b, 2)["result"] == "FAIL"
+
+
+def test_e2_fails_when_the_controller_generation_rose_more_than_two():
+    c, k = make(sts_extra_bumps=1)  # something else edited the StatefulSet spec during the window
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and r["eg3"]["generation_changes"]
+
+
+def test_e2_still_fails_on_another_workload_change():
+    c, k = make(mutate_on_scale=True)
+    r = run_e2(k, c)
+    assert r["result"] == "FAIL" and r["eg3"]["generation_changes"]
+
+
+def test_e1_does_not_get_the_allowance():
+    c, k = make()
+    r = run_e1(k, c)
+    assert r["eg3"]["generation_changes"] == []  # a pod delete does not change the StatefulSet generation

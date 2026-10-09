@@ -355,11 +355,38 @@ def preflight_checks(snap: dict, apps_expected: int, uid: str, main_sha_now: str
     }
 
 
-def compare_snapshots(before: dict, after: dict) -> dict:
-    """EG3: nothing but the controller changed. A moved or unknown `main` makes the result INVALID."""
+# E2 scales the controller StatefulSet to 0 and back to 1. Each scale is a spec change, so its metadata.generation
+# rises by exactly 1 per scale (observed live 2026-10-09: 1 -> 3). Only that object, only that amount.
+E2_CONTROLLER_GENERATION_DELTA = 2
+CONTROLLER_GEN_KEY = f"StatefulSet/{ARGO_NS}/{CONTROLLER_STS}"
+
+
+def _without_expected_controller_bump(before: list[str], after: list[str], delta: int) -> tuple[list[str], list[str]]:
+    """Drop the controller StatefulSet entry from both lists only if its generation rose by exactly `delta`."""
+    def pick(items):
+        return [i for i in items if i.rpartition(":")[0] == CONTROLLER_GEN_KEY]
+    b, a = pick(before), pick(after)
+    if len(b) != 1 or len(a) != 1:
+        return before, after
+    try:
+        if int(a[0].rpartition(":")[2]) - int(b[0].rpartition(":")[2]) != delta:
+            return before, after
+    except ValueError:
+        return before, after
+    return [i for i in before if i != b[0]], [i for i in after if i != a[0]]
+
+
+def compare_snapshots(before: dict, after: dict, controller_generation_delta: int = 0) -> dict:
+    """EG3: nothing but the controller changed. A moved or unknown `main` makes the result INVALID.
+
+    `controller_generation_delta` is the exact generation rise allowed on the controller StatefulSet (E2: 2).
+    Any other amount, or any other object, is a change."""
     if not before["main_sha"] or before["main_sha"] != after["main_sha"]:
         return {"result": "INVALID", "reason": "origin/main moved or could not be read during the window"}
-    gen_diff = sorted(set(before["generations"]) ^ set(after["generations"]))
+    gen_before, gen_after = before["generations"], after["generations"]
+    if controller_generation_delta:
+        gen_before, gen_after = _without_expected_controller_bump(gen_before, gen_after, controller_generation_delta)
+    gen_diff = sorted(set(gen_before) ^ set(gen_after))
     pod_diff = sorted(set(before["pod_uids"]) ^ set(after["pod_uids"]))
     pvc_diff = sorted(set(before["pvcs"]) ^ set(after["pvcs"]))
     res_diff = sorted(n for n in set(before["resource_counts"]) | set(after["resource_counts"])
@@ -578,7 +605,7 @@ def run_e2(kube: Kube, clock: Clock, main_sha, drift_app: str, dwell_s: int = DE
         automated, _ = wait_until(clock, repair_recorded, max(REPAIR_LIMIT_S - fix_s, 0)) if fixed else (False, 0)
         green, _ = wait_until(clock, lambda: all_green(apps_now(kube)), 60) if restored else (False, 0)
         after = snapshot(kube, main_sha(), clock.now())
-        cmp_ = compare_snapshots(before, after)
+        cmp_ = compare_snapshots(before, after, E2_CONTROLLER_GENERATION_DELTA)
         ok = (reason is None and restored and absent_during and ready and fixed and automated and green
               and outage_s <= OUTAGE_CAP_S and cmp_["result"] == "PASS")
         result = "INVALID" if cmp_["result"] == "INVALID" else ("PASS" if ok else "FAIL")
