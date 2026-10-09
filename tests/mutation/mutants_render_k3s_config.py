@@ -24,7 +24,8 @@ MUTANTS = [
     ("main: unexpected files tolerated", "        if extra:\n            print", "        if False:\n            print"),
     ("main: failures exit 0", "        return 1 if failed else 0", "        return 0"),
     ("main: directory not removed", "        shutil.rmtree(target, ignore_errors=True)", "        pass"),
-    ("main: directory not private", "        target.chmod(0o700)", "        pass"),
     ("inventory: agents not rendered", 'for group, role in (("k3s_servers", "server"), ("k3s_agents", "agent")):', 'for group, role in (("k3s_servers", "server"),):'),
     ("inventory: servers not rendered", 'for group, role in (("k3s_servers", "server"), ("k3s_agents", "agent")):', 'for group, role in (("k3s_agents", "agent"),):'),
 ]
+# Removed as equivalent: tempfile.mkdtemp already creates the directory with mode 0700, so the explicit
+# chmod changes nothing; a test still pins 0700.

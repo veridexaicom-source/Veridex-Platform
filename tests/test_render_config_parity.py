@@ -210,6 +210,110 @@ class ParityTests(unittest.TestCase):
         self.assertEqual(code, 2, out)
 
 
+    # --- survivors of the first mutation pass
+    def swap(self, rel, old, new):
+        replace_once(self.root, rel, old, new)
+
+    def test_the_bare_template_module_name_is_accepted_when_both_use_it(self):
+        self.swap(AGENT_TASKS, "ansible.builtin.template:", "template:")
+        self.swap(AGENT_RENDER, "ansible.builtin.template:", "template:")
+        code, out = run_parity(self.root)
+        self.assertEqual(code, 0, out)
+
+    def test_different_module_spellings_are_a_difference(self):
+        self.swap(AGENT_TASKS, "ansible.builtin.template:", "template:")
+        self.fails("different module")
+
+    def test_the_real_task_inside_rescue_or_always_is_still_found(self):
+        for key in ("rescue", "always"):
+            with self.subTest(key):
+                root = pathlib.Path(tempfile.mkdtemp())
+                try:
+                    copy_tree(root)
+                    text = (root / AGENT_TASKS).read_text(encoding="utf-8")
+                    start = text.index("- name: Write k3s agent config.yaml")
+                    end = text.index("- name: Check whether the agent is already installed")
+                    body = text[start:end].rstrip("\n")
+                    indented = "\n".join(("    " + line if line else line) for line in body.split("\n"))
+                    wrapped = f"- name: Wrapped\n  block: []\n  {key}:\n{indented}\n\n"
+                    (root / AGENT_TASKS).write_text(text[:start] + wrapped + text[end:], encoding="utf-8", newline="\n")
+                    code, out = run_parity(root)
+                    self.assertEqual(code, 0, out)
+                finally:
+                    shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_repeated_real_or_render_task_fails(self):
+        text = (self.root / AGENT_TASKS).read_text(encoding="utf-8")
+        start = text.index("- name: Write k3s agent config.yaml")
+        end = text.index("- name: Check whether the agent is already installed")
+        (self.root / AGENT_TASKS).write_text(text[:end] + text[start:end] + text[end:], encoding="utf-8", newline="\n")
+        self.fails("has 2 tasks")
+        shutil.copy(REPO / AGENT_TASKS, self.root / AGENT_TASKS)
+        render = (self.root / AGENT_RENDER).read_text(encoding="utf-8")
+        body = render[render.index("- name: Write k3s agent config.yaml"):]
+        (self.root / AGENT_RENDER).write_text(render + "\n" + body, encoding="utf-8", newline="\n")
+        self.fails("has 2 tasks")
+
+    def test_a_changed_real_destination_fails(self):
+        self.swap(AGENT_TASKS, 'dest: "{{ k3s_agent_config_file }}"', 'dest: "{{ other_file }}"')
+        self.fails("real task's dest")
+
+    def test_a_task_option_only_on_the_copy_fails(self):
+        self.swap(AGENT_RENDER, "  diff: false", "  diff: false\n  when: false")
+        self.fails("task option `when` differs")
+
+    def test_a_task_option_only_on_the_real_task_fails(self):
+        self.swap(AGENT_TASKS, '    mode: "0600"\n  notify: restart k3s-agent\n\n- name: Check whether the agent',
+                  '    mode: "0600"\n  notify: restart k3s-agent\n  tags: [x]\n\n- name: Check whether the agent')
+        self.fails("task option `tags` differs")
+
+    def test_the_fact_task_is_not_allowed_in_the_agent_render_file(self):
+        with open(self.root / AGENT_RENDER, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n- name: Identify the bootstrap server\n  ansible.builtin.set_fact:\n    is_first_server: true\n")
+        self.fails("15b(d)")
+
+    def test_a_missing_fact_task_fails(self):
+        text = (self.root / SERVER_RENDER).read_text(encoding="utf-8")
+        start = text.index("- name: Identify the bootstrap server")
+        end = text.index("- name: Write k3s config.yaml")
+        (self.root / SERVER_RENDER).write_text(text[:start] + text[end:], encoding="utf-8", newline="\n")
+        self.fails("missing or repeated")
+
+    def test_a_second_fact_in_both_files_still_fails(self):
+        extra = '    is_first_server: "{{ inventory_hostname == (groups[\'k3s_servers\'] | sort | first) }}"'
+        for rel in (SERVER_TASKS, SERVER_RENDER):
+            self.swap(rel, extra, extra + "\n    other: 1")
+        self.fails("15b(c)")
+
+    def test_the_short_set_fact_name_is_accepted_when_both_use_it(self):
+        for rel in (SERVER_TASKS, SERVER_RENDER):
+            self.swap(rel, "ansible.builtin.set_fact:", "set_fact:")
+        code, out = run_parity(self.root)
+        self.assertEqual(code, 0, out)
+
+    def test_an_install_playbook_including_the_render_file_fails_in_every_section(self):
+        for section in ("pre_tasks", "tasks", "post_tasks"):
+            for rel in (SERVERS_PLAYBOOK, AGENTS_PLAYBOOK):
+                with self.subTest((section, rel)):
+                    root = pathlib.Path(tempfile.mkdtemp())
+                    try:
+                        copy_tree(root)
+                        with open(root / rel, "a", encoding="utf-8", newline="\n") as handle:
+                            handle.write(f"  {section}:\n    - ansible.builtin.include_role:\n"
+                                         "        name: k3s-agent\n        tasks_from: render-config\n")
+                        code, out = run_parity(root)
+                        self.assertEqual(code, 1, out)
+                        self.assertIn("includes render-config", out)
+                    finally:
+                        shutil.rmtree(root, ignore_errors=True)
+
+    def test_the_render_file_may_name_itself(self):
+        with open(self.root / AGENT_RENDER, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("# see render-config\n")
+        code, out = run_parity(self.root)
+        self.assertEqual(code, 0, out)
+
+
 def pinned_ansible() -> str | None:
     pinned = re.search(r"^ansible-core==(\S+)", (REPO / "ansible/requirements-python.txt").read_text(encoding="utf-8"), re.M)
     exe = shutil.which("ansible-playbook")
@@ -349,6 +453,89 @@ class RenderScriptTests(unittest.TestCase):
             self.assertEqual(result.stdout.count("FAIL: no rendered config for"), 5, result.stdout)
         finally:
             shutil.rmtree(script.parent, ignore_errors=True)
+
+
+
+FAKE = """import json, os, pathlib, stat, sys
+args = sys.argv[1:]
+target = pathlib.Path([a for a in args if a.startswith("render_dir=")][0].split("=", 1)[1])
+json.dump({"env": sorted(os.environ), "cwd": os.getcwd(), "cfg": os.environ.get("ANSIBLE_CONFIG"),
+           "mode": stat.S_IMODE(os.stat(target).st_mode), "args": args}, open(os.environ["FAKE_LOG"], "w"))
+mode = os.environ.get("FAKE_MODE", "fail")
+if mode == "fail":
+    print("boom")
+    sys.exit(3)
+for name in os.environ["FAKE_HOSTS"].split(","):
+    (target / (name + ".yaml")).write_text("a: [unclosed\\n", encoding="utf-8")
+if mode == "extra":
+    (target / "extra.yaml").write_text("a: 1\\n", encoding="utf-8")
+"""
+HOSTS = "veridex-server-1,veridex-server-2,veridex-server-3,veridex-agent-1,veridex-agent-2"
+
+
+class RenderScriptFakeTests(unittest.TestCase):
+    """The render script against a fake ansible-playbook that records what it was given."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = pathlib.Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+        script = self.dir / "fake.py"
+        script.write_text(FAKE, encoding="utf-8")
+        if os.name == "nt":
+            self.fake = self.dir / "fake.cmd"
+            self.fake.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
+        else:
+            self.fake = self.dir / "fake.sh"
+            self.fake.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n', encoding="utf-8")
+            self.fake.chmod(0o755)
+        self.log = self.dir / "log.json"
+
+    def run_script(self, mode, extra_env=None):
+        env = dict(os.environ, FAKE_LOG=str(self.log), FAKE_MODE=mode, FAKE_HOSTS=HOSTS)
+        env.update(extra_env or {})
+        return subprocess.run([sys.executable, str(RENDER), "--repo", str(REPO), "--ansible-playbook", str(self.fake)],
+                              capture_output=True, text=True, env=env)
+
+    def logged(self):
+        import json
+        return json.loads(self.log.read_text(encoding="utf-8"))
+
+    def test_a_failed_render_exits_2_and_says_so(self):
+        result = self.run_script("fail")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("RENDER FAILED", result.stderr)
+        self.assertIn("boom", result.stderr)
+
+    def test_the_secrets_are_removed_from_the_child_environment(self):
+        self.run_script("fail", {"K3S_TOKEN": "x", "ETCD_S3_ACCESS_KEY": "y", "ETCD_S3_SECRET_KEY": "z"})
+        names = self.logged()["env"]
+        for name in ("K3S_TOKEN", "ETCD_S3_ACCESS_KEY", "ETCD_S3_SECRET_KEY"):
+            self.assertNotIn(name, names)
+        self.assertIn("FAKE_LOG", names)
+
+    def test_the_playbook_runs_in_the_ansible_directory_with_the_repository_config(self):
+        self.run_script("fail")
+        logged = self.logged()
+        self.assertEqual(pathlib.Path(logged["cwd"]).resolve(), (REPO / "ansible").resolve())
+        self.assertEqual(pathlib.Path(logged["cfg"]).resolve(), (REPO / "ansible" / "ansible.cfg").resolve())
+        self.assertIn("playbooks/render-k3s-config.yml", logged["args"])
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_the_render_directory_is_private(self):
+        self.run_script("fail")
+        self.assertEqual(self.logged()["mode"], 0o700)
+
+    def test_unreadable_rendered_files_fail_every_host_with_exit_1(self):
+        result = self.run_script("garbage")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("FAIL: veridex-"), 5, result.stdout)
+        self.assertNotIn("PASS", result.stdout)
+
+    def test_an_unexpected_rendered_file_fails(self):
+        result = self.run_script("extra")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("unexpected rendered files: extra.yaml", result.stdout)
 
 
 if __name__ == "__main__":
