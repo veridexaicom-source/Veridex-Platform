@@ -1,15 +1,15 @@
 # Unit 11: finding closure matrix (2026-10-09)
 
-- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 12 (supersedes the earlier versions of this matrix).
+- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 13 (supersedes the earlier versions of this matrix).
 - **Purpose:** one place that shows, for every finding from the reviews so far, where the plan closes it, which deliverable and Exit Gate carry it, and which test proves it. A finding is not closed by plan text alone: the "State" column says whether it is closed in code, in plan text only, or open. `PLAN` means the design is written in revision 8 and nothing is built; no maturity state moves.
 - **Role:** planning agent (Sonnet 5.5). Static record, proof class `static`. It proves no behaviour.
-- **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-), `plan-rev8-review-iteration1-2026-10-09.md` (R8-), `plan-rev9-review-iteration2-2026-10-09.md` (R9-), `plan-rev10-review-iteration3-2026-10-09.md` (R10-), `plan-rev11-review-iteration4-2026-10-09.md` (R11-).
+- **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-), `plan-rev8-review-iteration1-2026-10-09.md` (R8-), `plan-rev9-review-iteration2-2026-10-09.md` (R9-), `plan-rev10-review-iteration3-2026-10-09.md` (R10-), `plan-rev11-review-iteration4-2026-10-09.md` (R11-), `plan-rev12-review-iteration5-2026-10-09.md` (R12-).
 
-## R7 findings (plan revision 7 review) — closed in revision 8 text
+## R7 findings (plan revision 7 review) — closed in revision 8 text (rows corrected in revision 13)
 
 | ID | Plan section | Deliverable and gate | Test that will prove it | State |
 | --- | --- | --- | --- | --- |
-| R7-1 shared render file vs the restart notify | 8.1 "shared render file": no `notify` in the shared file; a separate `Request k3s restart` task with `changed_when` and `notify`; `include_tasks` carries no keyword (3.3) | D7, D8; EG9, EG10 | CI test: the real write notifies the handler and the controller render never does (EG9) | `PLAN` (mechanism `ASSUMED` until D7 proves it on 2.21.4) |
+| R7-1 shared render file vs the restart notify | 8.1 "shared render file": no `notify` in the shared file; a separate `Request k3s restart` task with `changed_when` and `notify`; `include_tasks` carries no keyword (3.3) | D7, D8; EG9, EG10 | Controller test: the real write notifies the handler and the controller render never does (D8, EG10) | `PLAN` (mechanism `ASSUMED` until D7 proves it on 2.21.4) |
 | R7-2 check mode and `include_role` delegation | 8.1: inside a role `include_tasks` with `apply: {delegate_to: localhost, become: false, check_mode: false}`; D7 (a playbook) uses `include_role` with `tasks_from` and no delegation; owner/group `omit` on a render (R8-1); new read-only commands `check_mode: false` | D7, D8; EG9, EG10 | Controller tests run (A) in check mode and normal mode on the pinned 2.21.4; the iteration 1 reviewer already tested the `apply` and check-mode parts | `PLAN` (partly tested by the reviewer) |
 | R7-3 stale node object | 8.1 (C): Lease `renewTime` and Ready `lastHeartbeatTime` later than the unit's `ExecMainStartTimestamp` read after the flush, `MainPID` changed when a restart was expected, retried within the existing budget, fail not pass (R8-5); (C) sits where the old membership assert sits | D8, D9; EG10, EG11 | Synthetic node JSON with a stale Lease; fixed-timestamp unit tests | `PLAN` (Lease as heartbeat `ASSUMED`) |
 | R7-4 (B) not tied to what k3s starts with | 8.1 (B), (D), 8.4 R8: whitelist `ExecStart`, one reviewed drop-in, every environment file listed by `EnvironmentFiles`, `DefaultEnvironment`; SNAPSHOT 1 and SNAPSHOT 2 compare; no write between (B) and (D) (rule 15) | D6 `host`, D8; EG8, EG13 | Scratch-host faults: write between (B) and (D), extra env file name, changed `ExecStart`; D1 rule 15 mutants | `PLAN` (unit shape `ASSUMED` until EG13) |
@@ -33,10 +33,10 @@
 | R8-4 (C) breaks a fresh bring-up | 8.1 (C) and invariant 2: no Ready, no full set in D8; D9 and D3 keep both | D8, D9; EG10, EG11 | Bring-up cases pass (C): incomplete set, not-Ready node | `PLAN` |
 | R8-5 restart mark taken before the restart | 8.1 (C): `ExecMainStartTimestamp` and `MainPID` after the flush | D8; EG10, EG13 | Fixed-timestamp unit tests; scratch-host run | `PLAN` (Lease semantics `ASSUMED`) |
 | R8-6 SNAPSHOT 2 fails on a first install | 8.1 (D): listing covers only `config.yaml*`, names only | D8; EG13 | Scratch-host clean first install | `PLAN` |
-| R8-7 order text contradicts the real roles | 8.1 order: real order kept except `daemon-reload` before (B) (R9-2); (A) at the top of the role | D8; EG10 | D1 rule 15 baseline on the real tree and a test that the existing task order is unchanged | `PLAN` |
+| R8-7 order text contradicts the real roles | 8.1 order: the existing order is unchanged and (B) follows the existing `daemon-reload` (R9-2, R10-10); (A) at the top of the role | D8; EG10 | rule 15a baseline on the real tree (D1, EG1) and rule 15c with a test that the existing task order is unchanged (D8, EG10) | `PLAN` |
 | R8-8 missing optional env files, `ExecStartPre`, distro drop-ins | 8.1 (B), 8.4 R8: `stat` first, optional files empty, whitelists recorded by EG13 | D6 `host`, D8; EG8, EG13 | Fixture host tree with a missing optional file | `PLAN` (unit shape `ASSUMED`) |
-| R8-9 secrets in slurp output | 8.1 (B), 11, 3.3: `no_log: true` on every slurp, snapshot and checker task | D8, D9; EG10, EG13 | Test: `K3S_TOKEN` and `etcd-s3-*` values absent at `-vvv` | `PLAN` |
-| R8-10 rescue unspecified | 8.1 restore: block span, guard on `ansible_failed_task.name` and `backup_file is defined`; 9, 15: unit and env files not restored | D8; EG13 | Scratch-host restore test | `PLAN` |
+| R8-9 secrets in slurp output | 8.1 (B), 11, 3.3: `no_log: true` on every slurp, snapshot and checker task | D8, D9; EG10, EG13 | Test: `K3S_TOKEN` and `etcd-s3-*` values absent from a failing run with the installer skipped and verbosity below 3 (at `-vvv` the installer prints the token; R10-2) | `PLAN` |
+| R8-10 rescue unspecified | 8.1 restore: block span, guard on `_k3s_b_started` (set at the start of (B)) and `backup_file is defined`, and an unconditional final `fail` (R9-1); 9, 15: unit and env files not restored | D8; EG13 | Scratch-host restore test | `PLAN` |
 | R8-11 rule 15 fails on the current tree | 8.4 rule 15: tasks with write modules on exact paths, reviewed exempt list | D1; EG1 | Rule 15 baseline on the real tree plus mutants | `PLAN` |
 | R8-12 scratch host has no register | 8.3, OD-9: `--register-file`, `tests/fixtures/unit-11-scratch/` | D6, D8; EG13 | Scratch run with its own inventory | `PLAN` (needs OD-9) |
 | R8-13 low items | 15 dated rows; 8.1 `diff: false` effect and tempfile mode; 7.6 and OD-8 wording | various | none (text) | `PLAN` |
@@ -46,7 +46,7 @@
 | ID | Plan section | Deliverable and gate | Test that will prove it | State |
 | --- | --- | --- | --- | --- |
 | R9-1 rescue can swallow failures | 8.1 Restore: unconditional final `fail`; restore tasks guarded by `_k3s_b_started` set at the start of (B); 9 | D8; EG13 | Scratch-host test: a non-(B) failure inside the block still fails the play | `PLAN` (failure shown by the reviewer on 2.21.4) |
-| R9-2 (B) reads stale systemd state | 8.1 order and (B): `daemon-reload` before (B); `NeedDaemonReload=no`; drop-in directory on disk compared with `DropInPaths` and in both snapshots; rescue reloads; rule 15 | D8; EG13 | Scratch-host test: a drop-in written before the reload fails (B); a fresh install passes | `PLAN` (stale view shown by the reviewer on systemd 259) |
+| R9-2 (B) reads stale systemd state | 8.1 order and (B): (B) after the existing `daemon-reload`; `NeedDaemonReload=no`; drop-in directory on disk compared with `DropInPaths` and in both snapshots; rescue reloads; rule 15 | D8; EG13 | Scratch-host test: a drop-in written before the reload fails (B); a fresh install passes | `PLAN` (stale view shown by the reviewer on systemd 259) |
 | R9-3 freshness inputs not implementable | 8.1 (C): `--timestamp=unix`, retry until started, two retry tasks for agents, MainPID rule skipped in check mode | D8; EG10, EG13 | Fixed-timestamp unit tests; check-mode run; scratch-host run | `PLAN` (`--timestamp=unix` support `ASSUMED`) |
 | R9-4 wrong installer-condition claim | 8.1 Restore and 15 corrected to "whenever the unit is not active" | D8; EG13 | none (text); EG13 plants the fault | `PLAN` |
 | R9-5 rule 15 contradicts the design, misses agent paths | 8.4 rule 15: separate task files `guard-render.yml`, `guard-files.yml`, `guard-node.yml`; agent patterns added | D1, D8; EG1 | Rule 15 baseline on the real tree and mutants | `PLAN` |
@@ -81,11 +81,23 @@
 | R11-7 stale text | EG6 row; 3.1 (B); Section 2 version note | none (text) | none | `PLAN` |
 | R11-8 new `register`s for `_k3s_restart_expected` | 3.1 D8 | D8; EG10 | none (text) | `PLAN` |
 
+## R12 findings (hardening-loop iteration 5 on revision 12) — closed in revision 13 text
+
+| ID | Plan section | Deliverable and gate | Test that will prove it | State |
+| --- | --- | --- | --- | --- |
+| R12-1 parity test misses wrapping vars, play vars and a differing `is_first_server` | 3.1 D7, 8.4 15b: three extra conditions | D7; EG9 | Planted failing case for each | `PLAN` |
+| R12-2 objective and risk rows untrue under OD-8 stop or OD-10 split | 1, OD-8, OD-10: reduced objective and the Section 15 rows that change | owner | none (decisions) | `PLAN`; owner decisions open |
+| R12-3 rule 15a misses looped values, some modules, one agent task | 8.4 15a: looped and `with_*` values, `get_url`, `assemble`, `patch`, `git`, `uri`; 11 flagged tasks listed | D1; EG1 | 15a baseline on the real tree | `PLAN` |
+| R12-4 stale matrix text | this matrix | none (text) | none | `PLAN` |
+| R12-5 stale plan text | 3 provisional-design paragraph; 8.1 item 1 | none (text) | none | `PLAN` |
+| R12-6 EG10 and EG13 omit assigned items | 13 EG10 (rule 15c, task-order test), EG13 (manual recovery) | D8; EG10, EG13 | as listed | `PLAN` |
+| R12-7 open decisions out of order | 15 order OD-8, OD-9, OD-10 | none (text) | none | `PLAN` |
+
 ## T4 findings (review of head `7a8d91f`)
 
 | ID | Where closed | Deliverable and gate | State |
 | --- | --- | --- | --- |
-| T4-1 Critical, other tasks write `config.yaml` | 8.1 (B) and (D) read the written file and any writer is caught; D1 rule 15 as drift signal | D8, D9, D1; EG10, EG13, EG1 | `PLAN`; D1 rule 15 not yet built |
+| T4-1 Critical, other tasks write `config.yaml` | 8.1 (B) and (D) read the written file and any writer is caught; rule 15a as drift signal (D1) | D8, D9, D1; EG10, EG13, EG1 | `PLAN`; rule 15a not yet built |
 | T4-2 High, variables from task keywords, unparsable files | D7 render with Ansible's own precedence; D8 (A) render at deploy; (B) | D7, D8; EG9, EG10 | `PLAN` |
 | T4-3 High, template delimiter options | D7 and (A) render through the shared task, so the options apply; R2, R4 on the result; rule 15 keeps the include keyword-free | D6, D7; EG8, EG9 | `PLAN` |
 | T4-4 High, `{# #}`-prefixed unit lines | (B) reads the unit and drop-ins the unit actually lists, not source text | D8; EG13 | `PLAN` |
@@ -110,4 +122,4 @@ Closed in code across revisions 4–6 for T2-1 to T2-9, T2-11 to T2-14 and T2R-1
 
 ## What this matrix does not prove
 
-It maps findings to plan text and planned tests. Nothing in a `PLAN` row is built or tested. An independent review of revision 8 (Section 13, EG6) and the builds of D6 to D10 are still owed.
+It maps findings to plan text and planned tests. Nothing in a `PLAN` row is built or tested. The hardening loop stopped at its cap of five iterations at revision 12 (no Critical or High finding at iteration 5); revision 13 corrects the iteration 5 findings and has had no review. A review by a model that wrote none of the code (Section 13, EG6) and the builds of D6 to D10 are still owed.
