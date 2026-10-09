@@ -1,0 +1,37 @@
+---
+# Render every k3s node's config.yaml on the controller (unit 11 D7). Never run against a node: the
+# connection is local, no facts are gathered and the output goes to `render_dir`, a private directory
+# that scripts/render-k3s-config.py creates and removes. Run it through that script, which then judges
+# each file with scripts/check-node-identity.py `rendered`.
+#
+#   python3 scripts/render-k3s-config.py
+- name: Render k3s configs for the checker
+  hosts: k3s_servers:k3s_agents
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require an absolute render directory
+      ansible.builtin.assert:
+        that:
+          - render_dir is defined
+          - render_dir is string
+          - render_dir.startswith('/') or (render_dir | length > 2 and render_dir[1] == ':')
+        quiet: true
+      run_once: true
+
+    - name: Render the server config
+      ansible.builtin.include_role:
+        name: k3s-server
+        tasks_from: render-config
+      vars:
+        k3s_render_dest: "{{ render_dir }}/{{ inventory_hostname }}.yaml"
+      when: inventory_hostname in groups['k3s_servers']
+
+    - name: Render the agent config
+      ansible.builtin.include_role:
+        name: k3s-agent
+        tasks_from: render-config
+      vars:
+        k3s_render_dest: "{{ render_dir }}/{{ inventory_hostname }}.yaml"
+      when: inventory_hostname in groups['k3s_agents']

@@ -261,6 +261,12 @@ REVIEWED_K3S_WRITERS = frozenset({
      "/etc/systemd/system/k3s.service.d"),
     ("ansible/roles/k3s-server/tasks/main.yml", "copy", "Apply systemd hardening for the k3s unit",
      "/etc/systemd/system/k3s.service.d/override.conf"),
+    # The two render-only copies of the config task (unit 11 D7). Nothing includes them from a role or an
+    # install playbook; scripts/check-render-parity.py keeps each equal to the real task above.
+    ("ansible/roles/k3s-server/tasks/render-config.yml", "template", "Write k3s config.yaml",
+     "{{ k3s_render_dest | default(k3s_config_file) }}"),
+    ("ansible/roles/k3s-agent/tasks/render-config.yml", "template", "Write k3s agent config.yaml",
+     "{{ k3s_render_dest | default(k3s_agent_config_file) }}"),
 })
 
 

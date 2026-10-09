@@ -1923,10 +1923,11 @@ class K3sWriterRuleTests(unittest.TestCase):
         self.assertEqual(cni.check_k3s_writers(REPO), [])
         self.assertEqual(cni.run_static(REPO), [])
 
-    def test_the_reviewed_list_is_exactly_the_eleven_real_tasks(self):
-        self.assertEqual(len(cni.REVIEWED_K3S_WRITERS), 11)
+    def test_the_reviewed_list_is_exactly_the_eleven_real_tasks_and_two_render_copies(self):
+        self.assertEqual(len(cni.REVIEWED_K3S_WRITERS), 13)
         found = set()
-        for rel in ("ansible/roles/k3s-server/tasks/main.yml", "ansible/roles/k3s-agent/tasks/main.yml"):
+        for rel in ("ansible/roles/k3s-server/tasks/main.yml", "ansible/roles/k3s-agent/tasks/main.yml",
+                    "ansible/roles/k3s-server/tasks/render-config.yml", "ansible/roles/k3s-agent/tasks/render-config.yml"):
             documents = cni.load_documents((REPO / rel).read_text(encoding="utf-8"))
             for document in documents:
                 for task in cni.mappings(document):
