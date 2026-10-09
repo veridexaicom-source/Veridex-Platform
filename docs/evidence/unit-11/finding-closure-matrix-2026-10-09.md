@@ -1,9 +1,13 @@
 # Unit 11: finding closure matrix (2026-10-09)
 
-- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 13 (supersedes the earlier versions of this matrix).
+- **Plan:** `docs/Engineering Documents/unit-11-node-identity-plan.md`, revision 14 (supersedes the earlier versions of this matrix).
 - **Purpose:** one place that shows, for every finding from the reviews so far, where the plan closes it, which deliverable and Exit Gate carry it, and which test proves it. A finding is not closed by plan text alone: the "State" column says whether it is closed in code, in plan text only, or open. `PLAN` means the design is written in revision 8 and nothing is built; no maturity state moves.
 - **Role:** planning agent (Sonnet 5.5). Static record, proof class `static`. It proves no behaviour.
 - **Review records:** `tier2-review-d1-d2-2026-10-08.md` (T2-), `tier2-rereview-d1-d2-2026-10-08.md` (T2R-), `tier3-review-577-2026-10-09.md` (T3-), `tier2-review-577-head-7a8d91f-2026-10-09.md` (T4-), `plan-rev7-review-2026-10-09.md` (R7-), `plan-rev8-review-iteration1-2026-10-09.md` (R8-), `plan-rev9-review-iteration2-2026-10-09.md` (R9-), `plan-rev10-review-iteration3-2026-10-09.md` (R10-), `plan-rev11-review-iteration4-2026-10-09.md` (R11-), `plan-rev12-review-iteration5-2026-10-09.md` (R12-).
+
+## Revision 14 note: what "closed in plan text" means now
+
+Revision 14 of the plan moved the deploy-time guard (D8, D10, capability C4, EG10, EG12, EG13) to a successor packet. Every row below whose test or closing section names D8, D10, EG10, EG12, EG13, steps (A) to (D) or the restore path is therefore **moved, not closed**: its design text is kept unchanged in `docs/evidence/unit-11/deploy-time-guard-design-record-2026-10-09.md` and nothing in unit 11 closes it. Rows about D1, D2, D6, D7, D9, the plan linters and the plan's own consistency stay with the plan. The state column is still `PLAN` (designed in text, nothing built) except where a row says built or moved. Built at repository head: rule 15a (R12-3, T4-1 partly), the colon form of `jinja2_*` (T4-8), the T4-6 tests, console-safe output (T3-8), exact reviewed fixture paths and the 20-character reason without padding (T3-6, T2R-8), and the plan linters' empty-run guard.
 
 ## R7 findings (plan revision 7 review) — closed in revision 8 text (rows corrected in revision 13)
 
@@ -102,9 +106,9 @@
 | T4-3 High, template delimiter options | D7 and (A) render through the shared task, so the options apply; R2, R4 on the result; rule 15 keeps the include keyword-free | D6, D7; EG8, EG9 | `PLAN` |
 | T4-4 High, `{# #}`-prefixed unit lines | (B) reads the unit and drop-ins the unit actually lists, not source text | D8; EG13 | `PLAN` |
 | T4-5 Medium, Jinja-built names, `+` concatenation | Same: the effective files and rendered config are judged, not the source | D6, D8; EG8, EG13 | `PLAN` |
-| T4-6 Medium, test gaps | 8.4 D1 items: expression inside `{% if %}`, leading quote | D1; EG1 | open (code) |
+| T4-6 Medium, test gaps | 8.4 D1 items: expression inside `{% if %}`, leading quote | D1; EG1 | built at revision 13 (tests added; mutants pending) |
 | T4-7 Medium, CODEOWNERS unenforced | 2, 11, 15, OD-6 | owner | open (owner decision) |
-| T4-8 Low, `jinja2_native:` colon form; plan header | 8.4 D1 item; this plan's Document Control | D1; EG1 | open (code); header fixed in text |
+| T4-8 Low, `jinja2_native:` colon form; plan header | 8.4 D1 item; this plan's Document Control | D1; EG1 | built at revision 13 (colon form); header text fixed |
 
 ## T3 findings
 
@@ -114,7 +118,7 @@
 | T3-5 mutation survivors | closed: D1 403/403, lint 84/84, nicknames 19/19 (builder run); re-run is an EG1/EG2 revalidation trigger |
 | T3-6 plan text and CODEOWNERS | closed in code and text; CODEOWNERS does not enforce (T4-7) |
 | T3-7 | closed in tests |
-| T3-8 console `UnicodeEncodeError` | open, Low, in Section 15 |
+| T3-8 console `UnicodeEncodeError` | built at revision 13 for the lint and the checker (ASCII-only output, tested with a cp1252 console) |
 
 ## T2 and T2R findings
 

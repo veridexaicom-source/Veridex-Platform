@@ -1266,7 +1266,11 @@ class RenderedConfigTests(unittest.TestCase):
                 self.flagged(content, "builds the k3s config path with Jinja", rel=self.YML)
 
     def test_t3_4_a_plain_config_path_passes(self):
-        self.clean("- copy:\n    dest: /etc/rancher/k3s/config.yaml\n    content: x\n", rel=self.YML)
+        # the path itself is fine for the splice rule; it is a k3s config write, so rule 15a reports it
+        self.put(self.YML, "- copy:\n    dest: /etc/rancher/k3s/config.yaml\n    content: x\n")
+        failures = self.failures()
+        self.assertFalse(any("builds the k3s config path" in f for f in failures), failures)
+        self.assertTrue(any("rule 15a" in f for f in failures), failures)
 
     def test_t3_4_decoded_task_titles_are_not_k3s_runs(self):
         self.clean("- name: Install the k3s agent\n  debug: {msg: ok}\n- name: k3s server\n  debug: {msg: ok}\n", rel=self.YML)
@@ -1718,7 +1722,7 @@ class SecondRoundTests(unittest.TestCase):
 
     # --- a header is flagged in each spelling, one file at a time
     def test_every_header_form_is_flagged_on_its_own(self):
-        forms = ("#jinja2: variable_start_string:'<<'\nx: 1\n", "  # jinja2 : lstrip_blocks: True\n",
+        forms = ("jinja2_value: 1\n", "jinja2_native: true\n", "#jinja2: variable_start_string:'<<'\nx: 1\n", "  # jinja2 : lstrip_blocks: True\n",
                  "#JINJA2:trim_blocks:False\n", "x: 1\n#jinja2:y\n", "x: 1\n\n  #  Jinja2  :y\n",
                  "[defaults]\njinja2_extensions = a\n", "  JINJA2_NATIVE = True\n", "x\njinja2_native=1\n")
         for content in forms:
@@ -1728,7 +1732,7 @@ class SecondRoundTests(unittest.TestCase):
                 self.assertTrue(any("changes the Jinja delimiters" in f for f in failures), failures)
                 self.drop(self.TASK)
         for content in ("name: use jinja2 here\n", "x: jinja2_value\n", "# see jinja2: docs\nx: 1\n", "jinja2\n",
-                        "x: #jinja2:y\n", "my_jinja2_x = 1\n", "jinja2_value: 1\n", "jinja2_native\n"):
+                        "x: #jinja2:y\n", "my_jinja2_x = 1\n", "jinja2_native\n"):
             with self.subTest(content):
                 self.put(self.TASK, content)
                 failures = self.scan()
@@ -1888,6 +1892,259 @@ class SecondRoundTests(unittest.TestCase):
                 self.put("ansible/roles/x/vars/main.yml", content)
                 self.assertFalse(any("complex mapping key" in f for f in self.scan()), content)
                 self.drop("ansible/roles/x/vars/main.yml")
+
+
+class K3sWriterRuleTests(unittest.TestCase):
+    """Rule 15a (plan 8.4, review T4-1, R12-3), plus the small T4-6, T4-8 and T3-8 items."""
+
+    REL = "ansible/roles/x/tasks/main.yml"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        fixture_repo(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def put(self, rel, content):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def findings(self):
+        return cni.check_k3s_writers(self.root)
+
+    def task(self, module="ansible.builtin.copy", name="x", dest="/etc/rancher/k3s/config.yaml", key="dest", extra=""):
+        return f"- name: {name}\n  {module}:\n    {key}: \"{dest}\"\n    content: x\n{extra}"
+
+    # --- baseline and the reviewed list
+    def test_the_real_tree_passes(self):
+        self.assertEqual(cni.check_k3s_writers(REPO), [])
+        self.assertEqual(cni.run_static(REPO), [])
+
+    def test_the_reviewed_list_is_exactly_the_eleven_real_tasks(self):
+        self.assertEqual(len(cni.REVIEWED_K3S_WRITERS), 11)
+        found = set()
+        for rel in ("ansible/roles/k3s-server/tasks/main.yml", "ansible/roles/k3s-agent/tasks/main.yml"):
+            documents = cni.load_documents((REPO / rel).read_text(encoding="utf-8"))
+            for document in documents:
+                for task in cni.mappings(document):
+                    for key, args in task.items():
+                        module = cni.write_module(key)
+                        if module and isinstance(args, dict):
+                            dest = str(args.get("dest", args.get("path")))
+                            if (rel, module, task.get("name"), dest) in cni.REVIEWED_K3S_WRITERS:
+                                found.add((rel, module, task.get("name"), dest))
+        self.assertEqual(found, set(cni.REVIEWED_K3S_WRITERS))
+
+    def test_a_reviewed_task_passes_only_with_all_four_fields(self):
+        rel, module, name, dest = sorted(cni.REVIEWED_K3S_WRITERS)[0]
+        good = f"- name: {name}\n  ansible.builtin.{module}:\n    path: \"{dest}\"\n    state: directory\n"
+        self.put(rel, good)
+        self.assertEqual(self.findings(), [], good)
+        for label, content, where in (
+                ("other file", good, "ansible/roles/y/tasks/main.yml"),
+                ("other name", good.replace(name, name + " too"), rel),
+                ("other dest", good.replace(dest, dest + "/zz"), rel),
+                ("other module", good.replace("ansible.builtin." + module,
+                                              "ansible.builtin." + ("template" if module != "template" else "copy")), rel)):
+            with self.subTest(label):
+                self.put(rel, "")
+                self.put(where, content)
+                self.assertTrue(self.findings(), label)
+                self.put(where, "")
+
+    # --- what is flagged
+    PATTERNS = ("k3s_config_file", "k3s_agent_config_file", "k3s_config_dir", "k3s_agent_config_dir",
+                "kubelet_resolv_conf_path", "/etc/rancher/k3s", "/etc/systemd/system/k3s",
+                "/etc/systemd/system/{{k3s_service_name}}", "/etc/systemd/system/{{k3s_agent_service_name}}")
+    MODULES = ("copy", "template", "lineinfile", "blockinfile", "replace", "file", "ini_file", "unarchive",
+               "get_url", "assemble", "patch", "git", "uri")
+
+    def test_the_pattern_and_module_lists_are_pinned(self):
+        # The loops below must not iterate the module's own tuples: a mutant that drops an entry would
+        # drop it from the test too.
+        self.assertEqual(cni.K3S_WRITE_PATTERNS, self.PATTERNS)
+        self.assertEqual(cni.WRITE_MODULES, frozenset(self.MODULES))
+        for pattern in cni.K3S_WRITE_PATTERNS:
+            self.assertEqual(pattern, "".join(pattern.split()), pattern)  # stored without whitespace
+
+    def test_every_pattern_is_flagged(self):
+        for pattern in self.PATTERNS:
+            with self.subTest(pattern):
+                self.put(self.REL, self.task(dest=pattern + "/z"))
+                self.assertTrue(self.findings(), pattern)
+
+    def test_every_write_module_is_flagged_in_each_name_form(self):
+        for module in self.MODULES:
+            for name in (module, "ansible.builtin." + module, "ansible.legacy." + module):
+                with self.subTest(name):
+                    self.put(self.REL, self.task(module=name))
+                    self.assertTrue(self.findings(), name)
+
+    def test_other_modules_and_look_alikes_are_not_parsed(self):
+        for module in ("ansible.builtin.debug", "ansible.builtin.shell", "ansible.builtin.command", "my.collection.copy",
+                       "copyx", "xcopy"):
+            with self.subTest(module):
+                self.put(self.REL, self.task(module=module))
+                self.assertEqual(self.findings(), [], module)
+
+    def test_dest_path_and_dst_keys_are_read(self):
+        for key in ("dest", "path", "dst"):
+            with self.subTest(key):
+                self.put(self.REL, self.task(key=key))
+                self.assertTrue(self.findings(), key)
+
+    def test_a_second_destination_key_makes_a_reviewed_task_unreviewed(self):
+        rel, module, name, dest = sorted(cni.REVIEWED_K3S_WRITERS)[0]
+        base = f"- name: {name}\n  ansible.builtin.{module}:\n    path: \"{dest}\"\n    state: directory\n"
+        self.put(rel, base)
+        self.assertEqual(self.findings(), [])
+        self.put(rel, base + "    dest: /tmp/other\n")
+        self.assertTrue(self.findings())
+        self.put(rel, base + "    dst: /etc/rancher/k3s/zz\n")
+        self.assertTrue(self.findings())
+
+    def test_two_destinations_that_concatenate_to_a_reviewed_one_are_not_reviewed(self):
+        rel, module, name, dest = ("ansible/roles/k3s-server/tasks/main.yml", "template", "Write the API audit policy",
+                                   "{{ k3s_config_dir }}/audit-policy.yaml")
+        self.assertIn((rel, module, name, dest), cni.REVIEWED_K3S_WRITERS)
+        self.put(rel, f"- name: {name}\n  ansible.builtin.{module}:\n    dest: \"{{{{ k3s_config_dir }}}}/\"\n"
+                      f"    path: \"audit-policy.yaml\"\n")
+        failures = self.findings()
+        self.assertEqual(len(failures), 1, failures)
+        self.put(rel, f"- name: {name}\n  ansible.builtin.{module}:\n    dest: \"{dest}\"\n")
+        self.assertEqual(self.findings(), [])
+
+    def test_looped_dict_values_are_read(self):
+        self.put(self.REL, "- name: x\n  ansible.builtin.file:\n    path: \"{{ item.value }}\"\n"
+                           "  with_dict:\n    a: /etc/rancher/k3s/config.yaml.d\n")
+        self.assertTrue(self.findings())
+        self.put(self.REL, "- name: x\n  ansible.builtin.file:\n    path: \"{{ item.value }}\"\n"
+                           "  loop:\n    - key:\n        - /etc/rancher/k3s/config.yaml.d\n")
+        self.assertTrue(self.findings())
+
+    def test_free_form_arguments_are_read(self):
+        self.put(self.REL, "- name: x\n  ansible.builtin.copy: src=a dest=/etc/rancher/k3s/config.yaml\n")
+        self.assertTrue(self.findings())
+
+    def test_looped_values_are_read(self):
+        for loop in ("loop", "with_items", "with_flattened"):
+            with self.subTest(loop):
+                self.put(self.REL, f"- name: x\n  ansible.builtin.file:\n    path: \"{{{{ item }}}}\"\n"
+                                   f"  {loop}:\n    - /etc/rancher/k3s/config.yaml.d\n")
+                self.assertTrue(self.findings(), loop)
+        self.put(self.REL, "- name: x\n  ansible.builtin.file:\n    path: \"{{ item }}\"\n  loop:\n    - /tmp/ok\n")
+        self.assertEqual(self.findings(), [])
+
+    def test_tasks_inside_blocks_rescues_and_roles_are_found(self):
+        task = {"name": "x", "ansible.builtin.lineinfile": {"path": "{{ k3s_config_file }}", "line": "y"}}
+        for wrapper in ("block", "rescue", "always"):
+            with self.subTest(wrapper):
+                self.put(self.REL, cni.yaml.safe_dump([{wrapper: [task]}]))
+                self.assertTrue(self.findings(), wrapper)
+        self.put(self.REL, cni.yaml.safe_dump([{"hosts": "all", "tasks": [{"block": [task]}]}]))
+        self.assertTrue(self.findings())
+        self.put(self.REL, cni.yaml.safe_dump([{"block": [{"block": [{"rescue": [task]}]}]}]))
+        self.assertTrue(self.findings())
+
+    def test_whitespace_inside_a_jinja_pattern_does_not_hide_a_path(self):
+        for dest in ("/etc/systemd/system/{{k3s_service_name}}.service.d/a.conf",
+                     "/etc/systemd/system/{{   k3s_service_name   }}.service.d/a.conf"):
+            with self.subTest(dest):
+                self.put(self.REL, self.task(dest=dest))
+                self.assertTrue(self.findings(), dest)
+
+    def test_unrelated_paths_are_not_flagged(self):
+        for dest in ("/etc/systemd/system/nftables.service.d/10.conf", "/etc/rancher/other/x", "/tmp/k3s", "/etc/hosts"):
+            with self.subTest(dest):
+                self.put(self.REL, self.task(dest=dest))
+                self.assertEqual(self.findings(), [], dest)
+
+    def test_non_yaml_and_unparsable_files_are_skipped_not_crashed(self):
+        self.put("ansible/roles/x/templates/t.j2", self.task())
+        self.put("ansible/roles/x/files/script.sh", self.task())
+        self.put("ansible/roles/x/tasks/bad.yml", "a: [unclosed\n")
+        self.put("ansible/roles/x/tasks/scalar.yml", "just text\n")
+        self.put("ansible/roles/x/tasks/empty.yml", "")
+        self.assertEqual(self.findings(), [])
+
+    def test_yaml_extension_and_later_documents_are_read(self):
+        self.put("ansible/roles/x/tasks/a.yaml", self.task())
+        self.assertTrue(self.findings())
+        self.put("ansible/roles/x/tasks/a.yaml", "a: 1\n---\n" + self.task())
+        self.assertTrue(self.findings())
+
+    def test_a_task_without_a_name_or_dest_still_reports(self):
+        self.put(self.REL, "- ansible.builtin.copy:\n    content: x\n    dest: /etc/rancher/k3s/a\n")
+        failures = self.findings()
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("rule 15a", failures[0])
+        self.assertIn(self.REL, failures[0])
+
+    def test_run_static_includes_the_rule_and_exits_1(self):
+        self.put(self.REL, self.task())
+        self.assertTrue(any("rule 15a" in f for f in cni.run_static(self.root)))
+        code, out, _ = run(["--repo", str(self.root), "static"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("rule 15a", out)
+
+    def test_missing_ansible_directory_is_an_input_error(self):
+        shutil.rmtree(self.root / "ansible")
+        with self.assertRaises(cni.InputError):
+            cni.check_k3s_writers(self.root)
+
+    def test_unreadable_file_is_an_input_error(self):
+        self.put(self.REL, "a: 1\n")
+        with mock.patch.object(pathlib.Path, "read_bytes", side_effect=PermissionError("denied")):
+            with self.assertRaises(cni.InputError):
+                cni.check_k3s_writers(self.root)
+
+    def test_missing_pyyaml_is_an_input_error(self):
+        with mock.patch.object(cni, "yaml", None):
+            with self.assertRaises(cni.InputError):
+                cni.check_k3s_writers(self.root)
+
+    # --- T4-8: the colon form of a jinja2 setting
+    def test_t4_8_colon_form_of_a_jinja2_setting_fails(self):
+        for content in ("jinja2_native: true\n", "  jinja2_extensions: a\n", "JINJA2_NATIVE:True\n", "[defaults]\njinja2_native = True\n"):
+            with self.subTest(content):
+                self.assertTrue(cni.JINJA_HEADER.search(content), content)
+        for content in ("jinja2_value\n", "x: jinja2_native\n", "# note jinja2_native: x\n", "my_jinja2_native: 1\n"):
+            with self.subTest(content):
+                self.assertFalse(cni.JINJA_HEADER.search(content), content)
+
+    # --- T4-6: an unreviewed expression inside a block, and a leading quote
+    def test_t4_6_an_unreviewed_expression_inside_an_if_block_fails(self):
+        text = SERVER.replace("{% if k3s_audit_enabled %}", "{% if k3s_audit_enabled %}\n  # x: {{ 'a' ~ 'b' }}", 1)
+        failures = cni.check_template("server", text)
+        self.assertTrue(any("reviewed expression list" in f for f in failures), failures)
+        text = AGENT.replace("{% for label in k3s_agent_node_labels %}", "{% for label in k3s_agent_node_labels %}{{ label | upper }}", 1)
+        self.assertTrue(any("reviewed expression list" in f for f in cni.check_template("agent", text)))
+
+    def test_t4_6_a_leading_quote_in_a_variable_value_fails(self):
+        for value in ("'x", '"x', "'", '"'):
+            with self.subTest(value):
+                self.assertTrue(cni.value_failures("f.yml", "k3s_cluster_cidr", value), value)
+
+    # --- T3-8: output must survive a narrow console
+    def test_t3_8_output_is_ascii_safe(self):
+        self.assertEqual(cni.safe_text("a"), "a")
+        self.assertEqual(cni.safe_text("１０"), "\\uff11\\uff10")
+        self.assertEqual(cni.safe_text("café"), "caf\\xe9")
+        self.assertEqual(cni.safe_text("line1\nline2"), "line1\nline2")
+
+    def test_t3_8_a_finding_with_a_non_ascii_name_does_not_crash_a_cp1252_console(self):
+        self.put(self.REL, self.task(name="tâche １０"))
+        raw = io.BytesIO()
+        console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", newline="\n")
+        err = io.StringIO()
+        with mock.patch("sys.stdout", console), redirect_stderr(err):
+            code = cni.main(["--repo", str(self.root), "static"])
+        console.flush()
+        self.assertEqual(code, 1, err.getvalue())
+        self.assertIn(b"rule 15a", raw.getvalue())
 
 
 class HelperTests(unittest.TestCase):

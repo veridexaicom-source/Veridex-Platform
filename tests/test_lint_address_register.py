@@ -20,6 +20,7 @@ spec = importlib.util.spec_from_file_location("lar", REPO / "scripts" / "lint-ad
 lar = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lar)
 
+REAL_FIXTURES = lar.REVIEWED_FIXTURES  # the real set, before any test patches it
 NET = "192.0.2.0/24"   # TEST-NET-1 stands in for the vLAN in fixtures
 HOST = "192.0.2.10"
 OTHER = "198.51.100.10"  # outside the fixture network
@@ -55,8 +56,15 @@ class Fixture:
 
 
 class Base(unittest.TestCase):
+    FIXTURES = frozenset({"tests/test_x.py", "tests/test_blob.bin", "tests/test_gone.py"})
+
     def setUp(self):
         self.f = Fixture()
+        # The lint accepts only exact reviewed fixture paths; the tests use their own.
+        if self.FIXTURES is not None:
+            patcher = mock.patch.object(lar, "REVIEWED_FIXTURES", self.FIXTURES)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.f.close()
@@ -73,7 +81,8 @@ class Base(unittest.TestCase):
 class BaselineTests(Base):
     def test_repository_passes(self):
         out = io.StringIO()
-        with redirect_stdout(out):
+        # the real repository is checked against the real reviewed set, not a test's patched one
+        with redirect_stdout(out), mock.patch.object(lar, "REVIEWED_FIXTURES", REAL_FIXTURES):
             code = lar.main(["--repo", str(REPO)])
         self.assertEqual(code, 0, out.getvalue())
 
@@ -318,7 +327,7 @@ class Rule10Tests(Base):
         self.f.write("scripts/a.py", f"vip = '{HOST}'\n")
         self.f.allow(T.join(["tests/test_x.py", HOST, GOOD_REASON]),
                      T.join(["scripts/a.py", HOST, GOOD_REASON]))
-        self.assert_fails("not a test file")
+        self.assert_fails("not a reviewed fixture path")
 
     def test_literal_outside_network(self):
         self.f.allow(T.join(["tests/test_x.py", HOST, GOOD_REASON]),
@@ -404,13 +413,75 @@ class Rule10Tests(Base):
         self.f.write("tests/test_x.py", "x = 1\n")
         self.assert_passes()
 
-    def test_which_paths_count_as_tests(self):
-        for path in ("tests/x.py", "tests/sub/x.txt", "a/test_x.py", "a/b_test.py", "a/b_test.go", "test_top.py"):
+    def test_only_exact_reviewed_fixture_paths_count(self):
+        # Review T2-12, T2R-8, T3-6: a naming rule let any `test_*` file or `tests/` path be allowlisted.
+        for path in self.FIXTURES:
             with self.subTest(path):
-                self.assertTrue(lar.is_test_file(path))
-        for path in ("scripts/a.py", "testing/a.py", "a/testx.py", "a/b_test.sh", "tests_old/a.py", "a/b_test.pyc"):
+                self.assertTrue(lar.is_reviewed_fixture(path))
+        for path in ("tests/x.py", "tests/sub/x.txt", "a/test_x.py", "a/b_test.py", "a/b_test.go", "test_top.py",
+                     "scripts/a.py", "testing/a.py", "tests/test_x.py.bak", "TESTS/test_x.py", "./tests/test_x.py",
+                     "tests/test_x.py/", " tests/test_x.py", "tests//test_x.py"):
             with self.subTest(path):
-                self.assertFalse(lar.is_test_file(path))
+                self.assertFalse(lar.is_reviewed_fixture(path))
+
+    def test_a_test_named_file_that_is_not_reviewed_cannot_be_allowlisted(self):
+        self.f.write("tests/test_other.py", f"F = '{HOST}'\n")
+        self.f.allow(T.join(["tests/test_other.py", HOST, GOOD_REASON]))
+        self.assert_fails("not a reviewed fixture path")
+        self.assert_fails("tests/test_other.py is not a reviewed fixture path")
+
+    def test_the_real_allowlist_uses_only_reviewed_fixtures_and_each_exists(self):
+        real = REAL_FIXTURES
+        self.assertEqual(real, frozenset({
+            "services/auth-service/internal/config/config_test.go", "tests/test_capture_units_8_9_hubble.py",
+            "tests/test_lint_agent_lessons.py", "tools/gate14-c5-harness/harness_test.go"}))
+        for path in real:
+            self.assertTrue((REPO / path).is_file(), path)
+        entries = (REPO / lar.ALLOWLIST).read_text(encoding="utf-8").splitlines()
+        for line in entries:
+            if line.strip() and not line.startswith("#"):
+                self.assertIn(line.split("\t")[0], real, line)
+
+    def test_t3_8_a_fullwidth_digit_finding_does_not_crash_a_narrow_console(self):
+        self.f.write("scripts/wide.py", "x = '\uff11\uff19\uff12.\uff10.\uff12.\uff11\uff10'\n")
+        raw = io.BytesIO()
+        console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", newline="\n")
+        with mock.patch("sys.stdout", console):
+            code = lar.main(["--repo", str(self.f.root)])
+        console.flush()
+        self.assertEqual(code, 1)
+        self.assertIn(b"rule 9: scripts/wide.py", raw.getvalue())
+
+    def test_t3_8_safe_text(self):
+        self.assertEqual(lar.safe_text("abc"), "abc")
+        self.assertEqual(lar.safe_text("\uff11"), "\\uff11")
+        self.assertEqual(lar.safe_text("a\nb"), "a\nb")
+
+    def test_padded_reasons_do_not_reach_the_length(self):
+        # `aaa bbb ccc.........` is 20 characters but only 11 once the padding is removed.
+        for reason in ("aaa bbb ccc.........", "aaa bbb ccc ..........", "abc-def-ghi-jkl-mnop", "abc_def_ghi_jkl_mnop",
+                       "abc def ghi ........", "aaa bbb ccc !!!!!!!!!"):
+            with self.subTest(reason):
+                self.f.write("tests/test_x.py", f"F = '{HOST}'\n")
+                self.f.allow(T.join(["tests/test_x.py", HOST, reason]))
+                self.assert_fails("at least 20 characters")
+        self.f.allow(T.join(["tests/test_x.py", HOST, "abc def ghi jkl mnop"]))
+        self.assert_passes()
+        self.f.allow(T.join(["tests/test_x.py", HOST, "abc def ghi jkl, mnop."]))
+        self.assert_passes()
+
+    def test_capital_letters_count_toward_the_reason_length(self):
+        # 20 characters, all capitals: the length must not drop to 4 spaces
+        self.f.write("tests/test_x.py", f"F = '{HOST}'\n")
+        self.f.allow(T.join(["tests/test_x.py", HOST, "ABC DEF GHI JKL MNOP"]))
+        self.assert_passes()
+        self.assertEqual(lar.reason_text("ABC DEF"), "ABC DEF")
+
+    def test_reason_text(self):
+        self.assertEqual(lar.reason_text("aaa bbb ccc........."), "aaa bbb ccc")
+        self.assertEqual(lar.reason_text("  a   b\t c  "), "a b c")
+        self.assertEqual(lar.reason_text("a-b_c"), "abc")
+        self.assertEqual(lar.reason_text("x1 y2"), "x1 y2")
 
 
 class Rule11Tests(Base):

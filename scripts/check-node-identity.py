@@ -143,7 +143,7 @@ ALLOWED_VALUE_EXPRESSIONS = frozenset({
 JINJA_BUILTINS = frozenset({"groups", "hostvars", "lookup"})
 # T3-3: a `#jinja2:` header (or a jinja2_* ansible.cfg key) changes the delimiters Ansible renders
 # with, so the template this checker lexes is not the one Ansible renders.
-JINJA_HEADER = re.compile(r"^\s*#\s*jinja2\s*:|^\s*jinja2_\w+\s*=", re.I | re.M)
+JINJA_HEADER = re.compile(r"^\s*#\s*jinja2\s*:|^\s*jinja2_\w+\s*[=:]", re.I | re.M)
 JINJA_CONCAT = re.compile(r"\{[{%][^}]*~")
 CONFIG_SPLICE = re.compile(r"config\.yaml\s*(?:\{\{|\{%|~)", re.I)
 ENV_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -191,6 +191,45 @@ ALLOWED_INCLUDE_VARS = frozenset({
 })
 
 
+# Rule 15a (unit 11 plan section 8.4): a task that writes a file under the k3s config or unit paths
+# must be on a reviewed list. This is a drift signal, not the control (the deploy-time checks are).
+WRITE_MODULES = frozenset({
+    "copy", "template", "lineinfile", "blockinfile", "replace", "file", "ini_file", "unarchive",
+    "get_url", "assemble", "patch", "git", "uri",
+})
+MODULE_PREFIXES = ("ansible.builtin.", "ansible.legacy.")
+K3S_WRITE_PATTERNS = (
+    "k3s_config_file", "k3s_agent_config_file", "k3s_config_dir", "k3s_agent_config_dir",
+    "kubelet_resolv_conf_path", "/etc/rancher/k3s", "/etc/systemd/system/k3s",
+    "/etc/systemd/system/{{k3s_service_name}}", "/etc/systemd/system/{{k3s_agent_service_name}}",
+)
+# (file, module, task name, exact dest or path as written). The four fields are compared together,
+# so a second task that borrows an existing task's name is not exempt.
+REVIEWED_K3S_WRITERS = frozenset({
+    ("ansible/roles/k3s-agent/tasks/main.yml", "file", "Ensure the config directory exists",
+     "{{ k3s_agent_config_dir }}"),
+    ("ansible/roles/k3s-agent/tasks/main.yml", "copy", "Write kubelet's resolver file",
+     "{{ kubelet_resolv_conf_path }}"),
+    ("ansible/roles/k3s-agent/tasks/main.yml", "template", "Write k3s agent config.yaml",
+     "{{ k3s_agent_config_file }}"),
+    ("ansible/roles/k3s-agent/tasks/main.yml", "file", "Ensure the systemd drop-in directory exists",
+     "/etc/systemd/system/{{ k3s_agent_service_name }}.service.d"),
+    ("ansible/roles/k3s-agent/tasks/main.yml", "copy", "Apply systemd hardening for the k3s-agent unit",
+     "/etc/systemd/system/{{ k3s_agent_service_name }}.service.d/override.conf"),
+    ("ansible/roles/k3s-server/tasks/main.yml", "file", "Ensure config and audit directories exist",
+     "{{ item }}"),
+    ("ansible/roles/k3s-server/tasks/main.yml", "template", "Write the API audit policy",
+     "{{ k3s_config_dir }}/audit-policy.yaml"),
+    ("ansible/roles/k3s-server/tasks/main.yml", "copy", "Write kubelet's resolver file",
+     "{{ kubelet_resolv_conf_path }}"),
+    ("ansible/roles/k3s-server/tasks/main.yml", "template", "Write k3s config.yaml", "{{ k3s_config_file }}"),
+    ("ansible/roles/k3s-server/tasks/main.yml", "file", "Ensure the systemd drop-in directory exists",
+     "/etc/systemd/system/k3s.service.d"),
+    ("ansible/roles/k3s-server/tasks/main.yml", "copy", "Apply systemd hardening for the k3s unit",
+     "/etc/systemd/system/k3s.service.d/override.conf"),
+})
+
+
 class InputError(Exception):
     """Unreadable or malformed input: exit 2, never a pass."""
 
@@ -203,6 +242,12 @@ def require_yaml() -> None:
 def require_jinja() -> None:
     if jinja2 is None:
         raise InputError("Jinja2 is required: pip install -r scripts/requirements-lint.txt")
+
+
+def safe_text(text: str) -> str:
+    """ASCII-only output: a narrow console (Windows cp1252) raises on a fullwidth digit or other
+    non-ASCII character in a finding, which would turn a failed check into a crash."""
+    return text.encode("ascii", "backslashreplace").decode("ascii")
 
 
 def clip(value) -> str:
@@ -600,6 +645,83 @@ def scan_ansible(repo: pathlib.Path) -> list[str]:
     return list(dict.fromkeys(failures))
 
 
+def write_module(key) -> str | None:
+    """The short module name when `key` names a file-writing module, else None."""
+    if not isinstance(key, str):
+        return None
+    short = key.rsplit(".", 1)[-1]
+    if short in WRITE_MODULES and (key == short or key.startswith(MODULE_PREFIXES)):
+        return short
+    return None
+
+
+def mappings(node):
+    """Every mapping at any depth of a loaded document (a task can sit inside a block or a role)."""
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from mappings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from mappings(item)
+
+
+def string_values(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from string_values(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from string_values(item)
+
+
+def check_k3s_writers(repo: pathlib.Path) -> list[str]:
+    """Rule 15a: a file-writing task whose destination, or whose looped item, names a k3s config or
+    unit path fails unless it is on REVIEWED_K3S_WRITERS. `shell` and `command` tasks are not parsed
+    (that cannot be done statically); the deploy-time checks cover them."""
+    require_yaml()
+    failures: list[str] = []
+    root = repo / "ansible"
+    if not root.is_dir():
+        raise InputError("ansible/ is missing")
+    patterns = K3S_WRITE_PATTERNS  # stored without whitespace; a test pins that
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.suffix not in (".yml", ".yaml"):
+            continue
+        rel = path.relative_to(repo).as_posix()
+        try:
+            documents = load_documents(decode_text(path.read_bytes()))
+        except OSError as exc:
+            raise InputError(f"cannot read {rel}: {exc.__class__.__name__}") from exc
+        for document in documents or []:
+            for task in mappings(document):
+                for key, args in list(task.items()):
+                    module = write_module(key)
+                    if module is None:
+                        continue
+                    if isinstance(args, dict):
+                        dests = [str(args[k]) for k in ("dest", "path", "dst") if k in args]
+                    else:
+                        dests = [str(args)]
+                    loop_values = [text for k, v in task.items()
+                                   if k == "loop" or (isinstance(k, str) and k.startswith("with_"))
+                                   for text in string_values(v)]
+                    squashed = [re.sub(r"\s+", "", text) for text in dests + loop_values]
+                    if not any(pattern in text for pattern in patterns for text in squashed):
+                        continue
+                    name = task.get("name")
+                    # every destination is part of the key: a task that adds a second dest or path
+                    # key next to a reviewed one is no longer the reviewed task
+                    exact = " | ".join(dests) if dests else None
+                    if (rel, module, name, exact) not in REVIEWED_K3S_WRITERS:
+                        failures.append(
+                            f"rule 15a: {rel}: task {clip(name)} ({module}) writes {clip(exact)}, a k3s config or "
+                            f"unit path, and is not on the reviewed writer list")
+    return failures
+
+
 def run_static(repo: pathlib.Path) -> list[str]:
     failures: list[str] = []
     for role, rel in (("server", SERVER_TEMPLATE), ("agent", AGENT_TEMPLATE)):
@@ -608,7 +730,7 @@ def run_static(repo: pathlib.Path) -> list[str]:
         except (OSError, UnicodeError) as exc:
             raise InputError(f"cannot read {rel}: {exc.__class__.__name__}") from exc
         failures += check_template(role, text)
-    return failures + scan_ansible(repo)
+    return failures + scan_ansible(repo) + check_k3s_writers(repo)
 
 
 def load_yaml(path: pathlib.Path):
@@ -760,7 +882,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"INPUT ERROR: unexpected input shape ({type(exc).__name__})", file=sys.stderr)
         return 2
     for failure in failures:
-        print(f"FAIL: {failure}")
+        print(safe_text(f"FAIL: {failure}"))
     if failures:
         print(f"node identity {args.mode}: FAIL ({len(failures)} finding(s))")
         return 1

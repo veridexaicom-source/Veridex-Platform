@@ -19,8 +19,9 @@ Rule 9   A dotted IPv4 literal inside the register's private_network_cidr in any
          removed so UTF-16 with or without a mark is read), so one stray byte cannot hide a file; every tracked
          file is scanned, whatever its extension (a binary file that happens to hold a dotted number needs an
          allowlist entry like any other). Octets written with leading zeros count.
-Rule 10  An allowlist entry fails when it has no reason (at least 20 characters and three
-         distinct words of three or more letters), names a file that is not a test file, names a literal outside
+Rule 10  An allowlist entry fails when it has no reason (at least 20 characters once
+         punctuation is removed, and three distinct words of three or more letters), names
+         a file that is not in REVIEWED_FIXTURES (exact paths), names a literal outside
          the network, has other than three non-empty tab-separated fields, repeats
          another entry, or no longer matches its file. An unreadable allowlist fails.
 Rule 11  If private_network_cidr cannot be read from the register, the lint fails.
@@ -30,8 +31,7 @@ Allowlist: scripts/address-register-allowlist.txt, one `path<TAB>literal<TAB>rea
 per line; `#` starts a comment line. Exit 0 pass, 1 fail. Read-only.
 
 Not covered (a drift guard, not a security boundary): hex, integer, concatenated,
-URL-encoded and IPv6 spellings; docs/ content of every file type; a `test_*` file name
-anywhere is accepted for the allowlist.
+URL-encoded and IPv6 spellings; docs/ content of every file type.
 """
 
 from __future__ import annotations
@@ -50,16 +50,34 @@ ALLOWLIST = "scripts/address-register-allowlist.txt"
 EXCLUDED_FILES = {GROUP_VARS, HOSTS, ALLOWLIST}
 EXCLUDED_PREFIXES = ("docs/",)
 MIN_REASON_LENGTH = 20
+# The only files whose address literals the allowlist may excuse. Exact paths, not a naming rule:
+# adding a fixture is a reviewed change to this list, not a new line in the allowlist alone.
+REVIEWED_FIXTURES = frozenset({
+    "services/auth-service/internal/config/config_test.go",
+    "tests/test_capture_units_8_9_hubble.py",
+    "tests/test_lint_agent_lessons.py",
+    "tools/gate14-c5-harness/harness_test.go",
+})
 # Not preceded by a digit or a digit and a dot (so a longer dotted number is not cut), not followed
 # by another group; an optional /nn is captured so networks can be told from hosts.
 IPV4 = re.compile(r"(?<!\d)(?<!\d\.)(\d{1,3}(?:\.\d{1,3}){3})(?!\.?\d)(?:/(\d{1,2}))?")
 CIDR_LINE = re.compile(r'(?m)^private_network_cidr:\s*"?([0-9./]+)"?\s*$')
 
 
-def is_test_file(path: str) -> bool:
-    name = path.rsplit("/", 1)[-1]
-    return (path.startswith("tests/") or name.startswith("test_") or name.endswith("_test.py")
-            or name.endswith("_test.go"))
+def is_reviewed_fixture(path: str) -> bool:
+    return path in REVIEWED_FIXTURES
+
+
+def reason_text(reason: str) -> str:
+    """The reason with punctuation removed and spaces collapsed, so padding such as
+    `aaa bbb ccc.........` cannot reach the minimum length."""
+    return " ".join(re.sub(r"[^A-Za-z0-9 ]", "", reason).split())
+
+
+def safe_text(text: str) -> str:
+    """ASCII-only output: a narrow console (Windows cp1252) raises on a fullwidth digit or other
+    non-ASCII character in a finding, which would turn a failed lint into a crash."""
+    return text.encode("ascii", "backslashreplace").decode("ascii")
 
 
 def register_network(repo: pathlib.Path) -> tuple[ipaddress.IPv4Network | None, list[str]]:
@@ -141,11 +159,12 @@ def load_allowlist(repo: pathlib.Path, network: ipaddress.IPv4Network) -> tuple[
             failures.append(f"rule 10: {where}: need `path<TAB>literal<TAB>reason`, all non-empty")
             continue
         path, literal, reason = (p.strip() for p in parts)
-        if len(reason) < MIN_REASON_LENGTH or len(set(re.findall(r"[a-z]{3,}", reason.lower()))) < 3:
+        if len(reason_text(reason)) < MIN_REASON_LENGTH or len(set(re.findall(r"[a-z]{3,}", reason.lower()))) < 3:
             failures.append(f"rule 10: {where}: reason must be at least {MIN_REASON_LENGTH} characters and three "
                             f"distinct words of three or more letters")
-        if not is_test_file(path):
-            failures.append(f"rule 10: {where}: {path} is not a test file; read the address from the register")
+        if not is_reviewed_fixture(path):
+            failures.append(f"rule 10: {where}: {path} is not a reviewed fixture path; read the address from the "
+                            f"register, or add the fixture to REVIEWED_FIXTURES in a reviewed change")
         try:
             in_net = ipaddress.IPv4Address(literal) in network
         except ValueError:
@@ -197,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, subprocess.CalledProcessError) as exc:
         failures = [f"cannot list tracked files: {exc}"]
     for failure in failures:
-        print(f"FAIL: {failure}")
+        print(safe_text(f"FAIL: {failure}"))
     if failures:
         print(f"address register lint: FAIL ({len(failures)} finding(s)); see {ALLOWLIST} and plan rules 9-11")
         return 1
