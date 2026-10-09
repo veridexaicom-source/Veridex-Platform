@@ -7,7 +7,8 @@ Authorized by the repository owner under `.claude/CLAUDE.md` section 12 (in sess
 | Preflight | `drill-20261009T170204Z` | PASS (11 of 11 checks) |
 | E1 crash recovery | `drill-20261009T171106Z` | PASS: Ready 14.9 s, 28 apps reconciled in 171 s |
 | E2 first run | `drill-20261009T171832Z` | FAIL: harness EG3 flagged the controller's own +2 generation (see `e2-first-run-fail-2026-10-09.md`); retained |
-| E2 rerun after PR #584 | `drill-20261009T184421Z` | PASS: outage 68.0 s, Ready 12.9 s, drift recreated 1.0 s after return by automation, EG3 clean, end state clean |
+| E2 rerun after PR #584 | `drill-20261009T182942Z` | PASS: outage 70.9 s, Ready 13.0 s, drift recreated 1.0 s after return, EG3 clean, end state clean. Found in the worktree while assembling this summary; it was not reported to the builder when it ran |
+| E2 second rerun | `drill-20261009T184421Z` | PASS: outage 68.0 s, Ready 12.9 s, drift recreated 1.0 s after return by automation, EG3 clean, end state clean. EG5 was captured for this run |
 
 ## EG5 outage visibility (`drill-20261009T184421Z/visibility.json`, read-only identity via `vm-readonly`)
 
@@ -22,4 +23,4 @@ EG1, EG2, EG3, EG4, EG6 met by the retained runs. EG5 recorded (finding: no aler
 
 ## Rollback
 
-Revert this commit. The drill left the cluster unchanged apart from the controller StatefulSet generation (1 to 5 from four scale calls) and one recreated ConfigMap.
+Revert this commit. The drill left the cluster unchanged apart from the controller StatefulSet generation (from the drill's own scale calls across all runs; live value read at commit time is in the PR) and one recreated ConfigMap.
