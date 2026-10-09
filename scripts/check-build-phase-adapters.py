@@ -15,6 +15,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unicodedata
 
@@ -46,7 +47,10 @@ CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
 SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
-INSTRUCTION_FILES = {"agents.md", "claude.md", "gemini.md"}  # compared case-folded
+# Compared case-folded. AGENTS.override.md replaces AGENTS.md for Codex, so it is forbidden outright.
+INSTRUCTION_FILES = {"agents.md", "claude.md", "claude.local.md", "gemini.md"}
+FORBIDDEN_FILES = {"agents.override.md"}
+REPARSE_POINT = 0x400  # Windows junctions and other reparse points
 BUILD_PHASE = re.compile(r"build[-_ ]?phase", re.IGNORECASE)
 MAX_SCANNED_BYTES = 1_000_000  # larger files are an error, never skipped
 STATE_SECTIONS = (
@@ -181,37 +185,68 @@ def mentions_build_phase(text: str) -> bool:
     return bool(BUILD_PHASE.search(squash(text)))
 
 
+def is_link(path: Path) -> bool:
+    """True for symlinks and Windows junctions, neither of which may be followed."""
+    if path.is_symlink():
+        return True
+    try:
+        return bool(getattr(os.lstat(path), "st_file_attributes", 0) & REPARSE_POINT)
+    except OSError:
+        return False
+
+
+def tracked_files() -> set[str]:
+    """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True, timeout=60
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {entry for entry in out.decode("utf-8", errors="ignore").split("\0") if entry}
+
+
 def check_shadow_adapters(errors: list[str]) -> None:
     """No other harness or instruction file may carry or shadow build-phase rules."""
     pinned = {(ROOT / a).resolve() for a in ADAPTERS}
     harness = {h.casefold() for h in HARNESS_DIRECTORIES}
     pinned_dirs = {parent for a in ADAPTERS for parent in (ROOT / a).resolve().parents}
+    tracked = tracked_files()
     for dirpath, dirnames, filenames in os.walk(ROOT):
         current = Path(dirpath)
         parts = current.relative_to(ROOT).parts
         in_harness = any(part.casefold() in harness for part in parts)
-        dirnames[:] = [
-            d
-            for d in dirnames
-            if d != ".git" and (in_harness or d.casefold() in harness or d not in SKIPPED_DIRECTORIES)
-        ]
+        kept = []
         for name in dirnames:
-            relative = (current / name).relative_to(ROOT).as_posix()
-            if (current / name).is_symlink() and (in_harness or name.casefold() in harness):
-                errors.append(f"{relative}: symlinked directories are not allowed under a harness directory")
-            elif (current / name).resolve() in pinned_dirs:
+            directory = current / name
+            relative = directory.relative_to(ROOT).as_posix()
+            if name == ".git":
                 continue
-            elif (in_harness or name.casefold() in harness) and mentions_build_phase(relative):
+            under_harness = in_harness or name.casefold() in harness
+            if is_link(directory):
+                if under_harness:
+                    errors.append(f"{relative}: symlinks and junctions are not allowed under a harness directory")
+                continue  # never follow links
+            if name in SKIPPED_DIRECTORIES and not under_harness and not any(
+                t.startswith(relative + "/") for t in tracked
+            ):
+                continue
+            if directory.resolve() not in pinned_dirs and under_harness and mentions_build_phase(relative):
                 errors.append(f"{relative}: a second build-phase entry point is not allowed")
+            kept.append(name)
+        dirnames[:] = kept
         for name in filenames:
             candidate = current / name
             relative = candidate.relative_to(ROOT).as_posix()
             if relative == AGENTS:
                 continue
+            if name.casefold() in FORBIDDEN_FILES:
+                errors.append(f"{relative}: this instruction file would replace or shadow the pinned AGENTS.md and is not allowed")
+                continue
             is_instruction = name.casefold() in INSTRUCTION_FILES
             if not in_harness and not is_instruction:
                 continue
-            if candidate.is_symlink():
+            if is_link(candidate):
                 errors.append(f"{relative}: symlinks are not allowed in harness directories or as instruction files")
                 continue
             if candidate.resolve() in pinned:

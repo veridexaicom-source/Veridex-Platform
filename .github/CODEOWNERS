@@ -15,3 +15,7 @@
 /docs/build-workflow.md @veridexaicom-source
 /scripts/check-build-phase-adapters.py @veridexaicom-source
 /tests/test_build_phase_adapters.py @veridexaicom-source
+**/.claude/ @veridexaicom-source
+**/.codex/ @veridexaicom-source
+**/.kilo/ @veridexaicom-source
+**/.kilocode/ @veridexaicom-source
