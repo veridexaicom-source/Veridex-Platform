@@ -323,6 +323,14 @@
   when: inventory_hostname in groups['k3s_servers']
   tags: [gate4]
 
+# --- Gate 4: node identity (unit 11 D9) ---------------------------------------
+# Read-only: the node objects (checks 5-10) and each node's own files (rule R8), judged by
+# scripts/check-node-identity.py on the controller. See node-identity.yml.
+
+- name: "Gate 4 -- node identity (unit 11 D9)"
+  ansible.builtin.import_tasks: node-identity.yml
+  tags: [gate4]
+
 # --- Gate 5: kube-vip -------------------------------------------------------
 # A non-destructive consistency check, not a replay of Gate 5's hard
 # power-off drill: that drill is a human-approved destructive runbook

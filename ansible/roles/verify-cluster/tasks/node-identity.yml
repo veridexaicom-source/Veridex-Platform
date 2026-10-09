@@ -1,0 +1,303 @@
+---
+# Node identity (unit 11 D9): read-only. Imported from main.yml under tag gate4.
+#
+# Two checks, both judged by scripts/check-node-identity.py on the controller so that there is one rule
+# set (nothing is re-implemented in Ansible expressions):
+#   1. the node objects: `live` mode (checks 5-8) plus Ready and node-lease age (checks 9 and 10), run
+#      once from the first server;
+#   2. the running node: `host` mode (rule R8 and the rendered-config rules) on every host.
+#
+# Nothing here writes to a cluster object or to a node. The only files written are 0600 files in a
+# private 0700 directory on the controller, removed in `always`. Every task that reads a file the checker
+# judges (config.yaml, the unit and its environment files, `systemctl show`) sets `no_log: true`,
+# `check_mode: false`, `diff: false` and `changed_when: false`, and no failure message names a value: a
+# failing run prints only the checker's own output, which holds no secret. Never run this at -vvv.
+#
+# The unit shape that `host` mode expects is ASSUMED from the k3s installer until the first live
+# observation of a real node (docs/evidence/unit-11/d9-unit-shape-<date>.md) fixes it.
+
+- name: "Gate 4 -- node identity: read the kube-system namespace"
+  ansible.builtin.command:
+    cmd: k3s kubectl get namespace kube-system -o json
+  register: _ni_namespace
+  changed_when: false
+  check_mode: false
+  when: is_first_server | bool
+
+- name: "Gate 4 -- node identity: read the node leases"
+  ansible.builtin.command:
+    cmd: k3s kubectl -n kube-node-lease get leases -o json
+  register: _ni_leases
+  changed_when: false
+  check_mode: false
+  when: is_first_server | bool
+
+- name: "Gate 4 -- node identity: judge the node objects on the controller"
+  when: is_first_server | bool
+  vars:
+    ni_script: "{{ playbook_dir }}/../../scripts/check-node-identity.py"
+  block:
+    - name: "Gate 4 -- node identity: make a private directory on the controller"
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: verify-node-identity-
+      register: _ni_live_dir
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: restrict the controller directory"
+      ansible.builtin.file:
+        path: "{{ _ni_live_dir.path }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: hand the node objects to the controller"
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ _ni_live_dir.path }}/{{ item.name }}"
+        mode: "0600"
+      loop:
+        - {name: namespace.json, content: "{{ _ni_namespace.stdout }}"}
+        - {name: nodes.json, content: "{{ _g4_nodes.stdout }}"}
+        - {name: leases.json, content: "{{ _ni_leases.stdout }}"}
+      loop_control:
+        label: "{{ item.name }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+      diff: false
+
+    - name: "Gate 4 -- node identity: run the live checks (5-10)"
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ ni_script }}"
+          - live
+          - --kube-system
+          - "{{ _ni_live_dir.path }}/namespace.json"
+          - --nodes
+          - "{{ _ni_live_dir.path }}/nodes.json"
+          - --leases
+          - "{{ _ni_live_dir.path }}/leases.json"
+          - --now
+          - "{{ ansible_facts['date_time']['epoch'] }}"
+      register: _ni_live
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+  rescue:
+    - name: "Gate 4 -- node identity: the checker's findings"
+      ansible.builtin.debug:
+        msg: "{{ (ansible_failed_result.stdout_lines | default([])) + (ansible_failed_result.stderr_lines | default([])) }}"
+
+    - name: "Gate 4 -- node identity: fail the node-object check"
+      ansible.builtin.fail:
+        msg: "Node identity check (node objects) failed; see the findings above."
+
+  always:
+    - name: "Gate 4 -- node identity: remove the controller directory"
+      ansible.builtin.file:
+        path: "{{ _ni_live_dir.path }}"
+        state: absent
+      when: _ni_live_dir is defined and _ni_live_dir.path is defined
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+# --- every host: the files on the running node ------------------------------
+
+- name: "Gate 4 -- node identity: judge this node's files on the controller"
+  vars:
+    ni_script: "{{ playbook_dir }}/../../scripts/check-node-identity.py"
+    ni_role: "{{ 'server' if inventory_hostname in groups['k3s_servers'] else 'agent' }}"
+    ni_unit: "{{ 'k3s' if inventory_hostname in groups['k3s_servers'] else 'k3s-agent' }}"
+    ni_config_dir: "{{ k3s_config_dir }}"
+    ni_unit_dir: /etc/systemd/system
+  block:
+    - name: "Gate 4 -- node identity: make a private directory on the controller for this node"
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: "verify-node-{{ inventory_hostname }}-"
+      register: _ni_dir
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: restrict this node's controller directory"
+      ansible.builtin.file:
+        path: "{{ _ni_dir.path }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: stat config.yaml.d"
+      ansible.builtin.stat:
+        path: "{{ ni_config_dir }}/config.yaml.d"
+      register: _ni_config_d
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: read config.yaml"
+      ansible.builtin.slurp:
+        src: "{{ ni_config_dir }}/config.yaml"
+      register: _ni_config
+      no_log: true
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: read the unit file"
+      ansible.builtin.slurp:
+        src: "{{ ni_unit_dir }}/{{ ni_unit }}.service"
+      register: _ni_unit
+      no_log: true
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: list the unit's drop-in directory"
+      ansible.builtin.find:
+        paths: "{{ ni_unit_dir }}/{{ ni_unit }}.service.d"
+        patterns: "*"
+        file_type: any
+        hidden: true
+      register: _ni_dropins
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: read the reviewed drop-in"
+      ansible.builtin.slurp:
+        src: "{{ ni_unit_dir }}/{{ ni_unit }}.service.d/override.conf"
+      register: _ni_override
+      when: "'override.conf' in (_ni_dropins.files | map(attribute='path') | map('basename') | list)"
+      no_log: true
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: read the unit's properties from systemd"
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - "{{ ni_unit }}"
+          - --property=NeedDaemonReload,FragmentPath,DropInPaths,ExecStart,ExecStartPre,Environment,EnvironmentFiles
+      register: _ni_show_unit
+      no_log: true
+      changed_when: false
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: read the manager's default environment"
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - --property=DefaultEnvironment
+      register: _ni_show_manager
+      no_log: true
+      changed_when: false
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: stat the environment files the unit lists"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ _ni_show_unit.stdout | regex_findall('(/\\S+) \\(ignore_errors=(?:yes|no)\\)') }}"
+      register: _ni_env_stat
+      no_log: true
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: read the environment files that exist"
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop: "{{ _ni_env_stat.results | selectattr('stat.exists') | map(attribute='item') | list }}"
+      register: _ni_env
+      no_log: true
+      check_mode: false
+
+    - name: "Gate 4 -- node identity: hand this node's files to the controller"
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ _ni_dir.path }}/{{ item.name }}"
+        mode: "0600"
+      vars:
+        nl: "\n"
+      loop: >-
+        {{ [
+          {'name': 'config.yaml', 'content': _ni_config.content | b64decode},
+          {'name': 'unit.service', 'content': _ni_unit.content | b64decode},
+          {'name': 'show.txt', 'content': _ni_show_unit.stdout ~ nl ~ _ni_show_manager.stdout ~ nl},
+          {'name': 'listing.txt', 'content': (_ni_dropins.files | map(attribute='path') | map('basename') | list | join(nl)) ~ nl}
+        ] + ([{'name': 'override.conf', 'content': _ni_override.content | b64decode}] if _ni_override is not skipped else []) }}
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+      diff: false
+
+    - name: "Gate 4 -- node identity: hand the environment files to the controller"
+      ansible.builtin.copy:
+        content: "{{ item.content | b64decode }}"
+        dest: "{{ _ni_dir.path }}/env-{{ ansible_loop.index0 }}"
+        mode: "0600"
+      loop: "{{ _ni_env.results | default([]) }}"
+      loop_control:
+        label: "environment file {{ ansible_loop.index0 }}"
+        extended: true
+      no_log: true
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+      diff: false
+
+    - name: "Gate 4 -- node identity: run the host checks (rule R8 and the config rules)"
+      ansible.builtin.command:
+        argv: "{{ _ni_argv }}"
+      vars:
+        _ni_env_paths: "{{ _ni_env.results | default([]) | map(attribute='item') | list }}"
+        _ni_env_locals: "{{ range(_ni_env_paths | length) | map('string') | map('regex_replace', '^', _ni_dir.path ~ '/env-') | list }}"
+        _ni_argv: >-
+          {{ [ansible_playbook_python, ni_script, 'host',
+              '--role', ni_role, '--node-name', inventory_hostname, '--node-ip', private_ip,
+              '--config', _ni_dir.path ~ '/config.yaml',
+              '--show', _ni_dir.path ~ '/show.txt',
+              '--unit', _ni_dir.path ~ '/unit.service',
+              '--dropin-dir-listing', _ni_dir.path ~ '/listing.txt']
+             + ([] if _ni_config_d.stat.exists else ['--config-dir-absent'])
+             + (['--dropin=override.conf=' ~ _ni_dir.path ~ '/override.conf'] if _ni_override is not skipped else [])
+             + (_ni_env_paths | zip(_ni_env_locals) | map('join', '=') | map('regex_replace', '^', '--env-file=') | list) }}
+      register: _ni_host
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+  rescue:
+    - name: "Gate 4 -- node identity: the checker's findings for this node"
+      ansible.builtin.debug:
+        msg: "{{ (ansible_failed_result.stdout_lines | default([])) + (ansible_failed_result.stderr_lines | default([])) }}"
+      when: ansible_failed_result.cmd is defined
+
+    - name: "Gate 4 -- node identity: fail this node's check"
+      ansible.builtin.fail:
+        msg: "Node identity check failed on {{ inventory_hostname }}; see the findings above, if any."
+
+  always:
+    - name: "Gate 4 -- node identity: remove this node's controller directory"
+      ansible.builtin.file:
+        path: "{{ _ni_dir.path }}"
+        state: absent
+      when: _ni_dir is defined and _ni_dir.path is defined
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false

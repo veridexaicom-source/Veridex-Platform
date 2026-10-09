@@ -46,6 +46,7 @@ malformed input (including duplicate JSON keys).
 from __future__ import annotations
 
 import argparse
+import datetime
 import ipaddress
 import json
 import pathlib
@@ -190,6 +191,11 @@ VARIABLE_ASSIGN = re.compile(r"\b(%s)\s*=(?!=)" % "|".join(IDENTITY_VARIABLES))
 VARS_FILES = re.compile(r"\bvars_files\b")
 INCLUDE_VARS = re.compile(r"\binclude_vars\b")
 # The two files that load sibling role defaults; their path arguments are not checked (residual).
+# The one read-only verifier that has to name the checker's own flags (`--node-name`, `--config`) and the
+# k3s drop-in directory it looks for (unit 11 D9). Only the line-text rules (check 12 and the drop-in
+# mention) are skipped for it; every other rule, including rule 15a (a writer naming a k3s path), still
+# applies. tests/test_verify_node_identity.py asserts that it contains no writer of a k3s path.
+READ_ONLY_VERIFIERS = frozenset({"ansible/roles/verify-cluster/tasks/node-identity.yml"})
 ALLOWED_INCLUDE_VARS = frozenset({
     "ansible/roles/etcd-s3-backup/tasks/main.yml",
     "ansible/roles/verify-cluster/tasks/main.yml",
@@ -222,6 +228,7 @@ NODE_NAME = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 ENV_LINE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 SHOW_LINE = re.compile(r"([A-Za-z][A-Za-z0-9]*)=(.*)")
 ARGV = re.compile(r"argv\[\]=(.*?) ; ")
+RENEW_TIME = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d{1,9})?Z")
 ENV_FILE_ENTRY = re.compile(r"(\S+) \(ignore_errors=(yes|no)\)")
 
 
@@ -665,7 +672,7 @@ def scan_ansible(repo: pathlib.Path) -> list[str]:
                 failures += environment_failures(rel, document)
                 for name, value in definitions(document, names):
                     failures += value_failures(rel, name, value)
-                if isinstance(document, (dict, list)):
+                if isinstance(document, (dict, list)) and rel not in READ_ONLY_VERIFIERS:
                     for parent, string in decoded_strings(document):
                         for part in string.splitlines() or [string]:
                             failures += text_failures(rel, f"{rel} (decoded)", part, parent=parent, decoded=True)
@@ -673,7 +680,8 @@ def scan_ansible(repo: pathlib.Path) -> list[str]:
             if line.strip().startswith(("#", "{#")):
                 continue
             where = f"{rel}:{lineno}"
-            failures += text_failures(rel, where, line)
+            if rel not in READ_ONLY_VERIFIERS:
+                failures += text_failures(rel, where, line)
             if rel not in REGISTER_FILES:
                 for match in list(VARIABLE_KEY.finditer(line)) + list(VARIABLE_ASSIGN.finditer(line)):
                     failures.append(f"check 13: {where} defines `{match.group(1)}`, which only the "
@@ -882,6 +890,60 @@ def check_nodes(nodes: dict, hosts: dict[str, str], network: ipaddress.IPv4Netwo
     return failures
 
 
+LEASE_MAX_AGE_SECONDS = 300  # ASSUMED threshold; kubelet renews its node lease about every ten seconds
+
+
+def parse_renew_time(value) -> float | None:
+    """Seconds since the epoch of an RFC 3339 `renewTime` (with or without fractional seconds), else None."""
+    if not isinstance(value, str):
+        return None
+    match = RENEW_TIME.fullmatch(value)
+    if not match:
+        return None
+    try:
+        parsed = datetime.datetime.strptime(match.group(1), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return None
+    return parsed.timestamp()
+
+
+def check_node_health(nodes: dict, leases: dict, now: int) -> list[str]:
+    """Checks 9 and 10 (D9): every node is Ready and its node Lease was renewed within five minutes.
+    `now` is the epoch the caller read from the cluster's own host, not the controller's clock."""
+    items = nodes.get("items")
+    lease_items = leases.get("items")
+    if not isinstance(items, list) or not isinstance(lease_items, list):
+        raise InputError("--nodes or --leases is not a list (kubectl get ... -o json)")
+    failures: list[str] = []
+    by_name = {}
+    for lease in lease_items:
+        if isinstance(lease, dict):
+            name = (lease.get("metadata") or {}).get("name")
+            if name in by_name:
+                failures.append(f"check 10: node lease {clip(name)} appears twice")
+            by_name[name] = lease
+    for item in items:
+        if not isinstance(item, dict):
+            raise InputError("--nodes holds an entry that is not an object")
+        name = (item.get("metadata") or {}).get("name")
+        conditions = (item.get("status") or {}).get("conditions") or []
+        ready = [c.get("status") for c in conditions if isinstance(c, dict) and c.get("type") == "Ready"]
+        if ready != ["True"]:
+            failures.append(f"check 9: {clip(name)} is not Ready")
+        lease = by_name.get(name)
+        if lease is None:
+            failures.append(f"check 10: {clip(name)} has no node lease")
+            continue
+        renewed = parse_renew_time((lease.get("spec") or {}).get("renewTime"))
+        if renewed is None:
+            failures.append(f"check 10: {clip(name)} has no readable lease renewTime")
+        elif now - renewed > LEASE_MAX_AGE_SECONDS:
+            failures.append(f"check 10: {clip(name)} lease was last renewed more than {LEASE_MAX_AGE_SECONDS} seconds ago")
+        elif renewed - now > LEASE_MAX_AGE_SECONDS:
+            failures.append(f"check 10: {clip(name)} lease renewTime is more than {LEASE_MAX_AGE_SECONDS} seconds in the future")
+    return failures
+
+
 def register_network(group_vars) -> ipaddress.IPv4Network:
     cidr = group_vars.get("private_network_cidr") if isinstance(group_vars, dict) else None
     try:
@@ -890,14 +952,20 @@ def register_network(group_vars) -> ipaddress.IPv4Network:
         raise InputError(f"{GROUP_VARS_FILE} has no valid private_network_cidr") from exc
 
 
-def run_live(repo: pathlib.Path, kube_system: pathlib.Path, nodes: pathlib.Path) -> list[str]:
+def run_live(repo: pathlib.Path, kube_system: pathlib.Path, nodes: pathlib.Path,
+             leases: pathlib.Path | None = None, now: int | None = None) -> list[str]:
+    if (leases is None) != (now is None):
+        raise InputError("--leases and --now are given together or not at all")
     group_vars = load_yaml(repo / GROUP_VARS_FILE)
     expected_uid = group_vars.get("verify_cluster_expected_kube_system_uid") if isinstance(group_vars, dict) else None
     mismatch = check_target(load_json(kube_system), expected_uid)
     if mismatch:
         return mismatch  # never compare nodes from an unidentified cluster
-    return check_nodes(load_json(nodes), inventory_hosts(load_yaml(repo / HOSTS_FILE)),
-                       register_network(group_vars))
+    node_list = load_json(nodes)
+    failures = check_nodes(node_list, inventory_hosts(load_yaml(repo / HOSTS_FILE)), register_network(group_vars))
+    if leases is not None:
+        failures += check_node_health(node_list, load_json(leases), now)
+    return failures
 
 
 class RenderContext:
@@ -1326,6 +1394,9 @@ def main(argv: list[str] | None = None) -> int:
     live.add_argument("--kube-system", type=pathlib.Path, required=True,
                       help="kubectl get namespace kube-system -o json")
     live.add_argument("--nodes", type=pathlib.Path, required=True, help="kubectl get nodes -o json")
+    live.add_argument("--leases", type=pathlib.Path, default=None,
+                      help="kubectl -n kube-node-lease get leases -o json (adds checks 9 and 10; needs --now)")
+    live.add_argument("--now", type=int, default=None, help="epoch seconds read on a cluster host (with --leases)")
     for name, helptext in (("rendered", "judge one rendered k3s config (rules R1-R7, R9, R10)"),
                            ("host", "judge the files on one node (rule R8 and the rendered rules)")):
         node = sub.add_parser(name, help=helptext)
@@ -1359,7 +1430,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.mode == "host":
             failures = run_host(args)
         else:
-            failures = run_live(args.repo, args.kube_system, args.nodes)
+            failures = run_live(args.repo, args.kube_system, args.nodes, args.leases, args.now)
     except InputError as exc:
         print(f"INPUT ERROR: {exc}", file=sys.stderr)
         return 2

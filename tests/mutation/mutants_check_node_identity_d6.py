@@ -198,3 +198,39 @@ MUTANTS = [
 # carriage return, so `rstrip("\r")` in `parse_show` changes nothing.
 # Also removed as equivalent: an empty --dropin path is rejected by read_input (an input error, exit 2) even
 # without the explicit check; the test still pins exit 2.
+
+D9_MUTANTS = [
+    ("health: lease age limit raised", "LEASE_MAX_AGE_SECONDS = 300", "LEASE_MAX_AGE_SECONDS = 301"),
+    ("health: lease age limit lowered", "LEASE_MAX_AGE_SECONDS = 300", "LEASE_MAX_AGE_SECONDS = 299"),
+    ("health: non-string renewTime accepted", "    if not isinstance(value, str):\n        return None\n    match = RENEW_TIME", "    match = RENEW_TIME"),
+    ("health: renewTime needs fractions", r'(?:\.\d{1,9})?Z")', r'\.\d{1,9}Z")'),
+    ("health: renewTime ignores the Z", r'(?:\.\d{1,9})?Z")', r'(?:\.\d{1,9})?")'),
+    ("health: renewTime read as local time", ").replace(tzinfo=datetime.timezone.utc)", ").replace(tzinfo=None)"),
+    ("health: bad date format tolerated", '    except ValueError:\n        return None\n    return parsed.timestamp()', '    except ValueError:\n        return 0.0\n    return parsed.timestamp()'),
+    ("health: non-lists tolerated", 'if not isinstance(items, list) or not isinstance(lease_items, list):\n        raise InputError("--nodes or --leases is not a list (kubectl get ... -o json)")', "pass"),
+    ("health: duplicate leases tolerated", 'if name in by_name:\n                failures.append(f"check 10: node lease {clip(name)} appears twice")', "if False:\n                pass"),
+    ("health: node entries not validated", 'if not isinstance(item, dict):\n            raise InputError("--nodes holds an entry that is not an object")', "if False:\n            pass"),
+    ("health: any Ready value passes", 'if ready != ["True"]:', "if not ready:"),
+    ("health: Ready may repeat", 'if ready != ["True"]:', 'if "True" not in ready:'),
+    ("health: Ready unchecked", 'if ready != ["True"]:', "if False:"),
+    ("health: missing lease tolerated", 'failures.append(f"check 10: {clip(name)} has no node lease")\n            continue', "continue"),
+    ("health: missing lease falls through", 'failures.append(f"check 10: {clip(name)} has no node lease")\n            continue', 'failures.append(f"check 10: {clip(name)} has no node lease")'),
+    ("health: unreadable renewTime tolerated", 'if renewed is None:\n            failures.append', "if False:\n            failures.append"),
+    ("health: age boundary inclusive", "elif now - renewed > LEASE_MAX_AGE_SECONDS:", "elif now - renewed >= LEASE_MAX_AGE_SECONDS:"),
+    ("health: stale lease tolerated", "elif now - renewed > LEASE_MAX_AGE_SECONDS:", "elif False:"),
+    ("health: future boundary inclusive", "elif renewed - now > LEASE_MAX_AGE_SECONDS:", "elif renewed - now >= LEASE_MAX_AGE_SECONDS:"),
+    ("health: future lease tolerated", "elif renewed - now > LEASE_MAX_AGE_SECONDS:", "elif False:"),
+    ("live: leases without now tolerated", 'if (leases is None) != (now is None):\n        raise InputError', "if False:\n        raise InputError"),
+    ("live: health checks never run", "    if leases is not None:\n        failures += check_node_health", "    if False:\n        failures += check_node_health"),
+    ("live: health checks always run", "    if leases is not None:\n        failures += check_node_health", "    if True:\n        failures += check_node_health"),
+    ("live: health checks on a different node list", "check_node_health(node_list, load_json(leases), now)", "check_node_health({'items': []}, load_json(leases), now)"),
+    ("live: now argument ignored", "check_node_health(node_list, load_json(leases), now)", "check_node_health(node_list, load_json(leases), 0)"),
+    ("cli: leases not passed", "args.nodes, args.leases, args.now)", "args.nodes, None, None)"),
+    ("exempt: every file exempt from line rules", "            if rel not in READ_ONLY_VERIFIERS:\n                failures += text_failures(rel, where, line)", "            if False:\n                failures += text_failures(rel, where, line)"),
+    ("exempt: no file exempt from line rules", "            if rel not in READ_ONLY_VERIFIERS:\n                failures += text_failures(rel, where, line)", "            if True:\n                failures += text_failures(rel, where, line)"),
+    ("exempt: every file exempt from decoded rules", "if isinstance(document, (dict, list)) and rel not in READ_ONLY_VERIFIERS:", "if False:"),
+    ("exempt: no file exempt from decoded rules", "if isinstance(document, (dict, list)) and rel not in READ_ONLY_VERIFIERS:", "if isinstance(document, (dict, list)):"),
+    ("exempt: a second file exempt", 'READ_ONLY_VERIFIERS = frozenset({"ansible/roles/verify-cluster/tasks/node-identity.yml"})', 'READ_ONLY_VERIFIERS = frozenset({"ansible/roles/verify-cluster/tasks/node-identity.yml", "ansible/roles/verify-cluster/tasks/other.yml"})'),
+    ("exempt: whole role exempt", 'READ_ONLY_VERIFIERS = frozenset({"ansible/roles/verify-cluster/tasks/node-identity.yml"})', 'READ_ONLY_VERIFIERS = frozenset({"ansible/roles/verify-cluster/tasks/node-identity.yml", "ansible/roles/verify-cluster/tasks/main.yml"})'),
+]
+MUTANTS += D9_MUTANTS

@@ -6,6 +6,7 @@ which must fail. Malformed input must exit 2, never pass.
 """
 
 import copy
+import datetime
 import importlib.util
 import io
 import json
@@ -3324,6 +3325,205 @@ class D6SurvivorHostTests(unittest.TestCase):
         fx.ip = "198.51.100.10"
         code, _, err = self.host(fx)
         self.assertEqual(code, 2, err)
+
+
+class NodeHealthTests(unittest.TestCase):
+    """Checks 9 (Ready) and 10 (node lease age) of live mode, used by D9."""
+
+    NOW = 1791547200  # 2026-10-09T12:00:00Z
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        fixture_repo(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def ready_nodes(self):
+        nodes = copy.deepcopy(GOOD_NODES)
+        for item in nodes["items"]:
+            item["status"]["conditions"] = [{"type": "Ready", "status": "True"}]
+        return nodes
+
+    def leases(self, ages=None):
+        ages = ages or {}
+        items = []
+        for name in ("s1", "s2", "a1"):
+            when = datetime.datetime.fromtimestamp(self.NOW - ages.get(name, 10), datetime.timezone.utc)
+            items.append({"metadata": {"name": name}, "spec": {"renewTime": when.strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"}})
+        return {"kind": "LeaseList", "items": items}
+
+    def health(self, nodes=None, leases=None, now=None):
+        return cni.check_node_health(nodes or self.ready_nodes(), leases or self.leases(), self.NOW if now is None else now)
+
+    def test_a_healthy_cluster_passes(self):
+        self.assertEqual(self.health(), [])
+
+    def test_a_node_that_is_not_ready_fails(self):
+        for status in ("False", "Unknown", "true", ""):
+            nodes = self.ready_nodes()
+            nodes["items"][1]["status"]["conditions"] = [{"type": "Ready", "status": status}]
+            failures = self.health(nodes)
+            self.assertEqual(len(failures), 1, status)
+            self.assertIn("check 9: 's2' is not Ready", failures[0])
+
+    def test_a_missing_or_repeated_ready_condition_fails(self):
+        nodes = self.ready_nodes()
+        nodes["items"][0]["status"]["conditions"] = []
+        self.assertIn("check 9: 's1' is not Ready", self.health(nodes)[0])
+        nodes["items"][0]["status"]["conditions"] = [{"type": "Ready", "status": "True"}, {"type": "Ready", "status": "True"}]
+        self.assertIn("check 9: 's1' is not Ready", self.health(nodes)[0])
+        del nodes["items"][0]["status"]["conditions"]
+        self.assertIn("check 9: 's1' is not Ready", self.health(nodes)[0])
+
+    def test_other_conditions_do_not_count(self):
+        nodes = self.ready_nodes()
+        nodes["items"][0]["status"]["conditions"] = [{"type": "MemoryPressure", "status": "True"},
+                                                     {"type": "Ready", "status": "True"}]
+        self.assertEqual(self.health(nodes), [])
+        nodes["items"][0]["status"]["conditions"] = [{"type": "MemoryPressure", "status": "True"}]
+        self.assertIn("check 9", self.health(nodes)[0])
+
+    def test_lease_age_boundaries(self):
+        self.assertEqual(self.health(leases=self.leases({"s1": 300})), [])
+        failures = self.health(leases=self.leases({"s1": 301}))
+        self.assertEqual(len(failures), 1)
+        self.assertIn("check 10: 's1' lease was last renewed more than 300 seconds ago", failures[0])
+        self.assertEqual(self.health(leases=self.leases({"s1": -300})), [])
+        failures = self.health(leases=self.leases({"s1": -301}))
+        self.assertIn("in the future", failures[0])
+
+    def test_a_missing_lease_fails(self):
+        leases = self.leases()
+        leases["items"] = leases["items"][1:]
+        self.assertIn("check 10: 's1' has no node lease", self.health(leases=leases)[0])
+
+    def test_a_repeated_lease_fails(self):
+        leases = self.leases()
+        leases["items"].append(copy.deepcopy(leases["items"][0]))
+        self.assertTrue(any("appears twice" in f for f in self.health(leases=leases)))
+
+    def test_an_unreadable_renew_time_fails(self):
+        for value in (None, "", "yesterday", "2026-10-09T12:00:00", "2026-13-40T99:00:00Z", 5, "2026-10-09T12:00:00+00:00"):
+            leases = self.leases()
+            leases["items"][0]["spec"]["renewTime"] = value
+            failures = self.health(leases=leases)
+            self.assertEqual(len(failures), 1, value)
+            self.assertIn("no readable lease renewTime", failures[0])
+
+    def test_renew_time_without_fractions_is_accepted(self):
+        leases = self.leases()
+        leases["items"][0]["spec"]["renewTime"] = "2026-10-09T11:59:59Z"
+        self.assertEqual(self.health(leases=leases), [])
+
+    def test_parse_renew_time(self):
+        self.assertEqual(cni.parse_renew_time("2026-10-09T12:00:00Z"), self.NOW)
+        self.assertEqual(cni.parse_renew_time("2026-10-09T12:00:00.123456Z"), self.NOW)
+        self.assertIsNone(cni.parse_renew_time("2026-10-09 12:00:00Z"))
+
+    def test_non_lists_are_input_errors(self):
+        for nodes, leases in (({}, self.leases()), (self.ready_nodes(), {}), ({"items": {}}, self.leases())):
+            with self.assertRaises(cni.InputError):
+                cni.check_node_health(nodes, leases, self.NOW)
+        with self.assertRaises(cni.InputError):
+            cni.check_node_health({"items": ["x"]}, self.leases(), self.NOW)
+
+    def cli(self, nodes, leases, extra=()):
+        files = {}
+        for label, data in (("ns", GOOD_NS), ("nodes", nodes), ("leases", leases)):
+            path = self.root / f"{label}.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            files[label] = str(path)
+        args = ["--repo", str(self.root), "live", "--kube-system", files["ns"], "--nodes", files["nodes"]]
+        if leases is not None:
+            args += ["--leases", files["leases"], "--now", str(self.NOW)]
+        return run(args + list(extra))
+
+    def test_the_cli_runs_checks_9_and_10_only_when_asked(self):
+        nodes = self.ready_nodes()
+        nodes["items"][0]["status"]["conditions"] = [{"type": "Ready", "status": "False"}]
+        code, out, _ = self.cli(nodes, None)
+        self.assertEqual(code, 0, out)  # no --leases: the original checks only
+        code, out, _ = self.cli(nodes, self.leases())
+        self.assertEqual(code, 1, out)
+        self.assertIn("check 9", out)
+        code, out, _ = self.cli(self.ready_nodes(), self.leases())
+        self.assertEqual(code, 0, out)
+
+    def test_leases_and_now_go_together(self):
+        for extra in (["--leases", str(self.root / "x.json")], ["--now", "5"]):
+            (self.root / "ns.json").write_text(json.dumps(GOOD_NS), encoding="utf-8")
+            (self.root / "nodes.json").write_text(json.dumps(self.ready_nodes()), encoding="utf-8")
+            code, _, err = run(["--repo", str(self.root), "live", "--kube-system", str(self.root / "ns.json"),
+                                "--nodes", str(self.root / "nodes.json"), *extra])
+            self.assertEqual(code, 2, err)
+
+    def test_an_unidentified_cluster_never_reaches_the_health_checks(self):
+        bad = {"kind": "Namespace", "metadata": {"name": "kube-system", "uid": "other"}}
+        for label, data in (("ns", bad), ("nodes", self.ready_nodes()), ("leases", self.leases({"s1": 9999}))):
+            (self.root / f"{label}.json").write_text(json.dumps(data), encoding="utf-8")
+        code, out, _ = run(["--repo", str(self.root), "live", "--kube-system", str(self.root / "ns.json"), "--nodes",
+                            str(self.root / "nodes.json"), "--leases", str(self.root / "leases.json"), "--now", str(self.NOW)])
+        self.assertEqual(code, 1)
+        self.assertNotIn("check 10", out)
+
+
+class ReadOnlyVerifierTests(unittest.TestCase):
+    """The single exemption for the D9 verifier file: line-text rules only, nothing else."""
+
+    VERIFIER = "ansible/roles/verify-cluster/tasks/node-identity.yml"
+    OTHER = "ansible/roles/verify-cluster/tasks/other.yml"
+    NAMING = ('- name: read\n  ansible.builtin.stat:\n    path: "/etc/rancher/k3s/config.yaml.d"\n'
+              '- name: run\n  ansible.builtin.command:\n    argv: [x, "--node-name", y, "--config", z]\n')
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        fixture_repo(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def put(self, rel, text):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    def test_the_exemption_is_exactly_one_reviewed_path(self):
+        self.assertEqual(cni.READ_ONLY_VERIFIERS, frozenset({self.VERIFIER}))
+
+    def test_the_verifier_may_name_the_checker_flags_and_the_drop_in_directory(self):
+        self.put(self.VERIFIER, self.NAMING)
+        self.assertEqual(cni.scan_ansible(self.root), [])
+
+    def test_any_other_file_naming_them_is_flagged(self):
+        self.put(self.OTHER, self.NAMING)
+        failures = cni.scan_ansible(self.root)
+        self.assertTrue(any("config.yaml.d" in f for f in failures), failures)
+        self.assertTrue(any("--node-name" in f for f in failures), failures)
+
+    def test_the_decoded_string_rules_are_also_skipped_only_for_the_verifier(self):
+        text = '- name: x\n  ansible.builtin.debug:\n    msg: "{{ a ~ b }} --node-ip"\n'
+        self.put(self.VERIFIER, text)
+        self.assertEqual(cni.scan_ansible(self.root), [])
+        self.put(self.VERIFIER, "")
+        self.put(self.OTHER, text)
+        self.assertTrue(cni.scan_ansible(self.root))
+
+    def test_the_verifier_still_may_not_write_a_k3s_path(self):
+        self.put(self.VERIFIER, '- name: write\n  ansible.builtin.copy:\n    dest: "/etc/rancher/k3s/config.yaml"\n    content: x\n')
+        self.assertTrue(any("rule 15a" in f for f in cni.check_k3s_writers(self.root)))
+
+    def test_the_verifier_still_may_not_define_an_address_variable(self):
+        self.put(self.VERIFIER, "- ansible.builtin.set_fact:\n    private_ip: 1.2.3.4\n")
+        self.assertTrue(cni.scan_ansible(self.root))
+
+    def test_the_verifier_still_may_not_use_a_jinja_header(self):
+        self.put(self.VERIFIER, "# jinja2: variable_start_string:'<<'\n- name: x\n  ansible.builtin.debug:\n    msg: y\n")
+        self.assertTrue(any("check 14" in f for f in cni.scan_ansible(self.root)))
+
+    def test_the_real_verifier_file_is_read_only(self):
+        text = (REPO / self.VERIFIER).read_text(encoding="utf-8")
+        for module in ("lineinfile", "blockinfile", "template", "replace", "get_url", "unarchive"):
+            self.assertNotIn(module + ":", text)
+        self.assertEqual(cni.check_k3s_writers(REPO), [])
 
 
 if __name__ == "__main__":
