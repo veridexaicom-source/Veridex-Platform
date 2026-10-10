@@ -1,0 +1,13 @@
+{
+  "all_green": true,
+  "break_glass_actions": [
+    "scale statefulset argocd-application-controller -n argocd --replicas=0",
+    "delete configmap argocd-drill-drift-target -n veridex-policy-test",
+    "scale statefulset argocd-application-controller -n argocd --replicas=1"
+  ],
+  "controller_ready": true,
+  "drift_target_present": true,
+  "replicas": 1,
+  "result": "PASS",
+  "spec_unchanged": true
+}

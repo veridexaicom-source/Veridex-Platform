@@ -101,6 +101,16 @@ jobs:
           python3 scripts/lint-admin-ssh-keys.py
           python3 -m unittest tests/test_new_ghcr_pull_secret.py
           python3 -m unittest tests/test_rotate_auth_jwt_key.py
+          python3 -m unittest tests/test_new_d6_secrets.py
+
+      # Unit 15 D8 (ledger O46): only reviewed Applications may select ksops, each must
+      # match its reviewed shape, and each tree may run only the reviewed generator on
+      # sealed inputs. Deliberately not path-filtered: a new route to the plugin can
+      # appear in any file, so the always-running required job checks it every time.
+      - name: Verify the ksops allowlist and its adversarial tests
+        run: |
+          python3 scripts/verify-sops-age.py
+          python3 -m unittest tests/test_verify_sops_age.py
 
       # Shared agent lessons (docs/governance/agent-lessons-plan.md D2/EG2).
       # Runs on every PR, not only when agent-lessons/ changes: deleting a
@@ -228,7 +238,11 @@ jobs:
 
       - name: Unit-test the plan linters and ingestion contracts
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
-        run: python3 -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_ingestion_classification_schemas.py tests/test_lint_pr_governance.py
+        run: python3 -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_ingestion_classification_schemas.py tests/test_lint_pr_governance.py tests/test_build_phase_adapters.py
+
+      - name: Validate build-phase harness adapters
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
+        run: python3 scripts/check-build-phase-adapters.py --strict
 
       - name: Validate changed plans and phases
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
@@ -237,8 +251,8 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           base=${BASE_SHA:-HEAD^}
-          mapfile -t changed < <(git diff --name-only --diff-filter=AM "$base" "$HEAD_SHA" -- 'docs/**/*.md')
-          mapfile -t added < <(git diff --name-only --diff-filter=A "$base" "$HEAD_SHA" -- 'docs/**/*.md')
+          mapfile -d '' -t changed < <(git -c core.quotePath=false diff --name-only -z --diff-filter=AM "$base" "$HEAD_SHA" -- 'docs/**/*.md')
+          mapfile -d '' -t added < <(git -c core.quotePath=false diff --name-only -z --diff-filter=A "$base" "$HEAD_SHA" -- 'docs/**/*.md')
           python3 scripts/lint-plan-template.py --allow-empty "${changed[@]}"
           python3 scripts/lint-plan-template.py --allow-empty --require-canonical "${added[@]}"
           python3 scripts/lint-plan-integrity.py --allow-empty "${changed[@]}"
