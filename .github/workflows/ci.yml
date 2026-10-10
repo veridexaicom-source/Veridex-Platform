@@ -255,8 +255,9 @@ jobs:
     name: k3s render and node identity tests (unit 11 D7, D9)
     needs: fast-validation
     if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.ansible == 'true'
-    # The tests run ansible-playbook many times (about eight minutes on one core).
-    runs-on: ubuntu-slim
+    # The tests run ansible-playbook many times. ubuntu-slim stops every job at 15 minutes and was too
+    # slow for them (the job was cancelled at 15m17s on 2026-10-10), so this job uses the larger runner.
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

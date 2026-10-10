@@ -152,8 +152,6 @@ MUTANTS = [
     ("host: NeedDaemonReload not in required keys", '    for key in ("NeedDaemonReload", "FragmentPath", "DropInPaths", "ExecStart", "Environment",', '    for key in ("FragmentPath", "DropInPaths", "ExecStart", "Environment",'),
     ("host: DropInPaths not required", '"FragmentPath", "DropInPaths", "ExecStart", "Environment",', '"FragmentPath", "ExecStart", "Environment",'),
     ("host: DefaultEnvironment not required", '"EnvironmentFiles", "DefaultEnvironment"):\n        if key not in properties:', '"EnvironmentFiles"):\n        if key not in properties:'),
-    ("host: repeated properties tolerated", "if key not in (\"ExecStartPre\", \"ExecStart\") and len(values) > 1:", "if False:"),
-    ("host: repeated ExecStart not exempt", "if key not in (\"ExecStartPre\", \"ExecStart\") and len(values) > 1:", "if key not in (\"ExecStartPre\",) and len(values) > 1:"),
     ("host: stale show tolerated", 'if single.get("NeedDaemonReload", "no") != "no":', "if False:"),
     ("host: fragment path unchecked", 'if "FragmentPath" in single and single["FragmentPath"] != f"/etc/systemd/system/{unit}.service":', "if False:"),
     ("host: fragment path of the wrong unit", 'single["FragmentPath"] != f"/etc/systemd/system/{unit}.service"', 'single["FragmentPath"] != "/etc/systemd/system/k3s.service"'),
@@ -243,3 +241,5 @@ ENVFILES_MUTANTS = [
     ("show: only the last EnvironmentFiles line read", 'value = " ".join(properties.get("EnvironmentFiles", []))', 'value = (properties.get("EnvironmentFiles", [""]))[-1]'),
 ]
 MUTANTS += ENVFILES_MUTANTS
+# The two older repeated-property mutants (`host: repeated properties tolerated`, `host: repeated ExecStart not exempt`)
+# were replaced when the exempt list became REPEATED_SHOW_PROPERTIES; the `show:` mutants above cover the same lines.
