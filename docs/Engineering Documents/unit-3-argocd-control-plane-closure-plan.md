@@ -4,9 +4,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` 2026-10-10. Not approved for build. The three scope decisions below are owner-approved; the plan itself still needs Tier 2 review and owner approval. Authorizes nothing |
+| Status | `DRAFT` revision 2, 2026-10-10. Not approved for build. Tier 2 round 1 (REQUEST CHANGES, 10 findings) addressed; a fresh Tier 2 review and the owner's approval are still needed, and the owner must set the residual-risk expiry dates (OD-4). Authorizes nothing |
 | Plan ID | `UC-1` |
-| Plan revision | `1` |
+| Plan revision | `2` (round 1 Tier 2 findings; revision 1 is in Git history, PR #596) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
 | Approver | Not yet approved (scope decisions only: see section 2) |
@@ -27,13 +27,14 @@ Close unit 3 (Argo CD control plane) as Verified for the checks the build plan n
 
 ## 2. Preconditions and Dependencies
 
-Owner decisions, recorded 2026-10-10. The owner was shown a table of three recommendations and replied "approved". The recommendations are quoted here as approved; the owner may change any of them later by a recorded decision.
+Owner decisions, recorded 2026-10-10. These are the agent's recommendations: the agent presented a table of three recommendations and the owner replied with the single word "approved". The text below is the agent's wording of what was approved, not the owner's own words. The owner may change any of them later by a recorded decision.
 
 | ID | Decision (approved) |
 | --- | --- |
 | OD-1 | **Sync windows: none declared, as a deliberate decision.** Reason: all 28 applications use automated sync with self-heal and one operator runs the cluster; a deny window would also block self-heal and root convergence during an incident. Revisit when a second operator or tenant-facing production workload appears. |
 | OD-2 | **Repo-server high availability is a separate hardening phase (`AH-1`, not written), not a blocker for closing unit 3.** The overlay in the owner's main checkout (uncommitted, dated 2026-09-29) has never been reviewed or applied. Live, the repo-server has 1 replica and no PodDisruptionBudget (VERIFIED 2026-10-10). Recorded as a residual risk below. |
-| OD-3 | **Accepted-residual closure for two tests:** the hung-controller test (waits for a liveness probe, which is part of AH-1) and the live firing test of `ArgoCDControllerDown` (a later phase `AD-2`, needs a controller outage over about 4 minutes and its own section 12 authorization). Each carries an owner-set expiry; the suggested review date is 2026-12-31. |
+| OD-3 | **Accepted-residual closure for two tests:** the hung-controller test (waits for a liveness probe, which is part of AH-1) and the live firing test of `ArgoCDControllerDown` (a later phase `AD-2`, needs a controller outage over about 4 minutes and its own section 12 authorization). Each carries an owner-set expiry (OD-4). |
+| OD-4 | **Open: the owner sets the expiry date for each residual risk in section 15 when approving this plan.** The agent suggested 2026-12-31 in chat, but the bare "approved" does not clearly adopt that date, so the plan does not treat it as set. |
 
 Other preconditions:
 
@@ -46,8 +47,8 @@ Other preconditions:
 ### 3.1 In Scope
 
 - D1: add a retry policy to the 11 GitOps-managed Applications that lack one.
-- D2: one `argocd-bootstrap` Ansible change that (a) adds the same retry policy to the Ansible-applied `root` Application and (b) pins the Argo CD images by digest.
-- D3: repository authentication closure (owner revokes the old token; the agent records evidence).
+- D2: one `argocd-bootstrap` Ansible change that (a) adds the retry policy to the Ansible-applied `root` Application, (b) pins every Argo CD image by digest in a rendered copy of the checksum-verified upstream manifest, and (c) installs a fresh, fine-grained, read-only repository token supplied by the owner.
+- D3: repository authentication closure, after D2: the owner revokes the old tokens; the agent records evidence.
 - D4: unit 3 closure record with an evidence table, a residual-risk table and a Tier 2 review.
 
 ### 3.2 Out of Scope
@@ -58,24 +59,26 @@ Other preconditions:
 
 ### 3.3 Prohibited Shortcuts
 
-- Editing any Application in the cluster by hand; changes go through Git, and `root` through the Ansible role.
+- Editing any Application in the cluster by hand; changes go through Git, and `root` through the Ansible role. The one exception is the time-boxed test Application of EG1, created by the owner or under the owner's explicit break-glass authorization, recorded as a `.claude/CLAUDE.md` section 4 mutation with an expiry, and deleted within the window.
 - Reading, printing or handling the repository credential or any Secret.
 - Claiming Verified from rendered manifests alone, or closing without the failure test in EG1.
 - Running D2 without explicit authorization, or while `main` is moving without recording it.
+- Making the test Application a child of `root` or giving it a sync wave. A failing child freezes later waves (the health script reports it Progressing).
 
 ## 4. Processes Activated
 
 | Process | Owner | Trigger | Inputs | Outputs | Failure destination | Change |
 | --- | --- | --- | --- | --- | --- | --- |
-| Failed sync retry | Argo CD | A sync operation fails | Application `syncPolicy.retry` | Retries with backoff, then `Failed` | `ArgoAppDegraded` after 5 minutes | `MODIFIED` (adds retry to 12 applications) |
-| Control-plane reconverge | Ansible `argocd-bootstrap` | Owner-authorized run | Role defaults, pinned digests | Reapplied Argo CD install and `root` | Rollback (section 14) | `MODIFIED` |
+| Failed sync retry | Argo CD | A sync operation fails | Application `syncPolicy.retry` | Retries with backoff (about 6.75 minutes in total), then `Failed` | `ArgoAppReconciliationStale` after 30 minutes of OutOfSync (a failed sync is OutOfSync, not Degraded) | `MODIFIED` (adds retry to 12 applications) |
+| Control-plane reconverge | Ansible `argocd-bootstrap` | Owner-authorized run | Role defaults, a digest-pinned render of the verified manifest, the owner's fresh token | Reapplied Argo CD install, `root` and repository credential | Rollback (section 14) | `MODIFIED` |
 
 ## 5. Invariants
 
-1. Every Application declares `syncPolicy.retry` with a finite limit and bounded backoff, using the same shape as the existing 16.
+1. Every Application declares `syncPolicy.retry` with a finite limit and bounded backoff. The 12 new blocks use limit 5, duration 15s, factor 2, maxDuration 3m, which 15 of the existing 16 already use; `site` uses 10s and 2m and is left unchanged.
 2. No Application's source, destination, project or prune/self-heal setting changes.
 3. The Ansible change is the only path to the live `root` Application and the Argo CD images; no live object is patched by hand.
-4. Images are pinned by digest and the digest is read from the registry at build time, never typed from memory.
+4. Images are pinned by digest. Each digest is the multi-arch index digest read from the registry for the tag at build time, never typed from memory, and is compared with the running pods' `imageID` before the run; any tag drift is recorded.
+   The digest-pinned manifest is produced by substituting images in the checksum-verified upstream `install.yaml` and asserting the exact number of substitutions for each image, including the `copyutil` and `secret-init` init containers, dex and redis. It is applied under the same field manager as the existing install, so a rerun is a no-op.
 5. No secret is read, stored or printed.
 6. Every result is recorded, including failed first attempts.
 
@@ -83,9 +86,9 @@ Other preconditions:
 
 | ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Retry policy on 11 GitOps-managed Applications | GitOps manifest | Platform Engineering | `gitops/infrastructure/` (auth-safeguards, cluster-access, cluster-namespaces, cluster-policies, monitoring, object-safeguards, policy-test, sops-age-validation, traefik, wave6-safeguards, workers-safeguards) | None | B | S | Independent reviewer | Rendered diff; live read; failure test | Reconciled | EG1 | live_runtime | Revert the commit | EG1 PASS |
-| D2 | `root` retry and image digest pins through the Ansible role | Ansible change | Platform Engineering | `ansible/roles/argocd-bootstrap/`, `gitops/bootstrap/root-application.yaml` | D1 | A | M | Independent reviewer | Role check mode; live read before and after | Running | EG2 | live_runtime | Section 14 | EG2 PASS |
-| D3 | Repository authentication closed and evidenced | Evidence | Owner and Platform Engineering | `docs/evidence/unit-3/repo-auth-<UTC stamp>/` | None | B | S | Independent reviewer | Owner action; applications stay Synced | Verified | EG3 | live_runtime | Not applicable | EG3 PASS |
+| D1 | Retry policy on 11 GitOps-managed Applications, with a time-boxed failure test | GitOps manifest and test | Platform Engineering | `gitops/infrastructure/` (auth-safeguards, cluster-access, cluster-namespaces, cluster-policies, monitoring, object-safeguards, policy-test, sops-age-validation, traefik, wave6-safeguards, workers-safeguards) | None | B | S | Independent reviewer | Rendered diff; live read; EG1 failure test | Reconciled | EG1 | live_runtime | Revert the commit | EG1 PASS |
+| D2 | `root` retry, a digest-pinned render of the verified Argo CD manifest, and a fresh read-only repository token, through the Ansible role | Ansible change | Platform Engineering | `ansible/roles/argocd-bootstrap/`, `gitops/bootstrap/root-application.yaml` | D1 | A | M | Independent reviewer | Role check mode; substitution-count assertions; live read before and after | Running | EG2 | live_runtime | Section 14 | EG2 PASS |
+| D3 | Old repository tokens revoked and Applications still syncing, evidenced | Evidence | Owner and Platform Engineering | `docs/evidence/unit-3/repo-auth-<UTC stamp>/` | D2 | B | S | Independent reviewer | Owner action; applications stay Synced | Verified | EG3 | live_runtime | Not applicable | EG3 PASS |
 | D4 | Closure record, residual-risk table, Tier 2 review | Evidence | Platform Engineering | `docs/evidence/unit-3/closure.md` | D1, D2, D3 | B | M | Independent reviewer | Tier 2 review | Verified | EG4 | static | Revert the commit | EG4 PASS |
 
 ## 7. Capability Maturity
@@ -135,10 +138,14 @@ Facts (VERIFIED live 2026-10-10 unless labelled):
 
 - 16 of 28 Applications declare `syncPolicy.retry`; 12 do not: `auth-safeguards`, `cluster-access`, `cluster-namespaces`, `cluster-policies`, `monitoring`, `object-safeguards`, `policy-test`, `root`, `sops-age-validation`, `traefik`, `wave6-safeguards`, `workers-safeguards`.
 - 11 of the 12 are defined under `gitops/infrastructure/` and reconciled by `root` (VERIFIED in Git). `root` is the exception: `gitops/bootstrap/root-application.yaml` is excluded from its own path and applied by the Ansible role (`ansible/roles/argocd-bootstrap/tasks/main.yml`), so a Git edit alone does not change the live `root`. This is why `root` moves with D2.
-- The existing shape (for example `gitops/applications/auth-service.yaml`): `limit: 5`, `backoff: duration 15s, factor 2, maxDuration 3m`; other applications use 10s and 2m. The plan adopts `limit: 5`, `duration: 15s`, `factor: 2`, `maxDuration: 3m` for all 12 so they match.
-- Images (VERIFIED): `quay.io/argoproj/argocd:v3.5.3` (controller, server and others), `ghcr.io/dexidp/dex:v2.45.1`, `public.ecr.aws/docker/library/redis:8.2.3-alpine` are tag-pinned. Only `argocd-repo-server` runs a digest-pinned argocd image. How the Ansible role sets the other images is `UNKNOWN` and is read from the role before D2 is designed in detail.
+- The existing 16 are nearly uniform (VERIFIED by the round 1 review): 15 use `limit: 5`, `duration: 15s`, `factor: 2`, `maxDuration: 3m`; only `site` uses 10s and 2m. The 12 new blocks use the majority shape.
+- Images (VERIFIED live and in the role): `quay.io/argoproj/argocd:v3.5.3`, `ghcr.io/dexidp/dex:v2.45.1` and `public.ecr.aws/docker/library/redis:8.2.3-alpine` are tags. The repo-server main container is still on a tag; only its `ksops` sidecar and init container use digests (`argocd_ksops_*` in the role defaults). The role has no image setting of its own: images come only from the checksum-verified upstream `install.yaml` (`argocd_install_manifest_sha256`), applied server-side with `--force-conflicts`. A separate digest overlay, like the ksops one, would be taken back to the tag on every run, so the pins must be made in a rendered copy of the verified manifest applied under the same manager.
+- Every role run requires `ARGOCD_REPO_USERNAME` and `ARGOCD_REPO_PAT`, validates the token and reapplies the repository credential (`tasks/main.yml`, `repo-credential.yaml.j2`). So D2 installs whatever token the owner exports. Two tokens matter: the pre-move token (repo-move notes) and the current token, which was exposed in a transcript on 2026-09-24, whose rotation the owner declined, and which expires 2026-12-14 (`docs/security/incidents/2026-09-24-argocd-repo-pat-exposed-in-transcript.md`).
+- `argocd-cm` and `argocd-rbac-cm` keys are owned only by the role's field managers (VERIFIED by the round 1 review), so a rerun does not clobber unknown live configuration.
 
-Owning layer: D1 is Kubernetes manifests via Argo CD (section 5 of the operating contract). D2 is Ansible, because the control plane and `root` are Ansible-owned. D3 is evidence of an owner action.
+Owning layer: D1 is Kubernetes manifests via Argo CD (section 5 of the operating contract). D2 is Ansible, because the control plane, `root` and the repository credential are Ansible-owned. D3 is evidence of an owner action.
+
+D2 deploy steps: merging `gitops/bootstrap/root-application.yaml` opens a gap between Git and the live `root` until the role runs, because the role reads it from `origin/main`. The run also needs `argocd_ksops_enabled=true`, which is not in the inventory, or the ksops sidecar would be dropped from the repo-server. Both are part of the D2 authorization.
 
 Rejected alternatives: patching `root` live (hand mutation, drift); adding the repo-server HA overlay here (OD-2); sync windows (OD-1).
 
@@ -152,11 +159,11 @@ Not applicable. The Application schema field `spec.syncPolicy.retry` is existing
 
 ### 8.4 Transactions, Idempotency, and Ordering
 
-D1 first, as ordinary merges: each Application update is idempotent. D2 follows: the role force-applies the upstream install on every run, so rerunning is safe but restarts Argo CD components. D3 is independent and may run in parallel. D4 last.
+D1 first, as ordinary merges: each Application update is idempotent. D2 follows. An unchanged server-side apply is a no-op, so a rerun with unchanged images restarts nothing; the restart comes from the image change. D3 depends on D2, because D2 installs the new token and D3 then revokes the old ones. D4 last.
 
 ### 8.5 Runtime and Capacity Model
 
-The Ansible rerun restarts the controller, server, repo-server, dex, notifications, applicationset and redis once. AR-1 measured a controller restart at 15 s Ready and about 171 s to reconcile all applications. Cluster utilization is low (measured), so capacity is not a constraint.
+The image change rolls all seven Argo CD workloads at about the same time (not one at a time), and each runs one replica, so Argo CD is unavailable until they are Ready. AR-1 measured a controller restart at 15 s Ready and about 171 s to reconcile all applications. Cluster utilization is low (measured), so capacity is not a constraint.
 
 ### 8.6 Immutable, Idempotent, and Repeatable Delivery
 
@@ -170,12 +177,14 @@ Not applicable: single-agent builder with a separate reviewer. D2 is risk tier A
 
 | Failure | Durable state | Caller result | Retry/recovery owner | Reconciliation | Alert threshold |
 | --- | --- | --- | --- | --- | --- |
-| A retry setting is wrong and a sync loops | Application retries up to the limit then `Failed` | Bounded by `limit: 5` and `maxDuration: 3m` | Operator | Revert the commit | `ArgoAppDegraded` after 5 minutes |
+| A retry setting is wrong and a sync loops | Application retries up to the limit then `Failed` | Bounded by `limit: 5` and `maxDuration: 3m` (about 6.75 minutes in total) | Operator | Revert the commit | `ArgoAppReconciliationStale` after 30 minutes OutOfSync; `ArgoAppDegraded` fires only on health Degraded |
 | The Ansible run changes more than the retry and image fields | Control plane differs from plan | Detected by the before and after reads | Operator | Section 14 | None; read comparison |
 | A digest does not match the intended tag | Wrong image pulled | Pods fail to start or run unexpected code | Builder | Verify the digest against the registry for the tag before the run | Pod not Ready |
-| Argo CD cannot restart after the rerun (image pull from `quay.io`, scheduling) | Control plane down; applications keep running | Abort | Operator | Rerun the role at the previous values | None for a stopped controller before AD-1 lands in production; `ArgoCDControllerDown` now exists (P1, logged only) |
+| Argo CD cannot restart after the rerun (image pull from `quay.io`, scheduling) | Control plane down; applications keep running | Abort | Operator | Rerun the role with the previous tags and a valid token exported at that time | `ArgoCDControllerDown` (P1, logged only) |
+| The digest substitution misses or doubles an image reference | Mixed tag and digest, or a wrong image | Caught by the exact substitution-count assertions before any apply | Builder | Fix the render; nothing was applied | Not applicable |
+| The owner exports the wrong, expired or over-scoped token to the role | Repository credential replaced by a bad one | The role's validator fails the run before apply; an over-scoped token is not detected by Argo CD | Owner | Export a valid fine-grained read-only token and rerun | `ArgoAppReconciliationStale` after 30 minutes |
 | `root` retry applied but root diverges from Git | `root` OutOfSync | Visible in status | Operator | Role reapplies from `origin/main` | `ArgoAppReconciliationStale` after 30 minutes |
-| Owner revokes the old token before the new credential works | Repo fetch fails; no Application can sync | Applications stay at the last revision | Owner | Restore access; see D3 order of steps | `ArgoAppReconciliationStale` after 30 minutes |
+| Owner revokes the old tokens before the new credential is installed and working | Repo fetch fails; no Application can sync | Applications stay at the last revision | Owner | D3 runs only after D2; revoke last; if fetches fail, export a valid token and rerun the role | `ArgoAppReconciliationStale` after 30 minutes |
 | The failure test is run against a production Application | Real Application disturbed | Prohibited | Reviewer | Use a disposable Application only | Not applicable |
 
 ## 10. Observability and SLOs
@@ -197,17 +206,17 @@ Not applicable: single-agent builder with a separate reviewer. D2 is risk tier A
 ## 12. Migration and Compatibility
 
 - Current-to-target transition: add one field to 12 Applications; change image references from tags to digests.
-- Mixed-version: during the rerun, components restart one at a time under their Deployments.
+- Mixed-version: during the rerun all workloads roll at once under their own Deployments; the older and newer images differ only by the pin, which resolves the same tag.
 - Cutover and point of no return: none; each change reverts.
 
 ## 13. Exit Gates
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | The 11 GitOps-managed Applications retry failed syncs and stay Synced | D1, INV-1, INV-2 | Reconciled | Read all Applications; one failure test on a disposable Application (method `UNKNOWN`, designed and reviewed before D1 builds: an Application whose sync fails on purpose must show retries up to the limit with backoff, then `Failed`, without touching a production Application) | live_runtime | 39 of 39 reads agree: retry present on 11, others unchanged; 28 of 28 Synced and Healthy; the failure test shows at most 5 retries and a bounded duration | `docs/evidence/unit-3/retry-<UTC stamp>/` | New Application added | `PENDING` |
-| EG2 | `root` has the retry policy and all Argo CD images are digest-pinned, with nothing else changed | D2, INV-3, INV-4 | Running | Read `root` and every `argocd` pod image before and after; compare StatefulSet and Deployment specs | live_runtime | `root` has retry; every container image in `argocd` has a `@sha256:` digest equal to the registry digest for its tag; all workloads 1/1; 28 of 28 Synced and Healthy; no other spec difference | `docs/evidence/unit-3/control-plane-<UTC stamp>/` | Role or version change | `PENDING` |
-| EG3 | The old repository token is revoked and Applications still sync | D3, INV-5 | Verified | Owner revokes; agent reads Application status and revisions | live_runtime | Owner's statement recorded verbatim; 28 of 28 Synced at a revision newer than the revocation; no repo fetch error in Application conditions | `docs/evidence/unit-3/repo-auth-<UTC stamp>/` | Credential change | `PENDING` |
-| EG4 | Closure record is complete and reviewed | D4 | Verified | Tier 2 review of the closure record | static | Evidence table links EG1 to EG3 and the AR-1 and AD-1 results; residual risks each have an owner and an expiry; independent review recorded with no open important findings | `docs/evidence/unit-3/closure.md` | Any change to EG1 to EG3 | `PENDING` |
+| EG1 | The 11 GitOps-managed Applications retry failed syncs and stay Synced | D1, INV-1, INV-2 | Reconciled | Read all Applications. Failure test (pinned, owner-authorized and time-boxed): the owner creates one test Application in project `veridex`, destination `veridex-policy-test`, no sync wave, not a child of `root`, with the same retry block, sourced from a throwaway branch of this repository whose manifest is a NodePort Service that `veridex-deny-nodeport` rejects at admission. Capture `operationState.retryCount` and timestamps, then delete the Application and the branch within 30 minutes. The authorization is recorded under `.claude/CLAUDE.md` section 4 with an expiry | live_runtime | Retry present on 11 and unchanged elsewhere; 28 of 28 Synced and Healthy; the test shows at most 5 retries within about 6.75 minutes, then `Failed`; the test Application and branch are gone afterwards and `root` was unaffected | `docs/evidence/unit-3/retry-<UTC stamp>/` | New Application added | `PENDING` |
+| EG2 | `root` has the retry policy, all Argo CD images are digest-pinned, and nothing else changed | D2, INV-3, INV-4 | Running | Read `root` and every `argocd` container and init container image before and after; compare StatefulSet and Deployment specs; compare each digest with the registry and with the pods' `imageID`; a second role run changes nothing | live_runtime | `root` has retry; every container and init container image in `argocd` has an `@sha256:` digest equal to the registry index digest for its tag; the ksops sidecar is still present; all workloads 1/1; 28 of 28 Synced and Healthy; no other spec difference; the second run reports no change | `docs/evidence/unit-3/control-plane-<UTC stamp>/` | Role or version change | `PENDING` |
+| EG3 | The old repository tokens are revoked and Applications still sync from a fresh fetch | D3, INV-5 | Verified | Owner revokes both the pre-move token and the exposed token (each named by its register entry) after D2; a commit is pushed after the revocation; agent reads Application status | live_runtime | Owner's statement recorded verbatim with the revocation time; 28 of 28 Synced at a revision from the commit pushed after the revocation, with `status.reconciledAt` later than the revocation time; no repo fetch error in Application conditions; the installed token's validator pass (read-only scope) is recorded | `docs/evidence/unit-3/repo-auth-<UTC stamp>/` | Credential change | `PENDING` |
+| EG4 | Closure record is complete, current and reviewed | D4 | Verified | Re-read projects, health customization and sync windows after D2; Tier 2 review of the closure record | static | Re-read: project `default` disabled, `veridex` destinations exact, `readonly` role present, the health customization key present, no sync windows (OD-1); evidence table links EG1 to EG3 and the AR-1 and AD-1 results; residual risks each have an owner and an owner-set expiry date; independent review recorded with no open important findings | `docs/evidence/unit-3/closure.md` | Any change to EG1 to EG3 | `PENDING` |
 
 ## 14. Rollback
 
@@ -217,7 +226,7 @@ Abort or revert on any of: an Application not Synced after a change and not reco
 
 ### 14.2 Application and GitOps Reversal
 
-D1: revert the commit; Argo CD removes the retry blocks. D2: revert the Ansible change and rerun the role (idempotent) at the previous values; the previous image tags are recorded in the evidence before the run.
+D1: revert the commit; Argo CD removes the retry blocks. D2: revert the Ansible change and rerun the role (idempotent) with the previous tags. This is a second full restart of the control plane and needs a valid repository token exported at that time. The previous tags and the pre-change specs are recorded in the evidence before the run.
 
 ### 14.3 Database and Data Handling
 
@@ -235,13 +244,14 @@ Not applicable.
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| Repo-server is a single replica with no PodDisruptionBudget; Redis is single replica (OD-2) | Medium | Argo CD recovers on restart (drill); `ArgoCDControllerDown` covers the controller only | Platform Engineering | Owner to set; suggested review 2026-12-31 | `AH-1` (not written) |
-| Hung controller untested; no liveness probe (OD-3) | Medium | None; stopped-controller alert exists | Platform Engineering | Owner to set; suggested review 2026-12-31 | `AH-1` |
-| `ArgoCDControllerDown` firing and delivery not shown; P1 is logged only (OD-3) | Medium | Unit tests and a live load check | Platform Engineering | Owner to set; suggested review 2026-12-31 | `AD-2` (not written) |
+| Repo-server is a single replica with no PodDisruptionBudget; Redis is single replica (OD-2) | Medium | Argo CD recovers on restart (drill); `ArgoCDControllerDown` covers the controller only | Platform Engineering | Owner-set date required at approval (OD-4) | `AH-1` (not written) |
+| Hung controller untested; no liveness probe (OD-3) | Medium | None; stopped-controller alert exists | Platform Engineering | Owner-set date required at approval (OD-4) | `AH-1` |
+| `ArgoCDControllerDown` firing and delivery not shown; P1 is logged only (OD-3) | Medium | Unit tests and a live load check | Platform Engineering | Owner-set date required at approval (OD-4) | `AD-2` (not written) |
 | No sync windows by decision (OD-1) | Low | Revisit trigger: second operator or tenant-facing production workload | Owner | Revisit on trigger | Not applicable |
 | Reconciled is exempt for the control plane (Ansible-owned) | Low | Owner confirmation 2026-10-09 | Owner | Not applicable | Not applicable |
 | The Cilium probe misclassification is not shown fixed; compensating policy `argocd-allow-health-probes` remains | Medium | Policy is live | Cilium owner | Owner to set | Separate Cilium work |
-| Ansible rerun restarts the control plane once | Medium | Rollback in section 14; explicit authorization | Operator | Each run | This plan |
+| The image change restarts all Argo CD workloads at once; rollback is a second restart | Medium | Rollback in section 14; explicit authorization; low utilization | Operator | Each run | This plan |
+| The current repository token was exposed on 2026-09-24 and expires 2026-12-14; until D2 and D3 run it stays valid | Medium | Owner-accepted risk (incident record) | Owner | 2026-12-14 at the latest | D2 and D3 |
 
 ## 16. Evidence Manifest
 
