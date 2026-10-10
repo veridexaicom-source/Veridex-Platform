@@ -206,7 +206,11 @@ jobs:
 
       - name: Unit-test the plan linters and ingestion contracts
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
-        run: python3 -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_ingestion_classification_schemas.py tests/test_lint_pr_governance.py
+        run: python3 -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_ingestion_classification_schemas.py tests/test_lint_pr_governance.py tests/test_build_phase_adapters.py
+
+      - name: Validate build-phase harness adapters
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
+        run: python3 scripts/check-build-phase-adapters.py --strict
 
       - name: Validate changed plans and phases
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'

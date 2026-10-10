@@ -17,10 +17,23 @@ if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/
   exit 0
 fi
 
+# NUL-delimited with quotePath off: git otherwise C-quotes non-ASCII paths, which breaks every pattern below.
+# --no-renames lists both sides of a move, so moving a file out of a policed path still runs its checks.
+# A failed diff runs everything instead of silently reporting "nothing changed".
+changed=$(mktemp)
+trap 'rm -f "$changed"' EXIT
+if ! git -c core.quotePath=false diff --name-only -z --no-renames "$base" "${HEAD_SHA:-HEAD}" > "$changed"; then
+  for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
+  exit 0
+fi
+
 declare -A hit
-while IFS= read -r path; do
+while IFS= read -r -d '' path; do
   [[ "$path" == .github/workflows/ci.yml || "$path" == .github/scripts/classify-ci-changes.sh ]] && hit[all]=1
   [[ "$path" == AGENTS.md || "$path" == CLAUDE.md || "$path" == docs/governance/* || "$path" == scripts/lint-pr-governance.py || "$path" == tests/test_lint_pr_governance.py || "$path" == .github/PULL_REQUEST_TEMPLATE.md || "$path" == .github/ISSUE_TEMPLATE/* || "$path" == .github/CODEOWNERS ]] && hit[plan]=1
+  # Harness directories (adapters and any shadow entry point) and the build-phase checker: a change there must run the plan job.
+  lower=${path,,}
+  [[ "$lower" == .claude/* || "$lower" == .codex/* || "$lower" == .kilo/* || "$lower" == .kilocode/* || "$lower" == */.claude/* || "$lower" == */.codex/* || "$lower" == */.kilo/* || "$lower" == */.kilocode/* || "$lower" == agents.md || "$lower" == */agents.md || "$lower" == agents.override.md || "$lower" == */agents.override.md || "$lower" == claude.md || "$lower" == */claude.md || "$lower" == claude.local.md || "$lower" == */claude.local.md || "$lower" == gemini.md || "$lower" == */gemini.md || "$path" == scripts/check-build-phase-adapters.py || "$path" == tests/test_build_phase_adapters.py ]] && hit[plan]=1
   [[ "$path" == apps/site/* ]] && hit[site]=1
   [[ "$path" == docs/*.md || "$path" == docs/**/*.md || "$path" == scripts/lint-plan-template.py || "$path" == tests/test_lint_plan_template.py || "$path" == scripts/lint-plan-integrity.py || "$path" == tests/test_lint_plan_integrity.py || "$path" == schemas/ingestion/* || "$path" == tests/test_ingestion_classification_schemas.py || "$path" == scripts/requirements-lint.txt || "$path" == scripts/requirements-plan-tests.txt ]] && hit[plan]=1
   [[ "$path" == kubernetes/* || "$path" == gitops/* || "$path" == docs/architecture/* || "$path" == scripts/lint-namespace* || "$path" == scripts/lint-appproject-* || "$path" == scripts/lint-wave6-* || "$path" == scripts/lint-network-policy-* || "$path" == tests/test_namespace* || "$path" == tests/test_appproject* || "$path" == tests/test_wave6_* || "$path" == tests/test_network_policy_* || "$path" == scripts/check-wave5-wave6-* || "$path" == "docs/Engineering Documents/Initial Stages Plan.txt" || "$path" == tests/test_check_wave5_wave6_* ]] && hit[namespace]=1
@@ -43,7 +56,7 @@ while IFS= read -r path; do
   # outbox: the shared outbox library and its PostgreSQL 18 suite (units 53-54);
   # its subject check (D9) also reads the committed stream and user declarations.
   [[ "$path" == packages/go/outbox/* || "$path" == services/nats-jetstream/declarations/* ]] && hit[outbox]=1
-done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
+done < "$changed"
 
 if [[ ${hit[all]:-0} == 1 ]]; then
   for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
