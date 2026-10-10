@@ -219,6 +219,9 @@ UNIT_NAMES = {"server": "k3s", "agent": "k3s-agent"}
 # The unit shape below is ASSUMED from the k3s installer (not read here); D9's retained
 # observation of a real node fixes it by a reviewed edit, and an unknown shape fails closed.
 K3S_BINARY = "/usr/local/bin/k3s"
+# `systemctl show` prints one line per element for these list properties (first live run, 2026-10-10:
+# the k3s unit lists several environment files).
+REPEATED_SHOW_PROPERTIES = frozenset({"ExecStartPre", "ExecStart", "EnvironmentFiles"})
 REVIEWED_EXEC_START_PRE = frozenset({"-/sbin/modprobe br_netfilter", "-/sbin/modprobe overlay"})
 REVIEWED_DISTRO_DROPINS: frozenset[str] = frozenset()
 REVIEWED_DROPIN = "override.conf"
@@ -1306,7 +1309,7 @@ def check_host(args, context: RenderContext) -> list[str]:
             failures.append(f"R8: the `systemctl show` text has no {key}")
     single = {key: values[0] for key, values in properties.items() if len(values) == 1}
     for key, values in properties.items():
-        if key not in ("ExecStartPre", "ExecStart") and len(values) > 1:
+        if key not in REPEATED_SHOW_PROPERTIES and len(values) > 1:
             failures.append(f"R8: the `systemctl show` text repeats {key}")
     if single.get("NeedDaemonReload", "no") != "no":
         failures.append("R8: the unit needs a daemon-reload, so `systemctl show` is stale")
@@ -1357,7 +1360,7 @@ def check_host(args, context: RenderContext) -> list[str]:
 
     # environment files: each is read only when the unit lists it
     listed = {}
-    value = single.get("EnvironmentFiles", "")
+    value = " ".join(properties.get("EnvironmentFiles", []))  # one line per file in `systemctl show`
     for match in ENV_FILE_ENTRY.finditer(value):
         listed[match.group(1)] = match.group(2)
     if value.strip() and not listed:

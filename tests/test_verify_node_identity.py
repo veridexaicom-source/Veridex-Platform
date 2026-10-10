@@ -264,10 +264,15 @@ class FunctionalTests(unittest.TestCase):
             "DropInPaths": f"/etc/systemd/system/{unit}.service.d/override.conf",
             "ExecStart": exec_entry(f"/usr/local/bin/k3s {role}"),
             "ExecStartPre": exec_entry("/sbin/modprobe br_netfilter", True),
-            "Environment": "", "EnvironmentFiles": f"{unit_dir}/{unit}.service.env (ignore_errors=yes)",
+            "Environment": "",
+            # the real unit lists three files and `systemctl show` prints one line per file
+            "EnvironmentFiles": [f"{self.fx}/{host}/etc-default-{unit} (ignore_errors=yes)",
+                                 f"{self.fx}/{host}/etc-sysconfig-{unit} (ignore_errors=yes)",
+                                 f"{unit_dir}/{unit}.service.env (ignore_errors=yes)"],
         }
         lines.update(override)
-        (self.fx / f"show-{unit}.txt").write_text("\n".join(f"{k}={v}" for k, v in lines.items()) + "\n", encoding="utf-8")
+        text = "".join(f"{k}={item}\n" for k, v in lines.items() for item in (v if isinstance(v, list) else [v]))
+        (self.fx / f"show-{unit}.txt").write_text(text, encoding="utf-8")
 
     def write_cluster(self, mutate=None, lease_age=10):
         now = time.time()

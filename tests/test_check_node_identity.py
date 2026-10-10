@@ -3526,5 +3526,75 @@ class ReadOnlyVerifierTests(unittest.TestCase):
         self.assertEqual(cni.check_k3s_writers(REPO), [])
 
 
+class RealUnitShapeTests(unittest.TestCase):
+    """The shape `systemctl show` had on the real nodes (first live run, 2026-10-10): the k3s unit lists
+    three environment files and `systemctl show` prints one `EnvironmentFiles=` line per file."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        d6_repo(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def fixture(self, role="server"):
+        fx = HostFixture(self.root, role)
+        unit = fx.unit
+        fx.show_lines["EnvironmentFiles"] = [
+            f"/etc/default/{unit} (ignore_errors=yes)",
+            f"/etc/sysconfig/{unit} (ignore_errors=yes)",
+            f"/etc/systemd/system/{unit}.service.env (ignore_errors=yes)",
+        ]
+        return fx
+
+    def test_three_environment_file_lines_pass(self):
+        for role in ("server", "agent"):
+            fx = self.fixture(role)
+            code, out, err = run(fx.args())
+            self.assertEqual(code, 0, (role, out, err))
+
+    def test_the_repeated_lines_are_not_reported_as_a_repeat(self):
+        code, out, _ = run(self.fixture().args())
+        self.assertNotIn("repeats", out)
+        self.assertNotIn("was given but the unit does not load it", out)
+
+    def test_a_file_on_a_later_line_is_still_read_and_judged(self):
+        fx = self.fixture()
+        fx.env["/etc/default/k3s"] = "K3S_NODE_IP=1.2.3.4\n"
+        code, out, _ = run(fx.args())
+        self.assertEqual(code, 1, out)
+        self.assertIn("environment file", out)
+
+    def test_a_file_on_the_first_line_is_still_read_and_judged(self):
+        fx = self.fixture()
+        fx.env["/etc/systemd/system/k3s.service.env"] += "K3S_NODE_IP=1.2.3.4\n"
+        code, out, _ = run(fx.args())
+        self.assertEqual(code, 1, out)
+
+    def test_a_given_file_the_unit_does_not_list_still_fails(self):
+        fx = self.fixture()
+        fx.env["/etc/other/k3s.env"] = "K3S_TOKEN=x\n"
+        code, out, _ = run(fx.args())
+        self.assertEqual(code, 1, out)
+        self.assertIn("does not load it", out)
+
+    def test_a_required_listed_file_that_is_missing_fails_on_any_line(self):
+        fx = self.fixture()
+        fx.show_lines["EnvironmentFiles"][1] = "/etc/sysconfig/k3s (ignore_errors=no)"
+        code, out, _ = run(fx.args())
+        self.assertEqual(code, 1, out)
+        self.assertIn("required environment file", out)
+
+    def test_other_properties_still_may_not_repeat(self):
+        for key in ("FragmentPath", "DropInPaths", "NeedDaemonReload", "Environment"):
+            fx = self.fixture()
+            fx.show_lines[key] = fx.show_lines[key] * 2
+            code, out, _ = run(fx.args())
+            self.assertEqual(code, 1, key)
+            self.assertIn("repeats " + key, out)
+
+    def test_the_repeated_property_set_is_exact(self):
+        self.assertEqual(cni.REPEATED_SHOW_PROPERTIES, frozenset({"ExecStartPre", "ExecStart", "EnvironmentFiles"}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -234,3 +234,12 @@ D9_MUTANTS = [
     ("exempt: whole role exempt", 'READ_ONLY_VERIFIERS = frozenset({"ansible/roles/verify-cluster/tasks/node-identity.yml"})', 'READ_ONLY_VERIFIERS = frozenset({"ansible/roles/verify-cluster/tasks/node-identity.yml", "ansible/roles/verify-cluster/tasks/main.yml"})'),
 ]
 MUTANTS += D9_MUTANTS
+
+ENVFILES_MUTANTS = [
+    ("show: EnvironmentFiles may not repeat", 'REPEATED_SHOW_PROPERTIES = frozenset({"ExecStartPre", "ExecStart", "EnvironmentFiles"})', 'REPEATED_SHOW_PROPERTIES = frozenset({"ExecStartPre", "ExecStart"})'),
+    ("show: ExecStart may not repeat", 'REPEATED_SHOW_PROPERTIES = frozenset({"ExecStartPre", "ExecStart", "EnvironmentFiles"})', 'REPEATED_SHOW_PROPERTIES = frozenset({"ExecStartPre", "EnvironmentFiles"})'),
+    ("show: every property may repeat", "if key not in REPEATED_SHOW_PROPERTIES and len(values) > 1:", "if False:"),
+    ("show: only the first EnvironmentFiles line read", 'value = " ".join(properties.get("EnvironmentFiles", []))', 'value = (properties.get("EnvironmentFiles", [""]))[0]'),
+    ("show: only the last EnvironmentFiles line read", 'value = " ".join(properties.get("EnvironmentFiles", []))', 'value = (properties.get("EnvironmentFiles", [""]))[-1]'),
+]
+MUTANTS += ENVFILES_MUTANTS
