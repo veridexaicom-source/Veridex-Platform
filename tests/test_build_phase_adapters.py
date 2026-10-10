@@ -485,6 +485,9 @@ def native_bash() -> str | None:
     [
         (".claude/skills/x/SKILL.md", True),
         (".Claude/commands/x.md", True),
+        (".claude/commands/build-phase-" + chr(0xFC) + ".md", True),
+        ("src/" + chr(0xFC) + "/AGENTS.md", True),
+        ("src/" + chr(0xFC) + "/AGENTS.override.md", True),
         ("apps/.CODEX/skills/y/SKILL.md", True),
         (".KiloCode/workflows/z.md", True),
         ("AGENTS.override.md", True),
@@ -587,3 +590,19 @@ def test_codeowners_covers_nested_harness_directories() -> None:
     for harness in (".claude", ".codex", ".kilo", ".kilocode"):
         assert f"/{harness}/ " in owners
         assert f"**/{harness}/ " in owners
+
+
+def test_git_failure_warns_locally_and_fails_in_actions(contract, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    checker, root = contract
+    (root / ".git").mkdir()
+
+    def broken(*args, **kwargs):
+        raise OSError("git unavailable")
+
+    monkeypatch.setattr(checker.subprocess, "run", broken)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    assert checker.main() == 0
+    assert "git ls-files failed" in capsys.readouterr().err
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    fails(checker, capsys, "cannot list tracked files")

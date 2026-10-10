@@ -197,13 +197,18 @@ def is_link(path: Path) -> bool:
 
 def tracked_files() -> set[str]:
     """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+    if not (ROOT / ".git").exists():
+        return set()  # an export has no tracked files to miss
     try:
         out = subprocess.run(
             ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True, timeout=60
         ).stdout
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            raise ContractError(f"git ls-files failed ({exc.__class__.__name__}); cannot list tracked files") from exc
+        print("warning: git ls-files failed; committed files in skipped directories were not scanned", file=sys.stderr)
         return set()
-    return {entry for entry in out.decode("utf-8", errors="ignore").split("\0") if entry}
+    return {entry for entry in out.decode("utf-8", errors="ignore").split(chr(0)) if entry}
 
 
 def check_shadow_adapters(errors: list[str]) -> None:

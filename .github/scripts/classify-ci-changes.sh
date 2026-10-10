@@ -18,7 +18,7 @@ if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/
 fi
 
 declare -A hit
-while IFS= read -r path; do
+while IFS= read -r -d '' path; do
   [[ "$path" == .github/workflows/ci.yml || "$path" == .github/scripts/classify-ci-changes.sh ]] && hit[all]=1
   [[ "$path" == AGENTS.md || "$path" == CLAUDE.md || "$path" == docs/governance/* || "$path" == scripts/lint-pr-governance.py || "$path" == tests/test_lint_pr_governance.py || "$path" == .github/PULL_REQUEST_TEMPLATE.md || "$path" == .github/ISSUE_TEMPLATE/* || "$path" == .github/CODEOWNERS ]] && hit[plan]=1
   # Harness directories (adapters and any shadow entry point) and the build-phase checker: a change there must run the plan job.
@@ -46,7 +46,8 @@ while IFS= read -r path; do
   # outbox: the shared outbox library and its PostgreSQL 18 suite (units 53-54);
   # its subject check (D9) also reads the committed stream and user declarations.
   [[ "$path" == packages/go/outbox/* || "$path" == services/nats-jetstream/declarations/* ]] && hit[outbox]=1
-done < <(git diff --name-only "$base" "${HEAD_SHA:-HEAD}")
+# NUL-delimited with quotePath off: git otherwise C-quotes non-ASCII paths, which breaks every pattern above.
+done < <(git -c core.quotePath=false diff --name-only -z "$base" "${HEAD_SHA:-HEAD}")
 
 if [[ ${hit[all]:-0} == 1 ]]; then
   for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
