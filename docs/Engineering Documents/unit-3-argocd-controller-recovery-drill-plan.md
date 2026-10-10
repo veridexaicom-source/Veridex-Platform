@@ -6,12 +6,12 @@
 | --- | --- |
 | Status | `APPROVED` 2026-10-08 for plan and harness (D1). Live drill (D2) authorized by the repository owner on 2026-10-09 in session ("I authorize live drill under .claude/CLAUDE.md §12"); scope, blast radius and expiry are in 8.1. The PVC prune question in 8.1 is answered from Git and rated low risk, `ASSUMED` (the manifest facts are `VERIFIED`, the Argo CD, CNPG and Kubernetes behaviour is `DOCUMENTED`); two live reads remain, both covered by EG1 preflight |
 | Plan ID | `AR-1` |
-| Plan revision | `1` |
+| Plan revision | `2` (2026-10-09: EG3 +2 amendment, drill executed, maturity row and results recorded; revision 1 is in Git history) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
 | Approver | Repository owner, 2026-10-08 ("I approve", in session) |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-09 |
+| Last revised | 2026-10-10 |
 | Target | netcup production cluster, kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, namespace `argocd`, StatefulSet `argocd-application-controller` |
 | Governing decisions | Build plan unit 3 (archived `sequential-service-build-plan.md` section 4: "verify ... controller recovery"); `docs/evidence/sequential-build/units-3-12-closure-2026-10-08.md` (unit 3 not closed); `.claude/CLAUDE.md` sections 4, 9, 10, 12 |
 | Parent plan/register | `sequential-service-build-plan-v2.md`, unit 3, deliverable D2, Exit Gate EG2 |
@@ -120,7 +120,7 @@ VERIFIED live 2026-10-08: StatefulSet `argocd-application-controller` 1/1, all `
 
 ### 7.6 Verified
 
-Met for controller recovery only (2026-10-09, `docs/evidence/unit-3/drill-summary-2026-10-09.md`): E1 crash recovery and E2 bounded outage with drift repair passed; Tier 2 review recorded in `docs/evidence/unit-3/tier2-drill-2026-10-09.md`. Not proven: hung controller, outages over 165 s, node loss. This does not make unit 3 Verified: its other items stay open.
+Met for controller recovery only (2026-10-09, `docs/evidence/unit-3/drill-summary-2026-10-09.md`): E1 crash recovery and E2 bounded outage with drift repair passed; Tier 2 review recorded in `docs/evidence/unit-3/tier2-drill-2026-10-09.md` (REQUEST CHANGES, fixed) and `tier2-pr585-2026-10-10.md` (REQUEST CHANGES, fixed). Not proven: hung controller, outages over 165 s, node loss. This does not make unit 3 Verified: its other items stay open.
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
@@ -232,7 +232,7 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier A (live
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | Preflight is clean | D2, D3, INV-1, INV-6 | Running | Harness `preflight` | live_runtime | 28/28 Synced and Healthy at one revision equal to `origin/main`; no Application has an OutOfSync resource, so a restart has nothing to prune; controller 1/1 and its node recorded; no PVC being deleted; local clock not more than 30 s behind the server and the oldest reconcile age at most 600 s; drift target present and tracked by the named Application (full tracking-id match); no sync operation running; target UID matches; drift target is tracked and disposable | `docs/evidence/unit-3/drill-<UTC stamp>/preflight.json` | New revision, target or window | `PASS` (drill-20261009T170204Z) |
+| EG1 | Preflight is clean | D2, D3, INV-1, INV-6 | Running | Harness `preflight` | live_runtime | 28/28 Synced and Healthy at one revision equal to `origin/main`; no Application has an OutOfSync resource, so a restart has nothing to prune; controller 1/1 and its node recorded; no PVC being deleted; local clock not more than 30 s behind the server and the oldest reconcile age at most 600 s; drift target present and tracked by the named Application (full tracking-id match); no sync operation running; target UID matches; drift target is tracked and disposable | `docs/evidence/unit-3/drill-<UTC stamp>/preflight.json` | New revision, target or window | `PASS` (preflight in each folder: 170204Z at `8b06932` for E1; the preflight.json in 182942Z and 184421Z at `7b55f21` for the E2 runs) |
 | EG2 | E1: controller returns and resumes reconciling | D2, INV-1 | Verified | Delete pod; poll with read-only identity | live_runtime | Ready within 120 s; all 28 apps reconciled within 300 s; 28/28 Synced and Healthy after | `e1.json` | Controller image, config or node change | `PASS` (drill-20261009T171106Z) |
 | EG3 | Neither experiment changes anything else | D2, INV-1 | Verified | Compare snapshots before and after | live_runtime | Zero generation changes (amendment 2026-10-09: in E2 only, the controller StatefulSet generation must rise by exactly 2, from the two scale calls; any other object or amount fails); zero other pod deletions; PVC set and deletion state unchanged; per-Application resource counts unchanged; `origin/main` SHA unchanged; otherwise INVALID, not PASS | `e1.json`, `e2.json` | Same as EG2 | `PASS` (E1 and both passing E2 runs; amended +2 allowance) |
 | EG4 | E2: drift made during the outage is repaired without manual sync | D2, INV-2, INV-3 | Verified | Scale to 0; delete target; scale to 1; poll | live_runtime | Outage at most 300 s; target recreated within 300 s of return; the Application's `operationState.operation.initiatedBy.automated` is true and `operationState.finishedAt` is after the controller returned | `e2.json` | Self-heal setting change on the owning app | `PASS` (drill-20261009T182942Z and 184421Z; first run 171832Z FAIL retained) |
@@ -266,26 +266,28 @@ EG6: replicas 1, spec hash equal to preflight, 28/28 Synced and Healthy, drift t
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| No alert for a stopped controller (`ASSUMED`, EG5 tests) | High | Operator watch during the drill | Platform Engineering | Owner to set | Separate alerting change |
+| No alert for a stopped controller (`VERIFIED` by EG5: none fired during a 68 s outage; `count(argocd_app_info)` shows a gap) | High | None; an `absent(argocd_app_info)` rule would see it | Platform Engineering | Owner to set | Separate alerting change |
 | No liveness probe, limits or PDB on the controller (VERIFIED) | Medium | None | Platform Engineering | Owner to set | Separate Argo CD hardening |
 | Hung controller untested | Medium | None | Platform Engineering | Owner to set | Later drill |
 | On an E2 run where scale to 0 failed, EG3 cannot see outside edits to the controller StatefulSet that net +2 (that run already fails; the end-state spec hash is the backstop) | Low | End-state `spec_unchanged` | Platform Engineering | Not applicable | Later |
-| Thresholds 120 s and 300 s are guesses | Low | First run measures; owner may change | Owner | Before authorization | This plan |
+| Thresholds 120 s and 300 s were provisional; measured: Ready 13 to 15 s, reconcile 171 s, repair under 33 s | Low | Owner may tighten after more runs | Owner | Not applicable | Later |
 | No alarm enforces the outage cap; a SIGKILL, power loss or closed Windows terminal leaves the controller at 0 | Medium | Second terminal and the restore command in 14.2 | Operator | Each run | This plan |
-| Harness never run live; the fake cluster may differ from real Argo CD behaviour | Medium | Preflight first; abort rules; review again before D2 | Platform Engineering | Before D2 | D2 |
+| The fake cluster differed from real Argo CD in one respect: the real API server bumps the StatefulSet generation on each scale (found by the first E2, fixed in PR #584) | Low | Harness now run live three times | Platform Engineering | Not applicable | Later |
 | EG3 sees workloads, pods, PVCs and per-Application resource counts, not every object kind | Low | Resource counts catch a prune inside an Application | Platform Engineering | Not applicable | Later |
-| A single run is one sample | Low | Rerun after any controller change | Platform Engineering | Not applicable | Later |
+| One E1 and two passing E2 runs on 2026-10-09 are few samples | Low | Rerun after any controller change | Platform Engineering | Not applicable | Later |
+| Argo CD images are tag-pinned (`v3.5.3`), so Verified is not tied to a digest | Low | Evidence records the tag and cluster UID | Platform Engineering | Not applicable | Argo CD hardening |
+| The measured repair time (1.0 s) is a polling artefact, and `end-state.json` carries no timestamp | Low | Pod and operation timestamps in the summary | Platform Engineering | Not applicable | Later |
 
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `docs/evidence/unit-3/drill-<UTC stamp>/` (five folders, see the drill summary) | D2, EG1 to EG6 | 1 | `live_runtime` | Harness `8b06932` (preflight, E1) and `7b55f21` (E2) | Not applicable (tag `v3.5.3`) | kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465` | 2026-10-09 17:02Z to 18:44Z | Operator and harness | `drill-argocd-controller.py` | `SHA256SUMS.json` in each folder (visibility.json unhashed) | Repository history | `PASS` | Controller restart and 68 s outage only; main moved between E1 and E2 (owner accepted) |
+| `docs/evidence/unit-3/drill-<UTC stamp>/` (five folders, see the drill summary) | D2, EG1 to EG6 | 1 | `live_runtime` | Harness `8b06932` (preflight, E1) and `7b55f21` (E2); `DOCUMENTED`: inferred from the recorded `main_sha`, no harness version is recorded in the evidence | Not applicable (tag `v3.5.3`) | kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465` | 2026-10-09 17:02Z to 18:48Z | Operator and harness | `drill-argocd-controller.py` | `SHA256SUMS.json` in each folder; `VISIBILITY-SHA256.txt` for visibility.json | Repository history | `PASS` | Controller restart and 68 to 71 s outages only; main moved between E1 and E2 (owner accepted) |
 
 ### Closure Readiness and Verdict Reference
 
 - Mandatory Exit Gates: EG1 to EG7 `PASS`
-- Required capability maturity: met for controller recovery (unit 3 as a whole is not Verified)
+- Required capability maturity: met for controller recovery only. The Drill harness row requires Verified and is still `Coded`. Unit 3 as a whole is not Verified
 - Rollback viability: designed, not rehearsed
 - Residual-risk authorization: pending
 - Evidence Manifest: complete for D2; pending merge of PR #585

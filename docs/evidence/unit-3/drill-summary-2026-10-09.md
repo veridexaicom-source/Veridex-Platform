@@ -13,15 +13,15 @@ Authorized by the repository owner under `.claude/CLAUDE.md` section 12 (in sess
 | E2 rerun after PR #584 | `drill-20261009T182942Z` | PASS: outage 70.9 s, Ready 13.0 s, drift recreated by automation, EG3 clean, end state clean. Found in the worktree while assembling this summary; it was not reported to the builder when it ran |
 | E2 second rerun | `drill-20261009T184421Z` | PASS: outage 68.0 s, Ready 12.9 s, drift recreated by automation (see note below on the 1.0 s figure), EG3 clean, end state clean. EG5 was captured for this run |
 
-## EG5 outage visibility (`drill-20261009T184421Z/visibility.json`, read-only identity via `vm-readonly`)
+## EG5 outage visibility (`drill-20261009T184421Z/visibility.json`, as captured; corrections in `visibility-annotation.md`; hashes in `VISIBILITY-SHA256.txt`)
 
 Corrected after the Tier 2 review (the first reading of this section was wrong).
 
-- `count(argocd_app_info)` at 15 s steps has no data at 18:43:15, 18:43:30, 18:43:45 and 18:44:00 (45 of 49 steps). A gap in the series is the visible sign of a stopped controller. An `absent(argocd_app_info)` style rule would see it; no such rule exists.
+- `count(argocd_app_info)` at 15 s steps has no data at 18:43:15, 18:43:30, 18:43:45 and 18:44:00 (the captured series has 41 points; a later re-query returned 45 of 49). A gap in the series is the visible sign of a stopped controller. An `absent(argocd_app_info)` style rule would see it; no such rule exists.
 - `max(time() - timestamp(argocd_app_info))` peaks at about 59 s every minute before and after the outage (a 60 s scrape cycle). It does not show the outage and is not a usable signal.
 - No `up` series exists for the Argo CD controller (the `controller_up` query returned nothing).
 - No alert named `Argo*` fired in the window; the only firing alert was `Watchdog`. A stopped controller raised no alert. EG5 records this as a finding, not a failure. `ArgoAppReconciliationStale` needs 30 minutes OutOfSync, so it cannot catch an outage like this.
-- Query range 2026-10-09T18:38:00Z to 18:50:00Z, step 15 s. Controller scaled to 0 at about 18:42:32Z (returned 18:43:53Z minus the 68 s outage).
+- Query range 2026-10-09T18:38:00Z to 18:50:00Z, step 15 s. The controller returned at 18:43:53Z after a 68.0 s outage, so it was stopped from about 18:42:45Z.
 
 ## Exit gates (builder's reading; the review decides)
 
