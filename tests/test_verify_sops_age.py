@@ -721,7 +721,7 @@ class KsopsSecondReviewAdversarial(unittest.TestCase):
 
     def test_an_added_finalizer_is_rejected(self) -> None:
         self.edit(self.TW, "  namespace: argocd\n  annotations:", "  namespace: argocd\n  finalizers:\n    - example.invalid/hold\n  annotations:")
-        self.rejected_by("shape", "metadata.finalizers must be exactly")
+        self.rejected_by("shape", "must not carry a finalizer")
 
     def test_an_extra_metadata_key_is_rejected(self) -> None:
         self.edit(self.TW, "  namespace: argocd\n  annotations:", "  namespace: argocd\n  labels:\n    x: y\n  annotations:")
@@ -804,6 +804,26 @@ class KsopsSecondReviewAdversarial(unittest.TestCase):
 
     def test_the_cli_rejects_a_destination_change(self) -> None:
         self.edit(self.TW, "server: https://kubernetes.default.svc", "server: https://attacker.invalid:6443")
+        result = self.cli()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL  every reviewed ksops Application matches its reviewed shape", result.stdout)
+
+    CMC = "gitops/infrastructure/cert-manager-credentials.yaml"
+
+    def test_the_resources_finalizer_on_cert_manager_credentials_is_rejected(self) -> None:
+        # With the finalizer, deleting or reverting the Application would cascade-delete the live Route53 Secret.
+        self.edit(self.CMC, "  namespace: argocd\n  annotations:", "  namespace: argocd\n  finalizers:\n    - resources-finalizer.argocd.argoproj.io\n  annotations:")
+        self.rejected_by("shape", "must not carry a finalizer")
+
+    def test_sops_age_validation_must_keep_exactly_its_finalizer(self) -> None:
+        path = self.root / "gitops/infrastructure/sops-age-validation.yaml"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("resources-finalizer.argocd.argoproj.io", text)
+        path.write_text(text.replace("    - resources-finalizer.argocd.argoproj.io\n", "    - other.invalid/finalizer\n", 1), encoding="utf-8", newline="\n")
+        self.rejected_by("shape", "metadata.finalizers must be exactly")
+
+    def test_the_cli_rejects_a_finalizer_on_cert_manager_credentials(self) -> None:
+        self.edit(self.CMC, "  namespace: argocd\n  annotations:", "  namespace: argocd\n  finalizers:\n    - resources-finalizer.argocd.argoproj.io\n  annotations:")
         result = self.cli()
         self.assertEqual(result.returncode, 1)
         self.assertIn("FAIL  every reviewed ksops Application matches its reviewed shape", result.stdout)

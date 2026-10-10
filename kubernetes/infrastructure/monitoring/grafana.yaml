@@ -10,14 +10,14 @@
 # every dashboard without logging in, publishing node names, capacity and
 # alert state. A login is now required for everything.
 #
-# Admin login is enabled via the grafana-admin-credentials Secret, applied
-# directly to the cluster (kubectl) rather than through GitOps. SOPS + age is
-# the chosen mechanism (gate ledger O5), but Argo CD cannot decrypt it until
-# Gates 21/22 are done, so no secret value is committed here. The password is
-# a generated 32-character value, rotated 2026-09-20 from a weak owner-chosen
-# one -- see docs/security/secret-register.yml (grafana-admin-credentials) for
-# the history. With anonymous access off, that password is the
-# only thing between the public internet and this UI.
+# Admin login is enabled via the grafana-admin-credentials Secret. Until unit 15 D6
+# merges and reconciles it was applied directly to the cluster (kubectl); from then on
+# it is the SOPS-encrypted grafana-admin-credentials.enc.yaml, decrypted by ksops in the
+# monitoring Application, and no secret value is committed here. The password is a
+# generated 32-character value, rotated 2026-09-20 from a weak owner-chosen one -- see
+# docs/security/secret-register.yml (grafana-admin-credentials) for the history. With
+# anonymous access off, that password is the only thing between the public internet
+# and this UI.
 ---
 apiVersion: v1
 kind: ConfigMap

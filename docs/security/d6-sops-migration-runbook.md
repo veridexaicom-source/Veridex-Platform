@@ -30,10 +30,10 @@ Never paste a value into chat, a command argument, a file other than the script'
 
 ## Part 0: one-time tool check
 
-The workstation has no `sops`. Use the pinned version the repository already verifies: `sops` v3.13.3, file `sops-v3.13.3.amd64.exe` from
-`https://github.com/getsops/sops/releases/tag/v3.13.3`, SHA-256 `a4a9a398858fe8b2ef72d9686d930bf7c5cece9be74ad83ac3b53cfdd70e6b1c`
-(from `sops-v3.13.3.checksums.txt` on that release). Download it into an empty folder outside the repository, compare the hash before first use, and pass its path as
-`--sops`.
+Use the pinned `sops` v3.13.3 that the repository verifies: file `sops-v3.13.3.amd64.exe` from `https://github.com/getsops/sops/releases/tag/v3.13.3`, SHA-256
+`a4a9a398858fe8b2ef72d9686d930bf7c5cece9be74ad83ac3b53cfdd70e6b1c` (from `sops-v3.13.3.checksums.txt` on that release). A copy was downloaded and its hash confirmed on
+2026-10-10 at `C:\Users\Daniel\AppData\Local\Temp\kilo\d6-sops\sops-v3.13.3.amd64.exe`; the independent review also reported `~/bin/sops` as v3.13.3. Whichever copy you use, compare
+its SHA-256 before first use and pass its path as `--sops`.
 
 ```powershell
 (Get-FileHash -Algorithm SHA256 -LiteralPath .\sops-v3.13.3.amd64.exe).Hash.ToLower()
@@ -41,7 +41,8 @@ The workstation has no `sops`. Use the pinned version the repository already ver
 
 ## Part 1: Route53 (staging first)
 
-1. In AWS, create a **second** access key for the IAM user `veridex-cert-manager-dns01` (account `372083591392`). An IAM user may hold two. Leave the old key active.
+1. In AWS, create a **second** access key for the IAM user `veridex-cert-manager-dns01` (account `372083591392`). An IAM user may hold two. Leave the old key active: the owner decided on
+   2026-10-10 to keep it ("keep the old aws key"), so this runbook does not deactivate it. An unused active key is exposure, so review whether to retire it after a clean renewal.
 2. In the PR branch checkout (the builder will name it), run in your own terminal, answering the two prompts without echo:
 
    ```
@@ -75,34 +76,79 @@ kubectl get certificate -A
 ```
 
 - `cert-manager-credentials` and `monitoring` should be `Synced` and `Healthy`; both ClusterIssuers `Ready`; certificates `Ready`.
-- Route53 proof: wait for the next renewal or request a staging certificate, and confirm the staging ClusterIssuer solves a DNS-01 challenge with the new key. Only then
-  deactivate the old AWS key (`aws iam update-access-key --user-name veridex-cert-manager-dns01 --access-key-id <old id> --status Inactive`), and delete it after one clean
-  renewal.
+- `monitoring` must show no ComparisonError: `kubectl -n argocd get application monitoring -o jsonpath='{.status.conditions}'` should print nothing. A ComparisonError means the Grafana
+  file failed to decrypt, which freezes the whole Application (see the blast radius under Rollback).
+- Route53 proof. A ClusterIssuer showing `Ready` proves only that its ACME account is registered, **not** that the Route53 key works, and a normal renewal may be weeks away. Prove the key
+  now with a throwaway **staging** certificate. The IAM policy allows TXT changes on any `_acme-challenge.*` name in the zone, so a made-up host name is enough. As an operator action with the
+  break-glass context, apply this temporary resource (it is not part of Git):
+
+  ```yaml
+  apiVersion: cert-manager.io/v1
+  kind: Certificate
+  metadata:
+    name: d6-route53-proof
+    namespace: cert-manager
+  spec:
+    secretName: d6-route53-proof-tls
+    issuerRef: {name: letsencrypt-staging, kind: ClusterIssuer}
+    dnsNames: [d6-proof.veridexeai.com]
+  ```
+
+  Wait for `kubectl -n cert-manager get certificate d6-route53-proof` to show `READY True`, then confirm AWS saw the new key doing Route 53 work:
+  `aws iam get-access-key-last-used --access-key-id <new id>` must show `ServiceName: route53` and a recent time. (`aws iam list-access-keys --user-name veridex-cert-manager-dns01`
+  tells the old key from the new one.) Then delete the temporary certificate and its Secret. The old key is not deactivated by this runbook (owner decision).
 - Grafana reads the password from an environment variable, so a running pod uses whatever value it started with. With the existing password kept, the Secret's value is
   unchanged and no restart is required. A mistyped copy would overwrite the live Secret on the first sync without the running pod noticing, so prove it: restart the pod
   as an operator action recorded against this runbook (`kubectl -n monitoring rollout restart deployment/grafana` with the break-glass context) and log in through the public
-  URL with the password-manager value, letting curl prompt for the password so it does not enter shell history: it must return `200`. If it does not, the old value is still in
-  the password manager. If you chose to rotate instead, the restart is required and the old value must return `401`.
+  URL with the password-manager value, letting curl prompt for the password so it does not enter shell history: it must return `200`. If it does not, the live Secret holds a
+  mistyped value: re-run the script with the correct value and `--rotate`, then PR and merge (the password manager entry is the source). Grafana locks the `admin` account for 5 minutes after
+  5 failed logins, so do not retry in a loop. If you chose to rotate instead, the restart is required and the old value must return `401`.
 
 ```
-curl -s -o /dev/null -w "%{http_code}\n" --user admin https://grafana.veridexeai.com/api/org
+curl.exe -s -o /dev/null -w "%{http_code}\n" --user admin https://grafana.veridexeai.com/api/org
 ```
 
 ## Rollback (read this before merging)
 
-Both Applications have `prune: true`. **Reverting the PR after the Secrets are managed deletes the live Secrets**, which stops certificate issuance and Grafana login.
-Order matters:
+Both Applications have `prune: true`, and the Secrets live inside **SOPS files whose plaintext metadata is covered by sops' integrity check (MAC)**. Two consequences, found by the
+independent review of the D6 PR (2026-10-10):
 
-1. First stop Argo CD pruning the Secret: set `argocd.argoproj.io/sync-options: Prune=false` on the Secret in Git (a one-line PR) or, in an authorized emergency, re-apply
-   the Secret directly.
-2. Only then revert the PR.
-3. Route53: the old AWS key is kept active until the new one is proven, so reactivating it and re-creating `route53-credentials` from it is the fallback. Grafana (kept): the value is
-   unchanged, so rolling back restores nothing new; the password manager entry is the only copy of it. Grafana (if rotated): the old password is not retained by this change.
+- **Never hand-edit a `.enc.yaml` file**, not even its plaintext `metadata`. The MAC covers every value unless the file sets `mac_only_encrypted`, and neither of these files does
+  (read from the sops v3.13.3 source; not run). A hand edit makes ksops fail to decrypt, and the Application then shows a ComparisonError. CI would still pass: the verifier does not
+  check the MAC.
+- **The earlier advice, "set `Prune=false` on the Secret in Git, then revert", does not work.** The verifier rejects the clean ways to do it in Git (`commonAnnotations`, an Application
+  `syncOptions` entry, `automated.prune: false`), the hand edit breaks decryption, and "re-apply the Secret directly" does not stop a prune while `selfHeal: true` is on the child and
+  the root (assumed for Argo CD v3.5.3, not tested).
+
+What to do instead, by situation:
+
+1. **A problem before the first successful sync** (for example a ksops ComparisonError on the new files): a plain revert is safe, because Argo CD tracks nothing yet. Confirm
+   `kubectl -n argocd get application cert-manager-credentials monitoring` shows nothing was ever Synced for the new inputs, then revert.
+2. **A wrong value after sync: roll forward, do not revert.** Run `scripts/new-d6-secrets.py --only <route53|grafana> --rotate` with the correct value, open a PR, merge. For Grafana,
+   restart the Deployment and log in again.
+3. **Removing Argo CD's ownership of Route53 on purpose:** `cert-manager-credentials` has no `resources-finalizer`, so deleting the Application leaves its Secret in place (documented
+   Argo CD behaviour, untested on v3.5.3). First confirm the Application still has no finalizer, revert, wait for the sync, then **confirm the Secret still exists**
+   (`kubectl -n cert-manager get secret route53-credentials`). Do not add a finalizer to it: that turns a revert into a cascade delete of the Secret.
+4. **Removing Argo CD's ownership of Grafana on purpose** (the Secret is inside the `monitoring` Application, so removing the input prunes it):
+   - (a) the operator runs `sops edit` on the file (this decrypts; it recomputes the MAC), adds the annotation `argocd.argoproj.io/sync-options: Prune=false` under `metadata`, merges
+     that, confirms the annotation is live on the Secret, and only then removes the input; or
+   - (b) as a recorded emergency mutation with the break-glass context: `kubectl -n monitoring annotate secret grafana-admin-credentials argocd.argoproj.io/sync-options=Prune=false`,
+     then revert, then remove the annotation. Whether client-side apply keeps an annotation that exists only on the live object is assumed, not tested.
+
+   After either route, **confirm the Secret still exists** (`kubectl -n monitoring get secret grafana-admin-credentials`) before restarting Grafana.
+5. **The Route53 fallback:** the old AWS key stays **active** (owner decision 2026-10-10: "keep the old aws key"). But the first sync overwrites the only copy of the old key's *secret* in
+   the cluster, and AWS never shows an access secret again. The fallback (re-create `route53-credentials` from the old key) therefore works only if you hold the old secret value; whether you do
+   is not recorded here. If you do, restore it by running the script with that value and `--rotate`, then PR and merge, not by a direct `kubectl` change (which `selfHeal` would revert).
+6. **Grafana (kept):** the value is unchanged, so rolling back restores nothing new; the password manager entry is the only copy of it.
+
+**Blast radius to know before merging:** the Grafana file is part of the `monitoring` Application. A bad file (MAC or recipient problem) makes manifest generation fail for the **whole**
+Application (Grafana, Alertmanager, Loki, VictoriaMetrics, Fluent Bit), freezing every monitoring change until it is fixed. It is not destructive by itself. Whether ksops fails closed live on
+a tampered file is untested (the D3 negative cases have not been run).
 
 ## What this runbook does not do
 
 - It does not read, copy or compare the current live values.
 - It does not change the `cert-manager` Application, the Ansible role or the age keys.
-- It does not run the D3 negative cases or the D5 recovery drill.
+- It does not run the D3 negative cases or the D5 recovery drill. The plan's D6 row depends on D3; whether D6 may merge before those cases have run is an owner decision (ledger O47).
 - It has not been exercised with a real `sops` binary: the script's tests use a fake `sops`, and the encryption method (`--filename-override` so the creation rule seals to both
   recipients) is the one `scripts/new-ghcr-pull-secret.py` already uses in production.
