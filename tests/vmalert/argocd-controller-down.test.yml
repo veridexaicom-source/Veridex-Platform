@@ -1,0 +1,124 @@
+# vmalert-tool unittest for ArgoCDControllerDown (argo-reconciliation group,
+# vmalert-deployment.yaml; plan AD-1). Run by scripts/validate-monitoring-configs.py
+# with the vmalert-tool build matching the pinned vmalert; /cfg/rules.yml is
+# the extracted ConfigMap.
+#
+# The real scrape interval for the argocd job is vmagent's default, 60 s, so
+# samples are 1m apart here (interval: 1m) while vmalert evaluates every 30s.
+# Measured with the pinned vmalert-tool on 2026-10-10: two zero samples leave
+# the rule pending (90 s) and quiet; three fire. The drill outages of
+# 2026-10-09 (68 to 71 s) left one or two zero samples and must not page.
+rule_files:
+  - /cfg/rules.yml
+evaluation_interval: 30s
+tests:
+  # 1. Healthy -> must NOT fire.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argocd",instance="argocd-metrics.argocd.svc:8082"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        groupname: argo-reconciliation
+        alertname: ArgoCDControllerDown
+        exp_alerts: []
+
+  # 2. Controller down and staying down (zeros from minute 3 on) -> MUST fire,
+  #    with job and instance from the `up == 0` branch.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argocd",instance="argocd-metrics.argocd.svc:8082"}'
+        values: '1x3 0x14'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: argo-reconciliation
+        alertname: ArgoCDControllerDown
+        exp_alerts:
+          - exp_labels:
+              alertname: ArgoCDControllerDown
+              severity: P1
+              class: argo-reconciliation
+              job: argocd
+              instance: argocd-metrics.argocd.svc:8082
+            exp_annotations:
+              summary: "Argo CD application controller is down or not scraped -- no application is being reconciled and drift is not being repaired"
+
+  # 3. Exactly three zero samples (minutes 4, 5 and 6; the shortest outage that
+  #    fires) -> MUST fire at the evaluation at 6m. Measured: fires at 6m and
+  #    6m30s. (`0x3` would be FOUR zeros: axn gives n+1 values, so counts
+  #    here are written out.)
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argocd",instance="argocd-metrics.argocd.svc:8082"}'
+        values: '1 1 1 1 0 0 0 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        groupname: argo-reconciliation
+        alertname: ArgoCDControllerDown
+        exp_alerts:
+          - exp_labels:
+              alertname: ArgoCDControllerDown
+              severity: P1
+              class: argo-reconciliation
+              job: argocd
+              instance: argocd-metrics.argocd.svc:8082
+            exp_annotations:
+              summary: "Argo CD application controller is down or not scraped -- no application is being reconciled and drift is not being repaired"
+
+  # 4. Exactly two zero samples (minutes 4 and 5), like the drill's 70 s
+  #    outages -> must NOT fire at any evaluation in or after the outage.
+  #    Fails if `for:` is cut to 1m.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argocd",instance="argocd-metrics.argocd.svc:8082"}'
+        values: '1 1 1 1 0 0 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - {eval_time: 4m30s, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 5m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 5m30s, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 6m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 6m30s, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 8m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+
+  # 5. Exactly one zero sample (a routine restart) -> must NOT fire.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argocd",instance="argocd-metrics.argocd.svc:8082"}'
+        values: '1 1 1 1 0 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - {eval_time: 4m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 8m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+
+  # 6. Scrape job removed: other jobs still scraped, no up series for argocd
+  #    -> MUST fire through absent(), with job only. `up == 0` alone matches
+  #    nothing here.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="minio",instance="m0:9000"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: argo-reconciliation
+        alertname: ArgoCDControllerDown
+        exp_alerts:
+          - exp_labels:
+              alertname: ArgoCDControllerDown
+              severity: P1
+              class: argo-reconciliation
+              job: argocd
+            exp_annotations:
+              summary: "Argo CD application controller is down or not scraped -- no application is being reconciled and drift is not being repaired"
+
+  # 7. Another job down while argocd is up -> must NOT fire. Fails if the
+  #    job selector is dropped from `up == 0`.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argocd",instance="argocd-metrics.argocd.svc:8082"}'
+        values: '1x20'
+      - series: 'up{job="minio",instance="m0:9000"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        groupname: argo-reconciliation
+        alertname: ArgoCDControllerDown
+        exp_alerts: []
