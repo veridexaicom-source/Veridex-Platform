@@ -183,3 +183,7 @@ Next: the Builder fixes F1-F5, then a fresh Tier 2 pass on the new exact SHA.
 ## Summary of the review loop
 
 Eight Tier 2 iterations on the universal build-phase checker. Seven were REJECT and the eighth is APPROVE WITH NON-MATERIAL FINDINGS. Commits reviewed, in order: `68dfc85`, `f9eb5bd`, `fd2db53`, `51d3a84`, `6b3a754`, `86f1314`, `7d14c00`, `b35e274`. Maturity of the build-phase capability: Coded. It is committed on branch `chore/universal-build-phase` and not merged, so Declared, Reconciled, Running and live Verified are not claimed.
+
+## Post-review change (not Tier 2 reviewed)
+
+CI on PR #582 failed because `scripts/lint-secret-register.py` rejects the checker reading the `GITHUB_ACTIONS` environment variable ("unresolved secret destination"). The Builder replaced the variable with a `--strict` command-line flag that CI passes (`ci.yml`), added tests for the flag and for the CI invocation, and left everything else unchanged. This delta (checker CLI, `ci.yml` step, three tests) was made after the `b35e274` verdict and has not had a Tier 2 pass; `b35e274`'s verdict does not cover it.

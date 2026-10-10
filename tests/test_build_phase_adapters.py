@@ -592,7 +592,7 @@ def test_codeowners_covers_nested_harness_directories() -> None:
         assert f"**/{harness}/ " in owners
 
 
-def test_git_failure_warns_locally_and_fails_in_actions(contract, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_git_failure_warns_locally_and_fails_when_strict(contract, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
     checker, root = contract
     (root / ".git").mkdir()
 
@@ -600,12 +600,22 @@ def test_git_failure_warns_locally_and_fails_in_actions(contract, capsys, monkey
         raise OSError("git unavailable")
 
     monkeypatch.setattr(checker.subprocess, "run", broken)
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    assert checker.main() == 0
+    assert checker.main([]) == 0
     assert "git ls-files failed" in capsys.readouterr().err
 
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    fails(checker, capsys, "cannot list tracked files")
+    code = checker.main(["--strict"])
+    assert code == 1 and "cannot list tracked files" in capsys.readouterr().err
+
+
+def test_unknown_arguments_are_rejected(contract, capsys) -> None:
+    checker, _ = contract
+    assert checker.main(["--lenient"]) == 2
+    assert "usage" in capsys.readouterr().err
+
+
+def test_ci_runs_the_checker_in_strict_mode() -> None:
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "scripts/check-build-phase-adapters.py --strict" in workflow
 
 
 def run_classifier(repo: Path, **env: str) -> tuple[subprocess.CompletedProcess, list[str]]:

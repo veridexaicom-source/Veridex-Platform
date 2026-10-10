@@ -50,6 +50,7 @@ SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".p
 # Compared case-folded. AGENTS.override.md replaces AGENTS.md for Codex, so it is forbidden outright.
 INSTRUCTION_FILES = {"agents.md", "claude.md", "claude.local.md", "gemini.md"}
 FORBIDDEN_FILES = {"agents.override.md"}
+STRICT = False  # --strict (used by CI): a failed git ls-files is an error, not a warning
 REPARSE_POINT = 0x400  # Windows junctions and other reparse points
 BUILD_PHASE = re.compile(r"build[-_ ]?phase", re.IGNORECASE)
 MAX_SCANNED_BYTES = 1_000_000  # larger files are an error, never skipped
@@ -204,7 +205,7 @@ def tracked_files() -> set[str]:
             ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True, timeout=60
         ).stdout
     except (OSError, subprocess.SubprocessError) as exc:
-        if os.environ.get("GITHUB_ACTIONS") == "true":
+        if STRICT:
             raise ContractError(f"git ls-files failed ({exc.__class__.__name__}); cannot list tracked files") from exc
         print("warning: git ls-files failed; committed files in skipped directories were not scanned", file=sys.stderr)
         return set()
@@ -313,7 +314,13 @@ CHECKS = (
 )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    global STRICT
+    args = [] if argv is None else argv
+    if args not in ([], ["--strict"]):
+        print("usage: check-build-phase-adapters.py [--strict]", file=sys.stderr)
+        return 2
+    STRICT = args == ["--strict"]
     errors: list[str] = []
 
     for required in (AGENTS, STANDARD, WORKFLOW, *ADAPTERS):
@@ -339,4 +346,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
