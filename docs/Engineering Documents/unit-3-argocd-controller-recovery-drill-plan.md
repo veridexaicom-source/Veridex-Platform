@@ -4,20 +4,20 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` 2026-10-08 for plan and harness (D1) only. The live drill (D2) is not authorized; it needs a separate explicit authorization under `.claude/CLAUDE.md` section 12. The PVC prune question in 8.1 remains `UNKNOWN` and must be answered before that authorization |
+| Status | `APPROVED` 2026-10-08 for plan and harness (D1). Live drill (D2) authorized by the repository owner on 2026-10-09 in session ("I authorize live drill under .claude/CLAUDE.md §12"); scope, blast radius and expiry are in 8.1. The PVC prune question in 8.1 is answered from Git and rated low risk, `ASSUMED` (the manifest facts are `VERIFIED`, the Argo CD, CNPG and Kubernetes behaviour is `DOCUMENTED`); two live reads remain, both covered by EG1 preflight |
 | Plan ID | `AR-1` |
 | Plan revision | `1` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
 | Approver | Repository owner, 2026-10-08 ("I approve", in session) |
 | Created | 2026-10-08 |
-| Last revised | 2026-10-08 |
+| Last revised | 2026-10-09 |
 | Target | netcup production cluster, kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, namespace `argocd`, StatefulSet `argocd-application-controller` |
 | Governing decisions | Build plan unit 3 (archived `sequential-service-build-plan.md` section 4: "verify ... controller recovery"); `docs/evidence/sequential-build/units-3-12-closure-2026-10-08.md` (unit 3 not closed); `.claude/CLAUDE.md` sections 4, 9, 10, 12 |
 | Parent plan/register | `sequential-service-build-plan-v2.md`, unit 3, deliverable D2, Exit Gate EG2 |
 | Supersedes | None |
 
-This plan designs a drill. It authorizes nothing. Running it needs the owner's
+This plan designs a drill. It authorizes nothing by itself; the 2026-10-09 authorization is recorded in the Status row and in 8.1. Running it needs the owner's
 explicit authorization under `.claude/CLAUDE.md` section 12, recorded with
 scope, blast radius and expiry.
 
@@ -71,7 +71,7 @@ outage.
 
 ## 5. Invariants
 
-1. No workload outside the drill target changes: no Deployment, StatefulSet or DaemonSet generation changes, and no pod other than the controller is deleted.
+1. No workload outside the drill target changes: no Deployment, StatefulSet or DaemonSet generation changes, and no pod other than the controller is deleted. Amendment 2026-10-09: in E2 only, the controller StatefulSet's own generation must rise by exactly 2 (its two scale calls); that object is the drill target, and any other object or amount is a change. See `docs/evidence/unit-3/e2-first-run-fail-2026-10-09.md`.
 2. The cluster ends with the controller at 1 replica and its StatefulSet spec unchanged.
 3. The harness stops creating outage work at a deadline of 165 seconds after scale-to-0 (the 300-second cap minus a 135-second margin for four kubectl calls of up to 30 seconds each: the drift delete, the absent check, scale to 1 and the confirming read). It rejects `--dwell` above 165. Every kubectl child runs in its own process group, so a Ctrl-C at the terminal reaches this script only and cannot kill the restore command. On Windows only Ctrl-C is shielded: Ctrl-Break also reaches kubectl (VERIFIED by the round 4 reviewer), each press costs one of the 3 restore attempts, and the failure is loud; do not press it during a restore. On Windows, Ctrl-C also waits for the kubectl call that is running (up to 30 seconds inside the outage, 120 seconds elsewhere); the script also holds SIGINT, SIGTERM, SIGHUP and SIGBREAK while it restores replicas to 1 (3 attempts, each confirmed by a read). During that hold, which can last about 210 seconds in the worst case, only SIGKILL stops the script. With slow API calls the outage can still pass 300 seconds: the evidence then records outage_s and EG4 FAILS. That case is detected, not prevented. SIGKILL, power loss and, on Windows, closing the terminal window cannot be handled; the restore command in 14.2 covers them. A few microseconds remain between an error and the start of the hold, in which an interrupt is not held (accepted).
 4. The write identity can perform only the allowed actions, and only after the kube-system UID read through the break-glass file itself equals the expected UID; every other verb is refused before it is sent.
@@ -84,7 +84,7 @@ outage.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Drill harness: read-only observer, allowlisted actions, abort-and-restore | Script and tests | Platform Engineering | `scripts/drill-argocd-controller.py`, `tests/test_drill_argocd_controller.py` | None | A | M | Independent reviewer | Unit and mutation tests against a fake cluster | Coded | EG7 | unit | Revert the commit | EG7 PASS |
 | D2 | Live drill E1 and E2 with retained evidence | Evidence | Platform Engineering | `docs/evidence/unit-3/drill-<UTC stamp>/` | D1, D3 | A | L | Independent reviewer | Live E1 and E2 | Verified | EG1 to EG6 | live_runtime | Section 14 | EG1 to EG6 PASS and review recorded |
-| D3 | Dedicated drift target: one ConfigMap in `veridex-policy-test`, declared in Git, mounted by nothing | GitOps manifest | Platform Engineering | `kubernetes/cluster/policy-test/` (file name fixed when built) | None | A | S | Independent reviewer | Rendered-manifest lint; live: tracked by `policy-test` | Declared | EG1 | static | Revert the commit | EG1 PASS |
+| D3 | Dedicated drift target: one ConfigMap in `veridex-policy-test`, declared in Git, mounted by nothing | GitOps manifest | Platform Engineering | `kubernetes/cluster/policy-test/` (`argocd-drill-drift-target.yaml`) | None | A | S | Independent reviewer | Rendered-manifest lint; live: tracked by `policy-test` | Declared | EG1 | static | Revert the commit | EG1 PASS |
 
 ## 7. Capability Maturity
 
@@ -151,7 +151,16 @@ Rejected alternatives: GitOps-delivered Job with delete rights (grants standing 
 
 Why a restart should be safe, `ASSUMED` until D2: on start the controller rebuilds its cache and compares Git to live. With Git equal to live it should change nothing. A failed manifest render is a comparison error, not an empty desired state, so it should not prune. EG3 tests this.
 
-Worst case if that assumption is wrong: 27 applications prune, among them `main-cnpg`, `auth-cnpg` and `minio`, which own stateful objects. Whether a prune could remove a PVC is `UNKNOWN`. The owner should confirm this before authorizing; the control is the EG1 requirement that nothing is OutOfSync.
+Worst case if that assumption is wrong: 27 applications prune, among them `main-cnpg`, `auth-cnpg` and `minio`, which own stateful objects. Whether a prune could remove a PVC was `UNKNOWN` on 2026-10-08; see the 2026-10-09 PVC prune answer below. the control is the EG1 requirement that nothing is OutOfSync.
+
+PVC prune answer (2026-10-09, rating `ASSUMED`, risk low; the manifest facts below are `VERIFIED` against `origin/main`, the controller behaviour is `DOCUMENTED`; live reads still open). Controls found:
+1. The three CNPG `Cluster` objects (`kubernetes/platform/databases/{auth,cluster,temporal}/10-cluster.yaml`) carry `Prune=false,Delete=false`. Deleting a Cluster would delete its PVCs through owner references, so this is the main control. None sets `inheritedMetadata`, so the PVCs get no Argo tracking from us.
+2. MinIO and NATS PVCs come from StatefulSet `volumeClaimTemplates` with no Argo labels or annotations. Neither StatefulSet sets `persistentVolumeClaimRetentionPolicy`, so a pruned StatefulSet leaves its PVCs by the Kubernetes default (Retain, `DOCUMENTED`).
+3. The only PVCs declared in Git are `loki-pvc.yaml` and `vmsingle-pvc.yaml`, both `Prune=false,Delete=false`.
+4. Gap: `object-storage/01-persistentvolumes.yaml` declares four cluster-scoped MinIO PVs that Argo CD tracks without `Prune=false`. They use the Retain reclaim policy and the pv-protection finalizer, so the data should survive a prune, but the PV objects are prunable.
+Still `UNKNOWN`: the live `application.resourceTrackingMethod` in `argocd-cm` and whether any live PVC or PV carries a tracking marker. EG1 records every PVC and requires nothing OutOfSync.
+
+Section 12 authorization (owner, 2026-10-09, in session). Current state: sections 2 and 8.1. Scope: E1 and E2 only, using the three allowed actions above. Blast radius: the Argo CD application controller (intended outage cap 300 s, not enforced if the harness is killed; see section 15) and the drift ConfigMap `argocd-drill-drift-target` (D3); worst case if the restart assumption is wrong: 27 applications prune (8.1). Failure modes: section 9. Validation: section 13. Rollback: section 14. Expiry: 24 hours after the merge of D3; the absolute UTC time is written to the evidence directory at merge, and a new authorization is needed after it. Preconditions: D3 merged and tracked by `policy-test`, `main` frozen for the window, the owner at the keyboard for break-glass steps.
 
 ### 8.2 State and Data Model
 
@@ -225,7 +234,7 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier A (live
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | EG1 | Preflight is clean | D2, D3, INV-1, INV-6 | Running | Harness `preflight` | live_runtime | 28/28 Synced and Healthy at one revision equal to `origin/main`; no Application has an OutOfSync resource, so a restart has nothing to prune; controller 1/1 and its node recorded; no PVC being deleted; local clock not more than 30 s behind the server and the oldest reconcile age at most 600 s; drift target present and tracked by the named Application (full tracking-id match); no sync operation running; target UID matches; drift target is tracked and disposable | `docs/evidence/unit-3/drill-<UTC stamp>/preflight.json` | New revision, target or window | `PENDING` |
 | EG2 | E1: controller returns and resumes reconciling | D2, INV-1 | Verified | Delete pod; poll with read-only identity | live_runtime | Ready within 120 s; all 28 apps reconciled within 300 s; 28/28 Synced and Healthy after | `e1.json` | Controller image, config or node change | `PENDING` |
-| EG3 | Neither experiment changes anything else | D2, INV-1 | Verified | Compare snapshots before and after | live_runtime | Zero generation changes; zero other pod deletions; PVC set and deletion state unchanged; per-Application resource counts unchanged; `origin/main` SHA unchanged; otherwise INVALID, not PASS | `e1.json`, `e2.json` | Same as EG2 | `PENDING` |
+| EG3 | Neither experiment changes anything else | D2, INV-1 | Verified | Compare snapshots before and after | live_runtime | Zero generation changes (amendment 2026-10-09: in E2 only, the controller StatefulSet generation must rise by exactly 2, from the two scale calls; any other object or amount fails); zero other pod deletions; PVC set and deletion state unchanged; per-Application resource counts unchanged; `origin/main` SHA unchanged; otherwise INVALID, not PASS | `e1.json`, `e2.json` | Same as EG2 | `PENDING` |
 | EG4 | E2: drift made during the outage is repaired without manual sync | D2, INV-2, INV-3 | Verified | Scale to 0; delete target; scale to 1; poll | live_runtime | Outage at most 300 s; target recreated within 300 s of return; the Application's `operationState.operation.initiatedBy.automated` is true and `operationState.finishedAt` is after the controller returned | `e2.json` | Self-heal setting change on the owning app | `PENDING` |
 | EG5 | Outage visibility is recorded | D2, INV-6 | Verified | Operator runs a read-only query of VictoriaMetrics (read-only route; `ASSUMED` usable by the read-only identity, to be proven at preflight) for `argocd_app_info` and vmalert state across the E2 window | live_runtime | Record exists; any alert gap is written to residual risks. A missing alert is a finding, not a failure | `visibility.json` (operator-captured) | Alert rule change | `PENDING` |
 | EG6 | Clean end state | D2, INV-2, INV-5 | Verified | Compare end state with preflight | live_runtime | Replicas 1; controller Ready; StatefulSet spec hash equal to preflight; 28/28 Synced and Healthy; drift target present; no Secret read; break-glass use logged | `end-state.json` | None | `PENDING` |
@@ -260,6 +269,7 @@ EG6: replicas 1, spec hash equal to preflight, 28/28 Synced and Healthy, drift t
 | No alert for a stopped controller (`ASSUMED`, EG5 tests) | High | Operator watch during the drill | Platform Engineering | Owner to set | Separate alerting change |
 | No liveness probe, limits or PDB on the controller (VERIFIED) | Medium | None | Platform Engineering | Owner to set | Separate Argo CD hardening |
 | Hung controller untested | Medium | None | Platform Engineering | Owner to set | Later drill |
+| On an E2 run where scale to 0 failed, EG3 cannot see outside edits to the controller StatefulSet that net +2 (that run already fails; the end-state spec hash is the backstop) | Low | End-state `spec_unchanged` | Platform Engineering | Not applicable | Later |
 | Thresholds 120 s and 300 s are guesses | Low | First run measures; owner may change | Owner | Before authorization | This plan |
 | No alarm enforces the outage cap; a SIGKILL, power loss or closed Windows terminal leaves the controller at 0 | Medium | Second terminal and the restore command in 14.2 | Operator | Each run | This plan |
 | Harness never run live; the fake cluster may differ from real Argo CD behaviour | Medium | Preflight first; abort rules; review again before D2 | Platform Engineering | Before D2 | D2 |

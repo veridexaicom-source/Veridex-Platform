@@ -1,0 +1,11 @@
+{
+  "all_green": true,
+  "break_glass_actions": [
+    "delete pod argocd-application-controller-0 -n argocd"
+  ],
+  "controller_ready": true,
+  "drift_target_present": true,
+  "replicas": 1,
+  "result": "PASS",
+  "spec_unchanged": true
+}
