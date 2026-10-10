@@ -194,11 +194,13 @@
       check_mode: false
 
     - name: "Gate 4 -- node identity: read the manager's default environment"
+      # On the real nodes `systemctl show --property=DefaultEnvironment` prints nothing: the manager's
+      # setting is its `Environment` property. It is handed to the checker as `DefaultEnvironment=`.
       ansible.builtin.command:
         argv:
           - systemctl
           - show
-          - --property=DefaultEnvironment
+          - --property=Environment
       register: _ni_show_manager
       no_log: true
       changed_when: false
@@ -231,7 +233,7 @@
         {{ [
           {'name': 'config.yaml', 'content': _ni_config.content | b64decode},
           {'name': 'unit.service', 'content': _ni_unit.content | b64decode},
-          {'name': 'show.txt', 'content': _ni_show_unit.stdout ~ nl ~ _ni_show_manager.stdout ~ nl},
+          {'name': 'show.txt', 'content': _ni_show_unit.stdout ~ nl ~ 'DefaultEnvironment=' ~ (_ni_show_manager.stdout | regex_replace('^Environment=', '') | trim) ~ nl},
           {'name': 'listing.txt', 'content': (_ni_dropins.files | map(attribute='path') | map('basename') | list | join(nl)) ~ nl}
         ] + ([{'name': 'override.conf', 'content': _ni_override.content | b64decode}] if _ni_override is not skipped else []) }}
       loop_control:

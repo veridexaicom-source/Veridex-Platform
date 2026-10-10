@@ -179,7 +179,7 @@ esac
 """
 FAKE_SYSTEMCTL = """#!/bin/sh
 case "$*" in
-  *DefaultEnvironment*) echo "DefaultEnvironment=" ;;
+  "show --property=Environment") cat "$FX/manager-environment.txt" ;;
   "show k3s-agent "*) cat "$FX/show-k3s-agent.txt" ;;
   "show k3s "*) cat "$FX/show-k3s.txt" ;;
   *) echo "unexpected: $*" >&2; exit 9 ;;
@@ -252,6 +252,8 @@ class FunctionalTests(unittest.TestCase):
             env = f"K3S_TOKEN={SENTINEL}\n" + (f"K3S_URL=https://{self.vip()}:6443\n" if role == "agent" else "")
             (unit_dir / f"{unit}.service.env").write_text(env, encoding="utf-8")
             self.write_show(host, unit, role)
+        (self.fx / "manager-environment.txt").write_text(
+            "Environment=LANG=en_US.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin\n", encoding="utf-8")
         self.write_cluster()
 
     def vip(self):
@@ -369,6 +371,14 @@ class FunctionalTests(unittest.TestCase):
         unit = self.fx / SERVER / "systemd" / "k3s.service"
         unit.write_text(unit.read_text(encoding="utf-8") + "ExecStartPost=/bin/true --node-ip=1.2.3.4\n", encoding="utf-8")
         self.fails("the unit file")
+
+    def test_a_k3s_name_in_the_managers_environment_fails(self):
+        (self.fx / "manager-environment.txt").write_text("Environment=LANG=C K3S_NODE_IP=1.2.3.4\n", encoding="utf-8")
+        self.fails("manager default environment")
+
+    def test_an_empty_managers_environment_passes(self):
+        (self.fx / "manager-environment.txt").write_text("", encoding="utf-8")
+        self.passes()
 
     def test_a_wrong_node_name_in_the_config_fails(self):
         config = self.fx / AGENT / "rancher" / "config.yaml"
