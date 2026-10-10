@@ -606,3 +606,62 @@ def test_git_failure_warns_locally_and_fails_in_actions(contract, capsys, monkey
 
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     fails(checker, capsys, "cannot list tracked files")
+
+
+def run_classifier(repo: Path, **env: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+    shutil.copyfile(CLASSIFIER, repo / "classify.sh")
+    result = subprocess.run(
+        [native_bash() or "bash", "classify.sh"],
+        cwd=repo,
+        env={**__import__("os").environ, "EVENT_NAME": "pull_request", "GITHUB_OUTPUT": "out.txt", **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    out = repo / "out.txt"
+    return result, out.read_text(encoding="utf-8").splitlines() if out.exists() else []
+
+
+def make_repo(tmp_path: Path):
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "user.email=a@b", "-c", "user.name=a", *args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    git("init", "-q", ".")
+    return git
+
+
+@pytest.mark.skipif(native_bash() is None or shutil.which("git") is None, reason="needs a native bash and git")
+@pytest.mark.parametrize("destination", ["moved.md", "docs/notes/moved.md", "services/x/moved.md"])
+def test_classifier_runs_checks_when_a_harness_file_is_moved_out(tmp_path: Path, destination: str) -> None:
+    git = make_repo(tmp_path)
+    adapter = tmp_path / ".claude/commands/build-phase.md"
+    adapter.parent.mkdir(parents=True)
+    adapter.write_text("same content so git detects a pure rename\n" * 20, encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    target = tmp_path / destination
+    target.parent.mkdir(parents=True, exist_ok=True)
+    git("mv", ".claude/commands/build-phase.md", destination)
+    git("commit", "-q", "-m", "move")
+    result, lines = run_classifier(tmp_path, PR_BASE=base, HEAD_SHA="HEAD")
+    assert result.returncode == 0, result.stderr
+    assert "plan=true" in lines
+
+
+@pytest.mark.skipif(native_bash() is None or shutil.which("git") is None, reason="needs a native bash and git")
+def test_classifier_runs_everything_when_the_diff_fails(tmp_path: Path) -> None:
+    git = make_repo(tmp_path)
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    result, lines = run_classifier(tmp_path, PR_BASE=base, HEAD_SHA="0" * 39 + "1")
+    assert result.returncode == 0, result.stderr
+    assert "plan=true" in lines and "all=true" in lines

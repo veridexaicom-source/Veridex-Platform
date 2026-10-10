@@ -17,6 +17,16 @@ if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/
   exit 0
 fi
 
+# NUL-delimited with quotePath off: git otherwise C-quotes non-ASCII paths, which breaks every pattern below.
+# --no-renames lists both sides of a move, so moving a file out of a policed path still runs its checks.
+# A failed diff runs everything instead of silently reporting "nothing changed".
+changed=$(mktemp)
+trap 'rm -f "$changed"' EXIT
+if ! git -c core.quotePath=false diff --name-only -z --no-renames "$base" "${HEAD_SHA:-HEAD}" > "$changed"; then
+  for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
+  exit 0
+fi
+
 declare -A hit
 while IFS= read -r -d '' path; do
   [[ "$path" == .github/workflows/ci.yml || "$path" == .github/scripts/classify-ci-changes.sh ]] && hit[all]=1
@@ -46,8 +56,7 @@ while IFS= read -r -d '' path; do
   # outbox: the shared outbox library and its PostgreSQL 18 suite (units 53-54);
   # its subject check (D9) also reads the committed stream and user declarations.
   [[ "$path" == packages/go/outbox/* || "$path" == services/nats-jetstream/declarations/* ]] && hit[outbox]=1
-# NUL-delimited with quotePath off: git otherwise C-quotes non-ASCII paths, which breaks every pattern above.
-done < <(git -c core.quotePath=false diff --name-only -z "$base" "${HEAD_SHA:-HEAD}")
+done < "$changed"
 
 if [[ ${hit[all]:-0} == 1 ]]; then
   for key in "${keys[@]}"; do printf '%s=true\n' "$key" >> "$output"; done
