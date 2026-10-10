@@ -2,8 +2,9 @@
 """Create (or rotate) the SOPS-encrypted `route53-credentials` and `grafana-admin-credentials` Secrets (unit 15 D6).
 
 Both Secrets exist live today and were created by hand. D6 moves them under SOPS + age so
-Argo CD owns them. The values are NEW ones (rotation, owner decision 2026-10-10): the old
-values are never read, and the live Secrets are never read.
+Argo CD owns them. Owner decisions of 2026-10-10: the Route53 key is a NEW access key
+(rotation), and the Grafana admin password is the EXISTING one, typed from the operator's
+password manager. The live Secrets are never read.
 
 The operator runs this in their own terminal. The values are typed or pasted at a prompt
 that does not echo (never passed as an argument, never read from a file, never printed) and
@@ -15,8 +16,9 @@ its base64 form; if any check fails nothing is written. It prints file paths onl
 
 Route53 needs the access key ID and secret of a NEW access key for the IAM user
 veridex-cert-manager-dns01 (an IAM user may hold two keys, so the old one keeps working
-until the new one is proven). Grafana needs a NEW password of at least 32 characters
-(letters, digits, "-" and "_") generated in the operator's password manager.
+until the new one is proven). Grafana needs the admin password, at least 32 characters
+(letters, digits, "-" and "_"): the existing one from the operator's password manager, or a
+new one if the operator chooses to rotate it.
 
 The older scripts/New-Route53SopsSecret.ps1 encrypts to a single recipient and is not used
 for D6: scripts/verify-sops-age.py requires every input to be sealed to both recipients.
@@ -53,7 +55,7 @@ TARGETS = {
         "kubernetes/infrastructure/monitoring/grafana-admin-credentials.enc.yaml",
         "monitoring",
         "grafana-admin-credentials",
-        (("admin-password", "NEW Grafana admin password (at least 32 characters; letters, digits, - and _): ", GRAFANA_PASSWORD),),
+        (("admin-password", "Grafana admin password (at least 32 characters; letters, digits, - and _): ", GRAFANA_PASSWORD),),
     ),
 }
 
