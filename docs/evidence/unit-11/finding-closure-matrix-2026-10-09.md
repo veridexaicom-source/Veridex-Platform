@@ -135,3 +135,7 @@ D6 (`rendered` and `host` modes) and D7 (CI render of both templates for five ho
 ## Update 2026-10-09 (D9 built)
 
 D9 (read-only node-object checks 5-10 and the per-node host check, `verify-cluster --tags gate4`) is built and tested at Tier 0; see `d9-build-2026-10-09.md`. Effect: T4-1 and T4-4 (writers and unit text on a running node) now have a check that reads the running files, but only after the fact and only against fixtures; they stay `PLAN` for the deploy-time half (the deferred packet) and are not closed. D9 has never run on a real node, its unit-shape assumption is unverified, and its YAML has no mutation result.
+
+## Update 2026-10-10 (first live D9 runs)
+
+The first live run (`d9-first-live-run-2026-10-10.md`) failed on two checker defects (repeated `EnvironmentFiles` lines; `DefaultEnvironment` is not a manager property), both fixed and recorded in `d9-unit-shape-2026-10-10.md`. A clean full run of `verify-cluster --tags gate4` at branch head `25d819fa` then passed on all five nodes (`d3-live-gate4-2026-10-10.md`). This is point-in-time evidence at an unmerged SHA for `gate4` only; `gate5`, D4 and D5 are not done, and no row above moves to closed on this evidence.
