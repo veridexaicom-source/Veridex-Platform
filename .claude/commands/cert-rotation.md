@@ -26,7 +26,7 @@ kubectl describe certificate <cert-name> -n <namespace> | grep -A5 'Status\|Mess
 ```
 
 ## 4. Rotate Route 53 DNS-01 Credentials
-Both ClusterIssuers (`letsencrypt-staging`, `letsencrypt-prod`) read Secret `route53-credentials` in `cert-manager`. Today that Secret is `manual_only`: applied directly, no manifest in Git (`docs/security/secret-register.yml`). Migrating it to SOPS is a pending deliverable of `docs/Engineering Documents/unit-15-sops-age-plan.md` (D6); until then the Secret is replaced by the recorded `manual_only` path, not a GitOps change.
+Both ClusterIssuers (`letsencrypt-staging`, `letsencrypt-prod`) read Secret `route53-credentials` in `cert-manager`. Before unit 15 D6 that Secret was `manual_only`: applied directly, no manifest in Git. After the D6 PR merges and reconciles it is the SOPS-encrypted `kubernetes/infrastructure/cert-manager-credentials/route53-credentials.enc.yaml`, owned by the `cert-manager-credentials` Application (`docs/security/secret-register.yml`), and a rotation is `scripts/new-d6-secrets.py --only route53 --rotate` plus a reviewed GitOps change (`docs/security/d6-sops-migration-runbook.md`), not a direct `kubectl` replacement. Until the D6 PR has merged, the earlier `manual_only` path still applies.
 ```
 kubectl get clusterissuer letsencrypt-prod -o yaml | grep -A2 secretAccessKeySecretRef
 # Routine rotation: create the new AWS key, replace the Secret, confirm both issuers Ready=True, then deactivate the old key.

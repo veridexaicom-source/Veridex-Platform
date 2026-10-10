@@ -161,6 +161,12 @@ KSOPS_SHAPE = {
     # temporal-workers renders, so removing that input stops the mover's next
     # image pull.
     ("gitops/applications/temporal-nats-workers.yaml", "temporal-nats-workers"): ("kubernetes/applications/temporal-nats-workers", "veridex-workers"),
+    # Unit 15 D6, 2026-10-10 owner decision: the Route 53 DNS-01 credential for cert-manager's ClusterIssuers.
+    # One input, route53-credentials.enc.yaml (a NEW AWS access key of IAM user veridex-cert-manager-dns01, scoped
+    # by docs/security/route53-iam-policy.json to TXT changes on the ACME challenge records of one hosted zone).
+    # A separate Application so the cert-manager Application (plain directory, 1 MB of CRDs, ServerSideApply) is
+    # untouched. Reviewed by: see docs/evidence/unit-15/ once the independent review of the D6 PR is saved.
+    ("gitops/infrastructure/cert-manager-credentials.yaml", "cert-manager-credentials"): ("kubernetes/infrastructure/cert-manager-credentials", "cert-manager"),
 }
 KSOPS_APPLICATIONS = frozenset(KSOPS_SHAPE)
 EXPECTED_NODES = {

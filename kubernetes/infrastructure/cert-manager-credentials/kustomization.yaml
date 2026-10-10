@@ -1,0 +1,10 @@
+---
+# cert-manager-credentials -- deployed by Application cert-manager-credentials
+# (gitops/infrastructure/cert-manager-credentials.yaml; unit 15 D6). Only the ksops
+# generator: the Secret itself is the decrypted route53-credentials.enc.yaml. No
+# resources, transformers or patches: scripts/verify-sops-age.py allows only the
+# kustomization keys the reviewed ksops trees use.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+generators:
+  - ksops-generator.yaml

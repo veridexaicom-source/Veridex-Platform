@@ -229,7 +229,7 @@ class KsopsReviewedShapeAndTrees(unittest.TestCase):
 
     def test_the_shape_table_and_the_allowlist_are_the_same_set(self) -> None:
         self.assertEqual(MODULE.KSOPS_APPLICATIONS, frozenset(MODULE.KSOPS_SHAPE))
-        self.assertEqual(len(MODULE.KSOPS_APPLICATIONS), 13)
+        self.assertEqual(len(MODULE.KSOPS_APPLICATIONS), 14)
 
     # -- A2-A7: routes to the plugin the first allowlist did not scan -------
 

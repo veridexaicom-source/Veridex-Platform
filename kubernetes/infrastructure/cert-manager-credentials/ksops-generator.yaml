@@ -1,0 +1,14 @@
+---
+# Decrypts the Route 53 DNS-01 credential at manifest-generation time in the ksops
+# sidecar of argocd-repo-server. The encrypted file is produced by
+# scripts/new-d6-secrets.py (docs/security/d6-sops-migration-runbook.md).
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: cert-manager-credentials-secrets
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./route53-credentials.enc.yaml

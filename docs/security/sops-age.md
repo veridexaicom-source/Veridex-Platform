@@ -32,7 +32,7 @@ The repo-server overlay is intentionally Ansible-owned bootstrap state. "Declare
 - Argo CD is `quay.io/argoproj/argocd:v3.5.3`, installed by `ansible/roles/argocd-bootstrap` from a checksum-pinned `install.yaml` applied server-side with `--force-conflicts`. Live: `argocd-repo-server` runs one container, one replica, `RollingUpdate`, no PodDisruptionBudget in `argocd`.
 - The repo-server pod already has `var-files` and `plugins` volumes (the volumes a config-management-plugin sidecar uses).
 - The Argo CD install is not an Argo CD Application. Argo CD cannot repair its own repo-server through GitOps.
-- `docs/security/secret-register.yml` still records `grafana-admin-credentials` and `route53-credentials` as `manual_only`; migration follows the live canary and is a separate change.
+- Unit 15 D6 migrates `grafana-admin-credentials` and `route53-credentials` off `manual_only` with new values (`docs/security/d6-sops-migration-runbook.md`); until its PR is merged and has reconciled, the register still records them as `manual_only`.
 - No `sops`, `age` or `age-keygen` binary on the operator workstation (`route53-dns01.md`, 2026-09-18; not re-checked).
 
 ## 3. Pinned versions
@@ -152,7 +152,7 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
 
 ## 8. Out of scope
 
-- Migrating `grafana-admin-credentials` and `route53-credentials` off `manual_only` (follows a passed live test, then a separate change).
+- Migrating `grafana-admin-credentials` and `route53-credentials` off `manual_only` (a separate change, unit 15 D6: `docs/security/d6-sops-migration-runbook.md`).
 - Gate 22's MinIO KMS incident steps and Gate 21's B2 key handling. They consume this mechanism but are separate gates.
 - SOPS use in Ansible host secrets (`community.sops`). O5 names it as a second layer; it is a separate change.
 - Key rotation procedure (specified after first delivery).
