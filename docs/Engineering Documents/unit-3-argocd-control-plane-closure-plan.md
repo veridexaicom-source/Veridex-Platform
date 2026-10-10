@@ -4,9 +4,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` revision 2, 2026-10-10. Not approved for build. Tier 2 round 1 (REQUEST CHANGES, 10 findings) addressed; a fresh Tier 2 review and the owner's approval are still needed, and the owner must set the residual-risk expiry dates (OD-4). Authorizes nothing |
+| Status | `DRAFT` revision 3, 2026-10-10. Not approved for build. Tier 2 round 1 (REQUEST CHANGES, 10 findings) addressed; OD-4 resolved by the owner (expiry dates and run-time authorization rules recorded below); a fresh Tier 2 review and the owner's plan approval are still needed. Authorizes nothing |
 | Plan ID | `UC-1` |
-| Plan revision | `2` (round 1 Tier 2 findings; revision 1 is in Git history, PR #596) |
+| Plan revision | `3` (revision 2: round 1 Tier 2 findings; revision 3: OD-4 resolved; earlier revisions are in Git history, PR #596) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
 | Approver | Not yet approved (scope decisions only: see section 2) |
@@ -34,7 +34,7 @@ Owner decisions, recorded 2026-10-10. These are the agent's recommendations: the
 | OD-1 | **Sync windows: none declared, as a deliberate decision.** Reason: all 28 applications use automated sync with self-heal and one operator runs the cluster; a deny window would also block self-heal and root convergence during an incident. Revisit when a second operator or tenant-facing production workload appears. |
 | OD-2 | **Repo-server high availability is a separate hardening phase (`AH-1`, not written), not a blocker for closing unit 3.** The overlay in the owner's main checkout (uncommitted, dated 2026-09-29) has never been reviewed or applied. Live, the repo-server has 1 replica and no PodDisruptionBudget (VERIFIED 2026-10-10). Recorded as a residual risk below. |
 | OD-3 | **Accepted-residual closure for two tests:** the hung-controller test (waits for a liveness probe, which is part of AH-1) and the live firing test of `ArgoCDControllerDown` (a later phase `AD-2`, needs a controller outage over about 4 minutes and its own section 12 authorization). Each carries an owner-set expiry (OD-4). |
-| OD-4 | **Open: the owner sets the expiry date for each residual risk in section 15 when approving this plan.** The agent suggested 2026-12-31 in chat, but the bare "approved" does not clearly adopt that date, so the plan does not treat it as set. |
+| OD-4 | **Resolved 2026-10-10.** The agent presented a table of expiry dates and three rules (authorizations at run time, token handling, revocation order); the owner replied, verbatim: "adopt the table and rules". The adopted content is: (a) expiry dates in section 15; (b) authorizations are not given in advance: the EG1 failure test is authorized when D1 merges, as a 30-minute window using break-glass only to create and delete the one test Application, and D2 is authorized after plan approval and build review in the AR-1 shape (24-hour expiry, `main` frozen, owner at the keyboard, previous tags recorded first, rollback command ready); (c) the new token is a fine-grained, read-only-Contents, single-repository token of at most 90 days, recorded in the secret register with an owner and an expiry, created and exported by the owner and never seen by the agent; (d) D3 revokes in this order: confirm the new token works from a fresh fetch, revoke the exposed token, then revoke the pre-move token. |
 
 Other preconditions:
 
@@ -244,14 +244,14 @@ Not applicable.
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| Repo-server is a single replica with no PodDisruptionBudget; Redis is single replica (OD-2) | Medium | Argo CD recovers on restart (drill); `ArgoCDControllerDown` covers the controller only | Platform Engineering | Owner-set date required at approval (OD-4) | `AH-1` (not written) |
-| Hung controller untested; no liveness probe (OD-3) | Medium | None; stopped-controller alert exists | Platform Engineering | Owner-set date required at approval (OD-4) | `AH-1` |
-| `ArgoCDControllerDown` firing and delivery not shown; P1 is logged only (OD-3) | Medium | Unit tests and a live load check | Platform Engineering | Owner-set date required at approval (OD-4) | `AD-2` (not written) |
-| No sync windows by decision (OD-1) | Low | Revisit trigger: second operator or tenant-facing production workload | Owner | Revisit on trigger | Not applicable |
+| Repo-server is a single replica with no PodDisruptionBudget; Redis is single replica (OD-2) | Medium | Argo CD recovers on restart (drill); `ArgoCDControllerDown` covers the controller only | Platform Engineering | 2026-12-31 (OD-4) | `AH-1` (not written) |
+| Hung controller untested; no liveness probe (OD-3) | Medium | None; stopped-controller alert exists | Platform Engineering | 2026-12-31 (OD-4) | `AH-1` |
+| `ArgoCDControllerDown` firing and delivery not shown; P1 is logged only (OD-3) | Medium | Unit tests and a live load check | Platform Engineering | 2026-12-31 (OD-4) | `AD-2` (not written) |
+| No sync windows by decision (OD-1) | Low | Revisit trigger: second operator or tenant-facing production workload | Owner | Trigger-based; review 2027-03-31 (OD-4) | Not applicable |
 | Reconciled is exempt for the control plane (Ansible-owned) | Low | Owner confirmation 2026-10-09 | Owner | Not applicable | Not applicable |
-| The Cilium probe misclassification is not shown fixed; compensating policy `argocd-allow-health-probes` remains | Medium | Policy is live | Cilium owner | Owner to set | Separate Cilium work |
+| The Cilium probe misclassification is not shown fixed; compensating policy `argocd-allow-health-probes` remains | Medium | Policy is live | Cilium owner | 2026-12-31 (OD-4) | Separate Cilium work |
 | The image change restarts all Argo CD workloads at once; rollback is a second restart | Medium | Rollback in section 14; explicit authorization; low utilization | Operator | Each run | This plan |
-| The current repository token was exposed on 2026-09-24 and expires 2026-12-14; until D2 and D3 run it stays valid | Medium | Owner-accepted risk (incident record) | Owner | 2026-12-14 at the latest | D2 and D3 |
+| The current repository token was exposed on 2026-09-24 and expires 2026-12-14; until D2 and D3 run it stays valid | Medium | Owner-accepted risk (incident record) | Owner | 2026-11-07 (D2 and D3 done); hard stop 2026-12-14 (OD-4) | D2 and D3 |
 
 ## 16. Evidence Manifest
 
