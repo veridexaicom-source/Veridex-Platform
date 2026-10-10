@@ -5,16 +5,18 @@ it supersedes nothing and rewrites no earlier evidence (`live-verification.md` i
 the repository owner, who authorized D3 on 2026-10-10 ("i authorize it"). The authorization covered the read-only checks below; it did not cover the plan's
 negative cases, which were not run.
 
-## Target and identity (`VERIFIED`)
+## Target identity and run record (`VERIFIED`)
 
 | Field | Value |
 | --- | --- |
-| Cluster | `veridex-netcup` context; kube-system namespace UID `d7d8a462-c503-49ed-a1e0-899f372f9465` (matches the plan's target); five nodes `veridex-agent-1`, `veridex-agent-2`, `veridex-server-1`, `veridex-server-2`, `veridex-server-3`, all Ready |
-| Identity | `system:serviceaccount:veridex-access:veridex-operator` (the default read-only identity). `kubectl auth can-i`: create secrets `no`, get secrets in `argocd` `no`, get applications and deployments in `argocd` `yes`. The break-glass admin config was not used |
-| Repository revision | `main` at `686746bff69586d568e5accc8022094a7fa86019` (PR 586 merge); `git fetch` showed `origin/main` unchanged after the run |
+| Target identity | `veridex-netcup` context; kube-system namespace UID `d7d8a462-c503-49ed-a1e0-899f372f9465` (matches the plan's target); five nodes `veridex-agent-1`, `veridex-agent-2`, `veridex-server-1`, `veridex-server-2`, `veridex-server-3`, all Ready |
+| Operator identity | `system:serviceaccount:veridex-access:veridex-operator` (the default read-only identity). `kubectl auth can-i`: create secrets `no`, get secrets in `argocd` `no`, get applications and deployments in `argocd` `yes`. The break-glass admin config was not used |
+| Tested repository commit | `main` at `686746bff69586d568e5accc8022094a7fa86019` (PR 586 merge); `git fetch` showed `origin/main` unchanged after the run |
 | Argo CD | `argocd-repo-server` image `quay.io/argoproj/argocd:v3.5.3`; `ksops` sidecar image `quay.io/argoproj/argocd@sha256:dd3f47d5a5e4da563a7a398506e892481b358a7cec50abdf320c71aa55904bfa`; the repo-server pod `argocd-repo-server-68d5845486-kd5wl` had both containers ready and the same image ID for both |
 | Command | `python3 scripts/verify-sops-age.py --live --expected-revision 686746bff69586d568e5accc8022094a7fa86019 --output <file>` run from a clean checkout of that revision |
-| Window | run 2026-10-10T06:14:58Z to 06:15:06Z |
+| UTC window | 2026-10-10T06:14:58Z to 2026-10-10T06:15:06Z |
+| Result | `PASS`: 24 of 24 checks (details below) |
+| Limitation | Read-only and `live_runtime`: no Secret object or key file was read, so the decrypted value was not observed; the plan's negative cases (wrong key, tampered file) were not run; no independent reviewer has reviewed this record |
 
 ## Result: 24 of 24 (`VERIFIED`, script output)
 
