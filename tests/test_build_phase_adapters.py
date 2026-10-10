@@ -606,6 +606,10 @@ def test_git_failure_warns_locally_and_fails_when_strict(contract, capsys, monke
     code = checker.main(["--strict"])
     assert code == 1 and "cannot list tracked files" in capsys.readouterr().err
 
+    # Strict mode must not stick to later calls in the same process.
+    assert checker.main([]) == 0
+    assert "git ls-files failed" in capsys.readouterr().err
+
 
 def test_unknown_arguments_are_rejected(contract, capsys) -> None:
     checker, _ = contract
@@ -675,3 +679,14 @@ def test_classifier_runs_everything_when_the_diff_fails(tmp_path: Path) -> None:
     result, lines = run_classifier(tmp_path, PR_BASE=base, HEAD_SHA="0" * 39 + "1")
     assert result.returncode == 0, result.stderr
     assert "plan=true" in lines and "all=true" in lines
+
+
+def test_script_entry_point_passes_its_arguments_to_main() -> None:
+    result = subprocess.run(
+        [sys.executable, "scripts/check-build-phase-adapters.py", "--bogus"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2 and "usage" in result.stderr

@@ -187,3 +187,19 @@ Eight Tier 2 iterations on the universal build-phase checker. Seven were REJECT 
 ## Post-review change (not Tier 2 reviewed)
 
 CI on PR #582 failed because `scripts/lint-secret-register.py` rejects the checker reading the `GITHUB_ACTIONS` environment variable ("unresolved secret destination"). The Builder replaced the variable with a `--strict` command-line flag that CI passes (`ci.yml`), added tests for the flag and for the CI invocation, and left everything else unchanged. This delta (checker CLI, `ci.yml` step, three tests) was made after the `b35e274` verdict and has not had a Tier 2 pass; `b35e274`'s verdict does not cover it.
+
+## Iteration 9: delta review of `a416624b835ef85f7504abfcf008d9470fab822f` (the `--strict` change)
+
+- **Verdict:** APPROVE WITH NON-MATERIAL FINDINGS, bound to `a416624b`.
+- **Reviewer:** fresh read-only subagent, model `claude-opus-5-5` (15 message records). Author `claude-sonnet-5-5`. Tier 2. Scope: the delta since `b35e274`.
+- **Confirmed:** pinned and reviewed files are unchanged versus `b35e274`; `ci.yml` differs from `origin/main` only by the reviewed pytest addition and the checker step with `--strict`; the secret-register lint passes; argument edge cases (`--strict --strict`, `--strict=1`, abbreviations) all exit 2; the `.git`-absent early return is correct in strict mode.
+
+| ID | Severity | Finding | Disposition |
+| --- | --- | --- | --- |
+| N1 | Low | No test that the script entry point passes `sys.argv[1:]` to `main()` | Fixed: subprocess test for `--bogus` (exit 2); removing the pass-through now fails it |
+| N2 | Low | No test that `STRICT` resets on a later call | Fixed: strict then default call added; a sticky `STRICT` now fails it |
+| N3 | Info | A tuple argv returns 2 | No action |
+
+Both fixes are test-only; the checker is unchanged from `a416624b`. 168 tests pass.
+
+**Not checked:** the PR's CI run (taken from the brief), the checker and tests outside this delta (covered by iterations 1-8).
