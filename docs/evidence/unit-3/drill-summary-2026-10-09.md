@@ -2,6 +2,9 @@
 
 Authorized by the repository owner under `.claude/CLAUDE.md` section 12 (in session, 2026-10-09; expiry 2026-10-10 16:44 UTC). Target: kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`. Harness at `8b06932` for preflight and E1, and at `7b55f21` (PR #584 merged 17:43:57Z) for the passing E2 runs.
 
+**Target identity:** kube-system namespace UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, context `veridex-netcup`.
+**Limitations:** controller restart and a 68 to 71 s outage only; hung controller, outages over 165 s and node loss are not proven (see the review notes below).
+
 | Run | Directory | Result |
 | --- | --- | --- |
 | Preflight | `drill-20261009T170204Z` | PASS (11 of 11 checks) |
