@@ -74,7 +74,7 @@ When the Argo CD application controller is stopped or unscrapeable for more than
 | ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | `ArgoCDControllerDown` rule and header comment | GitOps manifest | Platform Engineering | `kubernetes/infrastructure/monitoring/vmalert-deployment.yaml` | None | B | S | Independent reviewer | `validate-monitoring-configs.py` (parse), `lint-monitoring-durability.py` (C5) | Declared | EG1 | static | Revert the commit | EG1 PASS |
-| D2 | Unit tests for the rule | Test | Platform Engineering | `tests/vmalert/argocd-controller-down.test.yml` | D1 | B | S | Independent reviewer | `vmalert-tool unittest` over six cases | Coded | EG2 | integration | Revert the commit | EG2 PASS |
+| D2 | Unit tests for the rule | Test | Platform Engineering | `tests/vmalert/argocd-controller-down.test.yml` | D1 | B | S | Independent reviewer | `vmalert-tool unittest` over eight cases | Coded | EG2 | integration | Revert the commit | EG2 PASS |
 | D3 | Live check that the rule is loaded, healthy and quiet | Evidence | Platform Engineering | `docs/evidence/unit-3/alert-ad1-<UTC stamp>/` | D1 merged and synced | B | S | Independent reviewer | Read-only queries | Running | EG3 | live_runtime | Revert D1 | EG3 PASS |
 
 ## 7. Capability Maturity
@@ -179,7 +179,7 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier B. Mini
 | Controller restarts in 15 s, or any outage under about 2 minutes (one or two zero samples) | None | Rule stays quiet | Not applicable | Cases 3 and 4 of D2 | Not applicable |
 | Controller down for over 2 minutes | Apps not reconciled | Alert fires at P1 | Operator | Restore the controller; check `scale` and node | This rule |
 | Scrape job removed from vmagent config | `up` series disappears | Alert fires through `absent` | Operator | Restore the job | This rule |
-| Metrics Service selector changed so no pod matches | `up` stays 0 | Alert fires (correct: the controller is not scrapeable) | Platform Engineering | Fix the Service | This rule |
+| Metrics Service renamed or its selector changed so no pod matches | The static target stays configured, so `up` becomes 0 | Alert fires through `up == 0` (correct: the controller is not scrapeable) | Platform Engineering | Fix the Service | This rule |
 | vmagent or vmalert itself is down | No alert | Silence | Operator | The existing Watchdog heartbeat route covers vmalert and Alertmanager | Watchdog |
 | vmagent or vmsingle restarts or has a gap | `up` and `absent` briefly unreliable | At most a pending alert that clears (`for: 2m` absorbs a short gap; the absent-based `CapacityMetricsMissing` went pending after the 2026-09-20 recovery) | Not applicable | None needed | Not applicable |
 | Early crash loop or flapping (pattern like zero, zero, one repeating) | Controller unstable | Rule never reaches 3 consecutive zeros and stays quiet; a steady CrashLoopBackOff with the 5 minute backoff would fire | Operator | Section 15 | None |
@@ -203,15 +203,15 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier B. Mini
 ## 12. Migration and Compatibility
 
 - Current-to-target transition: a new alert appears. No existing alert changes.
-- If an Argo CD upgrade renames the `argocd` job target or Service, the alert fires (`absent`) until the scrape config is fixed. That is the intended failure direction.
+- If an Argo CD upgrade renames the `argocd-metrics` Service, the static target stays configured, `up` becomes 0 and the alert fires through `up == 0` until the scrape config is fixed; if the job is removed from the scrape config, it fires through `absent`. That is the intended failure direction.
 - Cutover and point of no return: none; revert removes the rule.
 
 ## 13. Exit Gates
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | The rule is declared and the file still parses | D1, INV-2, INV-3, INV-4 | Declared | `python scripts/validate-monitoring-configs.py --self-test` then without the flag; `python scripts/lint-monitoring-durability.py`; a diff check that no other rule changed | static | Both scripts exit 0; the diff shows one added rule and one header line | CI run on the PR | Any change to the rules file | `PENDING` |
-| EG2 | The rule fires when it should and not otherwise | D2, INV-1 | Coded | `vmalert-tool unittest` via `validate-monitoring-configs.py` | integration | Six cases pass at `interval: 1m` (the real scrape spacing): healthy quiet; three zero samples fire with the expected labels (`job`, `instance`); two zero samples quiet; one zero sample quiet; job removed fires with `job` only; another job down quiet | `tests/vmalert/argocd-controller-down.test.yml`, CI log | Rule or `vmalert-tool` version change | `PENDING` |
+| EG1 | The rule is declared and the file still parses | D1, INV-2, INV-3, INV-4 | Declared | `python scripts/validate-monitoring-configs.py --self-test` then without the flag; `python scripts/lint-monitoring-durability.py`; a diff check that no other rule changed | static | Both scripts exit 0; the diff shows one added rule and its header comment | CI run on the PR | Any change to the rules file | `PENDING` |
+| EG2 | The rule fires when it should and not otherwise | D2, INV-1 | Coded | `vmalert-tool unittest` via `validate-monitoring-configs.py` | integration | Eight cases pass at `interval: 1m` (the real scrape spacing): healthy quiet; a continuous outage fires with the expected labels (`job`, `instance`); exactly three zero samples fire; exactly two zero samples quiet; one zero sample quiet; a flapping pattern (zero, zero, one repeating) quiet; job removed fires with `job` only; another job down quiet | `tests/vmalert/argocd-controller-down.test.yml`, CI log | Rule or `vmalert-tool` version change | `PENDING` |
 | EG3 | The rule is loaded, healthy and quiet in the live cluster | D3, INV-5 | Running | Read-only: the vmalert rules API through the `vm-readonly` route; `monitoring` Application status | live_runtime | Application Synced at the merge commit; the rule is listed with health `ok`; state `inactive`; `up{job="argocd"} == 1` at the time; the Alertmanager route for the chosen severity and class `argo-reconciliation` is recorded and matches the VERIFIED Git config | `docs/evidence/unit-3/alert-ad1-<UTC stamp>/` | New revision | `PENDING` |
 
 ## 14. Rollback
