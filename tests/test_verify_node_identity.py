@@ -347,6 +347,20 @@ class FunctionalTests(unittest.TestCase):
         (self.fx / SERVER / "systemd" / "k3s.service.d" / "zz.conf").write_text("[Service]\nRestart=always\n", encoding="utf-8")
         self.fails("drop-in directory")
 
+    def test_a_hidden_drop_in_file_fails(self):
+        (self.fx / SERVER / "systemd" / "k3s.service.d" / ".zz.conf").write_text("[Service]\nRestart=always\n", encoding="utf-8")
+        self.fails("drop-in directory")
+
+    def test_a_symlinked_drop_in_file_fails(self):
+        target = self.fx / "elsewhere.conf"
+        target.write_text("[Service]\nRestart=always\n", encoding="utf-8")
+        (self.fx / SERVER / "systemd" / "k3s.service.d" / "zz.conf").symlink_to(target)
+        self.fails("drop-in directory")
+
+    def test_a_drop_in_directory_named_like_a_conf_file_fails(self):
+        (self.fx / SERVER / "systemd" / "k3s.service.d" / "zz.conf").mkdir()
+        self.fails("drop-in directory")
+
     def test_a_changed_exec_start_fails(self):
         self.write_show(SERVER, "k3s", "server", ExecStart=exec_entry("/usr/local/bin/k3s server --node-ip 1.2.3.4"))
         self.fails("ExecStart")

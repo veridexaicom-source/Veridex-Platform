@@ -32,7 +32,6 @@ MUTANTS = [
     ("unit file not passed", "'--unit', _ni_dir.path ~ '/unit.service',\n", ""),
     ("drop-in listing not passed", "'--dropin-dir-listing', _ni_dir.path ~ '/listing.txt']", "]"),
     ("manager environment not appended", "_ni_show_unit.stdout ~ nl ~ 'DefaultEnvironment=' ~ (_ni_show_manager.stdout | regex_replace('^Environment=', '') | trim) ~ nl", "_ni_show_unit.stdout ~ nl ~ 'DefaultEnvironment=' ~ nl"),
-    ("manager environment key not renamed", "regex_replace('^Environment=', '') | trim", "trim"),
     ("manager property read is the old one", "          - --property=Environment\n      register: _ni_show_manager", "          - --property=DefaultEnvironment\n      register: _ni_show_manager"),
     ("node name taken from the wrong variable", "'--node-name', inventory_hostname,", "'--node-name', 'veridex-server-1',"),
     ("node address taken from the wrong variable", "'--node-ip', private_ip,", "'--node-ip', '127.0.0.1',"),
@@ -45,6 +44,10 @@ MUTANTS = [
     ("the node list is not the one handed over", "name: nodes.json, content: \"{{ _g4_nodes.stdout }}\"", "name: nodes.json, content: \"{{ _ni_leases.stdout }}\""),
     ("the controller directory is left behind", "        path: \"{{ _ni_dir.path }}\"\n        state: absent", "        path: \"{{ _ni_dir.path }}\"\n        state: directory"),
 ]
+
+
+# Removed as equivalent: `manager environment key not renamed` only leaves an `Environment=` prefix in front of the
+# value handed to the checker, which scans the value for K3S_* names alone; a stray prefix can neither hide nor add one.
 
 
 def run_one(args):
@@ -75,12 +78,16 @@ def run_one(args):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--only", action="append", help="run only mutants whose name contains this text (repeatable)")
     args = parser.parse_args()
     names = [name for name, _, _ in MUTANTS]
     if len(set(names)) != len(names):
         raise SystemExit("duplicate mutant names")
+    chosen = [(i, m) for i, m in enumerate(MUTANTS) if not args.only or any(text in m[0] for text in args.only)]
+    if not chosen:
+        raise SystemExit("no mutant matches --only")
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = list(pool.map(run_one, enumerate(MUTANTS)))
+        results = list(pool.map(run_one, chosen))
     for name, verdict in results:
         print(f"{verdict:9} {name}")
     killed = sum(1 for _, v in results if v == "KILLED")
