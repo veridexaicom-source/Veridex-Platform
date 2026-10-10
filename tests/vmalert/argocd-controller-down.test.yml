@@ -23,7 +23,7 @@ tests:
         alertname: ArgoCDControllerDown
         exp_alerts: []
 
-  # 2. Controller down and staying down (zeros from minute 3 on) -> MUST fire,
+  # 2. Controller down and staying down (zeros from minute 4 on) -> MUST fire,
   #    with job and instance from the `up == 0` branch.
   - interval: 1m
     input_series:
@@ -122,3 +122,15 @@ tests:
         groupname: argo-reconciliation
         alertname: ArgoCDControllerDown
         exp_alerts: []
+
+  # 8. Flapping (zero, zero, one repeating): never three zeros in a row, so it
+  #    stays quiet. This records the accepted gap in plan AD-1 section 15; a
+  #    steady crash loop with a long backoff would fire, a rapid flap does not.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argocd",instance="argocd-metrics.argocd.svc:8082"}'
+        values: '1 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1 0 0 1'
+    alert_rule_test:
+      - {eval_time: 6m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 10m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
+      - {eval_time: 15m, groupname: argo-reconciliation, alertname: ArgoCDControllerDown, exp_alerts: []}
