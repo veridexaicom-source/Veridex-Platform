@@ -64,9 +64,11 @@ jobs:
       - name: Recorded histories are append-only
         if: github.event_name == 'pull_request'
         run: |
-          changed=$(git diff --name-only --diff-filter=MDR "origin/${{ github.base_ref }}...HEAD" -- internal/heartbeat/testdata)
-          if [ -n "$changed" ]; then
-            echo "Released workflow histories were modified or removed:"; echo "$changed"; exit 1
+          mapfile -d '' -t changed < <(git -c core.quotePath=false diff --name-only -z --diff-filter=MDR "origin/${{ github.base_ref }}...HEAD" -- internal/heartbeat/testdata)
+          if (( ${#changed[@]} )); then
+            echo "Released workflow histories were modified or removed:"
+            printf '  %q\n' "${changed[@]}"
+            exit 1
           fi
       - run: go test -race -count=1 ./...
       # The dev server CLI is pinned by version and sha256 (the value in the
