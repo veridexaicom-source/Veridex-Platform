@@ -100,6 +100,7 @@ jobs:
           python3 scripts/lint-admin-ssh-keys.py
           python3 -m unittest tests/test_new_ghcr_pull_secret.py
           python3 -m unittest tests/test_rotate_auth_jwt_key.py
+          python3 -m unittest tests/test_new_d6_secrets.py
 
       # Unit 15 D8 (ledger O46): only reviewed Applications may select ksops, each must
       # match its reviewed shape, and each tree may run only the reviewed generator on
