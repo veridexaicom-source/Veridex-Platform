@@ -21,6 +21,13 @@
 #   CoreDNSDown          scrape-based: vmagent's own `coredns` job target up.
 #   ArgoAppDegraded / ArgoAppReconciliationStale  argocd_app_info from Argo
 #                        CD's already-live application-controller metrics.
+#   ArgoCDControllerDown scrape-based: the `argocd` job target (the
+#                        argocd-metrics Service, which selects only the
+#                        application controller) is down or the job is gone.
+#                        The scrape is 60 s, so `for: 2m` means more than
+#                        about two minutes down; a routine restart stays
+#                        quiet. P1 is delivered to the alert-sink only
+#                        (it does not page). Plan AD-1.
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -248,6 +255,14 @@ data:
               class: argo-reconciliation
             annotations:
               summary: "Argo CD application {{ $labels.name }} has been OutOfSync for over 30m"
+          - alert: ArgoCDControllerDown
+            expr: up{job="argocd"} == 0 or absent(up{job="argocd"})
+            for: 2m
+            labels:
+              severity: P1
+              class: argo-reconciliation
+            annotations:
+              summary: "Argo CD application controller is down or not scraped -- no application is being reconciled and drift is not being repaired"
       # Certificate lifecycle. A certificate that silently stops renewing is
       # invisible until it expires and every browser rejects the site at once,
       # so these alert on the renewal failing, not on the expiry arriving.
