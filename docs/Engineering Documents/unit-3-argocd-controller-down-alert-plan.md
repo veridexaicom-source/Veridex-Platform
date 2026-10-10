@@ -94,19 +94,19 @@ Named in AR-1 section 15 and in the drill summary as an open finding. This plan 
 
 ### 7.2 Coded
 
-Not yet. D1 and D2 are the code.
+Met 2026-10-10: D1 and D2 merged in PR #590 (`d216f553`).
 
 ### 7.3 Declared
 
-Not yet. The rule lives in the `vmalert-rules` ConfigMap inside `vmalert-deployment.yaml`, which the monitoring Application already manages.
+Met 2026-10-10: the rule lives in the `vmalert-rules` ConfigMap inside `vmalert-deployment.yaml`, which the monitoring Application manages.
 
 ### 7.4 Reconciled
 
-Not yet. The `monitoring` Application exists and is Synced (VERIFIED 2026-10-10: 28 of 28 applications Synced and Healthy). The rule is reconciled when that Application syncs the merged change.
+Met 2026-10-10: the `monitoring` Application is Synced and Healthy at the merge commit `d216f553`.
 
 ### 7.5 Running
 
-Not yet. `vm-alerts` must show the rule loaded and healthy (D3).
+Met 2026-10-10: vmalert loaded the rule with 0 errors and 0 firing; `vmalert` is 1/1 with a ready EndpointSlice (`docs/evidence/unit-3/alert-ad1-20261010T134027Z/live-check.md`).
 
 ### 7.6 Verified
 
@@ -114,7 +114,7 @@ Not claimed by this phase. The rule logic is tested with `vmalert-tool` (D2), bu
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
-| Argo CD controller-down alert | Yes | No | No | No | No | No | `Running` | `Specified` | `docs/evidence/unit-3/drill-summary-2026-10-09.md` |
+| Argo CD controller-down alert | Yes | Yes | Yes | Yes | Yes | No | `Running` | `Running` | `docs/evidence/unit-3/alert-ad1-20261010T134027Z/live-check.md` |
 
 ## 8. Technical Detail
 
@@ -210,9 +210,9 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier B. Mini
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | The rule is declared and the file still parses | D1, INV-2, INV-3, INV-4 | Declared | `python scripts/validate-monitoring-configs.py --self-test` then without the flag; `python scripts/lint-monitoring-durability.py`; a diff check that no other rule changed | static | Both scripts exit 0; the diff shows one added rule and its header comment | CI run on the PR | Any change to the rules file | `PENDING` |
-| EG2 | The rule fires when it should and not otherwise | D2, INV-1 | Coded | `vmalert-tool unittest` via `validate-monitoring-configs.py` | integration | Eight cases pass at `interval: 1m` (the real scrape spacing): healthy quiet; a continuous outage fires with the expected labels (`job`, `instance`); exactly three zero samples fire; exactly two zero samples quiet; one zero sample quiet; a flapping pattern (zero, zero, one repeating) quiet; job removed fires with `job` only; another job down quiet | `tests/vmalert/argocd-controller-down.test.yml`, CI log | Rule or `vmalert-tool` version change | `PENDING` |
-| EG3 | The rule is loaded, healthy and quiet in the live cluster | D3, INV-5 | Running | Read-only: the vmalert rules API through the `vm-readonly` route; `monitoring` Application status | live_runtime | Application Synced at the merge commit; the rule is listed with health `ok`; state `inactive`; `up{job="argocd"} == 1` at the time; the Alertmanager route for the chosen severity and class `argo-reconciliation` is recorded and matches the VERIFIED Git config | `docs/evidence/unit-3/alert-ad1-<UTC stamp>/` | New revision | `PENDING` |
+| EG1 | The rule is declared and the file still parses | D1, INV-2, INV-3, INV-4 | Declared | `python scripts/validate-monitoring-configs.py --self-test` then without the flag; `python scripts/lint-monitoring-durability.py`; a diff check that no other rule changed | static | Both scripts exit 0; the diff shows one added rule and its header comment | CI run on the PR | Any change to the rules file | `PASS` (CI on PR #590: validate-monitoring-configs and lint-monitoring-durability; one rule added, none changed) |
+| EG2 | The rule fires when it should and not otherwise | D2, INV-1 | Coded | `vmalert-tool unittest` via `validate-monitoring-configs.py` | integration | Eight cases pass at `interval: 1m` (the real scrape spacing): healthy quiet; a continuous outage fires with the expected labels (`job`, `instance`); exactly three zero samples fire; exactly two zero samples quiet; one zero sample quiet; a flapping pattern (zero, zero, one repeating) quiet; job removed fires with `job` only; another job down quiet | `tests/vmalert/argocd-controller-down.test.yml`, CI log | Rule or `vmalert-tool` version change | `PASS` (eight cases; CI on PR #590; 17 of 18 independent mutations caught, the survivor is equivalent) |
+| EG3 | The rule is loaded, healthy and quiet in the live cluster | D3, INV-5 | Running | Read-only: the vmalert rules API through the `vm-readonly` route; `monitoring` Application status | live_runtime | Application Synced at the merge commit; the rule is listed with health `ok`; state `inactive`; `up{job="argocd"} == 1` at the time; the Alertmanager route for the chosen severity and class `argo-reconciliation` is recorded and matches the VERIFIED Git config | `docs/evidence/unit-3/alert-ad1-<UTC stamp>/` | New revision | `PASS` (docs/evidence/unit-3/alert-ad1-20261010T134027Z/live-check.md) |
 
 ## 14. Rollback
 
@@ -251,16 +251,16 @@ The rules API no longer lists `ArgoCDControllerDown`; the other Argo rules are s
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `tests/vmalert/argocd-controller-down.test.yml` and the CI run | D2, EG1, EG2 | 1 | `integration` | Not yet run | `vmalert-tool` digest pinned in `validate-monitoring-configs.py` | Not applicable (no cluster) | Not yet run | CI | `validate-monitoring-configs.py` | Not yet run | Repository history | `PARTIAL` | Not yet run |
-| `docs/evidence/unit-3/alert-ad1-<UTC stamp>/` | D3, EG3 | 1 | `live_runtime` | Not yet run | Not applicable | kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465` | Not yet run | Builder | Read-only queries | Not yet run | Repository history | `PARTIAL` | Does not show a live firing |
+| `tests/vmalert/argocd-controller-down.test.yml` and the CI run | D2, EG1, EG2 | 2 | `integration` | `d216f553` | `vmalert-tool` digest pinned in `validate-monitoring-configs.py` | Not applicable (no cluster) | 2026-10-10 13:14Z to 13:34Z | CI | `validate-monitoring-configs.py` | Git blob in `d216f553` | Repository history | `PASS` | No live firing |
+| `docs/evidence/unit-3/alert-ad1-20261010T134027Z/` | D3, EG3 | 2 | `live_runtime` | `d216f553` | Not applicable | kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465` | 2026-10-10 13:34Z to 13:41Z | Builder | Read-only queries | Git blob once merged | Repository history | `PASS` | Does not show a live firing; rules API unreadable, health from vmalert metrics |
 
 ### Closure Readiness and Verdict Reference
 
-- Mandatory Exit Gates: all `PENDING`
-- Required capability maturity: not met
+- Mandatory Exit Gates: EG1 to EG3 `PASS`
+- Required capability maturity: met (`Running`); Verified is not claimed
 - Rollback viability: designed, not rehearsed
 - Residual-risk authorization: pending
-- Evidence Manifest: incomplete
+- Evidence Manifest: complete for AD-1; pending merge of the evidence PR
 - Readiness: `OPEN`
 - Closure record: Not yet created
 - Closure verdict/UTC/approver: Not yet created
