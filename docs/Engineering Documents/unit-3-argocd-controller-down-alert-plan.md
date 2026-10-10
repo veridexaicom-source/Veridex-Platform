@@ -4,9 +4,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` 2026-10-10. Not approved. Awaiting Tier 2 review and the repository owner's approval. Authorizes nothing |
+| Status | `DRAFT` revision 2, 2026-10-10. Not approved. Tier 2 round 1 (REQUEST CHANGES) addressed. One owner decision is open before approval: severity (P1 is logged only; P0 pages), see OD-1 in section 15. Authorizes nothing |
 | Plan ID | `AD-1` |
-| Plan revision | `1` |
+| Plan revision | `2` (round 1 Tier 2 findings; revision 1 is in Git history) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
 | Approver | Not yet approved |
@@ -23,7 +23,7 @@ This plan designs one alert rule and its tests. It authorizes nothing. The chang
 
 ## 1. Objective
 
-When the Argo CD application controller is stopped or unscrapeable for two minutes, an alert named `ArgoCDControllerDown` fires at severity P1 and reaches Alertmanager. Today none does: during the 2026-10-09 drill a 68 s outage raised no alert, and the existing `ArgoAppReconciliationStale` needs an application to stay OutOfSync for 30 minutes, which a stopped controller does not cause.
+When the Argo CD application controller is stopped or unscrapeable for more than about two minutes, an alert named `ArgoCDControllerDown` fires and reaches Alertmanager. At P1 it is routed to the alert-sink and lands in Loki; it does not page a person (section 8.1, OD-1). Today none does: during the 2026-10-09 drill a 68 s outage raised no alert, and the existing `ArgoAppReconciliationStale` needs an application to stay OutOfSync for 30 minutes, which a stopped controller does not cause.
 
 ## 2. Preconditions and Dependencies
 
@@ -31,7 +31,8 @@ When the Argo CD application controller is stopped or unscrapeable for two minut
 - The `argocd-metrics` Service selects only the controller pods (`app.kubernetes.io/name: argocd-application-controller`) and its one endpoint is the controller pod. VERIFIED live 2026-10-10. So `up{job="argocd"} == 0` means the controller is down or unreachable, not another Argo CD component.
 - vmalert re-reads rules every 30 s (`--configCheckInterval=30s`) and evaluates every 30 s. VERIFIED in `vmalert-deployment.yaml`.
 - The unit-test harness exists: `scripts/validate-monitoring-configs.py` runs every `tests/vmalert/*.test.yml` with the pinned `vmalert-tool`.
-- Alertmanager routes P1 alerts (as `CoreDNSDown` does). ASSUMED; D3 checks the live route.
+- Alertmanager routing, VERIFIED in `kubernetes/infrastructure/monitoring/alertmanager-deployment.yaml`: `severity="P1"` goes to receiver `ops-urgent` (lines 64 to 68), a webhook to the alert-sink only (lines 137 to 140); only `severity="P0"` also reaches the Grafana IRM pager (lines 128 to 134: "P1 only for explicitly paged rules, and no rule is marked that way yet"). No inhibit rule swallows this alert (reviewed 2026-10-10). D3 records the live route.
+- Note on evidence: the drill summary states "No `up` series exists for the Argo CD controller". That came from a query with the wrong selector; `up{job="argocd"}` exists (VERIFIED live 2026-10-10). The retained drill evidence is left unchanged and this note corrects it.
 
 ## 3. Scope
 
@@ -51,7 +52,7 @@ When the Argo CD application controller is stopped or unscrapeable for two minut
 ### 3.3 Prohibited Shortcuts
 
 - Editing the rule in the cluster; the change goes through Git and Argo CD.
-- Lowering `for:` to make a live test easier. The 2-minute delay exists so a routine 15 s restart does not page.
+- Lowering `for:` to make a live test easier. The 2-minute delay exists so a routine restart does not fire the alert.
 - Claiming Verified from the unit test alone.
 
 ## 4. Processes Activated
@@ -126,7 +127,7 @@ The rule is added to the existing group, not a new one:
   expr: up{job="argocd"} == 0 or absent(up{job="argocd"})
   for: 2m
   labels:
-    severity: P1
+    severity: P1   # OD-1: P1 is logged only; P0 would page
     class: argo-reconciliation
   annotations:
     summary: "Argo CD application controller is down or not scraped -- no application is being reconciled and drift is not being repaired"
@@ -138,7 +139,13 @@ Why this signal and not `absent(argocd_app_info)`: both read true during the dri
 
 Owning layer: Kubernetes manifests (the monitoring Application). Not Ansible, because the controller itself is installed by Ansible but its alerting is GitOps.
 
-`for: 2m` and severity P1 are the proposal. With the default 1 minute scrape and 30 s evaluation, the alert fires about 2.5 to 3.5 minutes after the controller stops. A routine pod restart took 13 to 15 s in the drill, so it cannot hold the condition for 2 minutes. P1 matches `CoreDNSDown`: a stopped controller blocks GitOps and self-heal for the whole cluster.
+`for: 2m` and severity P1 are the proposal.
+
+Timing (VERIFIED live 2026-10-10): the `argocd` job uses vmagent's default 60 s scrape interval (raw `up` samples exactly 60 s apart) and vmalert evaluates every 30 s. A stopped controller leaves one `up == 0` sample per minute. Two zero samples 60 s apart keep the rule pending for 90 s, one evaluation short of firing (simulated with the pinned `vmalert-tool`); three zero samples fire. So the rule fires for an outage longer than about 2 minutes, and the fire time is up to about 4 minutes after the stop once vmalert's evaluation delay is counted (the 30 s default is `DOCUMENTED`, not checked). The drill's 68 to 71 s outages left one or two zero samples and would not have fired; the last 30 days hold no span of zeros that would have fired (replayed against vmsingle, 2026-10-10). The two longer gaps in `absent()` (2026-09-15, 36 minutes; 2026-09-20, 27 minutes) coincide with vmagent's own series stopping and no `ALERTS` series being written, so the alert stack was not running and nothing would have fired (a reconstruction, not a replay).
+
+Severity (OD-1): routing is VERIFIED. P1 is delivered to the alert-sink, which records it in Loki; it does not notify a person. P0 also reaches the Grafana IRM pager. A stopped Argo CD controller blocks GitOps and self-heal but does not by itself take a service down, so P1 matches `CoreDNSDown` and `ArgoAppDegraded` handling, but the finding that motivated this plan is only half closed unless someone watches the alert. The owner decides: P1 and accept the gap, or P0 and accept a page, before approval.
+
+The two branches carry different labels: `up == 0` has `job` and `instance`, `absent` has `job` only. If the target goes from down to removed, the alert changes identity and its 2-minute timer restarts. Accepted.
 
 ### 8.2 State and Data Model
 
@@ -169,11 +176,13 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier B. Mini
 | Failure | Durable state | Caller result | Retry/recovery owner | Reconciliation | Alert threshold |
 | --- | --- | --- | --- | --- | --- |
 | Bad expression in the rule file | vmalert cannot load rules; every alert is silent | CI fails before merge | Builder | `validate-monitoring-configs.py` parses with the pinned vmalert | CI |
-| Controller restarts in 15 s | None | Rule stays quiet | Not applicable | Case 5 of D2 | Not applicable |
+| Controller restarts in 15 s, or any outage under about 2 minutes (one or two zero samples) | None | Rule stays quiet | Not applicable | Cases 3 and 4 of D2 | Not applicable |
 | Controller down for over 2 minutes | Apps not reconciled | Alert fires at P1 | Operator | Restore the controller; check `scale` and node | This rule |
 | Scrape job removed from vmagent config | `up` series disappears | Alert fires through `absent` | Operator | Restore the job | This rule |
 | Metrics Service selector changed so no pod matches | `up` stays 0 | Alert fires (correct: the controller is not scrapeable) | Platform Engineering | Fix the Service | This rule |
 | vmagent or vmalert itself is down | No alert | Silence | Operator | The existing Watchdog heartbeat route covers vmalert and Alertmanager | Watchdog |
+| vmagent or vmsingle restarts or has a gap | `up` and `absent` briefly unreliable | At most a pending alert that clears (`for: 2m` absorbs a short gap; the absent-based `CapacityMetricsMissing` went pending after the 2026-09-20 recovery) | Not applicable | None needed | Not applicable |
+| Early crash loop or flapping (pattern like zero, zero, one repeating) | Controller unstable | Rule never reaches 3 consecutive zeros and stays quiet; a steady CrashLoopBackOff with the 5 minute backoff would fire | Operator | Section 15 | None |
 | Controller hung but still serving metrics | `up == 1` | No alert | Operator | Not covered; section 15 | None |
 | Alertmanager route drops P1 for this class | Alert stuck at vmalert | Silence | Platform Engineering | D3 reads the route; delivery is shown by the Gate 11 path | None |
 
@@ -181,7 +190,7 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier B. Mini
 
 | SLI | SLO/threshold | Measurement | Alert | Dashboard |
 | --- | --- | --- | --- | --- |
-| Time from controller stop to alert | At most 4 minutes (target, `ASSUMED` until measured) | Firing time minus scale-to-0 time in a future firing test | `ArgoCDControllerDown` | Alerts panel |
+| Time from controller stop to alert | At most about 4 minutes (derived from the 60 s scrape, 30 s evaluation and 2 minute `for`; not yet measured live) | Firing time minus scale-to-0 time in a future firing test | `ArgoCDControllerDown` | Alerts panel |
 | False positives on routine restart | Zero in 30 days | `ALERTS{alertname="ArgoCDControllerDown"}` history | Not applicable | Not applicable |
 
 ## 11. Security and Privacy
@@ -202,8 +211,8 @@ Not applicable: single-agent builder with a separate reviewer. Risk tier B. Mini
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | EG1 | The rule is declared and the file still parses | D1, INV-2, INV-3, INV-4 | Declared | `python scripts/validate-monitoring-configs.py --self-test` then without the flag; `python scripts/lint-monitoring-durability.py`; a diff check that no other rule changed | static | Both scripts exit 0; the diff shows one added rule and one header line | CI run on the PR | Any change to the rules file | `PENDING` |
-| EG2 | The rule fires when it should and not otherwise | D2, INV-1 | Coded | `vmalert-tool unittest` via `validate-monitoring-configs.py` | integration | Six cases pass: healthy quiet; down 5 minutes fires with the expected labels; down 1 minute quiet; one failed scrape quiet; job removed fires; another job down quiet | `tests/vmalert/argocd-controller-down.test.yml`, CI log | Rule or `vmalert-tool` version change | `PENDING` |
-| EG3 | The rule is loaded, healthy and quiet in the live cluster | D3, INV-5 | Running | Read-only: the vmalert rules API through the `vm-readonly` route; `monitoring` Application status | live_runtime | Application Synced at the merge commit; the rule is listed with health `ok`; state `inactive`; `up{job="argocd"} == 1` at the time; the Alertmanager route for severity P1 and class `argo-reconciliation` is recorded | `docs/evidence/unit-3/alert-ad1-<UTC stamp>/` | New revision | `PENDING` |
+| EG2 | The rule fires when it should and not otherwise | D2, INV-1 | Coded | `vmalert-tool unittest` via `validate-monitoring-configs.py` | integration | Six cases pass at `interval: 1m` (the real scrape spacing): healthy quiet; three zero samples fire with the expected labels (`job`, `instance`); two zero samples quiet; one zero sample quiet; job removed fires with `job` only; another job down quiet | `tests/vmalert/argocd-controller-down.test.yml`, CI log | Rule or `vmalert-tool` version change | `PENDING` |
+| EG3 | The rule is loaded, healthy and quiet in the live cluster | D3, INV-5 | Running | Read-only: the vmalert rules API through the `vm-readonly` route; `monitoring` Application status | live_runtime | Application Synced at the merge commit; the rule is listed with health `ok`; state `inactive`; `up{job="argocd"} == 1` at the time; the Alertmanager route for the chosen severity and class `argo-reconciliation` is recorded and matches the VERIFIED Git config | `docs/evidence/unit-3/alert-ad1-<UTC stamp>/` | New revision | `PENDING` |
 
 ## 14. Rollback
 
@@ -233,8 +242,9 @@ The rules API no longer lists `ArgoCDControllerDown`; the other Argo rules are s
 | --- | --- | --- | --- | --- | --- |
 | Live firing and delivery not shown. Showing it needs a controller outage of about 4 minutes, longer than AR-1's harness dwell cap (165 s) and outside AR-1's authorization | Medium | The unit test proves the logic; Gate 11 proved the delivery path for the same class | Platform Engineering | Owner to set | A later phase `AD-2`, with its own section 12 authorization |
 | A hung controller that still serves metrics raises no alert | Medium | None. A second rule on a reconcile-activity metric needs the metric name read from live `/metrics` first | Platform Engineering | Owner to set | A later phase |
-| `for: 2m` and P1 are proposals | Low | Owner can change before approval | Owner | Before approval | This plan |
-| P1 routing for the `argo-reconciliation` class is ASSUMED | Low | EG3 records the live route | Platform Engineering | Before closure | This plan |
+| OD-1: at P1 no person is notified; the alert is logged in Loki only. Choosing P0 pages through Grafana IRM. Either choice is the owner's | Medium | Operators check the alert-sink or Loki; the owner decides | Owner | Before approval | This plan |
+| `for: 2m` is a proposal | Low | Owner can change before approval | Owner | Before approval | This plan |
+| A flapping or early crash loop can keep the rule from firing (simulated: zero, zero, one repeating for 17 minutes never fired) | Low | A second rule on `avg_over_time(up{job="argocd"}[10m]) < 0.5` is an option for a later change | Platform Engineering | Owner to set | A later phase |
 | Dependent on vmagent, vmalert and Alertmanager being up | Low | The Watchdog heartbeat | Operator | Not applicable | Not applicable |
 
 ## 16. Evidence Manifest
