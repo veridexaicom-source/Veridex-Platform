@@ -137,8 +137,8 @@ What to do instead, by situation:
 
    After either route, **confirm the Secret still exists** (`kubectl -n monitoring get secret grafana-admin-credentials`) before restarting Grafana.
 5. **The Route53 fallback:** the old AWS key stays **active** (owner decision 2026-10-10: "keep the old aws key"). But the first sync overwrites the only copy of the old key's *secret* in
-   the cluster, and AWS never shows an access secret again. The fallback (re-create `route53-credentials` from the old key) therefore works only if you hold the old secret value; whether you do
-   is not recorded here. If you do, restore it by running the script with that value and `--rotate`, then PR and merge, not by a direct `kubectl` change (which `selfHeal` would revert).
+   the cluster, and AWS never shows an access secret again. The fallback (re-create `route53-credentials` from the old key) therefore works only if you hold the old secret value. The owner stated on 2026-10-10 that
+   they do (ledger O48; where it is held is not recorded and no value was seen). Restore it by running the script with that value and `--rotate`, then PR and merge, not by a direct `kubectl` change (which `selfHeal` would revert).
 6. **Grafana (kept):** the value is unchanged, so rolling back restores nothing new; the password manager entry is the only copy of it.
 
 **Blast radius to know before merging:** the Grafana file is part of the `monitoring` Application. A bad file (MAC or recipient problem) makes manifest generation fail for the **whole**
@@ -149,6 +149,6 @@ a tampered file is untested (the D3 negative cases have not been run).
 
 - It does not read, copy or compare the current live values.
 - It does not change the `cert-manager` Application, the Ansible role or the age keys.
-- It does not run the D3 negative cases or the D5 recovery drill. The plan's D6 row depends on D3; whether D6 may merge before those cases have run is an owner decision (ledger O47).
+- It does not run the D3 negative cases or the D5 recovery drill. The plan's D6 row depends on D3; the owner decided on 2026-10-10 that D6 may merge before those cases have run (ledger O48), accepting that a bad Grafana file would freeze the `monitoring` Application and that ksops failing closed on a tampered file is untested live.
 - It has not been exercised with a real `sops` binary: the script's tests use a fake `sops`, and the encryption method (`--filename-override` so the creation rule seals to both
   recipients) is the one `scripts/new-ghcr-pull-secret.py` already uses in production.
