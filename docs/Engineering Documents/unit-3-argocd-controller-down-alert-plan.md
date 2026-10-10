@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` revision 2, 2026-10-10. Not approved. Tier 2 round 1 (REQUEST CHANGES) addressed. One owner decision is open before approval: severity (P1 is logged only; P0 pages), see OD-1 in section 15. Authorizes nothing |
+| Status | `APPROVED` 2026-10-10 for build of D1 and D2 (the rule and its tests) only. Tier 2 round 1 (REQUEST CHANGES) addressed. OD-1 resolved: severity P1, logged only. D3 (live check) follows the merge and sync. Nothing here changes the cluster until the build PR merges |
 | Plan ID | `AD-1` |
 | Plan revision | `2` (round 1 Tier 2 findings; revision 1 is in Git history) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Platform Engineering |
-| Approver | Not yet approved |
+| Approver | Repository owner, 2026-10-10 ("proceed with recommendations", in session, answering the recommendation to choose P1 and accept that it is logged only, approve the plan, then build D1 and D2) |
 | Created | 2026-10-10 |
 | Last revised | 2026-10-10 |
 | Target | netcup production cluster, kube-system UID `d7d8a462-c503-49ed-a1e0-899f372f9465`, namespace `monitoring`, ConfigMap `vmalert-rules` |
@@ -242,8 +242,8 @@ The rules API no longer lists `ArgoCDControllerDown`; the other Argo rules are s
 | --- | --- | --- | --- | --- | --- |
 | Live firing and delivery not shown. Showing it needs a controller outage of about 4 minutes, longer than AR-1's harness dwell cap (165 s) and outside AR-1's authorization | Medium | The unit test proves the logic; Gate 11 proved the delivery path for the same class | Platform Engineering | Owner to set | A later phase `AD-2`, with its own section 12 authorization |
 | A hung controller that still serves metrics raises no alert | Medium | None. A second rule on a reconcile-activity metric needs the metric name read from live `/metrics` first | Platform Engineering | Owner to set | A later phase |
-| OD-1: at P1 no person is notified; the alert is logged in Loki only. Choosing P0 pages through Grafana IRM. Either choice is the owner's | Medium | Operators check the alert-sink or Loki; the owner decides | Owner | Before approval | This plan |
-| `for: 2m` is a proposal | Low | Owner can change before approval | Owner | Before approval | This plan |
+| OD-1 (resolved 2026-10-10: P1 chosen, accepted by the owner): at P1 no person is notified; the alert is logged in Loki only. P0 would page through Grafana IRM | Medium | Operators check the alert-sink or Loki | Owner | Revisit when a paging rule policy exists | A later change |
+| `for: 2m` was approved with the plan; tighten after a live firing test | Low | None | Owner | After the firing phase | A later phase |
 | A flapping or early crash loop can keep the rule from firing (simulated: zero, zero, one repeating for 17 minutes never fired) | Low | A second rule on `avg_over_time(up{job="argocd"}[10m]) < 0.5` is an option for a later change | Platform Engineering | Owner to set | A later phase |
 | Dependent on vmagent, vmalert and Alertmanager being up | Low | The Watchdog heartbeat | Operator | Not applicable | Not applicable |
 
