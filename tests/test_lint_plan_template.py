@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+import re
+
 import pytest
 
 
@@ -166,7 +168,10 @@ FILLED = (
         "Evidence Context: EC-1 — plan revision=1; tested commit=abc123; image digest=N/A; target identity=N/A; UTC window=2026-10-11T00:00Z/01:00Z; captured by=ci; retention=90d",
     ),
     ("| [path] | D1/EG1 | [context ID] |", "| out/e.txt | D1/EG1 | EC-1 |"),
+    ("| Agent-Team profile | [`Not used` or `Used`] |", "| Agent-Team profile | `Not used` |"),
+    ("`PASS` — [checklist evidence]", "`PASS` — checklist reviewed by the planner"),
 )
+CHARTER_PLACEHOLDER_START = "[When Agent-Team profile is `Used`"
 
 
 def compact_scaffold() -> str:
@@ -175,7 +180,18 @@ def compact_scaffold() -> str:
     for placeholder, value in FILLED:
         assert text.count(placeholder) == 1, placeholder
         text = text.replace(placeholder, value)
+    start = text.index(CHARTER_PLACEHOLDER_START)
+    end = text.index("### Compact Admission Checklist")
+    text = text[:start] + "Not applicable — no agent team is used for this unit.\n\n" + text[end:]
+    # Checklist evidence cells: `| Condition | `Answer` | [placeholder] |`
+    text = re.sub(r"(?m)^(\| [^|\n]+ \| `\w+` \| )\[[^\]\n]+\]( \|)$", r"\1inspected by the planner\2", text)
     return text
+
+
+@pytest.fixture(autouse=True)
+def standard_active(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compact packets are only valid once the standard is ACTIVE; tests of that gate undo this."""
+    monkeypatch.setattr(lint_plan_template, "standard_is_active", lambda text=None: True)
 
 
 def test_compact_template_passes(tmp_path: Path) -> None:
@@ -287,8 +303,8 @@ def test_standard_defines_the_compact_scaffold_markers() -> None:
 # F1: contradictory or relocated admission rows
 def test_contradictory_checklist_row_fails(tmp_path: Path) -> None:
     text = compact_scaffold().replace(
-        "| Trust-boundary change | `No` | [inspection] |",
-        "| Trust-boundary change | `No` | [inspection] |\n| Trust-boundary change | `Yes` | auth flow changed |",
+        "| Trust-boundary change | `No` | inspected by the planner |",
+        "| Trust-boundary change | `No` | inspected by the planner |\n| Trust-boundary change | `Yes` | auth flow changed |",
         1,
     )
     assert any("exactly one Trust-boundary change row" in e for e in compact_errors(tmp_path, text))
@@ -303,7 +319,7 @@ def test_second_admission_decision_fails(tmp_path: Path) -> None:
 
 def test_checklist_row_moved_outside_the_checklist_fails(tmp_path: Path) -> None:
     text = compact_scaffold()
-    row = "| Migration | `No` | [inspection] |\n"
+    row = "| Migration | `No` | inspected by the planner |\n"
     assert row in text
     text = text.replace(row, "", 1) + "\n" + row
     assert any("exactly one Migration row inside the checklist" in e for e in compact_errors(tmp_path, text))
@@ -329,7 +345,7 @@ def test_duplicate_profile_row_fails(tmp_path: Path) -> None:
 )
 def test_protected_path_value_must_match_the_grammar(tmp_path: Path, value: str) -> None:
     text = compact_scaffold().replace("N/A: no protected path is touched", value, 1)
-    assert any("protected-path compact admission" in e for e in compact_errors(tmp_path, text))
+    assert any("protected-path" in e for e in compact_errors(tmp_path, text))
 
 
 def test_protected_path_independent_reference_is_accepted(tmp_path: Path) -> None:
@@ -414,7 +430,7 @@ def test_compact_requires_standard_three_even_when_not_added(tmp_path: Path, rep
 
 # F6: PASS is an exact token
 def test_admission_pass_must_be_an_exact_token(tmp_path: Path) -> None:
-    text = compact_scaffold().replace("| Compact admission | `PASS` — [checklist evidence] |", "| Compact admission | `PASS`-NOT (migration present) |", 1)
+    text = compact_scaffold().replace("| Compact admission | `PASS` — checklist reviewed by the planner |", "| Compact admission | `PASS`-NOT (migration present) |", 1)
     assert any("PASS admission decision" in e for e in compact_errors(tmp_path, text))
 
 
@@ -431,3 +447,257 @@ def test_compact_prose_and_placeholders_are_not_accepted(tmp_path: Path, old: st
     text = compact_scaffold()
     assert old in text
     assert compact_errors(tmp_path, text.replace(old, new)) != []
+
+
+
+# ---------------------------------------------------------------------------
+# Tier 2 review 2 (N1-N9) mutation tests
+# ---------------------------------------------------------------------------
+def with_row(text: str, old: str, new: str) -> str:
+    assert old in text, old
+    return text.replace(old, new, 1)
+
+
+CTX = "Evidence Context: EC-1 — plan revision=1; tested commit=abc123; image digest=N/A; target identity=N/A; UTC window=2026-10-11T00:00Z/01:00Z; captured by=ci; retention=90d"
+
+
+# N2: Evidence Context
+@pytest.mark.parametrize(
+    "line",
+    (
+        "Evidence Context: EC-1 — plan revision=N/A; tested commit=N/A; image digest=N/A; target identity=N/A; UTC window=N/A; captured by=N/A; retention=N/A",
+        CTX + "; tested commit=def456",
+        CTX.replace("tested commit", "untested commit"),
+        CTX.replace("plan revision=1", "xplan revision=1"),
+        "Evidence Context: EC-1 — plan revision=tested commit=image digest=target identity=UTC window=captured by=retention=1",
+        CTX.replace("tested commit=abc123", "tested commit=pending"),
+        CTX.replace("tested commit=abc123", "tested commit=TBD."),
+        CTX.replace("retention=90d", "retention=​"),
+    ),
+)
+def test_n2_evidence_context_mutations_fail(tmp_path: Path, line: str) -> None:
+    assert compact_errors(tmp_path, with_row(compact_scaffold(), CTX, line)) != []
+
+
+def test_n2_na_is_allowed_only_for_digest_and_target(tmp_path: Path) -> None:
+    assert compact_errors(tmp_path, compact_scaffold()) == []
+    assert compact_errors(tmp_path, with_row(compact_scaffold(), "captured by=ci", "captured by=N/A")) != []
+
+
+# N3: maturity table
+ROW_REASONS = "Declared: no manifests; Reconciled: no cluster; Running: library only; Verified: unit tests only"
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    (
+        ("| Specified, Coded | Coded | Verified |", "| Specified, Coded | Coded | verified |"),
+        ("| Specified, Coded | Coded | Coded |", "| Specified, Coded | Banana | Coded |"),
+        ("| Specified, Coded | Coded | Coded |", "| Specified, Coded | Coded | Done |"),
+        (ROW_REASONS, "Declared: TBD.; Reconciled: no cluster; Running: library only; Verified: unit tests only"),
+        (ROW_REASONS, "Declared: n/a.; Reconciled: no cluster; Running: library only; Verified: unit tests only"),
+        (ROW_REASONS, "Declared: ​; Reconciled: no cluster; Running: library only; Verified: unit tests only"),
+        (ROW_REASONS, "Declared: Reconciled: Running: Verified: x"),
+        (ROW_REASONS, ROW_REASONS + "; Declared: again here"),
+        ("| Specified, Coded |", "| Specified, Specified, Coded |"),
+        ("| tests/x |", "| |"),
+    ),
+)
+def test_n3_maturity_mutations_fail(tmp_path: Path, replacement: tuple[str, str]) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| Widget |"))
+    old, new = replacement
+    if old not in row:  # the first case swaps in an Effective maturity that is itself omitted
+        row_new = row.replace("| Coded | Coded |", "| Coded | verified |", 1)
+    else:
+        row_new = row.replace(old, new, 1)
+    assert row_new != row
+    assert compact_errors(tmp_path, base.replace(row, row_new, 1)) != []
+
+
+# N4: label variants count as duplicates
+@pytest.mark.parametrize(
+    "extra",
+    (
+        " | Migration | `Yes` | auth flow |",
+        "| migration | `Yes` | x |",
+        "| Migration | `Yes` | x |",
+        "| MIGRATION | `Yes` | x |",
+        "| Migration​ | `Yes` | x |",
+    ),
+)
+def test_n4_label_variants_are_duplicates(tmp_path: Path, extra: str) -> None:
+    base = compact_scaffold()
+    anchor = next(line for line in base.splitlines() if line.startswith("| Migration |"))
+    errors = compact_errors(tmp_path, base.replace(anchor, anchor + "\n" + extra, 1))
+    assert any("exactly one Migration row" in e for e in errors), errors
+
+
+# N5: protected-path grammar and the protected path list
+@pytest.mark.parametrize(
+    "value",
+    (
+        "Independent: author self-review",
+        "Independent: self",
+        "Independent: reviewed",
+        "N/A: not independent",
+        "N/A: TBD.",
+        "N/A: ​",
+        "N/A: none",
+    ),
+)
+def test_n5_protected_path_self_review_fails(tmp_path: Path, value: str) -> None:
+    text = with_row(compact_scaffold(), "N/A: no protected path is touched", value)
+    assert any("protected-path" in e for e in compact_errors(tmp_path, text))
+
+
+def test_n5_cilium_mtu_path_needs_independent_review(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| D1 |"))
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    cells[3] = "ansible/roles/cilium/defaults/main.yml (MTU)"
+    moved = "| " + " | ".join(cells) + " |"
+    errors = compact_errors(tmp_path, base.replace(row, moved, 1))
+    assert any("matches a Tier A protected path pattern" in e for e in errors), errors
+    independent = with_row(base.replace(row, moved, 1), "N/A: no protected path is touched", "Independent: docs/evidence/x/review.md")
+    assert compact_errors(tmp_path, independent) == []
+
+
+def test_n5_protected_patterns_are_read_from_the_standard() -> None:
+    patterns = lint_plan_template.protected_patterns()
+    assert "ansible/**" in patterns and "**/migrations/**" in patterns and len(patterns) >= 10
+
+
+@pytest.mark.parametrize(
+    ("pattern", "path", "expected"),
+    (
+        ("ansible/**", "ansible/roles/x/main.yml", True),
+        ("ansible/**", "ansible", False),
+        ("**/migrations/**", "services/auth/migrations/001.sql", True),
+        ("**/*.sops.*", "gitops/secrets/a.sops.yaml", True),
+        ("**/cilium/**", "kubernetes/cilium", False),
+        ("**/auth*/**", "services/auth-service/x.go", True),
+        ("**/auth*/**", "services/author/x.go", True),
+        ("**/auth*/**", "services/billing/x.go", False),
+    ),
+)
+def test_n5_glob_semantics(pattern: str, path: str, expected: bool) -> None:
+    assert bool(lint_plan_template.glob_regex(pattern).match(path)) is expected
+
+
+# N6: exactly one deliverable, D1, counted in the table itself
+@pytest.mark.parametrize("row_id", ("D-2", "D1a", "d2", "Deliverable 2"))
+def test_n6_hidden_second_deliverable_fails(tmp_path: Path, row_id: str) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| D1 |"))
+    second = row.replace("| D1 |", f"| {row_id} |", 1)
+    errors = compact_errors(tmp_path, base.replace(row, row + "\n" + second, 1))
+    assert any("exactly one deliverable" in e for e in errors), errors
+
+
+def test_n6_single_deliverable_must_be_d1(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| D1 |"))
+    assert any("exactly one deliverable" in e for e in compact_errors(tmp_path, base.replace(row, row.replace("| D1 |", "| D2 |", 1), 1)))
+
+
+# N7: the compact profile is rejected until the standard is ACTIVE
+def test_n7_compact_is_rejected_while_the_standard_is_proposed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    standard = Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8")
+    assert lint_plan_template.standard_is_active(standard) == bool(re.search(r"(?m)^\| Status \| `ACTIVE`", standard))
+    assert not lint_plan_template.standard_is_active(standard.replace("`PROPOSED`", "`DRAFT`", 1))
+    assert lint_plan_template.standard_is_active(standard.replace("| Status | `PROPOSED`", "| Status | `ACTIVE`", 1))
+    if not lint_plan_template.standard_is_active():
+        assert any("not available until" in e for e in compact_errors(tmp_path, compact_scaffold()))
+
+
+def test_n7_activation_flag_overrides_for_a_given_standard(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(compact_scaffold(), encoding="utf-8")
+    assert lint_plan_template.check(candidate, require_canonical=True, standard_active=False) != []
+    assert lint_plan_template.check(candidate, require_canonical=True, standard_active=True) == []
+
+
+# N8: review counts are per packet and change
+def test_n8_standard_states_cumulative_review_counts() -> None:
+    text = " ".join(Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8").split())
+    assert "cumulative across reviewers, candidate SHAs and `BLOCKED_FINDINGS` returns" in text
+    assert "a new reviewer does not reset them" in text
+    assert "The iteration count carries over (Section 9)" in text
+
+
+# N9: admission evidence and Agent-Team / Loop Charter
+@pytest.mark.parametrize(
+    ("old", "new"),
+    (
+        ("inspected by the planner", "[inspection]"),
+        ("inspected by the planner", "TBD"),
+        ("`PASS` — checklist reviewed by the planner", "`PASS` — [checklist evidence]"),
+        ("`PASS` — checklist reviewed by the planner", "`PASS` —  "),
+        ("| Agent-Team profile | `Not used` |", "| Agent-Team profile | Maybe |"),
+        ("| Agent-Team profile | `Not used` |", "| Agent-Team profile | `Used` |"),
+        ("Not applicable — no agent team is used for this unit.", "Not applicable"),
+        ("Not applicable — no agent team is used for this unit.", "Used by everyone"),
+    ),
+)
+def test_n9_admission_evidence_and_loop_charter_mutations_fail(tmp_path: Path, old: str, new: str) -> None:
+    assert compact_errors(tmp_path, with_row(compact_scaffold(), old, new)) != []
+
+
+def test_n9_used_requires_every_charter_term(tmp_path: Path) -> None:
+    base = with_row(compact_scaffold(), "| Agent-Team profile | `Not used` |", "| Agent-Team profile | `Used` |")
+    base = with_row(base, "Not applicable — no agent team is used for this unit.", "\n".join(f"- {t}: value" for t in lint_plan_template.LOOP_CHARTER_TERMS))
+    assert compact_errors(tmp_path, base) == []
+    broken = base.replace("- loop caps: value", "- loop caps: [x]", 1)
+    assert any("loop caps" in e for e in compact_errors(tmp_path, broken))
+    assert any("stop codes" in e for e in compact_errors(tmp_path, base.replace("- stop codes: value\n", "", 1)))
+
+
+# CI: top-level docs/*.md must reach the plan linters
+def test_ci_plan_step_covers_top_level_docs() -> None:
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    lines = [line for line in workflow.splitlines() if "git -c core.quotePath=false diff --name-only" in line and "docs/" in line]
+    assert len(lines) == 2
+    for line in lines:
+        assert "'docs/*.md'" in line and "'docs/**/*.md'" in line
+
+
+@pytest.mark.parametrize(
+    "path",
+    (
+        "ansible\\roles\\cilium\\main.yml",
+        "./ansible/roles/x.yml",
+        "/ansible/roles/x.yml",
+        "ANSIBLE/roles/x.yml",
+        "ansible//roles/x.yml",
+        "ansible／roles／x.yml",
+        "an​sible/roles/x.yml",
+        "'ansible/roles/x.yml'",
+    ),
+)
+def test_protected_path_match_survives_separator_and_case_tricks(tmp_path: Path, path: str) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| D1 |"))
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    cells[3] = path
+    errors = compact_errors(tmp_path, base.replace(row, "| " + " | ".join(cells) + " |", 1))
+    assert any("matches a Tier A protected path pattern" in e for e in errors), errors
+
+
+def test_protected_path_in_any_cell_of_the_deliverable_row_counts(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| D1 |"))
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    cells[1] = "change ansible/roles/cilium/defaults/main.yml"
+    errors = compact_errors(tmp_path, base.replace(row, "| " + " | ".join(cells) + " |", 1))
+    assert any("matches a Tier A protected path pattern" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("reason", ("n a", "a b c", "-- --", "x y"))
+def test_reasons_need_a_real_word(tmp_path: Path, reason: str) -> None:
+    text = with_row(compact_scaffold(), "N/A: no protected path is touched", f"N/A: {reason}")
+    assert any("protected-path" in e for e in compact_errors(tmp_path, text))
+    text = with_row(compact_scaffold(), "Declared: no manifests;", f"Declared: {reason};")
+    assert any("must name omitted state Declared" in e for e in compact_errors(tmp_path, text))

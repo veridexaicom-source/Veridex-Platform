@@ -27,15 +27,11 @@ def without_fenced_code(text: str) -> str:
     return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
 
 
-def without_fenced_code(text: str) -> str:
-    return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
-
-
 def cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
-PARENT_REF_RE = re.compile(r"parent:\s*(?:D|EG)\d+(?:\s*-\s*(?:D|EG)?\d+)?")
+PARENT_REF_RE = re.compile(r"(?<![\w:])parent:[ \t]*(?:D|EG)\d+(?:[ \t]*-[ \t]*(?:D|EG)?\d+)?")
 
 
 def expand(cell: str, kind: str, errors: list[str], where: str) -> set[int]:
@@ -57,6 +53,37 @@ def section_body(block: str, heading: str) -> str:
     return match.group(1) if match else ""
 
 
+def compact_integrity_errors(text: str) -> list[str]:
+    """Rules only a compact packet is held to: one D1 row, and parent references resolve to a declared parent."""
+    errors: list[str] = []
+    section = re.search(r"(?ms)^## 3\. Deliverables[ \t]*$(.*?)(?=^## |\Z)", text)
+    rows = []
+    if section:
+        lines = section.group(1).splitlines()
+        header = next((i for i, line in enumerate(lines) if line.startswith("| ID |")), None)
+        if header is not None:
+            for line in lines[header + 2 :]:
+                if not line.startswith("|"):
+                    break
+                rows.append(cells(line))
+    if len(rows) != 1 or rows[0][0] != "D1":
+        errors.append("compact profile must contain exactly one deliverable, with ID D1, in the Deliverables table")
+    register = re.search(r"(?m)^\| Parent plan/register \| (.+?) \|$", text)
+    mapping = re.search(r"(?m)^\| Parent identifiers \| (.+?) \|$", text)
+    has_parent = bool(register) and bool(
+        re.fullmatch(r"`?[A-Za-z0-9_./ -]+\.md`?", register.group(1).strip()) and register.group(1).strip(" `").lower() != "none"
+    )
+    mapped = bool(mapping) and mapping.group(1).strip(" `").lower() != "none"
+    if mapping and mapped and not re.fullmatch(r"`?Parent D\d+ / EG\d+`?", mapping.group(1).strip()):
+        errors.append("Parent identifiers must be 'Parent D<n> / EG<n>' or None")
+    body = re.sub(r"(?m)^\| Parent identifiers \|.*$", "", text)
+    if (PARENT_REF_RE.search(body) or mapped) and not has_parent:
+        errors.append("parent references require 'Parent plan/register' to name the parent plan path (a .md file)")
+    if PARENT_REF_RE.search(body) and not mapped:
+        errors.append("parent: references require a 'Parent identifiers' mapping (not None)")
+    return errors
+
+
 def check_text(text: str) -> list[str]:
     text = without_fenced_code(text)
     errors: list[str] = []
@@ -72,17 +99,22 @@ def check_text(text: str) -> list[str]:
         row = cells(line)
         if number in deliverables:
             errors.append(f"D{number}: duplicate deliverable row")
-        if len(row) not in {6, 11, 15}:
-            errors.append(f"D{number}: expected legacy 6, compact 11, or full 15 columns, found {len(row)}")
+        if len(row) not in ({6, 11, 15} if compact else {6, 15}):
+            errors.append(
+                f"D{number}: expected legacy 6 or canonical 15 columns"
+                + (" (11 only in a compact packet)" if not compact else ", or compact 11")
+                + f", found {len(row)}"
+            )
             continue
         dependency_cell = row[4] if len(row) == 11 else row[5]
         # A compact child cites parent deliverables as `parent:D<n>`; those live in the parent's namespace.
-        dependency_cell = PARENT_REF_RE.sub(" ", dependency_cell)
+        if compact:
+            dependency_cell = PARENT_REF_RE.sub(" ", dependency_cell)
         deliverables[number] = expand(dependency_cell, "D", errors, f"D{number} depends-on")
     if not deliverables:
-        return []
-    if compact and len(deliverables) != 1:
-        errors.append("compact profile must contain exactly one deliverable")
+        return compact_integrity_errors(text) if compact else []
+    if compact:
+        errors.extend(compact_integrity_errors(text))
 
     gates: dict[int, tuple[str, set[int]]] = {}
     for line in lines:
@@ -212,8 +244,10 @@ def check_text(text: str) -> list[str]:
             errors.append(f"invariants are not numbered 1..N in order: {numbers}")
 
     # Dangling references anywhere in prose.
-    # Parent identifiers live in the parent plan's namespace, not this packet's.
-    own_ids = PARENT_REF_RE.sub(" ", re.sub(r"(?m)^\| Parent identifiers \|.*$", "", text))
+    # In a compact packet, parent identifiers live in the parent plan's namespace, not this packet's.
+    own_ids = text
+    if compact:
+        own_ids = PARENT_REF_RE.sub(" ", re.sub(r"(?m)^\| Parent identifiers \|.*$", "", text))
     for match in ID_RE.finditer(own_ids):
         kind, first, last = match.group(1), int(match.group(2)), match.group(3)
         limit = max_d if kind == "D" else max_eg

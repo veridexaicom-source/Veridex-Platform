@@ -436,7 +436,7 @@ def test_noncanonical_table_widths_fail() -> None:
     deliverable = next(line for line in text.splitlines() if line.startswith("| D1 |"))
     broken = "| " + " | ".join(lint_plan_integrity.cells(deliverable) + ["unexpected"]) + " |"
     errors = lint_plan_integrity.check_text(text.replace(deliverable, broken, 1))
-    assert any("expected legacy 6, compact 11, or full 15 columns" in error for error in errors)
+    assert any("expected legacy 6 or canonical 15 columns" in error for error in errors)
 
 
 def test_rows_inside_fence_do_not_affect_integrity() -> None:
@@ -477,20 +477,73 @@ def test_compact_integrity_rejects_multiple_deliverables() -> None:
         )
     )
     errors = lint_plan_integrity.check_text(compact_plan(rows))
-    assert "compact profile must contain exactly one deliverable" in errors
+    assert any("exactly one deliverable" in e for e in errors)
+
+
+PARENT_ROWS = "| Parent plan/register | docs/parent-plan.md |\n| Parent identifiers | `Parent D7 / EG9` |"
+
+
+def child_plan(dependency: str, parent_rows: str = PARENT_ROWS) -> str:
+    text = compact_plan(f"| D1 | works | team | code/path | {dependency} | tests | Verified | EG1 | evidence | revert | done |")
+    return text.replace("| Profile | `Compact` |", "| Profile | `Compact` |\n" + parent_rows, 1) if parent_rows else text
 
 
 def test_compact_child_may_cite_parent_deliverables() -> None:
-    text = compact_plan("| D1 | works | team | code/path | parent:D6 | tests | Verified | EG1 | evidence | revert | done |")
-    assert lint_plan_integrity.check_text(text) == []
+    assert lint_plan_integrity.check_text(child_plan("parent:D6")) == []
 
 
 def test_compact_child_unqualified_missing_dependency_still_fails() -> None:
-    text = compact_plan("| D1 | works | team | code/path | D6 | tests | Verified | EG1 | evidence | revert | done |")
-    assert any("undefined D6" in e or "D6" in e for e in lint_plan_integrity.check_text(text))
+    assert any("D6" in e for e in lint_plan_integrity.check_text(child_plan("D6")))
 
 
-def test_compact_child_parent_identifier_mapping_is_not_a_local_reference() -> None:
-    text = compact_plan("| D1 | works | team | code/path | parent:D6 | tests | Verified | EG1 | evidence | revert | done |")
-    text = text.replace("| Profile | `Compact` |", "| Profile | `Compact` |\n| Parent identifiers | `Parent D7 / EG9` |", 1)
-    assert lint_plan_integrity.check_text(text) == []
+# N1: parent: handling is compact-only, anchored, and needs a declared parent
+def test_n1_parent_refs_do_not_hide_dangling_references_in_full_plans() -> None:
+    text = lint_plan_integrity.load_plan(PLAN)
+    row = next(line for line in text.splitlines() if line.startswith("| D4 |"))
+    cells = lint_plan_integrity.cells(row)
+    cells[5] = cells[5] + ", parent:D999"
+    broken = "| " + " | ".join(cells) + " |"
+    assert any("D999" in e for e in lint_plan_integrity.check_text(text.replace(row, broken, 1)))
+    assert any("EG999" in e for e in lint_plan_integrity.check_text(text + "\nSee parent:EG999.\n"))
+    assert any("EG999" in e for e in lint_plan_integrity.check_text(text + "\nSee nonparent:EG999.\n"))
+    assert any("D999" in e for e in lint_plan_integrity.check_text(text + "\n| Parent identifiers | D999 EG999 |\n"))
+
+
+def test_n1_parent_prefix_must_be_anchored() -> None:
+    errors = lint_plan_integrity.check_text(child_plan("nonparent:D6"))
+    assert any("D6" in e for e in errors)
+
+
+@pytest.mark.parametrize("register", ("None", "[reference or `None`]", "parent plan", ""))
+def test_n1_parent_refs_need_a_declared_parent_path(register: str) -> None:
+    rows = f"| Parent plan/register | {register} |\n| Parent identifiers | `Parent D7 / EG9` |"
+    assert any("Parent plan/register" in e for e in lint_plan_integrity.check_text(child_plan("parent:D6", rows)))
+
+
+def test_n1_parent_refs_need_an_identifier_mapping() -> None:
+    rows = "| Parent plan/register | docs/parent-plan.md |\n| Parent identifiers | None |"
+    assert any("Parent identifiers" in e for e in lint_plan_integrity.check_text(child_plan("parent:D6", rows)))
+    assert any("Parent identifiers" in e for e in lint_plan_integrity.check_text(child_plan("None", PARENT_ROWS.replace("Parent D7 / EG9", "whatever"))))
+    assert any("Parent plan/register" in e for e in lint_plan_integrity.check_text(child_plan("parent:D6", "")))
+
+
+# N6 (integrity side): the deliverables table holds exactly one D1 row
+@pytest.mark.parametrize("row_id", ("D-2", "D1a", "D2"))
+def test_n6_integrity_hidden_second_deliverable_fails(row_id: str) -> None:
+    text = child_plan("None")
+    row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    errors = lint_plan_integrity.check_text(text.replace(row, row + "\n" + row.replace("| D1 |", f"| {row_id} |", 1), 1))
+    assert any("exactly one deliverable" in e for e in errors), errors
+
+
+def test_n6_integrity_only_non_d_rows_still_fails() -> None:
+    text = child_plan("None")
+    row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    assert any("exactly one deliverable" in e for e in lint_plan_integrity.check_text(text.replace(row, row.replace("| D1 |", "| D-1 |", 1), 1)))
+
+
+def test_eleven_column_rows_are_compact_only() -> None:
+    text = child_plan("None").replace("| Profile | `Compact` |", "| Profile | `Full` |", 1)
+    row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    legacy = "| D2 | works | code | team | path | None |"
+    assert any("11 only in a compact packet" in e for e in lint_plan_integrity.check_text(text.replace(row, row + "\n" + legacy, 1)))

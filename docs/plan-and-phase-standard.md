@@ -328,8 +328,11 @@ are stages of this loop; they are not additional copies of it. Sections 14 and
    iterations. A packet that opts into the Agent-Team profile applies the tier
    caps and stop codes in Sections 14, 18 and 21 instead of the five-iteration
    default; those sections assign caps and actors and do not redefine the loop.
-   At a cap, report every remaining finding and do not silently close through
-   it. A repository owner may explicitly authorize a higher cap for one
+   The iteration count and finding history belong to the packet and its
+   change, not to a reviewer or session: they are cumulative across reviewers,
+   candidate SHAs and `BLOCKED_FINDINGS` returns, and a new reviewer does not
+   reset them. At a cap, report every remaining finding and do not silently
+   close through it. A repository owner may explicitly authorize a higher cap for one
    recorded review; that exception does not change the default or erase prior
    history.
 
@@ -662,16 +665,19 @@ the fail-closed admission in Section 4 passes.
 
 Risk tier is `B` or `C`; Tier A work MUST use the full profile (Section 14).
 
-Each Document Control and checklist row appears exactly once. The Evidence
+Each Document Control and checklist row appears exactly once, with
+case, spacing and invisible-character variants of a label counting as the same
+label. Evidence cells are concrete, never placeholders, and a deliverable table
+holds exactly one row, `D1`. The Evidence
 Context line appears exactly once, on one line, and every evidence row cites
 its context ID.
 
 ### Compact Loop Charter
 
-[When Agent-Team profile is `Used`: frozen packet revision, risk tier, model
-classes, protected gate tests, path ownership, resource leases, loop caps,
-reviewer tier, stop codes, authorization boundaries, and integration order, as
-in Section 8.7 of the full scaffold. Otherwise `Not applicable` with a reason.]
+[When Agent-Team profile is `Used`, one line per term as `term: value` for:
+frozen packet revision, risk tier, model classes, protected gate tests, path
+ownership, loop caps, reviewer tier, stop codes, authorization boundaries.
+Otherwise `Not applicable — <reason>`.]
 
 ### Compact Admission Checklist
 
@@ -831,7 +837,9 @@ scaffold changes belong only in this document.
   this version.
 - A review begun before activation continues under the review cap in force
   when it began. Its iteration history and count carry over and are not reset.
-- No compact packet may merge before this version is `ACTIVE`.
+- The validators reject `Profile: Compact` while this standard's Status is not
+  `ACTIVE`, so no compact packet can pass CI before activation, and the
+  Section 12.2 scaffold is inert until then.
 - Reverting this version after any compact packet has merged requires the same
   change to convert each such packet to the full profile, or to mark it
   `SUPERSEDED` with a link to its replacement, so no merged packet fails the
@@ -865,6 +873,28 @@ cluster networking (CNI, MTU, routing, ingress exposure), network security or
 workload identity, control plane or etcd, or protected acceptance-test
 semantics. Every high-risk trigger in the repository operating contract is
 Tier A. Paths implementing those controls create a Tier A presumption.
+
+#### Protected path patterns
+
+A deliverable whose path matches any pattern below has a Tier A presumption.
+The validators read this list. A compact packet with a matching path MUST carry
+`Independent: <reference>` as its protected-path review; `N/A` is rejected.
+Patterns use `**` for any depth and `*` within one path segment.
+
+- `ansible/**`
+- `gitops/bootstrap/**`
+- `gitops/policies/**`
+- `gitops/secrets/**`
+- `.sops.yaml`
+- `**/*.sops.*`
+- `**/migrations/**`
+- `**/cilium/**`
+- `**/network-polic*/**`
+- `**/*rbac*/**`
+- `**/auth*/**`
+- `**/*cnpg*/**`
+- `**/*etcd*/**`
+- `**/*longhorn*/**`
 
 A presumption is rebutted only by a recorded rebuttal in the plan, supported
 by independent evidence (reviewer independence tier 2 or higher) that
@@ -1065,7 +1095,7 @@ when its protected behavior is broken.
 | `BLOCKED_BUILD` | Builder self-check cap is reached |
 | `UNCONFIRMED` | Finding cannot yet be reproduced |
 | `BLOCKED_OSCILLATION` | Same finding returns after two fixes |
-| `BLOCKED_FINDINGS` | A reviewer returned open material findings to the Builder before any cap; the candidate cannot be approved until a fresh review of a new exact SHA passes |
+| `BLOCKED_FINDINGS` | A reviewer returned open material findings to the Builder before any cap; the candidate cannot be approved until a fresh review of a new exact SHA passes. The iteration count carries over (Section 9) |
 | `BLOCKED_REVIEW_CAP` | The applicable tier review cap ends with material findings |
 | `STALE_REVIEW` | Candidate SHA or packet hash changed |
 | `BLOCKED_CI_DIVERGENCE` | CI contradicts retained local verification |
