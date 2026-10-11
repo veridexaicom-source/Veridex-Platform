@@ -35,6 +35,16 @@ produce the required artifact.
 - Tool-specific commands and adapter files may expose these roles, but they
   must reference this repository policy instead of redefining it.
 
+## Governing Decisions
+
+Record and look up governing decisions in the append-only decision ledger at
+`docs/evidence/gate-ledger.md`. Under decision `O17` it is the single
+repository-wide ledger, covering both the historical gate decisions
+(`O1`–`O16`) and subsequent repository-wide decisions. Never infer decisions
+from code, merged PRs, passing tests, or chat history, and never rewrite an
+existing entry — correct or reverse one by appending a superseding entry that
+names the prior ID.
+
 ## Universal Build Phase
 
 For a request to build or complete a phase or unit, act in the **Builder** role
