@@ -877,24 +877,86 @@ Tier A. Paths implementing those controls create a Tier A presumption.
 #### Protected path patterns
 
 A deliverable whose path matches any pattern below has a Tier A presumption.
-The validators read this list. A compact packet with a matching path MUST carry
-`Independent: <reference>` as its protected-path review; `N/A` is rejected.
-Patterns use `**` for any depth and `*` within one path segment.
+The validators read this list and fail closed if it is missing or empty. A
+compact packet with a matching path MUST carry `Independent: <reference>` as
+its protected-path review; `N/A` is rejected. Patterns use `**` for any depth
+and `*` within one path segment, match case-insensitively, and also match
+everything beneath a directory they match.
 
 - `ansible/**`
+- `.github/**`
+- `.claude/**`
+- `AGENTS.md`
+- `CLAUDE.md`
+- `docs/plan-and-phase-standard.md`
+- `docs/planning-standard.md`
+- `docs/build-workflow.md`
+- `scripts/lint-plan-*`
+- `scripts/lint_plan_*`
+- `scripts/lint-pr-governance.py`
+- `scripts/check-build-phase-adapters.py`
 - `gitops/bootstrap/**`
 - `gitops/policies/**`
 - `gitops/secrets/**`
+- `kubernetes/cluster/**`
+- `kubernetes/infrastructure/**`
+- `kubernetes/platform/databases/**`
 - `.sops.yaml`
 - `**/*.sops.*`
+- `**/*.enc.*`
 - `**/migrations/**`
 - `**/cilium/**`
-- `**/network-polic*/**`
-- `**/*rbac*/**`
-- `**/auth*/**`
-- `**/*cnpg*/**`
-- `**/*etcd*/**`
-- `**/*longhorn*/**`
+- `**/*netpol*`
+- `**/*network-polic*`
+- `**/*rbac*`
+- `**/*crd*`
+- `**/*auth*`
+- `**/*cnpg*`
+- `**/*etcd*`
+- `**/*longhorn*`
+- `**/*nats*`
+- `**/*redis*`
+- `**/*minio*`
+- `**/*temporal*`
+- `**/*traefik*`
+- `**/*migration*`
+- `**/*cilium*`
+- `**/*secret*`
+- `**/*credential*`
+- `**/*tenant*`
+- `**/*kyverno*`
+- `**/*k3s*`
+- `**/*operator*`
+- `**/*sops*`
+
+#### Protected keywords
+
+A compact deliverable row that names any word below, in any cell, is treated as
+touching a protected path even when no path is given. The validators read this
+list as well.
+
+- `ansible`
+- `cilium`
+- `etcd`
+- `cnpg`
+- `longhorn`
+- `rbac`
+- `sops`
+- `secret`
+- `credential`
+- `migration`
+- `crd`
+- `operator`
+- `rls`
+- `tenant`
+- `netpol`
+- `k3s`
+- `kyverno`
+- `traefik`
+- `nats`
+- `minio`
+- `redis`
+- `temporal`
 
 A presumption is rebutted only by a recorded rebuttal in the plan, supported
 by independent evidence (reviewer independence tier 2 or higher) that

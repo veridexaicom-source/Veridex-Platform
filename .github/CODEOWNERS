@@ -8,6 +8,8 @@
 /docs/planning-standard.md @veridexaicom-source
 /docs/templates/ @veridexaicom-source
 /scripts/lint-plan-*.py @veridexaicom-source
+/scripts/lint_plan_common.py @veridexaicom-source
+/tests/test_lint_plan_*.py @veridexaicom-source
 /scripts/lint-pr-governance.py @veridexaicom-source
 /.codex/ @veridexaicom-source
 /.kilo/ @veridexaicom-source

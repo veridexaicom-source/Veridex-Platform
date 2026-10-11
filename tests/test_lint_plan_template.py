@@ -167,11 +167,18 @@ FILLED = (
         "Evidence Context: [context ID] — plan revision=[value]; tested commit=[value]; image digest=[value or N/A]; target identity=[value or N/A]; UTC window=[value]; captured by=[value]; retention=[value]",
         "Evidence Context: EC-1 — plan revision=1; tested commit=abc123; image digest=N/A; target identity=N/A; UTC window=2026-10-11T00:00Z/01:00Z; captured by=ci; retention=90d",
     ),
-    ("| [path] | D1/EG1 | [context ID] |", "| out/e.txt | D1/EG1 | EC-1 |"),
     ("| Agent-Team profile | [`Not used` or `Used`] |", "| Agent-Team profile | `Not used` |"),
     ("`PASS` — [checklist evidence]", "`PASS` — checklist reviewed by the planner"),
 )
 CHARTER_PLACEHOLDER_START = "[When Agent-Team profile is `Used`"
+LINE_FILLS = (
+    ("| Status |", "| Status | `DRAFT` |"),
+    ("| Parent plan/register |", "| Parent plan/register | None |"),
+    ("| Parent identifiers |", "| Parent identifiers | None |"),
+    ("| D1 |", "| D1 | Add widget | team | code/widget.py | `None` | unit tests pass | Coded | EG1 | out/e.txt unit | revert the commit | merged |"),
+    ("| EG1 |", "| EG1 | widget works | D1 | Coded | pytest | unit | all tests pass | out/e.txt | commit changes | `PENDING` |"),
+    ("| [path] |", "| out/e.txt | D1/EG1 | EC-1 | unit | pytest | abc123 | `PASS` | none noted |"),
+)
 
 
 def compact_scaffold() -> str:
@@ -183,9 +190,13 @@ def compact_scaffold() -> str:
     start = text.index(CHARTER_PLACEHOLDER_START)
     end = text.index("### Compact Admission Checklist")
     text = text[:start] + "Not applicable — no agent team is used for this unit.\n\n" + text[end:]
+    for prefix, line in LINE_FILLS:
+        matches = [l for l in text.split("\n") if l.startswith(prefix)]
+        assert len(matches) == 1, prefix
+        text = text.replace(matches[0], line, 1)
     # Checklist evidence cells: `| Condition | `Answer` | [placeholder] |`
     text = re.sub(r"(?m)^(\| [^|\n]+ \| `\w+` \| )\[[^\]\n]+\]( \|)$", r"\1inspected by the planner\2", text)
-    return text
+    return re.sub(r"\[[^\]\n]+\](?!\()", "concrete detail", text)
 
 
 @pytest.fixture(autouse=True)
@@ -349,7 +360,7 @@ def test_protected_path_value_must_match_the_grammar(tmp_path: Path, value: str)
 
 
 def test_protected_path_independent_reference_is_accepted(tmp_path: Path) -> None:
-    text = compact_scaffold().replace("N/A: no protected path is touched", "Independent: docs/evidence/x/review.md", 1)
+    text = compact_scaffold().replace("N/A: no protected path is touched", "Independent: docs/plan-and-phase-standard.md", 1)
     assert compact_errors(tmp_path, text) == []
 
 
@@ -558,8 +569,8 @@ def test_n5_cilium_mtu_path_needs_independent_review(tmp_path: Path) -> None:
     cells[3] = "ansible/roles/cilium/defaults/main.yml (MTU)"
     moved = "| " + " | ".join(cells) + " |"
     errors = compact_errors(tmp_path, base.replace(row, moved, 1))
-    assert any("matches a Tier A protected path pattern" in e for e in errors), errors
-    independent = with_row(base.replace(row, moved, 1), "N/A: no protected path is touched", "Independent: docs/evidence/x/review.md")
+    assert any("matches a Tier A protected pattern or keyword" in e for e in errors), errors
+    independent = with_row(base.replace(row, moved, 1), "N/A: no protected path is touched", "Independent: docs/plan-and-phase-standard.md")
     assert compact_errors(tmp_path, independent) == []
 
 
@@ -648,11 +659,16 @@ def test_n9_admission_evidence_and_loop_charter_mutations_fail(tmp_path: Path, o
 
 def test_n9_used_requires_every_charter_term(tmp_path: Path) -> None:
     base = with_row(compact_scaffold(), "| Agent-Team profile | `Not used` |", "| Agent-Team profile | `Used` |")
-    base = with_row(base, "Not applicable — no agent team is used for this unit.", "\n".join(f"- {t}: value" for t in lint_plan_template.LOOP_CHARTER_TERMS))
+    values = {"risk tier": "B", "loop caps": "5 iterations"}
+    charter = "\n".join(f"- {t}: {values.get(t, 'documented value')}" for t in lint_plan_template.LOOP_CHARTER_TERMS)
+    base = with_row(base, "Not applicable — no agent team is used for this unit.", charter)
     assert compact_errors(tmp_path, base) == []
-    broken = base.replace("- loop caps: value", "- loop caps: [x]", 1)
-    assert any("loop caps" in e for e in compact_errors(tmp_path, broken))
-    assert any("stop codes" in e for e in compact_errors(tmp_path, base.replace("- stop codes: value\n", "", 1)))
+    assert any("loop caps" in e for e in compact_errors(tmp_path, base.replace("- loop caps: 5 iterations", "- loop caps: unlimited", 1)))
+    assert any("loop caps" in e for e in compact_errors(tmp_path, base.replace("- loop caps: 5 iterations", "- loop caps: TBD later", 1)))
+    assert any("risk tier" in e for e in compact_errors(tmp_path, base.replace("- risk tier: B", "- risk tier: A", 1)))
+    assert any("stop codes" in e for e in compact_errors(tmp_path, base.replace("- stop codes: documented value\n", "", 1)))
+    for deferred in ("see chat", "TBD later", "see above"):
+        assert compact_errors(tmp_path, base.replace("- model classes: documented value", f"- model classes: {deferred}", 1)) != []
 
 
 # CI: top-level docs/*.md must reach the plan linters
@@ -683,7 +699,7 @@ def test_protected_path_match_survives_separator_and_case_tricks(tmp_path: Path,
     cells = [c.strip() for c in row.strip("|").split("|")]
     cells[3] = path
     errors = compact_errors(tmp_path, base.replace(row, "| " + " | ".join(cells) + " |", 1))
-    assert any("matches a Tier A protected path pattern" in e for e in errors), errors
+    assert any("matches a Tier A protected pattern or keyword" in e for e in errors), errors
 
 
 def test_protected_path_in_any_cell_of_the_deliverable_row_counts(tmp_path: Path) -> None:
@@ -692,7 +708,7 @@ def test_protected_path_in_any_cell_of_the_deliverable_row_counts(tmp_path: Path
     cells = [c.strip() for c in row.strip("|").split("|")]
     cells[1] = "change ansible/roles/cilium/defaults/main.yml"
     errors = compact_errors(tmp_path, base.replace(row, "| " + " | ".join(cells) + " |", 1))
-    assert any("matches a Tier A protected path pattern" in e for e in errors), errors
+    assert any("matches a Tier A protected pattern or keyword" in e for e in errors), errors
 
 
 @pytest.mark.parametrize("reason", ("n a", "a b c", "-- --", "x y"))
@@ -701,3 +717,241 @@ def test_reasons_need_a_real_word(tmp_path: Path, reason: str) -> None:
     assert any("protected-path" in e for e in compact_errors(tmp_path, text))
     text = with_row(compact_scaffold(), "Declared: no manifests;", f"Declared: {reason};")
     assert any("must name omitted state Declared" in e for e in compact_errors(tmp_path, text))
+
+
+# ---------------------------------------------------------------------------
+# Tier 2 review 3 (M1-M8) mutation tests
+# ---------------------------------------------------------------------------
+import subprocess  # noqa: E402
+
+
+def d1_with(text: str, **cells: str) -> str:
+    row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    parts = [c.strip() for c in row.strip("|").split("|")]
+    index = {"outcome": 1, "path": 3, "tests": 5}
+    for key, value in cells.items():
+        parts[index[key]] = value
+    return text.replace(row, "| " + " | ".join(parts) + " |", 1)
+
+
+# M1: real repository paths and keywords
+@pytest.mark.parametrize(
+    "path",
+    (
+        "kubernetes/platform/databases/cluster/main-gate14-credentials.enc.yaml",
+        "kubernetes/cluster/wave6-safeguards/veridex-messaging-netpol-10-nats.yaml",
+        "kubernetes/cluster/policies/rbac-guard.yaml",
+        "kubernetes/infrastructure/ingress/rbac.yaml",
+        "kubernetes/infrastructure/storage/crds.yaml",
+        "kubernetes/platform/databases/temporal/10-cluster.yaml",
+        "scripts/lint-plan-template.py",
+        "scripts/lint_plan_common.py",
+        ".github/CODEOWNERS",
+        "gitops/platform/cnpg/cluster.yaml",
+        "services/auth-service/main.go",
+        "[ansible/roles/x](x)",
+        "<ansible/roles/x>",
+        "docs/../ansible/roles/x.yml",
+    ),
+)
+def test_m1_real_tier_a_paths_need_independent_review(tmp_path: Path, path: str) -> None:
+    errors = compact_errors(tmp_path, d1_with(compact_scaffold(), path=path))
+    assert any("protected pattern or keyword" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("outcome", ("Ansible role cilium", "rotate the SOPS key", "add a CNPG backup", "Kyverno rule"))
+def test_m1_keywords_without_a_path_need_independent_review(tmp_path: Path, outcome: str) -> None:
+    errors = compact_errors(tmp_path, d1_with(compact_scaffold(), outcome=outcome, path="code/widget.py"))
+    assert any("protected pattern or keyword" in e for e in errors), errors
+
+
+def test_m1_unrelated_paths_pass(tmp_path: Path) -> None:
+    assert compact_errors(tmp_path, d1_with(compact_scaffold(), path="apps/site/page.tsx")) == []
+
+
+def test_m1_every_security_relevant_repository_file_is_covered() -> None:
+    try:
+        files = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("git is not available")
+    patterns = [lint_plan_template.glob_regex(p) for p in lint_plan_template.protected_patterns()]
+    keywords = re.compile(
+        r"(auth|rbac|netpol|network-polic|\.enc\.|crd|etcd|cnpg|longhorn|migration|cilium|nats|redis|minio|temporal|"
+        r"traefik|sops|secret|credential|kyverno|k3s|operator|tenant)",
+        re.IGNORECASE,
+    )
+    uncovered = [
+        f for f in files
+        if keywords.search(f) and not f.startswith(("docs/", "agent-skills/", "tests/")) and not any(g.match(f) for g in patterns)
+    ]
+    assert uncovered == []
+
+
+def test_m1_an_empty_pattern_list_fails_closed(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(compact_scaffold(), encoding="utf-8")
+    errors = lint_plan_template.compact_errors(lint_plan_template.lint_view(compact_scaffold()), patterns=[], active=True)
+    assert any("pattern list is missing or empty" in e for e in errors)
+    assert lint_plan_template.protected_patterns("## Nothing here") == []
+
+
+def test_m1_patterns_also_cover_everything_beneath_a_matching_directory() -> None:
+    regex = lint_plan_template.glob_regex("**/*cnpg*")
+    assert regex.match("gitops/platform/cnpg/cluster.yaml") and regex.match("a/x-cnpg-y")
+    assert not regex.match("gitops/platform/other/cluster.yaml")
+
+
+# M2: indented rows still render as table rows
+def test_m2_indented_second_deliverable_row_fails(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| D1 |"))
+    sneaky = "   " + row.replace("code/widget.py", "ansible/roles/cilium/tasks/main.yml", 1)
+    errors = compact_errors(tmp_path, base.replace(row, row + "\n" + sneaky, 1))
+    assert any("exactly one deliverable" in e for e in errors), errors
+
+
+def test_m2_indented_capability_row_is_validated(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| Widget |"))
+    sneaky = "  | Auth | Banana | Verified | Verified | N/A | TBD |"
+    assert compact_errors(tmp_path, base.replace(row, row + "\n" + sneaky, 1)) != []
+
+
+def test_m2_indented_evidence_row_must_cite_the_context(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| out/e.txt |"))
+    sneaky = " " + row.replace("EC-1", "EC-999", 1)
+    assert any("unresolved context" in e for e in compact_errors(tmp_path, base.replace(row, row + "\n" + sneaky, 1)))
+
+
+def test_m2_four_space_indent_is_code_and_does_not_count(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| D1 |"))
+    assert compact_errors(tmp_path, base.replace(row, row + "\n\n    " + row, 1)) == []
+
+
+# M3: every table in a section is validated
+def test_m3_second_evidence_table_is_validated(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    header = next(line for line in base.splitlines() if line.startswith("| Evidence |"))
+    row = next(line for line in base.splitlines() if line.startswith("| out/e.txt |"))
+    second = header + "\n| --- | --- | --- | --- | --- | --- | --- | --- |\n" + row.replace("EC-1", "EC-999", 1)
+    assert any("unresolved context" in e for e in compact_errors(tmp_path, base.replace(row, row + "\n\n" + second, 1)))
+
+
+def test_m3_second_capability_table_is_validated(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    header = next(line for line in base.splitlines() if line.startswith("| Capability |"))
+    row = next(line for line in base.splitlines() if line.startswith("| Widget |"))
+    second = header + "\n| --- | --- | --- | --- | --- | --- |\n| Auth | Banana | Verified | Verified | N/A | TBD |"
+    assert compact_errors(tmp_path, base.replace(row, row + "\n\n" + second, 1)) != []
+
+
+# M4: what the linter checks is what a reader sees
+def test_m4_hidden_comment_cannot_supply_the_no_answer(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| Migration |"))
+    visible = "| Мigration | `Yes` | adds migration 004 |"
+    hidden = "<!-- " + row + " -->"
+    errors = compact_errors(tmp_path, base.replace(row, visible + "\n" + hidden, 1))
+    assert any("exactly one Migration row" in e or "Migration = No" in e for e in errors), errors
+
+
+def test_m4_tilde_fenced_row_is_not_a_table_row(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| Migration |"))
+    errors = compact_errors(tmp_path, base.replace(row, "~~~\n" + row + "\n~~~", 1))
+    assert any("exactly one Migration row" in e for e in errors), errors
+
+
+def test_m4_homoglyph_label_duplicates_are_caught(tmp_path: Path) -> None:
+    base = compact_scaffold()
+    row = next(line for line in base.splitlines() if line.startswith("| Migration |"))
+    extra = row.replace("Migration", "Mіgration").replace("`No`", "`Yes`")
+    assert any("exactly one Migration row" in e for e in compact_errors(tmp_path, base.replace(row, row + "\n" + extra, 1)))
+
+
+# M7b: no placeholders or invalid enumerations anywhere in a compact packet
+@pytest.mark.parametrize(
+    ("old", "new"),
+    (
+        ("Add widget", "[observable result]"),
+        ("code/widget.py", "[type/path]"),
+        ("out/e.txt unit", "[artifact/proof class]"),
+        ("widget works", "[falsifiable assertion]"),
+        ("| unit | all tests pass |", "| banana | all tests pass |"),
+        ("`PENDING` |", "`PENDING` / `PASS` |"),
+        ("| unit | pytest | abc123 |", "| [class] | pytest | abc123 |"),
+        ("| unit | pytest | abc123 |", "| banana | pytest | abc123 |"),
+        ("| abc123 | `PASS` |", "| [hash/ID] | `PASS` |"),
+        ("| abc123 | `PASS` |", "| abc123 | `PASS` / `FAIL` |"),
+        ("| Status | `DRAFT` |", "| Status | `DRAFT` / `PROPOSED` |"),
+        ("| Status | `DRAFT` |", "| Status | Done |"),
+        ("concrete detail", "[unfilled]"),
+    ),
+)
+def test_m7b_placeholders_and_invalid_enumerations_fail(tmp_path: Path, old: str, new: str) -> None:
+    text = compact_scaffold()
+    assert old in text, old
+    assert compact_errors(tmp_path, text.replace(old, new, 1)) != []
+
+
+def test_m7b_empty_deliverable_cell_fails(tmp_path: Path) -> None:
+    assert compact_errors(tmp_path, d1_with(compact_scaffold(), tests="")) != []
+
+
+# Non-material items closed alongside
+def test_admission_evidence_cannot_report_a_failure(tmp_path: Path) -> None:
+    text = with_row(compact_scaffold(), "checklist reviewed by the planner", "FAIL: migration present")
+    assert any("PASS admission decision" in e for e in compact_errors(tmp_path, text))
+
+
+def test_independent_docs_reference_must_exist(tmp_path: Path) -> None:
+    text = with_row(compact_scaffold(), "N/A: no protected path is touched", "Independent: docs/evidence/nowhere/review.md")
+    assert any("does not exist" in e for e in compact_errors(tmp_path, text))
+
+
+def test_activation_reads_only_the_document_control_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    standard = Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8")
+    assert lint_plan_template.standard_is_active(standard.replace("| Status | `PROPOSED`", "| Status | `ACTIVE`", 1))
+    # An ACTIVE row elsewhere (for example in a scaffold example) does not activate the standard.
+    spoofed = standard + "\n\n## 99. Example\n\n| Field | Value |\n| --- | --- |\n| Status | `ACTIVE` |\n"
+    assert lint_plan_template.standard_is_active(spoofed) == lint_plan_template.standard_is_active(standard)
+    assert not lint_plan_template.standard_is_active("")
+    assert not lint_plan_template.standard_is_active("## Document control\n\nno table\n")
+
+
+# M7: renamed files must reach the plan linters in CI
+def test_m7_ci_diff_includes_renames() -> None:
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    changed = next(line for line in workflow.splitlines() if "-t changed" in line)
+    assert "--diff-filter=AMR" in changed
+
+
+def test_m7_a_renamed_and_edited_doc_is_listed_by_the_ci_command(tmp_path: Path) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True, text=True, check=True).stdout
+
+    try:
+        git("init", "-q")
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("git is not available")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    (tmp_path / "docs").mkdir()
+    body = "".join(f"line {i} of a long enough document body\n" for i in range(40))
+    (tmp_path / "docs" / "old.md").write_text(body, encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    base = git("rev-parse", "HEAD").strip()
+    git("mv", "docs/old.md", "docs/unit-1-plan.md")
+    (tmp_path / "docs" / "unit-1-plan.md").write_text(body + "one more line\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "rename")
+    head = git("rev-parse", "HEAD").strip()
+    listed = git("-c", "core.quotePath=false", "diff", "--name-only", "-z", "--diff-filter=AMR", base, head, "--", "docs/*.md", "docs/**/*.md")
+    assert "docs/unit-1-plan.md" in listed.split("\0")
+    dropped = git("-c", "core.quotePath=false", "diff", "--name-only", "-z", "--diff-filter=AM", base, head, "--", "docs/*.md", "docs/**/*.md")
+    assert "docs/unit-1-plan.md" not in dropped.split("\0")  # the old filter lost the file

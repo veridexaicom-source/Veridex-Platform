@@ -13,10 +13,15 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lint_plan_common import lint_view, parse_tables, section, sections, skeleton, split_cells  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
 PROOF_CLASSES = {"static", "unit", "integration", "isolated_runtime", "live_runtime"}
 ID_RE = re.compile(r"\b(EG|D)(\d+)(?:\s*-\s*(?:EG|D)(\d+))?\b")
-D_ROW_RE = re.compile(r"^\|\s*D(\d+)\s*\|")
-EG_ROW_RE = re.compile(r"^\|\s*EG(\d+)\s*\|")
+D_ROW_RE = re.compile(r"^ {0,3}\|\s*D(\d+)\s*\|")
+EG_ROW_RE = re.compile(r"^ {0,3}\|\s*EG(\d+)\s*\|")
 # A phase heading is `# Phase <PREFIX>-<n>`: the ingestion plan uses IS, other
 # plans their own short prefix. One plan uses one prefix.
 PHASE_RE = re.compile(r"(?m)^# Phase ([A-Z]{2,6})-(\d+)\b")
@@ -24,11 +29,11 @@ PHASE_FILE_RE = re.compile(r"^[a-z]{2,6}-(\d+)$")
 
 
 def without_fenced_code(text: str) -> str:
-    return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
+    return lint_view(text)
 
 
 def cells(line: str) -> list[str]:
-    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+    return split_cells(line)
 
 
 PARENT_REF_RE = re.compile(r"(?<![\w:])parent:[ \t]*(?:D|EG)\d+(?:[ \t]*-[ \t]*(?:D|EG)?\d+)?")
@@ -53,42 +58,64 @@ def section_body(block: str, heading: str) -> str:
     return match.group(1) if match else ""
 
 
-def compact_integrity_errors(text: str) -> list[str]:
-    """Rules only a compact packet is held to: one D1 row, and parent references resolve to a declared parent."""
-    errors: list[str] = []
-    section = re.search(r"(?ms)^## 3\. Deliverables[ \t]*$(.*?)(?=^## |\Z)", text)
-    rows = []
-    if section:
-        lines = section.group(1).splitlines()
-        header = next((i for i, line in enumerate(lines) if line.startswith("| ID |")), None)
-        if header is not None:
-            for line in lines[header + 2 :]:
-                if not line.startswith("|"):
-                    break
-                rows.append(cells(line))
-    if len(rows) != 1 or rows[0][0] != "D1":
-        errors.append("compact profile must contain exactly one deliverable, with ID D1, in the Deliverables table")
-    register = re.search(r"(?m)^\| Parent plan/register \| (.+?) \|$", text)
-    mapping = re.search(r"(?m)^\| Parent identifiers \| (.+?) \|$", text)
-    has_parent = bool(register) and bool(
-        re.fullmatch(r"`?[A-Za-z0-9_./ -]+\.md`?", register.group(1).strip()) and register.group(1).strip(" `").lower() != "none"
+def parent_ids(parent: Path) -> tuple[set[int], set[int]]:
+    """Deliverable and Exit Gate numbers declared by a parent plan (master plus its phase files)."""
+    body = lint_view(load_plan(parent))
+    return (
+        {int(n) for n in re.findall(r"(?m)^ {0,3}\|\s*D(\d+)\s*\|", body)},
+        {int(n) for n in re.findall(r"(?m)^ {0,3}\|\s*EG(\d+)\s*\|", body)},
     )
-    mapped = bool(mapping) and mapping.group(1).strip(" `").lower() != "none"
-    if mapping and mapped and not re.fullmatch(r"`?Parent D\d+ / EG\d+`?", mapping.group(1).strip()):
+
+
+def compact_integrity_errors(text: str, root: Path | None = None) -> list[str]:
+    """Rules only a compact packet is held to: one D1 row, and parent references that resolve to a real parent."""
+    errors: list[str] = []
+    rows = []
+    for header, body in parse_tables(section(text, "## 3. Deliverables")):
+        if header and header[0] == "ID":
+            rows.extend(body)
+    if sections(text, "## 3. Deliverables") != 1 or len(rows) != 1 or rows[0][0] != "D1":
+        errors.append("compact profile must contain exactly one deliverable, with ID D1, in the Deliverables table")
+
+    labelled = {skeleton(r[0]): r for _h, body in parse_tables(text) for r in body if r}
+    register = labelled.get(skeleton("Parent plan/register"), ["", ""])[1].strip(" `") if skeleton("Parent plan/register") in labelled else ""
+    mapping = labelled.get(skeleton("Parent identifiers"), ["", ""])[1].strip(" `") if skeleton("Parent identifiers") in labelled else ""
+    has_parent = bool(re.fullmatch(r"[A-Za-z0-9_./ -]+\.md", register)) and not register.startswith(("/", "..")) and ".." not in register.split("/")
+    mapped = mapping.lower() not in {"", "none"}
+    mapping_ids = re.fullmatch(r"Parent D(\d+) / EG(\d+)", mapping)
+    if mapped and not mapping_ids:
         errors.append("Parent identifiers must be 'Parent D<n> / EG<n>' or None")
-    body = re.sub(r"(?m)^\| Parent identifiers \|.*$", "", text)
-    if (PARENT_REF_RE.search(body) or mapped) and not has_parent:
-        errors.append("parent references require 'Parent plan/register' to name the parent plan path (a .md file)")
-    if PARENT_REF_RE.search(body) and not mapped:
+    body = "\n".join(line for line in text.split("\n") if skeleton(line.lstrip(" |")).startswith("parent identifiers") is False)
+    refs = PARENT_REF_RE.findall(body)
+    if (refs or mapped) and not has_parent:
+        errors.append("parent references require 'Parent plan/register' to name a repository-relative parent plan path (a .md file)")
+    if refs and not mapped:
         errors.append("parent: references require a 'Parent identifiers' mapping (not None)")
+    if root is not None and has_parent and (refs or mapped):
+        parent = root / register
+        if not parent.is_file():
+            errors.append(f"Parent plan/register {register} does not exist")
+        else:
+            try:
+                have_d, have_eg = parent_ids(parent)
+            except (OSError, UnicodeError) as exc:
+                errors.append(f"cannot read parent plan {register}: {exc}")
+                have_d, have_eg = set(), set()
+            wanted_d = {int(m) for ref in refs for m in re.findall(r"D(\d+)", ref)}
+            wanted_eg = {int(m) for ref in refs for m in re.findall(r"EG(\d+)", ref)}
+            if mapping_ids:
+                wanted_d.add(int(mapping_ids.group(1)))
+                wanted_eg.add(int(mapping_ids.group(2)))
+            errors += [f"parent deliverable D{n} is not declared in {register}" for n in sorted(wanted_d - have_d)]
+            errors += [f"parent Exit Gate EG{n} is not declared in {register}" for n in sorted(wanted_eg - have_eg)]
     return errors
 
 
-def check_text(text: str) -> list[str]:
+def check_text(text: str, root: Path | None = None) -> list[str]:
     text = without_fenced_code(text)
     errors: list[str] = []
     lines = text.splitlines()
-    compact = bool(re.search(r"(?m)^\| Profile \| `Compact` \|$", text))
+    compact = bool(re.search(r"(?m)^ {0,3}\| Profile \| `Compact` \|\s*$", text))
 
     deliverables: dict[int, set[int]] = {}
     for line in lines:
@@ -112,9 +139,9 @@ def check_text(text: str) -> list[str]:
             dependency_cell = PARENT_REF_RE.sub(" ", dependency_cell)
         deliverables[number] = expand(dependency_cell, "D", errors, f"D{number} depends-on")
     if not deliverables:
-        return compact_integrity_errors(text) if compact else []
+        return errors + compact_integrity_errors(text, root) if compact else []
     if compact:
-        errors.extend(compact_integrity_errors(text))
+        errors.extend(compact_integrity_errors(text, root))
 
     gates: dict[int, tuple[str, set[int]]] = {}
     for line in lines:
@@ -289,7 +316,7 @@ def check(path: Path) -> list[str]:
         text = load_plan(master_for(path))
     except (OSError, UnicodeError) as exc:
         return [f"cannot read UTF-8 document: {exc}"]
-    return check_text(text)
+    return check_text(text, ROOT)
 
 
 def main() -> int:

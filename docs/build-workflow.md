@@ -46,8 +46,9 @@ Before spending a build iteration or modifying the repository:
    optional; the repository role is required.
 2. Confirm the selected phase/unit is the next dependency-eligible work.
 3. Confirm its packet uses the standard's validated full or compact profile,
-   has an approved revision, and defines cumulative deliverable and Exit Gate
-   identifiers. A compact packet must contain its passing fail-closed admission
+   has an approved revision, and defines deliverable and Exit Gate identifiers
+   (cumulative in a full plan; local `D1`/`EG1` with a parent mapping in a
+   compact packet). A compact packet must contain its passing fail-closed admission
    decision; an unknown, disputed, or failed condition requires the full
    profile.
 4. Record the exact packet revision and current repository revision. A packet
@@ -103,9 +104,11 @@ For each dependency-eligible deliverable:
    revision/diff, protected tests, and sanitized evidence.
 6. Fix reproduced findings at their owning layer and attack each fix directly.
 7. Run the independent stage of that same loop against the exact candidate
-   revision. Tier B stops at five independent-review iterations; unresolved
-   material findings require `BLOCKED_REVIEW_CAP` and a recorded split,
-   redesign, packet correction, or owner-approved escalation. Any byte or
+   revision. The applicable cap (the Section 9 default of five, or the tier
+   cap when the packet opts into the Agent-Team profile) is cumulative per
+   packet and change; unresolved material findings at the cap require
+   `BLOCKED_REVIEW_CAP` and a recorded split, redesign, packet correction, or
+   owner-approved escalation. Any byte or
    packet change makes the verdict stale.
 8. Hand the exact candidate to the Integrator. Merge remains an owner action
    and requires separate authorization.

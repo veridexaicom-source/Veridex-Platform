@@ -448,6 +448,8 @@ def test_rows_inside_fence_do_not_affect_integrity() -> None:
 def compact_plan(deliverable_rows: str) -> str:
     return f"""# Compact Unit
 
+| Field | Value |
+| --- | --- |
 | Profile | `Compact` |
 
 ## 3. Deliverables
@@ -547,3 +549,64 @@ def test_eleven_column_rows_are_compact_only() -> None:
     row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
     legacy = "| D2 | works | code | team | path | None |"
     assert any("11 only in a compact packet" in e for e in lint_plan_integrity.check_text(text.replace(row, row + "\n" + legacy, 1)))
+
+
+# ---------------------------------------------------------------------------
+# Tier 2 review 3 (M2, M5, M6)
+# ---------------------------------------------------------------------------
+ROOT = Path.cwd()
+REAL_PARENT = "docs/plan-and-phase-standard.md"
+
+
+def test_m2_indented_row_counts_as_a_deliverable() -> None:
+    text = child_plan("None")
+    row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    errors = lint_plan_integrity.check_text(text.replace(row, row + "\n   " + row.replace("| D1 |", "| D2 |", 1), 1))
+    assert any("exactly one deliverable" in e for e in errors), errors
+
+
+def test_m5_a_bad_d1_row_still_reports_its_error() -> None:
+    text = child_plan("None")
+    row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    bad = row.rstrip("|").rstrip() + " | extra |"
+    errors = lint_plan_integrity.check_text(text.replace(row, bad, 1))
+    assert any("columns" in e for e in errors), errors
+
+
+def test_m5_escaped_pipe_stays_inside_its_cell() -> None:
+    text = child_plan("None")
+    row = next(line for line in text.splitlines() if line.startswith("| D1 |"))
+    ok = row.replace("| tests |", "| tests a\\|b |", 1)
+    assert ok != row
+    assert lint_plan_integrity.check_text(text.replace(row, ok, 1)) == []
+
+
+@pytest.fixture()
+def parent_with_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """A real parent plan inside the repository root, so the register path is repository-relative."""
+    parent = Path("docs") / "evidence" / "_tmp_parent_plan_for_tests.md"
+    parent.parent.mkdir(parents=True, exist_ok=True)
+    parent.write_text("# Parent\n\n| D6 | a | b | c | d | None |\n| D7 | a | b | c | d | None |\n| EG9 | a | b | static | e | PASS |\n", encoding="utf-8")
+    yield parent.as_posix()
+    parent.unlink()
+
+
+def test_m6_parent_references_resolve_against_the_parent(parent_with_ids: str) -> None:
+    rows = f"| Parent plan/register | {parent_with_ids} |\n| Parent identifiers | `Parent D7 / EG9` |"
+    assert lint_plan_integrity.check_text(child_plan("parent:D6", rows), ROOT) == []
+    errors = lint_plan_integrity.check_text(child_plan("parent:D12345", rows), ROOT)
+    assert any("D12345 is not declared" in e for e in errors), errors
+    errors = lint_plan_integrity.check_text(child_plan("parent:D6", rows.replace("D7 / EG9", "D999 / EG999")), ROOT)
+    assert any("D999" in e for e in errors) and any("EG999" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("register", ("docs/evidence/ghost-plan.md", "docs/Engineering Documents/also-missing.md"))
+def test_m6_missing_parent_plan_fails(register: str) -> None:
+    rows = f"| Parent plan/register | {register} |\n| Parent identifiers | `Parent D7 / EG9` |"
+    assert any("does not exist" in e for e in lint_plan_integrity.check_text(child_plan("parent:D6", rows), ROOT))
+
+
+@pytest.mark.parametrize("register", ("../../nonexistent/ghost.md", "/etc/passwd.md", "docs/../../x.md"))
+def test_m6_parent_path_must_stay_inside_the_repository(register: str) -> None:
+    rows = f"| Parent plan/register | {register} |\n| Parent identifiers | `Parent D7 / EG9` |"
+    assert any("repository-relative" in e for e in lint_plan_integrity.check_text(child_plan("parent:D6", rows), ROOT))
