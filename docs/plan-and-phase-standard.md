@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
-| Version | `2.0.1` |
+| Version | `2.1.0` |
 | Status | `PROPOSED` — becomes `ACTIVE` when this version is merged to the protected default branch |
 | Owner | Platform Engineering |
 | Effective date | Merge date of this version on the protected default branch |
@@ -280,10 +280,16 @@ policy, and evidence:
 2. Fix each finding at the owning layer.
 3. Attack the fix directly; rerunning only the happy path is insufficient.
 4. Re-identify weaknesses introduced or exposed by the fix.
-5. Stop when a pass finds nothing new, or after five iterations. At the cap,
-   report every remaining finding and do not silently close through it. A
+5. Stop when a pass finds nothing new, or after five iterations. A packet
+   that opts into the Agent-Team profile applies the tier caps and stop codes
+   in Sections 14, 18 and 21 instead of the five-iteration default; those
+   sections assign caps and actors and do not redefine the loop. The iteration
+   count and finding history belong to the packet and its change, not to a
+   reviewer or session: they are cumulative across reviewers, candidate SHAs and
+   `BLOCKED_FINDINGS` returns, and a new reviewer does not reset them. At the
+   cap, report every remaining finding and do not silently close through it. A
    repository owner may explicitly authorize a higher cap for one recorded
-   review; that exception does not change the default.
+   review; that exception does not change the default or erase prior history.
 
 Every iteration record MUST identify the finding, affected path/section, fix,
 attack or mutation attempted, result, and remaining risk. “No finding” is a
@@ -641,6 +647,15 @@ cite it. It MUST NOT contain independent requirements. The former
 scaffold is Section 12. New policy and scaffold changes
 belong only in this document.
 
+### 13.1 Version transition
+
+- A packet approved under an earlier version remains governed by that version
+  for that approved revision. Its first material revision after a later
+  version is `ACTIVE` uses the later version.
+- A review begun under an earlier version continues under the review cap in
+  force when it began. Its iteration history and count carry over and are not
+  reset.
+
 ## 14. Agent-Team risk tiers
 
 The Agent-Team Execution Profile is optional. Human and single-agent execution
@@ -653,13 +668,28 @@ sections.
 
 | Risk tier | Typical scope | Builder self-check | Tier 2 adversarial review | Security review |
 | --- | --- | ---: | ---: | --- |
-| A | Authentication, tenancy, secrets, persistence, migrations, CRDs, networking, destructive recovery | Up to 5 iterations | Up to 11 iterations | Independent security-specialist pass required |
-| B | Core services, APIs, business logic, non-destructive GitOps | Up to 3 iterations | Up to 11 iterations | Required when security-relevant |
-| C | Documentation, mechanical renames, low-risk tests or CI metadata | One pass | One independent pass; any material finding escalates to the full loop | Triggered by affected controls |
+| A | Authentication, authorization and tenancy, secret custody, durable-data persistence, migrations, CRDs and operators, cluster networking and network security, control plane and etcd, destructive recovery | Up to 5 iterations | Up to 11 iterations | Independent security-specialist pass required |
+| B | Core services, APIs, business logic, non-destructive GitOps inside established boundaries | Up to 3 iterations | Up to 5 iterations | Required when security-relevant |
+| C | Documentation, mechanical renames, low-risk tests or CI metadata | One pass | One independent pass; any material finding escalates to the Section 9 loop with the Tier B cap | Triggered by affected controls |
 
-Any reviewer may recommend raising risk. Lowering an assigned tier requires a
-recorded owner-approved governing decision. Tier C may use only a PR description
-when it does not create or materially revise a plan or phase.
+Tier A is determined by impact: creating or materially changing authentication
+outcomes, authorization or privilege, tenant isolation or RLS, secret custody,
+durable-data invariants and persistence, migrations, PV migration, stateful
+failover, backup/restore, destructive recovery, CRD or operator behavior,
+cluster networking (CNI, MTU, routing, ingress exposure), network security or
+workload identity, control plane or etcd, or protected acceptance-test
+semantics. Every high-risk trigger in the repository operating contract is
+Tier A. Paths implementing those controls create a Tier A presumption.
+
+A presumption is rebutted only by a recorded rebuttal in the plan, supported by
+independent evidence (reviewer independence tier 2 or higher) that enforcement
+and the boundary are unchanged and protected tests are not weakened. A rebuttal
+assigns Tier B; it is not a tier lowering. Once a tier has been assigned by an
+approved plan, a ledger decision, or a reviewer, lowering it, including by a new
+rebuttal, requires a recorded owner-approved governing decision. Any reviewer
+may raise risk, and a raise stands until the owner decides otherwise. Tier C
+may use only a PR description when it does not create or materially revise a
+plan or phase.
 
 ## 15. Agent-Team roles, authorship, and permissions
 
@@ -756,10 +786,10 @@ authorization. Closure remains governed by Section 10.
 
 ## 18. Tier 2 adversarial review and PR gates
 
-After Builder self-check and independent verification, a fresh Tier 2 reviewer
-on a different model examines the frozen packet, exact candidate diff, evidence,
-and prior finding history. The reviewer must not be a lower capability class
-than the Builder.
+As the independent stage of the Section 9 loop, after Builder self-check and
+verification a fresh Tier 2 reviewer on a different model examines the frozen
+packet, exact candidate diff, evidence, and prior finding history. The reviewer
+must not be a lower capability class than the Builder.
 
 Each iteration:
 
@@ -774,12 +804,16 @@ Stop on the first applicable condition:
 - a complete fresh pass finds zero material findings;
 - two consecutive passes produce only non-material findings;
 - the same finding returns after two fixes (`BLOCKED_OSCILLATION`); or
-- eleven iterations are exhausted (`BLOCKED_REVIEW_CAP`).
+- the Section 14 tier cap is exhausted (`BLOCKED_REVIEW_CAP`).
 
 Security, correctness, data-loss, concurrency, recovery, authorization,
 isolation, rollback, evidence-integrity, and medium-or-higher findings are
 material. A Low finding is deferrable only when it affects no invariant, Exit
 Gate, trust boundary, maturity claim, rollback, or required evidence.
+
+A Tier B packet that reaches five iterations with a material finding MUST stop.
+Continuing requires a recorded unit split, redesign, packet correction, or
+owner-approved escalation. The prior history and count remain authoritative.
 
 A pre-PR Candidate Review Gate checks scope traceability, protected gates,
 Verifier reruns, secrets/pins, rollback, IIR, over-design and security assurance.
@@ -827,6 +861,15 @@ Evidence records each attempted attack, conditions, result and limitation. It
 must not claim a system is generally “secure.” Live security and destructive
 tests require explicit owner authorization.
 
+Every software-enforceable invariant MUST map to a named negative test that
+demonstrates rejection, containment, or safe failure when violation is
+technically inducible. A non-executable invariant uses a named alternative
+validation with a written reason. Protected gates for authentication,
+authorization, tenant isolation, RLS, data-loss prevention, migrations,
+retry/idempotency, backup/recovery, rollback, governance validation, and
+evidence integrity MUST include a targeted mutation proving that the gate fails
+when its protected behavior is broken.
+
 ## 21. Agent-Team stop codes and rollout
 
 | Code | Trigger |
@@ -838,7 +881,8 @@ tests require explicit owner authorization.
 | `BLOCKED_BUILD` | Builder self-check cap is reached |
 | `UNCONFIRMED` | Finding cannot yet be reproduced |
 | `BLOCKED_OSCILLATION` | Same finding returns after two fixes |
-| `BLOCKED_REVIEW_CAP` | Eleven review iterations end with material findings |
+| `BLOCKED_FINDINGS` | A reviewer returned open material findings to the Builder before any cap; the candidate cannot be approved until a fresh review of a new exact SHA passes. The iteration count carries over (Section 9) |
+| `BLOCKED_REVIEW_CAP` | The applicable tier review cap ends with material findings |
 | `STALE_REVIEW` | Candidate SHA or packet hash changed |
 | `BLOCKED_CI_DIVERGENCE` | CI contradicts retained local verification |
 | `FAIL_WRONG_TARGET` | Live target identity mismatches |

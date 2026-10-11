@@ -1,5 +1,8 @@
 import importlib.util
+import subprocess
 from pathlib import Path
+
+import pytest
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -146,3 +149,48 @@ def test_legacy_plan_missing_a_definition_fails(tmp_path: Path) -> None:
     candidate.parent.mkdir()
     candidate.write_text(first.replace(definition, "") + "\n" + second, encoding="utf-8")
     assert f"missing exact maturity definition: {definition}" in lint_plan_template.check(candidate)
+
+
+# CI must hand the plan linters every changed plan document: top-level docs/*.md
+# files and renamed files included.
+def test_ci_plan_step_covers_top_level_docs_and_renames() -> None:
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    lines = [line for line in workflow.splitlines() if "git -c core.quotePath=false diff --name-only" in line and "docs/" in line]
+    assert len(lines) == 2
+    for line in lines:
+        assert "'docs/*.md'" in line and "'docs/**/*.md'" in line
+    changed = next(line for line in lines if "-t changed" in line)
+    assert "--diff-filter=AMR" in changed
+
+
+def test_ci_diff_command_lists_a_renamed_and_edited_doc_and_top_level_docs(tmp_path: Path) -> None:
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True, text=True, check=True).stdout
+
+    try:
+        git("init", "-q")
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("git is not available")
+    git("config", "user.email", "t@example.invalid")
+    git("config", "user.name", "t")
+    (tmp_path / "docs").mkdir()
+    body = "".join(f"line {i} of a long enough document body\n" for i in range(40))
+    (tmp_path / "docs" / "old.md").write_text(body, encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    base = git("rev-parse", "HEAD").strip()
+    git("mv", "docs/old.md", "docs/unit-1-plan.md")
+    (tmp_path / "docs" / "unit-1-plan.md").write_text(body + "one more line\n", encoding="utf-8")
+    (tmp_path / "docs" / "top level.md").write_text("new\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "rename")
+    head = git("rev-parse", "HEAD").strip()
+
+    def listed(flt: str, *paths: str) -> list[str]:
+        out = git("-c", "core.quotePath=false", "diff", "--name-only", "-z", f"--diff-filter={flt}", base, head, "--", *paths)
+        return [name for name in out.split("\0") if name]
+
+    assert "docs/unit-1-plan.md" in listed("AMR", "docs/*.md", "docs/**/*.md")
+    assert "docs/top level.md" in listed("AMR", "docs/*.md", "docs/**/*.md")
+    assert "docs/unit-1-plan.md" not in listed("AM", "docs/*.md", "docs/**/*.md")  # the old filter lost the file
+    assert "docs/top level.md" not in listed("AM", "docs/**/*.md")  # the old pathspec lost top-level docs

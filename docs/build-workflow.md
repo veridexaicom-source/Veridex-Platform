@@ -95,7 +95,12 @@ For each dependency-eligible deliverable:
    revision/diff, protected tests, and sanitized evidence.
 6. Fix reproduced findings at their owning layer and attack each fix directly.
 7. Run the required independent adversarial review against the exact candidate
-   revision. Any byte or packet change makes that verdict stale.
+   revision. The Section 9 cap (five iterations by default, or the Section 14
+   tier cap when the packet opts into the Agent-Team profile) is cumulative per
+   packet and change; unresolved material findings at the cap require
+   `BLOCKED_REVIEW_CAP` and a recorded split, redesign, packet correction, or
+   owner-approved escalation. Any byte or packet change makes that verdict
+   stale.
 8. Hand the exact candidate to the Integrator. Merge remains an owner action
    and requires separate authorization.
 
