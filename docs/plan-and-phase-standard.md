@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
-| Version | `2.1.0` |
+| Version | `3.0.0` |
 | Status | `PROPOSED` — becomes `ACTIVE` when this version is merged to the protected default branch |
 | Owner | Platform Engineering |
 | Effective date | Merge date of this version on the protected default branch |
@@ -290,12 +290,13 @@ policy, and evidence:
    packet), and a new reviewer does not reset them. Builder self-check
    iterations and independent-review iterations are counted separately, each
    against its own cap. A split or redesign counts only when the owner approves
-   it in a recorded decision (the PR, an ADR, or the decision ledger) and it
+   it in a decision recorded in an ADR or the decision ledger (a PR body or
+   comment is not a system of record, Section 1) and it
    materially changes the packet's deliverables, architecture, or Exit Gates
    (Section 1); correcting wording or fixing review findings is a packet
    correction, not a redesign, and continues the same count. An approved split
-   or redesign closes the originating packet's history under its stop code and
-   creates new packets, each with its own count; each new plan links the closed
+   or redesign closes the originating packet's history with a recorded stop
+   reason and creates new packets, each with its own count; each new plan links the closed
    record and its review evidence.
    At the cap, stop and report every remaining finding (`BLOCKED_REVIEW_CAP`
    in an Agent-Team packet) and do not silently close through it. A repository
@@ -303,7 +304,8 @@ policy, and evidence:
    exception does not change the default or erase prior history.
 
 Every iteration record MUST identify the finding, affected path/section, fix,
-attack or mutation attempted, result, and remaining risk. “No finding” is a
+attack or mutation attempted, result, remaining risk, and the UTC time the
+iteration began. “No finding” is a
 valid terminal pass only after the full changed surface and its enforcement
 have been reconsidered.
 
@@ -660,9 +662,9 @@ belong only in this document.
 
 ### 13.1 Version transition
 
-- A later version takes effect at the UTC time of the merge commit that
-  introduces it to the protected default branch; the Effective date in
-  Document control records that date.
+- A later version takes effect at the UTC committer time of the merge commit
+  that introduces it to the protected default branch; the Effective date in
+  Document control is that commit's date.
 - A packet is governed by the version in force at its most recent approval;
   an unapproved packet is governed by the latest version in force. Its next
   approval, including approval of a revision of any size, moves it to the

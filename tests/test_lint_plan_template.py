@@ -185,6 +185,8 @@ def build_ci_repo(tmp_path: Path, banner_only: bool) -> tuple[Path, str, str]:
     try:
         git("init", "-q")
     except (OSError, subprocess.CalledProcessError):
+        if os.environ.get("CI"):
+            raise  # on CI a missing git must fail the test, not skip it
         pytest.skip("git is not available")
     git("config", "user.email", "t@example.invalid")
     git("config", "user.name", "t")
@@ -224,7 +226,8 @@ def test_ci_command_is_the_one_the_workflow_runs() -> None:
     for name in ("changed", "added"):
         command = ci_command(name)
         assert "'docs/*.md'" in command and "'docs/**/*.md'" in command
-        assert "--no-renames" not in command and "-M" not in command
+        assert "--no-renames" not in command and "-M" not in command and "-C" not in command
+        assert "--find-renames" not in command and "--find-copies" not in command and "diff.renames" not in command
     workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert 'lint-plan-template.py "${changed[@]}"' in workflow
     assert "lint-plan-template.py --require-canonical" in workflow and 'lint-plan-integrity.py "${changed[@]}"' in workflow

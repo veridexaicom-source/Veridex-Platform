@@ -12,3 +12,7 @@ The owner confirmed in session: "confirm the fresh count and authorise the re-re
 ## Second re-review authorisation (2026-10-11)
 
 After the first re-review returned BLOCKED (N1-N4, `tier2-review-2-2026-10-11.md`) and the builder fixed the findings (code commit `384aeb8d`), the owner wrote: "i authorise one more fresh Tier 2 review of 384aeb8d, with the same reduced scope." This authorises exactly one further fresh review of those fixes. It does not raise the Section 9 default cap generally and does not authorise a further review after it; the count remains cumulative for #600.
+
+## Outcome (appended 2026-10-11)
+
+The authorised review returned BLOCKED (`tier2-review-3-2026-10-11.md`, `BLOCKED_REVIEW_CAP`). The builder fixed M1-M3 and the cheap non-material items, but no further review is authorised. Merging therefore rests on the owner's decision about unreviewed fixes, or on a new authorisation. The standard version is now `3.0.0` (the withdrawn #599 used the same number; #599 is superseded by this PR).
