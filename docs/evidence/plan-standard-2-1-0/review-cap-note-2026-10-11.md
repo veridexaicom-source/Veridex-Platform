@@ -8,3 +8,7 @@ The owner confirmed in session: "confirm the fresh count and authorise the re-re
 
 1. PR #600 is a new, reduced packet and starts a fresh iteration count; it does not inherit the 12 cumulative iterations of the withdrawn #599.
 2. One further fresh Tier 2 review of the builder's fixes (code commit `4f7b310e`) is authorised. The count for #600 is therefore review 1 (5 iterations, findings R1-R3) plus this re-review. Under the Section 9 default of five, any iteration beyond the first review's count is covered only by this authorisation, which is limited to this one re-review.
+
+## Second re-review authorisation (2026-10-11)
+
+After the first re-review returned BLOCKED (N1-N4, `tier2-review-2-2026-10-11.md`) and the builder fixed the findings (code commit `384aeb8d`), the owner wrote: "i authorise one more fresh Tier 2 review of 384aeb8d, with the same reduced scope." This authorises exactly one further fresh review of those fixes. It does not raise the Section 9 default cap generally and does not authorise a further review after it; the count remains cumulative for #600.
