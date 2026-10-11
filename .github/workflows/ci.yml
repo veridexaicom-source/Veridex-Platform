@@ -111,6 +111,16 @@ jobs:
           python3 scripts/verify-sops-age.py
           python3 -m unittest tests/test_verify_sops_age.py
 
+      # Verification registry (VR-1 plan D4): offline and fail-closed. The
+      # validator reads the repository and the git object database only; the
+      # tests include the mutation, ownership and classifier fixtures. Needs the
+      # full history (fetch-depth: 0 above) to read the approved addendum blob.
+      - name: Validate the verification registry
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.verification == 'true'
+        run: |
+          python3 scripts/validate-verification-registry.py --registry docs/verification/units.yaml --dashboard docs/verification/README.md
+          python3 -m unittest tests/test_verification_registry.py
+
       # Shared agent lessons (docs/governance/agent-lessons-plan.md D2/EG2).
       # Runs on every PR, not only when agent-lessons/ changes: deleting a
       # path that an active lesson names must fail here until the lesson is
