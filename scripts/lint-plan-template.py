@@ -91,6 +91,128 @@ COMPACT_ADMISSION = {
 }
 
 
+STATES = ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified")
+CONTEXT_FIELDS = (
+    "plan revision",
+    "tested commit",
+    "image digest",
+    "target identity",
+    "UTC window",
+    "captured by",
+    "retention",
+)
+EMPTY_REASONS = {"", "n/a", "na", "none", "tbd", "todo", "-", "unknown"}
+
+
+def rows_of(text: str, label: str) -> list[str]:
+    """Every table line whose first cell is label."""
+    return re.findall(rf"(?m)^\| {re.escape(label)} \|.*$", text)
+
+
+def cell_of(row: str) -> str:
+    return row.split("|")[2].strip()
+
+
+def section_between(text: str, start: str, stop: str) -> str:
+    """The text after the single heading line equal to start, up to the next line beginning with stop or the end."""
+    match = re.search(rf"(?ms)^{re.escape(start)}[ \t]*$(.*?)(?=^{re.escape(stop)}|\Z)", text)
+    return match.group(1) if match else ""
+
+
+def table_cells(block: str, header_starts: str) -> list[list[str]]:
+    lines = block.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith(header_starts):
+            rows = []
+            for row in lines[index + 2 :]:
+                if not row.startswith("|"):
+                    break
+                rows.append([c.strip() for c in row.strip().strip("|").split("|")])
+            return rows
+    return []
+
+
+def compact_errors(text: str) -> list[str]:
+    errors: list[str] = []
+    for label in ("Profile", "Standard version", "Risk tier", "Agent-Team profile", "Compact admission", "Protected-path review", "Parent identifiers"):
+        if len(rows_of(text, label)) != 1:
+            errors.append(f"compact profile requires exactly one '{label}' row")
+    version = re.search(r"(?m)^\| Standard version \| `VERIDEX-PLAN-STANDARD` (\d+)\.\d+\.\d+", text)
+    if not version or int(version.group(1)) < 3:
+        errors.append("compact profile requires a Standard version row naming VERIDEX-PLAN-STANDARD 3.0.0 or later")
+    admission = rows_of(text, "Compact admission")
+    if len(admission) == 1 and not re.fullmatch(r"\| Compact admission \| `PASS`( — .+)? \|", admission[0]):
+        errors.append("compact profile requires a PASS admission decision")
+    checklist = section_between(text, "### Compact Admission Checklist", "#")
+    for condition, expected in COMPACT_ADMISSION.items():
+        total = rows_of(text, condition)
+        inside = rows_of(checklist, condition)
+        if len(total) != 1 or len(inside) != 1:
+            errors.append(f"compact admission requires exactly one {condition} row inside the checklist")
+        elif not re.match(rf"\| {re.escape(condition)} \| `{expected}` \|", inside[0]):
+            errors.append(f"compact admission requires {condition} = {expected}")
+    if not re.search(r"(?m)^\| Risk tier \| `[BC]` \|$", text):
+        errors.append("compact profile requires Risk tier `B` or `C`; Tier A requires the full profile")
+    protected = rows_of(text, "Protected-path review")
+    if len(protected) == 1:
+        decision = cell_of(protected[0]).strip("`")
+        match = re.fullmatch(r"(Independent|N/A): (.+)", decision)
+        if not match or "[" in decision or match.group(2).strip().lower().strip("`") in EMPTY_REASONS:
+            errors.append("protected-path compact admission requires 'Independent: <reference>' or 'N/A: <reason>'")
+
+    maturity = section_between(text, "## 4. Capability Maturity", "## ")
+    capabilities = table_cells(maturity, "| Capability |")
+    if not capabilities:
+        errors.append("compact maturity table has no capability rows")
+    for row in capabilities:
+        if len(row) != 6:
+            errors.append(f"compact maturity row must have 6 columns: {row[0] if row else ''}")
+            continue
+        name, chain_cell, required, effective, omitted_cell, _evidence = row
+        chain = [state for state in STATES if re.search(rf"\b{state}\b", chain_cell)]
+        positions = [chain_cell.index(state) for state in chain]
+        listed = "(?:" + "|".join(STATES) + ")"
+        if not re.fullmatch(listed + r"(?:\s*(?:,|→|->)\s*" + listed + ")*", chain_cell) or positions != sorted(positions):
+            errors.append(f"{name}: applicable chain must list the applicable states in order")
+        omitted = [state for state in STATES if state not in chain]
+        if omitted:
+            for state in omitted:
+                reason = re.search(rf"\b{state}\b\s*:\s*([^;]*)", omitted_cell)
+                if not reason or "[" in reason.group(1) or reason.group(1).strip().lower().strip("`") in EMPTY_REASONS:
+                    errors.append(f"{name}: N/A states and reason must name omitted state {state} with a reason")
+        elif omitted_cell.strip("` ") != "None":
+            errors.append(f"{name}: N/A states and reason must be `None` when every state applies")
+        for label, value in (("Required state", required), ("Effective maturity", effective)):
+            used = [state for state in omitted if re.search(rf"\b{state}\b", value)]
+            if used:
+                errors.append(f"{name}: {label} cites {used[0]}, which is marked N/A (an N/A is not proof)")
+
+    evidence = section_between(text, "## 7. Evidence Manifest", "## ")
+    contexts = re.findall(r"(?m)^Evidence Context:.*$", text)
+    context_id = ""
+    if len(contexts) != 1:
+        errors.append("compact profile requires exactly one single-line 'Evidence Context:' declaration")
+    else:
+        body = contexts[0][len("Evidence Context:") :].strip()
+        head, _, fields = body.partition(" — ")
+        context_id = head.strip().strip("`")
+        if not context_id or "[" in context_id:
+            errors.append("Evidence Context must declare a concrete context ID")
+        for field in CONTEXT_FIELDS:
+            value = re.search(rf"{re.escape(field)}=([^;]*)", fields)
+            if not value or "[" in value.group(1) or value.group(1).strip().lower().strip("`") in EMPTY_REASONS - {"n/a", "na"}:
+                errors.append(f"Evidence Context is missing a value for {field}")
+    evidence_rows = table_cells(evidence, "| Evidence |")
+    if not evidence_rows:
+        errors.append("compact evidence manifest has no evidence rows")
+    for row in evidence_rows:
+        if len(row) != 8:
+            errors.append("compact evidence row must have 8 columns")
+        elif context_id and row[2].strip("` ") != context_id:
+            errors.append(f"evidence row cites unresolved context '{row[2]}' (declared: {context_id})")
+    return errors
+
+
 def without_fenced_code(text: str) -> str:
     return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
 
@@ -192,21 +314,7 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
         deliverables = re.findall(r"(?m)^\|\s*D\d+\s*\|", text)
         if len(deliverables) != 1:
             errors.append("compact profile must contain exactly one deliverable row")
-        if "| Compact admission | `PASS`" not in text:
-            errors.append("compact profile requires a PASS admission decision")
-        for condition, expected in COMPACT_ADMISSION.items():
-            pattern = rf"(?m)^\| {re.escape(condition)} \| `{expected}` \|"
-            if not re.search(pattern, text):
-                errors.append(f"compact admission requires {condition} = {expected}")
-        if not re.search(r"(?m)^\| Risk tier \| `[BC]` \|$", text):
-            errors.append("compact profile requires Risk tier `B` or `C`; Tier A requires the full profile")
-        protected = re.search(r"(?m)^\| Protected-path review \| (.+?) \|$", text)
-        if not protected:
-            errors.append("compact admission requires a protected-path review decision")
-        else:
-            decision = protected.group(1).lower()
-            if "n/a" not in decision and "independent" not in decision:
-                errors.append("protected-path compact admission requires independent review or justified N/A")
+        errors.extend(compact_errors(text))
     if path.name == CANONICAL_STANDARD:
         compact = scaffold_text(original, "### 12.2 Compact canonical scaffold")
         if not compact:

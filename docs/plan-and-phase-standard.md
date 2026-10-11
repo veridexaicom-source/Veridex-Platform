@@ -653,7 +653,7 @@ the fail-closed admission in Section 4 passes.
 | Compact admission | `PASS` — [checklist evidence] |
 | Risk tier | `B` |
 | Agent-Team profile | [`Not used` or `Used`] |
-| Protected-path review | [independent review reference or `N/A` with reason] |
+| Protected-path review | [`Independent: <review reference>` or `N/A: <reason>`] |
 | Owner | [accountable owner] |
 | Approver | [approval authority or `Pending`] |
 | Created / revised | [YYYY-MM-DD / YYYY-MM-DD] |
@@ -661,6 +661,10 @@ the fail-closed admission in Section 4 passes.
 | Parent identifiers | [`Parent D<n> / EG<n>` mapping this packet's D1/EG1, or `None`] |
 
 Risk tier is `B` or `C`; Tier A work MUST use the full profile (Section 14).
+
+Each Document Control and checklist row appears exactly once. The Evidence
+Context line appears exactly once, on one line, and every evidence row cites
+its context ID.
 
 ### Compact Loop Charter
 
@@ -716,7 +720,7 @@ in Section 8.7 of the full scaffold. Otherwise `Not applicable` with a reason.]
 
 | Capability | Applicable chain | Required state | Effective maturity | N/A states and reason | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| [capability] | [ordered applicable states] | [state] | [state] | [every omitted state and capability-specific reason, or `None`] | [paths] |
+| [capability] | [ordered applicable states] | [state] | [state] | [`<State>: <reason>; ...` naming every omitted state, or `None`] | [paths] |
 
 ## 5. Failure, Security, Risks, and Rollback
 
@@ -734,8 +738,7 @@ in Section 8.7 of the full scaffold. Otherwise `Not applicable` with a reason.]
 
 ## 7. Evidence Manifest
 
-Evidence Context: [immutable ID containing plan revision, tested commit, image
-digest or N/A, target identity or N/A, UTC window, captured by, and retention].
+Evidence Context: [context ID] — plan revision=[value]; tested commit=[value]; image digest=[value or N/A]; target identity=[value or N/A]; UTC window=[value]; captured by=[value]; retention=[value]
 
 | Evidence | D/EG | Context | Proof class | Commands | SHA-256/immutable ID | Result | Limitations/overrides |
 | --- | --- | --- | --- | --- | --- | --- | --- |
