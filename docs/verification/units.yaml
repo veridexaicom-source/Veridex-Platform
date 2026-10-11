@@ -63,10 +63,11 @@ units:
     classification: EXPANDED_UNAVAILABLE
     complete: false
     unavailable_reason: PARTIAL_PACKET
-    unavailable_note: The approved packets (AR-1 and the controller-down alert plan) each cover one part of the unit, not the whole unit.
+    unavailable_note: The two approved packets (AR-1 and the controller-down alert plan) and the draft closure packet each cover part of the unit; the draft is not authority for build or closure.
     packets:
     - docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md
     - docs/Engineering Documents/unit-3-argocd-controller-down-alert-plan.md
+    - docs/Engineering Documents/unit-3-argocd-control-plane-closure-plan.md
     components: []
   anchors:
   - U003-IN_PROGRESS-1

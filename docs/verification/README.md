@@ -227,7 +227,7 @@ inventory lists no components and moves to VR-2.
 | ---: | --- | --- | --- | --- |
 | 1 | UNEXPANDED_PROVISIONAL | Provisional (unit name only) | Baseline capture and target-context lock | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` |
 | 2 | UNEXPANDED_PROVISIONAL | Provisional (unit name only) | Architecture reconciliation decision | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` |
-| 3 | EXPANDED_UNAVAILABLE | Incomplete (VR-2) | - | `docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md, docs/Engineering Documents/unit-3-argocd-controller-down-alert-plan.md` |
+| 3 | EXPANDED_UNAVAILABLE | Incomplete (VR-2) | - | `docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md, docs/Engineering Documents/unit-3-argocd-controller-down-alert-plan.md, docs/Engineering Documents/unit-3-argocd-control-plane-closure-plan.md` |
 | 4 | UNEXPANDED_PROVISIONAL | Provisional (unit name only) | Root app-of-apps alignment | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` |
 | 5 | UNEXPANDED_PROVISIONAL | Provisional (unit name only) | Namespaces and security labels | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` |
 | 6 | UNEXPANDED_PROVISIONAL | Provisional (unit name only) | RBAC and service accounts | `docs/Engineering Documents/sequential-build-unit-sequence-addendum.md` |
