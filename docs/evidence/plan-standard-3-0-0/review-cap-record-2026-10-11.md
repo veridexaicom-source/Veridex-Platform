@@ -6,3 +6,7 @@
 - Builder's reading: the owner has continued to authorise review and has delegated the choice of next step. The builder therefore proceeds with one further fresh review (review 4) of the next exact SHA. This is a recorded, bounded use of the Section 9 owner exception, not a change to the default cap or to the iteration history.
 - Limit: review 4 is the last review under this reading. If it does not return PASS or PASS-WITH-NON-MATERIAL, the PR stops with `BLOCKED_REVIEW_CAP` and the work is split or redesigned by the owner.
 - Owner confirmation: PENDING. The owner can overrule this record; until confirmed it is the builder's interpretation, not an owner decision, and it grants nothing beyond review 4.
+
+## Outcome of review 4 (appended 2026-10-11)
+
+Review 4 returned BLOCKED (`tier2-review-4-2026-10-11.md`): eight material findings open. Per the limit above this is `BLOCKED_REVIEW_CAP`. The builder makes no further fix-and-review rounds on this PR without a new owner decision. Options are listed in the PR description comment.
