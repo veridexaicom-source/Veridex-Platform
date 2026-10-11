@@ -35,6 +35,9 @@ def cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
+PARENT_REF_RE = re.compile(r"parent:\s*(?:D|EG)\d+(?:\s*-\s*(?:D|EG)?\d+)?")
+
+
 def expand(cell: str, kind: str, errors: list[str], where: str) -> set[int]:
     found: set[int] = set()
     for match in ID_RE.finditer(cell):
@@ -73,6 +76,8 @@ def check_text(text: str) -> list[str]:
             errors.append(f"D{number}: expected legacy 6, compact 11, or full 15 columns, found {len(row)}")
             continue
         dependency_cell = row[4] if len(row) == 11 else row[5]
+        # A compact child cites parent deliverables as `parent:D<n>`; those live in the parent's namespace.
+        dependency_cell = PARENT_REF_RE.sub(" ", dependency_cell)
         deliverables[number] = expand(dependency_cell, "D", errors, f"D{number} depends-on")
     if not deliverables:
         return []
@@ -207,7 +212,9 @@ def check_text(text: str) -> list[str]:
             errors.append(f"invariants are not numbered 1..N in order: {numbers}")
 
     # Dangling references anywhere in prose.
-    for match in ID_RE.finditer(text):
+    # Parent identifiers live in the parent plan's namespace, not this packet's.
+    own_ids = PARENT_REF_RE.sub(" ", re.sub(r"(?m)^\| Parent identifiers \|.*$", "", text))
+    for match in ID_RE.finditer(own_ids):
         kind, first, last = match.group(1), int(match.group(2)), match.group(3)
         limit = max_d if kind == "D" else max_eg
         for value in (first, int(last) if last else first):

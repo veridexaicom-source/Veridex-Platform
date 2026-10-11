@@ -65,7 +65,11 @@ CANONICAL_MARKERS = FULL_CANONICAL_MARKERS
 COMPACT_CANONICAL_MARKERS = (
     "| Profile | `Compact` |",
     "| Compact admission | `PASS`",
+    "| Risk tier |",
+    "| Agent-Team profile |",
     "| Protected-path review |",
+    "| Parent identifiers |",
+    "### Compact Loop Charter",
     "### Compact Admission Checklist",
     "| ID | Outcome | Owner | Type/path | Dependencies | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |",
     "| Capability | Applicable chain | Required state | Effective maturity | N/A states and reason | Evidence |",
@@ -83,6 +87,7 @@ COMPACT_ADMISSION = {
     "Destructive operation": "No",
     "Material cross-service contract": "No",
     "Dependencies at required maturity": "Yes",
+    "Tier A impact (Section 14)": "No",
 }
 
 
@@ -193,6 +198,8 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
             pattern = rf"(?m)^\| {re.escape(condition)} \| `{expected}` \|"
             if not re.search(pattern, text):
                 errors.append(f"compact admission requires {condition} = {expected}")
+        if not re.search(r"(?m)^\| Risk tier \| `[BC]` \|$", text):
+            errors.append("compact profile requires Risk tier `B` or `C`; Tier A requires the full profile")
         protected = re.search(r"(?m)^\| Protected-path review \| (.+?) \|$", text)
         if not protected:
             errors.append("compact admission requires a protected-path review decision")

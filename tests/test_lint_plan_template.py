@@ -196,6 +196,7 @@ def test_compact_requires_explicit_na_reason_column(tmp_path: Path) -> None:
         ("Destructive operation", "No", "Yes"),
         ("Material cross-service contract", "No", "Yes"),
         ("Dependencies at required maturity", "Yes", "Unknown"),
+        ("Tier A impact (Section 14)", "No", "Yes"),
     ),
 )
 def test_compact_admission_conditions_fail_closed(
@@ -225,3 +226,20 @@ def test_protected_path_requires_independent_review_or_na(tmp_path: Path) -> Non
     errors = lint_plan_template.check(candidate, require_canonical=True)
     assert any("protected-path compact admission" in error for error in errors)
 
+
+
+@pytest.mark.parametrize("tier", ("A", "D", "B / C"))
+def test_compact_rejects_tier_a_and_malformed_risk_tier(tmp_path: Path, tier: str) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(compact_scaffold().replace("| Risk tier | `B` |", f"| Risk tier | `{tier}` |", 1), encoding="utf-8")
+    errors = lint_plan_template.check(candidate, require_canonical=True)
+    assert any("Tier A requires the full profile" in error for error in errors)
+
+
+def test_compact_requires_risk_tier_row(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(compact_scaffold().replace("| Risk tier | `B` |\n", "", 1), encoding="utf-8")
+    errors = lint_plan_template.check(candidate, require_canonical=True)
+    assert any("Risk tier" in error for error in errors)

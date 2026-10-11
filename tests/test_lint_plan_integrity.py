@@ -478,3 +478,19 @@ def test_compact_integrity_rejects_multiple_deliverables() -> None:
     )
     errors = lint_plan_integrity.check_text(compact_plan(rows))
     assert "compact profile must contain exactly one deliverable" in errors
+
+
+def test_compact_child_may_cite_parent_deliverables() -> None:
+    text = compact_plan("| D1 | works | team | code/path | parent:D6 | tests | Verified | EG1 | evidence | revert | done |")
+    assert lint_plan_integrity.check_text(text) == []
+
+
+def test_compact_child_unqualified_missing_dependency_still_fails() -> None:
+    text = compact_plan("| D1 | works | team | code/path | D6 | tests | Verified | EG1 | evidence | revert | done |")
+    assert any("undefined D6" in e or "D6" in e for e in lint_plan_integrity.check_text(text))
+
+
+def test_compact_child_parent_identifier_mapping_is_not_a_local_reference() -> None:
+    text = compact_plan("| D1 | works | team | code/path | parent:D6 | tests | Verified | EG1 | evidence | revert | done |")
+    text = text.replace("| Profile | `Compact` |", "| Profile | `Compact` |\n| Parent identifiers | `Parent D7 / EG9` |", 1)
+    assert lint_plan_integrity.check_text(text) == []

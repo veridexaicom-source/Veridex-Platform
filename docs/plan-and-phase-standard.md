@@ -6,9 +6,9 @@
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
 | Version | `3.0.0` |
-| Status | `PROPOSED` — becomes `ACTIVE` when this version is merged to the protected default branch |
+| Status | `PROPOSED` — merging this version does not make it `ACTIVE`; it becomes `ACTIVE` only by an owner decision appended to `docs/evidence/gate-ledger.md` after the Section 11 enforcement list passes in CI |
 | Owner | Platform Engineering |
-| Effective date | Merge date of this version on the protected default branch |
+| Effective date | Date of the ledger decision that marks this version `ACTIVE`; until then version 2.0.1 governs new and revised packets |
 | Supersedes | `docs/planning-standard.md`; `docs/templates/plan-and-phase-template.md` |
 | Change authority | Repository owner through a reviewed pull request |
 
@@ -54,7 +54,12 @@ credential use, approval, merge, or closure.
   for every phase. A compact packet contains exactly one unit. A full parent
   MAY link compact child-unit packets, but cumulative identifiers, dependency
   order, parent invariants, roll-up Exit Gates, and closure authority remain
-  owned by the parent. Mixing full and compact phase bodies inside one file is
+  owned by the parent. A compact child numbers its single deliverable `D1`
+  and its gate `EG1` locally, records the parent identifiers they map to in
+  `Parent identifiers`, and cites parent deliverables it depends on as
+  `parent:D<n>`. Cross-document references qualify a child identifier with the
+  child packet path (for example `<path>#D1`). The parent roll-up names each
+  child by path and mapped identifier. Mixing full and compact phase bodies inside one file is
   prohibited.
 - A required section MAY say `Not applicable` only with a written reason.
 - Immutable historical plans, closure records, incidents, and evidence MUST NOT
@@ -151,8 +156,8 @@ justification.
 The compact profile is permitted only for one coherent deliverable and one
 rollback boundary when it introduces no new architecture, trust boundary,
 migration, durable-state transition, destructive operation, or material
-cross-service contract. All dependencies MUST already meet their required
-maturity. A protected-path change described in Section 14 requires independent
+cross-service contract, and has no Tier A impact under Section 14. All
+dependencies MUST already meet their required maturity. A protected-path change described in Section 14 requires independent
 admission review. Other unambiguous compact admissions use planner attestation
 plus deterministic validation; independent admission review is required on
 ambiguity or dispute.
@@ -319,10 +324,14 @@ are stages of this loop; they are not additional copies of it. Sections 14 and
 2. Fix each finding at the owning layer.
 3. Attack the fix directly; rerunning only the happy path is insufficient.
 4. Re-identify weaknesses introduced or exposed by the fix.
-5. Apply the tier cap and stop conditions in Sections 14 and 18. At a cap,
-   report every remaining finding and do not silently close through it. A
-   repository owner may explicitly authorize a higher cap for one recorded
-   review; that exception does not change the default or erase prior history.
+5. Stop when a full fresh pass finds nothing material, or after five
+   iterations. A packet that opts into the Agent-Team profile applies the tier
+   caps and stop codes in Sections 14, 18 and 21 instead of the five-iteration
+   default; those sections assign caps and actors and do not redefine the loop.
+   At a cap, report every remaining finding and do not silently close through
+   it. A repository owner may explicitly authorize a higher cap for one
+   recorded review; that exception does not change the default or erase prior
+   history.
 
 Every iteration record MUST identify the finding, affected path/section, fix,
 attack or mutation attempted, result, and remaining risk. “No finding” is a
@@ -642,11 +651,23 @@ the fail-closed admission in Section 4 passes.
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 |
 | Profile | `Compact` |
 | Compact admission | `PASS` — [checklist evidence] |
+| Risk tier | `B` |
+| Agent-Team profile | [`Not used` or `Used`] |
 | Protected-path review | [independent review reference or `N/A` with reason] |
 | Owner | [accountable owner] |
 | Approver | [approval authority or `Pending`] |
 | Created / revised | [YYYY-MM-DD / YYYY-MM-DD] |
 | Parent plan/register | [reference or `None`] |
+| Parent identifiers | [`Parent D<n> / EG<n>` mapping this packet's D1/EG1, or `None`] |
+
+Risk tier is `B` or `C`; Tier A work MUST use the full profile (Section 14).
+
+### Compact Loop Charter
+
+[When Agent-Team profile is `Used`: frozen packet revision, risk tier, model
+classes, protected gate tests, path ownership, resource leases, loop caps,
+reviewer tier, stop codes, authorization boundaries, and integration order, as
+in Section 8.7 of the full scaffold. Otherwise `Not applicable` with a reason.]
 
 ### Compact Admission Checklist
 
@@ -661,6 +682,7 @@ the fail-closed admission in Section 4 passes.
 | Destructive operation | `No` | [inspection] |
 | Material cross-service contract | `No` | [inspection] |
 | Dependencies at required maturity | `Yes` | [evidence] |
+| Tier A impact (Section 14) | `No` | [inspection] |
 
 ## 1. Objective and Scope
 
@@ -799,33 +821,56 @@ cite it. It MUST NOT contain independent requirements. The former
 its authoritative full and compact scaffolds are in Section 12. New policy and
 scaffold changes belong only in this document.
 
+### 13.1 Version transition and rollback
+
+- A packet approved under 2.0.x remains governed by 2.0.x for that approved
+  revision. Its first material revision after this version is `ACTIVE` uses
+  this version.
+- A review begun before activation continues under the review cap in force
+  when it began. Its iteration history and count carry over and are not reset.
+- No compact packet may merge before this version is `ACTIVE`.
+- Reverting this version after any compact packet has merged requires the same
+  change to convert each such packet to the full profile, or to mark it
+  `SUPERSEDED` with a link to its replacement, so no merged packet fails the
+  restored validators.
+
 ## 14. Agent-Team risk tiers
 
 The Agent-Team Execution Profile is optional. Human and single-agent execution
 remain conformant when they satisfy Sections 1–13. A packet opts into this
 profile through Section 8.7 of its plan.
 
-Tier A uses the full profile. Tier B and material Tier C work MAY use the
-compact profile only after Section 4 admission passes. Tier C work that creates
+Tier A MUST use the full profile. Tier B and material Tier C work MAY use the
+compact profile only after Section 4 admission passes, declaring its tier and
+Agent-Team profile in the compact Document Control and, when the Agent-Team
+profile is used, its Loop Charter in the compact scaffold. Tier C work that creates
 or materially revises no plan or phase MAY continue to use only a PR
 description. Profile changes representation depth, not maturity truth,
 evidence integrity, independent approval, rollback, or closure requirements.
 
 | Risk tier | Typical scope | Builder self-check | Tier 2 adversarial review | Security review |
 | --- | --- | ---: | ---: | --- |
-| A | Authentication, tenancy, secrets, persistence, migrations, CRDs, networking, destructive recovery | Up to 5 iterations | Up to 11 iterations | Independent security-specialist pass required |
+| A | Authentication, authorization and tenancy, secret custody, durable-data persistence, migrations, CRDs and operators, cluster networking and network security, control plane and etcd, destructive recovery | Up to 5 iterations | Up to 11 iterations | Independent security-specialist pass required |
 | B | Core services, APIs, business logic, non-destructive GitOps inside established boundaries | Up to 3 iterations | Up to 5 iterations | Required when security-relevant |
-| C | Documentation, mechanical renames, low-risk tests or CI metadata | One pass | One independent pass; any material finding escalates to the full loop | Triggered by affected controls |
+| C | Documentation, mechanical renames, low-risk tests or CI metadata | One pass | One independent pass; any material finding escalates to the Section 9 loop with the Tier B cap | Triggered by affected controls |
 
 Tier A is determined by impact: creating or materially changing authentication
 outcomes, authorization or privilege, tenant isolation or RLS, secret custody,
-durable-data invariants, migrations, backup/restore, destructive recovery,
-cluster-wide CRD/operator behavior, network-security/workload identity, or
-protected acceptance-test semantics. Paths implementing those controls create
-a Tier A presumption. A Tier B classification requires independent evidence
-that enforcement and the boundary are unchanged and protected tests are not
-weakened. Any reviewer may raise risk. Lowering an assigned tier requires a
-recorded owner-approved governing decision.
+durable-data invariants and persistence, migrations, PV migration, stateful
+failover, backup/restore, destructive recovery, CRD or operator behavior,
+cluster networking (CNI, MTU, routing, ingress exposure), network security or
+workload identity, control plane or etcd, or protected acceptance-test
+semantics. Every high-risk trigger in the repository operating contract is
+Tier A. Paths implementing those controls create a Tier A presumption.
+
+A presumption is rebutted only by a recorded rebuttal in the plan, supported
+by independent evidence (reviewer independence tier 2 or higher) that
+enforcement and the boundary are unchanged and protected tests are not
+weakened. A rebuttal assigns Tier B; it is not a tier lowering. Once a tier has
+been assigned by an approved plan, a ledger decision, or a reviewer, lowering
+it, including by a new rebuttal, requires a recorded owner-approved governing
+decision. Any reviewer may raise risk, and a raise stands until the owner
+decides otherwise.
 
 ## 15. Agent-Team roles, authorship, and permissions
 
@@ -1017,6 +1062,7 @@ when its protected behavior is broken.
 | `BLOCKED_BUILD` | Builder self-check cap is reached |
 | `UNCONFIRMED` | Finding cannot yet be reproduced |
 | `BLOCKED_OSCILLATION` | Same finding returns after two fixes |
+| `BLOCKED_FINDINGS` | A reviewer returned open material findings to the Builder before any cap; the candidate cannot be approved until a fresh review of a new exact SHA passes |
 | `BLOCKED_REVIEW_CAP` | The applicable tier review cap ends with material findings |
 | `STALE_REVIEW` | Candidate SHA or packet hash changed |
 | `BLOCKED_CI_DIVERGENCE` | CI contradicts retained local verification |
