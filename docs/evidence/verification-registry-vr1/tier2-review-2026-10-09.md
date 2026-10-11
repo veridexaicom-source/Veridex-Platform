@@ -393,3 +393,17 @@ Held: 59 tests and the validator pass; the dashboard regenerates byte-identicall
 | B2 | No test catches the removal of both INV3 checks: a withdrawn unit set to NOT_STARTED with its anchor deleted then validates, and the disposition totals do not notice. The disclosed "15 of 18" mutation check did not include this mutant |
 
 Non-blocking: plan section 14.5 says "both" commits, but at the final revision three must be reverted (the documented command stops on a conflict); the build report header still shows the 2026-10-09 base; no CI run on `97ab879f` yet; a type-malformed registry raises an uncaught TypeError (still a non-zero exit).
+
+## Final-revision review for EG23 (second) (2026-10-11)
+
+| Field | Value |
+| --- | --- |
+| Reviewer | Fresh review agent, clean context, read-only, own git clone. Same model (Claude Opus) as the author of the last commits; separate session |
+| Revision reviewed | `0c635620c03fe1479d2da7edcd909ac00a2b09cf` (tree `2f019a6d12ddc89455a2bb5535c12535bf7e33ec`) |
+| Verdict | **PASS**: no blocking findings |
+
+Both findings of the previous review are fixed: the PR description matches plan 0.7 and passes the contract lint (B1), and `test_withdrawn_or_deferred_unit_keeps_its_decision_state` kills all three INV3 mutants (B2). Held: 60 tests and the validator pass; the dashboard regenerates byte-identically; counts, states, the EC1 blob and all 22 anchor hashes match; all 42 test names cited for EG1-EG22 exist and test what their rows claim; CI runs as recorded, including run 38131153961 on the head (success); rollback `git revert --no-edit bc84c05f..HEAD` gives the base tree; 42 mutants, 33 killed, 9 survivors redundant or edge cases.
+
+Non-blocking, all handled in the closure commit: stale build-report lines (now corrected); the head-revision rollback run was not recorded in the evidence file (recorded in `closure.md`); the evidence file's tested-inputs table lists the test-file blob from `b6b7951a` (noted below the table); a quoted unit id crashes the validator with a traceback (fails closed; listed in `closure.md` limitations).
+
+PR #597 was merged by the owner on 2026-10-11T10:59:23Z as `2880e435`. Closure record: `closure.md`.

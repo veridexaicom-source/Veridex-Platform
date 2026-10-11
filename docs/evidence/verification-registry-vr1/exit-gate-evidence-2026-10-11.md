@@ -16,7 +16,7 @@ This file records gate results. It is not a closure record and gives no verdict.
 | `docs/verification/README.md` | `97b669930cecc71b727ba0c8455bab649dbc7829` |
 | `scripts/validate-verification-registry.py` | `c0c24d440f30deb730cd8b32b225ec08a3aa1033` |
 | `scripts/generate-verification-dashboard.py` | `8d1249939682caeeef13c8613ba9efeab82e080b` |
-| `tests/test_verification_registry.py` | `694515cf4cf023bceddbba38808acb74de958ae7` |
+| `tests/test_verification_registry.py` | `694515cf4cf023bceddbba38808acb74de958ae7` at `b6b7951a` (59 tests); `e78be28b05420c0c1b563b46230e62ba576f55a7` at the closing revision `0c635620` (60 tests, INV3 test added) |
 | Sequence addendum (EC1) | `10106525124a98d40547f22371b0a692dc2b55ab` at `261c621f753cb6ddad51d8594ad7628d4bac6e0d` |
 
 ## CI runs on GitHub-hosted runners

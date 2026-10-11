@@ -4,12 +4,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` for revision 0.6 (repository owner, 2026-10-10, `docs/evidence/verification-registry-vr1/owner-approval-2026-10-10.md`). Revision 0.7 adds results and evidence only; it is `PROPOSED` until the owner approves the pull request that carries it |
+| Status | `COMPLETE` 2026-10-11: closure verdict PASS by the repository owner (`docs/evidence/verification-registry-vr1/closure.md`). Revision 0.6 approved 2026-10-10; revisions 0.7 (results) and 0.8 (closure) approved with the merge of PR #597 and the closure |
 | Plan ID | `VERIDEX-VERIFICATION-REGISTRY-VR1` |
-| Plan revision | `0.7` (results and evidence; revision 0.6 is in Git history) |
+| Plan revision | `0.8` (closure; revisions 0.6 and 0.7 are in Git history) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Repository owner |
-| Approver | Repository owner (revision 0.6, 2026-10-10); revision 0.7 pending |
+| Approver | Repository owner (revision 0.6, 2026-10-10; closure verdict and residual-risk acceptance, 2026-10-11) |
 | Created | 2026-10-09 |
 | Last revised | 2026-10-11 |
 | Target | Repository verification metadata; no runtime target |
@@ -405,7 +405,7 @@ Historical `Running` or `Verified` must never appear as current. Mutation tests 
 | EG20 | Verification-only changes trigger local CI | D4 | Verified | Classifier fixture | unit | Correct job selected | Test output | Classifier/workflow change | `PASS` (2026-10-11, evidence file) |
 | EG21 | Local CI rejects a known-bad registry | D4/INV20 | Verified | Workflow fixture | integration | Bad fixture rejected | CI output | Workflow change | `PASS` (2026-10-11, evidence file) |
 | EG22 | Both plan linters pass on the exact file | D4 | Verified | Template linter with `--require-canonical`; integrity linter | unit | Both pass | Lint output | Any plan byte change | `PASS` (2026-10-11; re-run on every plan byte change) |
-| EG23 | Independent reviewer approves the exact revision | D1-D4 | Verified | Independent review | static | PASS with no blocking findings | Review record | Plan/candidate change | `PENDING`: rounds 1-9 reviewed earlier trees (`docs/evidence/verification-registry-vr1/tier2-review-2026-10-09.md`); the final revision needs its own review |
+| EG23 | Independent reviewer approves the exact revision | D1-D4 | Verified | Independent review | static | PASS with no blocking findings | Review record | Plan/candidate change | `PASS` (independent review of `0c635620`, 2026-10-11; `docs/evidence/verification-registry-vr1/tier2-review-2026-10-09.md`) |
 
 ## 14. Rollback
 
@@ -462,16 +462,16 @@ VR-2 and VR-3 require separate complete sixteen-section packets; they are not pr
 | Local enforcement report | D4/EG19–EG21 | 0.7 | integration | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Repository | 2026-10-10 to 2026-10-11 | CI | Ownership, classifier and workflow tests; CI runs 38080920947, 38127910740 | Blob `c0c24d440f30deb730cd8b32b225ec08a3aa1033` (validator) | Repository history; GitHub run logs | `PASS` | Does not prove remote enforcement |
 | Plan lint results | D4/EG22 | 0.7 | unit | This plan file | N/A | N/A | 2026-10-11 | Builder; CI | `python scripts/lint-plan-template.py --require-canonical <plan-path>`; `python scripts/lint-plan-integrity.py <plan-path>` | Plan file at the closing commit | Repository history | `PASS` | Must be re-run on any plan byte change |
 | Rollback exercise | D1-D4 | 0.7 | integration | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Throwaway clone | 2026-10-11 | Builder | `git revert --no-edit HEAD 6f9f58e2`; `git diff --quiet bc84c05f HEAD` | Tree `c64ca3d355e5e691d8d2948cc42c78040cb07187` | `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md` | `PASS` | Reverted tree not pushed or run in CI |
-| Independent review | D1-D4/EG23 | 0.7 | static | Rounds 1-9 on earlier trees | N/A | N/A | 2026-10-09 to 2026-10-10 | Independent review agents | Exact-revision review | `docs/evidence/verification-registry-vr1/tier2-review-2026-10-09.md` | Repository history | `PENDING` | No zero-finding pass; the final revision is not yet reviewed |
+| Independent review | D1-D4/EG23 | 0.8 | static | `0c635620c03fe1479d2da7edcd909ac00a2b09cf` | N/A | N/A | 2026-10-09 to 2026-10-11 | Independent review agents | Exact-revision review | `docs/evidence/verification-registry-vr1/tier2-review-2026-10-09.md` | Repository history | `PASS` | Final reviewer ran on the same model as the last commits' author, in a separate session |
 
 ### Closure Readiness and Verdict Reference
 
-- Mandatory Exit Gates: EG1–EG22 `PASS` (2026-10-11); EG23 `PENDING`.
-- Required capability maturity: `Verified` for all five capabilities at the tested revision, subject to EG23.
+- Mandatory Exit Gates: EG1–EG23 `PASS` (2026-10-11).
+- Required capability maturity: `Verified` for all five capabilities at `0c635620` (repository-only).
 - Rollback viability: Exercised 2026-10-11 (revert gives the base tree).
-- Residual-risk authorization: Pending repository-owner authorization of Section 15.
-- Evidence Manifest: Complete except EG23.
-- Readiness: `BLOCKED` on EG23 and residual-risk authorization.
-- Closure record: Not yet created.
-- Closure verdict/UTC/approver: Not available; never inferred.
-- Immediate next step: run an independent review of the final revision; if it finds no blocking finding, the owner authorizes Section 15 and signs the closure record.
+- Residual-risk authorization: All Section 15 risks accepted by the repository owner, 2026-10-11.
+- Evidence Manifest: Complete.
+- Readiness: `CLOSED`.
+- Closure record: `docs/evidence/verification-registry-vr1/closure.md`.
+- Closure verdict/UTC/approver: `PASS`, 2026-10-11T11:04:31Z, repository owner (copied from the closure record).
+- Immediate next step: none for VR-1. Successor work: VR-2 (current-state verification, anchor backfill, ratification) and VR-3 (remote enforcement proof).

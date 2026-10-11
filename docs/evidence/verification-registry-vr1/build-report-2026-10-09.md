@@ -1,7 +1,7 @@
 # Verification Registry VR-1: build report
 
 **Date:** 2026-10-09, updated through 2026-10-11. **Role:** builder (not the reviewer). **Base:** built on `261c621f753cb6ddad51d8594ad7628d4bac6e0d`; rebased on 2026-10-10 onto `origin/main` `bc84c05fd8d5af1ee8f99c324059cc4892443ae7` (PR #597).
-**Governing plan:** `docs/Engineering Documents/verification-registry-vr1-plan.md` (revision 0.6, saved byte-for-byte as supplied; not edited).
+**Governing plan:** `docs/Engineering Documents/verification-registry-vr1-plan.md` (saved byte-for-byte as supplied at revision 0.6; revision 0.7 added results and revision 0.8 records the closure, `closure.md`).
 **Status of this report:** builder evidence only. It is not a review and not a closure. EG23 (independent review) is not done.
 
 ## What was built
@@ -25,7 +25,7 @@ Initial states: 10 CLOSED (units 1, 2, 4, 5, 6, 7, 8, 9, 10, 12), 2 IN_PROGRESS 
 | `python -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_lint_pr_governance.py` | 65 passed |
 | `python scripts/lint-provider-drift.py` | no blocking drift |
 
-Not run: the GitHub workflow itself. The CI step is checked by a wiring test and by running the same commands locally.
+The GitHub workflow later ran on PR #597: runs 38080920947, 38127910740 and 38131153961, all successful (see `exit-gate-evidence-2026-10-11.md`).
 
 ## Hardening loop (CLAUDE.md section 14)
 
@@ -49,16 +49,16 @@ Superseded by the later rounds: the hardening loop continued through five Tier 2
 6. **O5 and units 35-37.** O5 says "Velero: not adopted" without unit numbers; the mapping comes from the addendum names (recorded as a limitation).
 7. **Units with packets but no anchor** (15, 52, 53, 54, 55, 66) show `NOT_STARTED (no VR-1 anchor)`. That means unasserted, not untouched.
 8. **No closure record has a canonical `Capability maturity` table**, so every historical maturity cell is `UNKNOWN`. The parser is tested on fixtures.
-9. **Round 1 Tier 2 fixes** (2026-10-09) are recorded in `tier2-review-2026-10-09.md`; rounds 2 to 4 found further defects, dealt with in their dispositions; a fresh round 5 review is still owed.
-10. **EC1 approval.** The plan requires the owner to approve the addendum authority before implementation. The build followed the instruction to build; formal approval of EC1 is still owed.
+9. **Round 1 Tier 2 fixes** (2026-10-09) are recorded in `tier2-review-2026-10-09.md`; rounds 2 to 4 found further defects, dealt with in their dispositions; rounds 5 to 9 and two final-revision reviews followed; the last (`0c635620`) passed EG23.
+10. **EC1 approval.** The plan requires the owner to approve the addendum authority before implementation. The build followed the instruction to build; the owner approved plan revision 0.6 and EC1 on 2026-10-10 (`owner-approval-2026-10-10.md`).
 
 ## Rollback
 
-Delete the branch or revert the commit. No runtime, GitOps or historical record changed. Reverting restores `.github/CODEOWNERS`, the classifier and `ci.yml`.
+Revert every VR-1 commit (`git revert --no-edit bc84c05f..0c635620`, or after the merge `git revert -m 1 2880e435`); exercised 2026-10-11, the result is the base tree. No runtime, GitOps or historical record changed. Reverting restores `.github/CODEOWNERS`, the classifier and `ci.yml`.
 
 ## Residual risks
 
-- The plan's Evidence Manifest is unchanged (still `PENDING`); updating it changes the plan bytes and needs a new revision.
+- The plan's Evidence Manifest was filled at revision 0.7 and completed at revision 0.8.
 - Remote required-check state is unknown and out of scope (VR-3).
 - Anchors become stale on any change to a cited closure or status file; the validator then fails until a successor anchor supersedes the stale one (a superseded anchor is no longer hash-checked).
 
