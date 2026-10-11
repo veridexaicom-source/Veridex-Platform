@@ -19,3 +19,8 @@
 **/.codex/ @veridexaicom-source
 **/.kilo/ @veridexaicom-source
 **/.kilocode/ @veridexaicom-source
+/docs/verification/ @veridexaicom-source
+/scripts/generate-verification-dashboard.py @veridexaicom-source
+/scripts/validate-verification-registry.py @veridexaicom-source
+/tests/test_verification_registry.py @veridexaicom-source
+/docs/evidence/verification-registry-vr1/ @veridexaicom-source

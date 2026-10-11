@@ -1,0 +1,23 @@
+schema: veridex-verification-anchor/1
+anchor_id: U008-CLOSED-1
+unit_id: 8
+state: CLOSED
+authority_kind: closure_record
+source:
+  path: docs/evidence/unit-8-9/closure.md
+  hash_scope: file
+  sha256: ba4f6ff6edd65683bcb798e48bb4fd819f19c95a8c918cdf461175545b795e6c
+locator:
+  kind: unit_closure_path
+  path: docs/evidence/unit-8-9/closure.md
+  covered_units:
+  - 8
+  - 9
+historical: true
+historical_reason: VR-1 treats all existing evidence as historical; this closure record supports a historical lifecycle status only.
+decision: Accept the closure record as historical lifecycle evidence. It is not current-state verification.
+approval_ref: 'docs/evidence/unit-8-9/closure.md: the Closed line records the repository owner''s instruction.'
+approved_by: repository owner (as recorded in the source record)
+ratified: false
+ratification: null
+supersedes: null

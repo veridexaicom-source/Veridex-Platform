@@ -1,0 +1,25 @@
+schema: veridex-verification-anchor/1
+anchor_id: U035-WITHDRAWN-1
+unit_id: 35
+state: WITHDRAWN
+authority_kind: owner_decision
+source:
+  path: docs/evidence/gate-ledger.md
+  hash_scope: ledger_row
+  sha256: 4c58952ecb2351eab0eb7025fb4a1d2afd3ef595902bfd6c7d7e8d5f902d041d
+locator:
+  kind: owner_decision
+  decision_id: O5
+  owner_instruction: adopting the resolution proposed there
+  decision_terms:
+  - 'Velero: not adopted.'
+  builder_proposed: []
+  unit_binding: name:Velero
+historical: true
+historical_reason: Recorded owner decision in the append-only gate ledger; historical for VR-1.
+decision: Record the unit as WITHDRAWN per ledger decision O5. Only the owner instruction is approved; builder-proposed text is not.
+approval_ref: 'docs/evidence/gate-ledger.md O5: the owner delegated the call and adopted the resolution proposed in the advice'
+approved_by: repository owner (delegated; adopted the proposed resolution, per the ledger row)
+ratified: false
+ratification: null
+supersedes: null

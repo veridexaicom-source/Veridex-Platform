@@ -2,7 +2,7 @@
 set -euo pipefail
 
 output=${GITHUB_OUTPUT:-/dev/stdout}
-keys=(all site plan namespace monitoring argocd vm_route rbac yaml ansible minio object declared auth spread forwardauth outbox)
+keys=(all site plan namespace monitoring argocd vm_route rbac yaml ansible minio object declared auth spread forwardauth outbox verification)
 for key in "${keys[@]}"; do printf '%s=false\n' "$key" >> "$output"; done
 
 if [[ ${EVENT_NAME:-} == workflow_dispatch ]]; then
@@ -56,6 +56,11 @@ while IFS= read -r -d '' path; do
   # outbox: the shared outbox library and its PostgreSQL 18 suite (units 53-54);
   # its subject check (D9) also reads the committed stream and user declarations.
   [[ "$path" == packages/go/outbox/* || "$path" == services/nats-jetstream/declarations/* ]] && hit[outbox]=1
+  # verification: the VR-1 registry, its anchors and tooling, and the records
+  # the anchors hash (evidence, engineering documents, the CODEOWNERS file that
+  # must cover the registry). The check is offline and cheap, so it runs on any
+  # change that could make an anchor stale.
+  [[ "$path" == docs/verification/* || "$path" == scripts/generate-verification-dashboard.py || "$path" == scripts/validate-verification-registry.py || "$path" == tests/test_verification_registry.py || "$path" == docs/evidence/* || "$path" == "docs/Engineering Documents/"* || "$path" == .github/CODEOWNERS || "$path" == scripts/requirements-lint.txt || "$path" == scripts/lint-plan-template.py || "$path" == scripts/lint-plan-integrity.py || "$path" == docs/plan-and-phase-standard.md ]] && hit[verification]=1
 done < "$changed"
 
 if [[ ${hit[all]:-0} == 1 ]]; then
