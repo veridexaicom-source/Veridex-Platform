@@ -6,9 +6,9 @@
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
 | Version | `3.0.0` |
-| Status | `PROPOSED` — becomes `ACTIVE` when this version is merged to the protected default branch |
+| Status | `ACTIVE` — activated by gate-ledger decision `O47` (2026-10-11) |
 | Owner | Platform Engineering |
-| Effective date | Merge date of this version on the protected default branch |
+| Effective date | 2026-10-11 (merge of this version, `43b179fa`, 22:19:33Z; Section 13.1) |
 | Supersedes | `docs/planning-standard.md`; `docs/templates/plan-and-phase-template.md` |
 | Change authority | Repository owner through a reviewed pull request |
 
