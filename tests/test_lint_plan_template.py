@@ -1,4 +1,6 @@
 import importlib.util
+import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -151,28 +153,32 @@ def test_legacy_plan_missing_a_definition_fails(tmp_path: Path) -> None:
     assert f"missing exact maturity definition: {definition}" in lint_plan_template.check(candidate)
 
 
-# CI must hand the plan linters every changed plan document: top-level docs/*.md
-# files and renamed-and-edited files included, but not unchanged moves of
-# historical plans (the standard forbids reformatting those merely to adopt it).
-def ci_diff_lines() -> dict[str, str]:
+# CI must hand the plan linters every changed plan document, including top-level
+# docs/*.md files, but must not newly lint a plain move of a historical plan (the
+# standard forbids reformatting those merely to adopt it; main never linted
+# renames). These tests run the real command line extracted from ci.yml, so a
+# mutation of the workflow changes what they observe.
+def ci_command(name: str) -> str:
     workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
-    lines = [line for line in workflow.splitlines() if "git -c core.quotePath=false diff --name-only" in line and "docs/" in line]
-    assert len(lines) == 2
-    return {"changed": next(line for line in lines if "-t changed" in line), "added": next(line for line in lines if "-t added" in line)}
+    lines = [line for line in workflow.splitlines() if line.lstrip().startswith("mapfile") and f"-t {name} " in line]
+    assert len(lines) == 1, name
+    match = re.search(r"< <\((?P<command>git .*)\)\s*$", lines[0])
+    assert match, lines[0]
+    return match.group("command")
 
 
-def test_ci_plan_step_diff_commands() -> None:
-    lines = ci_diff_lines()
-    for line in lines.values():
-        assert "'docs/*.md'" in line and "'docs/**/*.md'" in line
-    assert "-M100%" in lines["changed"] and "--diff-filter=AM " in lines["changed"]
-    assert "--diff-filter=A " in lines["added"]
-    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert 'lint-plan-template.py "${changed[@]}"' in workflow
-    assert "lint-plan-template.py --require-canonical" in workflow and 'lint-plan-integrity.py "${changed[@]}"' in workflow
+def run_ci_list(repo: Path, name: str, base: str, head: str) -> list[str]:
+    """Run the workflow's own git arguments (parsed like the shell would) in repo."""
+    import shlex
+
+    argv = [{"$base": base, '"$base"': base}.get(part, part) for part in shlex.split(ci_command(name))]
+    argv = [head if part == "$HEAD_SHA" else part for part in argv]
+    assert argv[0] == "git" and "$" not in "".join(argv)
+    result = subprocess.run(argv, cwd=repo, capture_output=True, check=True)
+    return [item.decode("utf-8") for item in result.stdout.split(bytes([0])) if item]
 
 
-def run_ci_lists(tmp_path: Path, edit_renamed: bool) -> tuple[list[str], list[str]]:
+def build_ci_repo(tmp_path: Path, banner_only: bool) -> tuple[Path, str, str]:
     def git(*args: str) -> str:
         return subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True, text=True, check=True).stdout
 
@@ -182,36 +188,43 @@ def run_ci_lists(tmp_path: Path, edit_renamed: bool) -> tuple[list[str], list[st
         pytest.skip("git is not available")
     git("config", "user.email", "t@example.invalid")
     git("config", "user.name", "t")
-    git("config", "diff.renames", "true")  # CI's default; do not depend on a developer's global setting
+    git("config", "diff.renames", "true")  # git's default; do not depend on a developer's global setting
     (tmp_path / "docs").mkdir()
     body = "".join(f"line {i} of a long enough legacy document body\n" for i in range(40))
     (tmp_path / "docs" / "old plan.md").write_text(body, encoding="utf-8")
+    (tmp_path / "docs" / "moved plan.md").write_text(body.replace("line", "row"), encoding="utf-8")
     git("add", "-A")
     git("commit", "-q", "-m", "base")
     base = git("rev-parse", "HEAD").strip()
-    git("mv", "docs/old plan.md", "docs/archive plan.md")
-    if edit_renamed:
-        (tmp_path / "docs" / "archive plan.md").write_text(body + "one more line\n", encoding="utf-8")
+    git("mv", "docs/old plan.md", "docs/archive plan.md")  # an exact move
+    git("mv", "docs/moved plan.md", "docs/superseded plan.md")
+    if banner_only:  # a move plus a one-line superseded banner, like the O42 archive move
+        text = (tmp_path / "docs" / "superseded plan.md").read_text(encoding="utf-8")
+        (tmp_path / "docs" / "superseded plan.md").write_text("> Superseded.\n" + text, encoding="utf-8")
     (tmp_path / "docs" / "top level.md").write_text("new\n", encoding="utf-8")
     git("add", "-A")
     git("commit", "-q", "-m", "change")
-    head = git("rev-parse", "HEAD").strip()
-
-    def listed(name: str) -> list[str]:
-        command = ci_diff_lines()[name]
-        flags = [part for part in command.split() if part.startswith(("-M", "--diff-filter"))]
-        out = git("-c", "core.quotePath=false", "diff", "--name-only", "-z", *flags, base, head, "--", "docs/*.md", "docs/**/*.md")
-        return [item for item in out.split("\0") if item]
-
-    return listed("changed"), listed("added")
+    return tmp_path, base, git("rev-parse", "HEAD").strip()
 
 
-def test_ci_lists_top_level_docs_and_edited_renames_but_not_pure_moves(tmp_path: Path) -> None:
-    changed, _added = run_ci_lists(tmp_path, edit_renamed=True)
-    assert "docs/top level.md" in changed and "docs/archive plan.md" in changed
+def test_ci_lists_top_level_docs(tmp_path: Path) -> None:
+    repo, base, head = build_ci_repo(tmp_path, banner_only=True)
+    assert "docs/top level.md" in run_ci_list(repo, "changed", base, head)
+    assert "docs/top level.md" in run_ci_list(repo, "added", base, head)
 
 
-def test_ci_does_not_lint_an_unchanged_move_of_a_historical_plan(tmp_path: Path) -> None:
-    changed, added = run_ci_lists(tmp_path, edit_renamed=False)
-    assert "docs/archive plan.md" not in changed and "docs/archive plan.md" not in added
-    assert "docs/top level.md" in changed and "docs/top level.md" in added
+def test_ci_does_not_newly_lint_plain_or_bannered_moves_of_historical_plans(tmp_path: Path) -> None:
+    repo, base, head = build_ci_repo(tmp_path, banner_only=True)
+    for name in ("changed", "added"):
+        listed = run_ci_list(repo, name, base, head)
+        assert "docs/archive plan.md" not in listed and "docs/superseded plan.md" not in listed, (name, listed)
+
+
+def test_ci_command_is_the_one_the_workflow_runs() -> None:
+    for name in ("changed", "added"):
+        command = ci_command(name)
+        assert "'docs/*.md'" in command and "'docs/**/*.md'" in command
+        assert "--no-renames" not in command and "-M" not in command
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert 'lint-plan-template.py "${changed[@]}"' in workflow
+    assert "lint-plan-template.py --require-canonical" in workflow and 'lint-plan-integrity.py "${changed[@]}"' in workflow

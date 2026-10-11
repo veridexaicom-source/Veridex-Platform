@@ -28,3 +28,7 @@ Tier A list omitted cluster-scoped deletions and the operating contract referenc
 R1: `changed` now uses `-M100% --diff-filter=AM` (exact moves are skipped; renamed-and-edited files are linted); tests run the real git scenario for both cases with a pinned `diff.renames`. R2: Section 9 defines separate builder and review counts and the effect of a recorded split or redesign; step 7 no longer adds rules. R3: 13.1 keys off the Effective date, orders the two bullets, and covers unapproved packets and a carried count at or above the new cap. Non-material wording and test items closed.
 
 These fixes have not been re-reviewed.
+
+## Correction (appended after the re-review)
+
+The claim above that R1 was fixed by `-M100%` was wrong for the case this review itself cited: the O42 archive move was R098 (a move plus a superseded banner), and `-M100%` still linted it. Also, a review that uses the whole cap and ends with material findings is a cap stop, not a plain `BLOCKED_FINDINGS`; the label above is superseded by `tier2-review-2-2026-10-11.md` and the cap note.

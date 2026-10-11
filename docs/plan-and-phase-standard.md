@@ -289,9 +289,14 @@ policy, and evidence:
    findings returned to the Builder (`BLOCKED_FINDINGS` in an Agent-Team
    packet), and a new reviewer does not reset them. Builder self-check
    iterations and independent-review iterations are counted separately, each
-   against its own cap. A recorded split or redesign closes the originating
-   packet's history under its stop code and creates new packets, each with its
-   own count; each new plan links the closed record and its review evidence.
+   against its own cap. A split or redesign counts only when the owner approves
+   it in a recorded decision (the PR, an ADR, or the decision ledger) and it
+   materially changes the packet's deliverables, architecture, or Exit Gates
+   (Section 1); correcting wording or fixing review findings is a packet
+   correction, not a redesign, and continues the same count. An approved split
+   or redesign closes the originating packet's history under its stop code and
+   creates new packets, each with its own count; each new plan links the closed
+   record and its review evidence.
    At the cap, stop and report every remaining finding (`BLOCKED_REVIEW_CAP`
    in an Agent-Team packet) and do not silently close through it. A repository
    owner may explicitly authorize a higher cap for one recorded review; that
@@ -655,16 +660,20 @@ belong only in this document.
 
 ### 13.1 Version transition
 
-- A later version takes effect on its Effective date in Document control. A
-  packet approved before that date remains governed by the earlier version for
-  that approved revision; its first material revision after that date, and any
-  packet not yet approved on that date, uses the later version.
-- A review that began before the Effective date continues, to its verdict,
-  under the review cap in force when it began. A review of a later revision
-  begins under the later version, and the iteration history and count carry
-  over and are not reset. If the carried count already meets or exceeds the
-  later cap, the packet stops under Section 18 and the owner decides; the count
-  is not reset.
+- A later version takes effect at the UTC time of the merge commit that
+  introduces it to the protected default branch; the Effective date in
+  Document control records that date.
+- A packet is governed by the version in force at its most recent approval;
+  an unapproved packet is governed by the latest version in force. Its next
+  approval, including approval of a revision of any size, moves it to the
+  version then in force.
+- A review is governed by the version in force when its first iteration on a
+  candidate SHA began, and that review continues to its verdict under the review
+  cap of that version, whatever happens to the packet's version meanwhile.
+- A review begun after a later version takes effect uses the later version's
+  cap, and the packet's iteration history and count carry over and are not
+  reset. If the carried count already meets or exceeds the later cap, the
+  packet stops under Section 18 and the owner decides.
 
 ## 14. Agent-Team risk tiers
 
@@ -825,8 +834,10 @@ material. A Low finding is deferrable only when it affects no invariant, Exit
 Gate, trust boundary, maturity claim, rollback, or required evidence.
 
 A Tier B packet that reaches five iterations with a material finding MUST stop.
-Continuing requires a recorded unit split, redesign, packet correction, or
-owner-approved escalation. The prior history and count remain authoritative.
+Continuing requires an owner-approved unit split or redesign (Section 9), or
+an owner-approved higher cap. A packet correction continues the same count.
+The originating packet's history and count remain authoritative for that
+packet.
 Open material findings returned to the Builder before the cap
 (`BLOCKED_FINDINGS`) are not terminal: the Builder fixes them and a fresh
 review of the new exact SHA continues the same count.
