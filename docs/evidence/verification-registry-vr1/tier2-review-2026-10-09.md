@@ -372,3 +372,7 @@ The last reviewed tree was `68ea3d542d25fda4ecad0a82d92561fede0f7439` (round 9, 
 | Unit 3 inventory lists the new packet `unit-3-argocd-controller-down-alert-plan.md` (still `PARTIAL_PACKET`) and the dashboard was regenerated | Main added that packet; the validator reported it as unlisted |
 
 No validator or generator logic changed. After the rebase: 190 tests, the validator, both plan linters, the plan, governance and agent-lessons tests, the provider-drift lint and the build-phase adapter check all pass locally. The round 10 review the reviewer asked for has not been run; CI on the exact pull-request SHA and the PR reviewer take its place.
+
+## Test suite reduced (builder, 2026-10-11)
+
+At the owner's request the suite was cut from 190 to 59 critical tests; the build report section "Test suite scope" lists what was kept and removed. No validator, generator or data change. This invalidates the round 1 to 9 mutation results for the removed edge cases: those behaviours are no longer protected by a test. A vital-rule mutation check on the reduced suite killed 15 of 18 mutants; the 3 survivors are redundant checks.

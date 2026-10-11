@@ -20,7 +20,7 @@ Initial states: 10 CLOSED (units 1, 2, 4, 5, 6, 7, 8, 9, 10, 12), 2 IN_PROGRESS 
 | Command | Result |
 | --- | --- |
 | `python scripts/validate-verification-registry.py --registry docs/verification/units.yaml --dashboard docs/verification/README.md` | passed: 102 units, 22 anchors |
-| `python -m unittest tests/test_verification_registry.py` | 189 tests, OK (85 before the round 1 fixes, 111 before round 2, 139 before round 3, 161 before round 4, 169 before round 5, 183 before round 7, 185 before round 8) |
+| `python -m unittest tests/test_verification_registry.py` | 59 tests, OK. The suite grew to 190 during the nine Tier 2 rounds and was cut to its critical tests on 2026-10-11 at the owner's request (see "Test suite scope") |
 | `python scripts/lint-plan-template.py --require-canonical <plan>` and `python scripts/lint-plan-integrity.py <plan>` | both passed on the plan file |
 | `python -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_lint_pr_governance.py` | 65 passed |
 | `python scripts/lint-provider-drift.py` | no blocking drift |
@@ -82,3 +82,25 @@ Plan rev 0.6 is unchanged. If the owner wants the limits recorded in the plan it
 - Limitations text is dated: the unit 3 limitation describes the status record of 2026-10-08 and notes that later records, such as the 2026-10-09 drill evidence on current main, are not anchored here.
 - A ledger-entry (`gate_ledger_entry`) anchor may cite only a `unit-N/closure[-date].md` record, never a gate closure such as `gates/gate-10/closure.md`, and supports only `CLOSED`.
 - Rules that can reject an honest record, beyond the result-keyed ones above: a failure sentence anywhere in a line (for example "was reopened" about another unit; the passing gate-13 and gate-14 closures are rejected this way), a `Decision:` or `State:` line followed within a few words by a failure word ("Default state: blocked"), a line that starts with a failure word and punctuation ("Superseded: nothing."), and a Status, Result, Outcome, Verdict, Decision or State heading whose next line starts with a failure or weak word ("Open items: none."). Any Greek or Cyrillic letter rejects a closure. A rejection is a prompt to read the record.
+
+## Test suite scope (2026-10-11)
+
+At the owner's request the suite was reduced from 190 tests to 59 that guard the plan's invariants, exit gates, fail-closed behaviour and security boundaries. Kept, by area:
+
+| Area | What the kept tests prove |
+| --- | --- |
+| Baseline and data truth | The committed registry and dashboard validate; counts are 102 = 93 + 2 + 7; unit 51 is BLOCKED; the CLOSED set is units 1, 2, 4-10 and 12 |
+| Inventory (INV1-INV5, INV14) | A missing or duplicate unit, a disposition that differs from the addendum, a component owned twice, an incomplete inventory claiming completeness, a machine-readable inventory that differs from its packet, and any unknown (for example current-state) field are rejected |
+| Anchors (INV7-INV13) | An anchor inside the registry, a stale file or ledger-row hash, a state without an anchor, an orphan anchor, a multi-unit closure that omits a unit, a status record or owner decision closing a unit, a mismatched authority kind and a missing historical or approval field are rejected; CRLF does not change hashes |
+| Owner decisions (EG13) | The owner's words are quoted verbatim, builder-proposed text is disclosed, the source is pinned to the gate ledger, a decision must name the unit, O5 stays recorded as delegated, and wrong-decision bindings are rejected |
+| Sequence authority and input safety | A changed addendum blob or a shadowing working copy is rejected; paths cannot escape the repository; large inputs parse in bounded time |
+| Historical vs current (INV14-INV17) | Canonical tables are parsed, missing tables give no values, historical results never reach the current view, the committed current view is all UNKNOWN, and an unmatched maturity row never leaks into a component |
+| Dashboard (INV15, INV19) | Six states per component, byte-identical regeneration through the CLI, and rejection of any drift |
+| Enforcement (EG19-EG21) | CODEOWNERS covers the governed paths, the classifier selects the job, CI runs the validator when selected, and the CLI rejects a bad registry |
+| Conflicts and correction path (INV20, plan 8.6) | Conflicting anchors, a superseded anchor supporting a state, supersession cycles and forks are rejected; a successor anchor replaces a stale one; superseded anchors keep their structural checks |
+| Status records and closure verdicts (INV10-INV12) | Status quotes are bound to their unit and section; the Closed line and title have one positive form; listed failure wordings are rejected and listed honest wordings accepted; fences follow CommonMark; a ledger-entry anchor supports only CLOSED |
+| Ratification | A ratification record is checked for its hash, owner line, anchor line and an existing commit |
+
+What was removed: per-round regression tests for individual wordings, mutant-specific edge cases (fence lengths, setext underline lengths, numeric limits on term and quote lengths, Greek and Cyrillic letters, component-id formats, free-text characters, the folder-unit rule, packet-discovery heading forms, the anchor-id format) and tests duplicated by others. Those behaviours remain in the code and are documented, but a regression in them would no longer be caught by a test.
+
+Mutation check of the reduced suite (real clones, 2026-10-11): one mutant per vital rule, 18 in all. 15 killed. The 3 survivors are redundant checks: the unit-count check (the exact-IDs check also fails), the disposition totals (the per-unit addendum comparison fails first) and the non-CLOSED guard in historical maturity (non-closed units only carry status and decision anchors, which return UNKNOWN anyway; a separate test checks the current view directly).
