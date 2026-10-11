@@ -38,10 +38,11 @@ produce the required artifact.
 ## Governing Decisions
 
 Record and look up governing decisions in the append-only decision ledger at
-`docs/evidence/gate-ledger.md`. Under decision `O17` it is the single
-repository-wide ledger, covering both the historical gate decisions
-(`O1`–`O16`) and subsequent repository-wide decisions. Never infer decisions
-from code, merged PRs, passing tests, or chat history, and never rewrite an
+`docs/evidence/gate-ledger.md`. Under decision `O48` it is the single
+repository-wide ledger, covering `O1`–`O47` and every later decision. A
+decision may also live in a linked ADR, as `docs/plan-and-phase-standard.md`
+allows; its ledger row then points to the ADR. Never infer decisions from
+code, merged PRs, passing tests, or chat history, and never rewrite an
 existing entry — correct or reverse one by appending a superseding entry that
 names the prior ID.
 
