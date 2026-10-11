@@ -1,6 +1,6 @@
 # Verification Registry VR-1: build report
 
-**Date:** 2026-10-09. **Role:** builder (not the reviewer). **Base:** `origin/main` `261c621f753cb6ddad51d8594ad7628d4bac6e0d`, uncommitted working tree on branch `feat/verification-registry-vr1`.
+**Date:** 2026-10-09, updated through 2026-10-11. **Role:** builder (not the reviewer). **Base:** built on `261c621f753cb6ddad51d8594ad7628d4bac6e0d`; rebased on 2026-10-10 onto `origin/main` `bc84c05fd8d5af1ee8f99c324059cc4892443ae7` (PR #597).
 **Governing plan:** `docs/Engineering Documents/verification-registry-vr1-plan.md` (revision 0.6, saved byte-for-byte as supplied; not edited).
 **Status of this report:** builder evidence only. It is not a review and not a closure. EG23 (independent review) is not done.
 
@@ -20,7 +20,7 @@ Initial states: 10 CLOSED (units 1, 2, 4, 5, 6, 7, 8, 9, 10, 12), 2 IN_PROGRESS 
 | Command | Result |
 | --- | --- |
 | `python scripts/validate-verification-registry.py --registry docs/verification/units.yaml --dashboard docs/verification/README.md` | passed: 102 units, 22 anchors |
-| `python -m unittest tests/test_verification_registry.py` | 59 tests, OK. The suite grew to 190 during the nine Tier 2 rounds and was cut to its critical tests on 2026-10-11 at the owner's request (see "Test suite scope") |
+| `python -m unittest tests/test_verification_registry.py` | 60 tests, OK. The suite grew to 190 during the nine Tier 2 rounds and was cut to its critical tests on 2026-10-11 at the owner's request (see "Test suite scope") |
 | `python scripts/lint-plan-template.py --require-canonical <plan>` and `python scripts/lint-plan-integrity.py <plan>` | both passed on the plan file |
 | `python -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_lint_pr_governance.py` | 65 passed |
 | `python scripts/lint-provider-drift.py` | no blocking drift |
@@ -85,7 +85,7 @@ Plan rev 0.6 is unchanged. If the owner wants the limits recorded in the plan it
 
 ## Test suite scope (2026-10-11)
 
-At the owner's request the suite was reduced from 190 tests to 59 that guard the plan's invariants, exit gates, fail-closed behaviour and security boundaries. Kept, by area:
+At the owner's request the suite was reduced from 190 tests to 59 (60 after the final-revision review) that guard the plan's invariants, exit gates, fail-closed behaviour and security boundaries. Kept, by area:
 
 | Area | What the kept tests prove |
 | --- | --- |
@@ -103,4 +103,4 @@ At the owner's request the suite was reduced from 190 tests to 59 that guard the
 
 What was removed: per-round regression tests for individual wordings, mutant-specific edge cases (fence lengths, setext underline lengths, numeric limits on term and quote lengths, Greek and Cyrillic letters, component-id formats, free-text characters, the folder-unit rule, packet-discovery heading forms, the anchor-id format) and tests duplicated by others. Those behaviours remain in the code and are documented, but a regression in them would no longer be caught by a test.
 
-Mutation check of the reduced suite (real clones, 2026-10-11): one mutant per vital rule, 18 in all. 15 killed. The 3 survivors are redundant checks: the unit-count check (the exact-IDs check also fails), the disposition totals (the per-unit addendum comparison fails first) and the non-CLOSED guard in historical maturity (non-closed units only carry status and decision anchors, which return UNKNOWN anyway; a separate test checks the current view directly).
+Mutation check of the reduced suite (real clones, 2026-10-11): one mutant per vital rule, 18 in all. 15 killed. This check missed the INV3 rule (a withdrawn or deferred unit must keep its decision state): the final-revision review found that removing both INV3 checks passed every test, so `test_withdrawn_or_deferred_unit_keeps_its_decision_state` was added and kills that mutant. Of the original 18, the 3 survivors are redundant checks: the unit-count check (the exact-IDs check also fails), the disposition totals (the per-unit addendum comparison fails first) and the non-CLOSED guard in historical maturity (non-closed units only carry status and decision anchors, which return UNKNOWN anyway; a separate test checks the current view directly).

@@ -376,3 +376,20 @@ No validator or generator logic changed. After the rebase: 190 tests, the valida
 ## Test suite reduced (builder, 2026-10-11)
 
 At the owner's request the suite was cut from 190 to 59 critical tests; the build report section "Test suite scope" lists what was kept and removed. No validator, generator or data change. This invalidates the round 1 to 9 mutation results for the removed edge cases: those behaviours are no longer protected by a test. A vital-rule mutation check on the reduced suite killed 15 of 18 mutants; the 3 survivors are redundant checks.
+
+## Final-revision review for EG23 (2026-10-11)
+
+| Field | Value |
+| --- | --- |
+| Reviewer | Fresh review agent, clean context, read-only, own git clone. Same model (Claude Opus) as the author of commits `b6b7951a` and `97ab879f`; the substantive code (`6f9f58e2`) was authored on Claude Sonnet. Separate session, not a separate model, for the last two commits |
+| Revision reviewed | `97ab879fc892298da729178ff0acfc3aca1cc130` (tree `13320c9f2655497b39edb982e40fd127591dcc80`) |
+| Verdict | **FAIL**: 2 blocking findings |
+
+Held: 59 tests and the validator pass; the dashboard regenerates byte-identically; counts, states, inventories, all 22 anchor hashes and the EC1 blob match; all 41 test names cited for EG1-EG22 exist and test what their rows claim; both CI runs are as recorded; rollback is viable (reverting all three VR-1 commits gives the base tree); 39 vital mutants run, the survivors other than B2 redundant or wording-list matters; no path for a historical result to reach the current view.
+
+| # | Finding |
+| --- | --- |
+| B1 | The PR #597 description no longer matches the tree: it says the plan still reads DRAFT, makes no claim above Coded and the manifest is PENDING, says CI has not run, cites EG1-EG21, and says rollback is "revert the commit" |
+| B2 | No test catches the removal of both INV3 checks: a withdrawn unit set to NOT_STARTED with its anchor deleted then validates, and the disposition totals do not notice. The disclosed "15 of 18" mutation check did not include this mutant |
+
+Non-blocking: plan section 14.5 says "both" commits, but at the final revision three must be reverted (the documented command stops on a conflict); the build report header still shows the 2026-10-09 base; no CI run on `97ab879f` yet; a type-malformed registry raises an uncaught TypeError (still a non-zero exit).

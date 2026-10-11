@@ -429,7 +429,7 @@ Historical sources remain unchanged. Incorrect anchors receive append-only succe
 
 Re-run inventory, component, anchor, locator, table-parsing, historical-isolation, dashboard, ownership, classifier, and CI tests.
 
-Exercised 2026-10-11: reverting both VR-1 commits gives a tree identical to the base commit (`c64ca3d355e5e691d8d2948cc42c78040cb07187`), with `docs/verification/` removed. Evidence: `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md`.
+Exercised 2026-10-11: reverting every VR-1 commit on the branch (`git revert --no-edit bc84c05f..HEAD`, newest first) gives a tree identical to the base commit `bc84c05f` (`c64ca3d355e5e691d8d2948cc42c78040cb07187`), with `docs/verification/` removed. Checked at `b6b7951a` (two commits) and again at the closing revision (all VR-1 commits). Evidence: `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md`.
 
 ## 15. Residual Risks and Deferred Work
 
@@ -445,7 +445,7 @@ Exercised 2026-10-11: reverting both VR-1 commits gives a tree identical to the 
 | A text checker cannot prove a record is true or who wrote it, and wording outside the checked forms can pass | Medium | Stated on the generated dashboard; CODEOWNERS review of `docs/verification/` and the evidence folder | Repository owner | Standing | Accepted limit |
 | Some honest wording in a closure record is rejected (listed in the build report) | Low | A rejection prompts a read of the record; the record can be reworded in a successor | Verification owner | Standing | Accepted limit |
 | Owner decisions support only DEFERRED and WITHDRAWN; ledger-entry anchors cite only unit closure records | Low | Disclosed on the dashboard and in the build report | Verification owner | VR-2 | VR-2 |
-| Test suite cut from 190 to 59 critical tests (2026-10-11); removed edge cases are no longer protected by a test | Low | Listed in the build report; vital-rule mutation check 15 of 18 killed, survivors redundant | Repository owner | Standing | Accepted at the owner's request |
+| Test suite cut from 190 to 60 critical tests (2026-10-11); removed edge cases are no longer protected by a test | Low | Listed in the build report; the final-revision review found the INV3 checks unprotected and a test was added; remaining vital-rule survivors are redundant | Repository owner | Standing | Accepted at the owner's request |
 | No anchor is ratified | Medium | The dashboard shows ratification records as unverified and counts 0 | Repository owner | Before registry states are relied on for promotion | VR-2 |
 
 VR-2 and VR-3 require separate complete sixteen-section packets; they are not pre-expanded here.

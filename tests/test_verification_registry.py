@@ -120,6 +120,22 @@ class InventoryMutations(unittest.TestCase):
 
         self.assertTrue(has(mutated(mut), "INV5"))
 
+    def test_withdrawn_or_deferred_unit_keeps_its_decision_state(self):  # INV3
+        def withdrawn_dropped(r, a):
+            unit(r, 16).update(state="NOT_STARTED", anchors=[])
+            del a["U016-WITHDRAWN-1"]
+
+        def deferred_dropped(r, a):
+            unit(r, 21).update(state="NOT_STARTED", anchors=[])
+            del a["U021-DEFERRED-1"]
+
+        def active_withdrawn(r, a):
+            unit(r, 5).update(state="WITHDRAWN")
+
+        self.assertTrue(has(mutated(withdrawn_dropped), "INV3"))
+        self.assertTrue(has(mutated(deferred_dropped), "INV3"))
+        self.assertTrue(has(mutated(active_withdrawn), "INV3"))
+
     def test_unknown_registry_keys_rejected(self):  # INV14: no current-state fields can be added
         def mut(r, a):
             unit(r, 1)["current_maturity"] = {"Verified": "Yes"}

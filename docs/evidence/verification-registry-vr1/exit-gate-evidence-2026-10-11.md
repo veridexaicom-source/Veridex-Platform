@@ -31,7 +31,7 @@ GitHub keeps run logs for the repository's retention period; this file is the du
 | Command | Result |
 | --- | --- |
 | `python scripts/validate-verification-registry.py --registry docs/verification/units.yaml --dashboard docs/verification/README.md` | passed: 102 units, 22 anchors, 0 recorded ratifications |
-| `python -m unittest tests/test_verification_registry.py` | 59 tests, OK |
+| `python -m unittest tests/test_verification_registry.py` | 59 tests, OK at `b6b7951a`; 60 at the closing revision (INV3 test added after the final-revision review) |
 | `python scripts/generate-verification-dashboard.py ...` then `cmp` with the committed README | identical |
 | `python scripts/lint-plan-template.py --require-canonical <plan>`; `python scripts/lint-plan-integrity.py <plan>` | both passed |
 | `python scripts/lint-provider-drift.py` | no blocking drift |
@@ -42,7 +42,7 @@ GitHub keeps run logs for the repository's retention period; this file is the du
 | --- | --- | --- | --- |
 | EG1 | 102 unique IDs | `test_missing_unit_rejected`, `test_duplicate_unit_rejected`, `test_counts_and_disposition_sets`; validator on the committed registry | PASS |
 | EG2 | 93 / 2 / 7 | `test_counts_and_disposition_sets` | PASS |
-| EG3 | Disposition sets match EC1 | `test_disposition_differs_from_addendum`, `test_blob_mismatch_rejected`, `test_shadowing_working_copy_rejected` | PASS |
+| EG3 | Disposition sets match EC1 | `test_disposition_differs_from_addendum`, `test_withdrawn_or_deferred_unit_keeps_its_decision_state`, `test_blob_mismatch_rejected`, `test_shadowing_working_copy_rejected` | PASS |
 | EG4 | One owner per component | `test_component_owned_twice_rejected` | PASS |
 | EG5 | Inventories match authority | `test_machine_readable_must_match_packet`; validator (unit 11 matches its approved packet) | PASS |
 | EG6 | Unavailable inventories claim no completeness | `test_unavailable_cannot_claim_completeness` | PASS |
