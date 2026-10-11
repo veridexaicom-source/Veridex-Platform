@@ -4,18 +4,18 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` for revision 0.6 (repository owner, 2026-10-10, `docs/evidence/verification-registry-vr1/owner-approval-2026-10-10.md`). Revision 0.7 adds results and evidence only; it is `PROPOSED` until the owner approves the pull request that carries it |
 | Plan ID | `VERIDEX-VERIFICATION-REGISTRY-VR1` |
-| Plan revision | `0.6` |
+| Plan revision | `0.7` (results and evidence; revision 0.6 is in Git history) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 2.0.1 |
 | Owner | Repository owner |
-| Approver | Pending repository-owner approval after independent review |
+| Approver | Repository owner (revision 0.6, 2026-10-10); revision 0.7 pending |
 | Created | 2026-10-09 |
-| Last revised | 2026-10-09 |
+| Last revised | 2026-10-11 |
 | Target | Repository verification metadata; no runtime target |
 | Governing decisions | `docs/plan-and-phase-standard.md`; `docs/evidence/gate-ledger.md`; approved decisions O43 and O44; other cited owner decisions found during D2 |
 | Parent plan/register | `docs/Engineering Documents/sequential-service-build-plan-v2.md` |
-| Supersedes | Verification Registry Foundation draft revision 0.5 |
+| Supersedes | Revision 0.6 of this plan (Git history), which superseded draft revision 0.5 |
 | Planning role | Planning agent |
 | Required reviewer | Review agent who did not author this plan or its implementation |
 | Successor work | VR-2 current-state verification and remaining normalization; VR-3 remote CI enforcement |
@@ -181,11 +181,13 @@ In: D1-D4. Out: current runtime verification, per-unit current revision locks, r
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
-| Unit/component inventory | No | No | N/A | N/A | N/A | No | `Verified` | Not started | D1 |
-| Companion-anchor mechanism | No | No | N/A | N/A | N/A | No | `Verified` | Not started | D2 |
-| Historical derivation | No | No | N/A | N/A | N/A | No | `Verified` | Not started | D3 |
-| Generated dashboard | No | No | N/A | N/A | N/A | No | `Verified` | Not started | D3 |
-| Local validation/enforcement | No | No | N/A | N/A | N/A | No | `Verified` | Not started | D4 |
+| Unit/component inventory | Yes | Yes | N/A | N/A | N/A | Yes | `Verified` | `Verified` | D1; EG1-EG6; `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md` |
+| Companion-anchor mechanism | Yes | Yes | N/A | N/A | N/A | Yes | `Verified` | `Verified` | D2; EG7-EG12; `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md` |
+| Historical derivation | Yes | Yes | N/A | N/A | N/A | Yes | `Verified` | `Verified` | D3; EG15-EG17; `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md` |
+| Generated dashboard | Yes | Yes | N/A | N/A | N/A | Yes | `Verified` | `Verified` | D3; EG14, EG18; `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md` |
+| Local validation/enforcement | Yes | Yes | N/A | N/A | N/A | Yes | `Verified` | `Verified` | D4; EG19-EG22; CI runs 38080920947 and 38127910740 |
+
+Revision 0.7 result: `Verified` here means the unit-specific functional and failure tests pass at the tested revision with retained evidence (the evidence file and CI runs above). It is a repository-only claim. It does not cover EG23 (independent review of the final revision), which is still open, and it says nothing about the cluster.
 
 `Declared`, `Reconciled`, and `Running` are `N/A` for the registry capability because it is not a GitOps workload. Version control, CODEOWNERS, deterministic validation, and CI are its alternative mechanisms.
 
@@ -381,29 +383,29 @@ Historical `Running` or `Verified` must never appear as current. Mutation tests 
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | Registry contains 102 unique IDs | D1/INV1 | Coded | Registry validator | unit | Exactly 102 | Inventory report | EC1 change | `PENDING` |
-| EG2 | Counts are 93 active, 2 deferred, 7 withdrawn | D1/INV2 | Coded | Registry validator | unit | Exact match | Inventory report | EC1 change | `PENDING` |
-| EG3 | Disposition sets match EC1 | D1/INV3 | Coded | Source comparison | unit | Exact match | Inventory report | Addendum/decision change | `PENDING` |
-| EG4 | Every listed component has one owner | D1/INV4 | Coded | Registry validator | unit | 100% | Component report | Packet change | `PENDING` |
-| EG5 | Machine-readable/provisional inventories match authority | D1/INV5 | Coded | Set comparison | unit | Zero differences | Component report | Packet/addendum change | `PENDING` |
-| EG6 | Unavailable inventories make no completeness claim | D1/INV5 | Coded | Negative fixture | unit | All violations rejected | Test output | Schema change | `PENDING` |
-| EG7 | Anchors are separate from sources | D2/INV7 | Coded | Path test | unit | 100% | Anchor report | Layout change | `PENDING` |
-| EG8 | Anchor hashes match sources | D2/INV8 | Verified | SHA-256 recomputation | unit | 100% | Anchor report | Source change | `PENDING` |
-| EG9 | Every asserted state has an anchor | D2/INV9 | Verified | Semantic validator | unit | 100% | Anchor report | Registry change | `PENDING` |
-| EG10 | Closed states use valid single- or multi-unit closures | D2/INV10–11 | Verified | Closure parser | unit | 100% | Locator report | Closure change | `PENDING` |
-| EG11 | Status/decision records never establish closure | D2/INV11–12 | Verified | Mutation fixtures | unit | All rejected | Test output | Schema change | `PENDING` |
-| EG12 | Historical anchors include reason, decision, approval and approver | D2/INV13 | Verified | Schema validator | unit | 100% | Anchor report | Anchor change | `PENDING` |
-| EG13 | O43/O44 approved instructions remain distinct from proposed rationale | D2/INV12 | Verified | Decision parser/review | static | No attribution errors | Decision report | Ledger change | `PENDING` |
-| EG14 | Every represented component displays six maturity states | D3/INV15 | Verified | Dashboard test | unit | 100% | Generated dashboard | Registry change | `PENDING` |
-| EG15 | Historical maturity equals parseable source tables | D3/INV16 | Verified | Table comparison | unit | Zero mismatches | Derivation report | Source/parser change | `PENDING` |
-| EG16 | Missing maturity tables yield UNKNOWN | D3/INV17 | Verified | Mutation fixture | unit | No inferred values | Test output | Parser change | `PENDING` |
-| EG17 | Historical maturity never populates current state | D3/INV14 | Verified | Mutation suite | unit | All invalid fixtures rejected | Test output | Derivation change | `PENDING` |
-| EG18 | README regenerates byte-identically | D3/INV18–19 | Verified | Generate twice and diff | unit | Zero diff | CI output | Input/generator change | `PENDING` |
-| EG19 | CODEOWNERS covers governed paths | D4 | Verified | Path-coverage test | static | 100% | Test output | Ownership/path change | `PENDING` |
-| EG20 | Verification-only changes trigger local CI | D4 | Verified | Classifier fixture | unit | Correct job selected | Test output | Classifier/workflow change | `PENDING` |
-| EG21 | Local CI rejects a known-bad registry | D4/INV20 | Verified | Workflow fixture | integration | Bad fixture rejected | CI output | Workflow change | `PENDING` |
-| EG22 | Both plan linters pass on the exact file | D4 | Verified | Template linter with `--require-canonical`; integrity linter | unit | Both pass | Lint output | Any plan byte change | `PENDING` |
-| EG23 | Independent reviewer approves the exact revision | D1-D4 | Verified | Independent review | static | PASS with no blocking findings | Review record | Plan/candidate change | `PENDING` |
+| EG1 | Registry contains 102 unique IDs | D1/INV1 | Coded | Registry validator | unit | Exactly 102 | Inventory report | EC1 change | `PASS` (2026-10-11, evidence file) |
+| EG2 | Counts are 93 active, 2 deferred, 7 withdrawn | D1/INV2 | Coded | Registry validator | unit | Exact match | Inventory report | EC1 change | `PASS` (2026-10-11, evidence file) |
+| EG3 | Disposition sets match EC1 | D1/INV3 | Coded | Source comparison | unit | Exact match | Inventory report | Addendum/decision change | `PASS` (2026-10-11, evidence file) |
+| EG4 | Every listed component has one owner | D1/INV4 | Coded | Registry validator | unit | 100% | Component report | Packet change | `PASS` (2026-10-11, evidence file) |
+| EG5 | Machine-readable/provisional inventories match authority | D1/INV5 | Coded | Set comparison | unit | Zero differences | Component report | Packet/addendum change | `PASS` (2026-10-11, evidence file) |
+| EG6 | Unavailable inventories make no completeness claim | D1/INV5 | Coded | Negative fixture | unit | All violations rejected | Test output | Schema change | `PASS` (2026-10-11, evidence file) |
+| EG7 | Anchors are separate from sources | D2/INV7 | Coded | Path test | unit | 100% | Anchor report | Layout change | `PASS` (2026-10-11, evidence file) |
+| EG8 | Anchor hashes match sources | D2/INV8 | Verified | SHA-256 recomputation | unit | 100% | Anchor report | Source change | `PASS` (2026-10-11, evidence file) |
+| EG9 | Every asserted state has an anchor | D2/INV9 | Verified | Semantic validator | unit | 100% | Anchor report | Registry change | `PASS` (2026-10-11, evidence file) |
+| EG10 | Closed states use valid single- or multi-unit closures | D2/INV10–11 | Verified | Closure parser | unit | 100% | Locator report | Closure change | `PASS` (2026-10-11, evidence file) |
+| EG11 | Status/decision records never establish closure | D2/INV11–12 | Verified | Mutation fixtures | unit | All rejected | Test output | Schema change | `PASS` (2026-10-11, evidence file) |
+| EG12 | Historical anchors include reason, decision, approval and approver | D2/INV13 | Verified | Schema validator | unit | 100% | Anchor report | Anchor change | `PASS` (2026-10-11, evidence file) |
+| EG13 | O43/O44 approved instructions remain distinct from proposed rationale | D2/INV12 | Verified | Decision parser/review | static | No attribution errors | Decision report | Ledger change | `PASS` (2026-10-11, evidence file) |
+| EG14 | Every represented component displays six maturity states | D3/INV15 | Verified | Dashboard test | unit | 100% | Generated dashboard | Registry change | `PASS` (2026-10-11, evidence file) |
+| EG15 | Historical maturity equals parseable source tables | D3/INV16 | Verified | Table comparison | unit | Zero mismatches | Derivation report | Source/parser change | `PASS` (2026-10-11, evidence file) |
+| EG16 | Missing maturity tables yield UNKNOWN | D3/INV17 | Verified | Mutation fixture | unit | No inferred values | Test output | Parser change | `PASS` (2026-10-11, evidence file) |
+| EG17 | Historical maturity never populates current state | D3/INV14 | Verified | Mutation suite | unit | All invalid fixtures rejected | Test output | Derivation change | `PASS` (2026-10-11, evidence file) |
+| EG18 | README regenerates byte-identically | D3/INV18–19 | Verified | Generate twice and diff | unit | Zero diff | CI output | Input/generator change | `PASS` (2026-10-11, evidence file) |
+| EG19 | CODEOWNERS covers governed paths | D4 | Verified | Path-coverage test | static | 100% | Test output | Ownership/path change | `PASS` (2026-10-11, evidence file) |
+| EG20 | Verification-only changes trigger local CI | D4 | Verified | Classifier fixture | unit | Correct job selected | Test output | Classifier/workflow change | `PASS` (2026-10-11, evidence file) |
+| EG21 | Local CI rejects a known-bad registry | D4/INV20 | Verified | Workflow fixture | integration | Bad fixture rejected | CI output | Workflow change | `PASS` (2026-10-11, evidence file) |
+| EG22 | Both plan linters pass on the exact file | D4 | Verified | Template linter with `--require-canonical`; integrity linter | unit | Both pass | Lint output | Any plan byte change | `PASS` (2026-10-11; re-run on every plan byte change) |
+| EG23 | Independent reviewer approves the exact revision | D1-D4 | Verified | Independent review | static | PASS with no blocking findings | Review record | Plan/candidate change | `PENDING`: rounds 1-9 reviewed earlier trees (`docs/evidence/verification-registry-vr1/tier2-review-2026-10-09.md`); the final revision needs its own review |
 
 ## 14. Rollback
 
@@ -427,6 +429,8 @@ Historical sources remain unchanged. Incorrect anchors receive append-only succe
 
 Re-run inventory, component, anchor, locator, table-parsing, historical-isolation, dashboard, ownership, classifier, and CI tests.
 
+Exercised 2026-10-11: reverting both VR-1 commits gives a tree identical to the base commit (`c64ca3d355e5e691d8d2948cc42c78040cb07187`), with `docs/verification/` removed. Evidence: `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md`.
+
 ## 15. Residual Risks and Deferred Work
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
@@ -438,6 +442,11 @@ Re-run inventory, component, anchor, locator, table-parsing, historical-isolatio
 | Current-state evidence needs per-unit/component locks | High | Current view remains `UNKNOWN` | Verification owner | VR-2 | VR-2 |
 | Remaining anchor backfill is substantial | Medium | Just-in-time successor packet | Planning agent | After VR-1 | VR-2 |
 | Remote required-check state is unknown | High | Make no remote enforcement claim | Repository owner | VR-3 | VR-3 |
+| A text checker cannot prove a record is true or who wrote it, and wording outside the checked forms can pass | Medium | Stated on the generated dashboard; CODEOWNERS review of `docs/verification/` and the evidence folder | Repository owner | Standing | Accepted limit |
+| Some honest wording in a closure record is rejected (listed in the build report) | Low | A rejection prompts a read of the record; the record can be reworded in a successor | Verification owner | Standing | Accepted limit |
+| Owner decisions support only DEFERRED and WITHDRAWN; ledger-entry anchors cite only unit closure records | Low | Disclosed on the dashboard and in the build report | Verification owner | VR-2 | VR-2 |
+| Test suite cut from 190 to 59 critical tests (2026-10-11); removed edge cases are no longer protected by a test | Low | Listed in the build report; vital-rule mutation check 15 of 18 killed, survivors redundant | Repository owner | Standing | Accepted at the owner's request |
+| No anchor is ratified | Medium | The dashboard shows ratification records as unverified and counts 0 | Repository owner | Before registry states are relied on for promotion | VR-2 |
 
 VR-2 and VR-3 require separate complete sixteen-section packets; they are not pre-expanded here.
 
@@ -445,23 +454,24 @@ VR-2 and VR-3 require separate complete sixteen-section packets; they are not pr
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EC1 sequence authority | D1/EG1–EG3 | 0.6 | static | `261c621f753cb6ddad51d8594ad7628d4bac6e0d` | N/A | Repository | 2026-10-09 | Planning agent | `git rev-parse`; `git log`; blob inspection | Blob `10106525124a98d40547f22371b0a692dc2b55ab` | Repository history | `PARTIAL` | Owner approval still pending |
-| Component classification report | D1/EG4–EG6 | 0.6 | unit | Pending | N/A | N/A | Pending | Quality role | Registry validator | Pending | Repository history | `PENDING` | May identify unavailable inventories |
-| Source/anchor report | D2/EG7–EG13 | 0.6 | unit | Pending | N/A | N/A | Pending | Quality role | Anchor validator | Pending | Repository history | `PENDING` | Initial unambiguous set only |
-| Historical derivation report | D3/EG14–EG17 | 0.6 | unit | Read from source | Read from source | Read from source | Historical windows | Quality role | Table/parser tests | Pending | Repository history | `PENDING` | Never proves current state |
-| Dashboard reproduction | D3/EG18 | 0.6 | unit | Pending | N/A | N/A | Pending | CI | Generator and diff | Pending | Repository history | `PENDING` | Derived view only |
-| Local enforcement report | D4/EG19–EG21 | 0.6 | integration | Pending | N/A | Repository | Pending | CI | Ownership, classifier and workflow tests | Pending | Repository history | `PENDING` | Does not prove remote enforcement |
-| Plan lint results | D4/EG22 | 0.6 | unit | Pending | N/A | N/A | Pending | Independent review session | `python scripts/lint-plan-template.py --require-canonical <plan-path>`; `python scripts/lint-plan-integrity.py <plan-path>` | Pending | Repository history | `PENDING` | Must run against exact `.md` file |
-| Independent review | D1-D4/EG23 | 0.6 | static | Pending | N/A | N/A | Pending | Independent review agent | Exact-revision review | Pending | Repository history | `PENDING` | Reviewer must not be author |
+| EC1 sequence authority | D1/EG1–EG3 | 0.7 | static | `261c621f753cb6ddad51d8594ad7628d4bac6e0d` | N/A | Repository | 2026-10-09 | Planning agent | `git rev-parse`; `git log`; blob inspection | Blob `10106525124a98d40547f22371b0a692dc2b55ab` | Repository history | `PASS` | Owner approved 2026-10-10 (chat record) |
+| Component classification report | D1/EG4–EG6 | 0.7 | unit | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Repository | 2026-10-11 | Builder; CI | Registry validator; unit tests | Blob `14648e0591fb7b842204dd1119f6fc7e2341c938` (units.yaml) | Repository history | `PASS` | 8 inventories remain unavailable by design |
+| Source/anchor report | D2/EG7–EG13 | 0.7 | unit | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Repository | 2026-10-11 | Builder; CI | Anchor validator; unit tests | 22 anchor hashes recomputed by the validator | Repository history | `PASS` | Historical records only; none ratified |
+| Historical derivation report | D3/EG14–EG17 | 0.7 | unit | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Repository | 2026-10-11 | Builder; CI | Table/parser tests | Blob `8d1249939682caeeef13c8613ba9efeab82e080b` (generator) | Repository history | `PASS` | No real closure has canonical tables, so every historical cell is UNKNOWN; never proves current state |
+| Dashboard reproduction | D3/EG18 | 0.7 | unit | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Repository | 2026-10-11 | Builder; CI | Generator and diff | Blob `97b669930cecc71b727ba0c8455bab649dbc7829` (README) | Repository history | `PASS` | Derived view only |
+| Local enforcement report | D4/EG19–EG21 | 0.7 | integration | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Repository | 2026-10-10 to 2026-10-11 | CI | Ownership, classifier and workflow tests; CI runs 38080920947, 38127910740 | Blob `c0c24d440f30deb730cd8b32b225ec08a3aa1033` (validator) | Repository history; GitHub run logs | `PASS` | Does not prove remote enforcement |
+| Plan lint results | D4/EG22 | 0.7 | unit | This plan file | N/A | N/A | 2026-10-11 | Builder; CI | `python scripts/lint-plan-template.py --require-canonical <plan-path>`; `python scripts/lint-plan-integrity.py <plan-path>` | Plan file at the closing commit | Repository history | `PASS` | Must be re-run on any plan byte change |
+| Rollback exercise | D1-D4 | 0.7 | integration | `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` | N/A | Throwaway clone | 2026-10-11 | Builder | `git revert --no-edit HEAD 6f9f58e2`; `git diff --quiet bc84c05f HEAD` | Tree `c64ca3d355e5e691d8d2948cc42c78040cb07187` | `docs/evidence/verification-registry-vr1/exit-gate-evidence-2026-10-11.md` | `PASS` | Reverted tree not pushed or run in CI |
+| Independent review | D1-D4/EG23 | 0.7 | static | Rounds 1-9 on earlier trees | N/A | N/A | 2026-10-09 to 2026-10-10 | Independent review agents | Exact-revision review | `docs/evidence/verification-registry-vr1/tier2-review-2026-10-09.md` | Repository history | `PENDING` | No zero-finding pass; the final revision is not yet reviewed |
 
 ### Closure Readiness and Verdict Reference
 
-- Mandatory Exit Gates: EG1–EG23 `PENDING`.
-- Required capability maturity: Not met.
-- Rollback viability: Documented, not tested.
-- Residual-risk authorization: Pending.
-- Evidence Manifest: Incomplete.
-- Readiness: `BLOCKED`.
+- Mandatory Exit Gates: EG1–EG22 `PASS` (2026-10-11); EG23 `PENDING`.
+- Required capability maturity: `Verified` for all five capabilities at the tested revision, subject to EG23.
+- Rollback viability: Exercised 2026-10-11 (revert gives the base tree).
+- Residual-risk authorization: Pending repository-owner authorization of Section 15.
+- Evidence Manifest: Complete except EG23.
+- Readiness: `BLOCKED` on EG23 and residual-risk authorization.
 - Closure record: Not yet created.
 - Closure verdict/UTC/approver: Not available; never inferred.
-- Immediate next step: save this exact revision as a `.md` plan, run both linters against it, and submit the exact candidate to an independent review agent.
+- Immediate next step: run an independent review of the final revision; if it finds no blocking finding, the owner authorizes Section 15 and signs the closure record.
