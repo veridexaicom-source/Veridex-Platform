@@ -3,6 +3,8 @@
 **Date:** 2026-10-11. **Role:** builder. **Plan:** `docs/Engineering Documents/verification-registry-vr1-plan.md`.
 **Tested revision:** `b6b7951af06b62cfbd4cad9f0ecb09ea5df0aa7d` (PR #597, branch `feat/verification-registry-vr1`, on `origin/main` `bc84c05fd8d5af1ee8f99c324059cc4892443ae7`).
 **Target identity:** repository only. VR-1 has no runtime, GitOps or cluster target.
+**Verification window (UTC):** 2026-10-10T19:43:18Z (CI run 38080920947 start) to 2026-10-11T09:42:52Z (CI run 38127910740 attempt 2 end).
+**Result summary:** EG1-EG22 PASS; EG23 open. **Limitations:** see the last section.
 
 This file records gate results. It is not a closure record and gives no verdict.
 
