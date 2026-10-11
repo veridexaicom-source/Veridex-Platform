@@ -152,18 +152,27 @@ def test_legacy_plan_missing_a_definition_fails(tmp_path: Path) -> None:
 
 
 # CI must hand the plan linters every changed plan document: top-level docs/*.md
-# files and renamed files included.
-def test_ci_plan_step_covers_top_level_docs_and_renames() -> None:
+# files and renamed-and-edited files included, but not unchanged moves of
+# historical plans (the standard forbids reformatting those merely to adopt it).
+def ci_diff_lines() -> dict[str, str]:
     workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
     lines = [line for line in workflow.splitlines() if "git -c core.quotePath=false diff --name-only" in line and "docs/" in line]
     assert len(lines) == 2
-    for line in lines:
+    return {"changed": next(line for line in lines if "-t changed" in line), "added": next(line for line in lines if "-t added" in line)}
+
+
+def test_ci_plan_step_diff_commands() -> None:
+    lines = ci_diff_lines()
+    for line in lines.values():
         assert "'docs/*.md'" in line and "'docs/**/*.md'" in line
-    changed = next(line for line in lines if "-t changed" in line)
-    assert "--diff-filter=AMR" in changed
+    assert "-M100%" in lines["changed"] and "--diff-filter=AM " in lines["changed"]
+    assert "--diff-filter=A " in lines["added"]
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert 'lint-plan-template.py "${changed[@]}"' in workflow
+    assert "lint-plan-template.py --require-canonical" in workflow and 'lint-plan-integrity.py "${changed[@]}"' in workflow
 
 
-def test_ci_diff_command_lists_a_renamed_and_edited_doc_and_top_level_docs(tmp_path: Path) -> None:
+def run_ci_lists(tmp_path: Path, edit_renamed: bool) -> tuple[list[str], list[str]]:
     def git(*args: str) -> str:
         return subprocess.run(["git", "-C", str(tmp_path), *args], capture_output=True, text=True, check=True).stdout
 
@@ -173,24 +182,36 @@ def test_ci_diff_command_lists_a_renamed_and_edited_doc_and_top_level_docs(tmp_p
         pytest.skip("git is not available")
     git("config", "user.email", "t@example.invalid")
     git("config", "user.name", "t")
+    git("config", "diff.renames", "true")  # CI's default; do not depend on a developer's global setting
     (tmp_path / "docs").mkdir()
-    body = "".join(f"line {i} of a long enough document body\n" for i in range(40))
-    (tmp_path / "docs" / "old.md").write_text(body, encoding="utf-8")
+    body = "".join(f"line {i} of a long enough legacy document body\n" for i in range(40))
+    (tmp_path / "docs" / "old plan.md").write_text(body, encoding="utf-8")
     git("add", "-A")
     git("commit", "-q", "-m", "base")
     base = git("rev-parse", "HEAD").strip()
-    git("mv", "docs/old.md", "docs/unit-1-plan.md")
-    (tmp_path / "docs" / "unit-1-plan.md").write_text(body + "one more line\n", encoding="utf-8")
+    git("mv", "docs/old plan.md", "docs/archive plan.md")
+    if edit_renamed:
+        (tmp_path / "docs" / "archive plan.md").write_text(body + "one more line\n", encoding="utf-8")
     (tmp_path / "docs" / "top level.md").write_text("new\n", encoding="utf-8")
     git("add", "-A")
-    git("commit", "-q", "-m", "rename")
+    git("commit", "-q", "-m", "change")
     head = git("rev-parse", "HEAD").strip()
 
-    def listed(flt: str, *paths: str) -> list[str]:
-        out = git("-c", "core.quotePath=false", "diff", "--name-only", "-z", f"--diff-filter={flt}", base, head, "--", *paths)
-        return [name for name in out.split("\0") if name]
+    def listed(name: str) -> list[str]:
+        command = ci_diff_lines()[name]
+        flags = [part for part in command.split() if part.startswith(("-M", "--diff-filter"))]
+        out = git("-c", "core.quotePath=false", "diff", "--name-only", "-z", *flags, base, head, "--", "docs/*.md", "docs/**/*.md")
+        return [item for item in out.split("\0") if item]
 
-    assert "docs/unit-1-plan.md" in listed("AMR", "docs/*.md", "docs/**/*.md")
-    assert "docs/top level.md" in listed("AMR", "docs/*.md", "docs/**/*.md")
-    assert "docs/unit-1-plan.md" not in listed("AM", "docs/*.md", "docs/**/*.md")  # the old filter lost the file
-    assert "docs/top level.md" not in listed("AM", "docs/**/*.md")  # the old pathspec lost top-level docs
+    return listed("changed"), listed("added")
+
+
+def test_ci_lists_top_level_docs_and_edited_renames_but_not_pure_moves(tmp_path: Path) -> None:
+    changed, _added = run_ci_lists(tmp_path, edit_renamed=True)
+    assert "docs/top level.md" in changed and "docs/archive plan.md" in changed
+
+
+def test_ci_does_not_lint_an_unchanged_move_of_a_historical_plan(tmp_path: Path) -> None:
+    changed, added = run_ci_lists(tmp_path, edit_renamed=False)
+    assert "docs/archive plan.md" not in changed and "docs/archive plan.md" not in added
+    assert "docs/top level.md" in changed and "docs/top level.md" in added

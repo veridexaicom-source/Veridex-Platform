@@ -286,10 +286,16 @@ policy, and evidence:
    sections assign caps and actors and do not redefine the loop. The iteration
    count and finding history belong to the packet and its change, not to a
    reviewer or session: they are cumulative across reviewers, candidate SHAs and
-   `BLOCKED_FINDINGS` returns, and a new reviewer does not reset them. At the
-   cap, report every remaining finding and do not silently close through it. A
-   repository owner may explicitly authorize a higher cap for one recorded
-   review; that exception does not change the default or erase prior history.
+   findings returned to the Builder (`BLOCKED_FINDINGS` in an Agent-Team
+   packet), and a new reviewer does not reset them. Builder self-check
+   iterations and independent-review iterations are counted separately, each
+   against its own cap. A recorded split or redesign closes the originating
+   packet's history under its stop code and creates new packets, each with its
+   own count; each new plan links the closed record and its review evidence.
+   At the cap, stop and report every remaining finding (`BLOCKED_REVIEW_CAP`
+   in an Agent-Team packet) and do not silently close through it. A repository
+   owner may explicitly authorize a higher cap for one recorded review; that
+   exception does not change the default or erase prior history.
 
 Every iteration record MUST identify the finding, affected path/section, fix,
 attack or mutation attempted, result, and remaining risk. “No finding” is a
@@ -649,12 +655,16 @@ belong only in this document.
 
 ### 13.1 Version transition
 
-- A packet approved under an earlier version remains governed by that version
-  for that approved revision. Its first material revision after a later
-  version is `ACTIVE` uses the later version.
-- A review begun under an earlier version continues under the review cap in
-  force when it began. Its iteration history and count carry over and are not
-  reset.
+- A later version takes effect on its Effective date in Document control. A
+  packet approved before that date remains governed by the earlier version for
+  that approved revision; its first material revision after that date, and any
+  packet not yet approved on that date, uses the later version.
+- A review that began before the Effective date continues, to its verdict,
+  under the review cap in force when it began. A review of a later revision
+  begins under the later version, and the iteration history and count carry
+  over and are not reset. If the carried count already meets or exceeds the
+  later cap, the packet stops under Section 18 and the owner decides; the count
+  is not reset.
 
 ## 14. Agent-Team risk tiers
 
@@ -675,11 +685,14 @@ sections.
 Tier A is determined by impact: creating or materially changing authentication
 outcomes, authorization or privilege, tenant isolation or RLS, secret custody,
 durable-data invariants and persistence, migrations, PV migration, stateful
-failover, backup/restore, destructive recovery, CRD or operator behavior,
+failover, backup/restore, destructive recovery, cluster-scoped deletions,
+CRD or operator behavior,
 cluster networking (CNI, MTU, routing, ingress exposure), network security or
 workload identity, control plane or etcd, or protected acceptance-test
-semantics. Every high-risk trigger in the repository operating contract is
-Tier A. Paths implementing those controls create a Tier A presumption.
+semantics. Every high-risk trigger in the repository operating contract
+(`.claude/CLAUDE.md` Section 12) is Tier A. Paths implementing those controls
+create a Tier A presumption. Only that path presumption can be rebutted; an
+impact-based Tier A classification cannot.
 
 A presumption is rebutted only by a recorded rebuttal in the plan, supported by
 independent evidence (reviewer independence tier 2 or higher) that enforcement
@@ -814,6 +827,9 @@ Gate, trust boundary, maturity claim, rollback, or required evidence.
 A Tier B packet that reaches five iterations with a material finding MUST stop.
 Continuing requires a recorded unit split, redesign, packet correction, or
 owner-approved escalation. The prior history and count remain authoritative.
+Open material findings returned to the Builder before the cap
+(`BLOCKED_FINDINGS`) are not terminal: the Builder fixes them and a fresh
+review of the new exact SHA continues the same count.
 
 A pre-PR Candidate Review Gate checks scope traceability, protected gates,
 Verifier reruns, secrets/pins, rollback, IIR, over-design and security assurance.
@@ -881,7 +897,7 @@ when its protected behavior is broken.
 | `BLOCKED_BUILD` | Builder self-check cap is reached |
 | `UNCONFIRMED` | Finding cannot yet be reproduced |
 | `BLOCKED_OSCILLATION` | Same finding returns after two fixes |
-| `BLOCKED_FINDINGS` | A reviewer returned open material findings to the Builder before any cap; the candidate cannot be approved until a fresh review of a new exact SHA passes. The iteration count carries over (Section 9) |
+| `BLOCKED_FINDINGS` | A reviewer returned open material findings to the Builder before the applicable cap; the candidate cannot be approved until a fresh review of a new exact SHA passes. The iteration count carries over (Section 9) |
 | `BLOCKED_REVIEW_CAP` | The applicable tier review cap ends with material findings |
 | `STALE_REVIEW` | Candidate SHA or packet hash changed |
 | `BLOCKED_CI_DIVERGENCE` | CI contradicts retained local verification |

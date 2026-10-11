@@ -1,0 +1,3 @@
+# Review cap note: plan standard 2.1.0 (PR #600)
+
+The first Tier 2 review of #600 counted five iterations, which is the Section 9 default cap. The three material findings were fixed by the builder, but a further independent review of the fixes needs an owner decision because the default cap is used up. The owner also needs to say whether #600 carries the iteration count of the withdrawn #599 (12 cumulative, see `docs/evidence/plan-standard-3-0-0/` on branch `docs/plan-standard-3-0-0`) or starts at zero as a separate, reduced packet. The builder's reading is that #600 is a new, smaller packet and starts a new count, but this is not recorded as an owner decision. Owner confirmation: PENDING.
