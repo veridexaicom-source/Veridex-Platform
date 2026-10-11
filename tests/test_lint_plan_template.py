@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 
 SPEC = importlib.util.spec_from_file_location(
     "lint_plan_template", Path("scripts/lint-plan-template.py")
@@ -36,10 +38,12 @@ def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
 
 
 def test_compatibility_files_are_pointers_only() -> None:
-    pointer = Path("docs/planning-standard.md")
-    assert pointer.read_text(encoding="utf-8") == "[Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md)\n"
-    # The scaffold lives only in the standard; a second template copy must not return.
-    assert not Path("docs/templates/plan-and-phase-template.md").exists()
+    expected = {
+        Path("docs/planning-standard.md"): "[Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md)\n",
+        Path("docs/templates/plan-and-phase-template.md"): "[Canonical Plan, Phase, and Unit Build Standard](../plan-and-phase-standard.md#12-canonical-plan-and-phase-profiles)\n",
+    }
+    for path, content in expected.items():
+        assert path.read_text(encoding="utf-8") == content
 
 
 def test_canonical_standard_contains_complete_evidence_contract() -> None:
@@ -64,7 +68,7 @@ def test_canonical_scaffold_must_be_a_markdown_fence(tmp_path: Path) -> None:
     docs = tmp_path / "docs"
     docs.mkdir()
     candidate = docs / "plan-and-phase-standard.md"
-    candidate.write_text("# Standard\n\n## 12. Canonical plan and phase scaffold\n", encoding="utf-8")
+    candidate.write_text("# Standard\n\n## 12. Canonical plan and phase profiles\n", encoding="utf-8")
     assert "canonical scaffold is missing or malformed" in lint_plan_template.check(candidate)
 
 
@@ -146,3 +150,78 @@ def test_legacy_plan_missing_a_definition_fails(tmp_path: Path) -> None:
     candidate.parent.mkdir()
     candidate.write_text(first.replace(definition, "") + "\n" + second, encoding="utf-8")
     assert f"missing exact maturity definition: {definition}" in lint_plan_template.check(candidate)
+def compact_scaffold() -> str:
+    standard = Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8")
+    return lint_plan_template.scaffold_text(standard, "### 12.2 Compact canonical scaffold")
+
+
+def test_compact_template_passes(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(compact_scaffold(), encoding="utf-8")
+    assert lint_plan_template.check(candidate, require_canonical=True) == []
+
+
+def test_compact_requires_pass_admission(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(
+        compact_scaffold().replace("| Compact admission | `PASS`", "| Compact admission | `UNKNOWN`", 1),
+        encoding="utf-8",
+    )
+    errors = lint_plan_template.check(candidate, require_canonical=True)
+    assert any("PASS admission" in error for error in errors)
+
+
+def test_compact_requires_explicit_na_reason_column(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(
+        compact_scaffold().replace("N/A states and reason", "N/A", 1),
+        encoding="utf-8",
+    )
+    errors = lint_plan_template.check(candidate, require_canonical=True)
+    assert any("N/A states and reason" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    ("condition", "required", "invalid"),
+    (
+        ("Deliverables", "One", "Two"),
+        ("Rollback boundaries", "One", "Two"),
+        ("New architecture", "No", "Yes"),
+        ("Trust-boundary change", "No", "Yes"),
+        ("Migration", "No", "Unknown"),
+        ("Durable-state transition", "No", "Yes"),
+        ("Destructive operation", "No", "Yes"),
+        ("Material cross-service contract", "No", "Yes"),
+        ("Dependencies at required maturity", "Yes", "Unknown"),
+    ),
+)
+def test_compact_admission_conditions_fail_closed(
+    tmp_path: Path, condition: str, required: str, invalid: str
+) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(
+        compact_scaffold().replace(
+            f"| {condition} | `{required}` |", f"| {condition} | `{invalid}` |", 1
+        ),
+        encoding="utf-8",
+    )
+    errors = lint_plan_template.check(candidate, require_canonical=True)
+    assert f"compact admission requires {condition} = {required}" in errors
+
+
+def test_protected_path_requires_independent_review_or_na(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "unit-1-compact-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(
+        compact_scaffold().replace(
+            "[independent review reference or `N/A` with reason]", "author self-review", 1
+        ),
+        encoding="utf-8",
+    )
+    errors = lint_plan_template.check(candidate, require_canonical=True)
+    assert any("protected-path compact admission" in error for error in errors)
+

@@ -30,7 +30,7 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "8103283b746e434407e2df728aed922e32494c265dd44b06c480bd2f1a5dfd7a"
+WORKFLOW_SHA256 = "b65e39fdfd7ccf559f6a7416cfd10d45ac8619193c45954cce78ee50929ca0a7"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -41,7 +41,7 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "af5da072ff8aa652b6d3624b6fbd07c4e75088b9dbb0e71b1c4d833f6af30c05"
+STANDARD_SHA256 = "21a7fec41a09420d91a4e7567ee9cf3ec3545cb02e91ddbb1377c5cae1b7b3b5"
 AGENTS_SHA256 = "086c990bf8f59f540810da328115a607695e0f1b473b3a39a7fa196e6943188f"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
@@ -57,6 +57,7 @@ MAX_SCANNED_BYTES = 1_000_000  # larger files are an error, never skipped
 STATE_SECTIONS = (
     ("lifecycle section 5", "## 5. Mandatory capability maturity", "## 6. Numbering, dependency, and register rules"),
     ("scaffold section 7", "## 7. Capability Maturity", "## 8. Technical Detail"),
+    ("compact scaffold section 4", "## 4. Capability Maturity", "## 5. Failure, Security, Risks, and Rollback"),
 )
 
 TEMPLATES = {

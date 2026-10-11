@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
-| Version | `2.0.1` |
+| Version | `3.0.0` |
 | Status | `PROPOSED` — becomes `ACTIVE` when this version is merged to the protected default branch |
 | Owner | Platform Engineering |
 | Effective date | Merge date of this version on the protected default branch |
@@ -43,12 +43,19 @@ credential use, approval, merge, or closure.
 
 ## 1. Applicability and artifact authority
 
-- Every new plan and every materially revised plan or phase MUST use the
-  canonical scaffold in Section 12.
+- Every new plan and every materially revised plan or phase MUST use the full
+  or compact canonical profile in Section 12. Profile selection is fail-closed:
+  an unanswered, unknown, disputed, or failed compact-admission condition
+  requires the full profile.
 - A material revision changes scope, architecture, dependencies, invariants,
   deliverables, maturity claims, Exit Gates, risk, evidence requirements, or
   rollback. Typographical and link-only corrections are not material.
-- A multi-phase plan MUST repeat all sixteen sections for every phase.
+- A multi-phase plan using the full profile MUST repeat all sixteen sections
+  for every phase. A compact packet contains exactly one unit. A full parent
+  MAY link compact child-unit packets, but cumulative identifiers, dependency
+  order, parent invariants, roll-up Exit Gates, and closure authority remain
+  owned by the parent. Mixing full and compact phase bodies inside one file is
+  prohibited.
 - A required section MAY say `Not applicable` only with a written reason.
 - Immutable historical plans, closure records, incidents, and evidence MUST NOT
   be reformatted merely to adopt this standard. A superseding artifact links to
@@ -133,6 +140,23 @@ Each deliverable SHOULD fit in one focused, independently reviewable PR. If it
 cannot be implemented, tested, and reversed independently, split it further
 inside the unit or phase plan.
 
+A unit MUST be split before approval when it has more than one independently
+reversible deployment boundary, unrelated observable outcome, independently
+schedulable migration, or materially changed trust boundary, or when its
+deliverables can safely be deployed or rolled back separately. More than three
+implementation deliverables, two deployable components, two durable-state
+owners, or five material capabilities requires a written full-profile
+justification.
+
+The compact profile is permitted only for one coherent deliverable and one
+rollback boundary when it introduces no new architecture, trust boundary,
+migration, durable-state transition, destructive operation, or material
+cross-service contract. All dependencies MUST already meet their required
+maturity. A protected-path change described in Section 14 requires independent
+admission review. Other unambiguous compact admissions use planner attestation
+plus deterministic validation; independent admission review is required on
+ambiguity or dispute.
+
 Every deliverable row MUST identify:
 
 | Field | Requirement |
@@ -185,7 +209,11 @@ progress states; none is synonymous with complete or Verified.
 Use `N/A` only when the state cannot apply to the capability, with a written
 reason and the alternative runtime or verification mechanism. An `N/A` applies
 to one capability-state intersection, not to an entire section by implication.
-The maturity table MUST show all six columns even when some cells are `N/A`.
+The full-profile maturity table MUST show all six columns even when some cells
+are `N/A`. A compact packet or compact closure record MAY instead show the
+applicable chain plus one explicit `N/A states and reason` cell. It MUST name
+every omitted state and give a capability-specific reason. A missing state, a
+bare `N/A`, or an `N/A` used as affirmative proof fails validation.
 
 Effective maturity is the highest state in the ordered chain for which every
 applicable state up to that point is proved. A justified `N/A` is removed from
@@ -222,6 +250,14 @@ Every retained evidence item MUST identify:
 - proof class;
 - unedited result and verdict;
 - limitations, retention, and content hash or immutable location when needed.
+
+A packet MAY declare one immutable Evidence Context containing plan path and
+revision, tested commit, image digest when applicable, target identity, capture
+window, captured-by identity, and retention. An evidence item inherits those
+fields only when it names that context; item-specific values are explicit
+overrides. Deterministic validation and closure rendering MUST resolve every
+item to the complete provenance above and reject missing or conflicting
+values. Historical flat manifests remain valid under their governing version.
 
 Allowed proof classes are `static`, `unit`, `integration`,
 `isolated_runtime`, and `live_runtime`. A lower proof class MUST NOT be reported
@@ -272,18 +308,21 @@ authorize execution.
 
 ## 9. Adversarial hardening and independent review
 
-Run the repository hardening loop over code, tests, manifests, automation,
-policy, and evidence:
+This section is the single authoritative hardening loop for code, tests,
+manifests, automation, policy, and evidence. Builder self-check, independent
+verification, Tier 2 adversarial review, Candidate Review, and security review
+are stages of this loop; they are not additional copies of it. Sections 14 and
+18 assign actors, independence, and tier caps without redefining the loop.
 
 1. Analyze for concrete security, correctness, concurrency, recovery,
    idempotency, dependency, and evidence weaknesses.
 2. Fix each finding at the owning layer.
 3. Attack the fix directly; rerunning only the happy path is insufficient.
 4. Re-identify weaknesses introduced or exposed by the fix.
-5. Stop when a pass finds nothing new, or after five iterations. At the cap,
+5. Apply the tier cap and stop conditions in Sections 14 and 18. At a cap,
    report every remaining finding and do not silently close through it. A
    repository owner may explicitly authorize a higher cap for one recorded
-   review; that exception does not change the default.
+   review; that exception does not change the default or erase prior history.
 
 Every iteration record MUST identify the finding, affected path/section, fix,
 attack or mutation attempted, result, and remaining risk. “No finding” is a
@@ -333,13 +372,20 @@ original verdict.
 Repository validation MUST enforce every deterministic rule before this
 standard is marked `ACTIVE`, including:
 
-- all sixteen required sections and exact maturity definitions;
+- the selected full or compact profile, compact-admission rules, and exact
+  maturity definitions;
 - cumulative, unique, contiguous D/EG identifiers and valid dependencies;
 - phase ownership and Exit Gate coverage;
 - one row per expanded unit, resolving links, and supported closure claims;
 - required evidence fields and allowed proof classes;
 - PR maturity claims backed by target-bound evidence; and
 - compatibility pointers that contain no independent policy.
+
+Validator tests MUST include full and compact passing fixtures and mutations
+for a compact packet with a trust-boundary change, migration, multiple rollback
+boundaries, missing maturity state or `N/A` reason, unresolved evidence
+context, protected-path downgrade without independent review, and a weakened
+protected gate.
 
 Every validator change MUST include a passing baseline and at least one
 mutation/negative test proving that the new rule fails closed. Validators MUST
@@ -351,11 +397,14 @@ rerun without changing repository or target state.
 Branch protection MUST require these checks and independent ownership review
 for changes to this standard, its validators, or governance adapters.
 
-## 12. Canonical plan and phase scaffold
+## 12. Canonical plan and phase profiles
 
-Copy the block below for every new plan. In a multi-phase plan, repeat Sections
-1–16 for every phase while keeping D/EG numbering cumulative. Replace every
-placeholder; do not delete required sections.
+Use the full profile in Section 12.1 unless every compact-admission condition
+in Section 4 is affirmatively satisfied. In a multi-phase full plan, repeat
+Sections 1–16 for every phase while keeping D/EG numbering cumulative. Replace
+every placeholder; do not delete required sections.
+
+### 12.1 Full canonical scaffold
 
 ```markdown
 # [Plan or Phase Name]
@@ -367,7 +416,8 @@ placeholder; do not delete required sections.
 | Status | `DRAFT` / `PROPOSED` / `APPROVED` / `ACTIVE` / `COMPLETE` / `SUPERSEDED` |
 | Plan ID | [stable repository-unique identifier] |
 | Plan revision | [version or immutable revision] |
-| Standard version | `VERIDEX-PLAN-STANDARD` version used |
+| Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 |
+| Profile | `Full` |
 | Owner | [accountable owner] |
 | Approver | [approval authority or `Pending`] |
 | Created | [YYYY-MM-DD] |
@@ -574,7 +624,109 @@ Label material claims `VERIFIED`, `DOCUMENTED`, `ASSUMED`, or `UNKNOWN`.
 - Closure verdict/UTC/approver: [copied from the closure record, never inferred]
 ```
 
-### 12.1 Canonical closure-record scaffold
+### 12.2 Compact canonical scaffold
+
+Use this profile for exactly one unit and one coherent deliverable only after
+the fail-closed admission in Section 4 passes.
+
+```markdown
+# [Compact Unit Name]
+
+## Document Control
+
+| Field | Value |
+| --- | --- |
+| Status | `DRAFT` / `PROPOSED` / `APPROVED` / `ACTIVE` / `COMPLETE` / `SUPERSEDED` |
+| Plan ID | [stable repository-unique identifier] |
+| Plan revision | [version or immutable revision] |
+| Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 |
+| Profile | `Compact` |
+| Compact admission | `PASS` — [checklist evidence] |
+| Protected-path review | [independent review reference or `N/A` with reason] |
+| Owner | [accountable owner] |
+| Approver | [approval authority or `Pending`] |
+| Created / revised | [YYYY-MM-DD / YYYY-MM-DD] |
+| Parent plan/register | [reference or `None`] |
+
+### Compact Admission Checklist
+
+| Condition | Required answer | Evidence |
+| --- | --- | --- |
+| Deliverables | `One` | [D1] |
+| Rollback boundaries | `One` | [boundary] |
+| New architecture | `No` | [inspection] |
+| Trust-boundary change | `No` | [inspection] |
+| Migration | `No` | [inspection] |
+| Durable-state transition | `No` | [inspection] |
+| Destructive operation | `No` | [inspection] |
+| Material cross-service contract | `No` | [inspection] |
+| Dependencies at required maturity | `Yes` | [evidence] |
+
+## 1. Objective and Scope
+
+- Outcome: [one observable result].
+- In scope: [included work].
+- Out of scope: [excluded work].
+- Admission basis: one deliverable, one rollback boundary, no new architecture,
+  trust boundary, migration, durable-state transition, destructive operation,
+  or material cross-service contract; dependencies already meet required
+  maturity.
+
+## 2. Preconditions and Invariants
+
+- Preconditions: [dependency and required maturity].
+- Invariant: [claim] — negative test or alternative validation: [method].
+
+## 3. Deliverables
+
+| ID | Outcome | Owner | Type/path | Dependencies | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D1 | [observable result] | [owner] | [type/path] | `None` | [positive, named negative, applicable failure test] | [state] | EG1 | [artifact/proof class] | [one boundary] | [condition] |
+
+## 4. Capability Maturity
+
+- **Specified:** present in the architecture.
+- **Coded:** substantive source exists.
+- **Declared:** GitOps manifests exist and are reachable from a parent application.
+- **Reconciled:** an Argo CD `Application` exists in the target cluster.
+- **Running:** desired workloads are available and Services have ready EndpointSlices.
+- **Verified:** the unit-specific functional and failure tests pass with retained evidence.
+
+| Capability | Applicable chain | Required state | Effective maturity | N/A states and reason | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| [capability] | [ordered applicable states] | [state] | [state] | [every omitted state and capability-specific reason, or `None`] | [paths] |
+
+## 5. Failure, Security, Risks, and Rollback
+
+- Failure/retry/recovery: [affected behavior and owner].
+- Security/privacy: [affected boundary or unchanged referenced control].
+- Observability: [signal and threshold, or justified N/A].
+- Rollback trigger/authority/method/verification: [details].
+- Residual risk: [risk, owner, expiry, authorization, or `None`].
+
+## 6. Exit Gates
+
+| ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| EG1 | [falsifiable assertion] | D1/[invariant] | [state] | [test/probe] | [proof class] | [threshold] | [path] | [triggers] | `PENDING` / `PASS` / `FAIL` / `BLOCKED` |
+
+## 7. Evidence Manifest
+
+Evidence Context: [immutable ID containing plan revision, tested commit, image
+digest or N/A, target identity or N/A, UTC window, captured by, and retention].
+
+| Evidence | D/EG | Context | Proof class | Commands | SHA-256/immutable ID | Result | Limitations/overrides |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [path] | D1/EG1 | [context ID] | [class] | [invocation] | [hash/ID] | `PASS` / `FAIL` / `PARTIAL` | [limits/overrides] |
+
+- Mandatory Exit Gates: [results].
+- Required maturity: [met/not met].
+- Rollback viability: [result/evidence].
+- Readiness: `OPEN` / `BLOCKED` / `READY_FOR_CLOSURE`.
+- Closure record: [path or `Not yet created`].
+```
+
+### 12.3 Canonical closure-record scaffolds
 
 Create a separate append-only closure record when closure is attempted:
 
@@ -633,13 +785,19 @@ A plan may say `READY_FOR_CLOSURE`; only this separate record may establish a
 dated closure verdict. A failed or blocked attempt is retained and does not
 consume or rewrite a prior verdict.
 
+A compact closure record MAY replace the full capability table with the
+compact table from Section 12.2 and MAY use the packet's resolved Evidence
+Context. It MUST otherwise contain every field and subsection above, including
+review independence, Gate results, rollback, residual risks, limitations, and
+the accountable verdict.
+
 ## 13. Compatibility paths
 
 `docs/planning-standard.md` remains as a pointer only, because released plans
 cite it. It MUST NOT contain independent requirements. The former
-`docs/templates/plan-and-phase-template.md` was removed in version 2.0.1; its
-scaffold is Section 12. New policy and scaffold changes
-belong only in this document.
+`docs/templates/plan-and-phase-template.md` remains a compatibility pointer;
+its authoritative full and compact scaffolds are in Section 12. New policy and
+scaffold changes belong only in this document.
 
 ## 14. Agent-Team risk tiers
 
@@ -647,19 +805,27 @@ The Agent-Team Execution Profile is optional. Human and single-agent execution
 remain conformant when they satisfy Sections 1–13. A packet opts into this
 profile through Section 8.7 of its plan.
 
-All tiers retain the complete sixteen-section plan structure. Tier changes
-depth, model class, review effort, security assurance, and proof—not required
-sections.
+Tier A uses the full profile. Tier B and material Tier C work MAY use the
+compact profile only after Section 4 admission passes. Tier C work that creates
+or materially revises no plan or phase MAY continue to use only a PR
+description. Profile changes representation depth, not maturity truth,
+evidence integrity, independent approval, rollback, or closure requirements.
 
 | Risk tier | Typical scope | Builder self-check | Tier 2 adversarial review | Security review |
 | --- | --- | ---: | ---: | --- |
 | A | Authentication, tenancy, secrets, persistence, migrations, CRDs, networking, destructive recovery | Up to 5 iterations | Up to 11 iterations | Independent security-specialist pass required |
-| B | Core services, APIs, business logic, non-destructive GitOps | Up to 3 iterations | Up to 11 iterations | Required when security-relevant |
+| B | Core services, APIs, business logic, non-destructive GitOps inside established boundaries | Up to 3 iterations | Up to 5 iterations | Required when security-relevant |
 | C | Documentation, mechanical renames, low-risk tests or CI metadata | One pass | One independent pass; any material finding escalates to the full loop | Triggered by affected controls |
 
-Any reviewer may recommend raising risk. Lowering an assigned tier requires a
-recorded owner-approved governing decision. Tier C may use only a PR description
-when it does not create or materially revise a plan or phase.
+Tier A is determined by impact: creating or materially changing authentication
+outcomes, authorization or privilege, tenant isolation or RLS, secret custody,
+durable-data invariants, migrations, backup/restore, destructive recovery,
+cluster-wide CRD/operator behavior, network-security/workload identity, or
+protected acceptance-test semantics. Paths implementing those controls create
+a Tier A presumption. A Tier B classification requires independent evidence
+that enforcement and the boundary are unchanged and protected tests are not
+weakened. Any reviewer may raise risk. Lowering an assigned tier requires a
+recorded owner-approved governing decision.
 
 ## 15. Agent-Team roles, authorship, and permissions
 
@@ -756,10 +922,10 @@ authorization. Closure remains governed by Section 10.
 
 ## 18. Tier 2 adversarial review and PR gates
 
-After Builder self-check and independent verification, a fresh Tier 2 reviewer
-on a different model examines the frozen packet, exact candidate diff, evidence,
-and prior finding history. The reviewer must not be a lower capability class
-than the Builder.
+As the independent stage of the Section 9 loop, after Builder self-check and
+verification a fresh Tier 2 reviewer on a different model examines the frozen
+packet, exact candidate diff, evidence, and prior finding history. The reviewer
+must not be a lower capability class than the Builder.
 
 Each iteration:
 
@@ -774,12 +940,16 @@ Stop on the first applicable condition:
 - a complete fresh pass finds zero material findings;
 - two consecutive passes produce only non-material findings;
 - the same finding returns after two fixes (`BLOCKED_OSCILLATION`); or
-- eleven iterations are exhausted (`BLOCKED_REVIEW_CAP`).
+- the Section 14 tier cap is exhausted (`BLOCKED_REVIEW_CAP`).
 
 Security, correctness, data-loss, concurrency, recovery, authorization,
 isolation, rollback, evidence-integrity, and medium-or-higher findings are
 material. A Low finding is deferrable only when it affects no invariant, Exit
 Gate, trust boundary, maturity claim, rollback, or required evidence.
+
+A Tier B packet that reaches five iterations with a material finding MUST stop.
+Continuing requires a recorded unit split, redesign, packet correction, or
+owner-approved escalation. The prior history and count remain authoritative.
 
 A pre-PR Candidate Review Gate checks scope traceability, protected gates,
 Verifier reruns, secrets/pins, rollback, IIR, over-design and security assurance.
@@ -827,6 +997,15 @@ Evidence records each attempted attack, conditions, result and limitation. It
 must not claim a system is generally “secure.” Live security and destructive
 tests require explicit owner authorization.
 
+Every software-enforceable invariant MUST map to a named negative test that
+demonstrates rejection, containment, or safe failure when violation is
+technically inducible. A non-executable invariant uses a named alternative
+validation with a written reason. Protected gates for authentication,
+authorization, tenant isolation, RLS, data-loss prevention, migrations,
+retry/idempotency, backup/recovery, rollback, governance validation, and
+evidence integrity MUST include a targeted mutation proving that the gate fails
+when its protected behavior is broken.
+
 ## 21. Agent-Team stop codes and rollout
 
 | Code | Trigger |
@@ -838,7 +1017,7 @@ tests require explicit owner authorization.
 | `BLOCKED_BUILD` | Builder self-check cap is reached |
 | `UNCONFIRMED` | Finding cannot yet be reproduced |
 | `BLOCKED_OSCILLATION` | Same finding returns after two fixes |
-| `BLOCKED_REVIEW_CAP` | Eleven review iterations end with material findings |
+| `BLOCKED_REVIEW_CAP` | The applicable tier review cap ends with material findings |
 | `STALE_REVIEW` | Candidate SHA or packet hash changed |
 | `BLOCKED_CI_DIVERGENCE` | CI contradicts retained local verification |
 | `FAIL_WRONG_TARGET` | Live target identity mismatches |

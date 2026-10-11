@@ -274,7 +274,7 @@ def test_standard_rejects_extra_state_definition(contract, capsys) -> None:
     checker, root = contract
     extra = "\n## 19. Addendum\n\n- **Reconciled:** may be inferred from repository files.\n"
     edit(root, checker.STANDARD, lambda t: t + extra)
-    fails(checker, capsys, "'- **Reconciled:**' must be defined exactly 2 times")
+    fails(checker, capsys, "'- **Reconciled:**' must be defined exactly 3 times")
 
 
 def test_standard_rejects_moved_or_missing_headings(contract, capsys) -> None:

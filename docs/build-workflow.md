@@ -45,9 +45,11 @@ Before spending a build iteration or modifying the repository:
 1. Identify yourself as the `Builder` role. Harness or model provenance is
    optional; the repository role is required.
 2. Confirm the selected phase/unit is the next dependency-eligible work.
-3. Confirm its packet uses the standard's complete sixteen-section scaffold,
+3. Confirm its packet uses the standard's validated full or compact profile,
    has an approved revision, and defines cumulative deliverable and Exit Gate
-   identifiers.
+   identifiers. A compact packet must contain its passing fail-closed admission
+   decision; an unknown, disputed, or failed condition requires the full
+   profile.
 4. Record the exact packet revision and current repository revision. A packet
    change invalidates the build input and requires renewed review/approval.
 5. Inspect the worktree. Preserve unrelated changes and establish path and
@@ -82,6 +84,11 @@ Repository inspection and local tests cannot prove `Reconciled`, `Running`, or
 live `Verified`. Use a per-state justified `N/A` only as permitted by the
 standard.
 
+The full and compact profiles change representation only. They do not change
+the lifecycle, maturity definitions, proof thresholds, independent approval,
+or closure authority. A compact child may roll up to a full parent but cannot
+weaken the parent's invariants or Exit Gates.
+
 ## Builder loop
 
 For each dependency-eligible deliverable:
@@ -90,12 +97,16 @@ For each dependency-eligible deliverable:
 2. Add positive, negative, and applicable failure-path tests.
 3. Produce Immutable, Idempotent, and Repeatable delivery attestations and
    evidence.
-4. Run the risk-tier-bounded self-check defined by the packet.
+4. Run the risk-tier-bounded self-check defined by the packet as the Builder
+   stage of the single Section 9 hardening loop.
 5. Give an independent Verifier the frozen packet revision, exact candidate
    revision/diff, protected tests, and sanitized evidence.
 6. Fix reproduced findings at their owning layer and attack each fix directly.
-7. Run the required independent adversarial review against the exact candidate
-   revision. Any byte or packet change makes that verdict stale.
+7. Run the independent stage of that same loop against the exact candidate
+   revision. Tier B stops at five independent-review iterations; unresolved
+   material findings require `BLOCKED_REVIEW_CAP` and a recorded split,
+   redesign, packet correction, or owner-approved escalation. Any byte or
+   packet change makes the verdict stale.
 8. Hand the exact candidate to the Integrator. Merge remains an owner action
    and requires separate authorization.
 
@@ -135,8 +146,10 @@ Report:
 2. Frozen packet path/revision and tested repository revision.
 3. Outcome: `PASS`, `PARTIAL`, or `BLOCKED`.
 4. Deliverables changed and tests run.
-5. Six-state capability maturity table.
-6. Exit Gate results with proof classes and evidence paths.
+5. Six-state capability maturity table, or the compact applicable-chain form
+   with every omitted state and its capability-specific `N/A` reason.
+6. Exit Gate results with proof classes and evidence paths. Evidence using a
+   packet context must be rendered with complete resolved provenance.
 7. Hardening and independent-review findings, fixes, attacks, tier, and verdict.
 8. IIR attestation.
 9. Rollback or forward-repair result.

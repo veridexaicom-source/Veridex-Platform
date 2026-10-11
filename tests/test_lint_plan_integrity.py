@@ -436,10 +436,45 @@ def test_noncanonical_table_widths_fail() -> None:
     deliverable = next(line for line in text.splitlines() if line.startswith("| D1 |"))
     broken = "| " + " | ".join(lint_plan_integrity.cells(deliverable) + ["unexpected"]) + " |"
     errors = lint_plan_integrity.check_text(text.replace(deliverable, broken, 1))
-    assert any("expected legacy 6 or canonical 15 columns" in error for error in errors)
+    assert any("expected legacy 6, compact 11, or full 15 columns" in error for error in errors)
 
 
 def test_rows_inside_fence_do_not_affect_integrity() -> None:
     text = lint_plan_integrity.load_plan(PLAN)
     fenced = text + "\n```markdown\n| D999 | fake | code | owner | path | None |\n| EG999 | fake | test | static | pass | D999 |\n```\n"
     assert lint_plan_integrity.check_text(fenced) == lint_plan_integrity.check_text(text)
+
+
+def compact_plan(deliverable_rows: str) -> str:
+    return f"""# Compact Unit
+
+| Profile | `Compact` |
+
+## 3. Deliverables
+
+| ID | Outcome | Owner | Type/path | Dependencies | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+{deliverable_rows}
+
+## 6. Exit Gates
+
+| ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| EG1 | works | D1 | Verified | test | unit | pass | evidence | revision | PASS |
+"""
+
+
+def test_compact_integrity_accepts_one_deliverable() -> None:
+    text = compact_plan("| D1 | works | team | code/path | None | tests | Verified | EG1 | evidence | revert | done |")
+    assert lint_plan_integrity.check_text(text) == []
+
+
+def test_compact_integrity_rejects_multiple_deliverables() -> None:
+    rows = "\n".join(
+        (
+            "| D1 | first | team | code/a | None | tests | Verified | EG1 | evidence | revert | done |",
+            "| D2 | second | team | code/b | D1 | tests | Verified | EG1 | evidence | revert | done |",
+        )
+    )
+    errors = lint_plan_integrity.check_text(compact_plan(rows))
+    assert "compact profile must contain exactly one deliverable" in errors

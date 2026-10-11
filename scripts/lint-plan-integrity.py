@@ -27,6 +27,10 @@ def without_fenced_code(text: str) -> str:
     return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
 
 
+def without_fenced_code(text: str) -> str:
+    return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
+
+
 def cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
@@ -54,6 +58,7 @@ def check_text(text: str) -> list[str]:
     text = without_fenced_code(text)
     errors: list[str] = []
     lines = text.splitlines()
+    compact = bool(re.search(r"(?m)^\| Profile \| `Compact` \|$", text))
 
     deliverables: dict[int, set[int]] = {}
     for line in lines:
@@ -64,12 +69,15 @@ def check_text(text: str) -> list[str]:
         row = cells(line)
         if number in deliverables:
             errors.append(f"D{number}: duplicate deliverable row")
-        if len(row) not in {6, 15}:
-            errors.append(f"D{number}: expected legacy 6 or canonical 15 columns, found {len(row)}")
+        if len(row) not in {6, 11, 15}:
+            errors.append(f"D{number}: expected legacy 6, compact 11, or full 15 columns, found {len(row)}")
             continue
-        deliverables[number] = expand(row[5], "D", errors, f"D{number} depends-on")
+        dependency_cell = row[4] if len(row) == 11 else row[5]
+        deliverables[number] = expand(dependency_cell, "D", errors, f"D{number} depends-on")
     if not deliverables:
         return []
+    if compact and len(deliverables) != 1:
+        errors.append("compact profile must contain exactly one deliverable")
 
     gates: dict[int, tuple[str, set[int]]] = {}
     for line in lines:
@@ -134,6 +142,9 @@ def check_text(text: str) -> list[str]:
     prefix = prefixes[0] if prefixes else "IS"
     d_phase: dict[int, int] = {}
     eg_phase: dict[int, int] = {}
+    if compact:
+        d_phase = {number: 0 for number in deliverables}
+        eg_phase = {number: 0 for number in gates}
     for index, start in enumerate(starts):
         phase = int(start.group(2))
         end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
@@ -155,7 +166,7 @@ def check_text(text: str) -> list[str]:
             if ref in eg_phase:
                 errors.append(f"EG{ref}: listed in both Phase {prefix}-{eg_phase[ref]} and {prefix}-{phase}")
             eg_phase[ref] = phase
-    if not starts:
+    if not starts and not compact:
         errors.append("no '# Phase <PREFIX>-n' sections found (for example '# Phase IS-0')")
     for number in deliverables:
         if number not in d_phase:
@@ -188,11 +199,12 @@ def check_text(text: str) -> list[str]:
             errors.append(f"D{number}: not cited as evidence by any exit gate")
 
     # Invariants.
-    # The plan-wide invariants are the ones before the first phase heading.
-    invariants = section_body(text[: starts[0].start()] if starts else text, "Invariants")
-    numbers = [int(n) for n in re.findall(r"(?m)^(\d+)\. ", invariants)]
-    if numbers != list(range(1, len(numbers) + 1)):
-        errors.append(f"invariants are not numbered 1..N in order: {numbers}")
+    if not compact:
+        # The plan-wide invariants are the ones before the first phase heading.
+        invariants = section_body(text[: starts[0].start()] if starts else text, "Invariants")
+        numbers = [int(n) for n in re.findall(r"(?m)^(\d+)\. ", invariants)]
+        if numbers != list(range(1, len(numbers) + 1)):
+            errors.append(f"invariants are not numbered 1..N in order: {numbers}")
 
     # Dangling references anywhere in prose.
     for match in ID_RE.finditer(text):
