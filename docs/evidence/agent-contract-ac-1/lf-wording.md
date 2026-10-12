@@ -14,10 +14,12 @@ Conventions:
 - `after` is the exact wording that must appear in the merged file in place of
   `before`. Each fenced block is one hunk of the word-for-word diff; the block's
   content is everything between the fence lines.
-- The OD-3 and OD-9 text inside LF-2 and LF-10 is copied unchanged from plan section 8.1
-  (the `main` commit recorded in the D5 row). Where it uses a phrase that a later plan
-  revision would reword (for example "above"), the plan text controls until a new
-  revision supersedes it.
+- The OD-3 and OD-9 text inside LF-2 and LF-10 is copied from plan section 8.1 (the
+  `main` commit recorded in the D5 row) with exactly these changes, so that the merged
+  contract does not depend on plan identifiers: a final full stop is added to each
+  paragraph; "OD-3 rule 5" (twice) reads "Section 4 rule (5)"; "the `vm-readonly` GET
+  above" reads "below". From the D1 merge the merged contract text controls over this
+  file and the plan.
 - Sections not named here are byte-identical to v1.5, except that D1 adds the
   unnumbered preamble sections (plan section 8.2).
 
@@ -96,7 +98,7 @@ Example: a networking MTU problem belongs in Ansible, not a workaround in a Helm
   - (4) An agent-performed emergency mutation without the owner's act is unauthorized drift.
   - (5) Any use of the break-glass kubeconfig, even read-only, falls under rule (2) and is recorded per §4.
 
-  **Target state (plan SC-1; not required by this plan's gates):** a record signed with the owner's hardware-backed key and verified by CI before execution, an allowed-signers file, an append-only check for `docs/security/incidents/`, and a designated second approver; once SC-1's check passes, an agent may perform an emergency mutation only on such a signed pre-execution record
+  **Target state (plan SC-1; not required by this plan's gates):** a record signed with the owner's hardware-backed key and verified by CI before execution, an allowed-signers file, an append-only check for `docs/security/incidents/`, and a designated second approver; once SC-1's check passes, an agent may perform an emergency mutation only on such a signed pre-execution record.
 ````
 
 ## LF-3
@@ -241,8 +243,8 @@ Rules: lead with the outcome. State uncertainty using the Section 1 labels. Ask 
 1. Safety / security / legal
 2. The planning standard (`docs/plan-and-phase-standard.md`) and gate-ledger decisions (`docs/evidence/gate-ledger.md`), including ADRs recorded as governing decisions
 3. The owner's explicit requirements
-4. Descendant instruction files (`CLAUDE.md` and other adapters) — **except** they MUST NOT weaken repo-wide security, GitOps, or recovery rules defined here
-5. This file (repo-wide contract)
+4. Descendant instruction files (a `CLAUDE.md` or `AGENTS.md` in a subdirectory) — they may add stricter procedure, **except** they MUST NOT weaken repo-wide security, GitOps, or recovery rules defined here
+5. This file (repo-wide contract); harness adapters (for example `.claude/CLAUDE.md`, `.codex/`, `.kilo/`) derive from it and rank below it
 6. Other repo policies / ADRs
 7. Official vendor/upstream documentation
 8. General engineering practice
@@ -350,7 +352,7 @@ This ladder is for ad hoc status claims. The six capability maturity states of `
 **after**
 
 ````text
-- **Completion**: passing tests, a viable and stated rollback path, and disclosed residual risks make a change ready for review. A phase or unit is complete only with the closure record required by `docs/build-workflow.md`. "Complete" is a claim under Section 1 — it needs evidence like any other.
+- **Completion**: do not claim a change ready unless tests pass, a rollback path is viable and stated, and residual risks are disclosed. A phase or unit is complete only with the closure record required by `docs/build-workflow.md`; no other change is complete without those three conditions. "Complete" is a claim under Section 1 — it needs evidence like any other.
 ````
 
 ## LF-10
@@ -374,9 +376,9 @@ This ladder is for ad hoc status claims. The six capability maturity states of `
 
 **Mutation** means any write to a live or shared system: a cluster or host write, an Ansible run against hosts, a workflow dispatch, a DNS or cloud change, and a merge to `main` or to any reconciled path. Pushing a feature branch, and opening, editing or commenting on a pull request, is not a mutation. Edits to local working-tree files are not mutations.
 
-**Credentialed reads and tenant-data reads.** **The owner's authorization is required before:** any read of a Kubernetes Secret's values or decoded secret material by any path (`kubectl get secret -o yaml/jsonpath`, `sops -d`, `b2 account authorize`, a password-manager unlock, a plaintext secret file, a process or pod environment, or an Argo CD or Helm render that includes Secret values); any use of a credential or token that is not on the standing-reads list (including `ssh`, `argocd`, Grafana tokens, `gh auth token`, and any use of the break-glass kubeconfig, which also falls under OD-3 rule 5); and any read of tenant rows, objects or logs, whichever identity is used. **Tenant-data scope (explicit, as of `81ff5635`; it applies to reading rows, objects and logs, not to `get`, `describe` or `events` of ordinary objects):** the namespaces `veridex-auth`, `veridex-access`, `veridex-database`, `veridex-object`, `veridex-derived`, `veridex-messaging` and `veridex-workers`, and any namespace that is not on the platform allowlist below, including future application and data-store namespaces (file-manager, ingestion-service, Qdrant, Meilisearch, Memgraph, Ollama) until the owner lists them. **Platform allowlist (for `logs` and telemetry streams):** `kube-system`, `argocd`, `cert-manager`, `cnpg-system`, `longhorn-system`, `site` and `veridex-policy-test`. `monitoring` is deliberately not on it: its namespace manifest is labelled `veridex.io/data-classification: restricted` and Loki and Grafana pods can echo tenant data. **Standing reads (no prior authorization; the harness's default identity only):** `kubectl get`, `describe` and `events` of non-Secret objects in any namespace, and `kubectl logs` in allowlisted namespaces, all with the default read-only identity (calls through the service proxy other than the `vm-readonly` GET above, `exec`, `port-forward` and any POST are not standing reads); read-only `gh` reads on this repository (PRs, runs, checks, branch protection, contents); pushing a feature branch and opening, editing or commenting on a pull request with the harness's default git and `gh` identity (these are not credential uses for this purpose; see §12); reading the working tree and git history except files that hold secrets. The one standing service-proxy read is a GET query of VictoriaMetrics through the `vm-readonly` service (`docs/security/kubectl-access.md`); results that show series or alerts from a tenant namespace are metric names and numbers only, and any value that looks like tenant data triggers stop-on-discovery. Loki queries are standing reads only where the default identity can reach them and only for log streams whose namespace is on the platform allowlist; where only the break-glass kubeconfig can reach them, OD-3 rule 5 applies. **Stop on discovery:** if any read, including a standing read, shows a secret value or tenant data (for example a literal in a ConfigMap, a pod environment value or an Argo CD Application value), the agent stops, does not repeat or quote the value, and tells the owner, saying that the value may already be in the transcript so rotation can be considered. A follow-up item settles what the read-only identity's RBAC can read with `kubectl auth can-i` (`DOCUMENTED` today: `docs/security/kubectl-access.md` says no Secrets)
+**Credentialed reads and tenant-data reads.** **The owner's authorization is required before:** any read of a Kubernetes Secret's values or decoded secret material by any path (`kubectl get secret -o yaml/jsonpath`, `sops -d`, `b2 account authorize`, a password-manager unlock, a plaintext secret file, a process or pod environment, or an Argo CD or Helm render that includes Secret values); any use of a credential or token that is not on the standing-reads list (including `ssh`, `argocd`, Grafana tokens, `gh auth token`, and any use of the break-glass kubeconfig, which also falls under Section 4 rule (5)); and any read of tenant rows, objects or logs, whichever identity is used. **Tenant-data scope (explicit, as of `81ff5635`; it applies to reading rows, objects and logs, not to `get`, `describe` or `events` of ordinary objects):** the namespaces `veridex-auth`, `veridex-access`, `veridex-database`, `veridex-object`, `veridex-derived`, `veridex-messaging` and `veridex-workers`, and any namespace that is not on the platform allowlist below, including future application and data-store namespaces (file-manager, ingestion-service, Qdrant, Meilisearch, Memgraph, Ollama) until the owner lists them. **Platform allowlist (for `logs` and telemetry streams):** `kube-system`, `argocd`, `cert-manager`, `cnpg-system`, `longhorn-system`, `site` and `veridex-policy-test`. `monitoring` is deliberately not on it: its namespace manifest is labelled `veridex.io/data-classification: restricted` and Loki and Grafana pods can echo tenant data. **Standing reads (no prior authorization; the harness's default identity only):** `kubectl get`, `describe` and `events` of non-Secret objects in any namespace, and `kubectl logs` in allowlisted namespaces, all with the default read-only identity (calls through the service proxy other than the `vm-readonly` GET below, `exec`, `port-forward` and any POST are not standing reads); read-only `gh` reads on this repository (PRs, runs, checks, branch protection, contents); pushing a feature branch and opening, editing or commenting on a pull request with the harness's default git and `gh` identity (these are not credential uses for this purpose; see §12); reading the working tree and git history except files that hold secrets. The one standing service-proxy read is a GET query of VictoriaMetrics through the `vm-readonly` service (`docs/security/kubectl-access.md`); results that show series or alerts from a tenant namespace are metric names and numbers only, and any value that looks like tenant data triggers stop-on-discovery. Loki queries are standing reads only where the default identity can reach them and only for log streams whose namespace is on the platform allowlist; where only the break-glass kubeconfig can reach them, Section 4 rule (5) applies. **Stop on discovery:** if any read, including a standing read, shows a secret value or tenant data (for example a literal in a ConfigMap, a pod environment value or an Argo CD Application value), the agent stops, does not repeat or quote the value, and tells the owner, saying that the value may already be in the transcript so rotation can be considered. A follow-up item settles what the read-only identity's RBAC can read with `kubectl auth can-i` (`DOCUMENTED` today: `docs/security/kubectl-access.md` says no Secrets).
 
-Read-only inspection that touches no credential and no tenant data needs no prior authorization beyond the standing reads above.
+Read-only inspection needs no prior authorization only when it is one of the standing reads listed above.
 ````
 
 ## LF-11
@@ -419,7 +421,7 @@ Only then give the recommendation. It still needs the user's authorization where
 **after**
 
 ````text
-**Recommendations:** before recommending a coding next step, harden it first. Risk tiers are those of `docs/plan-and-phase-standard.md` Section 14. Tier A work, every Section 12 trigger and every **security-controlling path** run the full loop below. Security-controlling paths: RBAC, RLS, admission policy, TLS, network policy, workload identity, secrets and their custody, GitOps ownership, CODEOWNERS and branch-protection settings, protected acceptance tests, and governance validators with their pins, hashes and manifests (for example `scripts/lint-*.py`, `scripts/check-build-phase-adapters.py`, `scripts/check-agent-contract.py` and its manifest, and tests that guard RLS or admission). Tier B work: up to 3 builder iterations and 5 review iterations, plus a security review when the work is security-relevant. Tier C work: one independent pass; any material finding escalates to the full loop with the Tier B cap. For ad hoc work with no plan, take the higher tier when unsure and state the tier in the reply so the owner can raise it. Build work uses the loop in Section 9 of `docs/plan-and-phase-standard.md`.
+**Recommendations:** before recommending a coding next step, harden it first. Risk tiers are those of `docs/plan-and-phase-standard.md` Section 14. Tier A work, every Section 12 trigger and every **security-controlling path** run the full loop below. Security-controlling paths: RBAC, RLS, admission policy, TLS, network policy, workload identity, secrets and their custody, GitOps ownership, CODEOWNERS and branch-protection settings, protected acceptance tests, and governance validators with their pins, hashes and manifests (for example `scripts/lint-*.py`, `scripts/check-build-phase-adapters.py`, `scripts/check-agent-contract.py` and its manifest, and tests that guard RLS or admission). Tier B work runs the steps below with up to 3 builder iterations and 5 review iterations, plus a security review when the work is security-relevant. Tier C work: one independent pass; any material finding escalates to the full loop with the Tier B cap. For ad hoc work with no plan, take the higher tier when unsure and state the tier in the reply so the owner can raise it. Build work uses the loop in Section 9 of `docs/plan-and-phase-standard.md`.
 
 Full loop (up to 5 builder iterations, an independent Tier 2 review up to the standard's cap, an independent security pass, and a report of every finding, fix and attack):
 
@@ -428,7 +430,7 @@ Full loop (up to 5 builder iterations, an independent Tier 2 review up to the st
 3. Verify, validate and test the fixes as an adversary: try to break them, don't just rerun the happy path.
 4. Identify errors and weaknesses in the fixes themselves.
 5. Repeat steps 1–4 until every weakness and error is fixed, or stop after 5 iterations. Either way, give a detailed report of what happened: each finding, its fix, the attack tried, and anything left open.
-6. For Tier A and Tier B work, make sure every fix is immutable, idempotent and repeatable in all future builds (Section 4, IIR), and follows best practice.
+6. For all work that runs this loop, including Tier B, make sure every fix is immutable, idempotent and repeatable in all future builds (Section 4, IIR), and follows best practice.
 
 Only then give the recommendation. It still needs the owner's authorization where Section 12 applies.
 ````
@@ -460,6 +462,7 @@ This list is illustrative, not exhaustive — other slash commands or skills may
 - LF id: `LF-13`
 - Section: header
 - OD or rule implemented: plan section 8.2 item 1; OD-8
+- Title: unchanged; the v1.5 title `# Repository Operating Contract` is kept.
 
 ### LF-13 block 1
 
