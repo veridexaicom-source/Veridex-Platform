@@ -293,8 +293,8 @@ cluster.
 ### 14.2 Application and GitOps Reversal
 
 D1 to D2, D7: before merge, revert the PR; after merge, append a superseding record, because committed evidence is append-only. D8: revert the allowlist or manifest commit. D4 option C: revert the re-key commit. D6: first re-apply the two Secrets
-directly (or set `Prune=false` on them), recorded as an emergency mutation with
-reason, scope, blast radius and expiry (CLAUDE.md section 4); only then remove
+directly (or set `Prune=false` on them), recorded as an emergency mutation, performed by the owner, with
+reason, scope, blast radius and expiry (`AGENTS.md` section 4, rule (1)); only then remove
 the new manifests, because both Applications have `prune: true`.
 
 ### 14.3 Database and Data Handling
