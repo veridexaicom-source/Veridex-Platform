@@ -1,0 +1,40 @@
+# Tier 2 Plan Review 9: Agent Contract Consolidation Plan 0.8.0
+
+| Field | Value |
+| --- | --- |
+| Role | Tier 2 Plan Reviewer (independent, adversarial, read-only), fresh context |
+| Reviewer model | Claude Opus 5.5 (`claude-opus-5-5`), self-reported; the drafter is Claude Sonnet 5.5, so independence tier 2 holds |
+| Target | `docs/agent-contract-consolidation-plan.md` revision 0.8.0, PR #607 head `97529eb8`, base `origin/main` `b6aff91d` |
+| Date (UTC) | 2026-10-12 |
+| Verdict | **REQUEST CHANGES**: 0 blocking, 6 material (M1-M6), several low |
+| Recorded by | Builder (condensed from the reviewer's report) |
+| Review iteration | 9 of the Tier A cap of 11 |
+
+## Material findings and builder responses (revision 0.8.1)
+
+| ID | Finding | Response |
+| --- | --- | --- |
+| M1 | OD-9 "workflow code changed by that push": later pushes to the same branch still run the changed workflow with a secret and need no authorization; "workflow code" undefined; only push and pull-request events named | The clause is now a test: the branch differs from `origin/main` in any file under `.github/` or any file a workflow step runs (checked with `git diff --name-only origin/main...HEAD`, applies to every later push), or a triggered workflow uses a secret other than `GITHUB_TOKEN` or a write permission; any event an agent causes counts (label, comment, review, `workflow_run`) |
+| M2 | "Writes to a shared system" undefined: every PR run writes check runs, caches and artifacts, so every push would need authorization (deadlock); D6 itself edits `ci.yml` | Clause replaced by the test above; check runs, caches and artifacts to the repository's own Actions are named as not counting; section 3.1 states that D6 and D7 pushes need the owner's authorization |
+| M3 | OD-3 rule (5) for the owner pulls rule (1)'s full emergency regime onto every break-glass use | Owner's non-emergency use: record within 24 hours with the template fields; rule (1) applies in full only for an emergency mutation |
+| M4 | Rule (3) "while an outage ... is open" too broad (standing risks) or too narrow (no record) | "Open risk" = an incident record without a closure entry, or a condition being responded to now; the open remediation register is excluded; the rule applies to writes touching an affected system |
+| M5 | OD-11 not verifiable on a single account; O49 and other agent-added rows would become proposals | New rows must quote the owner's confirming message and date in "Decided by"; rows on `main` at the D7 merge keep their standing; CODEOWNERS stated to add nothing on a single account |
+| M6 | D7 not threaded through sections 8.1, 8.6, 8.7, 14.2, 14.5, 3.1 | Added to each; also sections 4, 7.1, 7.2 |
+
+## Low findings
+
+Stale text (line "D6 immediately after D1", "OD-1 to OD-10", "reviews 1 to 7", the
+CODEOWNERS residual, the older feature-branch residual) corrected. The interim control in the
+new residual row is a convention that agents do not load: restated as an owner check plus a
+builder convention, and the OD-9 test enters the contract at the D7 merge. EG6 now diffs
+against the D7 base and lists intervening `AGENTS.md` commits. D6 check 4 requires every
+wording-file hash. Evidence-manifest rows for the D7 reviews added. OD-9's form of owner
+authorization (a bare "yes") predates 0.8.0 and is covered by the general owner-message
+definition in the glossary (section 16); not changed here.
+
+## Checks and limitations
+
+Reviewer ran the plan linters and the adapter checker (all pass) and read workflow
+triggers, secrets and permissions across the ten workflows, CODEOWNERS, ledger rows
+O45-O49 and `AGENTS.md` section 0. No GitHub API reads (fork settings, branch protection
+not checked live); D6 not built, so its mutations were not run.
