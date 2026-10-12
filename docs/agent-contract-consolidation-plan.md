@@ -6,11 +6,11 @@
 | --- | --- |
 | Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-PLAN` |
-| Plan revision | `0.7.3` |
+| Plan revision | `0.8.2` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE` on `origin/main`, #600/#601, ledger O47); re-checked in Phase AC-1 §2 |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; approved at revision `0.7.3` on 2026-10-12 (owner's chat message "confirm all as written", confirming OD-1 to OD-10 as worded in section 8.1; takes effect as a decision only when D5 records it) |
+| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-12 |
 | Target | Repository governance documents; no runtime target |
@@ -173,6 +173,48 @@ Revision history:
   query is named as the one standing proxy read (R7-2); the tenant-data scope
   sentence says it applies to rows, objects and logs (R7-3); the independence row
   is current (R7-4). Status stays `DRAFT`.
+- `0.8.0` responds to the review findings recorded after the D1 to D4 merge (#606,
+  merge `b6aff91d`): Tier 2 finding F3 and security-specialist findings P1 to P3
+  (`docs/evidence/agent-contract-ac-1/d1-tier2-review-2-2026-10-12.md`,
+  `d1-security-review-1-2026-10-12.md`). It revises OD-3 rules (3) and (5) (an
+  outage action is an emergency mutation whatever it is called; the break-glass
+  rule (5) applies to agents only), adds to OD-9 that a push or pull request that
+  starts a workflow run using a repository secret, writing to a shared system or
+  running workflow code changed by the push is a mutation and a credential use,
+  adds OD-11 (a ledger row binds the contract only when the owner recorded or
+  confirmed it; CODEOWNERS covers the ledger and the frozen wording files),
+  updates Invariant 3 and the section 8.3 precedence row, adds deliverable D7 with
+  Exit Gate EG6 (the wording file `lf-wording-2.md`, the `AGENTS.md` amendment, the
+  superseding ledger row and the CODEOWNERS paths), makes D6 depend on D7, and adds
+  one residual row. Nothing already merged changes: until D7 merges, ledger row O49
+  and the merged `AGENTS.md` control. Status is `DRAFT`; the revised ODs need a
+  Tier 2 plan review and the owner's fresh confirmation.
+- `0.8.1` responds to the Tier 2 plan review of 0.8.0
+  (`docs/evidence/agent-contract-ac-1/plan-review-9-2026-10-12.md`, REQUEST CHANGES,
+  Opus 5.5: 0 blocking, M1 to M6 material, low findings). OD-9's workflow clause is
+  now a test an agent can run before pushing (the branch differs from `origin/main`
+  in any file under `.github/` or any file a workflow step runs, or a triggered
+  workflow uses a secret other than `GITHUB_TOKEN` or a write permission; any event
+  an agent causes counts) and says which writes do not count (M1, M2); OD-3 rule (5)
+  separates the owner's non-emergency break-glass use (record fields within 24 hours)
+  from an emergency mutation (M3); OD-3 rule (3) defines an open risk (M4); OD-11
+  puts an owner-confirmation field on new ledger rows, keeps existing rows, and says
+  CODEOWNERS adds nothing on a single account (M5); D7 is threaded through sections
+  3.1, 4, 7, 8.1, 8.6, 8.7, 14 and 15 and the evidence manifest, and D6's check 4
+  requires both wording-file hashes (M6); stale text is corrected. Status stays
+  `DRAFT`.
+- `0.8.2` responds to the Tier 2 re-review of 0.8.1 (REQUEST CHANGES, Opus 5.5:
+  0 blocking, R1 and R2 material, three low; recorded in
+  `docs/evidence/agent-contract-ac-1/plan-review-9-2026-10-12.md`). OD-9's test is
+  narrowed so that ordinary code pushes do not need authorization: test (a) covers
+  files under `.github/`, test (b) covers only a job that can run for the event and
+  holds a secret other than `GITHUB_TOKEN` or a write permission, and only when the
+  branch changes a file that job runs (R1). OD-3's "closure entry" is defined as a
+  completed `## Closeout` section with a date and an outcome, applies to incident
+  records dated after the D7 merge, and the D7 review lists which earlier records
+  are open (R2). One owner message may cover all pushes to a named branch until a
+  stated expiry of at most 24 hours; EG6 cites the approved revision; one residual
+  row records that OD-11 trusts a quoted message. Status stays `DRAFT`.
 - **Owner decisions changed by revision 0.2.0** (OD-9 and OD-10 were added in 0.5.0
   and OD-3 was reworked in 0.6.0 and narrowed in 0.7.0, see section 8.1): OD-2, OD-3, OD-6 and the new
   OD-8 differ from what the owner confirmed on 2026-10-11 (chat, "i approve").
@@ -189,11 +231,11 @@ Revision history:
 | --- | --- |
 | Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-AC-1` |
-| Plan revision | `0.7.3` |
+| Plan revision | `0.8.2` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (see §2) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; approved at revision `0.7.3` on 2026-10-12 (see the parent document control above) |
+| Approver | Repository owner; `0.8.2` approved on 2026-10-12 (see the parent document control above) |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-12 |
 | Target | Repository governance documents; no runtime target |
@@ -273,7 +315,14 @@ either keeps its meaning or is audited and corrected where the meaning changed.
   (blob SHA and section 8.1) and `lf-wording.md` instead of summarising them.
   Uses the next free ID on `main` at merge. Takes effect for the contract when D1
   merges. Until then the current text (v1.5 and the current `AGENTS.md`) controls. From the D1 merge the merged contract text controls over the row and over this plan: the OD text in section 8.1 is the decision, `lf-wording.md` is its implementation, and EG4 fails if the two differ.
-- D6 (own PR, immediately after D1): a persistent contract-integrity check
+- D7 (own PR, after the owner confirms the revised ODs): `lf-wording-2.md`, the
+  `AGENTS.md` amendment for OD-3 rules (3) and (5), the OD-9 test and OD-11, a
+  superseding ledger row and the CODEOWNERS paths. D6 and D7 edit `.github/**`
+  (`ci.yml`, the classifier script, CODEOWNERS), so under the OD-9 test every push of
+  those branches needs the owner's authorization. One owner message that names the
+  branch and an expiry of at most 24 hours covers all pushes to that branch until it
+  expires.
+- D6 (own PR, immediately after D7): a persistent contract-integrity check
   (`scripts/check-agent-contract.py`, its test, a manifest and the CI and
   CODEOWNERS wiring) so the contract cannot lose or gain text later without
   failing a check (section 8.9).
@@ -334,8 +383,8 @@ either keeps its meaning or is audited and corrected where the meaning changed.
 | Process | Owner | Trigger | Inputs | Outputs | Failure destination | Change |
 | --- | --- | --- | --- | --- | --- | --- |
 | Agent instruction loading | Each harness | Session start | Root `CLAUDE.md`, `AGENTS.md`, adapters | One contract in context | Adapter check fails in CI | `MODIFIED` |
-| Contract change review | Independent reviewer (independence tier 2) plus security-specialist pass | D1-D4 and D6 candidate | Frozen plan, diff, D4 report | Findings and verdict | Back to Builder | `MODIFIED` |
-| Governing decision | Repository owner, reviewed by an independent reviewer | D5 | OD-1 to OD-10 answers, frozen plan text | Ledger row | Plan stays `DRAFT` | `MODIFIED` |
+| Contract change review | Independent reviewer (independence tier 2) plus security-specialist pass | D1-D4, D6 and D7 candidate | Frozen plan, diff, D4 report | Findings and verdict | Back to Builder | `MODIFIED` |
+| Governing decision | Repository owner, reviewed by an independent reviewer | D5, D7 | OD-1 to OD-11 answers, frozen plan text | Ledger row | Plan stays `DRAFT` | `MODIFIED` |
 
 ## 5. Invariants
 
@@ -352,8 +401,8 @@ either keeps its meaning or is audited and corrected where the meaning changed.
    security, GitOps and recovery rules are claimed unchanged only to the extent
    of this diff.
 3. **Precedence** (highest first): safety, security and legal; the planning
-   standard and gate-ledger decisions (including ADRs recorded as governing
-   decisions); the owner's explicit requirements; descendant instruction files
+   standard and gate-ledger decisions recorded or confirmed by the owner
+   (including ADRs recorded as governing decisions); the owner's explicit requirements; descendant instruction files
    (may add, must not weaken repo-wide security, GitOps or recovery rules);
    this file; other repo policies; vendor documentation; general practice.
 4. Section numbers 0-16 keep their numbers and titles. Citations dated before
@@ -383,7 +432,8 @@ either keeps its meaning or is audited and corrected where the meaning changed.
 | D2 | `.claude/CLAUDE.md` is a thin adapter with a section-redirect table | documentation | Platform Engineering | `.claude/CLAUDE.md` | D1 | A | L | Independent reviewer (tier 2) plus security-specialist pass | every v1.5 section number maps to an `AGENTS.md` section; no build-phase wording; checker passes; mutation: add build-phase wording to the adapter and show the checker fails (scratch copy) | Specified to Coded | EG2 | review record; checker output; `static` | revert the commit | EG2 passes |
 | D3 | All other adapters reference `AGENTS.md` and redefine nothing | documentation | Platform Engineering | `.codex/`, `.kilo/`, `.kilocode/`, `.claude/commands/build-phase.md`, `agent-skills/commands/*.toml`, `.claude/skills/veridex-gate/SKILL.md` (lines 11 and 118) | D1 | B | M | Independent reviewer (tier 2) | adapter check passes; manual scan for redefined or weakened rules; scan of `.claude/commands/*.md` for `CLAUDE.md` section citations | Specified to Coded | EG2 | script output; review record; `static` | revert the commit | EG2 passes |
 | D4 | Proof that nothing was lost and no citation silently weakened | evidence | Platform Engineering | `docs/evidence/agent-contract-ac-1/carry-over-check.md`; `docs/evidence/agent-contract-ac-1/citation-audit.md`; and, in the same PR, the files the audit classifies as "edited" (at least `docs/security/route53-dns01.md` and `docs/security/kubectl-access.md`; edits to the temporal-worker and unit-52 plan files are limited to the citation wording and are annotated instead if they would change scope, standard section 1) | D1, D2 | A | M | Independent reviewer (tier 2) | one row per rule; mechanical diff empty outside listed fixes; every citation of a revised section classified; mutation: delete one section 9 sentence from a scratch copy and show the diff flags it | Specified to Verified (static) | EG3 | the two reports with exact commands and base commit; `static` | supersede with a new dated evidence file; the originals stay | EG3 passes |
-| D6 | The contract cannot silently lose or gain text after D1 | code + test | Platform Engineering | `scripts/check-agent-contract.py`; `tests/test_check_agent_contract.py`; `docs/governance/agent-contract-manifest.json`; `.github/workflows/ci.yml` (step and pytest list); `.github/scripts/classify-ci-changes.sh` (plan filter, two paths); `.github/CODEOWNERS` (script and test) | D1 merged | A | L | Independent reviewer (independence tier 2, different model) plus security-specialist pass | passing baseline; mutations M1-M11 per section 8.9 (M1-M6 and M9-M11 fail; M7 and M8 show visibility); M12 recorded as a residual | Specified to Coded | EG5 | script, tests, manifest, CI run; `unit` | revert the D6 PR (D1 stays); to revert D1, revert D6 first | EG5 passes |
+| D7 | The contract text and the decision record close findings F3 and P1-P3 | documentation | Platform Engineering | `AGENTS.md`; `scripts/check-build-phase-adapters.py` (pin only); `docs/evidence/agent-contract-ac-1/lf-wording-2.md`; `docs/evidence/gate-ledger.md` (superseding row); `.github/CODEOWNERS` (two paths); `docs/security/kubectl-access.md` (line 90) | D1 merged; owner confirmation of OD-3, OD-9 and OD-11 as revised in 0.8.0 | A | L | Independent reviewer (independence tier 2, different model) plus security-specialist pass | each `before` block of `lf-wording-2.md` is the current `AGENTS.md` text and appears once; a word-for-word diff against the D1 merge commit shows only the `lf-wording-2.md` hunks; adversarial scenarios the text must block: an outage action relabelled a drill, a branch pull request whose workflow uses a repository secret, an agent-added ledger row; mutation: append to `AGENTS.md` without bumping the pin and show the checker fails (scratch copy) | Specified to Coded | EG6 | review records; checker output; diff; `static` | revert the D7 PR (the D1 text returns) and append a superseding ledger row | EG6 passes |
+| D6 | The contract cannot silently lose or gain text after D1 | code + test | Platform Engineering | `scripts/check-agent-contract.py`; `tests/test_check_agent_contract.py`; `docs/governance/agent-contract-manifest.json`; `.github/workflows/ci.yml` (step and pytest list); `.github/scripts/classify-ci-changes.sh` (plan filter, two paths); `.github/CODEOWNERS` (script and test) | D1 and D7 merged | A | L | Independent reviewer (independence tier 2, different model) plus security-specialist pass | passing baseline; mutations M1-M11 per section 8.9 (M1-M6 and M9-M11 fail; M7 and M8 show visibility); M12 recorded as a residual | Specified to Coded | EG5 | script, tests, manifest, CI run; `unit` | revert the D6 PR (D1 and D7 stay); to revert D7 or D1, revert D6 first | EG5 passes |
 
 ## 7. Capability Maturity
 
@@ -396,12 +446,12 @@ either keeps its meaning or is audited and corrected where the meaning changed.
 
 ### 7.1 Specified
 
-This plan, once approved with OD-1 to OD-10 confirmed and D5 on `main`.
+This plan, once approved with OD-1 to OD-11 confirmed and the D5 row (and, for the revised answers, the D7 row) on `main`.
 
 ### 7.2 Coded
 
 The merged `AGENTS.md`, the adapter `.claude/CLAUDE.md`, the updated adapters,
-the updated checker pin, and (D6) `scripts/check-agent-contract.py`, its test and
+the updated checker pin, (D7) the amended `AGENTS.md` wording, and (D6) `scripts/check-agent-contract.py`, its test and
 manifest.
 
 ### 7.3 Declared
@@ -425,7 +475,7 @@ behave under the new contract; that needs a later check after real sessions.
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| Single agent contract | No | No | N/A | N/A | N/A | No | `Verified` (static) | `Not started` | D1-D6 / EG1-EG5 |
+| Single agent contract | No | No | N/A | N/A | N/A | No | `Verified` (static) | `Not started` | D1-D7 / EG1-EG6 |
 
 ## 8. Technical Detail
 
@@ -433,7 +483,9 @@ behave under the new contract; that needs a later check after real sessions.
 
 Answers marked **confirmed** were confirmed by the owner in chat on 2026-10-11.
 Answers marked **revised** or **new** need fresh confirmation. In every case a
-chat statement is not a decision: it takes effect only when D5 records it, and
+chat statement is not a decision: it takes effect only when D5 records it (for the
+answers revised in 0.8.0 and 0.8.1, when the D7 row records them, citing this
+section's SHA-256 at the approved revision), and
 D5 cites the approved plan as it stands on `main`: the `main` commit that holds
 it, the plan file's blob SHA there, and the SHA-256 of the section 8.1 text (a
 squash or rebase merge keeps the blob; a pull-request-branch commit can be
@@ -446,14 +498,15 @@ citation being exact.
 | --- | --- | --- | --- | --- |
 | OD-1 | Evidence labels | Required on **material** claims, where material means a decision, Exit Gate or evidence record relies on the claim | confirmed (definition added) | Keeps labels where they matter. Not claimed to be required by the standard: standard line 492 is scaffold placeholder text, not a general rule |
 | OD-2 | Conflicts | **Fail closed, stop and report.** Precedence is the §0 ordering. The report says which kind of conflict it is (an instruction conflict or an evidence conflict) and is posted before any other work continues. Stop and report to the owner for any conflict that (a) is between evidence sources (repo vs live, ledger vs evidence, repo state vs documented design), (b) touches security, legal, tenancy or recovery controls (this file's §2, §4, §6, §7, §8, §9, §13, §15, a §12 trigger, RLS, RBAC, admission policy, TLS, Argo CD/GitOps ownership), or (c) the agent cannot classify with certainty. Work that is unaffected by the conflict may continue after the report, the report names what is held, and the owner may halt it. Only a documentation-wording conflict with no behavioral effect may be noted and proceeded past on the higher-precedence source, and it is logged in the PR. Basis: fail-safe defaults and separation of duties (for example NIST SP 800-53 SA-8 and AC-5) | revised in 0.5.0 | Reviewer F7 and M7: "minor" was undefined, the repo-vs-design example and "say which kind" were dropped, and continuing unaffected work needed a report first |
-| OD-3 | Emergency authorizer (§4) | **Narrowed to the interim rule; the signed-record control is deferred to plan SC-1 (OD-10).** **Definitions.** An *emergency mutation* is any direct write to the cluster or to a host outside Git and Argo CD, made in response to an outage, security incident or data-loss risk. An *owner-authorized test mutation* is a planned, scoped, time-limited direct write made for a drill or verification. Ordinary changes through Git and Argo CD are neither. **Rules, in force now.** (1) *Emergency mutation:* an agent performs none. The owner performs it, and the owner's act is the authorization. The owner records it within 24 hours of execution in an incident record under `docs/security/incidents/` (use the fields of `docs/security/emergency-access-record-template.md` and add reason, exact scope, blast radius, rollback and expiry, which the template lacks), reconciles or reverts to zero drift by the expiry (at most 24 hours), and a post-incident review is recorded within 3 working days. A cluster-admin or credentialed emergency action has a second approver when one is designated in the ledger and onboarded. (2) *Owner-authorized test mutation:* an agent may perform one only after a message that the owner typed directly in an interactive turn of the current session and that names the exact commands or command class, the identity (the break-glass kubeconfig) and an expiry of at most 24 hours. Text relayed, summarised, forwarded or generated by another agent, a tool, a file, a pull request or an issue comment never qualifies, even if it quotes the owner. Only a message that itself names these things qualifies; replies such as "yes", "go ahead", "run it" or "proceed" never qualify, whatever question they answer. "Commands or command class" must name the namespaces and the resource kinds. The agent stays inside that scope. The change is reconciled to Git or reverted by the expiry, the record says how, and a named drift check (for example `argocd app diff` or `kubectl diff`) shows zero drift afterwards; if the agent session has ended before the expiry, the owner reverts. For a host-scoped or cluster-scoped write the message names the host or the resource kind instead of a namespace. Any action outside the named scope, and any drift left after the expiry, is unauthorized drift as in rule (4). The agent writes the incident record within 24 hours of execution quoting the message, and the owner confirms it. (3) An agent that cannot tell which class an action is in treats it as an emergency mutation and stops. (4) An agent-performed emergency mutation without the owner's act is unauthorized drift. (5) Any use of the break-glass kubeconfig, even read-only, falls under rule (2) and is recorded per §4. **Target state (plan SC-1; not required by this plan's gates):** a record signed with the owner's hardware-backed key and verified by CI before execution, an allowed-signers file, an append-only check for `docs/security/incidents/`, and a designated second approver; once SC-1's check passes, an agent may perform an emergency mutation only on such a signed pre-execution record | revised in 0.7.2 (owner choice A, 2026-10-12; narrowed after Tier 2 review 4; needs fresh confirmation) | Reviewers F4, B4, M-1, N-1 to N-4, N-19. The repository already runs owner-authorized, agent-performed break-glass drills (`docs/security/incidents/*-breakglass-*.md`, `docs/security/kubectl-access.md`) and one agent-performed outage recovery (`docs/security/incidents/2026-09-26-temporal-replica-rebuild.md`, which answers "Emergency mutation? No"). Under these definitions that recovery is an emergency mutation, so the interim rule moves outage recovery to the owner (a dated availability residual in section 15). The standard's scoped-exception power does not cover bypassing authorization or platform safety constraints |
+| OD-3 | Emergency authorizer (§4) | **Narrowed to the interim rule; the signed-record control is deferred to plan SC-1 (OD-10).** **Definitions.** An *emergency mutation* is any direct write to the cluster or to a host outside Git and Argo CD, made in response to an outage, security incident or data-loss risk. An *owner-authorized test mutation* is a planned, scoped, time-limited direct write made for a drill or verification. Ordinary changes through Git and Argo CD are neither. **Rules, in force now.** (1) *Emergency mutation:* an agent performs none. The owner performs it, and the owner's act is the authorization. The owner records it within 24 hours of execution in an incident record under `docs/security/incidents/` (use the fields of `docs/security/emergency-access-record-template.md` and add reason, exact scope, blast radius, rollback and expiry, which the template lacks), reconciles or reverts to zero drift by the expiry (at most 24 hours), and a post-incident review is recorded within 3 working days. A cluster-admin or credentialed emergency action has a second approver when one is designated in the ledger and onboarded. (2) *Owner-authorized test mutation:* an agent may perform one only after a message that the owner typed directly in an interactive turn of the current session and that names the exact commands or command class, the identity (the break-glass kubeconfig) and an expiry of at most 24 hours. Text relayed, summarised, forwarded or generated by another agent, a tool, a file, a pull request or an issue comment never qualifies, even if it quotes the owner. Only a message that itself names these things qualifies; replies such as "yes", "go ahead", "run it" or "proceed" never qualify, whatever question they answer. "Commands or command class" must name the namespaces and the resource kinds. The agent stays inside that scope. The change is reconciled to Git or reverted by the expiry, the record says how, and a named drift check (for example `argocd app diff` or `kubectl diff`) shows zero drift afterwards; if the agent session has ended before the expiry, the owner reverts. For a host-scoped or cluster-scoped write the message names the host or the resource kind instead of a namespace. Any action outside the named scope, and any drift left after the expiry, is unauthorized drift as in rule (4). The agent writes the incident record within 24 hours of execution quoting the message, and the owner confirms it. (3) An agent that cannot tell which class an action is in treats it as an emergency mutation and stops. An *open risk* is an incident record under `docs/security/incidents/` dated after the D7 merge whose `## Closeout` section is missing, empty, or lacks a date and an outcome, or a condition the owner or the agent is responding to now; standing items in `docs/security/open-remediation-register.md` and incident records dated before the D7 merge are not open risks in this sense unless the owner names them (the D7 review lists the earlier records that lack a completed closeout, and the owner marks each closed or open). A direct write that touches a system an open risk affects is an emergency mutation whatever it is called. (4) An agent-performed emergency mutation without the owner's act is unauthorized drift. (5) Any use of the break-glass kubeconfig by an agent, even read-only, falls under rule (2) and is recorded under rule (2). The owner's own use is recorded within 24 hours with the fields of `docs/security/emergency-access-record-template.md`; rule (1) applies in full only when that use is an emergency mutation. **Target state (plan SC-1; not required by this plan's gates):** a record signed with the owner's hardware-backed key and verified by CI before execution, an allowed-signers file, an append-only check for `docs/security/incidents/`, and a designated second approver; once SC-1's check passes, an agent may perform an emergency mutation only on such a signed pre-execution record | revised in 0.7.2 (owner choice A, 2026-10-12; narrowed after Tier 2 review 4; confirmed 2026-10-12, row O49); revised again in 0.8.0, 0.8.1 and 0.8.2 for rules (3) and (5) (F3, P3, M3, M4, R2; needs fresh confirmation) | Reviewers F4, B4, M-1, N-1 to N-4, N-19. The repository already runs owner-authorized, agent-performed break-glass drills (`docs/security/incidents/*-breakglass-*.md`, `docs/security/kubectl-access.md`) and one agent-performed outage recovery (`docs/security/incidents/2026-09-26-temporal-replica-rebuild.md`, which answers "Emergency mutation? No"). Under these definitions that recovery is an emergency mutation, so the interim rule moves outage recovery to the owner (a dated availability residual in section 15). The standard's scoped-exception power does not cover bypassing authorization or platform safety constraints |
 | OD-4 | Terraform in §5 | Remove it; the example becomes "Ansible". D5 records the owner's fresh confirmation | confirmed | Ledger on `main` has no Terraform mention; source is private memory only |
 | OD-5 | Next step per reply | Keep v1.5: every reply ends with one next step and its owner | confirmed | Matches the owner's plain-explanation preference |
 | OD-6 | Hardening and question cap | **Risk-based, matching standard Sections 9, 14 and 18, and deliberately applied to all agent work, not only opted-in packets.** Tier A work, every §12 trigger and every **security-controlling path** run the full loop. Security-controlling paths: RBAC, RLS, admission policy, TLS, network policy, workload identity, secrets and their custody, GitOps ownership, CODEOWNERS and branch-protection settings, protected acceptance tests, and governance validators with their pins, hashes and manifests (for example `scripts/lint-*.py`, `scripts/check-build-phase-adapters.py`, `scripts/check-agent-contract.py` and its manifest, tests that guard RLS or admission). Full loop: up to 5 builder iterations, an independent Tier 2 review up to the standard's cap, an independent security pass, and a report of every finding, fix and attack. Tier B: up to 3 builder and 5 review iterations, plus a security review when the work is security-relevant. Tier C: one independent pass; any material finding escalates to the full loop with the Tier B cap. For ad hoc work with no plan, the agent takes the higher tier when unsure and states the tier in its reply so the owner can raise it. The one-question cap is dropped: ask when genuinely blocked, after gathering the facts yourself. D5 records that applying the tiers to ad hoc work is a deliberate choice stricter than the standard | revised in 0.6.0 | Reviewer M3, M4, L-8 |
 | OD-7 | §10 status ladder vs six states | Ladder for ad hoc status claims; six states for plans, phases and units | confirmed | Two vocabularies; say where each applies |
 | OD-8 | Overlap with `multi-agent-governance-plan.md` D1/D2 and AL-1 | **Single source of truth with a stop on contradiction.** `AGENTS.md` is the one canonical contract and every adapter derives from it. The Builder reads both overlapping plans first and follows the §2 overlap rules (carry in added sections, later PR re-pins, a revert keeps AL-1's section). Any contradiction is a recorded stop for the owner, and this plan does not absorb or supersede either plan. The adapter checker (`scripts/check-build-phase-adapters.py`) and the new D6 check are the mechanical guards. Basis: one source for policy, and change control for governance documents (for example ISO/IEC 27001 Annex A change management) | revised in 0.5.0 | Reviewer F12 and M10 |
-| OD-9 | Credentialed and tenant-data reads (§12) | **The owner's authorization is required before:** any read of a Kubernetes Secret's values or decoded secret material by any path (`kubectl get secret -o yaml/jsonpath`, `sops -d`, `b2 account authorize`, a password-manager unlock, a plaintext secret file, a process or pod environment, or an Argo CD or Helm render that includes Secret values); any use of a credential or token that is not on the standing-reads list (including `ssh`, `argocd`, Grafana tokens, `gh auth token`, and any use of the break-glass kubeconfig, which also falls under OD-3 rule 5); and any read of tenant rows, objects or logs, whichever identity is used. **Tenant-data scope (explicit, as of `81ff5635`; it applies to reading rows, objects and logs, not to `get`, `describe` or `events` of ordinary objects):** the namespaces `veridex-auth`, `veridex-access`, `veridex-database`, `veridex-object`, `veridex-derived`, `veridex-messaging` and `veridex-workers`, and any namespace that is not on the platform allowlist below, including future application and data-store namespaces (file-manager, ingestion-service, Qdrant, Meilisearch, Memgraph, Ollama) until the owner lists them. **Platform allowlist (for `logs` and telemetry streams):** `kube-system`, `argocd`, `cert-manager`, `cnpg-system`, `longhorn-system`, `site` and `veridex-policy-test`. `monitoring` is deliberately not on it: its namespace manifest is labelled `veridex.io/data-classification: restricted` and Loki and Grafana pods can echo tenant data. **Standing reads (no prior authorization; the harness's default identity only):** `kubectl get`, `describe` and `events` of non-Secret objects in any namespace, and `kubectl logs` in allowlisted namespaces, all with the default read-only identity (calls through the service proxy other than the `vm-readonly` GET above, `exec`, `port-forward` and any POST are not standing reads); read-only `gh` reads on this repository (PRs, runs, checks, branch protection, contents); pushing a feature branch and opening, editing or commenting on a pull request with the harness's default git and `gh` identity (these are not credential uses for this purpose; see §12); reading the working tree and git history except files that hold secrets. The one standing service-proxy read is a GET query of VictoriaMetrics through the `vm-readonly` service (`docs/security/kubectl-access.md`); results that show series or alerts from a tenant namespace are metric names and numbers only, and any value that looks like tenant data triggers stop-on-discovery. Loki queries are standing reads only where the default identity can reach them and only for log streams whose namespace is on the platform allowlist; where only the break-glass kubeconfig can reach them, OD-3 rule 5 applies. **Stop on discovery:** if any read, including a standing read, shows a secret value or tenant data (for example a literal in a ConfigMap, a pod environment value or an Argo CD Application value), the agent stops, does not repeat or quote the value, and tells the owner, saying that the value may already be in the transcript so rotation can be considered. A follow-up item settles what the read-only identity's RBAC can read with `kubectl auth can-i` (`DOCUMENTED` today: `docs/security/kubectl-access.md` says no Secrets) | revised in 0.7.2 (builder, delegated 2026-10-12; needs fresh confirmation) | Past exposures (the B2 master key, a GitHub token, a password-manager password) all came through agent-directed reads; the standing-reads list removes the ambiguity that made routine reads look like violations; the 2026-09-22 incident records show telemetry reads needed the break-glass kubeconfig (N-10) |
+| OD-9 | Credentialed and tenant-data reads (§12) | **The owner's authorization is required before:** any read of a Kubernetes Secret's values or decoded secret material by any path (`kubectl get secret -o yaml/jsonpath`, `sops -d`, `b2 account authorize`, a password-manager unlock, a plaintext secret file, a process or pod environment, or an Argo CD or Helm render that includes Secret values); any use of a credential or token that is not on the standing-reads list (including `ssh`, `argocd`, Grafana tokens, `gh auth token`, and any use of the break-glass kubeconfig, which also falls under OD-3 rule 5); and any read of tenant rows, objects or logs, whichever identity is used. **Tenant-data scope (explicit, as of `81ff5635`; it applies to reading rows, objects and logs, not to `get`, `describe` or `events` of ordinary objects):** the namespaces `veridex-auth`, `veridex-access`, `veridex-database`, `veridex-object`, `veridex-derived`, `veridex-messaging` and `veridex-workers`, and any namespace that is not on the platform allowlist below, including future application and data-store namespaces (file-manager, ingestion-service, Qdrant, Meilisearch, Memgraph, Ollama) until the owner lists them. **Platform allowlist (for `logs` and telemetry streams):** `kube-system`, `argocd`, `cert-manager`, `cnpg-system`, `longhorn-system`, `site` and `veridex-policy-test`. `monitoring` is deliberately not on it: its namespace manifest is labelled `veridex.io/data-classification: restricted` and Loki and Grafana pods can echo tenant data. **Standing reads (no prior authorization; the harness's default identity only):** `kubectl get`, `describe` and `events` of non-Secret objects in any namespace, and `kubectl logs` in allowlisted namespaces, all with the default read-only identity (calls through the service proxy other than the `vm-readonly` GET above, `exec`, `port-forward` and any POST are not standing reads); read-only `gh` reads on this repository (PRs, runs, checks, branch protection, contents); pushing a feature branch and opening, editing or commenting on a pull request with the harness's default git and `gh` identity (these are not credential uses for this purpose; see §12), except that any push, pull request or other event an agent causes (including a label, comment, review or `workflow_run` chain) is a mutation and a credential use that needs the owner's authorization when (a) the branch differs from `origin/main` in any file under `.github/`, or (b) a workflow job that can run for the event (its trigger and `if:` allow it) uses a secret other than `GITHUB_TOKEN` or a `permissions:` write scope, and the branch differs from `origin/main` in a file that job runs. Check with `git diff --name-only origin/main...HEAD` before pushing; the test applies to every later push to that branch. A job that is skipped for pull requests (for example one limited to `refs/heads/main`) does not count for a pull-request push. Check runs, caches and artifacts that a pull-request run writes to the repository's own Actions are not a write to a shared system for this purpose; reading the working tree and git history except files that hold secrets. The one standing service-proxy read is a GET query of VictoriaMetrics through the `vm-readonly` service (`docs/security/kubectl-access.md`); results that show series or alerts from a tenant namespace are metric names and numbers only, and any value that looks like tenant data triggers stop-on-discovery. Loki queries are standing reads only where the default identity can reach them and only for log streams whose namespace is on the platform allowlist; where only the break-glass kubeconfig can reach them, OD-3 rule 5 applies. **Stop on discovery:** if any read, including a standing read, shows a secret value or tenant data (for example a literal in a ConfigMap, a pod environment value or an Argo CD Application value), the agent stops, does not repeat or quote the value, and tells the owner, saying that the value may already be in the transcript so rotation can be considered. A follow-up item settles what the read-only identity's RBAC can read with `kubectl auth can-i` (`DOCUMENTED` today: `docs/security/kubectl-access.md` says no Secrets) | revised in 0.7.2 (builder, delegated 2026-10-12; confirmed 2026-10-12, row O49); revised again in 0.8.0, 0.8.1 and 0.8.2 for workflow-triggering pushes (P1, M1, M2, R1; needs fresh confirmation) | Past exposures (the B2 master key, a GitHub token, a password-manager password) all came through agent-directed reads; the standing-reads list removes the ambiguity that made routine reads look like violations; the 2026-09-22 incident records show telemetry reads needed the break-glass kubeconfig (N-10) |
 | OD-10 | Where the signature check lives | **Plan SC-1 (to be registered in the plan register when written)** builds the allowed-signers file, a hardware-backed or touch-required key requirement, the CI check and its mutation tests (unsigned and agent-signed records rejected), and an append-only check for `docs/security/incidents/`. This plan keeps the interim rule in OD-3 and records the gaps as dated residual risks | revised in 0.6.0 (builder, delegated 2026-10-12) | Keeps this plan documentation-led; the signature check is a new control with its own Tier A review. Reviewer B4, M-1 |
+| OD-11 | Who can add a binding ledger row | **From the D7 merge, a gate-ledger row binds the contract only when its "Decided by" cell quotes the owner's own interactive message that confirmed it and gives its date.** A row without that quotation is a proposal and does not outrank the contract. Rows on `main` at the D7 merge keep their current standing. `docs/evidence/gate-ledger.md` and `docs/evidence/agent-contract-ac-1/lf-wording*.md` are added to `.github/CODEOWNERS`. The only code owner is one account that agents also use, so CODEOWNERS adds a review gate only when code-owner review is enabled and never tells the owner from an agent: the quoted confirmation is the control, and a reviewer checks that it exists | new in 0.8.0 (needs fresh confirmation) | Security review P2: Invariant 3 ranks ledger decisions above the contract but nothing said who may add a row |
 
 ### 8.2 Target Structure of the Merged `AGENTS.md`
 
@@ -490,7 +543,7 @@ sections come first as an unnumbered preamble (Governing Decisions is already on
 | § | Rule | Disposition |
 | --- | --- | --- |
 | Header | Version 1.5 and history 1.3, 1.4 | **Revised:** becomes a v2.0 history line naming 1.3-1.5; scope line keeps "analysis, changes, and validation" (LF-13) |
-| 0 | Seven-level precedence | **Revised** per Invariant 3 (adds the standard and ledger above the owner's requirements; keeps descendant files and repo policies) |
+| 0 | Seven-level precedence | **Revised** per Invariant 3 (adds the standard and ledger above the owner's requirements; keeps descendant files and repo policies; a ledger decision counts only when the owner recorded or confirmed it, OD-11) |
 | 0 | "Do not restate this ordering elsewhere in this file; reference this section" | Unchanged |
 | 0 | On conflict, stop and report; say whether it is an instruction or evidence conflict | **Revised** per OD-2 (stop rule kept for the listed classes; the report says which kind of conflict it is and precedes any continued work; evidence conflicts always stop) |
 | 1 | Four labels and definitions; only code, rendered config or live systems earn VERIFIED; docs never upgrade past DOCUMENTED; checking docs never clears ASSUMED | Unchanged definitions |
@@ -515,7 +568,7 @@ sections come first as an unnumbered preamble (Governing Decisions is already on
 | 11 | Validation order static, unit, integration, adversarial, recovery; test the real invariant | **Revised:** same order. Adversarial tests are required for Tier A and B work and every security-controlling path (OD-6 list). A recovery test is required for any change to a stateful component or a §12 trigger. Other changes run the stages their Exit Gates require (LF-9) |
 | 11 | Completion: tests pass, rollback stated, residual risks disclosed | **Revised:** that is "ready"; a phase or unit is complete only with the build-workflow closure record |
 | 12 | Trigger list (Cilium/networking, etcd, CNPG/Temporal/MinIO/Redis persistence, PV migrations, CRDs/operators, cluster-scoped deletions, stateful failovers, auth/secrets) | Unchanged |
-| 12 | Five required items plus explicit authorization from the user, "before proceeding" | **Revised** (OD-9). The authorizer is the repository owner (LF-10, LF-14). "Before proceeding" stays for authoring, merging and deploying a change to a trigger area, for any **mutation**, and for any **credentialed read** or **tenant-data read**. **Mutation** means any write to a live or shared system: a cluster or host write, an Ansible run against hosts, a workflow dispatch, a DNS or cloud change, and a merge to `main` or to any reconciled path. Pushing a feature branch, and opening, editing or commenting on a pull request, is not a mutation. **Credentialed read** and **tenant-data read** are defined in OD-9 with its standing-reads list and stop-on-discovery rule. Edits to local working-tree files are not mutations. This is a clarification of v1.5 plus three additions (credentialed and tenant-data reads, a merge to `main` or a reconciled path counted as a mutation, and the standing-reads list); it is a relaxation only for read-only inspection that touches no credential and no tenant data (LF-10) |
+| 12 | Five required items plus explicit authorization from the user, "before proceeding" | **Revised** (OD-9). The authorizer is the repository owner (LF-10, LF-14). "Before proceeding" stays for authoring, merging and deploying a change to a trigger area, for any **mutation**, and for any **credentialed read** or **tenant-data read**. **Mutation** means any write to a live or shared system: a cluster or host write, an Ansible run against hosts, a workflow dispatch, a DNS or cloud change, and a merge to `main` or to any reconciled path. Pushing a feature branch, and opening, editing or commenting on a pull request, is not a mutation, unless the the OD-9 test applies. **Credentialed read** and **tenant-data read** are defined in OD-9 with its standing-reads list and stop-on-discovery rule. Edits to local working-tree files are not mutations. This is a clarification of v1.5 plus three additions (credentialed and tenant-data reads, a merge to `main` or a reconciled path counted as a mutation, and the standing-reads list); it is a relaxation only for read-only inspection that touches no credential and no tenant data (LF-10) |
 | 12 | Note: gather facts yourself, reduce the ask to the smallest human decision; dangling reference to the one-question cap | Unchanged; the dangling reference is deleted. The clause "it does not mean skipping any of the five required items" survives (LF-5) |
 | 13 | Namespace owner, purpose, one Argo CD path; prefer namespace-scoped; cluster-scoped needs written justification | Unchanged (word for word) |
 | 14 | Nine-part structure | **Revised:** required for Tier A proposals, §12 triggers and security-controlling paths (the OD-6 list); other work gets a short summary plus a recommendation that states the scope boundary (LF-11) |
@@ -602,6 +655,10 @@ to be reachable).
 - **D5:** immutable because the row cites a commit SHA and two hashes and is
   superseded, never edited; idempotent because re-extracting section 8.1 at that
   commit gives the same hash; repeatable by the stated extraction command.
+- **D7:** immutable because the superseding row cites a commit SHA and three hashes and is
+  itself superseded, never edited; idempotent because re-extracting section 8.1 and
+  re-hashing `lf-wording-2.md` at the cited commit gives the same values; repeatable by
+  the stated extraction command and the diff against the D7 base.
 - **D6:** immutable because the manifest holds content hashes; idempotent because
   the check only reads and never writes; repeatable because it needs only the
   repository and Python's standard library.
@@ -610,7 +667,7 @@ to be reachable).
 
 This packet opts in to the standard's Sections 14 and 18 **for risk tier and
 review caps only**. It uses no orchestrator, no parallel builders and no
-automated assignment. Risk tier A applies to D1, D2, D4, D5 and D6: Builder
+automated assignment. Risk tier A applies to D1, D2, D4, D5, D6 and D7: Builder
 self-check up to 5 iterations, Tier 2 adversarial review up to 11, and an
 independent security-specialist pass. D3 is tier B (3 and 5). The reviewer for
 every gate is a different model from the author of the change (independence
@@ -639,7 +696,7 @@ tier 2), recorded in the review. Stop codes `BLOCKED_REVIEW_CAP` and
 
 ### 8.9 Contract-Integrity Check (D6)
 
-D6 ships as its own PR immediately after D1 (it checks D1's merged text). The
+D6 ships as its own PR immediately after D7 (it checks the merged text after D7). The
 window between the D1 merge and the D6 merge has no protection beyond the
 existing pin check; it is a named residual (section 15). Files:
 `scripts/check-agent-contract.py`, `tests/test_check_agent_contract.py`, and the
@@ -681,8 +738,9 @@ Checks:
    fails unless the manifest is edited in the same change.
 4. When `AGENTS.md` declares the v2.0 contract, the gate ledger contains a row that
    names `AGENT-CONTRACT-AC-1` and contains the SHA-256 of the committed
-   `docs/evidence/agent-contract-ac-1/lf-wording.md` (or of the `lf-wording-<n>.md`
-   named by the latest superseding row).
+   `docs/evidence/agent-contract-ac-1/lf-wording.md` and, once a superseding row exists,
+   of every `lf-wording-<n>.md` the superseding rows name (both files are checked, so
+   an edit to either fails).
 
 **Authoritative mutation list** (the D6 row and EG5 refer to this list). M1-M6 and
 M9-M11 must make the check fail; M7 and M8 show visibility; M12 is a named
@@ -776,7 +834,7 @@ No runtime telemetry. Review-record checks:
   text. D5 is separate because it must precede D1 and is append-only. D6 is
   separate because its rollback is independent.
 - Transition order: Governing Decisions PR (done, #602), then the approval of this plan merged to `main` (the approval commit changes only Document Control fields; section 8.1, including its Status column, stays byte-identical to the reviewed text, and the EG4 reviewer diffs it), then the D5 PR (with
-  `lf-wording.md`), then one PR for D1-D4, then the D6 PR.
+  `lf-wording.md`), then one PR for D1-D4, then the D7 PR (superseding row and amended wording), then the D6 PR.
 - Historical citations keep their v1.5 meaning through the redirect table's
   base-commit rule; live reliance on a revised meaning is corrected (D4).
 - Mixed harnesses: Claude Code loads both files via root `CLAUDE.md`; other
@@ -796,6 +854,7 @@ No runtime telemetry. Review-record checks:
 | EG3 | The word-for-word set matches the pinned v1.5 blob (`777d476816aa15b6c8fa2ab555e429ea16465b2b`) except the listed fixes (exact wording in `lf-wording.md`), every rule maps to a location, and every citation of a revised section is classified with no live reliance on a weakened meaning left uncorrected; the security-specialist pass confirms | D4 / INV1, INV2, INV4 | Specified to Verified (static) | Extract each section from the pinned base commit and the candidate; `diff`; run the citation-audit command; attach outputs | static | zero diff lines outside the listed fixes; 100% mapped; 100% classified | `carry-over-check.md`, `citation-audit.md` | any change to D1 | `PENDING` |
 | EG4 | The ledger row cites the `main` commit holding the approved plan, the plan file's blob SHA there, and the SHA-256 of its section 8.1 text (the stated extraction command reproduces it) and the `lf-wording.md` SHA-256 (EG3 checks the committed file against it), names the superseded v1.5 and the Terraform confirmation, says it takes effect at the D1 merge, records the blob SHA of the `AGENTS.md` that was reviewed (D1's base must equal it), and states that from the D1 merge the merged contract text controls over the row and the plan, uses the next free ID on `main`, and is merged before D1 builds; an independent reviewer confirms the row does not summarise or weaken any OD and that every `lf-wording.md` `after` block implements its OD without weakening the `before` text | D5 | Specified to Verified (static) | Independent review (tier 2) of the row and `lf-wording.md` against the frozen text and the pinned blob; verify the row's merge precedes the D1 branch base; D6 check 4 enforces the row afterwards | static | row cites by hash and commit; every `after` block reviewed; merge order proven by commit order | `docs/evidence/gate-ledger.md`; `lf-wording.md`; review record | none (append-only) | `PENDING` |
 | EG5 | `scripts/check-agent-contract.py` passes on the merged contract and fails on M1-M6 and M9-M11 in section 8.9; M7 and M8 show the stated visibility; M12 is recorded as a residual; the CI step, classifier filter and CODEOWNERS entries are present; the independent reviewer confirms the manifest hashes equal D1's reviewed text and the `lf-wording.md` `after` blocks and confirms the stated limit | D6 / INV9 | Specified to Coded | `python scripts/check-agent-contract.py`; `pytest tests/test_check_agent_contract.py`; CI run; the mutations run in a scratch copy | unit | baseline passes; 9 of 9 failing mutations fail; 2 visibility mutations shown | CI run ID; mutation log; review record | any change to D1, D6 or the manifest | `PENDING` |
+| EG6 | `AGENTS.md` at the D7 candidate differs from its D7 base only by the hunks of `lf-wording-2.md` (every commit that changed `AGENTS.md` between `b6aff91d` and the D7 base is listed in the review and is either another plan's section or was reviewed); those hunks implement OD-3 rules (3) and (5) as revised, the OD-9 workflow-trigger sentence and OD-11 without weakening the `before` text; the three adversarial scenarios in the D7 row are blocked by the text; `.github/CODEOWNERS` covers the ledger and the frozen wording files; the superseding ledger row cites the approved plan revision's commit on `main`, the plan blob, the SHA-256 of section 8.1 and the `lf-wording-2.md` SHA-256, names O49 as superseded in part, and uses the next free ID; an independent reviewer and a security-specialist pass confirm | D7 / INV3, INV8 | Specified to Coded | Independent review (tier 2) and security pass; `git diff <D7 base> <candidate> -- AGENTS.md`; `python scripts/check-build-phase-adapters.py --strict`; `pytest tests/test_build_phase_adapters.py`; mutation in a scratch copy | static | zero diff lines outside the listed hunks; 3 of 3 scenarios blocked; checker passes and fails on the mutation | review records; diff output; ledger row | any change to D7 or the cited passages | `PENDING` |
 
 ## 14. Rollback
 
@@ -807,7 +866,7 @@ worse under the new contract.
 
 ### 14.2 Application and GitOps Reversal
 
-Revert the D1-D4 PR (after D6, see below). The checker pin reverts with it, so the
+Revert the D1-D4 PR (after D6 and D7, see below; the order is D6, then D7, then D1-D4, and a D7 revert restores the D1 text and needs a superseding ledger row naming the D7 row). The checker pin reverts with it, so the
 adapter check passes on the restored files. Do not revert the Governing
 Decisions section, the D5 row or any section another plan (AL-1) added to
 `AGENTS.md`; if the D5 decisions are withdrawn, append a superseding ledger
@@ -831,7 +890,8 @@ Not applicable.
 On a clean checkout after the revert:
 
 - `.claude/CLAUDE.md` equals its pre-change blob and `AGENTS.md` equals the
-  version that carried Governing Decisions (not the three-section version).
+  version that carried Governing Decisions (not the three-section version); after a
+  D7-only revert, `AGENTS.md` equals the D1 merge text `b6aff91d`.
 - `python scripts/check-build-phase-adapters.py --strict` passes.
 - `git grep -I "AGENTS.md §"` is run; every hit added after the D1 merge is
   listed and either re-pointed or accepted by the owner. Dangling later
@@ -844,22 +904,24 @@ On a clean checkout after the revert:
 | Relaxed reply rules lower rigor on work that should have been high-risk | Medium | OD-2 stop classes, OD-6 widened scope and tier rule, any reviewer may raise risk | Owner | review on 2026-10-26 | later evaluation |
 | OD-3 makes emergency mutations operable | **Major** (reviewer F4, B4, M-1) | interim: agents perform no emergency mutation (the owner does and records it within 24 hours); owner-authorized test mutations need an owner message naming namespaces, resource kinds, identity and an expiry, must be reconciled or reverted by the expiry, and are recorded within 24 hours | Owner | SC-1 registered by 2026-11-12 | SC-1 |
 | Signing key could be used by a process on the owner's workstation; branch protection has `required_signatures` false; `docs/security/incidents/` has no append-only check; no second approver is designated; the owner may be unreachable (fail-closed) | Medium | SC-1 requirements (hardware-backed key, allowed-signers file, append-only check); until then the interim rule | Owner | 2026-11-12 | SC-1 |
-| A later ledger row can outrank the contract text (Invariant 3) and D6 does not read ledger content beyond check 4 | Medium | independent review of ledger changes; superseding rows | Owner | 2026-11-12 | ledger governance review |
+| A later ledger row can outrank the contract text (Invariant 3) and D6 does not read ledger content beyond check 4 | Medium | OD-11 owner-confirmation rule (from the D7 merge); CODEOWNERS paths (not enforced while approvals required is 0); independent review of ledger changes; superseding rows | Owner | 2026-11-12 | ledger governance review |
+| OD-11 trusts a quoted owner message that an agent could write, and a reviewer can check only that the quotation and date exist, not that the message is real | Medium | the reviewer checks the quotation and date; the owner reads each new row before merging | Owner | 2026-11-12 | SC-1 (signed records) |
+| Between the D1 merge (`b6aff91d`) and the D7 merge the merged text keeps finding F3 (rule (5) conflicts with rule (1) for the owner's own break-glass use) and security gaps P1 (workflow runs from a branch push use repository secrets), P2 (no rule on who adds ledger rows) and P3 (an emergency can be relabelled a test) | Medium | the owner reviews each pull request that touches `.github/**` and every merge; builders ask before pushing such a branch (a convention, not enforced); rules (1) to (4) of OD-3 still fail closed for agents | Owner | 2026-10-26 | D7 |
 | Test mutations rest on the owner's chat message and an agent-written record: no signature, the break-glass identity is `system:masters`, and the emergency-or-test classification is the agent's judgment (backstop: treat as emergency and stop) | Medium | the message must name the exact scope, identity and expiry; unspecific replies ("yes", "go ahead") do not qualify; the owner confirms the record | Owner | 2026-11-12 | SC-1 |
 | Stop-on-discovery acts only after a secret value or tenant data has been displayed; the value may already be in the transcript (the cause of past exposures) | Medium | the agent stops, does not repeat the value and tells the owner so rotation can be considered | Owner | 2026-11-12 | follow-up RBAC check and tooling review |
-| A feature-branch push or pull request runs branch-defined workflows, and some workflows use repository secrets (`GRAFANA_READ_TOKEN`, `GRAFANA_IRM_TOKEN`, `ORG_BILLING_READ_TOKEN`) while branch protection requires 0 reviews | Medium | none today; section 12 and OD-9 treat the push as not a credential use | Owner | 2026-11-12 | repository settings (CODEOWNERS on workflows, Actions settings) |
+| A feature-branch push or pull request runs branch-defined workflows, and some workflows use repository secrets (`GRAFANA_READ_TOKEN`, `GRAFANA_IRM_TOKEN`, `ORG_BILLING_READ_TOKEN`) while branch protection requires 0 reviews | Medium | from the D7 merge the OD-9 test (a)/(b) makes such a push a mutation and a credential use; until then the owner reviews each pull request that touches `.github/**` and builders ask before pushing such a branch (a convention, not enforced) | Owner | 2026-11-12 | repository settings (CODEOWNERS on workflows, Actions settings) |
 | OD-3 rule (2) hard-codes the break-glass kubeconfig and names namespaces and kinds, so host-scoped or cluster-scoped drills need the message to say so; an unavailable owner cannot authorize (fails closed) | Low | rule (2) host and cluster wording; fail closed | Owner | 2026-11-12 | SC-1 |
 | Outage recovery by an agent (as on 2026-09-26) becomes owner-only until SC-1; availability gap while the owner is unreachable (fails closed) | Medium | owner performs; record within 24 hours | Owner | 2026-11-12 | SC-1 |
-| D6 can be removed by deleting its CI step or test (M12), and the window between the D1 merge and the D6 merge is unprotected | Medium | D6 PR immediately after D1; `/.github/` is CODEOWNERS-owned; review of `ci.yml` changes | Owner | 2026-11-12 | repository settings (owner admin) |
+| D6 can be removed by deleting its CI step or test (M12), and the window between the D1 merge and the D6 merge is unprotected | Medium | D6 PR immediately after D7; `/.github/` is CODEOWNERS-owned; review of `ci.yml` changes | Owner | 2026-11-12 | repository settings (owner admin) |
 | Citations of revised sections in files outside the audit's reach | Low | redirect table base-commit rule; D4 audit | Platform Engineering | 2026-11-12 | D4 |
 | Standard 3.0.0 changed passages this plan cites | Medium | section 2 re-check done for 0.4.0 (caps unchanged; Section 12 citation added to the audit); redo at build time | Planner | 2026-11-12 | this plan |
 | Overlap with multi-agent governance plan D1/D2 and AL-1 D3 | Medium | OD-8 and the section 2 overlap rules (a)-(e) | Owner | 2026-11-12 | this plan |
 | Stale descriptions in `agent-entry-points.md:9` and `artifact-authority.md:5` | Low | out of scope; owned by the multi-agent governance plan | Platform Engineering | 2026-12-12 | that plan |
-| Review independence: revisions 0.2.0 to 0.7.x were drafted by Claude Sonnet 5.5 (this session; the commit trailers record it); the 0.1.0 drafter is not recorded; every review to date (reviews 1 to 7) used Opus 5.5 or Fable 5.1, so independence tier 2 holds for 0.2.0 onward | Medium | every later review uses a model different from the drafter's | Owner | 2026-10-19 | this plan |
+| Review independence: revisions 0.2.0 to 0.8.x were drafted by Claude Sonnet 5.5 (this session; the commit trailers record it); the 0.1.0 drafter is not recorded; every review to date (reviews 1 to 9) used Opus 5.5 or Fable 5.1, so independence tier 2 holds for 0.2.0 onward | Medium | every later review uses a model different from the drafter's | Owner | 2026-10-19 | this plan |
 | Kilo, Cursor, Copilot loading behavior unverified | Low | `DOCUMENTED`/`ASSUMED` only | Platform Engineering | 2026-12-12 | later adoption check |
 | Single-account setup means CODEOWNER review may not be independent | Medium | independent reviewer is a separate model/session | Owner | 2026-11-12 | repository settings review |
 | Branch protection requires 0 reviews and no code-owner review, so contract changes are guarded only by convention and D6; code-owner review cannot be satisfied on a single owner account | **Major** | D6 plus independent review recorded per change; owner to add a second reviewing account or accept the gap, then turn on code-owner review for `AGENTS.md`, D6 files and the ledger | Owner | 2026-11-12 | repository settings (owner admin) |
-| `docs/evidence/gate-ledger.md` has no CODEOWNERS entry | Low | add one when code-owner review is enabled | Owner | 2026-11-12 | repository settings |
+| `docs/evidence/gate-ledger.md` has no CODEOWNERS entry | Low | D7 adds one; it takes effect only when code-owner review is enabled | Owner | 2026-11-12 | repository settings |
 | The standard's line 704 cites `.claude/CLAUDE.md` Section 12 and keeps resolving through the redirect row, so later §12 trigger changes in `AGENTS.md` do not reach it | Low | redirect row; revisit when the standard next changes | Planner | 2026-12-12 | standard maintenance |
 | Read-only identity may be able to read Secrets (UNKNOWN) | Medium | OD-9 requires authorization whichever identity is used; follow-up RBAC check | Platform Engineering | 2026-11-12 | follow-up check |
 
@@ -881,11 +943,15 @@ On a clean checkout after the revert:
 | `docs/evidence/agent-contract-ac-1/carry-over-check.md` | D4 / EG3 | 0.7.3 | static | pending | N/A | repository checkout | pending | Builder; checked by reviewer | section extract and `diff` against the pinned base commit | pending | repository lifetime | `PENDING` | mapping is manual; diff covers the word-for-word set |
 | `docs/evidence/agent-contract-ac-1/citation-audit.md` | D4 / EG3 | 0.7.3 | static | pending | N/A | repository checkout | pending | Builder; checked by reviewer | citation `git grep` command and classification | pending | repository lifetime | `PENDING` | classification of meaning is a judgement, reviewed |
 | Ledger row (next free ID) | D5 / EG4 | 0.7.3 | static | pending | N/A | repository | pending | Owner | N/A | row ID | permanent | `PENDING` | records decisions, not behavior |
+| `docs/evidence/agent-contract-ac-1/plan-review-9-2026-10-12.md` | plan | 0.8.0 | static | N/A (plan review) | N/A | repository checkout | 2026-10-12 | Tier 2 Plan Reviewer (Opus 5.5; independence tier 2 vs the Sonnet drafting) | review of PR #607 head `97529eb8` | in file | repository lifetime | REQUEST CHANGES (iteration 9) | applies to 0.8.0 only |
+| D7 review records (Tier 2 and security-specialist) | D7 / EG6 | 0.8.1 | static | pending | N/A | repository checkout | pending | Independent reviewer (tier 2) and security-specialist | checklist, diff against the D7 base, checker | pending | repository lifetime | `PENDING` | does not prove agent behavior |
+| `docs/evidence/agent-contract-ac-1/lf-wording-2.md` | D7 / EG6 | 0.8.0 | static | pending | N/A | repository checkout | pending | Planner; reviewed by independent reviewer | block-per-LF format in section 8.3 | pending | repository lifetime | `PENDING` | does not exist yet; frozen by its hash in the superseding ledger row |
+| Superseding ledger row (next free ID) | D7 / EG6 | 0.8.0 | static | pending | N/A | repository | pending | Owner | N/A | row ID | permanent | `PENDING` | records decisions, not behavior |
 | CI run IDs for the adapter check | D1, D2 / EG1-EG2 | 0.7.3 | static | pending | N/A | CI | pending | CI | `check-build-phase-adapters.py --strict` | run ID | repository lifetime | `PENDING` | CI runs on the PR head, not the merge result |
 
 ### Closure Readiness and Verdict Reference
 
-- Mandatory Exit Gates: EG1-EG5 pending.
+- Mandatory Exit Gates: EG1-EG6 pending.
 - Required capability maturity: not met.
 - Rollback viability: specified, not exercised.
 - Residual-risk authorization: pending.
