@@ -86,7 +86,7 @@ Revision history:
 - `0.4.0` rebases the plan onto `origin/main` `81ff5635` after #602 and #601. Changes: the
   Governing Decisions prerequisite is met (#602, ledger row O48), so D1 may not
   re-add it; standard 3.0.0 is `ACTIVE`, so the standard dependency is re-checked
-  (§2); the citation audit (§8.5) also covers `docs/plan-and-phase-standard.md`
+  (§2); the citation audit (§8.8; it was §8.5 before this revision, and the Runtime, IIR and Loop Charter sections moved to 8.5, 8.6 and 8.7 to match the canonical scaffold) also covers `docs/plan-and-phase-standard.md`
   line 704, which cites `.claude/CLAUDE.md` Section 12 by name; D5 uses the next
   free ledger ID after O48 (O49 at the time of writing). No owner decision
   changed. Status stays `DRAFT`; the plan needs a Tier 2 re-review of 0.4.0 and
@@ -408,7 +408,30 @@ v2.0; citations before the D1 merge refer to the v1.5 text at commit
 `<pinned base commit>`". The table contains no build-phase wording. Root
 `CLAUDE.md` keeps its two imports.
 
-### 8.5 Citation Audit (D4, F2)
+### 8.5 Runtime and Capacity Model
+
+Not applicable: documentation only. The merged file is loaded every session;
+the target is "no more than the two current files combined plus 10%" (current
+sizes: 2,302 + 15,956 bytes), measured by `wc -c`.
+
+### 8.6 Immutable, Idempotent, and Repeatable Delivery
+
+- **Immutable:** ledger rows, evidence and reviews are append-only; v1.5 stays in
+  Git history at the pinned base commit.
+- **Idempotent:** re-running the D4 diff and audit on unchanged text gives the
+  same result.
+- **Repeatable:** a clean checkout of the candidate holds the merged file, the
+  adapter, the pin update, the D4 reports and the exact commands.
+
+### 8.7 Agent-Team Loop Charter
+
+Not applicable; the optional profile is not used. Risk tier A applies to D1,
+D2 and D4 under the standard's table: Builder self-check up to 5 iterations,
+Tier 2 adversarial review up to 11, and an independent security-specialist
+pass. D3 and D5 are tier B. The reviewer for every gate is a different model
+from the D1 author (independence tier 2), recorded in the review.
+
+### 8.8 Citation Audit (D4, F2)
 
 1. Record the exact command and base commit, for example
    `git grep -l -I -E "CLAUDE\.md.{0,3}(§|[Ss]ection|[Ss]ec\.)" <base>`.
@@ -426,29 +449,6 @@ v2.0; citations before the D1 merge refer to the v1.5 text at commit
    edited in the same PR or listed as an owner-approved exception in D4.
 4. The audit report is deterministic: the same base commit and command give the
    same list.
-
-### 8.6 Runtime and Capacity Model
-
-Not applicable: documentation only. The merged file is loaded every session;
-the target is "no more than the two current files combined plus 10%" (current
-sizes: 2,302 + 15,956 bytes), measured by `wc -c`.
-
-### 8.7 Immutable, Idempotent, and Repeatable Delivery
-
-- **Immutable:** ledger rows, evidence and reviews are append-only; v1.5 stays in
-  Git history at the pinned base commit.
-- **Idempotent:** re-running the D4 diff and audit on unchanged text gives the
-  same result.
-- **Repeatable:** a clean checkout of the candidate holds the merged file, the
-  adapter, the pin update, the D4 reports and the exact commands.
-
-### 8.8 Agent-Team Loop Charter
-
-Not applicable; the optional profile is not used. Risk tier A applies to D1,
-D2 and D4 under the standard's table: Builder self-check up to 5 iterations,
-Tier 2 adversarial review up to 11, and an independent security-specialist
-pass. D3 and D5 are tier B. The reviewer for every gate is a different model
-from the D1 author (independence tier 2), recorded in the review.
 
 ## 9. Failure Model
 
