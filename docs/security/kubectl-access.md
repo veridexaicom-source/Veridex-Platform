@@ -87,7 +87,7 @@ reviewed change.
 kubectl --kubeconfig $HOME\.kube\veridex-netcup-breakglass.yaml <command>
 ```
 
-Record each use per `AGENTS.md` §4 rule (5) — who, why, what changed.
+Record each use per `AGENTS.md` §4 rule (5): an agent's use is an owner-authorized test mutation recorded within 24 hours quoting the message; the owner's own use is recorded within 24 hours with the fields of `docs/security/emergency-access-record-template.md` — who, why, what changed.
 
 ## Rotating or revoking the daily token
 
