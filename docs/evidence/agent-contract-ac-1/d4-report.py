@@ -191,15 +191,24 @@ removed and its machines concern reassigned to the Ansible row (LF-1, OD-4).
 open(OUT + 'carry-over-check.md', 'w', encoding='utf-8', newline='').write('\n'.join(R) + '\n')
 
 # ---------------- citation audit ----------------
-grep = subprocess.run(['git', '-C', wt, 'grep', '-n', '-I', '-E', r'CLAUDE\.md.{0,3}(§|[Ss]ection|[Ss]ec\.)', base],
-                      capture_output=True, check=True).stdout.decode('utf-8', errors='replace')
+files = subprocess.run(['git', '-C', wt, 'grep', '-l', '-z', '-I', r'CLAUDE\.md', base], capture_output=True, check=True).stdout.decode('utf-8', errors='replace').split('\0')
+files = sorted(x.split(':', 1)[1] for x in files if x)
+CITE = re.compile(r'^[^A-Za-z0-9§]{0,6}(?:[A-Za-z ]{0,25}\()?(?:§|[Ss]ections?|[Ss]ec\.)\s*(\d+(?:\s*(?:,|/|and|&|–|-|to)?\s*(?:§\s*)?\d+)*)')
 REV = {0, 1, 3, 4, 5, 10, 11, 12, 14, 16}
 EDITED = {
     ('.claude/skills/veridex-gate/SKILL.md', 118), ('docs/security/route53-dns01.md', 36),
     ('docs/Engineering Documents/temporal-worker-service-plan.md', 306),
     ('docs/Engineering Documents/unit-52-forwardauth-plan.md', 18), ('docs/security/kubectl-access.md', 90),
+    ('docs/runbooks/alert-notifications.md', 50), ('docs/data-plane/minio-operations.md', 182),
+    ('docs/operations/argocd-app-of-apps-ordering.md', 83), ('docs/security/provider-recovery.md', 85),
+    ('docs/Engineering Documents/unit-15-sops-age-plan.md', 297), ('docs/Engineering Documents/unit-52-forwardauth-plan.md', 575),
 }
+ANNOTATED = {('docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md', 7)}
 SURVIVES = {
+    3: 'cites the tool triggers; the rule moved to the adapter and the section keeps the skills rule',
+    10: 'cites the status ladder; v2.0 keeps it and says it is for ad hoc status claims, with the six maturity states for plans, phases and units',
+    14: 'cites the response contract; v2.0 keeps it for Tier A, trigger and security-controlling work',
+    16: 'cites the glossary; v2.0 keeps its entries and adds the user and owner entry',
     0: 'cites the stop-and-report conflict rule, which v2.0 keeps (OD-2)',
     1: 'cites evidence labels; v2.0 requires them on material claims, and the cited document labels its claims anyway',
     4: 'cites recording, IIR, GitOps or migration immutability; v2.0 keeps each and adds that only the owner performs an emergency mutation',
@@ -209,28 +218,31 @@ SURVIVES = {
 }
 rows = []
 non_rev = 0
-for line in grep.split('\n'):
-    if not line:
-        continue
-    _, f, n, t = line.split(':', 3)
-    for m in re.finditer(r'CLAUDE\.md.{0,3}(?:§|[Ss]ection|[Ss]ec\.)\s*(\d+)', t):
-        sec = int(m.group(1))
-        if sec not in REV:
-            non_rev += 1
+for f in files:
+    text = subprocess.run(['git', '-C', wt, 'show', base + ':' + f], capture_output=True, check=True).stdout.decode('utf-8', errors='replace').replace('\r\n', '\n')
+    for occ in re.finditer(r'CLAUDE\.md', text):
+        lineno = text.count('\n', 0, occ.start()) + 1
+        window = re.sub(r'\s+', ' ', text[occ.end():occ.end() + 120])
+        m = CITE.match(window)
+        if not m:
             continue
-        if (f, int(n)) in EDITED:
-            cls = 'edited'
-            why = 'file changed in this PR to cite `AGENTS.md` with the v2.0 meaning'
-        elif f.startswith('docs/evidence/') or f.startswith('docs/security/incidents/') or '/archive/' in f or f.startswith('docs/agent-contract-consolidation-plan'):
-            cls = 'annotated'
-            why = 'historical or immutable record; the redirect table in `.claude/CLAUDE.md` applies (citations before the merge refer to v1.5 at ' + V15_COMMIT[:8] + ')'
-        elif f == 'docs/plan-and-phase-standard.md':
-            cls = 'meaning survives'
-            why = 'line 704 cites the Section 12 trigger list; the redirect table keeps it resolving to the same list at `AGENTS.md` section 12'
-        else:
-            cls = 'meaning survives'
-            why = SURVIVES[sec]
-        rows.append((f, int(n), sec, cls, why))
+        for sec in sorted(set(int(x) for x in re.findall(r'\d+', m.group(1)))):
+            if sec not in REV:
+                non_rev += 1
+                continue
+            if (f, lineno) in EDITED:
+                cls = 'edited'
+                why = 'file changed in this PR to cite `AGENTS.md` with the v2.0 meaning'
+            elif f.startswith('docs/evidence/') or f.startswith('docs/security/incidents/') or '/archive/' in f or f.startswith('docs/agent-contract-consolidation-plan') or (f, lineno) in ANNOTATED:
+                cls = 'annotated'
+                why = 'historical or immutable record; the redirect table in `.claude/CLAUDE.md` applies (citations before the merge refer to v1.5 at ' + V15_COMMIT[:8] + ')'
+            elif f == 'docs/plan-and-phase-standard.md':
+                cls = 'meaning survives'
+                why = 'line 704 cites the Section 12 trigger list; the redirect table keeps it resolving to the same list at `AGENTS.md` section 12'
+            else:
+                cls = 'meaning survives'
+                why = SURVIVES[sec]
+            rows.append((f, lineno, sec, cls, why))
 rows = sorted(set(rows))
 counts = {}
 for r in rows:
@@ -242,7 +254,7 @@ C.append(f'''| Field | Value |
 | --- | --- |
 | Plan | `docs/agent-contract-consolidation-plan.md` 0.7.3 (D4, EG3, section 8.8) |
 | Base commit | `{base}` |
-| Command | `git grep -n -I -E "CLAUDE\\.md.{{0,3}}(§|[Ss]ection|[Ss]ec\\.)" {base}`, then each hit's section number extracted with `CLAUDE\\.md.{{0,3}}(?:§|[Ss]ection|[Ss]ec\\.)\\s*(\\d+)` |
+| Command | `git grep -l -I "CLAUDE\\.md" {base}` lists every file naming the contract; each is read with `git show {base}:<file>`; after each `CLAUDE.md` occurrence the next 120 characters (whitespace collapsed, so wrapped citations are caught) are matched against the `CITE` pattern in `d4-report.py`, which accepts `§N`, `Section N`, `Sections N, M and K`, `(Section N)` and `§N/§M` forms |
 | Revised sections audited | 0, 1, 3, 4, 5, 10, 11, 12, 14, 16 |
 | Citations of unrevised sections (2, 6, 7, 8, 9, 13, 15) | {non_rev} (meaning unchanged; not listed) |
 | Citations of revised sections | {len(rows)}: {', '.join(f"{k} {v}" for k, v in sorted(counts.items()))} |

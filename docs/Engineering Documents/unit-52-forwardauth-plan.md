@@ -572,7 +572,7 @@ on schema 41 and the revert stalls, with the new pods still serving.
 
 Migration 041 is expand-only, but the previous image's `migrate` stops on a
 schema version it has no file for. Rolling back D13, as the owner role
-(`authuser`), is an emergency mutation under CLAUDE.md section 4:
+(`authuser`), is an emergency mutation under `AGENTS.md` section 4, performed by the owner (rule (1)):
 
 1. Before the revert PR: `UPDATE schema_migrations SET version = 40,
    dirty = false WHERE version = 41`. Nothing is dropped: the new pods

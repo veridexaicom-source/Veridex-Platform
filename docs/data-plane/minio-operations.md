@@ -179,8 +179,8 @@ cleared. The data on the node's path is untouched.
 **Do not** delete the PV to "fix" it. Argo would recreate it from Git, but
 confirm the node path first — the data is the thing being protected.
 
-**Resolution.** This is an emergency mutation under CLAUDE.md §4: record the
-reason, scope and expiry before doing it.
+**Resolution.** This is an emergency mutation under `AGENTS.md` §4, performed by the
+owner (rule (1)): record the reason, scope and expiry before doing it.
 
 ```
 kubectl patch pv minio-drive-N --type json \
