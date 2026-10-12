@@ -55,3 +55,5 @@
 ## Disposition
 
 M1 is closed by the revised OD-3 rule (3) and LF-15 in plan 0.8.3 (`lf-wording-3.md`). M2 is closed by the revised OD-11 and LF-18. L4 is closed by the corrected count. L1, L3 and L5 are recorded as residuals in plan 0.8.3 section 15. The reviewer's other points stand as recorded convention-only controls. A re-review of the 0.8.3 wording is required before D7 can merge.
+
+Superseded in part: plan 0.8.4 (`lf-wording-4.md`) revises the 0.8.3 wording after two further independent reviews (`plan083-tier2-review-1-2026-10-12.md`, `plan083-security-review-1-2026-10-12.md`). The dispositions above name the revision that first addressed each finding.
