@@ -38,3 +38,15 @@ Reviewer ran the plan linters and the adapter checker (all pass) and read workfl
 triggers, secrets and permissions across the ten workflows, CODEOWNERS, ledger rows
 O45-O49 and `AGENTS.md` section 0. No GitHub API reads (fork settings, branch protection
 not checked live); D6 not built, so its mutations were not run.
+
+## Re-review of revision 0.8.1 (iteration 10 of 11)
+
+Reviewer: Claude Opus 5.5, same reviewer, resumed; target PR #607 head `4cdf40c2`. Verdict:
+**REQUEST CHANGES** (0 blocking, 2 material, 3 low). M3, M5 and M6 closed; M1 closed for
+bypasses but too broad; M4 had a gap.
+
+| ID | Finding | Response in revision 0.8.2 |
+| --- | --- | --- |
+| R1 | OD-9 test (a) "any file a workflow step runs" makes nearly every code push need authorization (CI runs `scripts/*.py`, `tests/**` and service code); test (b) catches service workflows whose `packages: write` jobs are skipped on pull requests | (a) covers `.github/**`; (b) covers only a job that can run for the event, holds a secret other than `GITHUB_TOKEN` or a write permission, and runs a file the branch changed; jobs skipped for pull requests do not count |
+| R2 | "No closure entry" marks 8 of 16 existing incident records open, silently stopping agent drills on the systems they touched | Closure entry = a completed `## Closeout` section with date and outcome; applies to records dated after the D7 merge; the D7 review lists earlier records lacking a closeout and the owner marks each open or closed |
+| low | EG6 cited "0.8.0 commit"; OD-11 trusts a quoted message an agent could write; form of the owner's push authorization unstated | EG6 cites the approved revision; residual row added (convention until SC-1 signing); one owner message naming a branch and an expiry of at most 24 hours covers all pushes to it |
