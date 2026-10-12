@@ -17,8 +17,10 @@ Conventions:
 - The OD-3 and OD-9 text inside LF-2 and LF-10 is copied from plan section 8.1 (the
   `main` commit recorded in the D5 row) with exactly these changes, so that the merged
   contract does not depend on plan identifiers: a final full stop is added to each
-  paragraph; "OD-3 rule 5" (twice) reads "Section 4 rule (5)"; "the `vm-readonly` GET
-  above" reads "below". From the D1 merge the merged contract text controls over this
+  paragraph; in OD-9 "OD-3 rule 5" (twice) reads "Section 4 rule (5)" and "the
+  `vm-readonly` GET above" reads "below"; the OD-3 status lead and the "Definitions."
+  and "Rules, in force now." labels are replaced by a heading and a list layout, with no
+  rule wording changed. From the D1 merge the merged contract text controls over this
   file and the plan.
 - Sections not named here are byte-identical to v1.5, except that D1 adds the
   unnumbered preamble sections (plan section 8.2).
@@ -243,7 +245,7 @@ Rules: lead with the outcome. State uncertainty using the Section 1 labels. Ask 
 1. Safety / security / legal
 2. The planning standard (`docs/plan-and-phase-standard.md`) and gate-ledger decisions (`docs/evidence/gate-ledger.md`), including ADRs recorded as governing decisions
 3. The owner's explicit requirements
-4. Descendant instruction files (a `CLAUDE.md` or `AGENTS.md` in a subdirectory) — they may add stricter procedure, **except** they MUST NOT weaken repo-wide security, GitOps, or recovery rules defined here
+4. Descendant instruction files (a `CLAUDE.md` or `AGENTS.md` in a subdirectory, applying only within that subdirectory; harness adapters are not descendant files) — they may add stricter procedure, **except** they MUST NOT weaken repo-wide security, GitOps, or recovery rules, or the lifecycle, maturity, evidence, review, authorization or closure rules, defined here
 5. This file (repo-wide contract); harness adapters (for example `.claude/CLAUDE.md`, `.codex/`, `.kilo/`) derive from it and rank below it
 6. Other repo policies / ADRs
 7. Official vendor/upstream documentation
@@ -429,7 +431,7 @@ Full loop (up to 5 builder iterations, an independent Tier 2 review up to the st
 2. Implement the fixes.
 3. Verify, validate and test the fixes as an adversary: try to break them, don't just rerun the happy path.
 4. Identify errors and weaknesses in the fixes themselves.
-5. Repeat steps 1–4 until every weakness and error is fixed, or stop after 5 iterations. Either way, give a detailed report of what happened: each finding, its fix, the attack tried, and anything left open.
+5. Repeat steps 1–4 until every weakness and error is fixed, or stop after 5 iterations (3 for Tier B). Either way, give a detailed report of what happened: each finding, its fix, the attack tried, and anything left open.
 6. For all work that runs this loop, including Tier B, make sure every fix is immutable, idempotent and repeatable in all future builds (Section 4, IIR), and follows best practice.
 
 Only then give the recommendation. It still needs the owner's authorization where Section 12 applies.
