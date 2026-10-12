@@ -1,12 +1,12 @@
-# Frozen wording LF-15 to LF-19 (plan AGENT-CONTRACT-PLAN 0.8.4, decision D7)
+# Frozen wording LF-15 to LF-19 (plan AGENT-CONTRACT-PLAN 0.8.5, decision D7)
 
-This file replaces `lf-wording-2.md` (the 0.8.2 wording) and `lf-wording-3.md` (the 0.8.3
-wording); neither was merged to `main`. It is
+This file replaces the 0.8.2 wording (`lf-wording-2.md` on PR #608), the 0.8.3 wording
+(`lf-wording-3.md`) and the 0.8.4 wording (`lf-wording-4.md`); none was merged to `main`. It is
 the exact replacement wording that the plan's deliverable D7 allows between the
 D1-merged `AGENTS.md` (merged by #606, merge commit `b6aff91d`) and the D7 candidate.
 It changes LF-15 (findings M1, F2 of the D7 reviews; S1, S2, N3 of the 0.8.3 reviews),
-LF-18 (M2; S3, S4, S7, N1, N2, N6) and LF-19 (F1; S5), and leaves LF-16 and LF-17 as in
-`lf-wording-2.md`. It is frozen by the D7 superseding ledger row (which carries its
+LF-18 (M2; S3, S4, S7, N1, N2, N6; A1 of the 0.8.4 review) and LF-19 (F1; S5), and leaves
+LF-16 and LF-17 as worded in PR #608. It is frozen by the D7 superseding ledger row (which carries its
 SHA-256). A defect found at D7 review is corrected by a new plan revision and a new
 `lf-wording-<n>.md`, never by patching around this file.
 
@@ -19,7 +19,7 @@ Conventions:
 - `after` is the exact wording that must appear in the amended file in place of
   `before`. Each fenced block is one hunk of the word-for-word diff; the block's
   content is everything between the fence lines.
-- The OD texts are verbatim from plan section 8.1 at revision 0.8.4 (the approved
+- The OD texts are verbatim from plan section 8.1 at revision 0.8.5 (the approved
   commit and plan blob are recorded in the D7 ledger row); the `after` wording
   implements them without weakening the `before` text.
 
@@ -27,7 +27,7 @@ Conventions:
 
 - LF id: `LF-15`
 - Section: 4
-- OD or rule implemented: OD-3 rule (3) as revised in plan 0.8.0-0.8.3 (findings F3, P3, M4, R2, M1, F2, S1, S2, N2, N3): the open-risk definition (a Closeout closes a risk only when it quotes the owner's message naming the record and its outcome; the cut-off is the `main` commit that added the sentence) and the rule that an outage action is an emergency mutation whatever it is called
+- OD or rule implemented: OD-3 rule (3) as revised in plan 0.8.0-0.8.5 (findings F3, P3, M4, R2, M1, F2, S1, S2, N2, N3): the open-risk definition (a Closeout closes a risk only when it quotes the owner's message naming the record and its outcome; the cut-off is the `main` commit that first added the definition to `AGENTS.md`) and the rule that an outage action is an emergency mutation whatever it is called
 
 ### LF-15 block 1
 
@@ -40,7 +40,7 @@ Conventions:
 **after**
 
 ````text
-  - (3) An agent that cannot tell which class an action is in treats it as an emergency mutation and stops. An *open risk* is an incident record under `docs/security/incidents/` added to `main` in or after the earliest `main` commit that contains this sentence, whose `## Closeout` section is missing, empty, lacks a date or lacks an outcome, or whose outcome the owner has not confirmed (an agent may draft a Closeout; it closes the risk only when the Closeout quotes the owner's own interactive message that names this record and its outcome, dated on or after the Closeout's date; a bare assent such as "yes" or "close them" never qualifies), or a condition the owner or the agent is responding to now; standing items in `docs/security/open-remediation-register.md` and incident records added to `main` before that commit are not open risks in this sense unless the owner names them (the D7 review lists the earlier records that lack a completed closeout, and the owner marks each closed or open). A direct write that touches a system an open risk affects is an emergency mutation whatever it is called.
+  - (3) An agent that cannot tell which class an action is in treats it as an emergency mutation and stops. An *open risk* is an incident record under `docs/security/incidents/` added to `main` in or after the `main` commit that first added this open-risk definition to `AGENTS.md` (a later rewording does not move that commit), whose `## Closeout` section is missing, empty, lacks a date or lacks an outcome, or whose outcome the owner has not confirmed (an agent may draft a Closeout; it closes the risk only when the Closeout quotes the owner's own interactive message that names this record and its outcome, dated on or after the Closeout's date; a bare assent such as "yes" or "close them" never qualifies), or a condition the owner or the agent is responding to now; standing items in `docs/security/open-remediation-register.md` and incident records added to `main` before that commit are not open risks in this sense unless the owner names them (the D7 review lists the earlier records that lack a completed closeout, and the owner marks each closed or open). A direct write that touches a system an open risk affects is an emergency mutation whatever it is called.
 ````
 
 ## LF-16
@@ -137,9 +137,10 @@ edit to a row's text ends its standing as a binding row. A row that fails
 any of these is a proposal and does not outrank this contract, wherever
 Section 0 ranks ledger decisions. A row never replaces an authorization that
 Sections 4, 8, 9, 12 or 16 require from the owner in the current session.
-Rows added to `main` before the earliest `main` commit that contains this
-sentence keep their standing and bind this contract, in the text they had in
-that commit.
+Rows added to `main` before the `main` commit that first added this
+ledger-binding rule to `AGENTS.md` keep their standing and bind this contract,
+in the text they had in that commit; a later rewording of the rule does not
+move that commit.
 ````
 
 ## LF-19
@@ -165,7 +166,7 @@ that commit.
 ## D7 review data: open-risk inventory for OD-3 rule (3)
 
 Rule (3) applies the open-risk definition to incident records added to `main` in or after
-the earliest `main` commit that contains the rule (the D7 merge commit); records added
+the `main` commit that first added the open-risk definition to `AGENTS.md` (the D7 merge commit); records added
 before it are not open risks unless the owner names them.
 Inventory of `docs/security/incidents/` at the D7 base `ec3e95fc` (verified
 2026-10-12): 16 incident records plus `README.md`. One record,
