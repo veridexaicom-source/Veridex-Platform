@@ -87,7 +87,7 @@ reviewed change.
 kubectl --kubeconfig $HOME\.kube\veridex-netcup-breakglass.yaml <command>
 ```
 
-Record each use per `.claude/CLAUDE.md` §4 — who, why, what changed.
+Record each use per `AGENTS.md` §4 rule (5) — who, why, what changed.
 
 ## Rotating or revoking the daily token
 

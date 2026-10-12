@@ -8,8 +8,9 @@ description: Build, close, audit, or reopen one numbered gate (0-35) of the Veri
 One procedure for every gate of the Veridex cluster plan, so evidence standards,
 numbering and record format never drift between gates, sessions or people.
 
-The repository contract `.claude/CLAUDE.md` governs this skill. Where this skill
-and the contract disagree, the contract wins — stop and report the conflict.
+The repository contract `AGENTS.md` governs this skill (`.claude/CLAUDE.md` is only
+its Claude Code adapter). Where this skill and the contract disagree, the contract
+wins — stop and report the conflict to the owner.
 
 ---
 
@@ -115,8 +116,8 @@ a dependency, whatever its number.
 
 **Ordering conflicts.** When the two rules contradict — for example a gate that
 cannot pass until a higher-numbered gate closes, while that higher gate must
-follow it in numeric order — this is an instruction conflict under CLAUDE.md §0.
-Stop with `ORDER_CONFLICT`, quote both passages, and ask the user to decide.
+follow it in numeric order — this is an instruction conflict under `AGENTS.md` §0.
+Stop with `ORDER_CONFLICT`, quote both passages, and report it to the owner, who decides.
 Record the decision in the ledger's *Ordering decisions* table and follow it on
 every later run. Never pick a side silently.
 

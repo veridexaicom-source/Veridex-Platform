@@ -15,7 +15,7 @@
 
 This plan follows `docs/planning-standard.md`. Deliverable and Exit Gate
 numbers are cumulative across all phases. Each phase that changes the cluster
-needs its own authorization under CLAUDE.md section 12; Traefik is a
+needs its own authorization under `AGENTS.md` section 12 (the owner's own interactive message, section 16); Traefik is a
 networking component, so phase FA-2 is a high-risk operation.
 
 ## 1. Objective
