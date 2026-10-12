@@ -303,5 +303,5 @@ revert. No Temporal namespace or PVC deletion is part of this rollback.
 - Unit 54 (Outbox Relay ownership) — undecided; not made by this plan.
 - Whether this plan's `D`/`EG` numbers should be folded into the gate ledger's cumulative
   sequence — an explicit owner decision, not assumed (§1 OD-2).
-- Building any deliverable in this plan needs its own authorization under `AGENTS.md` §12 (the owner's own interactive message, §16) and the
+- Building any deliverable in this plan needs its own authorization under CLAUDE.md §12 and the
   O8/O15 ordering-decision pattern; none is granted by this document.

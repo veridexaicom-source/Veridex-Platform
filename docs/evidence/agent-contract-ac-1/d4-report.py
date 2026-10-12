@@ -197,13 +197,12 @@ CITE = re.compile(r'^[^A-Za-z0-9§]{0,6}(?:[A-Za-z ]{0,25}\()?(?:§|[Ss]ections?
 REV = {0, 1, 3, 4, 5, 10, 11, 12, 14, 16}
 EDITED = {
     ('.claude/skills/veridex-gate/SKILL.md', 118), ('docs/security/route53-dns01.md', 36),
-    ('docs/Engineering Documents/temporal-worker-service-plan.md', 306),
     ('docs/Engineering Documents/unit-52-forwardauth-plan.md', 18), ('docs/security/kubectl-access.md', 90),
     ('docs/runbooks/alert-notifications.md', 50), ('docs/data-plane/minio-operations.md', 182),
     ('docs/operations/argocd-app-of-apps-ordering.md', 83), ('docs/security/provider-recovery.md', 85),
     ('docs/Engineering Documents/unit-15-sops-age-plan.md', 297), ('docs/Engineering Documents/unit-52-forwardauth-plan.md', 575),
 }
-ANNOTATED = {('docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md', 7)}
+ANNOTATED = {('docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md', 7), ('docs/Engineering Documents/temporal-worker-service-plan.md', 306)}
 SURVIVES = {
     3: 'cites the tool triggers; the rule moved to the adapter and the section keeps the skills rule',
     10: 'cites the status ladder; v2.0 keeps it and says it is for ad hoc status claims, with the six maturity states for plans, phases and units',
