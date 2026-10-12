@@ -50,3 +50,30 @@ bypasses but too broad; M4 had a gap.
 | R1 | OD-9 test (a) "any file a workflow step runs" makes nearly every code push need authorization (CI runs `scripts/*.py`, `tests/**` and service code); test (b) catches service workflows whose `packages: write` jobs are skipped on pull requests | (a) covers `.github/**`; (b) covers only a job that can run for the event, holds a secret other than `GITHUB_TOKEN` or a write permission, and runs a file the branch changed; jobs skipped for pull requests do not count |
 | R2 | "No closure entry" marks 8 of 16 existing incident records open, silently stopping agent drills on the systems they touched | Closure entry = a completed `## Closeout` section with date and outcome; applies to records dated after the D7 merge; the D7 review lists earlier records lacking a closeout and the owner marks each open or closed |
 | low | EG6 cited "0.8.0 commit"; OD-11 trusts a quoted message an agent could write; form of the owner's push authorization unstated | EG6 cites the approved revision; residual row added (convention until SC-1 signing); one owner message naming a branch and an expiry of at most 24 hours covers all pushes to it |
+
+## Final re-review of revision 0.8.2 (iteration 11 of 11, the Tier A cap)
+
+Reviewer: Claude Opus 5.5, same reviewer, resumed; target PR #607 head `5505386d`. Verdict:
+**APPROVE** (bound to plan revision 0.8.2 at that head): 0 blocking, 0 material, 3 low.
+R1 and R2 closed. Linters and the adapter checker pass; the 0.8.2 diff touches only the
+OD-9 test, OD-3 rule (3), the D6/D7 push-authorization wording, the EG6 citation and one
+OD-11 residual row. Attacks that held: a branch with no `.github/` diff runs the same
+workflows as `main`, and no pull-request-runnable job holds a secret other than
+`GITHUB_TOKEN` or a write scope (the secret-using workflows run only on `workflow_dispatch`
+or `schedule` from the default branch); other triggers (label, comment, review,
+`workflow_run`) are named; the closeout rule is clear and records dated before D7 block
+nothing unless the owner names them.
+
+Low findings carried into D7 (`lf-wording-2.md`), not changes to this plan:
+
+1. The form of the push authorization (a message the owner typed in an interactive turn
+   naming the branch and an expiry of at most 24 hours, covering all pushes to that
+   branch until the expiry) appears in section 3.1 only; put it in the OD-9 contract text.
+2. In OD-9, the sentence "are not a write to a shared system for this purpose" points at
+   a phrase that 0.8.2 removed from the test; delete it in `lf-wording-2.md`.
+3. The OD-11 residual's control (the owner reads each new row before merging) is a
+   convention, not enforced.
+
+Scope of the approval: the plan text only. It is not the owner's confirmation of OD-3,
+OD-9 and OD-11, and it approves no D7 content. Limitations: no GitHub API reads; D6 and D7
+not built, so the EG6 scenarios are not exercised.
