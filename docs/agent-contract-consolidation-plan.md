@@ -4,13 +4,13 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-PLAN` |
 | Plan revision | `0.8.2` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE` on `origin/main`, #600/#601, ledger O47); re-checked in Phase AC-1 §2 |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49 and in force since the D1 merge `b6aff91d`); revision `0.8.2` is pending the owner's confirmation of OD-3, OD-9 and OD-11 as revised, to be recorded by a superseding ledger row (D7) |
+| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-12 |
 | Target | Repository governance documents; no runtime target |
@@ -229,13 +229,13 @@ Revision history:
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-AC-1` |
 | Plan revision | `0.8.2` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (see §2) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; `0.7.3` approved on 2026-10-12, `0.8.2` pending (see the parent document control above) |
+| Approver | Repository owner; `0.8.2` approved on 2026-10-12 (see the parent document control above) |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-12 |
 | Target | Repository governance documents; no runtime target |
