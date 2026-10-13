@@ -12,7 +12,9 @@ required sentences copied from the reviewed merged text. Four checks:
 3. Every part and both CLAUDE.md files hash to the manifest value.
 4. While AGENTS.md declares a v2+ contract, the gate ledger has a row naming
    the plan with the SHA-256 of lf-wording.md, and every lf-wording-<n>.md a
-   plan row names is committed and hashed in that row.
+   plan row names is committed and hashed in that row. The manifest also pins
+   the rows (O49, O50) and the wording-file digests they carry, so removing a
+   superseding row or adding a forged one fails.
 
 An intentional contract change edits the manifest in the same reviewed change:
 `--write-manifest` refreshes the hashes, and fails if a required sentence is
@@ -39,6 +41,17 @@ HEADER = "(header)"
 # Plan section 8.9 names the phase ID AGENT-CONTRACT-AC-1; the ledger rows
 # O49 and O50 name the plan ID AGENT-CONTRACT-PLAN. Either identifies the plan.
 PLAN_IDS = ("AGENT-CONTRACT-AC-1", "AGENT-CONTRACT-PLAN")
+PLAN_ID = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, PLAN_IDS)) + r")(?![\w-])")
+# A floor the manifest alone cannot lower: removing one of these needs a reviewed script change.
+REQUIRED_IDS = frozenset({
+    "od3-definitions", "od3-rule-1", "od3-rule-2", "od3-rule-2-relayed-text", "od3-rule-3",
+    "od3-rule-4", "od3-rule-5", "section-8-cluster-admin-carve-out", "section-9-cnpg-single-restore",
+    "section-9-cilium-restarts", "section-12-mutation", "section-12-credentialed-and-tenant-reads",
+    "section-12-tenant-data-scope", "od9-standing-reads", "od9-stop-on-discovery",
+    "section-15-cnpg-single-restore", "section-15-cilium-restarts", "glossary-owner-authorization",
+    "o48-governing-decisions",
+})
+HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]
 LAST_SECTION = "## Governing Principle"
 PLACEHOLDER = re.compile(
@@ -66,8 +79,12 @@ def read(relative: str) -> str:
 
 
 def normalise(text: str) -> str:
-    """Plan section 8.3 split rule: LF, no trailing whitespace, no trailing blank lines."""
-    return "\n".join(line.rstrip() for line in text.split("\n")).rstrip("\n")
+    """Plan section 8.3 split rule: LF, no trailing spaces or tabs, no trailing blank lines.
+
+    Only space and tab are stripped, so an invisible trailing character (NBSP,
+    U+2028, form feed) is a change that needs a manifest update.
+    """
+    return "\n".join(line.rstrip(" \t") for line in text.split("\n")).rstrip("\n")
 
 
 def sha256(text: str) -> str:
@@ -98,9 +115,9 @@ def load_manifest() -> dict:
         manifest = json.loads(read(MANIFEST), object_pairs_hook=strict_json)
     except json.JSONDecodeError as exc:
         raise ContractError(f"{MANIFEST}: invalid JSON ({exc})") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema") != 1:
+    if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or manifest["schema"] != 1:
         raise ContractError(f"{MANIFEST}: expected an object with \"schema\": 1")
-    for key, kind in (("parts", list), ("files", dict), ("required_sentences", list)):
+    for key, kind in (("parts", list), ("files", dict), ("required_sentences", list), ("ledger_rows", list)):
         if not isinstance(manifest.get(key), kind):
             raise ContractError(f"{MANIFEST}: \"{key}\" must be a {kind.__name__}")
     for part in manifest["parts"]:
@@ -112,6 +129,14 @@ def load_manifest() -> dict:
     ids = [entry["id"] for entry in manifest["required_sentences"]]
     if len(ids) != len(set(ids)):
         raise ContractError(f"{MANIFEST}: required-sentence ids must be unique")
+    missing = sorted(REQUIRED_IDS - set(ids))
+    if missing:
+        raise ContractError(f"{MANIFEST}: required sentences {missing} are part of the script's floor and cannot be dropped")
+    for row in manifest["ledger_rows"]:
+        if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k] for k in ("row", "wording_file", "sha256")):
+            raise ContractError(f"{MANIFEST}: every ledger row needs non-empty row, wording_file and sha256")
+    if {row["wording_file"] for row in manifest["ledger_rows"]} < {"lf-wording.md"}:
+        raise ContractError(f"{MANIFEST}: ledger_rows must pin lf-wording.md")
     if sorted(manifest["files"]) != sorted(HASHED_FILES):
         raise ContractError(f"{MANIFEST}: \"files\" must hash exactly {list(HASHED_FILES)}")
     return manifest
@@ -132,6 +157,8 @@ def check_structure(parts: list[tuple[str, str]], text: str, manifest: dict, err
         errors.append(f"{AGENTS}: the header must start with the title line")
     for match in PLACEHOLDER.finditer(text):
         errors.append(f"{AGENTS}: placeholder text '{match.group(0)}'")
+    if "<!--" in text:
+        errors.append(f"{AGENTS}: HTML comments are not allowed (they can hide text from readers)")
 
 
 def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
@@ -140,7 +167,7 @@ def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[s
         body = sections.get(entry["section"])
         if body is None:
             errors.append(f"required sentence {entry['id']}: section '{entry['section']}' is missing")
-        elif entry["text"] not in body:
+        elif entry["text"] not in HIDDEN.sub("", body):
             errors.append(f"required sentence {entry['id']}: not present in '{entry['section']}'")
 
 
@@ -162,7 +189,7 @@ def check_ledger(header: str, errors: list[str]) -> None:
     if int(version.group(1)) < 2:
         return
     ledger = read(LEDGER)
-    rows = [line for line in ledger.split("\n") if LEDGER_ROW.match(line) and any(p in line for p in PLAN_IDS)]
+    rows = [line for line in ledger.split("\n") if LEDGER_ROW.match(line) and PLAN_ID.search(line)]
     if not rows:
         errors.append(f"{LEDGER}: no decision row names the plan ({' or '.join(PLAN_IDS)})")
         return
@@ -181,6 +208,22 @@ def check_ledger(header: str, errors: list[str]) -> None:
             errors.append(f"{relative}: its SHA-256 {digest} is not in a plan row that names it")
 
 
+def check_pinned_rows(manifest: dict, errors: list[str]) -> None:
+    lines = read(LEDGER).split("\n")
+    for pin in manifest["ledger_rows"]:
+        matches = [line for line in lines if line.startswith(f"| {pin['row']} |")]
+        relative = f"{WORDING_DIR}/{pin['wording_file']}"
+        if len(matches) != 1:
+            errors.append(f"{LEDGER}: pinned row {pin['row']} must appear exactly once, found {len(matches)}")
+        elif not (PLAN_ID.search(matches[0]) and pin["wording_file"] in matches[0] and pin["sha256"] in matches[0]):
+            errors.append(f"{LEDGER}: row {pin['row']} must name the plan, {pin['wording_file']} and {pin['sha256']}")
+        path = ROOT / relative
+        if path.is_symlink() or not path.is_file():
+            errors.append(f"{relative}: pinned by row {pin['row']} but missing or not a regular file")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != pin["sha256"]:
+            errors.append(f"{relative}: does not match the SHA-256 pinned for row {pin['row']}")
+
+
 def run_checks() -> list[str]:
     errors: list[str] = []
     try:
@@ -191,6 +234,7 @@ def run_checks() -> list[str]:
         check_sentences(parts, manifest, errors)
         check_hashes(parts, manifest, errors)
         check_ledger(parts[0][1], errors)
+        check_pinned_rows(manifest, errors)
     except ContractError as exc:
         errors.append(str(exc))
     return errors

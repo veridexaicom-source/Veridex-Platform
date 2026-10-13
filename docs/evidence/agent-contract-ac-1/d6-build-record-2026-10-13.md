@@ -111,3 +111,37 @@ Revert the D6 commit. D1 and D7 stay. To revert D7 or D1 later, revert D6 first,
 - The stated limit stands: other adapters and nested instruction files are not covered.
 - A single PR that edits `AGENTS.md`, the manifest and the pin together passes. That is M8, which is visibility only.
 - M12 is a residual.
+
+## Builder iteration 2 (after the round-1 reviews of `6d77f028`)
+
+Round 1:
+
+- **Tier 2:** APPROVE WITH NON-MATERIAL FINDINGS (F1 to F6, all low or info).
+- **Security:** APPROVE WITH NON-MATERIAL FINDINGS (SEC-1, SEC-2 low; SEC-3 medium but outside D6's diff; SEC-4 to SEC-6 info).
+
+The records are `d6-tier2-review-1-2026-10-13.md` and `d6-security-review-1-2026-10-13.md`. The cheap hardening was taken:
+
+| Finding | Fix | Attack (new test) |
+| --- | --- | --- |
+| F2, SEC-1: `rstrip()` swallowed NBSP, U+3000, form feed, U+001C, U+0085, U+2028 | Only space and tab are normalised | Each of the six characters appended to a line fails |
+| F1: removing superseding row O50 passed | The manifest `ledger_rows` pins O49 to `lf-wording.md` and O50 to `lf-wording-5.md` with their digests. Each pinned row must appear exactly once, name the plan, the file and the digest, and the committed file must hash to the pinned digest | Removing O50 fails |
+| F3, SEC-2: a forged appended row rescued a tampered wording file | Same pins: the file must match the pinned digest, whatever other rows say | Forged O999 row plus a tampered `lf-wording.md` fails; a rewritten digest inside O49 fails |
+| F4, SEC-4: an emptied `required_sentences` list or `"schema": true` passed | A floor of 19 required-sentence IDs is hard-coded in the script, a separate CODEOWNERS-owned file. The schema must be the integer 1 | Emptied list fails; boolean schema fails |
+| F5: a required sentence hidden in an HTML comment or code fence counted | HTML comments are rejected in `AGENTS.md`, and code fences and comments are stripped before the substring test | HTML comment fails; a sentence moved into a fence is refused by the generator |
+| F6: plan-ID substring matched `AGENT-CONTRACT-PLAN-2` | Whole-word match | Renaming the ID to `AGENT-CONTRACT-PLAN-2` fails |
+
+Not taken in D6:
+
+- **SEC-3:** branch protection and code-owner review are repository settings for the owner (residual M12 and section 15).
+- **SEC-5:** running with `python3 -I` would change the CI command for no gain over PR-controlled code.
+- **SEC-6:** nested instruction files stay a stated limit; `check-build-phase-adapters.py` already forbids shadow files.
+
+Iteration-2 results:
+
+- The manifest regenerated; only the `ledger_rows` block was added, and every part hash is unchanged.
+- `pytest tests/test_check_agent_contract.py`: 46 passed.
+- `check-agent-contract.py`: PASS.
+- Mutation run on the new guards: 9 of 9 caught (the floor, schema type, HTML comment, fence stripping, whole-word plan ID, pinned rows, pinned digest, pinned file hash, and space-or-tab-only normalisation).
+- The earlier 14 mutants were re-run where their code is unchanged: all caught.
+
+The `CHANGE_REQUEST` on check 4's identifier still stands. Both reviewers judged the handling acceptable and not a silent reinterpretation. Both recommend the plan correction: section 8.9 and EG5 should name `AGENT-CONTRACT-PLAN`, after which `PLAN_IDS` drops the phase ID. That is the owner's decision.

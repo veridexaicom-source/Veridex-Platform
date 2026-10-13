@@ -243,5 +243,17 @@
       "section": "## Governing Decisions",
       "text": "Record and look up governing decisions in the append-only decision ledger at\n`docs/evidence/gate-ledger.md`. Under decision `O48` it is the single\nrepository-wide ledger, covering `O1`–`O47` and every later decision. The\nplan standard's own wording on ADRs is unchanged. Never infer decisions from\ncode, merged PRs, passing tests, or chat history, and never rewrite an\nexisting entry — correct or reverse one by appending a superseding entry that\nnames the prior ID. A ledger row binds this contract only when (a) it is\nmerged to `main` under a new ID appended after the last row of the ledger's\ndecision table, (b) the commit that adds it edits no earlier row's text (a\nrow that names a prior ID in order to correct or reverse it qualifies), and\n(c) its \"Decided by\" cell quotes the owner's own interactive message that\nconfirmed that decision, with its date, where the message names the decision\nor the row and is not a bare assent such as \"yes\" or \"go ahead\". A later\nedit to a row's text ends its standing as a binding row. A row that fails\nany of these is a proposal and does not outrank this contract, wherever\nSection 0 ranks ledger decisions. A row never replaces an authorization that\nSections 4, 8, 9, 12 or 16 require from the owner in the current session.\nRows added to `main` before the `main` commit that first added this\nledger-binding rule to `AGENTS.md` keep their standing and bind this contract,\nin the text they had in that commit; a later rewording of the rule does not\nmove that commit."
     }
+  ],
+  "ledger_rows": [
+    {
+      "row": "O49",
+      "wording_file": "lf-wording.md",
+      "sha256": "2f436587bed5ad1d80bc88b8349ad13dc667549994bdffc34d4059b77ac29d5f"
+    },
+    {
+      "row": "O50",
+      "wording_file": "lf-wording-5.md",
+      "sha256": "2868329fc73f848b985e12074e6de2caa1a725c677a1979ae649ae1bac896e1f"
+    }
   ]
 }
