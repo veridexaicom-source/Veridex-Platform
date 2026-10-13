@@ -64,11 +64,24 @@ Both independent reviews of `1b8dfb80` returned REQUEST CHANGES (records `d7r-ti
 | --- | --- |
 | R1 (Tier 2, medium) | The O50 Decided-by cell now quotes the owner's 2026-10-13 message that names OD-3 rules (3) and (5), OD-9, OD-11 and row O50; the row date is 2026-10-13 |
 | R2 and S1 (medium) | The markings file's Effect row states that records 7 and 16, named by the owner, are open risks under rule (3) |
-| S2 (medium) | The owner's 2026-10-13 message authorizes pushes to `ac1/d7-rebuild` until 2026-10-13 22:00 UTC; it is quoted in O50 and the PR body. The missing authorization form in OD-9 itself is a contract-wording gap carried to the next plan revision, not fixed here |
+| S2 (medium) | The owner's 2026-10-13 message authorizes pushes to `ac1/d7-rebuild` until 2026-10-13 22:00 UTC; it is quoted word for word in the PR body, and O50 records its substance (the branch, the expiry and the CODEOWNERS scope). The missing authorization form in OD-9 itself is a contract-wording gap carried to the next plan revision, not fixed here |
 | R3, R4 (low) | The markings file says a named record closes only on a dated owner message that names it, and it records both names beside the owner's quote |
-| R5 (low) | O50 binds only once review records with an APPROVE verdict on the exact merged head exist |
+| R5 (low) | O50 binds only once review records with an APPROVE verdict exist (reworded again below, finding F1 of the second round) |
 | S3 (low) | `kubectl-access.md` line 90 follows rule (2) and (5) as worded: an agent's read-only use is recorded quoting the owner's message, which the owner confirms; rule (1) applies in full only to the owner's emergency mutation |
 | R6, S4, S5 | Not changed (frozen file base note; markings file not code-owned; cache carve-out): recorded limits |
+
+## Second review round (head `66fdfb7c`)
+
+Targeted re-reviews of `66fdfb7c` (records `d7r-tier2-review-2-2026-10-13.md` and `d7r-security-review-2-2026-10-13.md`): security APPROVE with two low findings; Tier 2 REQUEST CHANGES with one medium finding. `AGENTS.md`, the pin, CODEOWNERS and `lf-wording-5.md` remain byte-identical to the first reviewed head. Changes:
+
+| Finding | Change |
+| --- | --- |
+| F1 (Tier 2, medium) and D7-S6 (security, low) | O50 binds once review records with an APPROVE verdict from both reviewers on one PR head exist, where the merged tree differs from that head only by review-record files added under `docs/evidence/agent-contract-ac-1/`. The earlier "exact merged head" text could never be met, because adding the record makes a new head and a squash merge another SHA |
+| F2 (low) | This record's S2 row now says the PR body quotes the authorization word for word and O50 records its substance |
+| F3 (low) | `kubectl-access.md` line 90 puts "who, why, what changed" before the rule clauses |
+| F4 (low) | O50 states that LF-19 is the implementing hunk of OD-11 and is recorded under the owner's naming of OD-11 and of the row |
+| D7-S7 (low) | The "Disposition" sections of the two `d7r-*-review-1` records are retitled "Builder disposition (not part of the review)" |
+| F5 (info) | The push authorization expires 2026-10-13 22:00 UTC; any push after that needs a new owner message |
 
 ## Rollback
 

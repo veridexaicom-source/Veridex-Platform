@@ -49,6 +49,6 @@
 
 Accepted residuals still apply (unauthenticated quotes, no CI append-only ledger check, one shared account, V1 to V7, A2 to A4, B1 to L2); R5 is the only one this PR makes slightly worse. Squash-merge D7. Before D6 merges a reviewed pin bump is the only guard on `AGENTS.md`. D6 will change files under `.github/`, so from the D7 merge it needs the owner's authorization under the new OD-9 test.
 
-## Disposition
+## Builder disposition (not part of the review)
 
 R1 to R5 are addressed in the head that follows `1b8dfb80` (see `d7-build-record-2026-10-12.md`, "Revisions after the first independent review"). R6 is left as is because the wording file is frozen. A targeted re-review of the changed hunks (the O50 row, the markings file, the `kubectl-access.md` line) is required.

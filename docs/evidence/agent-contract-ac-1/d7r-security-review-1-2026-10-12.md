@@ -47,6 +47,6 @@ Control: CI runs the pin check (`ci.yml:223`) and the classifier triggers it on 
 
 All of plan section 15 stands. S2 shows the OD-9 authorization-form gap is real. `origin/main` was not re-fetched, so whether O50 is still the next ID at merge was `UNKNOWN` to the reviewer. No cluster checks were run.
 
-## Disposition
+## Builder disposition (not part of the review)
 
 D7-S1, D7-S3 are corrected in the head that follows `1b8dfb80`; D7-S2 is closed for this PR by the owner's 2026-10-13 message authorizing pushes to `ac1/d7-rebuild` until 2026-10-13 22:00 UTC (quoted in O50), and the OD-9 authorization-form gap is carried to the next plan revision. D7-S4 and D7-S5 are recorded limits. A targeted re-review of the changed hunks is required.
