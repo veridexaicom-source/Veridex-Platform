@@ -145,3 +145,18 @@ Iteration-2 results:
 - The earlier 14 mutants were re-run where their code is unchanged: all caught.
 
 The `CHANGE_REQUEST` on check 4's identifier still stands. Both reviewers judged the handling acceptable and not a silent reinterpretation. Both recommend the plan correction: section 8.9 and EG5 should name `AGENT-CONTRACT-PLAN`, after which `PLAN_IDS` drops the phase ID. That is the owner's decision.
+
+## Builder iteration 3 (after the round-2 security review of `fc538ad6`)
+
+| Finding | Fix | Attack (new test) |
+| --- | --- | --- |
+| R2-1: the floor pinned IDs only | `FLOOR` in the script pins each of the 19 floor sentences' section and text SHA-256. Blanking, editing or moving one fails in both the check and the generator | A blanked `od9-stop-on-discovery`, and `od3-rule-1` moved to another section, both fail |
+| R2-2: the `lf-wording.md` pin check rejected only an empty list | Now requires `"lf-wording.md"` to be in the pinned set | Dropping the `lf-wording.md` pin fails |
+| R2-3: `~~~` fences counted | Tilde fences are stripped too. Link references and `<div hidden>` are left to the section hash, which forces a visible manifest change, as the reviewer accepted | A sentence inside a `~~~` fence is refused by the generator |
+| R2-4: the docstring overstated | Reworded: a new row naming a new wording file is not blocked; it is a visible change under CODEOWNERS paths | — |
+
+Results:
+
+- 50 tests pass.
+- `check-agent-contract.py`: PASS.
+- Mutation run on the new guards, 4 of 4 caught: the subset bug reinstated, the floor text digest unchecked, the floor section unchecked, tilde fences counted.

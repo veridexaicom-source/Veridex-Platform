@@ -376,3 +376,40 @@ def test_plan_ids_match_whole_words_only(contract):
     edit(root, checker.LEDGER, "AGENT-CONTRACT-PLAN", "AGENT-CONTRACT-PLAN-2", count=-1)
     errors = failing(checker)
     assert any("no decision row names the plan" in e for e in errors)
+
+
+# Round-2 security findings R2-1, R2-2, R2-3.
+
+
+def test_blanking_a_floor_sentence_in_the_manifest_fails(contract):
+    checker, root = contract
+    data = manifest(root, checker)
+    entry = next(e for e in data["required_sentences"] if e["id"] == "od9-stop-on-discovery")
+    edit(root, "AGENTS.md", entry["text"], "")
+    entry["text"] = "the"
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert any("od9-stop-on-discovery is part of the script's floor" in e for e in checker.write_manifest())
+    assert any("od9-stop-on-discovery is part of the script's floor" in e for e in failing(checker))
+
+
+def test_moving_a_floor_sentence_to_another_section_in_the_manifest_fails(contract):
+    checker, root = contract
+    data = manifest(root, checker)
+    next(e for e in data["required_sentences"] if e["id"] == "od3-rule-1")["section"] = "## 16. Glossary"
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert any("od3-rule-1 is part of the script's floor" in e for e in failing(checker))
+
+
+def test_dropping_the_lf_wording_pin_fails(contract):
+    checker, root = contract
+    data = manifest(root, checker)
+    data["ledger_rows"] = [row for row in data["ledger_rows"] if row["wording_file"] != "lf-wording.md"]
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert any("ledger_rows must pin lf-wording.md" in e for e in failing(checker))
+
+
+def test_a_required_sentence_inside_a_tilde_fence_does_not_count(contract):
+    checker, root = contract
+    line = "- Bypass a security control to make progress."
+    edit(root, "AGENTS.md", line, "~~~\n" + line + "\n~~~")
+    assert any("required sentence section-15-no-bypass" in e for e in checker.write_manifest())

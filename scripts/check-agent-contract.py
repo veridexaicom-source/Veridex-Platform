@@ -14,7 +14,9 @@ required sentences copied from the reviewed merged text. Four checks:
    the plan with the SHA-256 of lf-wording.md, and every lf-wording-<n>.md a
    plan row names is committed and hashed in that row. The manifest also pins
    the rows (O49, O50) and the wording-file digests they carry, so removing a
-   superseding row or adding a forged one fails.
+   superseding row, or a forged row vouching for a changed pinned file, fails.
+   A new wording file named by a new row is not blocked; it is a visible change
+   under CODEOWNERS paths.
 
 An intentional contract change edits the manifest in the same reviewed change:
 `--write-manifest` refreshes the hashes, and fails if a required sentence is
@@ -42,16 +44,30 @@ HEADER = "(header)"
 # O49 and O50 name the plan ID AGENT-CONTRACT-PLAN. Either identifies the plan.
 PLAN_IDS = ("AGENT-CONTRACT-AC-1", "AGENT-CONTRACT-PLAN")
 PLAN_ID = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, PLAN_IDS)) + r")(?![\w-])")
-# A floor the manifest alone cannot lower: removing one of these needs a reviewed script change.
-REQUIRED_IDS = frozenset({
-    "od3-definitions", "od3-rule-1", "od3-rule-2", "od3-rule-2-relayed-text", "od3-rule-3",
-    "od3-rule-4", "od3-rule-5", "section-8-cluster-admin-carve-out", "section-9-cnpg-single-restore",
-    "section-9-cilium-restarts", "section-12-mutation", "section-12-credentialed-and-tenant-reads",
-    "section-12-tenant-data-scope", "od9-standing-reads", "od9-stop-on-discovery",
-    "section-15-cnpg-single-restore", "section-15-cilium-restarts", "glossary-owner-authorization",
-    "o48-governing-decisions",
-})
-HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```", re.DOTALL | re.MULTILINE)
+# A floor the manifest alone cannot lower: these sentences' sections and exact texts
+# (SHA-256) are pinned here, so dropping, blanking or moving one needs a reviewed script change.
+FLOOR = {
+    "od3-definitions": ("## 4. Core Engineering Principles", "f29c52a411cb0ff1fe0a6bce82a238184b029db7e68f88c6e2358668567d2ebb"),
+    "od3-rule-1": ("## 4. Core Engineering Principles", "7b92d40efc024b9566bde59f94a7dfcbd8c857dba5cf7fd8c0c2a77aa353e8fe"),
+    "od3-rule-2": ("## 4. Core Engineering Principles", "c9c16fc1a0143e566bab9807bb9a4bfb23bd31b04ba8a1958ae3f880adba126f"),
+    "od3-rule-2-relayed-text": ("## 4. Core Engineering Principles", "f2126f43d767be21d74a582a326237282a3a9658bd9bfdd04fda2ae31862a8dc"),
+    "od3-rule-3": ("## 4. Core Engineering Principles", "068227bfb3e9b7c3ab463057042c87391a654093405aed6e0f92f3fbc04b87ee"),
+    "od3-rule-4": ("## 4. Core Engineering Principles", "28ffe0dd0bb8ff9ba06ecfc345444cf54cb76efdceb0d6de9c8391917b928ddd"),
+    "od3-rule-5": ("## 4. Core Engineering Principles", "8032b925a69014b6876af0094234d2b5d36f3720fd6c630fa289d1064ef5ea8b"),
+    "section-8-cluster-admin-carve-out": ("## 8. Security & Multi-Tenancy", "b57e908f39b8dedf1b287142ae249676e06492ee3ee629f507ca26f845a036e5"),
+    "section-9-cnpg-single-restore": ("## 9. Reliability & Disaster Recovery", "c67f87056cfb92697c97fe7107ca55a6a47497ea9e230dfcb71fed76c11abf67"),
+    "section-9-cilium-restarts": ("## 9. Reliability & Disaster Recovery", "b0c25ed311769517fd256b49346fff38d456a4900fd54db3a2bd2f8ed99909c3"),
+    "section-12-mutation": ("## 12. High-Risk Operations", "3f3db58c89cf7b016fb558623d370d52372537d7fc94bd619cd04830eceed3ee"),
+    "section-12-credentialed-and-tenant-reads": ("## 12. High-Risk Operations", "ae516c5f3c5fd35f0961253c73cafb83d2ffd82c8a589c174e91a374ff88ea89"),
+    "section-12-tenant-data-scope": ("## 12. High-Risk Operations", "9fbd63fe49bb0b6ae5e5784fc528d59f8e59a787376e66a0fd7e5c2dda1b2e16"),
+    "od9-standing-reads": ("## 12. High-Risk Operations", "1f1e79c9a968eea7a9d63d17a914f74db25a2a9ace7ee05839787cf895f9156a"),
+    "od9-stop-on-discovery": ("## 12. High-Risk Operations", "61d50c648381a25649b5a0e8a0d9178f6af0beca497b45ca3a2b2817a5ec9745"),
+    "section-15-cnpg-single-restore": ("## 15. Prohibited", "5c255cb7494a8f5d1dfae355a89c688b10d2777a167d6cb55073d829f36a42b7"),
+    "section-15-cilium-restarts": ("## 15. Prohibited", "0107f8affb5e8a82b9afc2f7e91d41b56554b301e0b555c370ac8443c5c804cb"),
+    "glossary-owner-authorization": ("## 16. Glossary", "4888ec46959eb057ff61b3f77f2e1a9c5f50e92dfb1c20ef2f3e04e983ace3da"),
+    "o48-governing-decisions": ("## Governing Decisions", "be9d25f8f00564343948fea3d42aac5adaceccd39eceece26762462dabab3350"),
+}
+HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]
 LAST_SECTION = "## Governing Principle"
 PLACEHOLDER = re.compile(
@@ -129,13 +145,15 @@ def load_manifest() -> dict:
     ids = [entry["id"] for entry in manifest["required_sentences"]]
     if len(ids) != len(set(ids)):
         raise ContractError(f"{MANIFEST}: required-sentence ids must be unique")
-    missing = sorted(REQUIRED_IDS - set(ids))
-    if missing:
-        raise ContractError(f"{MANIFEST}: required sentences {missing} are part of the script's floor and cannot be dropped")
+    entries = {entry["id"]: entry for entry in manifest["required_sentences"]}
+    for floor_id, (section, digest) in FLOOR.items():
+        entry = entries.get(floor_id)
+        if entry is None or entry["section"] != section or hashlib.sha256(entry["text"].encode("utf-8")).hexdigest() != digest:
+            raise ContractError(f"{MANIFEST}: required sentence {floor_id} is part of the script's floor; its section and text cannot change here")
     for row in manifest["ledger_rows"]:
         if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k] for k in ("row", "wording_file", "sha256")):
             raise ContractError(f"{MANIFEST}: every ledger row needs non-empty row, wording_file and sha256")
-    if {row["wording_file"] for row in manifest["ledger_rows"]} < {"lf-wording.md"}:
+    if "lf-wording.md" not in {row["wording_file"] for row in manifest["ledger_rows"]}:
         raise ContractError(f"{MANIFEST}: ledger_rows must pin lf-wording.md")
     if sorted(manifest["files"]) != sorted(HASHED_FILES):
         raise ContractError(f"{MANIFEST}: \"files\" must hash exactly {list(HASHED_FILES)}")
