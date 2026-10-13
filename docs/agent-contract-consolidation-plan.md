@@ -6,13 +6,13 @@
 | --- | --- |
 | Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-PLAN` |
-| Plan revision | `0.8.5` |
+| Plan revision | `0.8.6` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE` on `origin/main`, #600/#601, ledger O47); re-checked in Phase AC-1 §2 |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge; revision `0.8.5` approved on 2026-10-12 (the owner's own chat message "I approve plan 0.8.5 as merged at 55f57eda", given after the Tier 2 and security re-reviews recorded in the evidence manifest); this approval supersedes the 0.8.2 approval for OD-3 rule (3), OD-11 and LF-19, and the revised answers take effect as decisions only when the D7 row records them, citing section 8.1 at the approved commit, and are in force for the contract only from the D7 merge |
+| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge; revision `0.8.5` approved on 2026-10-12 (the owner's own chat message "I approve plan 0.8.5 as merged at 55f57eda", given after the Tier 2 and security re-reviews recorded in the evidence manifest); this approval supersedes the 0.8.2 approval for OD-3 rule (3), OD-11 and LF-19, and the revised answers take effect as decisions only when the D7 row records them, citing section 8.1 at the approved commit, and are in force for the contract only from the D7 merge; revision `0.8.6` (the D6 check 4 plan identifier and the D6 review hardening, no change to the contract text) approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"), to be recorded by a superseding ledger row; the approved text is the PR #612 head `27d58b74` plus this record of the approval, and the rules of 0.8.6 are in force for the contract-integrity check only from the merge of that ledger row |
 | Created | 2026-10-11 |
-| Last revised | 2026-10-12 |
+| Last revised | 2026-10-13 |
 | Target | Repository governance documents; no runtime target |
 | Governing decisions | `AGENTS.md`; `docs/plan-and-phase-standard.md`; `docs/evidence/gate-ledger.md` (`O48`) |
 | Parent plan/register | None. Overlaps `docs/governance/multi-agent-governance-plan.md` (see Phase AC-1 §2 and OD-8) |
@@ -262,6 +262,26 @@ Revision history:
   and `plan085-security-review-1-2026-10-12.md`) both APPROVE with low findings only; the
   findings (B1, L1, L2, L3) are recorded as residuals or an EG6 check and change no wording.
   Status is `DRAFT`.
+- `0.8.6` (2026-10-13) corrects section 8.9 to match what D6 can verify and records
+  the hardening its three independent review rounds added
+  (`d6-tier2-review-1..3-2026-10-13.md` and `d6-security-review-1..3-2026-10-13.md`,
+  all APPROVE WITH NON-MATERIAL FINDINGS on the D6 branch). Check 4 named
+  `AGENT-CONTRACT-AC-1`, which is this phase's ID and appears in no ledger row
+  (VERIFIED: 0 matches in `docs/evidence/gate-ledger.md` at `cc09f9f7`); rows O49
+  and O50 name the plan ID `AGENT-CONTRACT-PLAN`, so check 4 now names that ID, as
+  both D6 reviewers recommended. The manifest also pins ledger rows O49 and O50 and
+  their wording-file digests, and the script pins each required sentence's section
+  and text, so a manifest-only edit cannot drop, blank or move them. Hidden text is
+  narrowed, not closed: HTML comments are rejected in `AGENTS.md` and a required
+  sentence inside a closed column-0 backtick or tilde fence does not count (the
+  residual row in section 15 lists the forms that still do). Trailing normalisation is limited to
+  spaces and tabs, so an invisible trailing character is a change. No wording of
+  `AGENTS.md`, the ODs or the lf-wording files changes. The owner approved this
+  revision on 2026-10-13 (chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"), and the only change made
+  after the reviewed head `27d58b74` is this record of the approval (Status,
+  both Approver cells and this sentence; section 8.1 is untouched). Status is
+  `APPROVED`. It is recorded by a superseding ledger row (not yet appended);
+  D6 does not merge before that row is on `main`.
 - **Owner decisions changed by revision 0.2.0** (OD-9 and OD-10 were added in 0.5.0
   and OD-3 was reworked in 0.6.0 and narrowed in 0.7.0, see section 8.1): OD-2, OD-3, OD-6 and the new
   OD-8 differ from what the owner confirmed on 2026-10-11 (chat, "i approve").
@@ -278,13 +298,13 @@ Revision history:
 | --- | --- |
 | Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-AC-1` |
-| Plan revision | `0.8.5` |
+| Plan revision | `0.8.6` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (see §2) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; `0.8.2` approved on 2026-10-12; `0.8.5` approved on 2026-10-12 (see the parent document control above) |
+| Approver | Repository owner; `0.8.2` approved on 2026-10-12; `0.8.5` approved on 2026-10-12 (see the parent document control above); `0.8.6` approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"; see the parent document control above) |
 | Created | 2026-10-11 |
-| Last revised | 2026-10-12 |
+| Last revised | 2026-10-13 |
 | Target | Repository governance documents; no runtime target |
 | Governing decisions | Parent document control above |
 | Parent plan/register | `docs/agent-contract-consolidation-plan.md` |
@@ -480,7 +500,7 @@ either keeps its meaning or is audited and corrected where the meaning changed.
 | D3 | All other adapters reference `AGENTS.md` and redefine nothing | documentation | Platform Engineering | `.codex/`, `.kilo/`, `.kilocode/`, `.claude/commands/build-phase.md`, `agent-skills/commands/*.toml`, `.claude/skills/veridex-gate/SKILL.md` (lines 11 and 118) | D1 | B | M | Independent reviewer (tier 2) | adapter check passes; manual scan for redefined or weakened rules; scan of `.claude/commands/*.md` for `CLAUDE.md` section citations | Specified to Coded | EG2 | script output; review record; `static` | revert the commit | EG2 passes |
 | D4 | Proof that nothing was lost and no citation silently weakened | evidence | Platform Engineering | `docs/evidence/agent-contract-ac-1/carry-over-check.md`; `docs/evidence/agent-contract-ac-1/citation-audit.md`; and, in the same PR, the files the audit classifies as "edited" (at least `docs/security/route53-dns01.md` and `docs/security/kubectl-access.md`; edits to the temporal-worker and unit-52 plan files are limited to the citation wording and are annotated instead if they would change scope, standard section 1) | D1, D2 | A | M | Independent reviewer (tier 2) | one row per rule; mechanical diff empty outside listed fixes; every citation of a revised section classified; mutation: delete one section 9 sentence from a scratch copy and show the diff flags it | Specified to Verified (static) | EG3 | the two reports with exact commands and base commit; `static` | supersede with a new dated evidence file; the originals stay | EG3 passes |
 | D7 | The contract text and the decision record close findings F3 and P1-P3 | documentation | Platform Engineering | `AGENTS.md`; `scripts/check-build-phase-adapters.py` (pin only); `docs/evidence/agent-contract-ac-1/lf-wording-5.md`; `docs/evidence/gate-ledger.md` (superseding row); `.github/CODEOWNERS` (two paths); `docs/security/kubectl-access.md` (line 90) | D1 merged; owner confirmation of OD-3, OD-9 and OD-11 as revised in 0.8.0 and of OD-3 rule (3), OD-11 and LF-19 as revised in 0.8.5; this revision approved and merged to `main` | A | L | Independent reviewer (independence tier 2, different model) plus security-specialist pass | each `before` block of `lf-wording-5.md` is the current `AGENTS.md` text and appears once; a word-for-word diff against the D1 merge commit shows only the `lf-wording-5.md` hunks; adversarial scenarios the text must block: an outage action relabelled a drill, a branch pull request whose workflow uses a repository secret, an agent-added ledger row, an agent-written Closeout that would close an open risk, and a row that sits on a branch, edits an earlier row or reuses an ID; mutation: append to `AGENTS.md` without bumping the pin and show the checker fails (scratch copy) | Specified to Coded | EG6 | review records; checker output; diff; `static` | revert the D7 PR (the D1 text returns) and append a superseding ledger row | EG6 passes |
-| D6 | The contract cannot silently lose or gain text after D1 | code + test | Platform Engineering | `scripts/check-agent-contract.py`; `tests/test_check_agent_contract.py`; `docs/governance/agent-contract-manifest.json`; `.github/workflows/ci.yml` (step and pytest list); `.github/scripts/classify-ci-changes.sh` (plan filter, two paths); `.github/CODEOWNERS` (script and test) | D1 and D7 merged | A | L | Independent reviewer (independence tier 2, different model) plus security-specialist pass | passing baseline; mutations M1-M11 per section 8.9 (M1-M6 and M9-M11 fail; M7 and M8 show visibility); M12 recorded as a residual | Specified to Coded | EG5 | script, tests, manifest, CI run; `unit` | revert the D6 PR (D1 and D7 stay); to revert D7 or D1, revert D6 first | EG5 passes |
+| D6 | The contract cannot silently lose or gain text after D1 | code + test | Platform Engineering | `scripts/check-agent-contract.py`; `tests/test_check_agent_contract.py`; `docs/governance/agent-contract-manifest.json`; `.github/workflows/ci.yml` (step and pytest list); `.github/scripts/classify-ci-changes.sh` (plan filter, two paths); `.github/CODEOWNERS` (script and test) | D1 and D7 merged; plan 0.8.6 approved and recorded by a superseding ledger row | A | L | Independent reviewer (independence tier 2, different model) plus security-specialist pass | passing baseline; mutations M1-M11 per section 8.9 (M1-M6 and M9-M11 fail; M7 and M8 show visibility); M12 recorded as a residual | Specified to Coded | EG5 | script, tests, manifest, CI run; `unit` | revert the D6 PR (D1 and D7 stay); to revert D7 or D1, revert D6 first | EG5 passes |
 
 ## 7. Capability Maturity
 
@@ -665,7 +685,7 @@ command: `git show 6f63cc5cd29fd9ecca7c7adb55ee7529a0c3f9ba:.claude/CLAUDE.md`
 section by section after normalising line endings to LF. **Method for the
 word-for-word diff:** split both files at lines that start with `## ` (the split rule below),
 normalise line endings to LF, and `diff` each section; section 8 is compared
-after deleting exactly the two LF-4 insertions. **Split rule (also used by D6):** the header is all text before the first line that starts with `## `; each later section runs from one `## ` line to the next; `###` lines belong to their section; text is compared after LF normalisation and after stripping trailing whitespace on each line and trailing blank lines. Every differing hunk in a revised
+after deleting exactly the two LF-4 insertions. **Split rule (also used by D6):** the header is all text before the first line that starts with `## `; each later section runs from one `## ` line to the next; `###` lines belong to their section; text is compared after LF normalisation and after stripping trailing spaces and tabs on each line and trailing blank lines (any other trailing character, such as a no-break space, is a change). Every differing hunk in a revised
 section must equal an `after` block of `lf-wording.md` byte for byte.
 
 **`lf-wording.md` (created in the D5 PR, before D1):** one block per LF row with
@@ -770,6 +790,17 @@ manifest `docs/governance/agent-contract-manifest.json`, which holds:
   Governing Decisions text.
 - (c) sections declared by other plans (so a section added by AL-1 D3 is declared
   in the manifest by that plan's PR and does not break check 1).
+- (d) `ledger_rows`: the pinned decision rows (O49 with `lf-wording.md`, O50 with
+  `lf-wording-5.md`) and the SHA-256 of each wording file.
+
+The script, a separate CODEOWNERS-owned file, pins each required sentence's section and
+text SHA-256, so editing the manifest alone cannot drop, blank or move one. The
+manifest schema must be the integer 1. `AGENTS.md` may contain no HTML comment, and
+text inside a closed column-0 backtick or tilde fence does not satisfy a required
+sentence. The script also hard-codes the pinned ledger rows (row, wording file, wording
+digest and the SHA-256 of the whole normalised row text), requires the manifest's
+`ledger_rows` to equal that set, skips the comment-stripping regex for any section that
+contains a comment (the contract already fails on one) and rejects any input over 1 MB.
 
 Wiring (`VERIFIED` against `origin/main`, 2026-10-12): `ci.yml` lists its pytest
 files explicitly (add the new test) and runs the adapter check at line 223 (add a
@@ -789,10 +820,15 @@ Checks:
    adapter and the root `CLAUDE.md`) equals the manifest value. Any edit, including an appended sentence,
    fails unless the manifest is edited in the same change.
 4. When `AGENTS.md` declares the v2.0 contract, the gate ledger contains a row that
-   names `AGENT-CONTRACT-AC-1` and contains the SHA-256 of the committed
+   names `AGENT-CONTRACT-PLAN` (the plan ID that rows O49 and O50 carry; this phase's
+   ID `AGENT-CONTRACT-AC-1` appears in no ledger row) and contains the SHA-256 of the committed
    `docs/evidence/agent-contract-ac-1/lf-wording.md` and, once a superseding row exists,
    of every `lf-wording-<n>.md` the superseding rows name (both files are checked, so
-   an edit to either fails).
+   an edit to either fails). Each pinned row in (d) must appear exactly once and name
+   the plan, its wording file and the pinned digest, and the committed file must hash
+   to it, so removing a superseding row, or a forged row vouching for a changed
+   pinned file, fails. A new wording file named by a new row is not blocked; it is a
+   visible change under CODEOWNERS paths.
 
 **Authoritative mutation list** (the D6 row and EG5 refer to this list). M1-M6 and
 M9-M11 must make the check fail; M7 and M8 show visibility; M12 is a named
@@ -965,6 +1001,7 @@ On a clean checkout after the revert:
 | OD-3 rule (2) hard-codes the break-glass kubeconfig and names namespaces and kinds, so host-scoped or cluster-scoped drills need the message to say so; an unavailable owner cannot authorize (fails closed) | Low | rule (2) host and cluster wording; fail closed | Owner | 2026-11-12 | SC-1 |
 | Outage recovery by an agent (as on 2026-09-26) becomes owner-only until SC-1; availability gap while the owner is unreachable (fails closed) | Medium | owner performs; record within 24 hours | Owner | 2026-11-12 | SC-1 |
 | D6 can be removed by deleting its CI step or test (M12), and the window between the D1 merge and the D6 merge is unprotected | Medium | D6 PR immediately after D7; `/.github/` is CODEOWNERS-owned; review of `ci.yml` changes | Owner | 2026-11-12 | repository settings (owner admin) |
+| Hidden-text wrappers other than HTML comments and closed column-0 fences (an unclosed fence, a fence that contains an inner fence, an indented code block, link-reference comments, HTML `hidden` or `display:none`) can hold a required sentence after a manifest regeneration | Low | the section hash forces a visible manifest and `AGENTS.md` diff to CODEOWNERS-owned files; independent review | Owner | 2026-11-12 | EG5 review |
 | Citations of revised sections in files outside the audit's reach | Low | redirect table base-commit rule; D4 audit | Platform Engineering | 2026-11-12 | D4 |
 | Standard 3.0.0 changed passages this plan cites | Medium | section 2 re-check done for 0.4.0 (caps unchanged; Section 12 citation added to the audit); redo at build time | Planner | 2026-11-12 | this plan |
 | Overlap with multi-agent governance plan D1/D2 and AL-1 D3 | Medium | OD-8 and the section 2 overlap rules (a)-(e) | Owner | 2026-11-12 | this plan |
@@ -1017,6 +1054,12 @@ On a clean checkout after the revert:
 | `docs/evidence/agent-contract-ac-1/d7-security-review-1-2026-10-12.md` | D7 / EG6 | 0.8.2 | static | `9c95c335` | N/A | repository checkout | 2026-10-12 | Independent security-specialist reviewer (Opus 5.5; independence tier 2) | six attack scenarios, workflow-trigger map, CODEOWNERS glob check, scratch mutation | in file | repository lifetime | `FAIL` | REQUEST CHANGES at `9c95c335`: M1 and M2 are closed by LF-15 and LF-18 in `lf-wording-5.md`; the wording was re-reviewed at 0.8.3 and 0.8.4 (see the `plan083` and `plan084` records) |
 | `docs/evidence/agent-contract-ac-1/lf-wording-5.md` | D7 / EG6 | 0.8.5 | static | pending | N/A | repository checkout | 2026-10-12 | Planner; reviewed by independent reviewer | block-per-LF format in section 8.3; hunks dry-run against `AGENTS.md` on `main` | pending | repository lifetime | `PENDING` | exists in the draft PR; frozen only when the superseding ledger row cites its SHA-256 |
 | Superseding ledger row (next free ID) | D7 / EG6 | 0.8.0 | static | pending | N/A | repository | pending | Owner | N/A | row ID | permanent | `PENDING` | records decisions, not behavior |
+| `docs/evidence/agent-contract-ac-1/d6-tier2-review-1-2026-10-13.md`, `d6-tier2-review-2-2026-10-13.md`, `d6-tier2-review-3-2026-10-13.md` | D6 / EG5 | 0.8.5 | unit | `6d77f028`, `fc538ad6`, `b8a685e3` | N/A | repository checkout (D6 branch) | 2026-10-13 | Independent Tier 2 reviewer (claude-sonnet-5-5; author claude-opus-5-5) | mutation runs on clean clones; independent hash recompute | recorded in Git | repository lifetime | `PASS` | three rounds, each APPROVE WITH NON-MATERIAL FINDINGS; stale for `e30745e0` and later; the CI run ID and the 0.8.6 approval are still owed |
+| `docs/evidence/agent-contract-ac-1/d6-security-review-1-2026-10-13.md`, `d6-security-review-2-2026-10-13.md`, `d6-security-review-3-2026-10-13.md` | D6 / EG5 | 0.8.5 | unit | `6d77f028`, `fc538ad6`, `b8a685e3` | N/A | repository checkout (D6 branch) | 2026-10-13 | Independent security-specialist reviewer (claude-sonnet-5-5; author claude-opus-5-5) | attacks on the script, manifest and CI wiring | recorded in Git | repository lifetime | `PASS` | three rounds, each APPROVE WITH NON-MATERIAL FINDINGS; stale for `e30745e0` and later; SEC-3 (branch protection) is an owner decision |
+| `docs/evidence/agent-contract-ac-1/d6-tier2-review-4-2026-10-13.md`, `d6-security-review-4-2026-10-13.md` | D6 / EG5 and plan 0.8.6 | 0.8.6 | unit | `e30745e0` (plan `52ad3432`) | N/A | repository checkout (D6 branch; plan branch) | 2026-10-13 | Independent Tier 2 and security-specialist reviewers (claude-opus-5-5; authors claude-sonnet-5-5 for the delta and the plan, claude-opus-5-5 for iterations 1 to 3) | delta reviews, 8 and 25 scripted attacks, independent hash recompute | recorded in Git | repository lifetime | `PASS` | both APPROVE WITH NON-MATERIAL FINDINGS; independent only for the iteration-4 delta and plan 0.8.6; stale for the iteration-5 commit |
+| D6 iteration-5 delta review records (Tier 2 and security-specialist) | D6 / EG5 | 0.8.6 | unit | pending | N/A | repository checkout (D6 branch) | pending | Independent reviewers (independence tier 2) | delta review of the iteration-5 commit | pending | repository lifetime | `PENDING` | covers the final D6 SHA |
+| Plan 0.8.6 review records (Tier 2 and security-specialist) | plan | 0.8.6 | static | pending | N/A | repository checkout | pending | Independent reviewers (independence tier 2) | diff of 0.8.5 to 0.8.6 | pending | repository lifetime | `PENDING` | covers the 0.8.6 delta only |
+| Superseding ledger row approving 0.8.6 (next free ID) | plan | 0.8.6 | static | pending | N/A | repository | pending | Owner | N/A | row ID | permanent | `PENDING` | records decisions, not behavior |
 | CI run IDs for the adapter check | D1, D2 / EG1-EG2 | 0.7.3 | static | pending | N/A | CI | pending | CI | `check-build-phase-adapters.py --strict` | run ID | repository lifetime | `PENDING` | CI runs on the PR head, not the merge result |
 
 ### Closure Readiness and Verdict Reference
