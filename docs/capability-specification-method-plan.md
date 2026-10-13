@@ -67,7 +67,9 @@ version wording follows the standard's change rule and the decoupled case
 names its pin owner (F6); the pointer text is frozen by hash before the
 candidate is built and is also read by the grounding plan's Tier A
 reviewers (R1); both exact plan revisions are bound in the candidate record
-(R5); duplicate `Verified` wording merged (F10). Phase headings `CS-1`,
+(R5); duplicate `Verified` wording merged (F10). Round 2: the freeze record is
+committed before the candidate starts and names a fixed reconstruction
+command; the repeated P1/P2 review has a named record and trigger. Phase headings `CS-1`,
 `CS-2` and `CS-3` are the phases called P1, P2 and P3 in the prose (F11).
 
 ## Deliverables register
@@ -78,7 +80,7 @@ Every deliverable row lives here so each phase can list only its own IDs.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | A reviewer can apply one documented eight-step method and produce consistently shaped function specifications and traceability | documentation | Platform Architecture | `docs/capability-specification-method.md` | None | C (standard Section 14) | S | Tier 1 or higher independent review role | structural check; missing-input negative check; reproducible ownerless-function fixture | Specified to Coded | EG1, EG2 | draft and review record; `static` | remove the new file before P3, or revert it together with downstream references after P3 | EG1 and EG2 pass |
 | D2 | A retained worked example independently derives and compares three API functions and at least one non-API function | review evidence | Tier 1+ independent review role | `docs/reviews/capability-specification-method-worked-example.md` | D1 | C (standard Section 14) | S | separate Tier 1+ reviewer or repository owner | four-function coverage; raw-source provenance; withheld-baseline comparison; unexplained-difference negative check | Coded to Verified | EG3 | worked example and verdict; `static` | remove the example and return method to P1 for revision | EG3 passes |
-| D3 | The standard 4.0.0 candidate contains one resolving, explicitly informative pointer hunk to the validated method, reviewed separately from the candidate's other hunks | governance documentation | Platform Architecture | `docs/plan-and-phase-standard.md` (pointer hunk only, inside the grounding plan's 4.0.0 candidate) | D1, D2 | C (standard Section 14) for the hunk, escalating if review finds normative effect; the combined candidate is reviewed at the grounding plan's Tier A | S | eligible independent protected-path reviewer | frozen pointer text (SHA-256) recorded before the candidate; link resolution; non-normative boundary check; mechanical hunk isolation; semantic-section re-comparison | Specified to Coded | EG4 | SHA-bound independent review; `static` | revert the pointer hunk through a reviewed successor change under the standard's version rules | EG4 passes |
+| D3 | The standard 4.0.0 candidate contains one resolving, explicitly informative pointer hunk to the validated method, reviewed separately from the candidate's other hunks | governance documentation | Platform Architecture | `docs/plan-and-phase-standard.md` (pointer hunk only, inside the grounding plan's 4.0.0 candidate) | D1, D2 | C (standard Section 14) for the hunk, escalating if review finds normative effect; the combined candidate is reviewed at the grounding plan's Tier A | S | eligible independent protected-path reviewer | frozen pointer text (SHA-256) committed in the freeze record before the candidate; link resolution; non-normative boundary check; mechanical hunk isolation; semantic-section re-comparison | Specified to Coded | EG4 | SHA-bound independent review; `static` | revert the pointer hunk through a reviewed successor change under the standard's version rules | EG4 passes |
 | D4 | Informative publication and classification are retained as an append-only decision | decision record | Platform Architecture | `docs/evidence/gate-ledger.md` (the single ledger under O48) | D3 | C (standard Section 14) | S | Tier 1+ independent reviewer | append-only and exact-revision checks | Specified to Coded | EG5 | ledger diff and review; `static` | append a superseding reversal; do not rewrite the original decision | EG5 passes |
 
 ## Coordination with standard 4.0.0
@@ -105,8 +107,14 @@ then this section is a planning proposal. The coordinated order is:
    grounding plan owns every other hunk of the standard, the version and
    document-control change, `AGENTS.md`, and the one bump of the
    `STANDARD_SHA256` and `AGENTS_SHA256` pins. Before the candidate is
-   built, the CS-3 review record freezes the exact pointer text and its
-   SHA-256; the candidate must contain it byte for byte. This plan's EG4 and
+   built, the freeze record
+   `docs/reviews/capability-specification-method-p3-pointer-freeze.md` is
+   committed to `main`, holding the exact pointer text and its SHA-256; the
+   candidate must contain it byte for byte. The reviewer re-runs a fixed
+   reconstruction: apply the grounding plan's declared hunks to the base copy
+   of the standard, `git diff --no-index` that result against the candidate's
+   standard, and compare the SHA-256 of the remaining added text with the
+   frozen value. This plan's EG4 and
    the grounding plan's EG1 bind to the same candidate SHA, the grounding
    plan's Tier 2 and security reviewers also read the pointer hunk, and the
    candidate record names the exact revision and blob SHA of both plans (a
@@ -167,7 +175,9 @@ single-owner functions, contracts, traceability, and falsifiable checks.
   only after P2 closes and changes the lifecycle and evidence sections the
   method depends on, so Phase CS-3's EG4 re-compares those sections at the
   candidate; where their meaning for the method changed, the P1 review and
-  dependent P2 evidence are repeated against the candidate before EG4 passes.
+  dependent P2 evidence are repeated against the candidate before EG4 passes,
+  recorded in `docs/reviews/capability-specification-method-p1-review-4.0.0.md`
+  under the existing EG1-EG3 trigger "governing standard changes".
 - P1 does not edit the standard or any pinned file.
 
 ## 3. Scope
