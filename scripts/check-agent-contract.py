@@ -40,10 +40,19 @@ MANIFEST = "docs/governance/agent-contract-manifest.json"
 LEDGER = "docs/evidence/gate-ledger.md"
 WORDING_DIR = "docs/evidence/agent-contract-ac-1"
 HEADER = "(header)"
+MAX_BYTES = 1_000_000  # a larger input is an error, never skipped
 # Plan section 8.9 check 4 (revision 0.8.6) names the plan ID the ledger rows
 # O49 and O50 carry. The phase ID AGENT-CONTRACT-AC-1 appears in no ledger row.
 PLAN_ID_TEXT = "AGENT-CONTRACT-PLAN"
 PLAN_ID = re.compile(r"(?<![\w-])" + re.escape(PLAN_ID_TEXT) + r"(?![\w-])")
+# The ledger rows that vouch for the wording files, pinned here as well as in the manifest:
+# row -> (wording file, SHA-256 of the file, SHA-256 of the whole normalised ledger row).
+# The manifest's ledger_rows must equal this set, and the whole row text is pinned, so editing a
+# row's decision text, or moving a pin to a forged row, needs a reviewed change to this script.
+PINNED_ROWS = {
+    "O49": ("lf-wording.md", "2f436587bed5ad1d80bc88b8349ad13dc667549994bdffc34d4059b77ac29d5f", "3329b941995e568661887c55ceb97dacc5429aa1ca8af95fdf3a95bb203ecea9"),
+    "O50": ("lf-wording-5.md", "2868329fc73f848b985e12074e6de2caa1a725c677a1979ae649ae1bac896e1f", "0d44cc34bd4e1a41fe377712263a8836c94703bc88c98be3fbc011db5fbee7f6"),
+}
 # A floor the manifest alone cannot lower: these sentences' sections and exact texts
 # (SHA-256) are pinned here, so dropping, blanking or moving one needs a reviewed script change.
 FLOOR = {
@@ -92,8 +101,11 @@ def read(relative: str) -> str:
     path = ROOT / relative
     if path.is_symlink() or not path.is_file():
         raise ContractError(f"{relative}: missing or not a regular file")
+    data = path.read_bytes()
+    if len(data) > MAX_BYTES:
+        raise ContractError(f"{relative}: larger than {MAX_BYTES} bytes")
     try:
-        text = path.read_bytes().decode("utf-8")
+        text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ContractError(f"{relative}: not valid UTF-8 ({exc})") from exc
     return text.replace("\r\n", "\n").replace("\r", "\n")
@@ -162,6 +174,10 @@ def load_manifest() -> dict:
     for required in ("lf-wording.md", "lf-wording-5.md"):
         if required not in pinned_files:
             raise ContractError(f"{MANIFEST}: ledger_rows must pin {required}")
+    expected_pins = {(row, name, digest) for row, (name, digest, _) in PINNED_ROWS.items()}
+    actual_pins = {(row["row"], row["wording_file"], row["sha256"]) for row in manifest["ledger_rows"]}
+    if actual_pins != expected_pins or len(actual_pins) != len(manifest["ledger_rows"]):
+        raise ContractError(f"{MANIFEST}: ledger_rows must equal the rows pinned in the script {sorted(expected_pins)}")
     if sorted(manifest["files"]) != sorted(HASHED_FILES):
         raise ContractError(f"{MANIFEST}: \"files\" must hash exactly {list(HASHED_FILES)}")
     return manifest
@@ -187,12 +203,14 @@ def check_structure(parts: list[tuple[str, str]], text: str, manifest: dict, err
 
 
 def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
+    # With an HTML comment present the contract already fails (check_structure), so the
+    # stripping regex, quadratic on an unclosed comment, is skipped.
     sections = dict(parts)
     for entry in manifest["required_sentences"]:
         body = sections.get(entry["section"])
         if body is None:
             errors.append(f"required sentence {entry['id']}: section '{entry['section']}' is missing")
-        elif entry["text"] not in HIDDEN.sub("", body):
+        elif entry["text"] not in (body if "<!--" in body else HIDDEN.sub("", body)):
             errors.append(f"required sentence {entry['id']}: not present in '{entry['section']}'")
 
 
@@ -233,20 +251,22 @@ def check_ledger(header: str, errors: list[str]) -> None:
             errors.append(f"{relative}: its SHA-256 {digest} is not in a plan row that names it")
 
 
-def check_pinned_rows(manifest: dict, errors: list[str]) -> None:
+def check_pinned_rows(errors: list[str]) -> None:
     lines = read(LEDGER).split("\n")
-    for pin in manifest["ledger_rows"]:
-        matches = [line for line in lines if line.startswith(f"| {pin['row']} |")]
-        relative = f"{WORDING_DIR}/{pin['wording_file']}"
+    for row, (wording_file, digest, line_digest) in PINNED_ROWS.items():
+        matches = [line for line in lines if line.startswith(f"| {row} |")]
+        relative = f"{WORDING_DIR}/{wording_file}"
         if len(matches) != 1:
-            errors.append(f"{LEDGER}: pinned row {pin['row']} must appear exactly once, found {len(matches)}")
-        elif not (PLAN_ID.search(matches[0]) and pin["wording_file"] in matches[0] and pin["sha256"] in matches[0]):
-            errors.append(f"{LEDGER}: row {pin['row']} must name the plan, {pin['wording_file']} and {pin['sha256']}")
+            errors.append(f"{LEDGER}: pinned row {row} must appear exactly once, found {len(matches)}")
+        elif not (PLAN_ID.search(matches[0]) and wording_file in matches[0] and digest in matches[0]):
+            errors.append(f"{LEDGER}: row {row} must name the plan, {wording_file} and {digest}")
+        elif sha256(matches[0]) != line_digest:
+            errors.append(f"{LEDGER}: row {row} text changed; the whole row is pinned in the script")
         path = ROOT / relative
         if path.is_symlink() or not path.is_file():
-            errors.append(f"{relative}: pinned by row {pin['row']} but missing or not a regular file")
-        elif hashlib.sha256(path.read_bytes()).hexdigest() != pin["sha256"]:
-            errors.append(f"{relative}: does not match the SHA-256 pinned for row {pin['row']}")
+            errors.append(f"{relative}: pinned by row {row} but missing or not a regular file")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            errors.append(f"{relative}: does not match the SHA-256 pinned for row {row}")
 
 
 def run_checks() -> list[str]:
@@ -259,7 +279,7 @@ def run_checks() -> list[str]:
         check_sentences(parts, manifest, errors)
         check_hashes(parts, manifest, errors)
         check_ledger(parts[0][1], errors)
-        check_pinned_rows(manifest, errors)
+        check_pinned_rows(errors)
     except ContractError as exc:
         errors.append(str(exc))
     return errors

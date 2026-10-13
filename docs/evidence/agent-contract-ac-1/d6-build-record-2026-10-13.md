@@ -180,3 +180,26 @@ Status:
 
 - **The `CHANGE_REQUEST` is resolved in the script** but stays open in the plan until plan 0.8.6 is reviewed, approved and recorded by a superseding ledger row. D6 must not merge before that, because the script would otherwise differ from the approved plan text.
 - The code differs from the three-round reviews (`b8a685e3`); it needs its own Tier 2 and security round before merge.
+
+## Builder iteration 5 (after the iteration-4 reviews; final D6 iteration)
+
+Iteration 4 (`e30745e0`) was reviewed by Opus 5.5 (Tier 2 and security): both APPROVE WITH NON-MATERIAL FINDINGS (`d6-tier2-review-4-2026-10-13.md` and `d6-security-review-4-2026-10-13.md`). The cheap findings were batched. This is D6's fifth builder iteration, the Tier A cap.
+
+| Finding | Change | Attack (new test) |
+| --- | --- | --- |
+| T2-1 | A test covers the "row must name the plan" part of the pinned-row check | O50 rewritten to name only the phase ID fails |
+| S4-1 | `PINNED_ROWS` in the script pins the SHA-256 of the whole normalised O49 and O50 rows | Appending text to O49 or O50 while keeping the plan ID, file name and digest fails with "text changed" |
+| S4-2 | `PINNED_ROWS` also holds the row ID, wording file and wording digest. The manifest's `ledger_rows` must equal it | Tampering `lf-wording-5.md` and moving its pin to a forged `O51` row fails |
+| S4-3 | The comment-stripping regex is skipped for any section containing `<!--` (the contract already fails on a comment). A 1 MB size cap applies to every file `read()` loads | A stubbed `HIDDEN` that raises on comment text is never reached; a file over the cap is an error |
+
+Results:
+
+- 64 tests pass; `check-agent-contract.py`: PASS; the manifest is unchanged.
+- Mutation run on the new guards, 5 of 5 caught: the plan-name clause dropped, the whole-row pin disabled, the `ledger_rows` equality disabled, the comment skip removed, the size cap removed.
+
+Not taken here (the reviewers rated them out of D6's scope or optional):
+
+- S4-4: wording, handled in plan 0.8.6.
+- S4-5: unowned instruction files (a root `CLAUDE.local.md`, `GEMINI.md`, nested `AGENTS.md` or `CLAUDE.md`). A separate follow-up: CODEOWNERS entries and/or forbidding committed `CLAUDE.local.md` in the adapter checker.
+
+The code differs from the iteration-4 reviews (`e30745e0`), so it needs a final delta review before merge.

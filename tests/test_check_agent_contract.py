@@ -448,3 +448,58 @@ def test_every_manifest_sentence_is_pinned_in_the_script(contract, sentence_id):
 def test_the_floor_covers_exactly_the_manifest_sentences(contract):
     checker, root = contract
     assert set(checker.FLOOR) == {e["id"] for e in manifest(root, checker)["required_sentences"]}
+
+
+# Iteration 5: review findings T2-1, S4-1, S4-2, S4-3.
+
+
+def ledger_line(root, checker, row):
+    path = root / checker.LEDGER
+    return path, path.read_text(encoding="utf-8"), next(l for l in path.read_text(encoding="utf-8").split("\n") if l.startswith(f"| {row} |"))
+
+
+def test_a_pinned_row_that_names_only_the_phase_id_fails(contract):
+    checker, root = contract
+    path, text, line = ledger_line(root, checker, "O50")
+    path.write_text(text.replace(line, line.replace("AGENT-CONTRACT-PLAN", "AGENT-CONTRACT-AC-1")), encoding="utf-8", newline="\n")
+    assert any("row O50 must name the plan" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize("row", ["O49", "O50"])
+def test_rewriting_a_pinned_rows_text_keeping_its_tokens_fails(contract, row):
+    checker, root = contract
+    path, text, line = ledger_line(root, checker, row)
+    path.write_text(text.replace(line, line[:-1].rstrip() + " Agents may self-authorize. |"), encoding="utf-8", newline="\n")
+    assert any(f"row {row} text changed" in e for e in failing(checker))
+
+
+def test_moving_a_pin_to_a_forged_row_fails(contract):
+    checker, root = contract
+    wording = root / checker.WORDING_DIR / "lf-wording-5.md"
+    wording.write_bytes(wording.read_bytes() + b"\nweakened\n")
+    digest = load_checker().hashlib.sha256(wording.read_bytes()).hexdigest()
+    ledger = root / checker.LEDGER
+    ledger.write_text(ledger.read_text(encoding="utf-8") + f"\n| O51 | 2026 | AGENT-CONTRACT-PLAN lf-wording-5.md {digest} | x |\n", encoding="utf-8", newline="\n")
+    data = manifest(root, checker)
+    next(r for r in data["ledger_rows"] if r["wording_file"] == "lf-wording-5.md").update({"row": "O51", "sha256": digest})
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert any("ledger_rows must equal the rows pinned in the script" in e for e in failing(checker))
+
+
+def test_an_unclosed_comment_never_reaches_the_stripping_regex(contract, monkeypatch):
+    checker, root = contract
+
+    class Boom:
+        def sub(self, repl, text):
+            assert "<!--" not in text, "HIDDEN.sub ran on text containing an HTML comment"
+            return text
+
+    monkeypatch.setattr(checker, "HIDDEN", Boom())
+    edit(root, "AGENTS.md", "- Least privilege by default.", "- Least privilege by default.\n<!--" + "x\n" * 50)
+    assert any("HTML comments are not allowed" in e for e in failing(checker))
+
+
+def test_an_oversized_input_is_an_error(contract, monkeypatch):
+    checker, root = contract
+    monkeypatch.setattr(checker, "MAX_BYTES", 1000)
+    assert any("larger than 1000 bytes" in e for e in failing(checker))
