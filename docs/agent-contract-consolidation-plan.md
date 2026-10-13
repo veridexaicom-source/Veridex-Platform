@@ -4,13 +4,13 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-PLAN` |
 | Plan revision | `0.8.6` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE` on `origin/main`, #600/#601, ledger O47); re-checked in Phase AC-1 §2 |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge; revision `0.8.5` approved on 2026-10-12 (the owner's own chat message "I approve plan 0.8.5 as merged at 55f57eda", given after the Tier 2 and security re-reviews recorded in the evidence manifest); this approval supersedes the 0.8.2 approval for OD-3 rule (3), OD-11 and LF-19, and the revised answers take effect as decisions only when the D7 row records them, citing section 8.1 at the approved commit, and are in force for the contract only from the D7 merge; revision `0.8.6` (the D6 check 4 plan identifier and the D6 review hardening, no change to the contract text) is `DRAFT` and needs the owner's approval, recorded by a superseding ledger row |
+| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge; revision `0.8.5` approved on 2026-10-12 (the owner's own chat message "I approve plan 0.8.5 as merged at 55f57eda", given after the Tier 2 and security re-reviews recorded in the evidence manifest); this approval supersedes the 0.8.2 approval for OD-3 rule (3), OD-11 and LF-19, and the revised answers take effect as decisions only when the D7 row records them, citing section 8.1 at the approved commit, and are in force for the contract only from the D7 merge; revision `0.8.6` (the D6 check 4 plan identifier and the D6 review hardening, no change to the contract text) approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"), to be recorded by a superseding ledger row; the approved text is the PR #612 head `27d58b74` plus this record of the approval, and the rules of 0.8.6 are in force for the contract-integrity check only from the merge of that ledger row |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-13 |
 | Target | Repository governance documents; no runtime target |
@@ -276,8 +276,12 @@ Revision history:
   sentence inside a closed column-0 backtick or tilde fence does not count (the
   residual row in section 15 lists the forms that still do). Trailing normalisation is limited to
   spaces and tabs, so an invisible trailing character is a change. No wording of
-  `AGENTS.md`, the ODs or the lf-wording files changes. Status is `DRAFT`; D6 does
-  not merge on its single-ID form before this revision is approved and recorded.
+  `AGENTS.md`, the ODs or the lf-wording files changes. The owner approved this
+  revision on 2026-10-13 (chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"), and the only change made
+  after the reviewed head `27d58b74` is this record of the approval (Status,
+  both Approver cells and this sentence; section 8.1 is untouched). Status is
+  `APPROVED`. It is recorded by a superseding ledger row (not yet appended);
+  D6 does not merge before that row is on `main`.
 - **Owner decisions changed by revision 0.2.0** (OD-9 and OD-10 were added in 0.5.0
   and OD-3 was reworked in 0.6.0 and narrowed in 0.7.0, see section 8.1): OD-2, OD-3, OD-6 and the new
   OD-8 differ from what the owner confirmed on 2026-10-11 (chat, "i approve").
@@ -292,13 +296,13 @@ Revision history:
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-AC-1` |
 | Plan revision | `0.8.6` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (see §2) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; `0.8.2` approved on 2026-10-12; `0.8.5` approved on 2026-10-12 (see the parent document control above); `0.8.6` is `DRAFT` pending the owner's approval |
+| Approver | Repository owner; `0.8.2` approved on 2026-10-12; `0.8.5` approved on 2026-10-12 (see the parent document control above); `0.8.6` approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"; see the parent document control above) |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-13 |
 | Target | Repository governance documents; no runtime target |
