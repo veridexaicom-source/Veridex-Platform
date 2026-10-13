@@ -56,6 +56,20 @@ All run from the D7 candidate worktree with `scratchpad/verify_d7.py` and the re
 - The D6 contract-drift check does not exist yet; until it merges the only guard on `AGENTS.md` is the SHA pin.
 - Nothing here proves how agents behave under the amended text.
 
+## Revisions after the first independent review (head `1b8dfb80`)
+
+Both independent reviews of `1b8dfb80` returned REQUEST CHANGES (records `d7r-tier2-review-1-2026-10-12.md` and `d7r-security-review-1-2026-10-12.md`). The frozen wording, the `AGENTS.md` bytes and the pin are unchanged by the revision. Changes:
+
+| Finding | Change |
+| --- | --- |
+| R1 (Tier 2, medium) | The O50 Decided-by cell now quotes the owner's 2026-10-13 message that names OD-3 rules (3) and (5), OD-9, OD-11 and row O50; the row date is 2026-10-13 |
+| R2 and S1 (medium) | The markings file's Effect row states that records 7 and 16, named by the owner, are open risks under rule (3) |
+| S2 (medium) | The owner's 2026-10-13 message authorizes pushes to `ac1/d7-rebuild` until 2026-10-13 22:00 UTC; it is quoted in O50 and the PR body. The missing authorization form in OD-9 itself is a contract-wording gap carried to the next plan revision, not fixed here |
+| R3, R4 (low) | The markings file says a named record closes only on a dated owner message that names it, and it records both names beside the owner's quote |
+| R5 (low) | O50 binds only once review records with an APPROVE verdict on the exact merged head exist |
+| S3 (low) | `kubectl-access.md` line 90 follows rule (2) and (5) as worded: an agent's read-only use is recorded quoting the owner's message, which the owner confirms; rule (1) applies in full only to the owner's emergency mutation |
+| R6, S4, S5 | Not changed (frozen file base note; markings file not code-owned; cache carve-out): recorded limits |
+
 ## Rollback
 
 Revert this PR; the D1 text returns and the checker pin reverts with it. O50 is not edited; a superseding row records that it is paused until D7 is re-merged (row text, "If D7 is reverted").
