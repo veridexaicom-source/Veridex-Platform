@@ -4,12 +4,13 @@
 
 | Field | Value |
 | --- | --- |
-| Subject | `docs/evidence/agent-contract-ac-1/closure-record-candidate-2026-10-13.md` at PR #619 head `82241073`, against `origin/main` `9e9c46fa` |
+| Target identity (subject) | `docs/evidence/agent-contract-ac-1/closure-record-candidate-2026-10-13.md` at PR #619 head `82241073`, against `origin/main` `9e9c46fa` |
 | Date | 2026-10-13 |
 | Role | Review agent (per the report text) |
 | Reviewer model and session | **Not recorded.** The text below was supplied to the Builder by the repository owner in the session of 2026-10-13 as a pasted report. The pasted text names no model, session or head SHA of its own. |
 | Independence from the Builder | `UNKNOWN`. It cannot be shown from the text that the reviewer is a different model or session from the one that wrote the candidate. |
 | Builder's check | None. The Builder (claude-sonnet-5-5) did not re-derive these results and records the report verbatim, labelled `DOCUMENTED`. It does not count as a Tier 2 review at independence tier 2 until the owner or a later reviewer confirms the reviewer's identity. |
+| Failure proof (per the report) | The reviewer's own mutation battery: M1-M6 and M9-M11 each make the checker fail; forged-row, whole-row-pin and look-alike (Cyrillic) attacks fail; see section 1, EG5. Not re-run by the Builder. |
 | Use | Evidence input to the closure decision. It is not a closure decision and not a verdict. |
 
 The Builder made no edit to the report text below, except that the report's own heading line was dropped and this provenance table added.
