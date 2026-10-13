@@ -59,6 +59,16 @@ corrects the stale `PROPOSED` and untracked-standard claims (3.0.0 is
 `ACTIVE`, O47); renames the phases to `CS-1`..`CS-3` so
 `scripts/lint-plan-integrity.py` can check them; removes prose references to
 another plan's deliverable and gate IDs that the linter read as dangling.
+Same revision, after the coordination Tier 2 review (REQUEST CHANGES) and
+security review of `667e2da2`: the coordination ledger row is an owned step
+before CS-1 (F3); EG4 re-compares the method's dependent standard sections
+against the candidate and repeats P1/P2 review when they changed (F4);
+version wording follows the standard's change rule and the decoupled case
+names its pin owner (F6); the pointer text is frozen by hash before the
+candidate is built and is also read by the grounding plan's Tier A
+reviewers (R1); both exact plan revisions are bound in the candidate record
+(R5); duplicate `Verified` wording merged (F10). Phase headings `CS-1`,
+`CS-2` and `CS-3` are the phases called P1, P2 and P3 in the prose (F11).
 
 ## Deliverables register
 
@@ -68,7 +78,7 @@ Every deliverable row lives here so each phase can list only its own IDs.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | A reviewer can apply one documented eight-step method and produce consistently shaped function specifications and traceability | documentation | Platform Architecture | `docs/capability-specification-method.md` | None | C (standard Section 14) | S | Tier 1 or higher independent review role | structural check; missing-input negative check; reproducible ownerless-function fixture | Specified to Coded | EG1, EG2 | draft and review record; `static` | remove the new file before P3, or revert it together with downstream references after P3 | EG1 and EG2 pass |
 | D2 | A retained worked example independently derives and compares three API functions and at least one non-API function | review evidence | Tier 1+ independent review role | `docs/reviews/capability-specification-method-worked-example.md` | D1 | C (standard Section 14) | S | separate Tier 1+ reviewer or repository owner | four-function coverage; raw-source provenance; withheld-baseline comparison; unexplained-difference negative check | Coded to Verified | EG3 | worked example and verdict; `static` | remove the example and return method to P1 for revision | EG3 passes |
-| D3 | The standard 4.0.0 candidate contains one resolving, explicitly informative pointer hunk to the validated method, reviewed separately from the candidate's other hunks | governance documentation | Platform Architecture | `docs/plan-and-phase-standard.md` (pointer hunk only, inside the grounding plan's 4.0.0 candidate) | D1, D2 | C (standard Section 14) for the hunk, escalating if review finds normative effect; the combined candidate is reviewed at the grounding plan's Tier A | S | eligible independent protected-path reviewer | link resolution; non-normative boundary check; hunk-isolation check | Specified to Coded | EG4 | SHA-bound independent review; `static` | revert the pointer hunk through a reviewed successor change under the standard's version rules | EG4 passes |
+| D3 | The standard 4.0.0 candidate contains one resolving, explicitly informative pointer hunk to the validated method, reviewed separately from the candidate's other hunks | governance documentation | Platform Architecture | `docs/plan-and-phase-standard.md` (pointer hunk only, inside the grounding plan's 4.0.0 candidate) | D1, D2 | C (standard Section 14) for the hunk, escalating if review finds normative effect; the combined candidate is reviewed at the grounding plan's Tier A | S | eligible independent protected-path reviewer | frozen pointer text (SHA-256) recorded before the candidate; link resolution; non-normative boundary check; mechanical hunk isolation; semantic-section re-comparison | Specified to Coded | EG4 | SHA-bound independent review; `static` | revert the pointer hunk through a reviewed successor change under the standard's version rules | EG4 passes |
 | D4 | Informative publication and classification are retained as an append-only decision | decision record | Platform Architecture | `docs/evidence/gate-ledger.md` (the single ledger under O48) | D3 | C (standard Section 14) | S | Tier 1+ independent reviewer | append-only and exact-revision checks | Specified to Coded | EG5 | ledger diff and review; `static` | append a superseding reversal; do not rewrite the original decision | EG5 passes |
 
 ## Coordination with standard 4.0.0
@@ -79,6 +89,12 @@ plan's pointer with `DOC-GROUNDING-PLAN`. That chat decision binds only once it
 is recorded as a ledger row under the `AGENTS.md` ledger-binding rule; until
 then this section is a planning proposal. The coordinated order is:
 
+0. **Coordination row (owned step).** The Planner drafts and the repository
+   owner merges a ledger-only pull request appending one row whose "Decided
+   by" cell quotes the owner's own dated message naming the single-4.0.0
+   decision (clause (c) of the binding rule). It may be the row that approves
+   this revision and the grounding plan's revision. It merges before Phase
+   CS-1 starts; this plan's Document Control then cites its ID.
 1. `AGENT-CONTRACT-PLAN` deliverable 6 (`scripts/check-agent-contract.py`, its
    test and manifest) is merged. It is a precondition of the grounding plan,
    not of this plan.
@@ -88,15 +104,22 @@ then this section is a planning proposal. The coordinated order is:
    supplies one pointer hunk inside that candidate. Deliverable 1 of the
    grounding plan owns every other hunk of the standard, the version and
    document-control change, `AGENTS.md`, and the one bump of the
-   `STANDARD_SHA256` and `AGENTS_SHA256` pins. This plan's EG4 and the
-   grounding plan's EG1 bind to the same candidate SHA.
+   `STANDARD_SHA256` and `AGENTS_SHA256` pins. Before the candidate is
+   built, the CS-3 review record freezes the exact pointer text and its
+   SHA-256; the candidate must contain it byte for byte. This plan's EG4 and
+   the grounding plan's EG1 bind to the same candidate SHA, the grounding
+   plan's Tier 2 and security reviewers also read the pointer hunk, and the
+   candidate record names the exact revision and blob SHA of both plans (a
+   later change to either plan is a new review).
 4. After that candidate merges, this plan's deliverable 4 appends its own
    ledger row. The pointer is informative before and after 4.0.0 activation;
    activation is decided only by the grounding plan's activation decision.
 
 If the grounding plan's deliverable 1 is rejected, withdrawn, or not approved,
-Phase CS-3 is `BLOCKED`. Publishing the pointer alone as a 3.0.x
-clarification needs a new owner decision recorded in the ledger.
+Phase CS-3 is `BLOCKED`. Publishing the pointer alone needs a new owner
+decision recorded in the ledger; that revision's version is set by the
+standard's change rule (adding informative guidance is an additive, minor
+increment), and its own pull request bumps the `STANDARD_SHA256` pin.
 
 ---
 
@@ -141,8 +164,10 @@ single-owner functions, contracts, traceability, and falsifiable checks.
   method depends on invalidates the P1 review and dependent P2 evidence until
   they are repeated; a purely editorial change (formatting, spelling,
   whitespace, document-control fields) does not. The 4.0.0 candidate is built
-  only after P2 closes, so its semantic changes are checked against the
-  method in Phase CS-3's EG4.
+  only after P2 closes and changes the lifecycle and evidence sections the
+  method depends on, so Phase CS-3's EG4 re-compares those sections at the
+  candidate; where their meaning for the method changed, the P1 review and
+  dependent P2 evidence are repeated against the candidate before EG4 passes.
 - P1 does not edit the standard or any pinned file.
 
 ## 3. Scope
@@ -780,12 +805,10 @@ Not applicable: no workload.
 
 Independent review proves the exact protected-path revision satisfies P1-P3
 without changing lifecycle or maturity semantics. `Verified` here is a static
-governance proof (pointer resolves, wording is non-normative, version treatment
-correct, eligible approval on the exact SHA); it asserts nothing about the
-method's operational value, which remains open until first real-unit use. `Verified` here is strictly a
-documentation claim: link resolution, non-normative wording, version treatment,
-and review legitimacy on a pinned SHA. It asserts nothing about runtime
-behavior or operational adoption of the method.
+governance proof only (the pointer resolves, its wording is non-normative, it
+is the frozen text, and an eligible approval binds the exact SHA); it asserts
+nothing about runtime behavior or the method's operational value, which
+remains open until first real-unit use.
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
@@ -840,7 +863,7 @@ queue rather than bending the review rule.
 
 | Failure | Durable state | Caller result | Retry/recovery owner | Reconciliation | Alert threshold |
 | --- | --- | --- | --- | --- | --- |
-| The grounding plan's deliverable 1 is rejected, withdrawn, or not approved | P3 blocked | no edit/merge | repository owner | wait, or record a new decision to publish the pointer alone as a 3.0.x clarification | any occurrence |
+| The grounding plan's deliverable 1 is rejected, withdrawn, or not approved | P3 blocked | no edit/merge | repository owner | wait, or record a new decision to publish the pointer alone as its own reviewed revision (version set by the standard's change rule; its pull request bumps the pin) | any occurrence |
 | Pointer hunk adds an obligation | rejected candidate | EG4 fails | Platform Architecture | reword the hunk as informative; never use it to justify a version change | any occurrence |
 | Candidate changes after the pointer review (rebase, squash or new commit touching the standard) | stale verdict | EG4 blocked | reviewer | repeat the hunk review on the new SHA | any byte change to the standard |
 | Reviewer is not independent or eligible | invalid verdict | EG4/EG5 blocked | repository owner | assign eligible reviewer | any occurrence |
@@ -882,7 +905,7 @@ continuously.
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG4 | The exact 4.0.0 candidate revision first establishes the pointer hunk (`Coded`), then verifies that it resolves, is informative, is the only change attributable to this phase, carries no normative effect, and has eligible independent approval | D3/INV1-INV6 | Specified to Coded to Verified | clean-checkout link check, hunk-isolation diff against the candidate base, normative-language check, GitHub protection/reviewer verification or the scoped exception | static | all checks pass; one eligible independent SHA-bound approval; zero unresolved findings; zero bytes attributed to this phase outside the pointer hunk; zero gate or closure dependency on the method | `docs/reviews/capability-specification-method-p3-review.md` | candidate SHA, standard, method, protection, or reviewer eligibility changes | `PENDING` |
+| EG4 | The exact 4.0.0 candidate revision first establishes the pointer hunk (`Coded`), then verifies that it resolves, is informative, equals the frozen pointer text, is the only change attributable to this phase, carries no normative effect, and has eligible independent approval; the method's dependent standard sections are re-compared at the candidate and P1/P2 review repeated where their meaning changed | D3/INV1-INV6 | Specified to Coded to Verified | clean-checkout link check; mechanical hunk isolation (the standard's diff from the candidate base minus the grounding plan's declared hunks equals the frozen pointer text, and its SHA-256 matches); normative-language check; semantic-section re-comparison; GitHub protection/reviewer verification or the scoped exception | static | all checks pass; one eligible independent SHA-bound approval; zero unresolved findings; zero bytes attributed to this phase outside the pointer hunk; zero gate or closure dependency on the method | `docs/reviews/capability-specification-method-p3-review.md` | candidate SHA, standard, method, protection, or reviewer eligibility changes | `PENDING` |
 | EG5 | The append-only ledger text is first created (`Coded`), then verified to record informative publication, classification, authority, and exact revision without rewriting history | D4/INV4/INV6 | Specified to Coded to Verified | ledger diff and semantic review | static | one complete new decision; zero modified historical decisions; no mandatory-adoption claim | `docs/reviews/capability-specification-method-p3-review.md` | ledger or candidate SHA changes | `PENDING` |
 
 ## 14. Rollback
@@ -895,8 +918,9 @@ method defect, incorrect version classification, or invalid review.
 ### 14.2 Application and GitOps Reversal
 
 Revert the pointer hunk through a reviewed successor change to the standard,
-classified under the standard's version rules (a clarification-level patch on
-4.0.x), with the pin bump that change requires. There is no GitOps action.
+whose version is set by the standard's change rule for the actual effect,
+with the pin bump that change requires in the same pull request. There is no
+GitOps action.
 
 ### 14.3 Database and Data Handling
 
@@ -919,7 +943,7 @@ decision links the reverted revision.
 | --- | --- | --- | --- | --- | --- |
 | Orphan-function enforcement remains manual | Medium | review every traceability table for unowned/untraced functions | Platform Architecture | after the method is used on one real unit | separately planned linter |
 | Remote protection state can drift after review | Medium | bind verdict to candidate SHA and revalidate before merge | Repository owner | merge | P3 |
-| Coupling to the grounding plan delays publication of the pointer | Medium | owner may decouple by a recorded decision (3.0.x clarification) | Repository owner | before P3 builds | P3 |
+| Coupling to the grounding plan delays publication of the pointer | Medium | owner may decouple by a recorded decision (own reviewed revision; version per the standard's change rule; that pull request bumps the pin) | Repository owner | before P3 builds | P3 |
 
 The orphan-function linter is deliberately deferred. It becomes eligible for a
 new plan only after one real unit uses the informatively published method and its review records
