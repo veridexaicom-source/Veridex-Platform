@@ -33,7 +33,7 @@ The plan matches ledger row O52 in direction: one CI rule, reading only the head
 ## Facts verified by the reviewer
 
 - O52 is on `main` (added by `db8a1746`, a one-line ledger change), and the plan's base is current.
-- The DG-2 count starts after O52 (O52 merged at 17:46:49Z; the first DG-2 commit is at 18:01:18Z).
+- The DG-2 count starts after O52 (O52 merged at 17:46:48Z; the first DG-2 commit is at 18:01:18Z).
 - AC-1 deliverable 6 is merged and its CI run is green.
 - The closed-record plan blob is `bfb57d319c288330ff420c03c13def0eac2e5f95`, and the 11 review records were copied unchanged.
 - The capability plan is absent from `main` and present on the old branch.
