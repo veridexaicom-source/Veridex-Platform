@@ -4,9 +4,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` |
+| Status | `DRAFT` |
 | Plan ID | `AGENT-CONTRACT-PLAN` |
-| Plan revision | `0.8.6` |
+| Plan revision | `0.8.7` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE` on `origin/main`, #600/#601, ledger O47); re-checked in Phase AC-1 §2 |
 | Profile | `Full` |
 | Owner | Platform Engineering |
@@ -282,6 +282,23 @@ Revision history:
   both Approver cells and this sentence; section 8.1 is untouched). Status is
   `APPROVED`. It is recorded by a superseding ledger row (not yet appended);
   D6 does not merge before that row is on `main`.
+- `0.8.7` (2026-10-13) is a bookkeeping revision only. It changes no wording of `AGENTS.md`,
+  the ODs, the lf-wording files, section 8 or section 15. It (a) sets the section 13 Result
+  cells to `PASS`, from the Exit Gate results of the closure candidate
+  `docs/evidence/agent-contract-ac-1/closure-record-candidate-2026-10-13.md` (PR #619,
+  re-derived by an independent reviewer at `9e9c46fa`); (b) corrects the EG1 and EG2 evidence
+  column, which named `review.md`, a file that was never created, to the `d1-*` records that
+  hold those reviews; (c) discloses finding F-1: the D1-D4 PR's final delta after the Tier 2
+  APPROVE at `ec3683a7` (merged as `b6aff91d`) reverted the citation edit at
+  `temporal-worker-service-plan.md:306`, so that citation is annotated, not edited, and
+  `citation-audit.md` and `d4-report.py` were regenerated; the EG3 counts are therefore
+  91 annotated, 10 edited, 70 survive, not the 90/11/70 that review 2 approved, and no
+  independent review covers that delta (the change is the option the D4 row already
+  authorizes, leaves the word-for-word set untouched, and the merged audit is byte-reproducible);
+  (d) records the D7 cut-off anchor `cc09f9f7` (D7 squash merge, 2026-10-13), the value the D7
+  row says is recorded in a follow-up ledger row; (e) updates "Closure Readiness". It does not
+  issue a verdict, authorize any section 15 residual or close the phase. Status is `DRAFT`;
+  it needs an independent review, the owner's approval and a superseding ledger row.
 - **Owner decisions changed by revision 0.2.0** (OD-9 and OD-10 were added in 0.5.0
   and OD-3 was reworked in 0.6.0 and narrowed in 0.7.0, see section 8.1): OD-2, OD-3, OD-6 and the new
   OD-8 differ from what the owner confirmed on 2026-10-11 (chat, "i approve").
@@ -296,9 +313,9 @@ Revision history:
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` |
+| Status | `DRAFT` |
 | Plan ID | `AGENT-CONTRACT-AC-1` |
-| Plan revision | `0.8.6` |
+| Plan revision | `0.8.7` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (see §2) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
@@ -937,12 +954,12 @@ No runtime telemetry. Review-record checks:
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | Merged `AGENTS.md` contains every §8.3 rule in full text with the stated disposition, the Invariant 3 precedence, no placeholders, numbering 0-16, and the checker pin updated so CI passes; the security-specialist pass finds no weakening in the §11 scenarios | D1 / INV1-INV3, INV6-INV8 | Specified to Coded | Independent checklist review (tier 2) plus security pass plus `python scripts/check-build-phase-adapters.py --strict` and `pytest tests/test_build_phase_adapters.py` | static | 100% of rows; zero placeholders; every §11 scenario that the text itself can block is blocked by the text, and the `AGENTS.md` blob at D1's base equals the blob recorded in the D5 row | `docs/evidence/agent-contract-ac-1/review.md` | any change to D1 or to the standard's cited passages | `PENDING` |
-| EG2 | `.claude/CLAUDE.md` is only the pointer, trigger and redirect table, with no build-phase wording; every other adapter references `AGENTS.md` and redefines or weakens nothing; the stale `veridex-gate` line is fixed | D2, D3 / INV4, INV5 | Specified to Coded | Review plus the adapter check | static | 17 of 17 redirects; adapter check passes; no adapter weakens a rule | same review file plus script output | any adapter change | `PENDING` |
-| EG3 | The word-for-word set matches the pinned v1.5 blob (`777d476816aa15b6c8fa2ab555e429ea16465b2b`) except the listed fixes (exact wording in `lf-wording.md`), every rule maps to a location, and every citation of a revised section is classified with no live reliance on a weakened meaning left uncorrected; the security-specialist pass confirms | D4 / INV1, INV2, INV4 | Specified to Verified (static) | Extract each section from the pinned base commit and the candidate; `diff`; run the citation-audit command; attach outputs | static | zero diff lines outside the listed fixes; 100% mapped; 100% classified | `carry-over-check.md`, `citation-audit.md` | any change to D1 | `PENDING` |
-| EG4 | The ledger row cites the `main` commit holding the approved plan, the plan file's blob SHA there, and the SHA-256 of its section 8.1 text (the stated extraction command reproduces it) and the `lf-wording.md` SHA-256 (EG3 checks the committed file against it), names the superseded v1.5 and the Terraform confirmation, says it takes effect at the D1 merge, records the blob SHA of the `AGENTS.md` that was reviewed (D1's base must equal it), and states that from the D1 merge the merged contract text controls over the row and the plan, uses the next free ID on `main`, and is merged before D1 builds; an independent reviewer confirms the row does not summarise or weaken any OD and that every `lf-wording.md` `after` block implements its OD without weakening the `before` text | D5 | Specified to Verified (static) | Independent review (tier 2) of the row and `lf-wording.md` against the frozen text and the pinned blob; verify the row's merge precedes the D1 branch base; D6 check 4 enforces the row afterwards | static | row cites by hash and commit; every `after` block reviewed; merge order proven by commit order | `docs/evidence/gate-ledger.md`; `lf-wording.md`; review record | none (append-only) | `PENDING` |
-| EG5 | `scripts/check-agent-contract.py` passes on the merged contract and fails on M1-M6 and M9-M11 in section 8.9; M7 and M8 show the stated visibility; M12 is recorded as a residual; the CI step, classifier filter and CODEOWNERS entries are present; the independent reviewer confirms the manifest hashes equal D1's reviewed text and the `lf-wording.md` `after` blocks and confirms the stated limit | D6 / INV9 | Specified to Coded | `python scripts/check-agent-contract.py`; `pytest tests/test_check_agent_contract.py`; CI run; the mutations run in a scratch copy | unit | baseline passes; 9 of 9 failing mutations fail; 2 visibility mutations shown | CI run ID; mutation log; review record | any change to D1, D6 or the manifest | `PENDING` |
-| EG6 | `AGENTS.md` at the D7 candidate differs from its D7 base only by the hunks of `lf-wording-5.md` (every commit that changed `AGENTS.md` between `b6aff91d` and the D7 base is listed in the review and is either another plan's section or was reviewed); those hunks (LF-15 to LF-19) implement OD-3 rules (3) and (5) as revised, the OD-9 workflow-trigger sentence, OD-11 and the Section 0 qualifier without weakening the `before` text; the five adversarial scenarios in the D7 row are blocked by the text; `.github/CODEOWNERS` covers the ledger and the frozen wording files; the superseding ledger row cites the approved plan revision's commit on `main`, the plan blob, the SHA-256 of section 8.1 and the `lf-wording-5.md` SHA-256, names O49 as superseded in part, and uses the next free ID; the owner's closed or open marking of the 16 incident records listed in `lf-wording-5.md` is recorded in the review; the superseding ledger row's "Decided by" cell carries the owner's dated quotation under OD-11 clause (c), because that row is added in the anchor commit and is not grandfathered; an independent reviewer and a security-specialist pass confirm | D7 / INV3, INV8 | Specified to Coded | Independent review (tier 2) and security pass; `git diff <D7 base> <candidate> -- AGENTS.md`; `python scripts/check-build-phase-adapters.py --strict`; `pytest tests/test_build_phase_adapters.py`; mutation in a scratch copy | static | zero diff lines outside the listed hunks; 5 of 5 scenarios blocked; checker passes and fails on the mutation | review records; diff output; ledger row | any change to D7 or the cited passages | `PENDING` |
+| EG1 | Merged `AGENTS.md` contains every §8.3 rule in full text with the stated disposition, the Invariant 3 precedence, no placeholders, numbering 0-16, and the checker pin updated so CI passes; the security-specialist pass finds no weakening in the §11 scenarios | D1 / INV1-INV3, INV6-INV8 | Specified to Coded | Independent checklist review (tier 2) plus security pass plus `python scripts/check-build-phase-adapters.py --strict` and `pytest tests/test_build_phase_adapters.py` | static | 100% of rows; zero placeholders; every §11 scenario that the text itself can block is blocked by the text, and the `AGENTS.md` blob at D1's base equals the blob recorded in the D5 row | `d1-d3-build-record.md`; `d1-tier2-review-1/2-2026-10-12.md`; `d1-security-review-1-2026-10-12.md` | any change to D1 or to the standard's cited passages | `PASS` |
+| EG2 | `.claude/CLAUDE.md` is only the pointer, trigger and redirect table, with no build-phase wording; every other adapter references `AGENTS.md` and redefines or weakens nothing; the stale `veridex-gate` line is fixed | D2, D3 / INV4, INV5 | Specified to Coded | Review plus the adapter check | static | 17 of 17 redirects; adapter check passes; no adapter weakens a rule | `d1-*` records plus script output | any adapter change | `PASS` |
+| EG3 | The word-for-word set matches the pinned v1.5 blob (`777d476816aa15b6c8fa2ab555e429ea16465b2b`) except the listed fixes (exact wording in `lf-wording.md`), every rule maps to a location, and every citation of a revised section is classified with no live reliance on a weakened meaning left uncorrected; the security-specialist pass confirms | D4 / INV1, INV2, INV4 | Specified to Verified (static) | Extract each section from the pinned base commit and the candidate; `diff`; run the citation-audit command; attach outputs | static | zero diff lines outside the listed fixes; 100% mapped; 100% classified | `carry-over-check.md`, `citation-audit.md` | any change to D1 | `PASS` |
+| EG4 | The ledger row cites the `main` commit holding the approved plan, the plan file's blob SHA there, and the SHA-256 of its section 8.1 text (the stated extraction command reproduces it) and the `lf-wording.md` SHA-256 (EG3 checks the committed file against it), names the superseded v1.5 and the Terraform confirmation, says it takes effect at the D1 merge, records the blob SHA of the `AGENTS.md` that was reviewed (D1's base must equal it), and states that from the D1 merge the merged contract text controls over the row and the plan, uses the next free ID on `main`, and is merged before D1 builds; an independent reviewer confirms the row does not summarise or weaken any OD and that every `lf-wording.md` `after` block implements its OD without weakening the `before` text | D5 | Specified to Verified (static) | Independent review (tier 2) of the row and `lf-wording.md` against the frozen text and the pinned blob; verify the row's merge precedes the D1 branch base; D6 check 4 enforces the row afterwards | static | row cites by hash and commit; every `after` block reviewed; merge order proven by commit order | `docs/evidence/gate-ledger.md`; `lf-wording.md`; review record | none (append-only) | `PASS` |
+| EG5 | `scripts/check-agent-contract.py` passes on the merged contract and fails on M1-M6 and M9-M11 in section 8.9; M7 and M8 show the stated visibility; M12 is recorded as a residual; the CI step, classifier filter and CODEOWNERS entries are present; the independent reviewer confirms the manifest hashes equal D1's reviewed text and the `lf-wording.md` `after` blocks and confirms the stated limit | D6 / INV9 | Specified to Coded | `python scripts/check-agent-contract.py`; `pytest tests/test_check_agent_contract.py`; CI run; the mutations run in a scratch copy | unit | baseline passes; 9 of 9 failing mutations fail; 2 visibility mutations shown | CI run ID; mutation log; review record | any change to D1, D6 or the manifest | `PASS` |
+| EG6 | `AGENTS.md` at the D7 candidate differs from its D7 base only by the hunks of `lf-wording-5.md` (every commit that changed `AGENTS.md` between `b6aff91d` and the D7 base is listed in the review and is either another plan's section or was reviewed); those hunks (LF-15 to LF-19) implement OD-3 rules (3) and (5) as revised, the OD-9 workflow-trigger sentence, OD-11 and the Section 0 qualifier without weakening the `before` text; the five adversarial scenarios in the D7 row are blocked by the text; `.github/CODEOWNERS` covers the ledger and the frozen wording files; the superseding ledger row cites the approved plan revision's commit on `main`, the plan blob, the SHA-256 of section 8.1 and the `lf-wording-5.md` SHA-256, names O49 as superseded in part, and uses the next free ID; the owner's closed or open marking of the 16 incident records listed in `lf-wording-5.md` is recorded in the review; the superseding ledger row's "Decided by" cell carries the owner's dated quotation under OD-11 clause (c), because that row is added in the anchor commit and is not grandfathered; an independent reviewer and a security-specialist pass confirm | D7 / INV3, INV8 | Specified to Coded | Independent review (tier 2) and security pass; `git diff <D7 base> <candidate> -- AGENTS.md`; `python scripts/check-build-phase-adapters.py --strict`; `pytest tests/test_build_phase_adapters.py`; mutation in a scratch copy | static | zero diff lines outside the listed hunks; 5 of 5 scenarios blocked; checker passes and fails on the mutation | review records; diff output; ledger row | any change to D7 or the cited passages | `PASS` |
 
 ## 14. Rollback
 
@@ -1064,11 +1081,11 @@ On a clean checkout after the revert:
 
 ### Closure Readiness and Verdict Reference
 
-- Mandatory Exit Gates: EG1-EG6 pending.
-- Required capability maturity: not met.
-- Rollback viability: specified, not exercised.
-- Residual-risk authorization: pending.
-- Evidence Manifest: incomplete.
+- Mandatory Exit Gates: EG1-EG6 `PASS` at their stated proof classes, per the closure candidate (PR #619), pending the owner's approval of this revision.
+- Required capability maturity: `Verified` (static) evidenced by the closure candidate; not issued as a verdict.
+- Rollback viability: exercised in a scratch worktree (closure candidate, "Rollback or forward-repair result"); not exercised in a pull request.
+- Residual-risk authorization: pending; section 15 rows, including the 2026-10-19 and 2026-10-26 expiries, are not authorized by this revision.
+- Evidence Manifest: incomplete; the section 16 rows that still read `PENDING` are resolved by the closure candidate's manifest and are not rewritten here. A reviewer must decide whether that satisfies the standard's "Evidence Manifest is complete" rule before closure.
 - Readiness: `OPEN`.
-- Closure record: `Not yet created`.
+- Closure record: candidate in PR #619; not accepted.
 - Closure verdict/UTC/approver: not established.
