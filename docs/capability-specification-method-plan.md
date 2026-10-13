@@ -69,7 +69,10 @@ candidate is built and is also read by the grounding plan's Tier A
 reviewers (R1); both exact plan revisions are bound in the candidate record
 (R5); duplicate `Verified` wording merged (F10). Round 2: the freeze record is
 committed before the candidate starts and names a fixed reconstruction
-command; the repeated P1/P2 review has a named record and trigger. Phase headings `CS-1`,
+command; the repeated P1/P2 review has a named record and trigger. Round 3:
+the quote check is worded as what a reviewer can see; the freeze and
+repeat-review records are in deliverable 3's paths and the Evidence
+Manifest. Phase headings `CS-1`,
 `CS-2` and `CS-3` are the phases called P1, P2 and P3 in the prose (F11).
 
 ## Deliverables register
@@ -80,7 +83,7 @@ Every deliverable row lives here so each phase can list only its own IDs.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | A reviewer can apply one documented eight-step method and produce consistently shaped function specifications and traceability | documentation | Platform Architecture | `docs/capability-specification-method.md` | None | C (standard Section 14) | S | Tier 1 or higher independent review role | structural check; missing-input negative check; reproducible ownerless-function fixture | Specified to Coded | EG1, EG2 | draft and review record; `static` | remove the new file before P3, or revert it together with downstream references after P3 | EG1 and EG2 pass |
 | D2 | A retained worked example independently derives and compares three API functions and at least one non-API function | review evidence | Tier 1+ independent review role | `docs/reviews/capability-specification-method-worked-example.md` | D1 | C (standard Section 14) | S | separate Tier 1+ reviewer or repository owner | four-function coverage; raw-source provenance; withheld-baseline comparison; unexplained-difference negative check | Coded to Verified | EG3 | worked example and verdict; `static` | remove the example and return method to P1 for revision | EG3 passes |
-| D3 | The standard 4.0.0 candidate contains one resolving, explicitly informative pointer hunk to the validated method, reviewed separately from the candidate's other hunks | governance documentation | Platform Architecture | `docs/plan-and-phase-standard.md` (pointer hunk only, inside the grounding plan's 4.0.0 candidate) | D1, D2 | C (standard Section 14) for the hunk, escalating if review finds normative effect; the combined candidate is reviewed at the grounding plan's Tier A | S | eligible independent protected-path reviewer | frozen pointer text (SHA-256) committed in the freeze record before the candidate; link resolution; non-normative boundary check; mechanical hunk isolation; semantic-section re-comparison | Specified to Coded | EG4 | SHA-bound independent review; `static` | revert the pointer hunk through a reviewed successor change under the standard's version rules | EG4 passes |
+| D3 | The standard 4.0.0 candidate contains one resolving, explicitly informative pointer hunk to the validated method, reviewed separately from the candidate's other hunks | governance documentation | Platform Architecture | `docs/plan-and-phase-standard.md` (pointer hunk only, inside the grounding plan's 4.0.0 candidate); `docs/reviews/capability-specification-method-p3-pointer-freeze.md` (committed before the candidate); `docs/reviews/capability-specification-method-p1-review-4.0.0.md` (when the repeat review is required) | D1, D2 | C (standard Section 14) for the hunk, escalating if review finds normative effect; the combined candidate is reviewed at the grounding plan's Tier A | S | eligible independent protected-path reviewer | frozen pointer text (SHA-256) committed in the freeze record before the candidate; link resolution; non-normative boundary check; mechanical hunk isolation; semantic-section re-comparison | Specified to Coded | EG4 | SHA-bound independent review; `static` | revert the pointer hunk through a reviewed successor change under the standard's version rules | EG4 passes |
 | D4 | Informative publication and classification are retained as an append-only decision | decision record | Platform Architecture | `docs/evidence/gate-ledger.md` (the single ledger under O48) | D3 | C (standard Section 14) | S | Tier 1+ independent reviewer | append-only and exact-revision checks | Specified to Coded | EG5 | ledger diff and review; `static` | append a superseding reversal; do not rewrite the original decision | EG5 passes |
 
 ## Coordination with standard 4.0.0
@@ -94,7 +97,9 @@ then this section is a planning proposal. The coordinated order is:
 0. **Coordination row (owned step).** The Planner drafts and the repository
    owner merges a ledger-only pull request appending one row whose "Decided
    by" cell quotes the owner's own dated message naming the single-4.0.0
-   decision (clause (c) of the binding rule). It may be the row that approves
+   decision (clause (c) of the binding rule); the reviewer checks that the
+   quotation names the decision and is dated, and the owner reads the row
+   before merging it. It may be the row that approves
    this revision and the grounding plan's revision. It merges before Phase
    CS-1 starts; this plan's Document Control then cites its ID.
 1. `AGENT-CONTRACT-PLAN` deliverable 6 (`scripts/check-agent-contract.py`, its
@@ -970,6 +975,8 @@ and obtain independent protected-path approval.
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `docs/reviews/capability-specification-method-p3-pointer-freeze.md` | D3/EG4 | 1.3.0 | static | pending | N/A | `main` before the candidate | pending | Platform Architecture, checked by the EG4 reviewer | exact pointer text and its SHA-256; fixed reconstruction command | pending | repository lifetime | `PENDING` | guarantees the pointer bytes only |
+| `docs/reviews/capability-specification-method-p1-review-4.0.0.md` | D1-D2/EG1-EG3 (repeat) | 1.3.0 | static | pending | N/A | the 4.0.0 candidate | pending | Tier 1+ independent reviewer | semantic-section re-comparison; repeated checklist and fixture | pending | repository lifetime | `PENDING` | required only where the candidate changed a dependent section's meaning |
 | `docs/reviews/capability-specification-method-p3-review.md` | D3-D4/EG4-EG5 | 1.3.0 | static | pending | N/A | protected default branch and candidate revision | pending | eligible independent reviewer, Tier 1+ and repository-eligible | exact link, normative-language, version-policy, ledger-diff, and repository-control invocations retained in evidence | pending | repository lifetime | `PENDING` | static governance proof; no runtime or normative-adoption claim |
 
 ### Closure Readiness and Verdict Reference
