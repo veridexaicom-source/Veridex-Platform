@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | `DRAFT` |
 | Plan ID | `DOC-GROUNDING-PLAN` |
-| Plan revision | `0.5.0` |
+| Plan revision | `0.6.0` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE`; ledger O47) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
@@ -66,6 +66,13 @@ event bytes and hashing, offline path confinement, source-version
 applicability, independent grounding-trigger classification, derived handoff,
 schema compatibility, in-flight rollback, protected pins, full Loop Charter,
 and historical verification; and reconciles the plan base to `cc09f9f7`.
+`0.6.0` (2026-10-13): coordinates with `CAPABILITY-SPEC-METHOD-PLAN` so the
+standard is edited once, as 4.0.0, per the owner's 2026-10-13 decision: the
+4.0.0 candidate carries that plan's informative pointer hunk (Phase CS-3) and
+waits for its Phases CS-1 and CS-2 to close; makes `AGENT-CONTRACT-PLAN`
+deliverable 6 a precondition (owner decision of the same date), because
+deliverable 3 here edits the files it creates; adds to deliverable 1 the pin
+and manifest edits CI requires whenever the standard or `AGENTS.md` changes.
 
 ---
 
@@ -77,7 +84,7 @@ and historical verification; and reconciles the plan base to `cc09f9f7`.
 | --- | --- |
 | Status | `DRAFT` |
 | Plan ID | `DOC-GROUNDING-DG-1` |
-| Plan revision | `0.5.0` |
+| Plan revision | `0.6.0` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE`; ledger O47) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
@@ -113,7 +120,19 @@ without relying on chat history or mutable local state.
   without independent review, owner approval, merge, and an append-only ledger
   activation decision.
 - The implementation base is `main` at or after `cc09f9f7`, containing the
-  approved AC-1 D7 contract and active validator pins. Any later change to the
+  approved AC-1 contract text (its deliverable 7) and active validator pins.
+- `AGENT-CONTRACT-PLAN` deliverable 6 is merged before deliverable 3 here is
+  built: `scripts/check-agent-contract.py`, `tests/test_check_agent_contract.py`
+  and `docs/governance/agent-contract-manifest.json` must exist on the base,
+  because deliverable 3 edits them and deliverable 1 changes the `AGENTS.md`
+  text they check (repository owner, 2026-10-13: build it first). VERIFIED
+  absent on `main` at `cc09f9f7`.
+- `CAPABILITY-SPEC-METHOD-PLAN` is approved at a revision whose Phase CS-3
+  contributes its informative pointer hunk to this plan's 4.0.0 candidate, and
+  its Phases CS-1 and CS-2 have closure records before deliverable 1 builds the
+  candidate. The standard is edited once, as 4.0.0 (repository owner,
+  2026-10-13). Both 2026-10-13 decisions bind only once recorded as ledger rows
+  under the `AGENTS.md` ledger-binding rule. Any later change to the
   standard, contract, workflow, pin owners, or event model requires a semantic
   drift review before building and invalidates affected plan-review evidence.
 - This authorization covers planning only. It does not authorize editing the
@@ -245,7 +264,7 @@ without relying on chat history or mutable local state.
 
 | ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Standard 4.0.0 and the operating contract define one tool-neutral Researcher role, its trigger, authority boundary, and relationship to planning | governance documentation | Platform Engineering | `docs/plan-and-phase-standard.md`; `AGENTS.md`; `docs/evidence/gate-ledger.md` activation row | None | A | L | Independent Tier 2 reviewer plus security specialist | semantic diff; permission checklist; approval/maturity/authorization escalation mutations | Specified to Coded | EG1 | exact-SHA reviews and activation decision; `static` | superseding standard/ledger decision and reviewed contract revert | EG1 passes and 4.0.0 is activated |
+| D1 | Standard 4.0.0 and the operating contract define one tool-neutral Researcher role, its trigger, authority boundary, and relationship to planning; the 4.0.0 candidate also carries the capability-method pointer hunk, which this deliverable integrates but does not author | governance documentation | Platform Engineering | `docs/plan-and-phase-standard.md` (every hunk except the capability-method pointer); `AGENTS.md`; `scripts/check-build-phase-adapters.py` (`STANDARD_SHA256` and `AGENTS_SHA256` pins only); `docs/governance/agent-contract-manifest.json` (entries for the changed `AGENTS.md` text only); `docs/evidence/gate-ledger.md` activation row | None; external preconditions in §2 | A | L | Independent Tier 2 reviewer plus security specialist | semantic diff; permission checklist; approval/maturity/authorization escalation mutations | Specified to Coded | EG1 | exact-SHA reviews and activation decision; `static` | superseding standard/ledger decision and reviewed contract revert | EG1 passes and 4.0.0 is activated |
 | D2 | Every run can retain a strictly parsed, repository-confined, trust-anchored immutable event chain and deterministic derived views | schema + validator + tests | Platform Engineering | `schemas/build-runs/`; `scripts/validate-build-run.py`; `tests/test_validate_build_run.py` | D1 | A | L | Independent gate-test owner | valid chain plus all integrity, parsing, path, provenance, applicability and waiver mutations in §13 | Specified to Coded | EG2 | test output and mutation log; `unit` | remove CI requirement first; retain pinned historical verifier/schema | EG2 passes |
 | D3 | The universal workflow, protected pins, CI routing, and ownership checks require the validated chain without redefining authority | governance + validator pins + CI | Platform Engineering | `docs/build-workflow.md`; `scripts/check-build-phase-adapters.py`; `tests/test_build_phase_adapters.py`; `scripts/check-agent-contract.py`; `tests/test_check_agent_contract.py`; `docs/governance/agent-contract-manifest.json`; `.github/workflows/ci.yml`; `.github/scripts/classify-ci-changes.sh`; `.github/CODEOWNERS` | D1, D2 | A | L | Independent gate-test owner, Tier 2 reviewer, security specialist | baseline and pin updates; missing-step, move, case, Unicode, symlink and classifier-bypass mutations; re-audit exact base for additional pins | Specified to Coded | EG3 | exact-SHA CI, mutation and review evidence; `static` + `unit` | revert CI/workflow/pins together after D2 is no longer required | EG3 passes |
 | D4 | A reviewer can reject ungrounded, inapplicable, injected, unsafe, or authority-escalating research and accept compliant evidence without calling it correctness proof | procedure + fixtures | Platform Engineering | `docs/reviews/procedures/research-grounding-review.md`; `docs/reviews/fixtures/research-grounding/` | D1-D3 | A | L | Independent reviewer, tier 2 | official/fallback routes; incompatible official version; poisoned result; instruction injection; false waiver; approval replay; secret/tenant markers | Coded to Verified (static governance sense) | EG4 | completed review and fixture record; `static` | retain evidence; revert procedure/fixtures with implementation | EG4 passes |
@@ -438,13 +457,16 @@ owned routing source before assignment, otherwise `BLOCKED_ROUTING` applies.
 - Material findings: every security, authority, evidence-integrity,
   determinism, correctness, rollback, review-independence, medium-or-higher,
   or Exit-Gate-impacting finding.
-- Path ownership: D1 owns only standard/contract/ledger wording; D2 owns schema,
+- Path ownership: D1 owns only standard/contract/ledger wording, the two pin
+  values and the contract-manifest entries its wording changes; the capability
+  plan's Phase CS-3 owns the one pointer hunk inside the same candidate; D2 owns schema,
   validator and tests; D3 owns workflow, protected pins, CI, classifier and
   CODEOWNERS. D2 and D3 are declared inseparable for integration and rollback
   because enforcement without either half fails closed; they use one PR and
   one EG2/EG3 candidate boundary. Other deliverables use separate PRs.
-- Integration order: D1 proposal/review/activation, D2+D3, D4, D5, D6, D7,
-  D8, then D9. No later deliverable consumes behavior still under review.
+- Integration order: `AGENT-CONTRACT-PLAN` deliverable 6 and capability
+  Phases CS-1 and CS-2 first (external); then D1 proposal/review (one 4.0.0
+  candidate with the pointer hunk), D2+D3, D4, D5, D6, D7, D8, then D9. No later deliverable consumes behavior still under review.
 - Resource ownership: pilots use disjoint run IDs, fixture paths and synthetic
   dependencies; D7 records leases and rejects collisions before assignment.
 - Stop codes: `PLANNING_BLOCKED`, `CHANGE_REQUEST`, `BLOCKED_ISOLATION`,
@@ -546,7 +568,7 @@ in review records:
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | Standard 4.0.0 and `AGENTS.md` define one Researcher role and only the planned breaking obligations; research cannot approve, decide, implement, self-review, authorize, or advance maturity, and 4.0.0 is not active before D9 | D1/INV1-INV6 | Specified to Coded | semantic diff, permission checklist, fabricated approval/authorization/maturity mutations, exact-SHA Tier 2 and security reviews | static | every boundary present; all mutations rejected; zero unrelated lifecycle/closure change; activation explicitly deferred | `docs/evidence/research-grounding-dg-1/eg1/` | standard, contract, packet, review or proposed decision change | `PENDING` |
+| EG1 | Standard 4.0.0 and `AGENTS.md` define one Researcher role and only the planned breaking obligations; research cannot approve, decide, implement, self-review, authorize, or advance maturity, and 4.0.0 is not active before D9 | D1/INV1-INV6 | Specified to Coded | semantic diff, permission checklist, fabricated approval/authorization/maturity mutations, exact-SHA Tier 2 and security reviews | static | every boundary present; all mutations rejected; zero unrelated lifecycle/closure change; activation explicitly deferred; `check-build-phase-adapters.py --strict` and `check-agent-contract.py` pass at the candidate; the capability pointer hunk is excluded from this gate and reviewed under that plan's own gate | `docs/evidence/research-grounding-dg-1/eg1/` | standard, contract, packet, review or proposed decision change | `PENDING` |
 | EG2 | Schema and validator accept a valid chain and reject missing research, false waiver, reorder, deletion, truncation, whole-chain rebase, sequence reuse, bad prior hash, forged/copied/replayed approval, role impersonation, stale packet/relevant input, duplicate YAML keys, aliases/tags/merge/multi-doc, BOM/CRLF/non-NFC, unknown schema, secret markers, false maturity, absolute/UNC/drive/traversal/URL file paths, symlinks/junctions/reparse points, case/Unicode collisions, malicious instruction text, incompatible official-version evidence and source disappearance | D2/INV1-INV10 | Specified to Coded | independently owned validator unit and mutation suite against exact schema/validator candidate | unit | valid fixtures pass; 100% named invalid mutations fail for intended reason; normal Builder output commit and identical import pass idempotently | `docs/evidence/research-grounding-dg-1/eg2/` | any D2 byte, dependency, canonicalization, schema or base change | `PENDING` |
 | EG3 | Workflow, all active pins, CI routing, classifier and CODEOWNERS enforce D2 on every governed path; actual branch-protection/check state is verified or a scoped ledger exception records the gap and compensating exact-SHA controls | D3/INV6-INV10 | Specified to Coded | baseline/pin checks; CI/classifier suite; missing-step, rename, move, case, Unicode, nested-path and link bypass mutations; read-only GitHub settings inspection | unit | all baseline checks pass; 100% bypass mutations fail; live setting evidence or valid exception retained; no enforcement claim from CODEOWNERS text alone | `docs/evidence/research-grounding-dg-1/eg3/` | D3 bytes, pins, workflow, classifier, CODEOWNERS or repository settings change | `PENDING` |
 | EG4 | Independent procedure distinguishes grounded API facts from correctness and rejects missing, stale, unofficial/poisoned, version-inapplicable, injected, authority-escalating, unsafe or falsely waived research without weakening protected tests | D4/INV1-INV6/INV10 | Coded to Verified (static) | apply procedure to every positive/negative fixture and retain checklist/findings | static | every negative rejected for intended reason; compliant case accepted only as grounding; zero protected-test weakening | `docs/reviews/research-grounding-review.md` | procedure, fixture, source-policy or protected-test change | `PENDING` |
@@ -605,7 +627,8 @@ cannot pass without that evidence.
 | Schema validates structure but cannot prove research completeness or truth | Medium | Planner and independent reviewer inspect sources, assumptions and conflicts | Planner/reviewer | none | per-plan review |
 | Secret-pattern checks miss sensitive prose | High | synthetic/public-only pilot; human review; stop-on-discovery; never retain detected value | Security | before real-unit adoption | EG2-EG4 and adoption plan |
 | Harness tool availability or output differs | Medium | normalized event fields; fallback sources; exact harness/version in evidence | Platform Engineering | none | EG4 |
-| Proposed standard 4.0.0 conflicts with another in-flight governance plan | High | rebase and semantic conflict review; `CHANGE_REQUEST` on conflict | Planner/owner | before approval | EG1 |
+| Proposed standard 4.0.0 conflicts with another in-flight governance plan | High | the one known plan (`CAPABILITY-SPEC-METHOD-PLAN`) is coordinated into one 4.0.0 candidate; any other plan touching the standard gets a rebase and semantic conflict review; `CHANGE_REQUEST` on conflict | Planner/owner | before approval | EG1 |
+| Waiting for capability Phases CS-1 and CS-2 delays deliverable 1 | Medium | owner may decouple by a recorded decision; the pointer then follows as a 4.0.x clarification | Repository owner | before deliverable 1 builds | EG1 |
 | Current branch-protection settings do not enforce independent review | High | verify live settings at activation or record scoped exception with exact-SHA compensating review | Owner | before D9 | EG3/EG9 |
 | Retained historical validator later becomes unavailable or unsafe to execute | Medium | pin source and dependencies; isolated offline execution; migration creates successor evidence | Platform Engineering | repository lifetime | EG5/rollback |
 
@@ -615,12 +638,12 @@ cannot pass without that evidence.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `docs/evidence/research-grounding-dg-1/plan-review-tier2-2026-10-13.md` | plan review | 0.4.0 | static | `ec3e95fc` | N/A | repository checkout | 2026-10-13 | Tier 2 reviewer | plan review | `26c89cab34c91fe91be7d076fac0a3d4594393dfdbb110ee3ab18474246fdf9f` | repository lifetime | `FAIL` | superseded for approval by 0.5.0 review; findings retained |
 | `docs/evidence/research-grounding-dg-1/plan-review-security-2026-10-13.md` | security plan review | 0.4.0 | static | `ec3e95fc` | N/A | repository checkout | 2026-10-13 | Separate security reviewer | threat review | `b3980de8ff34932b017f557a365e15f1be16dac2f0bc9d9e6603a71c43f84f35` | repository lifetime | `FAIL` | separate context; formal specialist qualification unverified |
-| `docs/evidence/research-grounding-dg-1/eg1/` | D1/EG1 | 0.5.0 | static | pending | N/A | repository checkout based on `cc09f9f7` or later | pending | Tier 2 reviewer and security specialist | semantic/authority review | pending | repository lifetime | `PENDING` | governance proof only |
-| `docs/evidence/research-grounding-dg-1/eg2/` | D2/EG2 | 0.5.0 | unit | pending | N/A | CI/repository checkout | pending | Gate-Test Implementer and Verifier | validator mutation suite | pending | repository lifetime | `PENDING` | no live runtime proof |
-| `docs/evidence/research-grounding-dg-1/eg3/` | D3/EG3 | 0.5.0 | static + unit | pending | N/A | CI and repository settings | pending | Verifier/reviewers | pin, routing, bypass and settings checks | pending | repository lifetime | `PENDING` | settings evidence expires on change |
-| `docs/reviews/research-grounding-review.md` | D4/EG4 | 0.5.0 | static | pending | N/A | repository checkout | pending | Tier 2 reviewer and security specialist | fixture procedure | pending | repository lifetime | `PENDING` | grounding is not correctness proof |
-| `docs/evidence/research-grounding-dg-1/rollout/` | D5-D8/EG5-EG8 | 0.5.0 | unit | pending | N/A | clean checkouts/named harnesses | pending | Builders, Orchestrator, Verifiers | mandatory staged rollout | pending | repository lifetime | `PENDING` | synthetic; no production behavior |
-| DG-1 closure record and activation decision | D9/EG9 | 0.5.0 | static | pending | N/A | exact accepted revision | pending | Owner and independent reviewer | closure review | pending | repository lifetime | `PENDING` | cannot authorize live actions |
+| `docs/evidence/research-grounding-dg-1/eg1/` | D1/EG1 | 0.6.0 | static | pending | N/A | repository checkout based on `cc09f9f7` or later | pending | Tier 2 reviewer and security specialist | semantic/authority review | pending | repository lifetime | `PENDING` | governance proof only |
+| `docs/evidence/research-grounding-dg-1/eg2/` | D2/EG2 | 0.6.0 | unit | pending | N/A | CI/repository checkout | pending | Gate-Test Implementer and Verifier | validator mutation suite | pending | repository lifetime | `PENDING` | no live runtime proof |
+| `docs/evidence/research-grounding-dg-1/eg3/` | D3/EG3 | 0.6.0 | static + unit | pending | N/A | CI and repository settings | pending | Verifier/reviewers | pin, routing, bypass and settings checks | pending | repository lifetime | `PENDING` | settings evidence expires on change |
+| `docs/reviews/research-grounding-review.md` | D4/EG4 | 0.6.0 | static | pending | N/A | repository checkout | pending | Tier 2 reviewer and security specialist | fixture procedure | pending | repository lifetime | `PENDING` | grounding is not correctness proof |
+| `docs/evidence/research-grounding-dg-1/rollout/` | D5-D8/EG5-EG8 | 0.6.0 | unit | pending | N/A | clean checkouts/named harnesses | pending | Builders, Orchestrator, Verifiers | mandatory staged rollout | pending | repository lifetime | `PENDING` | synthetic; no production behavior |
+| DG-1 closure record and activation decision | D9/EG9 | 0.6.0 | static | pending | N/A | exact accepted revision | pending | Owner and independent reviewer | closure review | pending | repository lifetime | `PENDING` | cannot authorize live actions |
 
 ### Closure Readiness and Verdict Reference
 
