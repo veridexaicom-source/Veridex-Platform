@@ -40,13 +40,18 @@ MANIFEST = "docs/governance/agent-contract-manifest.json"
 LEDGER = "docs/evidence/gate-ledger.md"
 WORDING_DIR = "docs/evidence/agent-contract-ac-1"
 HEADER = "(header)"
-# Plan section 8.9 names the phase ID AGENT-CONTRACT-AC-1; the ledger rows
-# O49 and O50 name the plan ID AGENT-CONTRACT-PLAN. Either identifies the plan.
-PLAN_IDS = ("AGENT-CONTRACT-AC-1", "AGENT-CONTRACT-PLAN")
-PLAN_ID = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, PLAN_IDS)) + r")(?![\w-])")
+# Plan section 8.9 check 4 (revision 0.8.6) names the plan ID the ledger rows
+# O49 and O50 carry. The phase ID AGENT-CONTRACT-AC-1 appears in no ledger row.
+PLAN_ID_TEXT = "AGENT-CONTRACT-PLAN"
+PLAN_ID = re.compile(r"(?<![\w-])" + re.escape(PLAN_ID_TEXT) + r"(?![\w-])")
 # A floor the manifest alone cannot lower: these sentences' sections and exact texts
 # (SHA-256) are pinned here, so dropping, blanking or moving one needs a reviewed script change.
 FLOOR = {
+    "section-0-on-conflict": ("## 0. Precedence (the contract's own ordering)", "e54e4995067694fe299dffcae63788ea7b0073d97e56a71b86e87002f0bd3121"),
+    "section-12-required-before-proceeding": ("## 12. High-Risk Operations", "244b829fd329ad6024cf8997f1ecd9741ad189059578ab17741df45785422def"),
+    "section-12-platform-allowlist": ("## 12. High-Risk Operations", "b47c6d9d4ff0eccb46feb285a227731e466244a494c7cec07f5e297c286cabf4"),
+    "section-12-standing-reads-only": ("## 12. High-Risk Operations", "fc146268d2c0bfff962012e01803253f6d75a9b3b061e9e78abea9c35169c8fb"),
+    "section-15-no-bypass": ("## 15. Prohibited", "865c258e14b8c6d7c0edbc9e63055f76b10af435751233ad502dbdccf4dedd9c"),
     "od3-definitions": ("## 4. Core Engineering Principles", "f29c52a411cb0ff1fe0a6bce82a238184b029db7e68f88c6e2358668567d2ebb"),
     "od3-rule-1": ("## 4. Core Engineering Principles", "7b92d40efc024b9566bde59f94a7dfcbd8c857dba5cf7fd8c0c2a77aa353e8fe"),
     "od3-rule-2": ("## 4. Core Engineering Principles", "c9c16fc1a0143e566bab9807bb9a4bfb23bd31b04ba8a1958ae3f880adba126f"),
@@ -153,8 +158,10 @@ def load_manifest() -> dict:
     for row in manifest["ledger_rows"]:
         if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k] for k in ("row", "wording_file", "sha256")):
             raise ContractError(f"{MANIFEST}: every ledger row needs non-empty row, wording_file and sha256")
-    if "lf-wording.md" not in {row["wording_file"] for row in manifest["ledger_rows"]}:
-        raise ContractError(f"{MANIFEST}: ledger_rows must pin lf-wording.md")
+    pinned_files = {row["wording_file"] for row in manifest["ledger_rows"]}
+    for required in ("lf-wording.md", "lf-wording-5.md"):
+        if required not in pinned_files:
+            raise ContractError(f"{MANIFEST}: ledger_rows must pin {required}")
     if sorted(manifest["files"]) != sorted(HASHED_FILES):
         raise ContractError(f"{MANIFEST}: \"files\" must hash exactly {list(HASHED_FILES)}")
     return manifest
@@ -209,7 +216,7 @@ def check_ledger(header: str, errors: list[str]) -> None:
     ledger = read(LEDGER)
     rows = [line for line in ledger.split("\n") if LEDGER_ROW.match(line) and PLAN_ID.search(line)]
     if not rows:
-        errors.append(f"{LEDGER}: no decision row names the plan ({' or '.join(PLAN_IDS)})")
+        errors.append(f"{LEDGER}: no decision row names the plan ({PLAN_ID_TEXT})")
         return
     named = {name for row in rows for name in WORDING_NAME.findall(row)}
     if "lf-wording.md" not in named:

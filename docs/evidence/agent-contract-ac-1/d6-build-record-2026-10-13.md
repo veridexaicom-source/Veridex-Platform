@@ -160,3 +160,23 @@ Results:
 - 50 tests pass.
 - `check-agent-contract.py`: PASS.
 - Mutation run on the new guards, 4 of 4 caught: the subset bug reinstated, the floor text digest unchecked, the floor section unchecked, tilde fences counted.
+
+## Builder iteration 4 (owner-approved follow-ups, 2026-10-13)
+
+The repository owner ordered these in the 2026-10-13 session ("approve revisions as recommended: items 1, 2 and 3"). That chat order binds only once it is recorded as a ledger row.
+
+| Item | Change | Attack (new test) |
+| --- | --- | --- |
+| `CHANGE_REQUEST` on check 4 | The script identifies the plan by `AGENT-CONTRACT-PLAN` only. The phase ID is no longer accepted. Plan 0.8.6 (`DRAFT`, branch `docs/ac1-plan-0-8-6`) corrects section 8.9 to match | A ledger whose rows name only `AGENT-CONTRACT-AC-1` fails |
+| R3-2 | `ledger_rows` must pin both `lf-wording.md` and `lf-wording-5.md` | Dropping the O50 pin fails |
+| R3-1 | The script pins the section and text digest of all 24 required sentences (the five that were outside the floor are added) | Each of the five, blanked in the manifest, fails; the pinned set equals the manifest's set |
+
+Results:
+
+- 58 tests pass; `check-agent-contract.py`: PASS.
+- Mutation run on the new guards: 4 of 4 caught (the phase ID accepted again, the O50 pin not required, and two of the five sentences unpinned).
+
+Status:
+
+- **The `CHANGE_REQUEST` is resolved in the script** but stays open in the plan until plan 0.8.6 is reviewed, approved and recorded by a superseding ledger row. D6 must not merge before that, because the script would otherwise differ from the approved plan text.
+- The code differs from the three-round reviews (`b8a685e3`); it needs its own Tier 2 and security round before merge.

@@ -413,3 +413,38 @@ def test_a_required_sentence_inside_a_tilde_fence_does_not_count(contract):
     line = "- Bypass a security control to make progress."
     edit(root, "AGENTS.md", line, "~~~\n" + line + "\n~~~")
     assert any("required sentence section-15-no-bypass" in e for e in checker.write_manifest())
+
+
+# Plan 0.8.6 follow-ups (check 4 identifier; reviewers' R3-1 and R3-2).
+
+
+def test_the_phase_id_does_not_identify_the_plan(contract):
+    checker, root = contract
+    edit(root, checker.LEDGER, "AGENT-CONTRACT-PLAN", "AGENT-CONTRACT-AC-1", count=-1)
+    assert any("no decision row names the plan (AGENT-CONTRACT-PLAN)" in e for e in failing(checker))
+
+
+def test_dropping_the_o50_pin_fails(contract):
+    checker, root = contract
+    data = manifest(root, checker)
+    data["ledger_rows"] = [row for row in data["ledger_rows"] if row["wording_file"] != "lf-wording-5.md"]
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert any("ledger_rows must pin lf-wording-5.md" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize(
+    "sentence_id",
+    ["section-0-on-conflict", "section-12-required-before-proceeding", "section-12-platform-allowlist", "section-12-standing-reads-only", "section-15-no-bypass"],
+)
+def test_every_manifest_sentence_is_pinned_in_the_script(contract, sentence_id):
+    checker, root = contract
+    assert sentence_id in checker.FLOOR
+    data = manifest(root, checker)
+    next(e for e in data["required_sentences"] if e["id"] == sentence_id)["text"] = "On"
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert any(f"required sentence {sentence_id} is part of the script's floor" in e for e in failing(checker))
+
+
+def test_the_floor_covers_exactly_the_manifest_sentences(contract):
+    checker, root = contract
+    assert set(checker.FLOOR) == {e["id"] for e in manifest(root, checker)["required_sentences"]}
