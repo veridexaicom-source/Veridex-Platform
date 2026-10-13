@@ -24,3 +24,5 @@
 /scripts/validate-verification-registry.py @veridexaicom-source
 /tests/test_verification_registry.py @veridexaicom-source
 /docs/evidence/verification-registry-vr1/ @veridexaicom-source
+/docs/evidence/gate-ledger.md @veridexaicom-source
+/docs/evidence/agent-contract-ac-1/lf-wording*.md @veridexaicom-source
