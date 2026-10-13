@@ -55,7 +55,7 @@ the CI rule requires exactly one `## Document control` and one
 no longer contradicts itself (N3); the decision points are recorded before D1
 and option 2 is not called a one-line change (N4); the rollback names every
 cell and line D9 changed (N5); the manifest row for EG1 says `unit` (N6); the
-`AGENTS.md` Version and `declared_by` stay unchanged (N7). Revision `0.8.1`
+`AGENTS.md` Version and `declared_by` stay unchanged (N7). The same revision also addresses the security review of `0.8.1` at `8e2f6391` (REQUEST CHANGES: SR1 and SR2 high, SR3 and SR4 medium, SR5 to SR9 low, SR10 and SR11 info): the CI rule reads by position, with the document-control heading pinned as the file's first `## ` line and no fence line allowed in the ledger (SR1); the activation row names section 22 and this packet, other version bumps are a `CHANGE_REQUEST` and a later `PROPOSED` version leaves the last activated state in force (SR2); section 22's precedence is limited to its listed topics and an override inventory is required (SR3); the insert-only commands use `--text --no-ext-diff --no-textconv`, reject binary output and `.gitattributes` changes, and pin whole-paragraph blocks and anchors (SR4); the row-form residual is restated exactly and the row ID must be unique (SR5); the Version off switch is closed as decision point 3 (SR6); the verified branch-protection settings are recorded and the merge control is stated as procedural (SR8); the wedge fix-forward path is written (SR9); the Status cell must start with its token (SR10). SR7 is covered by N1. Revision `0.8.1`
 (2026-10-13), iteration 2 of this packet: addresses
 the Tier 2 review of `0.8.0` at `ceb1099d` (REQUEST CHANGES: one high, four
 medium findings F1-F5, low findings F6-F10, info F11-F12; the security review
@@ -649,7 +649,7 @@ in review records:
       "Agent Roles Are Tool-Neutral". It is not a new numbered section: the
       contract-integrity check accepts exactly sections 0 to 16 and rejects any
       other numbered heading.
-  - **Gating sentence.** Section 22 opens with the sentence `4.0.0-gated: applies only from activation (Status ACTIVE and the activation row in the gate ledger); until then 3.0.0 governs.`, and the
+  - **Gating sentence.** Section 22 opens with the sentence `4.0.0-gated: applies only from activation (Status ACTIVE and a gate-ledger activation row that names section 22 and DOC-GROUNDING-DG-2); until then 3.0.0 governs.`, and the
     `AGENTS.md` paragraph opens with the same sentence. The `AGENTS.md`
     paragraph is covered by its part's section hash in the contract manifest,
     so removing or editing it is a manifest edit, visible and CODEOWNERS-owned.
@@ -660,11 +660,22 @@ in review records:
     stays 2.0 (the change is insert-only and no rule requires a bump) and the
     part's `declared_by` stays `AGENT-CONTRACT-AC-1`; the added paragraph is
     recorded in the EG1 record.
-  - **Precedence.** Section 22 itself states that, from activation, where it
-    and an earlier section differ, section 22 controls, and that before
-    activation it has no effect. The statement sits inside section 22, so it
-    needs no edit of earlier text and survives the removal of the gating
-    sentence at activation.
+  - **What section 22 states about itself (precedence and other versions).**
+    These statements sit inside section 22, so they need no edit of earlier
+    text. (a) Before activation section 22 has no effect. (b) From activation,
+    where section 22 and an earlier section differ on a topic section 22 lists
+    (the Researcher role, the pre-approval research stage, the event and
+    evidence fields, the rollout obligations), section 22 controls for that
+    topic only. (c) Section 22 does not change the maturity states, the
+    lifecycle steps 1 to 10 of section 3, the closure rules, the review
+    iteration caps or any authorization rule of an earlier section, and the
+    reviewers record in the EG1 override inventory that no sentence of it does.
+    (d) For section 22 a later standard version that is `PROPOSED` leaves the
+    last activated state in force. (e) Any other change of the standard's
+    Version while section 22 is gated is a `CHANGE_REQUEST` that needs a recorded
+    owner decision saying whether section 22 stays gated; the activation row
+    names section 22 and this packet (below), so the activation of a later
+    version for another plan never turns section 22 on by itself.
   - **Not repeated.** Section 22 repeats neither the six maturity-state
     definitions nor the scaffold headings, because the adapter checker requires
     each exactly once.
@@ -689,68 +700,96 @@ in review records:
     force, and say that its added obligations are gated.
   - **Insert-only commands.** The base is the merge base of the D1 pull request
     on `main`, not a fixed commit (other plans may edit the standard first).
-    For the standard: `git diff -U0 <base> <candidate> -- docs/plan-and-phase-standard.md | sed -n '/^@@/,$p' | grep '^-'`
+    For the standard: `git diff --text --no-ext-diff --no-textconv -U0 <base> <candidate> -- docs/plan-and-phase-standard.md | sed -n '/^@@/,$p' | grep '^-'`
     (everything after the first hunk header is hunk content, so removed bullet
-    lines, which diff as `-- text`, are not skipped); the output must list only
-    the Version, Status and Effective date rows. For `AGENTS.md` the same
-    command must print nothing. The added-lines classification: every added
-    line of the standard belongs to section 22 or to the pointer hunk, and the
-    reviewers record that partition in the EG1 record.
+    lines, which diff as `-- text`, are not skipped; `--text` and the two
+    `--no-` flags stop a `-diff` attribute or a NUL byte from hiding a change).
+    The output must list only the Version, Status and Effective date rows, and
+    must contain no `Binary files` line; the candidate must not change
+    `.gitattributes`. For `AGENTS.md` the same command must print nothing. The
+    added-lines classification: every added line of the standard belongs to
+    section 22 or to the pointer hunk; section 22 is one contiguous block at the
+    end of the file; every added block is a whole paragraph or table set off by
+    blank lines, so no line is inserted inside an existing paragraph or
+    wrapped sentence. The `AGENTS.md` paragraph sits as its own paragraph
+    immediately before the `## Governing Decisions` heading (after the last
+    bullet of "Agent Roles Are Tool-Neutral"), and the pointer hunk sits at the
+    position the capability plan's Phase CS-3 names; the reviewers record both
+    anchors and the partition in the EG1 record.
   - **Activation row.** A gate-ledger decision row that satisfies the
     `AGENTS.md` ledger-binding rule (a new ID appended last, no earlier row
     edited, a "Decided by" cell quoting the owner's own dated interactive
     message naming the activation) and whose Decision cell begins with the
-    exact text `Activates VERIDEX-PLAN-STANDARD 4.0.0`. The phrase is not tied
-    to one plan, so a later standard version needs its own row under the same
-    rule. A chat message or any other row does not activate.
+    exact text `Activates VERIDEX-PLAN-STANDARD <version> section 22 (DOC-GROUNDING-DG-2)`,
+    where `<version>` is the version being activated (4.0.0 here). The clause
+    binds the row to section 22 of this packet, so a row that activates a later
+    version for another plan does not turn section 22 on, and the owner states
+    in the row that section 22 is being switched on. A chat message or any other
+    row does not activate.
   - **The one CI rule** (in `scripts/check-build-phase-adapters.py`; stateless;
     written once in D1; it reads only the head tree: no merge base, no history,
-    no modes, no hash pin). It is a total function of two files:
-    1. *Document control.* In `docs/plan-and-phase-standard.md`, find the
-       line exactly equal to `## Document control` (case-sensitive) outside
-       fenced code blocks; there must be exactly one such line, otherwise fail.
-       A fence opens at a line that begins, after up to three spaces, with
-       three or more backticks or three or more tildes, and closes at a later
-       line that begins with at least as many of the same character; an
-       unclosed fence runs to the end of the file. In the first table after the
-       heading there must be exactly one row whose first cell is `Version` and
-       exactly one whose first cell is `Status`; otherwise fail. The Version
-       cell must be a single backtick-quoted token matching
-       `^[0-9]+\.[0-9]+\.[0-9]+$`; otherwise fail. The Status word is the first
-       backtick-quoted token of the Status cell. A lower-case `status` row, a
-       second table, a row inside a fence, or a heading spelled differently
-       (such as the scaffold's `## Document Control` with a capital C, which
-       sits inside a fence in the real standard) is never read.
-    2. *Below version 4.0.0* (integer tuple comparison): pass. The Status word
-       is not checked.
+    no modes, no hash pin). It is a total function of two files, and it reads by
+    position, not by search, so the parse and the rendered page cannot differ:
+    1. *Document control.* In `docs/plan-and-phase-standard.md` (CRLF
+       normalised to LF first) the first line that begins with `## ` must equal
+       `## Document control` exactly (case-sensitive, no leading or trailing
+       whitespace of any kind), no line before it may begin, after any
+       indentation, with three backticks, three tildes or `<`, and no other line
+       of the file, fenced or not, may equal it; otherwise fail. The table is
+       the contiguous lines beginning with `|` directly under that heading
+       (blank lines allowed, no other text); in it there must be exactly one row
+       whose first cell is `Version` and exactly one whose first cell is
+       `Status`; otherwise fail. The Version cell must be a single
+       backtick-quoted token matching `^[0-9]+\.[0-9]+\.[0-9]+$`; otherwise fail.
+       The Status cell must start with a backtick-quoted token, which is the
+       Status word. Anything later in the file (a second table, a decoy in a
+       code block, a differently spelled heading such as the scaffold's
+       `## Document Control`) is never read.
+    2. *Below version 4.0.0* (integer tuple comparison): pass, unless any line
+       of the standard begins with `## 22.`, in which case fail (section 22
+       cannot exist under a lowered Version). The Status word is not checked.
     3. *Version 4.0.0 or later:* the Status word must be exactly `PROPOSED` or
        `ACTIVE`; otherwise fail. `PROPOSED` passes. For `ACTIVE`, in
-       `docs/evidence/gate-ledger.md` find the line exactly equal to
-       `## Ordering decisions` outside fenced code blocks (same fence rule;
-       there must be exactly one such line, otherwise fail) and, in the first
-       table after it, rows with exactly five cells (split on `|` after
-       removing the leading and trailing pipe) whose first cell matches
-       `^O[0-9]+[a-z0-9]*$`. At least one such row's fourth cell (Decision),
-       trimmed, must start with `Activates VERIDEX-PLAN-STANDARD ` followed by
-       exactly the Version, with the next character a space or the end of the
-       cell, so a row for `4.0.10` never satisfies `4.0.1`, and a phrase
-       followed by `.`, `,` or bold markup fails closed; otherwise fail. Rows
-       with another cell count are ignored (they cannot activate). CRLF is
-       normalised to LF first.
+       `docs/evidence/gate-ledger.md` (CRLF normalised): no line may begin,
+       after any indentation, with three backticks or three tildes (the ledger
+       has none today); exactly one line must equal `## Ordering decisions`;
+       and in the contiguous table under it, among rows with exactly five cells
+       (split on `|` after removing the leading and trailing pipe) whose first
+       cell matches `^O[0-9]+[a-z0-9]*$`, at least one row's fourth cell
+       (Decision), trimmed, must start with `Activates VERIDEX-PLAN-STANDARD `,
+       exactly the Version, then ` section 22 (DOC-GROUNDING-DG-2)`, with the
+       next character a space or the end of the cell, so a row for `4.0.10`
+       never satisfies `4.0.1` and a phrase followed by `.`, `,` or bold
+       markup fails closed, and that row's first cell (its ID) must occur in
+       exactly one row of the table; otherwise fail. Rows with another cell
+       count are ignored (they cannot activate).
     Mutations, each of which must fail for the intended reason: Status `ACTIVE`
-    without a row; a row for another version; `4.0.10` against `4.0.1`; the
-    phrase in the Conflict or Decided-by cell, in the middle of a cell, outside
-    the table, or inside a code fence (including a four-backtick fence that a
-    three-backtick line does not close); the row inside a second table, or a
+    without a row; a row for another version; `4.0.10` against `4.0.1`; Version
+    4.1.0 `ACTIVE` with a row that lacks the section 22 clause; the phrase in the
+    Conflict or Decided-by cell, in the middle of a cell, outside the table, or
+    inside a code fence; any fence line in the ledger, including a forged row in
+    a code block under the real heading; the row inside a second table, or a
     decoy row under an earlier, duplicated `## Ordering decisions` heading; a
-    second `## Document control` heading; the real heading changed to
-    `## Document Control` (capital C), which fails because no heading is found;
-    lower-case or near-miss Status; two Status rows; a malformed Version; a row
-    with a stray pipe that changes the cell count; the phrase followed by a
-    period or bold markup. These must pass: 4.0.0 `PROPOSED` without a row;
-    3.0.0 `ACTIVE` without a row; CRLF line endings; a valid row with extra
-    text after the version; an extra capital-C `## Document Control` heading
-    carrying a Status row, which is ignored because the real heading decides.
+    second exact `## Document control` line; a decoy table in a four-backtick
+    block before the real table; a trailing space on the real heading, alone or
+    with a decoy at the end closed by an info-string or over-indented fence; the
+    real heading changed to `## Document Control` (capital C); an unclosed fence
+    before the heading; lower-case, near-miss or prose-first Status; two Status
+    rows; a malformed Version; Version 3.9.9 with a `## 22.` heading; a row with
+    a stray pipe that changes the cell count; a reused row ID; the phrase
+    followed by a period or bold markup; a blank line splitting the ledger table
+    before the row; an extra `## Ordering decisions` heading. These must pass:
+    4.0.0 `PROPOSED` without a row; 3.0.0 `ACTIVE` without a row; CRLF line
+    endings; a valid row with extra text after the clause; Version 4.1.0
+    `ACTIVE` with a row that names section 22 and DG-2; Status `ACTIVE` followed
+    by prose; an extra capital-C `## Document Control` heading later in the file.
+    A prototype of this spec (scratch, not committed) ran 41 cases against the
+    real standard and ledger with no mismatch.
+    *Fix-forward after a wedge.* A change that makes the rule fail on every
+    plan-route pull request (a fence line or a second heading added to a
+    ledger paragraph, a blank line splitting the table) is corrected by a
+    forward pull request that edits only the non-row text and touches no ledger
+    row; the push-to-`main` run reports it. No ledger row needs to change.
   - **Activation pull request (D9).** One owner-merged pull request adds the row
     and edits the standard and `AGENTS.md`, as ledger row `O47` did for 3.0.0.
     There is no intermediate state to define, because the row and the flip land
@@ -767,20 +806,23 @@ in review records:
     Because the activation row stays in the ledger, the CI rule cannot tell a
     later re-flip to `ACTIVE` from the original activation; that is a recorded
     residual of Medium severity (section 15).
-  - **Decision points for the owner at approval.** Both are recorded in the
-    ledger row that approves this plan, before D1 starts, because the first
-    changes the D1 rule: (1) scope: the rule applies to every version 4.0.0 or
-    later, so each future version needs its own activation row before it can
-    read `ACTIVE`, which is stricter than the owner's wording "4.0.0"; the
-    owner may narrow it to 4.0.0, a one-line change to the rule's version test
-    that is settled before D1 is built. (2) The permanent activation row:
-    accept the residual, or add a second phrase `Withdraws activation of
+  - **Decision points for the owner at approval.** All are recorded in the
+    ledger row that approves this plan, before D1 starts, because they change
+    the D1 rule: (1) scope: the rule applies to every version 4.0.0 or later,
+    so each future version needs its own activation row (naming section 22)
+    before it can read `ACTIVE`, which is stricter than the owner's wording
+    "4.0.0"; the owner may narrow it to 4.0.0, a change to the rule's version
+    test settled before D1 is built. (2) The permanent activation row: accept
+    the residual, or add a second phrase `Withdraws activation of
     VERIDEX-PLAN-STANDARD <version>` to the same rule so that a later
     withdrawal row outranks an earlier activation row. Choosing (2) is not a
     one-line change: it needs a new plan revision, new rule logic, mutations
     and tests, independent reviews and a ledger decision, and it brings back
     withdrawal logic that ledger row `O52` excluded and where the closed
-    packet's design failed.
+    packet's design failed. (3) Closing the Version off switch: step 2 of the
+    rule fails a Version below 4.0.0 while a `## 22.` heading exists; the owner
+    may drop that clause, which only restores the visible-diff control of
+    section 15.
   - **Deliberately not built:** the multi-state standing check, the freeze
     window, the typed, blob-citing candidate, activation and withdrawal rows of
     closed revision 0.7.0, the hash-pinned Annex R and the merge-base
@@ -811,7 +853,7 @@ in review records:
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | Standard 4.0.0 and `AGENTS.md` define one Researcher role and only the planned breaking obligations, all gated; research cannot approve, decide, implement, self-review, authorize, or advance maturity; 4.0.0 is insert-only, merges `PROPOSED`, and the one CI rule rejects Status `ACTIVE` without an activation row | D1/INV1-INV6/INV11 | Specified to Coded | semantic diff; permission checklist; fabricated approval/authorization/maturity mutations; the insert-only command of section 12; the CI-rule mutations of section 12; the forward-rollback exercise of section 14.2; exact-SHA Tier 2 and security reviews | unit | every boundary present; all mutations rejected; the insert-only command lists only the Version, Status and Effective date rows and prints nothing for `AGENTS.md`; every added line of the standard is in section 22 or in the frozen pointer hunk; no existing table gained a row or a column and no list was renumbered; the Effective-date text, the section 13.1 handling and the no-retroactivity statement of section 12 are present and checked explicitly; the gating sentence is present in the standard and in `AGENTS.md`, and the `AGENTS.md` part's manifest hash is refreshed; `tests/test_check_agent_contract.py` and `tests/test_build_phase_adapters.py` pass in full at the candidate, not only the scripts; no file outside the D1 path list changed; the forward rollback applied in a scratch copy leaves every ledger row byte-identical and the rule passes with Status `PROPOSED`; a ledger row records verified branch protection, or a scoped exception naming the exact candidate SHA, before the D1 merge; each CI-rule mutation fails for the intended reason and the unmutated candidate passes; `check-build-phase-adapters.py --strict`, `check-agent-contract.py` and the plan-linter tests pass at the candidate; every manifest change maps one-to-one to a reviewed `AGENTS.md` change and no entry for unchanged text moved; the reviewers record the declared-hunk list in the EG1 record before running the isolation diff, and the standard's diff minus those declared hunks equals the capability plan's committed frozen pointer text byte for byte (it passes or fails under that plan's own EG4) | `docs/evidence/research-grounding-dg-2/eg1/` | standard, contract, packet, review or proposed decision change | `PENDING` |
+| EG1 | Standard 4.0.0 and `AGENTS.md` define one Researcher role and only the planned breaking obligations, all gated; research cannot approve, decide, implement, self-review, authorize, or advance maturity; 4.0.0 is insert-only, merges `PROPOSED`, and the one CI rule rejects Status `ACTIVE` without an activation row | D1/INV1-INV6/INV11 | Specified to Coded | semantic diff; permission checklist; fabricated approval/authorization/maturity mutations; the insert-only command of section 12; the CI-rule mutations of section 12; the forward-rollback exercise of section 14.2; exact-SHA Tier 2 and security reviews | unit | every boundary present; all mutations rejected; the insert-only command lists only the Version, Status and Effective date rows and prints nothing for `AGENTS.md`; every added line of the standard is in section 22 or in the frozen pointer hunk; no existing table gained a row or a column and no list was renumbered; the Effective-date text, the section 13.1 handling and the no-retroactivity statement of section 12 are present and checked explicitly; the insert-only command run with `--text --no-ext-diff --no-textconv` prints no `Binary files` line and the candidate does not change `.gitattributes`; section 22 is one contiguous block at the end of the file, every added block is a whole paragraph or table, and the `AGENTS.md` paragraph and the pointer hunk sit at the anchors recorded in the EG1 record; the override inventory lists every earlier rule that section 22 modifies, each mapped to a planned obligation, and section 22 states that it does not change the maturity states, lifecycle steps 1 to 10, closure rules, review caps or authorization rules; the gating sentence is present in the standard and in `AGENTS.md`, and the `AGENTS.md` part's manifest hash is refreshed; `tests/test_check_agent_contract.py` and `tests/test_build_phase_adapters.py` pass in full at the candidate, not only the scripts; no file outside the D1 path list changed; the forward rollback applied in a scratch copy leaves every ledger row byte-identical and the rule passes with Status `PROPOSED`; a ledger row records verified branch protection, or a scoped exception naming the exact candidate SHA, before the D1 merge; each CI-rule mutation fails for the intended reason and the unmutated candidate passes; `check-build-phase-adapters.py --strict`, `check-agent-contract.py` and the plan-linter tests pass at the candidate; every manifest change maps one-to-one to a reviewed `AGENTS.md` change and no entry for unchanged text moved; the reviewers record the declared-hunk list in the EG1 record before running the isolation diff, and the standard's diff minus those declared hunks equals the capability plan's committed frozen pointer text byte for byte (it passes or fails under that plan's own EG4) | `docs/evidence/research-grounding-dg-2/eg1/` | standard, contract, packet, review or proposed decision change | `PENDING` |
 | EG2 | Schema and validator accept a valid chain and reject missing research, false waiver, reorder, deletion, truncation, whole-chain rebase, sequence reuse, bad prior hash, forged/copied/replayed approval, role impersonation, stale packet/relevant input, duplicate YAML keys, aliases/tags/merge/multi-doc, BOM/CRLF/non-NFC, unknown schema, secret markers, false maturity, absolute/UNC/drive/traversal/URL file paths, symlinks/junctions/reparse points, case/Unicode collisions, malicious instruction text, incompatible official-version evidence and source disappearance | D2/INV1-INV10 | Specified to Coded | independently owned validator unit and mutation suite against exact schema/validator candidate | unit | valid fixtures pass; 100% named invalid mutations fail for intended reason; normal Builder output commit and identical import pass idempotently | `docs/evidence/research-grounding-dg-2/eg2/` | any D2 byte, dependency, canonicalization, schema or base change | `PENDING` |
 | EG3 | Workflow, all active pins, CI routing, classifier and CODEOWNERS enforce D2 on every governed path; actual branch-protection/check state is verified or a scoped ledger exception records the gap and compensating exact-SHA controls | D3/INV6-INV10 | Specified to Coded | baseline/pin checks; CI/classifier suite; missing-step, rename, move, case, Unicode, nested-path and link bypass mutations; read-only GitHub settings inspection | unit | all baseline checks pass; 100% bypass mutations fail; live setting evidence or valid exception retained; no enforcement claim from CODEOWNERS text alone | `docs/evidence/research-grounding-dg-2/eg3/` | D3 bytes, pins, workflow, classifier, CODEOWNERS or repository settings change | `PENDING` |
 | EG4 | Independent procedure distinguishes grounded API facts from correctness and rejects missing, stale, unofficial/poisoned, version-inapplicable, injected, authority-escalating, unsafe or falsely waived research without weakening protected tests | D4/INV1-INV6/INV10 | Coded to Verified (static) | apply procedure to every positive/negative fixture and retain checklist/findings | static | every negative rejected for intended reason; compliant case accepted only as grounding; zero protected-test weakening | `docs/reviews/research-grounding-review.md` | procedure, fixture, source-policy or protected-test change | `PENDING` |
@@ -879,13 +921,13 @@ cannot pass without that evidence.
 | Schema validates structure but cannot prove research completeness or truth | Medium | Planner and independent reviewer inspect sources, assumptions and conflicts | Planner/reviewer | none | per-plan review |
 | Proposed standard 4.0.0 conflicts with another in-flight governance plan | High | `CAPABILITY-SPEC-METHOD-PLAN` is coordinated into the one 4.0.0 candidate; the agent-lessons and multi-agent governance plans (section 2) follow the first-merged-is-base rule; any other plan found touching the standard gets a rebase and semantic conflict review; `CHANGE_REQUEST` on conflict | Planner/owner | before approval | EG1 |
 | Waiting for capability Phases CS-1 and CS-2 delays deliverable 1 | Medium | the owner may decouple by a recorded decision; the pointer then follows as its own reviewed revision whose version is set by the standard's change rule, and that revision's pull request bumps the `STANDARD_SHA256` pin itself | Repository owner | before deliverable 1 builds | EG1 |
-| Current branch-protection settings do not enforce independent review | High | before the D1 pull request merges, and again before the activation pull request merges, the repository owner verifies live settings or records a scoped ledger exception naming the exact SHA, with exact-SHA compensating review | Repository owner | before D1 and before D9 | EG1/EG3/EG9 |
+| Current branch-protection settings do not enforce independent review | High | VERIFIED 2026-10-13 with a read-only `gh api` read of `main` protection (security review of 0.8.1): 0 required approvals, `strict` false, code-owner review off, last-push approval off, `enforce_admins` on, 9 required checks; the one account `veridexaicom-source` authors and merges and is the only CODEOWNER, so "the owner reads and merges" is a procedural control, not a technical one (`AGENTS.md` section 12); before the D1 pull request merges, and again before the activation pull request merges, the repository owner verifies live settings or records a scoped ledger exception naming the exact SHA, with exact-SHA compensating review | Repository owner | before D1 and before D9 | EG1/EG3/EG9 |
 | Secret-pattern checks miss sensitive prose | High | synthetic/public-only pilot; human review; stop-on-discovery; never retain detected value | Security | before real-unit adoption | EG2-EG4 and adoption plan |
 | Harness tool availability or output differs | Medium | normalized event fields; fallback sources; exact harness/version in evidence | Platform Engineering | none | EG4 |
-| The CI rule proves that an activation row exists and has the right form, not that the owner typed the quoted message | Medium | the owner reads the row before merging; independent review of the activation pull request; CODEOWNERS on the ledger (advisory while code-owner review is off) | Repository owner | before D9 | EG1/EG9 |
+| The CI rule checks only that the first table under `## Ordering decisions` has a five-cell `O` row with a unique ID whose Decision cell starts with the activation phrase; it does not check that the row is last, that no earlier row was edited, or what the Decided-by cell says, so it does not prove that the owner typed the quoted message | Medium | the owner reads the row before merging; independent review of the activation pull request; CODEOWNERS on the ledger (advisory while code-owner review is off) | Repository owner | before D9 | EG1/EG9 |
 | A pull request can remove the gating sentence while Status is `PROPOSED`; the CI rule is silent for `PROPOSED` | Medium | the standard is pinned by hash and the `AGENTS.md` part is hashed in the contract manifest, so any such edit is a visible, CODEOWNERS-owned diff that review must catch; this is the accepted visible-diff limit of the contract-integrity check | Repository owner | repository lifetime | EG1 |
 | The activation row is permanent, so after a withdrawal a later re-flip of Status to `ACTIVE` passes the CI rule on the old row without a new owner decision | Medium | the withdrawal is a forward pull request plus a superseding ledger row naming the activation row; a re-flip is a reviewed pull request the owner reads; the owner may add a withdrawal phrase to the same rule (decision point 2, section 12); the round-6 reviews of the closed packet rated this finding high, and it is accepted here at Medium only because the control is the owner's own merge | Repository owner | owner decision at approval | EG9 |
-| Lowering the Version row below 4.0.0 switches the CI rule off while the 4.0.0 text stays | Medium | the Version row is in a hash-pinned, CODEOWNERS-owned file, so the edit is a visible diff; the EG1 and EG9 reviewers diff the Version and Status rows; a later plan may add a version floor to the checker if the owner wants it mechanical (the closed packet's round-6 reviews rated the Version line an off switch, and this design accepts that limit rather than adding a second check) | Repository owner | repository lifetime | EG1/EG9 |
+| Lowering the Version row below 4.0.0 and also removing section 22 switches the CI rule off | Low | the rule fails a lowered Version while a `## 22.` heading exists (decision point 3), so the switch needs two edits; the standard is hash-pinned and CODEOWNERS-owned, so both are a visible diff the EG1 and EG9 reviewers read | Repository owner | repository lifetime | EG1/EG9 |
 | The checker runs from the pull request's own copy, so a pull request that rewrites the rule is judged by the rewritten rule | Medium | the same limit applies to every governance validator in this repository (ledger row O47 scoped exception; the contract-integrity check's named residuals); the control is the owner's review of the pull request | Repository owner | until required reviews are enforced | EG1/EG9 |
 | Retained historical validator later becomes unavailable or unsafe to execute | Medium | pin source and dependencies; isolated offline execution; migration creates successor evidence | Platform Engineering | repository lifetime | EG5/rollback |
 
