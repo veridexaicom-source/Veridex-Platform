@@ -98,7 +98,15 @@ requests (the activation row first, then the gate removal) with an explicit
 path list; the standing check parses the ledger table and requires the
 activation row at the merge base; retained 3.0.0 text sits in a labelled
 annex that controls until activation; the quote check is worded as what a
-reviewer can see; rollback covers the standing check.
+reviewer can see; rollback covers the standing check. Round 4 (`0c8f2668`;
+Tier 2 P1-P2 and security P1-P3 medium), builder iteration 5 of 5: one
+activation-gate design replaces the patchwork. The standing check is written
+once in deliverable 1 with both modes and is never edited at activation;
+Annex R is hash-pinned; the activation row cites the reviewed `PROPOSED`
+blob; the gate-removal pull request must equal that blob with one
+enumerated transformation; gate removal is its own deliverable 10 with
+EG10; the check fails closed without a merge base; the intermediate state
+and a deadline are stated.
 
 ---
 
@@ -340,7 +348,8 @@ without relying on chat history or mutable local state.
 | D6 | One manual Builder completes one synthetic deliverable through the contract without chat-only state | pilot evidence | Builder and independent Verifier | `docs/evidence/build-runs/<one-builder-run-id>/` | D5 | A | L | Independent verifier | full research-to-verifier chain; normal post-approval build commit; rollback exercise | Coded to Verified | EG6 | immutable run and review; `unit` | retain evidence; disable rollout | EG6 passes |
 | D7 | Two manual Builders execute proven independent synthetic deliverables with collision detection and cross-harness handoff | pilot evidence | Two Builders, Orchestrator, Verifier | `docs/evidence/build-runs/<two-builder-run-id>/` | D6 | A | L | Independent verifier and Tier 2 reviewer | independent leases/resources, forced-collision rejection, handoff reproduction in two harnesses | Coded to Verified | EG7 | immutable run and review; `unit` | retain evidence; disable rollout | EG7 passes |
 | D8 | The deterministic Orchestrator reproduces eligibility, assignments, stop events and summaries in dry-run mode without judgment or write authority | dry-run evidence | Orchestrator and Independent Verifier | `docs/evidence/build-runs/<orchestrator-dry-run-id>/` | D7 | A | L | Independent verifier and security specialist | deterministic replay, forged approval, stale lease, rewritten history, role escalation and authorization-request cases | Coded to Verified | EG8 | immutable run, comparison and security review; `unit` | retain evidence; keep orchestrator inactive | EG8 passes |
-| D9 | Optional active adoption is separately authorized only after D1-D8 and every gate pass; the activation row defined in §12 is the only act that brings the 4.0.0 obligations into force, and it is delivered as two pull requests: first the activation row alone, then, after it merges, the gate removal (the standard's Status and gating sentence and Annex R, the `AGENTS.md` gating sentence, the contract-manifest entries, the `STANDARD_SHA256` and `AGENTS_SHA256` pins, and the standing check's update to its post-activation form with its tests) | decision + closure evidence + governance documentation | Repository owner (row); Platform Engineering (gate removal) | `docs/evidence/gate-ledger.md` activation row (first pull request); `docs/plan-and-phase-standard.md`, `AGENTS.md`, `docs/governance/agent-contract-manifest.json`, `scripts/check-build-phase-adapters.py`, `tests/test_build_phase_adapters.py` (second pull request); DG-1 closure record | D1-D8 | A | L | Independent Tier 2 reviewer plus owner | exact-revision evidence-manifest and branch-protection/exception verification | Verified to closure readiness | EG9 | ledger decision and closure record; `static` | append superseding decision; stop new runs; preserve verifier/history | EG1-EG9 pass |
+| D9 | The owner's activation row, defined in §12, is the only act that brings the 4.0.0 obligations into force, and is recorded only after D1-D8 and every earlier gate pass | decision record | Repository owner | `docs/evidence/gate-ledger.md` activation row (a ledger-only pull request) | D1-D8 | A | L | Independent Tier 2 reviewer plus owner | standing check validates the row; row-form mutations from EG1 re-run against the real row; exact-revision evidence-manifest and branch-protection/exception verification | Verified to closure readiness | EG9 | ledger decision; `static` | append a superseding decision before D10 merges; stop new runs; preserve verifier/history | EG9 passes |
+| D10 | The merged standard and `AGENTS.md` read as activated, by exactly the enumerated gate-removal transformation, and DG-1 closes | governance documentation + closure evidence | Platform Engineering; repository owner merges | `docs/plan-and-phase-standard.md` (Status line, gating sentence, Annex R); `AGENTS.md` (gating sentence); `docs/governance/agent-contract-manifest.json` (the gating-sentence entry and refreshed hashes); `scripts/check-build-phase-adapters.py` (`STANDARD_SHA256` and `AGENTS_SHA256` values only); DG-1 closure record | D9 | A | L | Independent Tier 2 reviewer plus security specialist | standing check in transition mode; mutations: any extra changed line, a checker or test edit, the row added in the same pull request | Verified to closure readiness | EG10 | transition-mode CI run, post-merge `--strict` pass and closure record; `static` | reviewed revert to the cited `PROPOSED` blob, which returns the check to before-activation mode | EG10 passes |
 
 ## 7. Capability Maturity
 
@@ -386,7 +395,7 @@ evaluation after at least one real unit builds under the policy.
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| Research grounding and cross-harness handoff | Yes | No | N/A | N/A | N/A | No | `Verified` (static/unit governance proof) | `Specified` | This draft; D1-D9/EG1-EG9 pending |
+| Research grounding and cross-harness handoff | Yes | No | N/A | N/A | N/A | No | `Verified` (static/unit governance proof) | `Specified` | This draft; D1-D10/EG1-EG10 pending |
 
 ## 8. Technical Detail
 
@@ -532,8 +541,8 @@ owned routing source before assignment, otherwise `BLOCKED_ROUTING` applies.
   plan-linter edits named in its row; D3 edits the same checker and test files
   only after D1 merges, rebased on it, and must keep the standing check and its
   tests unchanged (weakening them is an EG3 mutation that must fail); D9 owns
-  the activation row and, in a later pull request, the gate removal listed in
-  its row; the capability plan's Phase CS-3 owns the one pointer hunk inside
+  the activation row only; D10 owns the later gate-removal pull request, which
+  changes no checker or test; the capability plan's Phase CS-3 owns the one pointer hunk inside
   the D1 candidate; D2 owns schema,
   validator and tests; D3 owns workflow, protected pins, CI, classifier and
   CODEOWNERS. D2 and D3 are declared inseparable for integration and rollback
@@ -541,7 +550,7 @@ owned routing source before assignment, otherwise `BLOCKED_ROUTING` applies.
   one EG2/EG3 candidate boundary. Other deliverables use separate PRs.
 - Integration order: `AGENT-CONTRACT-PLAN` deliverable 6 and capability
   Phases CS-1 and CS-2 first (external); then D1 proposal/review (one 4.0.0
-  candidate with the pointer hunk), D2+D3, D4, D5, D6, D7, D8, then D9. No later deliverable consumes behavior still under review.
+  candidate with the pointer hunk), D2+D3, D4, D5, D6, D7, D8, D9, then D10. No later deliverable consumes behavior still under review.
 - Resource ownership: pilots use disjoint run IDs, fixture paths and synthetic
   dependencies; D7 records leases and rejects collisions before assignment.
 - Stop codes: `PLANNING_BLOCKED`, `CHANGE_REQUEST`, `BLOCKED_ISOLATION`,
@@ -622,47 +631,60 @@ in review records:
   in-flight units are not retroactively gated unless a governing decision
   explicitly adopts the contract for them.
 - Database evolution: not applicable.
-- Mixed-version behavior: the 4.0.0 candidate merges with Status `PROPOSED`,
-  following the O47 precedent for 3.0.0. Its text states that the obligations
-  it adds (Researcher role, pre-approval research, event contract, rollout)
-  apply only from the activation row of deliverable 9, and that until that row
-  the 3.0.0 obligations, and 3.0.0 as the Section 13.1 version for packets,
-  continue. The `AGENTS.md` Researcher wording carries the same gate, so a
-  harness that loads it at merge reads it as not yet in force. Removing either
-  gating sentence is an EG1 mutation that must be rejected, and after merge a
-  standing check keeps it: `scripts/check-build-phase-adapters.py` fails while
-  the standard lacks Status `PROPOSED` or its gating sentence and no activation
-  row exists, and the `AGENTS.md` gating sentence is a required sentence in the
-  contract manifest.
-- Every 3.0.0 obligation that 4.0.0 changes or removes is stated verbatim in
-  a clearly labelled annex of the merged standard ("Annex R: 3.0.0 text in
-  force until activation") as the obligation in force until activation; where
-  the annex and the gated 4.0.0 text differ, the annex controls until the
-  activation row. The annex must not repeat the six maturity-state definitions
-  or the scaffold (4.0.0 may not change those, §3.2), so the adapter checker
-  and plan linters still pass with it. EG1 lists every deleted or changed line
-  from a mechanical comparison of the 3.0.0 base with the candidate, each
-  either unchanged in meaning or carried into the annex. 3.0.0 also stays
-  recoverable from the Git ref `cc09f9f7` or later named in the candidate
-  record.
-- **Activation row.** Only a gate-ledger row that satisfies the `AGENTS.md`
-  ledger-binding rule (new ID appended last, no edit to earlier rows, a
-  "Decided by" cell quoting the owner's own dated interactive message naming
-  this activation) and that contains the exact text
-  `DOC-GROUNDING-PLAN activates VERIDEX-PLAN-STANDARD 4.0.0` plus the blob SHA
-  of the activated standard counts. A chat message or any other row does not.
-  The standing check parses the ledger's decision table: the phrase must
-  appear in exactly one row, in its decision cell; that row must already be
-  present at the merge base of the pull request that changes the standard's
-  Status or removes either gating sentence (so the row merges in an earlier
-  pull request); every row before it must be unchanged from the merge base;
-  and the blob SHA it cites must exist in Git history and hold the `PROPOSED`
-  4.0.0 text with its gating sentence. A pull request that adds the activation
-  row and removes the gate, or that changes the standing check, its tests or
-  the manifest's gating-sentence entry together with a Status change or a gate
-  removal, fails. Format cannot prove that the owner typed the quoted message;
-  the owner's reading of the row before merge and independent review of the
-  activation pull request remain the control (§15).
+- Mixed-version behavior (the activation gate):
+  - **Merge state.** The 4.0.0 candidate merges with Status `PROPOSED`
+    (O47 precedent). Its text states that the obligations it adds (Researcher
+    role, pre-approval research, event contract, rollout) apply only from the
+    merge commit of the activation row (deliverable 9), and that until then
+    the 3.0.0 obligations, and 3.0.0 as the Section 13.1 version for packets,
+    continue. The `AGENTS.md` Researcher wording carries the same gate.
+  - **Annex R.** Every 3.0.0 obligation that 4.0.0 changes or removes is
+    stated verbatim in a labelled annex ("Annex R: 3.0.0 text in force until
+    activation"); where the annex and the gated 4.0.0 text differ, the annex
+    controls until the activation row merges. The annex repeats neither the
+    six maturity-state definitions nor the scaffold (4.0.0 may not change
+    those, §3.2), so the adapter checker and plan linters still pass. EG1
+    lists every deleted or changed line from a mechanical comparison of the
+    3.0.0 base with the candidate, each unchanged in meaning or carried into
+    the annex. 3.0.0 stays recoverable from the Git ref named in the
+    candidate record.
+  - **Activation row.** Only a gate-ledger row that satisfies the `AGENTS.md`
+    ledger-binding rule (new ID appended last, no edit to earlier rows, a
+    "Decided by" cell quoting the owner's own dated interactive message
+    naming this activation) and that contains the exact text
+    `DOC-GROUNDING-PLAN activates VERIDEX-PLAN-STANDARD 4.0.0` plus the blob
+    SHA of the reviewed `PROPOSED` 4.0.0 standard being activated counts. A
+    chat message or any other row does not. No other row, including the
+    coordination row, may contain that exact text.
+  - **Standing check** (written once in deliverable 1, in
+    `scripts/check-build-phase-adapters.py`, never edited at activation). It
+    parses the ledger's decision table and finds a *validated activation row*:
+    the phrase in exactly one row's decision cell, every earlier row unchanged
+    from the merge base, and a cited blob that exists in Git history and holds
+    Status `PROPOSED`, the gating sentence and the pinned Annex R. The merge
+    base is the pull request's base, or the pushed range's before-SHA on
+    `main`; if it cannot be computed (shallow clone, missing ref) the check
+    fails closed. Status is read from exactly one Status line that must equal
+    one of two exact forms; any other Status text fails.
+    - *Before activation* (no validated row at the merge base): Status must be
+      the exact `PROPOSED` form, the gating sentence present, and the SHA-256
+      of Annex R equal to the value pinned in the check, so editing one word
+      of the annex fails.
+    - *Transition* (the merge base holds the gate and the head removes it):
+      the validated row must already exist at the merge base, so the row and
+      the gate removal can never share a pull request. The head standard must
+      equal the cited blob with exactly one enumerated transformation (Status
+      line to the exact `ACTIVE` form, gating sentence removed, Annex R
+      removed), and the head `AGENTS.md` must equal the merge base's with only
+      its gating sentence removed. Any other changed line fails. The pull
+      request may not change the standing check or its tests.
+    - *After activation* (the merge base is already activated): the check no
+      longer constrains the standard beyond the existing pin process.
+  - **Intermediate state.** From the activation row's merge commit the 4.0.0
+    obligations are in force and Annex R no longer controls, although the file
+    still reads `PROPOSED` until deliverable 10 merges; deliverable 10 is
+    administrative and the repository owner merges it within 7 days of the
+    row.
   Harnesses that cannot emit the schema remain unsupported for this workflow;
   they do not silently write partial events.
 - API/event compatibility: receivers reject unknown schema majors. Compatible
@@ -673,17 +695,17 @@ in review records:
   in-flight opted-in run that encounters rollback or an unknown major pauses;
   it may finish only with its pinned historical validator under the prior
   contract or restart as a new run under a newly approved contract.
-- Cutover follows D5-D9 exactly: historical dry run, manual one-Builder pilot,
+- Cutover follows D5-D10 exactly: historical dry run, manual one-Builder pilot,
   manual two-Builder independent-deliverable pilot, deterministic Orchestrator
-  dry run, then optional activation. The policy merged by D1 stays gated (not
-  in force) until the activation row of D9.
+  dry run, optional activation (the D9 row), then the D10 gate removal. The
+  policy merged by D1 stays gated (not in force) until the D9 row merges.
   Point of no return: none; retained evidence and its verifier remain history.
 
 ## 13. Exit Gates
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | Standard 4.0.0 and `AGENTS.md` define one Researcher role and only the planned breaking obligations plus the separately gated informative pointer; research cannot approve, decide, implement, self-review, authorize, or advance maturity; 4.0.0 merges `PROPOSED` and its added obligations are gated on the activation row of D9 | D1/INV1-INV6 | Specified to Coded | semantic diff, permission checklist, fabricated approval/authorization/maturity mutations, exact-SHA Tier 2 and security reviews | static | every boundary present; all mutations rejected; zero unrelated lifecycle/closure change; gating sentences present and their removal rejected, both at review and by the standing check (mutations that must fail CI: deleting the standard's gating sentence with the pin re-bumped while no activation row exists; the activation phrase in an earlier row, outside the table, with a wrong blob SHA, or duplicated; the row added in the same pull request as the gate removal; the standing check, its tests and the gating-sentence manifest entry removed together with the gate); every 3.0.0 obligation that 4.0.0 changes is retained verbatim under the gate (a mutation removing one is rejected); the section 13.1 carve-out wording is checked explicitly; `check-build-phase-adapters.py --strict`, `check-agent-contract.py` and the plan-linter tests pass at the candidate; every manifest change maps one-to-one to a reviewed `AGENTS.md` change and no entry for unchanged text moved; the reviewers record the declared-hunk list in the EG1 record before running the isolation diff, and the standard's diff minus those declared hunks equals the capability plan's committed frozen pointer hunk byte for byte, and these reviewers read that hunk too (it passes or fails under the capability plan's EG4); a ledger row records verified branch protection or a scoped exception naming the exact candidate SHA before merge | `docs/evidence/research-grounding-dg-1/eg1/` | standard, contract, packet, review or proposed decision change | `PENDING` |
+| EG1 | Standard 4.0.0 and `AGENTS.md` define one Researcher role and only the planned breaking obligations plus the separately gated informative pointer; research cannot approve, decide, implement, self-review, authorize, or advance maturity; 4.0.0 merges `PROPOSED` and its added obligations are gated on the activation row of D9 | D1/INV1-INV6 | Specified to Coded | semantic diff, permission checklist, fabricated approval/authorization/maturity mutations, exact-SHA Tier 2 and security reviews | static | every boundary present; all mutations rejected; zero unrelated lifecycle/closure change; gating sentences present and their removal rejected, both at review and by the standing check (mutations that must fail CI: deleting the standard's gating sentence with the pin re-bumped while no activation row exists; the activation phrase in an earlier row, outside the table, with a wrong blob SHA, or duplicated; the row added in the same pull request as the gate removal; the standing check, its tests and the gating-sentence manifest entry removed together with the gate; one word of Annex R edited; a near-miss Status line; a gate removal whose head differs from the cited blob by any line beyond the enumerated transformation; a missing or shallow merge base, which must fail closed); every 3.0.0 obligation that 4.0.0 changes is retained verbatim under the gate (a mutation removing one is rejected); the section 13.1 carve-out wording is checked explicitly; `check-build-phase-adapters.py --strict`, `check-agent-contract.py` and the plan-linter tests pass at the candidate; every manifest change maps one-to-one to a reviewed `AGENTS.md` change and no entry for unchanged text moved; the reviewers record the declared-hunk list in the EG1 record before running the isolation diff, and the standard's diff minus those declared hunks equals the capability plan's committed frozen pointer hunk byte for byte, and these reviewers read that hunk too (it passes or fails under the capability plan's EG4); a ledger row records verified branch protection or a scoped exception naming the exact candidate SHA before merge | `docs/evidence/research-grounding-dg-1/eg1/` | standard, contract, packet, review or proposed decision change | `PENDING` |
 | EG2 | Schema and validator accept a valid chain and reject missing research, false waiver, reorder, deletion, truncation, whole-chain rebase, sequence reuse, bad prior hash, forged/copied/replayed approval, role impersonation, stale packet/relevant input, duplicate YAML keys, aliases/tags/merge/multi-doc, BOM/CRLF/non-NFC, unknown schema, secret markers, false maturity, absolute/UNC/drive/traversal/URL file paths, symlinks/junctions/reparse points, case/Unicode collisions, malicious instruction text, incompatible official-version evidence and source disappearance | D2/INV1-INV10 | Specified to Coded | independently owned validator unit and mutation suite against exact schema/validator candidate | unit | valid fixtures pass; 100% named invalid mutations fail for intended reason; normal Builder output commit and identical import pass idempotently | `docs/evidence/research-grounding-dg-1/eg2/` | any D2 byte, dependency, canonicalization, schema or base change | `PENDING` |
 | EG3 | Workflow, all active pins, CI routing, classifier and CODEOWNERS enforce D2 on every governed path; actual branch-protection/check state is verified or a scoped ledger exception records the gap and compensating exact-SHA controls | D3/INV6-INV10 | Specified to Coded | baseline/pin checks; CI/classifier suite; missing-step, rename, move, case, Unicode, nested-path and link bypass mutations; read-only GitHub settings inspection | unit | all baseline checks pass; 100% bypass mutations fail; live setting evidence or valid exception retained; no enforcement claim from CODEOWNERS text alone | `docs/evidence/research-grounding-dg-1/eg3/` | D3 bytes, pins, workflow, classifier, CODEOWNERS or repository settings change | `PENDING` |
 | EG4 | Independent procedure distinguishes grounded API facts from correctness and rejects missing, stale, unofficial/poisoned, version-inapplicable, injected, authority-escalating, unsafe or falsely waived research without weakening protected tests | D4/INV1-INV6/INV10 | Coded to Verified (static) | apply procedure to every positive/negative fixture and retain checklist/findings | static | every negative rejected for intended reason; compliant case accepted only as grounding; zero protected-test weakening | `docs/reviews/research-grounding-review.md` | procedure, fixture, source-policy or protected-test change | `PENDING` |
@@ -691,7 +713,8 @@ in review records:
 | EG6 | One manual Builder completes one synthetic deliverable through research, approval, build, verification and rollback without chat-only state; a normal post-approval implementation commit does not stale packet approval | D6/INV6-INV10 | Coded to Verified | clean-checkout one-Builder pilot and rollback exercise | unit | complete valid chain; exact candidate evidence; rollback passes; no credentials/live target | `docs/evidence/build-runs/<one-builder-run-id>/` | contract, harness, packet or pilot bytes change | `PENDING` |
 | EG7 | Two manual Builders operate only on proven independent deliverables; collision cancels parallelism; cross-harness receivers reproduce the same chain, handoff and summaries and reject modified/omitted/stale handoff content | D7/INV7-INV10 | Coded to Verified | two-Builder, two-harness synthetic pilot with forced collision | unit | independent case passes; forced collision blocks; canonical outputs identical; every handoff tamper rejected | `docs/evidence/build-runs/<two-builder-run-id>/` | contract, harness, leases, packet or event bytes change | `PENDING` |
 | EG8 | Deterministic Orchestrator dry run reproduces eligibility, assignment, stop and summary outputs and cannot accept forged authority, rewrite history, hold conflicting leases, judge findings, write implementation, or use credentials | D8/INV6-INV10 | Coded to Verified | replay identical streams plus authority, lease, rewrite and permission mutations | unit | identical outputs; all forbidden cases rejected; zero general write/credential access | `docs/evidence/build-runs/<orchestrator-dry-run-id>/` | orchestrator, routing, schema, validator or fixture change | `PENDING` |
-| EG9 | D1-D8, rollback exercise, Evidence Manifest, exact-SHA reviews, branch-protection/exception proof and residual risks are accepted before a separate owner decision activates optional use and a closure record states limitations | D9/INV1-INV10 | Verified to closure readiness | independent evidence-manifest review and owner decision | static | EG1-EG8 PASS; no open material finding; rollback viable; activation/closure separately recorded | DG-1 closure record and ledger decision | any implementation/review/evidence/settings change | `PENDING` |
+| EG9 | D1-D8, rollback exercise, Evidence Manifest, exact-SHA reviews, branch-protection/exception proof and residual risks are accepted, then the owner's activation row merges alone and the standing check validates it | D9/INV1-INV10 | Verified to closure readiness | independent evidence-manifest review; standing-check run on the row's pull request | static | EG1-EG8 PASS; no open material finding; rollback viable; row validated; no other ledger row contains the activation phrase | the ledger row and its review | any implementation/review/evidence/settings change | `PENDING` |
+| EG10 | The gate-removal pull request passes the standing check in transition mode, changes nothing beyond the enumerated transformation, merges within 7 days of the row, and a closure record states the limitations | D10/INV1-INV10 | Verified to closure readiness | transition-mode CI run; post-merge `check-build-phase-adapters.py --strict` and `check-agent-contract.py`; closure review | static | transition check PASS; post-merge checks PASS; closure record accepted | DG-1 closure record | any change to D9, D10 or the standing check | `PENDING` |
 
 ## 14. Rollback
 
@@ -735,7 +758,7 @@ contract, CI has no dangling invocation, adapters still pass their protected
 checks, retained evidence is byte-identical and still validates with its pinned
 historical verifier, in-flight runs follow §14.4, and the prior standard is the
 recorded active version. EG6 exercises this rollback before adoption; EG9
-cannot pass without that evidence.
+and EG10 cannot pass without that evidence.
 
 ## 15. Residual Risks and Deferred Work
 
@@ -750,7 +773,7 @@ cannot pass without that evidence.
 | Proposed standard 4.0.0 conflicts with another in-flight governance plan | High | `CAPABILITY-SPEC-METHOD-PLAN` is coordinated into the one 4.0.0 candidate; the agent-lessons and multi-agent governance plans (listed in §2) follow the first-merged-is-base rule there; any other plan found touching the standard gets a rebase and semantic conflict review; `CHANGE_REQUEST` on conflict | Planner/owner | before approval | EG1 |
 | Waiting for capability Phases CS-1 and CS-2 delays deliverable 1 | Medium | owner may decouple by a recorded decision; the pointer then follows as its own reviewed revision whose version is set by the standard's change rule (additive guidance is a minor increment), and that revision's pull request bumps the `STANDARD_SHA256` pin itself | Repository owner | before deliverable 1 builds | EG1 |
 | Current branch-protection settings do not enforce independent review | High | before the deliverable-1 merge and again at activation, the repository owner verifies live settings or records a scoped ledger exception naming the exact SHA, with exact-SHA compensating review; a rebased candidate needs a fresh row | Repository owner | before the deliverable-1 merge | EG1/EG3/EG9 |
-| The standing check verifies the activation row's form and timing, not that the owner typed the quoted message | Medium | owner reads the row before merging; independent review of the activation pull request; CODEOWNERS on the ledger (advisory while code-owner review is off) | Repository owner | before D9 | EG1/EG9 |
+| The standing check verifies the activation row's form and timing, not that the owner typed the quoted message | Medium | owner reads the row before merging; independent review of the activation pull request; CODEOWNERS on the ledger (advisory while code-owner review is off) | Repository owner | before D9 | EG1/EG9/EG10 |
 | The deliverable-6 precondition is dropped or bypassed | Medium | deliverable 1 does not start without it; a waiver needs its own ledger row, never chat | Repository owner | before deliverable 1 | EG1 |
 | Retained historical validator later becomes unavailable or unsafe to execute | Medium | pin source and dependencies; isolated offline execution; migration creates successor evidence | Platform Engineering | repository lifetime | EG5/rollback |
 
@@ -769,11 +792,12 @@ cannot pass without that evidence.
 | `docs/evidence/research-grounding-dg-1/eg3/` | D3/EG3 | 0.6.0 | static + unit | pending | N/A | CI and repository settings | pending | Verifier/reviewers | pin, routing, bypass and settings checks | pending | repository lifetime | `PENDING` | settings evidence expires on change |
 | `docs/reviews/research-grounding-review.md` | D4/EG4 | 0.6.0 | static | pending | N/A | repository checkout | pending | Tier 2 reviewer and security specialist | fixture procedure | pending | repository lifetime | `PENDING` | grounding is not correctness proof |
 | `docs/evidence/research-grounding-dg-1/rollout/` | D5-D8/EG5-EG8 | 0.6.0 | unit | pending | N/A | clean checkouts/named harnesses | pending | Builders, Orchestrator, Verifiers | mandatory staged rollout | pending | repository lifetime | `PENDING` | synthetic; no production behavior |
-| DG-1 closure record and activation decision | D9/EG9 | 0.6.0 | static | pending | N/A | exact accepted revision | pending | Owner and independent reviewer | closure review | pending | repository lifetime | `PENDING` | cannot authorize live actions |
+| Activation ledger row and its review | D9/EG9 | 0.6.0 | static | pending | N/A | exact accepted revision | pending | Owner and independent reviewer | standing-check run on the row | pending | repository lifetime | `PENDING` | cannot authorize live actions |
+| DG-1 closure record and gate removal | D10/EG10 | 0.6.0 | static | pending | N/A | exact accepted revision | pending | Owner and independent reviewer | closure review | pending | repository lifetime | `PENDING` | cannot authorize live actions |
 
 ### Closure Readiness and Verdict Reference
 
-- Mandatory Exit Gates: EG1-EG9 pending.
+- Mandatory Exit Gates: EG1-EG10 pending.
 - Required capability maturity: not met.
 - Rollback viability: specified, not exercised.
 - Residual-risk authorization: pending.
