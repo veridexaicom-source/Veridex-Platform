@@ -6,7 +6,7 @@ Builder record (claude-sonnet-5-5). Append-only. It claims no gate result and no
 | --- | --- |
 | Target identity | (1) the Tier 2 review `closure-candidate-tier2-review-opus-2026-10-14.md`; (2) rows classed `annotated` in `docs/evidence/agent-contract-ac-1/citation-audit.md` |
 | Commit | `5d4e897d7de2240a51a70d0a660251228c1c4457` (`origin/main`, contains O57) |
-| UTC window | 2026-10-14, 12:55 to about 13:30 |
+| UTC window | 2026-10-14, 12:55 to 13:15 (the commit of this note is at 13:15) |
 | Proof class | `static` |
 
 ## 1. Model identity of the fresh Tier 2 review (Builder verification)
@@ -31,8 +31,8 @@ The closure candidate, plan 0.8.8 and the closure record draft all said that oth
 | Fact | Value |
 | --- | --- |
 | `annotated` rows | 91, in 64 distinct files (parsed from `citation-audit.md`) |
-| In files under `docs/evidence/` or an `archive/` directory | 48 files. Classified by path: immutable evidence and archived plans (gate closures, build statuses, procedures). The cited lines were not read one by one. |
-| In the other 16 files | The cited line at the audit's base commit `696a785a` was read for every row |
+| In files under `docs/evidence/` or an `archive/` directory | 48 files (47 under `docs/evidence/` and 1 archived plan). Classified by path: immutable evidence and archived plans (gate closures, build statuses, procedures). The cited lines were not read one by one. |
+| In the other 16 files (outside `docs/evidence/` and `archive/`) | The cited line at the audit's base commit `696a785a` was read for every row |
 
 The 16 other files:
 
@@ -44,10 +44,10 @@ The 16 other files:
 | 12 files under `docs/security/incidents/` | "Recorded per `.claude/CLAUDE.md` §4: who, why, what changed" | Yes. They are records of past break-glass uses made under v1.5 section 4; an incident record is append-only. |
 | `docs/security/incidents/2026-09-26-temporal-replica-rebuild.md` | Same, section 4 | Yes, same reason. |
 
-Result: of the 16 files not under `docs/evidence/`, line 306 of the Temporal worker plan is the only `annotated` row whose citation is a live reliance on the v1.5 meaning, and it is the exception O55 approves. Nothing else needed a different label.
+Result: of the 16 files outside `docs/evidence/` and `archive/`, line 306 of the Temporal worker plan is the only `annotated` row whose citation is a live reliance on the v1.5 meaning, and it is the exception O55 approves. Nothing else needed a different label.
 
 Limitations: the 48 files under `docs/evidence/` and `archive/` were classified by path and not read line by line, on the basis that the standard treats evidence, closure records and incidents as immutable; a live reliance inside one of them is therefore `UNKNOWN`, but the audit's own command lists every file naming the contract, so none is missing from the list. The cited lines were read at the audit's base commit, not at today's `main`.
 
 Failure proof: none run; this note records a read-only check. The classification of path versus status was the attack: a live `PROPOSED` or `APPROVED` plan cited by an `annotated` row would have shown up in the 16-file list, and only the known plan did.
 
-Result: no new mislabelled row found. The `UNKNOWN` about other live-plan rows is resolved for the 16 files outside `docs/evidence/` and remains `UNKNOWN` only for the 48 evidence files, by design of the standard.
+Result: no new mislabelled row found. The `UNKNOWN` about other live-plan rows is resolved for the 16 files outside `docs/evidence/` and `archive/` and remains `UNKNOWN` only for the 48 files under those directories, by design of the standard.
