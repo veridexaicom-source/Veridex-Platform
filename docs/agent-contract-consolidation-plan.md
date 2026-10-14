@@ -4,13 +4,13 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-PLAN` |
 | Plan revision | `0.8.7` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (`ACTIVE` on `origin/main`, #600/#601, ledger O47); re-checked in Phase AC-1 §2 |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge; revision `0.8.5` approved on 2026-10-12 (the owner's own chat message "I approve plan 0.8.5 as merged at 55f57eda", given after the Tier 2 and security re-reviews recorded in the evidence manifest); this approval supersedes the 0.8.2 approval for OD-3 rule (3), OD-11 and LF-19, and the revised answers take effect as decisions only when the D7 row records them, citing section 8.1 at the approved commit, and are in force for the contract only from the D7 merge; revision `0.8.6` (the D6 check 4 plan identifier and the D6 review hardening, no change to the contract text) approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"), to be recorded by a superseding ledger row; the approved text is the PR #612 head `27d58b74` plus this record of the approval, and the rules of 0.8.6 are in force for the contract-integrity check only from the merge of that ledger row |
+| Approver | Repository owner; revision `0.7.3` was approved on 2026-10-12 (owner's chat message "confirm all as written", recorded by ledger row O49); revision `0.8.2` approved on 2026-10-12 (owner's chat message "confirm OD-3, OD-9 and OD-11 as written in 0.8.2"), to be recorded by a superseding ledger row (D7) and in force for the contract only from the D7 merge; revision `0.8.5` approved on 2026-10-12 (the owner's own chat message "I approve plan 0.8.5 as merged at 55f57eda", given after the Tier 2 and security re-reviews recorded in the evidence manifest); this approval supersedes the 0.8.2 approval for OD-3 rule (3), OD-11 and LF-19, and the revised answers take effect as decisions only when the D7 row records them, citing section 8.1 at the approved commit, and are in force for the contract only from the D7 merge; revision `0.8.6` (the D6 check 4 plan identifier and the D6 review hardening, no change to the contract text) approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"), to be recorded by a superseding ledger row; the approved text is the PR #612 head `27d58b74` plus this record of the approval, and the rules of 0.8.6 are in force for the contract-integrity check only from the merge of that ledger row; revision `0.8.7` approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.7 at reviewed head 2f64b939."; the same message left the line 306 exception choice and the 2026-10-19 residual choice as unfilled template text, which this record treats as not decided, so EG3 stays `PENDING` and no section 15 residual is authorized), to be recorded by a superseding ledger row; the approved text is the reviewed head `2f64b939` plus this record of the approval |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-13 |
 | Target | Repository governance documents; no runtime target |
@@ -310,9 +310,12 @@ Revision history:
   the D7 cut-off anchor `cc09f9f7` (D7 squash merge, 2026-10-13); the section 15 row that
   mentions it requires "the D7 review or a follow-up ledger row", which this plan revision is
   not, so a ledger row is still the owner's decision; (e) updates the section 7.6 maturity row
-  to `Coded` (not `Verified`, because EG3 is `PENDING`) and "Closure Readiness". It does not issue a verdict or close the phase. Status is `DRAFT`;
-  it needs an independent review, the owner's approval and a superseding ledger row, and must
-  not merge before that approval.
+  to `Coded` (not `Verified`, because EG3 is `PENDING`) and "Closure Readiness". It does not issue a verdict or close the phase. The owner approved this revision on 2026-10-13 (chat message "I approve AC-1 plan revision 0.8.7 at
+  reviewed head 2f64b939."; the same message left the line 306 exception and the 2026-10-19 residual
+  choices unfilled, so they are not decided), and the only change made after the reviewed head
+  `2f64b939` is this record of the approval (both Status cells, both Approver cells and this
+  sentence; no review covers that change). Status is `APPROVED`. It is recorded by a superseding ledger row
+  (not yet appended); the revision is not in force as a ledger decision until that row is on `main`.
 - **Owner decisions changed by revision 0.2.0** (OD-9 and OD-10 were added in 0.5.0
   and OD-3 was reworked in 0.6.0 and narrowed in 0.7.0, see section 8.1): OD-2, OD-3, OD-6 and the new
   OD-8 differ from what the owner confirmed on 2026-10-11 (chat, "i approve").
@@ -327,13 +330,13 @@ Revision history:
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `APPROVED` |
 | Plan ID | `AGENT-CONTRACT-AC-1` |
 | Plan revision | `0.8.7` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 3.0.0 (see §2) |
 | Profile | `Full` |
 | Owner | Platform Engineering |
-| Approver | Repository owner; `0.8.2` approved on 2026-10-12; `0.8.5` approved on 2026-10-12 (see the parent document control above); `0.8.6` approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"; see the parent document control above) |
+| Approver | Repository owner; `0.8.2` approved on 2026-10-12; `0.8.5` approved on 2026-10-12 (see the parent document control above); `0.8.6` approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.6 as in PR #612"; see the parent document control above); `0.8.7` approved on 2026-10-13 (owner's chat message "I approve AC-1 plan revision 0.8.7 at reviewed head 2f64b939."; see the parent document control above) |
 | Created | 2026-10-11 |
 | Last revised | 2026-10-13 |
 | Target | Repository governance documents; no runtime target |
