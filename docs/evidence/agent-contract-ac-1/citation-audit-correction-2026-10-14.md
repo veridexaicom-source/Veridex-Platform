@@ -3,28 +3,28 @@
 | Field | Value |
 | --- | --- |
 | Role | Builder record (2026-10-14) |
-| Plan | `AGENT-CONTRACT-PLAN` revision 0.8.7, approved by ledger row O54; exception approved by ledger row O55 |
-| Corrects | One row of `docs/evidence/agent-contract-ac-1/citation-audit.md` (`temporal-worker-service-plan.md`, line 306, section 12). The original file is not edited. |
+| Plan | `AGENT-CONTRACT-PLAN` revision 0.8.8 (`APPROVED`, `main` `819634f6`), deliverable D4 |
+| Corrects | The reason given for one row of `docs/evidence/agent-contract-ac-1/citation-audit.md`: `docs/Engineering Documents/temporal-worker-service-plan.md`, line 306, section 12. The original file is not edited (plan D4 rollback: supersede with a new dated evidence file; the originals stay). |
+| Binding basis | Ledger row O55 only (the owner-approved section 15 residual for this line). This file is not a decision and sets no gate term. |
 | Proof class | `static` |
-| Does not claim | EG3 `PASS`, a closure verdict, or any other correction. EG3 stays `PENDING` (O55). |
+| Does not claim | An EG3 result, a closure verdict, a new classification value, or any change to the audit's counts. |
 
-## The row
+## The row and the error
 
-`citation-audit.md` classifies `docs/Engineering Documents/temporal-worker-service-plan.md` line 306 as `annotated`, reason "historical or immutable record". That reason is wrong for this file. The plan is `PROPOSED`, a live plan, not a historical record (plan section 15 and finding F-1 in the closure candidate say the same).
+`citation-audit.md` lists line 306 as `annotated`, reason "historical or immutable record" (`VERIFIED`: audit row 49 on `main`). That reason is wrong: the plan is `PROPOSED`, a live plan (`VERIFIED`: its status line on `main`).
 
-## Corrected classification
+## Correction
 
-| File | Line | Section | Class | Reason |
-| --- | ---: | ---: | --- | --- |
-| `docs/Engineering Documents/temporal-worker-service-plan.md` | 306 | 12 | `exception` | Live `PROPOSED` plan, left unedited because any edit makes `scripts/lint-plan-template.py` fail (the plan lacks the canonical scaffold). The v1.5 meaning of "CLAUDE.md §12" (authorization from the user) is weaker than the v2.0 meaning (the owner's own interactive message, `AGENTS.md` sections 12 and 16). The owner-approved exception is ledger row O55 (terms: severity Low; expiry when that plan is next materially revised, or 2026-11-12; closure phase "re-scaffold of the Temporal worker plan"). |
+Plan 0.8.8 (evidence manifest row for `citation-audit.md`) already states that this line "should have been classed `meaning survives`", and that the `annotated` label points a reader to the weaker v1.5 meaning, which is why the exception is needed. This file records that correction on the evidence side, in the audit's own class vocabulary and with no new value:
 
-The EG3 counts are unchanged by this file (91 annotated, 10 edited, 70 survive); one of the 91 annotated rows is reclassified here as an approved exception.
+| File | Line | Section | Class as published | Class as corrected | Note |
+| --- | ---: | ---: | --- | --- | --- |
+| `docs/Engineering Documents/temporal-worker-service-plan.md` | 306 | 12 | `annotated` | `meaning survives` (plan 0.8.8) | Also listed as the section 8.8 item 3 exception in ledger row O55. O55's terms control: severity Low; expiry "when that plan is next materially revised, or 2026-11-12"; closure phase "re-scaffold of the Temporal worker plan". |
 
-## Owner approval of the terms
-
-The owner's interactive message of 2026-10-14: "I approve the EG3 exception for temporal-worker-service-plan.md:306 with conditions 1–3". The conditions were stated by the Builder in the preceding reply: (1) the exception covers that line only; (2) it ends when that plan is next materially revised or replaced, and the citation is then fixed under the canonical scaffold; (3) this dated evidence file corrects the label while the original stays. Conditions 1 and 2 are the terms already recorded in O55 (expiry there is "when that plan is next materially revised, or 2026-11-12"); this file delivers condition 3.
+Counts: the published audit is unchanged and still shows 91 annotated, 10 edited, 70 survive. With this correction the effective split is 90 annotated, 10 edited, 71 survive. The audit total of 171 is unchanged.
 
 ## Limits
 
-- Other `annotated` rows that cite live plans may carry the same label. This record does not review them.
-- Nothing here has been independently reviewed. A later plan revision that cites O55 and this file, and is itself independently reviewed, is the only path that can move EG3.
+- This file adds no requirement to O55 or to the plan. What can move EG3 is set by O55 and plan 0.8.8, not by this file.
+- Not independently reviewed beyond the adversarial read of PR #626; other `annotated` rows that cite live plans may carry the same wrong reason and are not reviewed here (`UNKNOWN`).
+- The owner's 2026-10-14 chat remarks about this line are not recorded as a decision here. Only O55 is (`DOCUMENTED`: plan 0.8.8 document control says the same of the "other chat" answer).
