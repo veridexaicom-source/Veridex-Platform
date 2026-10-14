@@ -27,5 +27,5 @@ Counts: the published audit is unchanged and still shows 91 annotated, 10 edited
 
 - This re-class does not replace or narrow the O55 exception; plan section 8.8 item 3 still names this line.
 - This file adds no requirement to O55 or to the plan. What can move EG3 is set by O55 and plan 0.8.8, not by this file.
-- Review state is recorded in PR #626, not here. Other `annotated` rows that cite live plans may carry the same wrong reason and are are not reviewed here (`UNKNOWN`).
+- Review state is recorded in PR #626, not here. Other `annotated` rows that cite live plans may carry the same wrong reason and are not reviewed here (`UNKNOWN`).
 - The owner's 2026-10-14 chat remarks about this line are not recorded as a decision here. Only O55 is (`DOCUMENTED`: plan 0.8.8 document control says the same of the "other chat" answer).
