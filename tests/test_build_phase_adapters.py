@@ -639,6 +639,15 @@ def test_ignored_file_name_prefix_does_not_hide_a_nested_checkout_under_a_harnes
     fails(checker, capsys, ".claude/wx/CLAUDE.md")
 
 
+def test_tracked_files_veto_the_ignore_skip_even_if_git_lists_the_directory(contract, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    checker, root = contract
+    ignored_repo(root, ".tmp/\n")
+    plant(root, ".tmp/copy/AGENTS.md")
+    subprocess.run(["git", "add", "-f", ".tmp/copy/AGENTS.md"], cwd=root, check=True)
+    monkeypatch.setattr(checker, "ignored_directories", lambda: {".tmp/"})
+    fails(checker, capsys, ".tmp/copy/AGENTS.md")
+
+
 def test_ignored_directories_lists_only_directories(contract) -> None:
     checker, root = contract
     ignored_repo(root, "x.log\n.tmp/\n")

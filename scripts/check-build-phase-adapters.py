@@ -207,7 +207,7 @@ def git_listing(*args: str) -> set[str]:
     except (OSError, subprocess.SubprocessError) as exc:
         if STRICT:
             raise ContractError(f"git ls-files failed ({exc.__class__.__name__}); cannot list tracked files") from exc
-        print("warning: git ls-files failed; committed files in skipped directories were not scanned", file=sys.stderr)
+        print("warning: git ls-files failed; tracked and ignored paths were not consulted", file=sys.stderr)
         return set()
     return {entry for entry in out.decode("utf-8", errors="ignore").split(chr(0)) if entry}
 
@@ -218,7 +218,11 @@ def tracked_files() -> set[str]:
 
 
 def ignored_directories() -> set[str]:
-    """Wholly untracked, Git-ignored directories (trailing slash). A directory holding a tracked file is never listed."""
+    """Wholly untracked, Git-ignored directories (trailing slash). A directory holding a tracked file is never listed.
+
+    Git also applies .git/info/exclude and the user's global excludes, so a local run may skip more than CI,
+    which has neither and stays the authoritative, stricter scan.
+    """
     # The listing also names ignored untracked files (no trailing slash); only directories may hide a subtree.
     return {entry for entry in git_listing("--others", "--ignored", "--exclude-standard", "--directory") if entry.endswith("/")}
 
@@ -253,7 +257,7 @@ def check_shadow_adapters(errors: list[str]) -> None:
             # anywhere, or any such directory outside the harness directories (e.g. .tmp scratch copies).
             if (
                 any((relative + "/").startswith(i) for i in ignored)
-                and not any(t.startswith(relative + "/") for t in tracked)
+                and not any(t.startswith(relative + "/") for t in tracked)  # redundant with Git's listing, on purpose
                 and (not under_harness or (directory / ".git").exists())
             ):
                 continue
