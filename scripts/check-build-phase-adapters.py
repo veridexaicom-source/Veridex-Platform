@@ -219,7 +219,8 @@ def tracked_files() -> set[str]:
 
 def ignored_directories() -> set[str]:
     """Wholly untracked, Git-ignored directories (trailing slash). A directory holding a tracked file is never listed."""
-    return git_listing("--others", "--ignored", "--exclude-standard", "--directory")
+    # The listing also names ignored untracked files (no trailing slash); only directories may hide a subtree.
+    return {entry for entry in git_listing("--others", "--ignored", "--exclude-standard", "--directory") if entry.endswith("/")}
 
 
 def check_shadow_adapters(errors: list[str]) -> None:
@@ -250,7 +251,11 @@ def check_shadow_adapters(errors: list[str]) -> None:
                 continue
             # Ignored and untracked, so CI never sees it: a nested checkout (own .git, e.g. an agent worktree)
             # anywhere, or any such directory outside the harness directories (e.g. .tmp scratch copies).
-            if any((relative + "/").startswith(i) for i in ignored) and (not under_harness or (directory / ".git").exists()):
+            if (
+                any((relative + "/").startswith(i) for i in ignored)
+                and not any(t.startswith(relative + "/") for t in tracked)
+                and (not under_harness or (directory / ".git").exists())
+            ):
                 continue
             if directory.resolve() not in pinned_dirs and under_harness and mentions_build_phase(relative):
                 errors.append(f"{relative}: a second build-phase entry point is not allowed")

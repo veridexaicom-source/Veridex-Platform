@@ -620,6 +620,33 @@ def test_ignore_rules_do_not_hide_harness_or_instruction_files(contract, capsys,
     fails(checker, capsys, relative)
 
 
+def test_ignored_file_name_prefix_does_not_hide_a_tracked_directory(contract, capsys) -> None:
+    checker, root = contract
+    ignored_repo(root, "x.log\n")
+    plant(root, "x.log", "noise\n")
+    plant(root, "x.logdir/AGENTS.md")
+    subprocess.run(["git", "add", "x.logdir/AGENTS.md"], cwd=root, check=True)
+    fails(checker, capsys, "x.logdir/AGENTS.md")
+
+
+def test_ignored_file_name_prefix_does_not_hide_a_nested_checkout_under_a_harness(contract, capsys) -> None:
+    checker, root = contract
+    ignored_repo(root, "/.claude/w\n")
+    plant(root, ".claude/w", "noise\n")
+    plant(root, ".claude/wx/.git", "gitdir: elsewhere\n")
+    plant(root, ".claude/wx/CLAUDE.md")
+    subprocess.run(["git", "add", ".claude/wx/CLAUDE.md"], cwd=root, check=True)
+    fails(checker, capsys, ".claude/wx/CLAUDE.md")
+
+
+def test_ignored_directories_lists_only_directories(contract) -> None:
+    checker, root = contract
+    ignored_repo(root, "x.log\n.tmp/\n")
+    plant(root, "x.log", "noise\n")
+    plant(root, ".tmp/a.txt", "noise\n")
+    assert checker.ignored_directories() == {".tmp/"}
+
+
 def test_nested_checkout_marker_does_not_hide_an_unignored_directory(contract, capsys) -> None:
     checker, root = contract
     ignored_repo(root, ".tmp/\n")
