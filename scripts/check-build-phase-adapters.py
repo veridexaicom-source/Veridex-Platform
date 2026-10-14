@@ -196,13 +196,13 @@ def is_link(path: Path) -> bool:
         return False
 
 
-def tracked_files() -> set[str]:
-    """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+def git_listing(*args: str) -> set[str]:
+    """Paths from `git ls-files`, so Git, not directory names, decides what is committed or ignored."""
     if not (ROOT / ".git").exists():
         return set()  # an export has no tracked files to miss
     try:
         out = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True, timeout=60
+            ["git", "-C", str(ROOT), "ls-files", "-z", *args], capture_output=True, check=True, timeout=60
         ).stdout
     except (OSError, subprocess.SubprocessError) as exc:
         if STRICT:
@@ -212,12 +212,23 @@ def tracked_files() -> set[str]:
     return {entry for entry in out.decode("utf-8", errors="ignore").split(chr(0)) if entry}
 
 
+def tracked_files() -> set[str]:
+    """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+    return git_listing()
+
+
+def ignored_directories() -> set[str]:
+    """Wholly untracked, Git-ignored directories (trailing slash). A directory holding a tracked file is never listed."""
+    return git_listing("--others", "--ignored", "--exclude-standard", "--directory")
+
+
 def check_shadow_adapters(errors: list[str]) -> None:
     """No other harness or instruction file may carry or shadow build-phase rules."""
     pinned = {(ROOT / a).resolve() for a in ADAPTERS}
     harness = {h.casefold() for h in HARNESS_DIRECTORIES}
     pinned_dirs = {parent for a in ADAPTERS for parent in (ROOT / a).resolve().parents}
     tracked = tracked_files()
+    ignored = ignored_directories()
     for dirpath, dirnames, filenames in os.walk(ROOT):
         current = Path(dirpath)
         parts = current.relative_to(ROOT).parts
@@ -236,6 +247,10 @@ def check_shadow_adapters(errors: list[str]) -> None:
             if name in SKIPPED_DIRECTORIES and not under_harness and not any(
                 t.startswith(relative + "/") for t in tracked
             ):
+                continue
+            # Ignored and untracked, so CI never sees it: a nested checkout (own .git, e.g. an agent worktree)
+            # anywhere, or any such directory outside the harness directories (e.g. .tmp scratch copies).
+            if any((relative + "/").startswith(i) for i in ignored) and (not under_harness or (directory / ".git").exists()):
                 continue
             if directory.resolve() not in pinned_dirs and under_harness and mentions_build_phase(relative):
                 errors.append(f"{relative}: a second build-phase entry point is not allowed")
