@@ -196,20 +196,35 @@ def is_link(path: Path) -> bool:
         return False
 
 
-def tracked_files() -> set[str]:
-    """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+def git_listing(*args: str) -> set[str]:
+    """Paths from `git ls-files`, so Git, not directory names, decides what is committed or ignored."""
     if not (ROOT / ".git").exists():
         return set()  # an export has no tracked files to miss
     try:
         out = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True, timeout=60
+            ["git", "-C", str(ROOT), "ls-files", "-z", *args], capture_output=True, check=True, timeout=60
         ).stdout
     except (OSError, subprocess.SubprocessError) as exc:
         if STRICT:
             raise ContractError(f"git ls-files failed ({exc.__class__.__name__}); cannot list tracked files") from exc
-        print("warning: git ls-files failed; committed files in skipped directories were not scanned", file=sys.stderr)
+        print("warning: git ls-files failed; tracked and ignored paths were not consulted", file=sys.stderr)
         return set()
     return {entry for entry in out.decode("utf-8", errors="ignore").split(chr(0)) if entry}
+
+
+def tracked_files() -> set[str]:
+    """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+    return git_listing()
+
+
+def ignored_directories() -> set[str]:
+    """Wholly untracked, Git-ignored directories (trailing slash). A directory holding a tracked file is never listed.
+
+    Git also applies .git/info/exclude and the user's global excludes, so a local run may skip more than CI,
+    which has neither and stays the authoritative, stricter scan.
+    """
+    # The listing also names ignored untracked files (no trailing slash); only directories may hide a subtree.
+    return {entry for entry in git_listing("--others", "--ignored", "--exclude-standard", "--directory") if entry.endswith("/")}
 
 
 def check_shadow_adapters(errors: list[str]) -> None:
@@ -218,6 +233,7 @@ def check_shadow_adapters(errors: list[str]) -> None:
     harness = {h.casefold() for h in HARNESS_DIRECTORIES}
     pinned_dirs = {parent for a in ADAPTERS for parent in (ROOT / a).resolve().parents}
     tracked = tracked_files()
+    ignored = ignored_directories()
     for dirpath, dirnames, filenames in os.walk(ROOT):
         current = Path(dirpath)
         parts = current.relative_to(ROOT).parts
@@ -235,6 +251,14 @@ def check_shadow_adapters(errors: list[str]) -> None:
                 continue  # never follow links
             if name in SKIPPED_DIRECTORIES and not under_harness and not any(
                 t.startswith(relative + "/") for t in tracked
+            ):
+                continue
+            # Ignored and untracked, so CI never sees it: a nested checkout (own .git, e.g. an agent worktree)
+            # anywhere, or any such directory outside the harness directories (e.g. .tmp scratch copies).
+            if (
+                any((relative + "/").startswith(i) for i in ignored)
+                and not any(t.startswith(relative + "/") for t in tracked)  # redundant with Git's listing, on purpose
+                and (not under_harness or (directory / ".git").exists())
             ):
                 continue
             if directory.resolve() not in pinned_dirs and under_harness and mentions_build_phase(relative):
