@@ -1,8 +1,8 @@
 # Temporal and NATS workers — scope
 
 Status: PROPOSED. Plan only; nothing is built, deployed or authorized by this
-document. Each phase needs its own authorization under `.claude/CLAUDE.md`
-§12 and an ordering decision like O15.
+document. Each phase needs its own authorization under `AGENTS.md`
+§12 (the owner's own interactive message, §16) and an ordering decision like O15.
 Date: 2026-09-28 (revision 2: stream table, workflow starts and permissions
 re-checked against code; see Appendix, Pass 6 onward).
 Relates to: sequential-service-build-plan.md units 43, 44, 54, 66, 91, 93;
