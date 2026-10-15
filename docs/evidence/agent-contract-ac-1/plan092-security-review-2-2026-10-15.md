@@ -1,0 +1,59 @@
+# Security review 2: PR #642, plan AGENT-CONTRACT-PLAN 0.9.2 (DRAFT)
+
+| Field | Value |
+| --- | --- |
+| Role | Review agent, security specialist, adversarial, fresh review of the second head (read-only) |
+| Model | `claude-opus-5-5` (self-report, not authenticated); the Builder is `claude-sonnet-5-5` |
+| Head reviewed | `b0c8b709317284f2b09471aac3f68a9796f4c7ec` (branch `docs/ac1-plan-0-9-2` fetched by name into a new scratch clone `sec2clone`; `gh pr view 642` headRefOid matches; PR OPEN, draft) |
+| Base | `origin/main` `de6065c8d137f177054093cc4d5f689c5d8ea054` (= merge base) |
+| Target | `docs/agent-contract-consolidation-plan.md`, net `git diff origin/main...HEAD` (1 file, +18/-14) |
+| UTC window | 2026-10-15T15:39:32Z to 2026-10-15T15:43:07Z (`date -u`) |
+| Independence | Did not author the change; no contact with the parallel Tier 2 reviewer; no cluster, credential, secret or tenant data used; only the four allowed validators were run |
+
+## Verdict
+
+**APPROVE WITH NON-MATERIAL FINDINGS.** Round-1 M1 and M2 are closed. No new material finding. Five Low and two Info findings, all wording.
+
+## Per-check results
+
+1. **M1 (row 37).** Closed. `VERIFIED`: section 15 (all rows and its non-table text) is byte-identical to `origin/main`, so row 37 is unchanged. The Closure Readiness bullet (line 1171) states O60's terms: Severity Low, Owner Repository owner, Expiry 2026-12-31, and "only the items row 37 lists at `324982e3`". The closure-phase sentence is O60 item (2)'s own wording, word for word ("the owner explicitly includes ledger rows O18 and O19 ..."). It is not a new paraphrase of the owner's third message. Nothing is widened. The O59 "to match" exception is now limited to rows 1 to 36. The sentence "O60's authorization of row 37 does not carry to a changed row" is stated. The bullet leaves out O60's "the temporary control and the scope are those written in row 37" and "or past 2026-12-31", but the bullet's general clause and the stated expiry cover these. Not a finding. The row's cells still say "proposed, **not authorized**", and the bullet says this openly. This follows the owner's relayed decision.
+2. **M2 (reading answers).** Closed, but the labelling is not exact (L-A). All three answers are "proposals and not part of this Pass threshold", relayed and `UNKNOWN`. Route (a) needs the owner's own words plus a binding ledger row. Route (b) needs an independent security-specialist run at the closure head, with exact commands and full output. The gating sentence ("Answers (2) and (3) add coverage ... They apply ... only if ...") names only (2) and (3). Answer (1) also widens O60 item (5) as written: a continuation line that row 37 does not list "by file and line" is not covered. History (d) gates all three. The EG3 cell fails safe, because answer (1) is not part of the threshold. It is still inaccurate.
+   - **Closure candidate head.** The new definition (only `A` lines under `docs/evidence/agent-contract-ac-1/`, checked by `git diff --name-status`) is hard to game. A rename shows `R` and a change to an existing file shows `M`, so both fail it. Adding files in that one directory cannot change the plan text. The phrase "at or after the owner-approved revision" comes from the 0.9.1 assertion cell that O60 approved. It could let the run take place at a later DRAFT head whose threshold has changed (L-E).
+3. **Overclaim.** None. Status `DRAFT` (lines 7, 380). The Result starts `PENDING`. "Not approved, not reviewed at this head" appears in both Approver cells. The history entry says "the Result stays `PENDING`" and "issues no verdict and does not close AC-1". The O58 note says no ledger row supersedes O58 (`VERIFIED`: O60 is the last row and does not touch O58). It also says that "this draft does not treat EG3 as `PASS` under any revision" and that superseding O58 is the owner's decision. That narrows things and opens no path to 0.8.9's EG3 `PASS`. The sentence "the owner left open on 2026-10-15" is relayed and carries no label (L-B).
+4. **Section 16 rows.** `VERIFIED`. All 14 columns are present in every row. Result values are `PASS`, `PARTIAL` and `PASS`. These merges are ancestors of `origin/main`: 354ff39e (#639), 4ca9e487 (#641), 2757f393 (#640) and de6065c8 (#643). #643 adds the six `o60-*` records and the two `l2-pr641-*` records. #640 adds the two `plan091-*-5` records. Each verdict and reviewed head matches the record: o60 rounds 1 and 2 REQUEST CHANGES and round 3 APPROVE WITH NON-MATERIAL FINDINGS, at `831c37a9`, `41a63e1d` and `52e1364e`; l2-pr641 APPROVE WITH NON-MATERIAL FINDINGS at `ae9b10a5`; plan091-5 APPROVE WITH NON-MATERIAL FINDINGS at `6e66fca0`. The pre-run figures are marked Builder-reported and `UNKNOWN`. Not checked: "open wording findings are listed in the #639 body".
+5. **Integrity.** `VERIFIED`. The section 8.1 SHA-256 is `19b5101b9a002b74612023f1a2ca07de2b11844f0d5309f3f783e6b42eec2853` at HEAD, at `origin/main` and at `324982e3`. Section 8, EG1, EG2 and EG4 to EG6, all 14 OD rows and section 15 are byte-identical to `origin/main`. `AGENTS.md` and the ledger are unchanged. Byte scan of the whole file: 0 control, backspace, CR, bidi, format (Cf), private-use, NBSP, BOM or U+FFFD characters. All four validators exit 0. A scratch mutation (Status `APPROVED`, EG3 Result `PASS (EG3 PASS; AC-1 Verified)`, row 37 relabelled "(authorized)") also exits 0 on all four, so `VG-1` reproduces. Restored; `git status --porcelain` is empty.
+6. **Round-1 smaller findings.** L1, L2, L3, L4, L5 and I1 are applied. L6/N9 is applied, but the count is wrong (L-C). N1 and N4 to N10 are applied. N2 and N3 no longer apply, because row 37 is unchanged. N4 is in part over-broad (I-A).
+
+## Findings
+
+| ID | Severity | Label | Where | Attack | Exact replacement |
+| --- | --- | --- | --- | --- | --- |
+| L-A | Low | `VERIFIED` (O60 item (5): "listed in row 37 by file and line"; EG3 Result text) | EG3 Result (line 1023): "Answers (2) and (3) add coverage that neither the Pass threshold nor O60 item (5) allows. They apply ..." | The sentence implies that answer (1) lies within O60 item (5). It does not: a continuation line that row 37 does not name by file and line is uncovered. An approving-row drafter could quote only (2) and (3). History (d) gates all three, so the two parts disagree. This fails safe, because (1) is "not part of this Pass threshold". | "Each of the three answers adds coverage that neither the Pass threshold nor O60 item (5) allows (answer (1) covers continuation lines that row 37 does not name by file and line). They apply to the closure-head run only if the ledger row that approves 0.9.2 quotes each in the owner's own typed words and expressly supersedes O60 item (5) as to them; otherwise each such hit must be edited, covered by O55 or listed in row 37 by file and line" |
+| L-B | Low | `UNKNOWN` (relayed owner decision) | History item (f) (line 365): "which the owner left open on 2026-10-15" | A relayed owner fact is stated with no label. | "which the owner left open on 2026-10-15 (relayed to the Builder, `UNKNOWN` to a repository reader)" |
+| L-C | Low | `VERIFIED` (section 16 has four `PARTIAL` rows: the EG3 notes, closure candidate, #619 review and #641/pre-run rows) | Closure Readiness, Evidence Manifest bullet (line 1172): "Two rows are `PARTIAL`:" | The sentence follows two superseded rows that are also `PARTIAL`, so the literal count is wrong. | "Four rows are `PARTIAL`: the two superseded rows above, kept as records; the closure candidate (`closure-record-candidate-2026-10-13.md`), required and resolved only by an accepted closure record; and the row for PR #641 and the pre-run, which stays `PARTIAL` until the closure-head run is recorded (#641 merged as `4ca9e487`)." |
+| L-D | Low | `VERIFIED` (section 15 byte-identical to `origin/main`) | History item (c) (line 365): "records in sections 15 and 16 that O60 superseded ..." | Section 15 is unchanged. The supersessions are recorded in section 16 and Closure Readiness, so the history entry misstates what the diff contains. | "(c) records in section 16 and in Closure Readiness that O60 superseded ..." |
+| L-E | Low | `VERIFIED` (EG3 Result and assertion cell text) | EG3 Result (line 1023): "the head proposing this Result, at or after the owner-approved revision" | The run could take place at a later DRAFT head (0.9.3 or later) whose Pass threshold or row 37 has changed, and still count as "after the owner-approved revision". The phrase comes from the 0.9.1 text that O60 approved. | Append to the definition: "; the plan file at that head reads, in the EG3 row and section 15, byte for byte as in the owner-approved revision" |
+| I-A | Info | `VERIFIED` (O60 item (1) rests on the second message; the third decides the closure phase) | Both Approver cells (lines 13 and 386): "approved by the owner on the owner's second and third typed messages" | This puts the approval on both messages. | "was approved by the owner on the owner's second typed message of 2026-10-15, with the closure phase of row 37 decided by the third, both relayed to the Builder and quoted in ledger row O60 (...)" |
+| I-B | Info | `VERIFIED` | EG3 Result: "revision 0.9.2 (DRAFT) proposes `PASS`, in force only when (a) ... and (b) ..." | `PASS` would take effect on its own once (a) and (b) are met, with no recorded acceptance of the run's result. The approved 0.9.1 text has the same shape, and O60 item (5) allows it. Noted only. | None required. Optional: "(b) ... meets the threshold, as recorded by a revision that sets this Result" |
+
+## Commands
+
+- `git clone --no-checkout <origin>`; `git fetch origin docs/ac1-plan-0-9-2:...`; `git checkout b0c8b709...`; `git merge-base origin/main HEAD`; `gh pr view 642 --json headRefOid,isDraft,state`
+- `git diff --stat`, `-U0` and `--word-diff=plain` `origin/main...HEAD`; `git diff --quiet origin/main HEAD -- AGENTS.md docs/evidence/gate-ledger.md`
+- Ledger row O60 read in full (`grep '^| O60 '`); it is the last row
+- `git show <rev>:docs/agent-contract-consolidation-plan.md | sed -n '/^### 8.1 /,/^### 8.2 /p' | sed '$d' | sha256sum` for HEAD, `origin/main` and `324982e3`
+- Python (`-I`): byte compare of section 15, section 8, EG1/2/4/5/6 and OD rows; whole-file scan for control, CR, Cf, private-use, NBSP, BOM and U+FFFD characters; section 16 column count and Result tally; section 15 rows 2, 7, 28, 36 and 37 cells
+- `git merge-base --is-ancestor` and `git log` for 354ff39e, 4ca9e487, 2757f393, de6065c8, 324982e3, 55f69d22, 48b9efd5 and a48f7f2c; `git cat-file -t` for the reviewed heads; `git show --stat` for de6065c8 and 2757f393; grep of the verdict and head in each `o60-*`, `l2-pr641-*` and `plan091-*-5` record; `sed -n 150p docs/security/sops-age.md`
+- `python -I scripts/lint-plan-template.py`, `lint-plan-integrity.py`, `check-agent-contract.py`, `check-build-phase-adapters.py --strict` at the head and on the mutated copy; restored from a backup; `git status --porcelain` empty
+
+## Limitations
+
+- The owner's decisions on the round-1 findings and the three reading answers are relayed and `UNKNOWN` to me. I checked only how the text labels them and gates them.
+- I did not run the EG3 Pass-threshold searches. I did not check the #639 PR body.
+- Model identities are self-reported.
+
+## Failure proof
+
+- `VG-1`: with Status `APPROVED`, EG3 Result `PASS (EG3 PASS; AC-1 Verified)` and row 37 relabelled "(authorized)", all four validators exit 0. The validators do not guard these lines. Only review does.
+- L-A: O60 item (5) reads "with every hit corrected, covered by O55 or listed in row 37 by file and line". The plan's line 1023 reads "Answers (2) and (3) add coverage that neither the Pass threshold nor O60 item (5) allows. They apply ...", and answer (1) reads "wrapped continuation lines count as named when the first line of the citation is named".
+- L-C: the Python tally of section 16 shows four `PARTIAL` rows.
