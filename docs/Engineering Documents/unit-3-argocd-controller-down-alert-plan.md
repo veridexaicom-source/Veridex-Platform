@@ -240,7 +240,7 @@ The rules API no longer lists `ArgoCDControllerDown`; the other Argo rules are s
 
 | Risk/work | Severity | Temporary control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| Live firing and delivery not shown. Showing it needs a controller outage of about 4 minutes, longer than AR-1's harness dwell cap (165 s) and outside AR-1's authorization | Medium | The unit test proves the logic; Gate 11 proved the delivery path for the same class | Platform Engineering | Owner to set | A later phase `AD-2`, with its own section 12 authorization |
+| Live firing and delivery not shown. Showing it needs a controller outage of about 4 minutes, longer than AR-1's harness dwell cap (165 s) and outside AR-1's authorization | Medium | The unit test proves the logic; Gate 11 proved the delivery path for the same class | Platform Engineering | Owner to set | A later phase `AD-2`, with its own `AGENTS.md` section 12 authorization (the owner's own interactive message, section 16) |
 | A hung controller that still serves metrics raises no alert | Medium | None. A second rule on a reconcile-activity metric needs the metric name read from live `/metrics` first | Platform Engineering | Owner to set | A later phase |
 | OD-1 (resolved 2026-10-10: P1 chosen, accepted by the owner): at P1 no person is notified; the alert is logged in Loki only. P0 would page through Grafana IRM | Medium | Operators check the alert-sink or Loki | Owner | Revisit when a paging rule policy exists | A later change |
 | `for: 2m` was approved with the plan; tighten after a live firing test | Low | None | Owner | After the firing phase | A later phase |
