@@ -8,9 +8,10 @@ Each procedure is marked **Exercised** (done live, with the date) or
 **Untested** (written from how the components behave, never run here). Treat
 an Untested procedure as a plan, not a guarantee.
 
-Governing rules: CLAUDE.md §4 (emergency mutations must be authorized,
-recorded with reason, scope, blast radius and expiry, and reconciled to zero
-drift) and §15 (a hand-applied `kubectl` change is never the permanent fix).
+Governing rules: `AGENTS.md` §4 (an agent performs no emergency mutation; the
+owner performs it and records it within 24 hours with reason, exact scope, blast
+radius, rollback and expiry, and reconciles or reverts to zero drift, rule (1))
+and §15 (a hand-applied `kubectl` change is never the permanent fix).
 
 ---
 
