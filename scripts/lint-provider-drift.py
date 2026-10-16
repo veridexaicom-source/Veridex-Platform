@@ -92,10 +92,12 @@ RULES_BEGIN = "# BEGIN provider-drift rules"
 RULES_END = "# END provider-drift rules"
 
 HISTORICAL_MARKER = ".provider-drift-historical"
-# Only captured records may be labelled historical: pre-Revision-3 evidence, and
-# gate closure evidence, whose unedited command output quotes the findings it
-# records. Runbooks and configuration never qualify.
-HISTORICAL_DIRS = ("docs/evidence/legacy/", "docs/evidence/gates/")
+# Only captured records may be labelled historical: pre-Revision-3 evidence, gate
+# closure evidence, and the agent-contract consolidation evidence, whose unedited
+# command output quotes the findings it records. Runbooks and configuration
+# never qualify.
+HISTORICAL_DIRS = ("docs/evidence/legacy/", "docs/evidence/gates/",
+                   "docs/evidence/agent-contract-ac-1/")
 AGENT_INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
 SUPPRESS = re.compile(r"provider-drift-ok:(.*)")
 COMMENT_CLOSERS = re.compile(r"(-->|\*/)\s*$")
