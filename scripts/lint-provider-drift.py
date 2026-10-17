@@ -64,7 +64,8 @@ reason of at least three distinct words, marks its directory tree historical.
 Findings there are reported as HISTORICAL and never fail the build. Markers are
 honoured only in the directories listed in HISTORICAL_DIRS; anywhere else a
 marker is an ERROR, because labelling live configuration or runbooks historical
-would silence this check.
+would silence this check. A single captured record can instead be pinned by exact
+path and SHA-256 in HISTORICAL_FILES.
 
 This file's own rule table sits between the BEGIN and END provider-drift rules
 comments; only those lines are exempt when the linter scans itself.
@@ -78,6 +79,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import subprocess
 import sys
@@ -92,12 +94,19 @@ RULES_BEGIN = "# BEGIN provider-drift rules"
 RULES_END = "# END provider-drift rules"
 
 HISTORICAL_MARKER = ".provider-drift-historical"
-# Only captured records may be labelled historical: pre-Revision-3 evidence, gate
-# closure evidence, and the agent-contract consolidation evidence, whose unedited
-# command output quotes the findings it records. Runbooks and configuration
-# never qualify.
-HISTORICAL_DIRS = ("docs/evidence/legacy/", "docs/evidence/gates/",
-                   "docs/evidence/agent-contract-ac-1/")
+# Only captured records may be labelled historical: pre-Revision-3 evidence and
+# gate closure evidence, whose unedited command output quotes the findings it
+# records. Runbooks and configuration never qualify.
+HISTORICAL_DIRS = ("docs/evidence/legacy/", "docs/evidence/gates/")
+# Single captured records outside those directories. Each entry is the exact
+# path and the SHA-256 of the file's bytes, so only that file, in that state, is
+# labelled historical: a new file beside it, or an edit to it, is scanned in
+# full (an edit also reports an ERROR). Adding an entry needs the same review as
+# adding a suppression.
+HISTORICAL_FILES = {
+    "docs/evidence/agent-contract-ac-1/eg3-closure-head-run-record-2026-10-16.md":
+        "0c77b60092b3e4297dee8818f1df0d4a7b789c16f89603a5f1a096176fe5d432",
+}
 AGENT_INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
 SUPPRESS = re.compile(r"provider-drift-ok:(.*)")
 COMMENT_CLOSERS = re.compile(r"(-->|\*/)\s*$")
@@ -399,6 +408,15 @@ def scan_yaml_values(text: str, rel: str) -> list[tuple[int, str, str, str]]:
     return findings
 
 
+def pinned_file_matches(root: Path, rel: str) -> bool:
+    """True when rel is a pinned historical record whose bytes still match its pin."""
+    try:
+        data = (root / rel).read_bytes()
+    except OSError:
+        return False
+    return hashlib.sha256(data).hexdigest() == HISTORICAL_FILES.get(rel)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Detect Hetzner drift anywhere in the repo.")
     ap.add_argument("--strict", action="store_true", help="treat WARN as failure")
@@ -425,7 +443,15 @@ def main() -> int:
             historical_dirs.add(str(PurePosixPath(rel).parent))
 
     def is_historical(rel: str) -> bool:
+        if rel in HISTORICAL_FILES:
+            return pinned_file_matches(root, rel)
         return any(str(parent) in historical_dirs for parent in PurePosixPath(rel).parents)
+
+    for rel, digest in HISTORICAL_FILES.items():
+        if rel in files and not pinned_file_matches(root, rel):
+            print(f"ERROR: {rel}: pinned historical record no longer matches its SHA-256 {digest}; "
+                  "it is scanned in full until the pin is reviewed")
+            errors += 1
 
     for rel in files:
         if PurePosixPath(rel).name == HISTORICAL_MARKER:
