@@ -448,7 +448,11 @@ def main() -> int:
         return any(str(parent) in historical_dirs for parent in PurePosixPath(rel).parents)
 
     for rel, digest in HISTORICAL_FILES.items():
-        if rel in files and not pinned_file_matches(root, rel):
+        if rel not in files:
+            print(f"ERROR: {rel}: pinned historical record is not a tracked file; remove or "
+                  "correct its HISTORICAL_FILES entry")
+            errors += 1
+        elif not pinned_file_matches(root, rel):
             print(f"ERROR: {rel}: pinned historical record no longer matches its SHA-256 {digest}; "
                   "it is scanned in full until the pin is reviewed")
             errors += 1

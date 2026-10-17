@@ -71,6 +71,36 @@ class PinnedHistoricalTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("no longer matches", out)
 
+    def test_edited_record_without_findings_still_errors(self):
+        # Bytes that differ from the pin but contain no finding: only the pin check can fail this.
+        self.write(RECORD, "captured output with the findings removed\n")
+        code, out = self.run_lint()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("no longer matches", out)
+
+    def test_edited_record_findings_are_errors_not_historical(self):
+        self.write(RECORD, CONTENT + "one more line\n")
+        code, out = self.run_lint()
+        self.assertNotEqual(code, 0)
+        self.assertIn(f"ERROR: {RECORD}:1:", out)
+        self.assertNotIn(f"HISTORICAL: {RECORD}", out)
+
+    def test_same_basename_elsewhere_is_scanned(self):
+        self.write(RECORD, CONTENT)
+        self.write("docs/evidence/elsewhere/record.md", BANNED)
+        code, out = self.run_lint()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("ERROR: docs/evidence/elsewhere/record.md", out)
+
+    def test_pin_on_missing_record_errors(self):
+        self.write("docs/evidence/pinned-area/unrelated.md", "nothing here\n")
+        code, out = self.run_lint()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("not a tracked file", out)
+
+    def test_directory_exemptions_are_exactly_the_reviewed_ones(self):
+        self.assertEqual(lint.HISTORICAL_DIRS, ("docs/evidence/legacy/", "docs/evidence/gates/"))
+
     def test_sibling_file_is_scanned(self):
         self.write(RECORD, CONTENT)
         self.write("docs/evidence/pinned-area/other.yaml", BANNED)
@@ -99,6 +129,8 @@ class PinnedHistoricalTests(unittest.TestCase):
     def test_real_pin_names_an_existing_tracked_record(self):
         for rel in self.saved:
             self.assertTrue(Path(rel).is_file(), rel)
+            tracked = subprocess.run(["git", "ls-files", "--error-unmatch", rel], capture_output=True)
+            self.assertEqual(tracked.returncode, 0, f"{rel} is not tracked")
             self.assertEqual(hashlib.sha256(Path(rel).read_bytes()).hexdigest(), self.saved[rel], rel)
 
 
