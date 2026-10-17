@@ -86,7 +86,9 @@ jobs:
             -r scripts/requirements-lint.txt
 
       - name: Lint for Hetzner provider drift
-        run: python3 scripts/lint-provider-drift.py
+        run: |
+          python3 scripts/lint-provider-drift.py
+          python3 -m unittest tests/test_lint_provider_drift_pins.py
 
       # These scan broadly for stray inventory and secret declarations, so
       # they stay in the always-running validation job.
