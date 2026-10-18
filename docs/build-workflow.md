@@ -44,7 +44,12 @@ Before spending a build iteration or modifying the repository:
 
 1. Identify yourself as the `Builder` role. Harness or model provenance is
    optional; the repository role is required.
-2. Confirm the selected phase/unit is the next dependency-eligible work.
+2. Confirm every prerequisite of the selected phase/unit is complete, with
+   its closure record or required maturity evidence present. Then confirm,
+   from the closure record and evidence, that the phase/unit itself is
+   not already completed. If a prior build was partial, resume from the
+   highest maturity state actually proved instead of restarting, and
+   record that you are resuming.
 3. Confirm its packet uses the standard's complete sixteen-section scaffold,
    has an approved revision, and defines cumulative deliverable and Exit Gate
    identifiers.
@@ -84,7 +89,7 @@ standard.
 
 ## Builder loop
 
-For each dependency-eligible deliverable:
+For each deliverable whose prerequisites are complete:
 
 1. Implement only the approved outcome and paths.
 2. Add positive, negative, and applicable failure-path tests.
