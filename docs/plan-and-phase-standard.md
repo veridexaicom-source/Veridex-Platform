@@ -5,11 +5,11 @@
 | Field | Value |
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
-| Version | `3.0.0` |
-| Status | `ACTIVE` — activated by gate-ledger decision `O47` (2026-10-11) |
+| Version | `4.0.0` |
+| Status | `ACTIVE` on merge — activating gate-ledger decision pending; validator alignment for Sections 6, 9, 11, 14 and 18 follows in a separate PR (Section 11) |
 | Owner | Platform Engineering |
-| Effective date | 2026-10-11 (merge of this version, `43b179fa`, 22:19:33Z; Section 13.1) |
-| Supersedes | `docs/planning-standard.md`; `docs/templates/plan-and-phase-template.md` |
+| Effective date | UTC committer date of the merge commit that introduces 4.0.0 (Section 13.1) |
+| Supersedes | `VERIDEX-PLAN-STANDARD` 3.0.0; `docs/planning-standard.md`; `docs/templates/plan-and-phase-template.md` |
 | Change authority | Repository owner through a reviewed pull request |
 
 This document is the single source of truth for planning, building, reviewing,
@@ -53,8 +53,8 @@ credential use, approval, merge, or closure.
 - Immutable historical plans, closure records, incidents, and evidence MUST NOT
   be reformatted merely to adopt this standard. A superseding artifact links to
   the historical record.
-- The parent plan owns dependency order, plan-wide invariants, cumulative
-  deliverable and Exit Gate identifiers, and roll-up closure.
+- The parent plan owns dependency order, plan-wide invariants, the deliverable
+  and Exit Gate ID registry and its scopes (Section 6), and roll-up closure.
 - A unit or phase plan owns its local slices, implementation detail, tests,
   evidence, rollback, and closure criteria.
 - A closure record owns the closure verdict. A status file MUST NOT be described
@@ -137,7 +137,7 @@ Every deliverable row MUST identify:
 
 | Field | Requirement |
 | --- | --- |
-| ID | Immutable cumulative `D<n>` identifier |
+| ID | Immutable scoped `D.<SCOPE>.<n>` identifier claimed in the ID registry (Section 6) |
 | Outcome | One observable result, not an activity description |
 | Owner | Accountable component or team |
 | Type and path | Contract, code, migration, test, manifest, runbook, or evidence and its intended repository path |
@@ -196,9 +196,26 @@ state before implementation; lowering it later requires a governing decision.
 
 ## 6. Numbering, dependency, and register rules
 
-- Deliverable IDs (`D1`, `D2`, ...) and Exit Gate IDs (`EG1`, `EG2`, ...) are
-  cumulative within a plan and MUST NOT restart at phase boundaries.
-- Published identifiers are immutable and MUST NOT be reused.
+- Deliverable and Exit Gate IDs are scoped: `D.<SCOPE>.<n>` and
+  `EG.<SCOPE>.<n>`. `<SCOPE>` is a registered, stable uppercase slug for a
+  component or phase (for example `D.AUTH.3`, `EG.INGEST.1`); `<n>` is a
+  positive integer counted within that scope. A scope MUST NOT encode phase
+  position or order.
+- Every scope and every D/EG identifier MUST be claimed in the plan's
+  append-only ID registry (`<plan-stem>-id-registry.yaml`) through a reviewed
+  change before it is referenced in any plan, packet, evidence record, or PR. A
+  new component MUST register its scope before any identifier is issued under
+  it.
+- Each registry entry records `id`, `title`, `scope`, `claimed_by` (the claiming
+  artifact), `status` (`active` / `withdrawn`), and `alias_of` when applicable.
+  Withdrawn entries remain in the registry.
+- Published identifiers are immutable and MUST NOT be reused, renumbered, or
+  reassigned, including after withdrawal.
+- Within a scope, identifiers are contiguous; a gap is permitted only as a
+  `withdrawn` registry entry.
+- Identifiers published under version 3.x (`D<n>`, `EG<n>`) remain valid and are
+  recorded in the registry as aliases of their scoped successors; new
+  identifiers MUST NOT be issued in that format.
 - Dependencies may point only to the same or an earlier phase and MUST NOT form
   cycles.
 - Every deliverable MUST be assigned to one phase and covered by an Exit Gate.
@@ -280,28 +297,29 @@ policy, and evidence:
 2. Fix each finding at the owning layer.
 3. Attack the fix directly; rerunning only the happy path is insufficient.
 4. Re-identify weaknesses introduced or exposed by the fix.
-5. Stop when a pass finds nothing new, or after five iterations. A packet
-   that opts into the Agent-Team profile applies the tier caps and stop codes
-   in Sections 14, 18 and 21 instead of the five-iteration default; those
-   sections assign caps and actors and do not redefine the loop. The iteration
-   count and finding history belong to the packet and its change, not to a
-   reviewer or session: they are cumulative across reviewers, candidate SHAs and
-   findings returned to the Builder (`BLOCKED_FINDINGS` in an Agent-Team
-   packet), and a new reviewer does not reset them. Builder self-check
-   iterations and independent-review iterations are counted separately, each
-   against its own cap. A split or redesign counts only when the owner approves
-   it in a decision recorded in an ADR or the decision ledger (a PR body or
-   comment is not a system of record, Section 1) and it
-   materially changes the packet's deliverables, architecture, or Exit Gates
-   (Section 1); correcting wording or fixing review findings is a packet
-   correction, not a redesign, and continues the same count. An approved split
-   or redesign closes the originating packet's history with a recorded stop
-   reason and creates new packets, each with its own count; each new plan links the closed
-   record and its review evidence.
-   At the cap, stop and report every remaining finding (`BLOCKED_REVIEW_CAP`
-   in an Agent-Team packet) and do not silently close through it. A repository
-   owner may explicitly authorize a higher cap for one recorded review; that
-   exception does not change the default or erase prior history.
+5. Stop when a pass finds nothing new, or after five iterations. A packet that
+   opts into the Agent-Team profile applies the tier caps, economic budgets and
+   stop codes in Sections 14, 18 and 21 instead of the five-iteration default;
+   those sections assign caps, budgets and actors and do not redefine the loop.
+   The iteration count and finding history belong to the packet and its change,
+   not to a reviewer or session: they are cumulative across reviewers, candidate
+   SHAs and findings returned to the Builder (`BLOCKED_FINDINGS` in an
+   Agent-Team packet), and a new reviewer does not reset them. Builder
+   self-check iterations and independent-review iterations are counted
+   separately, each against its own cap. A split or redesign counts only when
+   the owner approves it in a decision recorded in an ADR or the decision ledger
+   (a PR body or comment is not a system of record, Section 1) and it materially
+   changes the packet's deliverables, architecture, or Exit Gates (Section 1);
+   correcting wording or fixing review findings is a packet correction, not a
+   redesign, and continues the same count. An approved split or redesign closes
+   the originating packet's history with a recorded stop reason and creates new
+   packets, each with its own count; each new plan links the closed record and
+   its review evidence. At the cap, stop and report every remaining finding
+   (`BLOCKED_REVIEW_CAP` in an Agent-Team packet) and do not silently close
+   through it. Exhausting the packet's economic budget (Section 14) stops the
+   loop in the same way (`BLOCKED_BUDGET` in an Agent-Team packet). A repository
+   owner may explicitly authorize a higher cap or budget for one recorded
+   review; that exception does not change the default or erase prior history.
 
 Every iteration record MUST identify the finding, affected path/section, fix,
 attack or mutation attempted, result, remaining risk, and the UTC time the
@@ -324,6 +342,43 @@ context, restricted runtime, or human reviewer and record the independence tier.
 The plan states the minimum tier for each high-risk Exit Gate. Review evidence
 records the reviewer identity or role, tier, revision reviewed, UTC time, and
 verdict.
+
+### 9.1 Full Context Review and Delta Review
+
+Every review loop distinguishes two pass types:
+
+- **Full Context Review.** The first pass and the final pass of every review
+  loop MUST review the frozen packet, the complete candidate diff, the retained
+  evidence, and the full finding history. The final pass MUST be performed by a
+  fresh reviewer on the exact candidate SHA proposed for the PR.
+- **Delta Review.** Passes between the first and final pass MAY review only the
+  delta scope: the fix diff; every caller, dependent, and consumer of the
+  changed symbols, contracts, schemas, or configuration; and every Exit Gate and
+  invariant linked to the finding being fixed. Each Delta Review MUST attack the
+  fix, not only rerun the happy path.
+
+A Delta Review is not permitted, and the next pass MUST be a Full Context
+Review, when a fix changes paths outside the originating finding's recorded
+scope; changes a Tier A path or Tier A impact area (Section 14); or changes a
+protected gate test, migration, or security control.
+
+A material finding in the final Full Context Review returns the candidate to the
+loop under the same count, cap, and budget; the next final pass is again a Full
+Context Review. Every iteration record states its pass type and, for a Delta
+Review, the delta scope reviewed.
+
+### 9.2 Materiality
+
+A finding is material only when it states a concrete failure scenario,
+reproduced or demonstrated by the Verifier (Section 18), that directly violates
+a defined Exit Gate or invariant, or breaches a trust boundary, security
+control, or `MUST` requirement of this standard. Category labels alone, such as
+“correctness” or “concurrency”, do not constitute materiality.
+
+When a concrete failure scenario violates no defined Exit Gate or invariant
+because the plan omits one, the finding is material and is also raised as a
+`CHANGE_REQUEST` to the Planner (Section 17.1). A finding that meets neither
+condition is non-material.
 
 ## 10. Closure rule
 
@@ -353,10 +408,14 @@ Repository validation MUST enforce every deterministic rule before this
 standard is marked `ACTIVE`, including:
 
 - all sixteen required sections and exact maturity definitions;
-- cumulative, unique, contiguous D/EG identifiers and valid dependencies;
+- registered, scoped, unique, never-reused D/EG identifiers (contiguous within
+  each scope) and valid dependencies;
 - phase ownership and Exit Gate coverage;
 - one row per expanded unit, resolving links, and supported closure claims;
 - required evidence fields and allowed proof classes;
+- review iteration records that carry pass type, delta scope, measured cost, and
+  Verifier attempts, and loops that stop at the declared iteration cap or
+  economic budget;
 - PR maturity claims backed by target-bound evidence; and
 - compatibility pointers that contain no independent policy.
 
@@ -373,8 +432,9 @@ for changes to this standard, its validators, or governance adapters.
 ## 12. Canonical plan and phase scaffold
 
 Copy the block below for every new plan. In a multi-phase plan, repeat Sections
-1–16 for every phase while keeping D/EG numbering cumulative. Replace every
-placeholder; do not delete required sections.
+1–16 for every phase while issuing D/EG identifiers only from the plan's ID
+registry (Section 6). Replace every placeholder; do not delete required
+sections.
 
 ```markdown
 # [Plan or Phase Name]
@@ -394,6 +454,7 @@ placeholder; do not delete required sections.
 | Target | [environment or `Not applicable`] |
 | Governing decisions | [references] |
 | Parent plan/register | [reference or `None`] |
+| ID registry | [repository-relative path to `<plan-stem>-id-registry.yaml`] |
 | Supersedes | [reference or `None`] |
 
 ## 1. Objective
@@ -432,7 +493,7 @@ placeholder; do not delete required sections.
 
 | ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | [observable result] | [type] | [owner] | [path] | [IDs or `None`] | [A/B/C] | [S/M/L] | [independent role] | [tests] | [state] | [EG] | [artifact/proof class] | [method] | [condition] |
+| D.<SCOPE>.1 | [observable result] | [type] | [owner] | [path] | [IDs or `None`] | [A/B/C] | [S/M/L] | [independent role] | [tests] | [state] | [EG] | [artifact/proof class] | [method] | [condition] |
 
 ## 7. Capability Maturity
 
@@ -504,7 +565,8 @@ reproduction command, evidence, and any justified exception.]
 
 [When the Agent-Team profile is used: frozen packet revision, risk tier, model
 classes, protected gate tests, path ownership, resource leases, loop caps,
-materiality rubric, reviewer tier, stop codes, authorization boundaries,
+materiality rubric, reviewer tier, economic review budget and cost unit,
+delta-review scope rules, stop codes, authorization boundaries,
 event/evidence locations, integration order, and live-verification rules. Say
 `Not applicable` with a reason when the profile is not used.]
 
@@ -545,7 +607,7 @@ Label material claims `VERIFIED`, `DOCUMENTED`, `ASSUMED`, or `UNKNOWN`.
 
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG1 | [falsifiable assertion] | [D/INV] | [state] | [test/probe] | [proof class] | [threshold] | [path] | [revision/target/config/dependency triggers] | `PENDING` / `PASS` / `FAIL` / `BLOCKED` |
+| EG.<SCOPE>.1 | [falsifiable assertion] | [D/INV] | [state] | [test/probe] | [proof class] | [threshold] | [path] | [revision/target/config/dependency triggers] | `PENDING` / `PASS` / `FAIL` / `BLOCKED` |
 
 ## 14. Rollback
 
@@ -676,6 +738,16 @@ belong only in this document.
   cap, and the packet's iteration history and count carry over and are not
   reset. If the carried count already meets or exceeds the later cap, the
   packet stops under Section 18 and the owner decides.
+- Version 4.0.0 changes the D/EG identifier format (Section 6). A packet moving
+  to 4.0.0 at its next approval MUST register its scopes and existing
+  identifiers in the ID registry, recording each 3.x identifier as an alias. It
+  MUST NOT renumber published identifiers, and retained evidence citing a 3.x
+  identifier remains valid through its alias.
+- A review begun under version 3.0.0 finishes under the 3.0.0 caps, routing, and
+  materiality rules. The 4.0.0 economic budget, Delta Review, Delta Routing,
+  materiality, and `UNCONFIRMED` rules apply from the first review begun after
+  4.0.0 takes effect; a packet moving to 4.0.0 declares its budget in its Loop
+  Charter at that approval.
 
 ## 14. Agent-Team risk tiers
 
@@ -687,11 +759,27 @@ All tiers retain the complete sixteen-section plan structure. Tier changes
 depth, model class, review effort, security assurance, and proof—not required
 sections.
 
-| Risk tier | Typical scope | Builder self-check | Tier 2 adversarial review | Security review |
-| --- | --- | ---: | ---: | --- |
-| A | Authentication, authorization and tenancy, secret custody, durable-data persistence, migrations, CRDs and operators, cluster networking and network security, control plane and etcd, destructive recovery | Up to 5 iterations | Up to 11 iterations | Independent security-specialist pass required |
-| B | Core services, APIs, business logic, non-destructive GitOps inside established boundaries | Up to 3 iterations | Up to 5 iterations | Required when security-relevant |
-| C | Documentation, mechanical renames, low-risk tests or CI metadata | One pass | One independent pass; any material finding escalates to the Section 9 loop with the Tier B cap | Triggered by affected controls |
+| Risk tier | Typical scope | Builder self-check | Tier 2 adversarial review | Economic budget | Security review |
+| --- | --- | ---: | ---: | --- | --- |
+| A | Authentication, authorization and tenancy, secret custody, durable-data persistence, migrations, CRDs and operators, cluster networking and network security, control plane and etcd, destructive recovery | Up to 5 iterations | Up to 11 iterations | Per-packet maximum declared in the Loop Charter; exhaustion stops for an owner decision and never shortens the security pass | Independent security-specialist pass required |
+| B | Core services, APIs, business logic, non-destructive GitOps inside established boundaries | Up to 3 iterations | Up to 5 iterations; passes beyond 3 require a recorded owner-approved reason | Per-packet maximum declared in the Loop Charter; the loop stops at 5 passes or the budget, whichever is reached first; spending beyond 50% requires a recorded owner-approved reason | Required when security-relevant |
+| C | Documentation, mechanical renames, low-risk tests or CI metadata | One pass | One independent pass; any material finding escalates to the Section 9 loop with the Tier B cap | Per-packet maximum declared in the Loop Charter; escalation adopts the Tier B rule | Triggered by affected controls |
+
+**Economic budget.** Every Agent-Team packet MUST declare in its Loop Charter
+(Section 8.7) a maximum review budget for the packet, expressed in USD at the
+prices recorded in the routing file (Section 19) or in tokens per named route.
+Every self-check, review, and Verifier event records its measured cost. The loop
+stops at the iteration cap or the budget, whichever is reached first. Budget
+exhaustion before the loop reaches a passing stop condition (Section 18) stops
+with `BLOCKED_BUDGET`, reports every remaining finding, and never closes
+silently. A Tier A packet that exhausts its budget stops for an owner decision;
+budget exhaustion never removes or shortens the required security-specialist
+pass. Raising a budget requires a recorded owner-approved decision.
+
+**Tier B passes beyond 3.** A Tier B packet MUST NOT start a fourth or fifth
+Tier 2 review pass unless the owner records an approved reason for that pass in
+an ADR or the decision ledger. The same recorded approval is required before a
+Tier B packet spends more than 50% of its economic budget.
 
 Tier A is determined by impact: creating or materially changing authentication
 outcomes, authorization or privilege, tenant isolation or RLS, secret custody,
@@ -745,10 +833,11 @@ packet and immutable event history, calculates eligibility, issues assignments,
 counts iterations, applies stop rules, checks SHA/hash equality, and waits for
 authorized decisions. It does not decide inputs supplied by other roles.
 
-Each run uses one immutable file per event under a run-specific evidence path.
-A shared mutable run log is prohibited. Each event contains schema version,
+Each run uses one immutable file per event under a run-specific evidence path. A
+shared mutable run log is prohibited. Each event contains schema version,
 plan/packet revision, run and sequence IDs, role, D/EG, input/output SHA, packet
-hash, UTC time, status, prior-event hash, and evidence links.
+hash, UTC time, status, pass type and delta scope for review events, measured
+cost, prior-event hash, and evidence links.
 
 The Orchestrator emits event payloads as immutable workflow artifacts and has no
 general repository push permission. The Integrator imports their exact bytes,
@@ -825,24 +914,42 @@ Each iteration:
 
 Stop on the first applicable condition:
 
-- a complete fresh pass finds zero material findings;
+- a complete fresh Full Context Review (Section 9.1) finds zero material
+  findings;
 - two consecutive passes produce only non-material findings;
-- the same finding returns after two fixes (`BLOCKED_OSCILLATION`); or
-- the Section 14 tier cap is exhausted (`BLOCKED_REVIEW_CAP`).
+- the same finding returns after two fixes (`BLOCKED_OSCILLATION`);
+- the Section 14 tier cap is exhausted (`BLOCKED_REVIEW_CAP`); or
+- the packet's Section 14 economic budget is exhausted (`BLOCKED_BUDGET`).
 
-Security, correctness, data-loss, concurrency, recovery, authorization,
-isolation, rollback, evidence-integrity, and medium-or-higher findings are
-material. A Low finding is deferrable only when it affects no invariant, Exit
-Gate, trust boundary, maturity claim, rollback, or required evidence.
+Materiality is defined in Section 9.2. Security, correctness, data-loss,
+concurrency, recovery, authorization, isolation, rollback, evidence-integrity,
+and medium-or-higher findings are material when they meet that definition; a
+category or severity label alone does not make a finding material. A Low finding
+is deferrable only when it affects no invariant, Exit Gate, trust boundary,
+maturity claim, rollback, or required evidence.
 
-A Tier B packet that reaches five iterations with a material finding MUST stop.
-Continuing requires an owner-approved unit split or redesign (Section 9), or
-an owner-approved higher cap. A packet correction continues the same count.
-The originating packet's history and count remain authoritative for that
-packet.
-Open material findings returned to the Builder before the cap
-(`BLOCKED_FINDINGS`) are not terminal: the Builder fixes them and a fresh
-review of the new exact SHA continues the same count.
+A Tier B packet runs at most three Tier 2 review passes unless the owner records
+an approved reason for each further pass; the same applies before it spends more
+than 50% of its economic budget (Section 14). A Tier B packet that reaches five
+passes with a material finding, or exhausts its economic budget before a passing
+stop condition, MUST stop (`BLOCKED_REVIEW_CAP` or `BLOCKED_BUDGET`). Continuing
+requires an owner-approved unit split or redesign (Section 9), or an
+owner-approved higher cap or budget. A packet correction continues the same
+count. The originating packet's history and count remain authoritative for that
+packet. Open material findings returned to the Builder before the cap
+(`BLOCKED_FINDINGS`) are not terminal: the Builder fixes them and a fresh review
+of the new exact SHA continues the same count.
+
+**Unconfirmed findings.** The Verifier makes one reproduction or demonstration
+attempt per Tier 2 finding; a finding in security, authorization, tenant
+isolation, or data-loss areas receives two attempts using different methods. A
+finding not reproduced or demonstrated within its attempts is classified
+`UNCONFIRMED`. An `UNCONFIRMED` finding does not count as material, does not
+consume a review iteration, and does not by itself block PR opening. It MUST be
+recorded as a residual risk in Section 15 with an owner and expiry, and it
+becomes material if later reproduced or demonstrated. In a Tier A packet, the
+owner MUST acknowledge each open `UNCONFIRMED` finding in the decision ledger
+before the PR opens. Every attempt records its method, result, and UTC time.
 
 A pre-PR Candidate Review Gate checks scope traceability, protected gates,
 Verifier reruns, secrets/pins, rollback, IIR, over-design and security assurance.
@@ -861,11 +968,18 @@ The standard names capability classes, not vendors or model products:
 | L | Architecture, planning, integration, migrations, security, complex debugging and adversarial review |
 
 The Planner assigns the minimum class. Planning and Tier 2 adversarial review
-use Class L. The reviewer is a different model and is never weaker than the
-Builder. Tier A security review uses a security-qualified Class L route. Two
-failed self-checks or one confirmed material review defect escalates the Builder
-one class for the remainder of the deliverable. Mid-deliverable downgrade is
-prohibited.
+use Class L, except as Delta Routing permits below. The reviewer is a different
+model and is never weaker than the Builder. Tier A security review uses a
+security-qualified Class L route. Two failed self-checks or one confirmed
+material review defect escalates the Builder one class for the remainder of the
+deliverable. Mid-deliverable downgrade of the Builder is prohibited.
+
+**Delta Routing.** For Tier B packets, the initial and final Full Context
+Reviews (Section 9.1) MUST be Class L. Intermediate Delta Reviews that verify
+specific fixes MAY be routed to Class M, provided the delta reviewer is a
+different model from the Builder and is never a lower class than the Builder's
+current class. A Delta Review that confirms a material defect routes the next
+pass to Class L. Tier A packets use Class L for every review pass.
 
 Actual mappings live in a separately owned, validated routing file. Missing or
 unavailable mappings block or use an explicitly approved equal/stronger route;
@@ -905,13 +1019,14 @@ when its protected behavior is broken.
 | --- | --- |
 | `PLANNING_BLOCKED` | Planning does not converge within its approved cap |
 | `BLOCKED_DEPENDENCY` | No deliverable is eligible |
-| `CHANGE_REQUEST` | Gate or approved semantics are defective/infeasible |
+| `CHANGE_REQUEST` | Gate or approved semantics are defective/infeasible, or a material finding exposes a missing invariant (Section 9.2) |
 | `BLOCKED_ISOLATION` | Parallel path/resource collision exists |
 | `BLOCKED_BUILD` | Builder self-check cap is reached |
-| `UNCONFIRMED` | Finding cannot yet be reproduced |
+| `UNCONFIRMED` | Finding not reproduced or demonstrated within its allowed Verifier attempts (Section 18); not material, consumes no iteration, recorded as a residual risk |
 | `BLOCKED_OSCILLATION` | Same finding returns after two fixes |
 | `BLOCKED_FINDINGS` | A reviewer returned open material findings to the Builder before the applicable cap; the candidate cannot be approved until a fresh review of a new exact SHA passes. The iteration count carries over (Section 9) |
 | `BLOCKED_REVIEW_CAP` | The applicable tier review cap ends with material findings |
+| `BLOCKED_BUDGET` | The packet's economic budget (Section 14) is exhausted before the review loop reaches a passing stop condition (Section 18), including before the final Full Context Review |
 | `STALE_REVIEW` | Candidate SHA or packet hash changed |
 | `BLOCKED_CI_DIVERGENCE` | CI contradicts retained local verification |
 | `FAIL_WRONG_TARGET` | Live target identity mismatches |
