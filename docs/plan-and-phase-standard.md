@@ -6,10 +6,10 @@
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
 | Version | `4.0.0` |
-| Status | `ACTIVE` on merge — activating gate-ledger decision pending; validator alignment for Sections 6, 9, 11, 14 and 18 follows in a separate PR (Section 11) |
+| Status | `PENDING ACTIVATION` — not in force. Version 3.0.0, as at commit `1ab7c47d0dd149e1f0ac840f870c0073aed99a6f`, governs until an activation pull request makes this `ACTIVE`. Activation needs a binding gate-ledger row, validator alignment for Sections 6, 9, 11, 14 and 18 (Section 11), and the downstream wording check in Section 13.1 |
 | Owner | Platform Engineering |
-| Effective date | UTC committer date of the merge commit that introduces 4.0.0 (Section 13.1) |
-| Supersedes | `VERIDEX-PLAN-STANDARD` 3.0.0; `docs/planning-standard.md`; `docs/templates/plan-and-phase-template.md` |
+| Effective date | Not yet effective; the UTC committer date of the merge commit of the activation pull request (Section 13.1) |
+| Supersedes | On activation: `VERIDEX-PLAN-STANDARD` 3.0.0, `docs/planning-standard.md`, `docs/templates/plan-and-phase-template.md` |
 | Change authority | Repository owner through a reviewed pull request |
 
 This document is the single source of truth for planning, building, reviewing,
@@ -297,7 +297,8 @@ policy, and evidence:
 2. Fix each finding at the owning layer.
 3. Attack the fix directly; rerunning only the happy path is insufficient.
 4. Re-identify weaknesses introduced or exposed by the fix.
-5. Stop when a pass finds nothing new, or after five iterations. A packet that
+5. Stop when a Full Context Review (Section 9.1) finds nothing new, or after
+   five iterations. A packet that
    opts into the Agent-Team profile applies the tier caps, economic budgets and
    stop codes in Sections 14, 18 and 21 instead of the five-iteration default;
    those sections assign caps, budgets and actors and do not redefine the loop.
@@ -367,18 +368,30 @@ loop under the same count, cap, and budget; the next final pass is again a Full
 Context Review. Every iteration record states its pass type and, for a Delta
 Review, the delta scope reviewed.
 
+A review loop reaches a passing stop (Section 9 step 5, Section 18) only when
+its last pass is a Full Context Review on the exact candidate SHA. A run of
+Delta Reviews that find nothing, or only non-material findings, never ends the
+loop by itself. The blocking stops (cap, budget, oscillation) need no Full
+Context Review.
+
 ### 9.2 Materiality
 
 A finding is material only when it states a concrete failure scenario,
-reproduced or demonstrated by the Verifier (Section 18), that directly violates
-a defined Exit Gate or invariant, or breaches a trust boundary, security
-control, or `MUST` requirement of this standard. Category labels alone, such as
-“correctness” or “concurrency”, do not constitute materiality.
+demonstrated, that directly violates a defined Exit Gate or invariant, or
+breaches a trust boundary, security control, or `MUST` requirement of this
+standard. In an Agent-Team packet the Verifier (Section 18) reproduces or
+demonstrates the finding. In any other review, the demonstration is a retained
+command, test, or step-by-step trace that a reader other than the finding's
+reviewer can re-execute against the exact candidate SHA; the reviewer's own
+assertion is not a demonstration. Category labels alone, such as “correctness”
+or “concurrency”, do not constitute materiality.
 
 When a concrete failure scenario violates no defined Exit Gate or invariant
 because the plan omits one, the finding is material and is also raised as a
 `CHANGE_REQUEST` to the Planner (Section 17.1). A finding that meets neither
-condition is non-material.
+condition is non-material. Outside an Agent-Team packet, a finding that cannot
+be demonstrated is handled as an `UNCONFIRMED` finding under Section 18, with the
+same residual-risk record and owner acknowledgement.
 
 ## 10. Closure rule
 
@@ -724,9 +737,14 @@ belong only in this document.
 
 ### 13.1 Version transition
 
-- A later version takes effect at the UTC committer time of the merge commit
-  that introduces it to the protected default branch; the Effective date in
-  Document control is that commit's date.
+- A later version takes effect at the UTC committer time of the merge commit,
+  on the protected default branch, of the activation pull request that sets its
+  Status to `ACTIVE`; the Effective date in Document control is that commit's
+  date. Merging a version with Status `PENDING ACTIVATION` does not put it in
+  force. The activation pull request adds the binding gate-ledger row, contains
+  the validator alignment Section 11 requires, and updates every document that
+  restates a rule of that version (at least `docs/build-workflow.md` and the
+  Tier B wording of `AGENTS.md` Section 14) in the same change.
 - A packet is governed by the version in force at its most recent approval;
   an unapproved packet is governed by the latest version in force. Its next
   approval, including approval of a revision of any size, moves it to the
@@ -916,7 +934,8 @@ Stop on the first applicable condition:
 
 - a complete fresh Full Context Review (Section 9.1) finds zero material
   findings;
-- two consecutive passes produce only non-material findings;
+- two consecutive passes produce only non-material findings, the second being a
+  Full Context Review on the exact candidate SHA (Section 9.1);
 - the same finding returns after two fixes (`BLOCKED_OSCILLATION`);
 - the Section 14 tier cap is exhausted (`BLOCKED_REVIEW_CAP`); or
 - the packet's Section 14 economic budget is exhausted (`BLOCKED_BUDGET`).
@@ -942,14 +961,19 @@ of the new exact SHA continues the same count.
 
 **Unconfirmed findings.** The Verifier makes one reproduction or demonstration
 attempt per Tier 2 finding; a finding in security, authorization, tenant
-isolation, or data-loss areas receives two attempts using different methods. A
-finding not reproduced or demonstrated within its attempts is classified
-`UNCONFIRMED`. An `UNCONFIRMED` finding does not count as material, does not
-consume a review iteration, and does not by itself block PR opening. It MUST be
-recorded as a residual risk in Section 15 with an owner and expiry, and it
-becomes material if later reproduced or demonstrated. In a Tier A packet, the
+isolation, secret-custody, or data-loss areas receives two attempts using
+different methods, the second by a different Verifier session where one is
+available. The Verifier is a different session from the Builder and from the
+reviewer who raised the finding. A finding not reproduced or demonstrated within
+its attempts is classified `UNCONFIRMED`. An `UNCONFIRMED` finding does not count
+as material and does not consume a review iteration; apart from the
+acknowledgement below, it does not block PR opening. It MUST be recorded as a
+residual risk in Section 15 with an owner and expiry, and it becomes material,
+under the same count, cap, and budget, if later reproduced or demonstrated. The
 owner MUST acknowledge each open `UNCONFIRMED` finding in the decision ledger
-before the PR opens. Every attempt records its method, result, and UTC time.
+before the PR opens when the packet is Tier A, or when the finding is in a
+security, authorization, tenant-isolation, secret-custody, or data-loss area of
+any tier. Every attempt records its method, result, and UTC time.
 
 A pre-PR Candidate Review Gate checks scope traceability, protected gates,
 Verifier reruns, secrets/pins, rollback, IIR, over-design and security assurance.
@@ -983,7 +1007,8 @@ pass to Class L. Tier A packets use Class L for every review pass.
 
 Actual mappings live in a separately owned, validated routing file. Missing or
 unavailable mappings block or use an explicitly approved equal/stronger route;
-they never silently downgrade. Model credentials never appear in the mapping.
+they never silently downgrade. Each route records the unit price used to measure
+the economic budget (Section 14). Model credentials never appear in the mapping.
 
 ## 20. Over-design and security assurance
 
