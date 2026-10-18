@@ -15,12 +15,17 @@
     {
       "heading": "## Agent Roles Are Tool-Neutral",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "1117eedff923213149a9341818c4889e879a7d7c1ed1ff5b2b090b0f8b0c0882"
+      "sha256": "68968986ea4a1cc0a6f64493f074ed31d3ef91855993ee13814a45c0cd1ff713"
     },
     {
       "heading": "## Governing Decisions",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "291ee04070611a8f7990e26775ca66a7ed990fed01a093b7f414a9c459a13a72"
+      "sha256": "f3d5a2e86953df8460422fdae6fe518319c4f8f09d0f3fc84689b62eeb108509"
+    },
+    {
+      "heading": "## Maturity Register",
+      "declared_by": "O78",
+      "sha256": "dea3f6c57cdf71dd6ff23697aeafbfe31275d49999e20dd1391d1ae7db3fbbbe"
     },
     {
       "heading": "## Universal Build Phase",
@@ -241,7 +246,12 @@
     {
       "id": "o48-governing-decisions",
       "section": "## Governing Decisions",
-      "text": "Record and look up governing decisions in the append-only decision ledger at\n`docs/evidence/gate-ledger.md`. Under decision `O48` it is the single\nrepository-wide ledger, covering `O1`–`O47` and every later decision. The\nplan standard's own wording on ADRs is unchanged. Never infer decisions from\ncode, merged PRs, passing tests, or chat history, and never rewrite an\nexisting entry — correct or reverse one by appending a superseding entry that\nnames the prior ID. A ledger row binds this contract only when (a) it is\nmerged to `main` under a new ID appended after the last row of the ledger's\ndecision table, (b) the commit that adds it edits no earlier row's text (a\nrow that names a prior ID in order to correct or reverse it qualifies), and\n(c) its \"Decided by\" cell quotes the owner's own interactive message that\nconfirmed that decision, with its date, where the message names the decision\nor the row and is not a bare assent such as \"yes\" or \"go ahead\". A later\nedit to a row's text ends its standing as a binding row. A row that fails\nany of these is a proposal and does not outrank this contract, wherever\nSection 0 ranks ledger decisions. A row never replaces an authorization that\nSections 4, 8, 9, 12 or 16 require from the owner in the current session.\nRows added to `main` before the `main` commit that first added this\nledger-binding rule to `AGENTS.md` keep their standing and bind this contract,\nin the text they had in that commit; a later rewording of the rule does not\nmove that commit."
+      "text": "Record and look up governing decisions in the append-only decision ledger at\n`docs/evidence/gate-ledger.md`. Under decision `O48` it is the single\nrepository-wide ledger, covering `O1`–`O47` and every later decision. The plan\nstandard's own wording on ADRs is unchanged. Never infer decisions from code,\nmerged PRs, passing tests, or chat history; a decision exists only as a\nbinding ledger row."
+    },
+    {
+      "id": "o78-agent-never-merges-ledger",
+      "section": "## Governing Decisions",
+      "text": "An agent never merges a pull request that changes the ledger, even when it\ncan. The owner and agents may share one GitHub account, so this rule, not\nGitHub, is what separates an owner decision from an agent's proposal."
     }
   ],
   "ledger_rows": [

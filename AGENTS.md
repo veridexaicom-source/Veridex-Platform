@@ -19,48 +19,115 @@ version with the canonical scaffold and link to the prior record.
 
 ## Agent Roles Are Tool-Neutral
 
-Planning and review are repository roles, not assignments to a particular
-vendor, model, subscription, or chat product. A compatible agent running in
-Codex, Claude Code, Kilo Code, Cursor, Copilot, or another approved harness may
-perform either role when it can read the required repository context and
-produce the required artifact.
+Planning, building, review and security review are repository roles, not
+assignments to a particular vendor, model, subscription, or chat product. A
+compatible agent running in Codex, Claude Code, Kilo Code, Cursor, Copilot, or
+another approved harness may perform any agent role when it can read the
+required repository context and produce the required artifact. The owner role
+is human only.
+
+| Role | Who | Where the duty comes from |
+| --- | --- | --- |
+| Owner | Human only | Sections 4, 12, 16: authorizations, emergency mutations, ledger decisions |
+| Planner | Any approved agent | Agent Roles; the plan standard |
+| Builder | Any approved agent | Universal Build Phase; `docs/build-workflow.md` |
+| Reviewer | A different session or agent from the builder | Agent Roles; Section 14 review loop; adversarial Tier 2 plan review |
+| Security Reviewer | Independent of builder and reviewer | Section 14's required security pass |
 
 - The **planning agent** inspects the repository, follows
   `docs/plan-and-phase-standard.md`, and writes or materially revises plans
   from its canonical scaffold.
+- The **builder agent** builds exactly one phase or unit in the Builder role,
+  following `docs/build-workflow.md` (see Universal Build Phase).
 - The **review agent** independently evaluates the proposed change against the
   governing plan, repository rules, tests, security boundaries, failure modes,
-  rollback, and claimed maturity evidence.
-- Builder, planner, and reviewer identify themselves by role in their output;
-  the tool or model used is optional provenance, not the role definition.
-- A reviewer must not approve its own substantive change. When practical, use
-  a separate session or model to reduce shared-context and anchoring bias.
+  rollback, and claimed maturity evidence. It also reviews every new or
+  materially revised plan before the unit it covers is marked Specified in the
+  Maturity Register, as an adversarial Tier 2 review under the plan standard:
+  it tries to break the plan (missing failure modes, untestable Exit Gates,
+  unsafe rollback, wrong owning layer, unproven maturity claims) and reports
+  each attack tried and its result. The planner revises until every finding is
+  closed or the standard's review cap is reached; findings still open go to
+  the owner.
+- The **security review agent** performs the independent security pass that
+  Section 14 requires for Tier A work, every Section 12 trigger and every
+  security-controlling path, and for Tier B work that is security-relevant. It
+  attempts adversarial bypasses of the security-controlling paths listed in
+  Section 14 and reports each attack tried, its result, and anything left
+  open. It reads the repository and the governing plan itself rather than
+  relying on another role's summary.
+- Builder, planner, reviewer, and security reviewer identify themselves by
+  role in their output; the tool or model used is optional provenance, not the
+  role definition.
+- No agent approves its own substantive change. The reviewer and the security
+  reviewer each run in a session separate from the builder's for that change,
+  and separate from each other when practical; when practical, use a separate
+  model to reduce shared-context and anchoring bias.
+- Only the owner authorizes. No agent role grants, carries or relays an owner
+  authorization (Section 16).
 - Tool-specific commands and adapter files may expose these roles, but they
   must reference this repository policy instead of redefining it.
+- A new role is added only by a binding gate-ledger decision (see Governing
+  Decisions).
 
 ## Governing Decisions
 
 Record and look up governing decisions in the append-only decision ledger at
 `docs/evidence/gate-ledger.md`. Under decision `O48` it is the single
-repository-wide ledger, covering `O1`–`O47` and every later decision. The
-plan standard's own wording on ADRs is unchanged. Never infer decisions from
-code, merged PRs, passing tests, or chat history, and never rewrite an
-existing entry — correct or reverse one by appending a superseding entry that
-names the prior ID. A ledger row binds this contract only when (a) it is
-merged to `main` under a new ID appended after the last row of the ledger's
-decision table, (b) the commit that adds it edits no earlier row's text (a
-row that names a prior ID in order to correct or reverse it qualifies), and
-(c) its "Decided by" cell quotes the owner's own interactive message that
-confirmed that decision, with its date, where the message names the decision
-or the row and is not a bare assent such as "yes" or "go ahead". A later
-edit to a row's text ends its standing as a binding row. A row that fails
-any of these is a proposal and does not outrank this contract, wherever
-Section 0 ranks ledger decisions. A row never replaces an authorization that
-Sections 4, 8, 9, 12 or 16 require from the owner in the current session.
-Rows added to `main` before the `main` commit that first added this
-ledger-binding rule to `AGENTS.md` keep their standing and bind this contract,
-in the text they had in that commit; a later rewording of the rule does not
-move that commit.
+repository-wide ledger, covering `O1`–`O47` and every later decision. The plan
+standard's own wording on ADRs is unchanged. Never infer decisions from code,
+merged PRs, passing tests, or chat history; a decision exists only as a
+binding ledger row.
+
+**How a decision binds.** GitHub is the record of the owner's approval:
+
+1. An agent or the owner adds the decision as a new row at the end of the
+   ledger's decision table, in a pull request. The row's "Decided by" cell
+   links that pull request.
+2. The owner merges the pull request to `main`. That merge is the owner's
+   approval, and the row now binds this contract.
+
+Rows are append-only. To correct or reverse a row, add a new row that names
+the old ID; a row whose text changed after it merged no longer binds. A row
+that has not passed these steps is a proposal and does not outrank this
+contract, wherever Section 0 ranks ledger decisions. A row never replaces an
+authorization that Sections 4, 8, 9, 12 or 16 require from the owner in the
+current session. Rows up to and including `O78` keep their standing, in the
+text they had when this rule merged.
+
+An agent never merges a pull request that changes the ledger, even when it
+can. The owner and agents may share one GitHub account, so this rule, not
+GitHub, is what separates an owner decision from an agent's proposal.
+
+## Maturity Register
+
+Track where each unit and component stands in
+`docs/evidence/maturity-register.md`, one row per unit or component. It
+mirrors the six maturity states of `docs/plan-and-phase-standard.md`, with one
+tracker-only column, Planned, before them. The register records stage only;
+decisions stay in the decision ledger.
+
+| Column | Means | Evidence in the cell | Who confirms |
+| --- | --- | --- | --- |
+| Planned | Listed as intended work. Tracker-only; not a maturity state | Link to the plan or ledger row | Planner |
+| Specified | Present in the architecture | Link to the architecture document and the plan review record | Reviewer checkpoint 1: the adversarial Tier 2 plan review |
+| Coded | Substantive source exists | Commit and source path | CI; reviewer rechecks at Verified |
+| Declared | GitOps manifests exist and are reachable from a parent application | Manifest path and parent application | CI; reviewer rechecks at Verified |
+| Reconciled | An Argo CD `Application` exists in the target cluster | Dated output of a standing read (Section 12) | Builder records; reviewer rechecks at Verified |
+| Running | Desired workloads are available and Services have ready EndpointSlices | Dated output of a standing read (Section 12) | Builder records; reviewer rechecks at Verified |
+| Verified | The unit-specific functional and failure tests pass with retained evidence | Link to the retained evidence | Reviewer checkpoint 2: one final review of the evidence for every earlier column, by a reviewer who is not the builder |
+
+- Every filled cell holds a date and an evidence link. No evidence, no entry.
+- The six maturity states are cumulative: a state is filled only when every
+  earlier state is filled. Planned is optional and is never reported as a
+  maturity state in a closure record or status claim.
+- Reconciled and Running are dated snapshots of live evidence, never inferred
+  from repository files (see Plans and Phases).
+- When evidence lapses or a unit regresses, clear the affected cells in a
+  commit that says why. Git history keeps the record.
+
+Each unit gets two reviewer checkpoints: at Specified and at Verified. The
+security reviewer joins only where Section 14 requires a security pass.
 
 ## Universal Build Phase
 
