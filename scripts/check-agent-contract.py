@@ -79,7 +79,8 @@ FLOOR = {
     "section-15-cnpg-single-restore": ("## 15. Prohibited", "5c255cb7494a8f5d1dfae355a89c688b10d2777a167d6cb55073d829f36a42b7"),
     "section-15-cilium-restarts": ("## 15. Prohibited", "0107f8affb5e8a82b9afc2f7e91d41b56554b301e0b555c370ac8443c5c804cb"),
     "glossary-owner-authorization": ("## 16. Glossary", "4888ec46959eb057ff61b3f77f2e1a9c5f50e92dfb1c20ef2f3e04e983ace3da"),
-    "o48-governing-decisions": ("## Governing Decisions", "be9d25f8f00564343948fea3d42aac5adaceccd39eceece26762462dabab3350"),
+    "o48-governing-decisions": ("## Governing Decisions", "4a25c66b0731c94ba1382532c2815ebfb91ea59b62482a6866b4547ba2be0486"),
+    "o78-agent-never-merges-ledger": ("## Governing Decisions", "3d4a075fce787c83b1fc7166caaeca4e5a3aaeee943852af43a8de0a9c4104cd"),
 }
 HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]
