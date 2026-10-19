@@ -626,6 +626,23 @@ def test_moving_a_pin_to_a_forged_row_fails(contract):
     assert any("ledger_rows must equal the rows pinned in the script" in e for e in failing(checker))
 
 
+@pytest.mark.parametrize(
+    "wrapped",
+    [
+        "<div hidden>{s}</div>",
+        "<details>{s}</details>",
+        '<span style="display:none">{s}</span>',
+        "~~{s}~~",
+        "\n\n    {s}\n",
+    ],
+)
+def test_markup_that_hides_a_pinned_sentence_fails(contract, wrapped):
+    checker, root = contract
+    sentence = "- Least privilege by default."
+    edit(root, "AGENTS.md", sentence, wrapped.format(s=sentence))
+    assert any("can hide or visually delete" in e for e in failing(checker))
+
+
 def test_an_unclosed_comment_never_reaches_the_stripping_regex(contract, monkeypatch):
     checker, root = contract
 

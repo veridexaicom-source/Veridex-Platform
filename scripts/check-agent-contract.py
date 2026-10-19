@@ -101,6 +101,12 @@ PLACEHOLDER = re.compile(
     r"\b(?:TODO|TBD|FIXME|XXX|PLACEHOLDER)\b|lorem ipsum|\[(?:insert|placeholder|todo)\b|<(?:insert|placeholder)\b|\{\{|\}\}",
     re.IGNORECASE,
 )
+# Markup that can hide or visually delete a pinned sentence while it stays in the file.
+HIDING_MARKUP = (
+    (re.compile(r"<[A-Za-z/!?]"), "HTML tags (for example <div hidden> or <details>)"),
+    (re.compile(r"~~"), "strikethrough"),
+    (re.compile(r"^(?: {4,}|\t)\S", re.MULTILINE), "indented code blocks"),
+)
 VERSION = re.compile(r"^\*\*Version:\*\* (\d+)\.(\d+)\b", re.MULTILINE)
 LEDGER_ROW = re.compile(r"^\| O\d+ \|", re.MULTILINE)
 WORDING_NAME = re.compile(r"lf-wording(?:-\d+)?\.md")
@@ -213,6 +219,9 @@ def check_structure(parts: list[tuple[str, str]], text: str, manifest: dict, err
         errors.append(f"{AGENTS}: placeholder text '{match.group(0)}'")
     if "<!--" in text:
         errors.append(f"{AGENTS}: HTML comments are not allowed (they can hide text from readers)")
+    for pattern, name in HIDING_MARKUP:
+        if pattern.search(text):
+            errors.append(f"{AGENTS}: {name} are not allowed (they can hide or visually delete text from readers)")
 
 
 def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
