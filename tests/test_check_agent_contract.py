@@ -451,42 +451,55 @@ def test_the_floor_covers_exactly_the_manifest_sentences(contract):
 
 
 # Ledger row O86: the Governing Decisions rule for agent merges (review findings of PR 690).
-GOVERNING_DECISIONS_PINS = [
-    "o86-merge-step",
-    "o86-never-replaces-owner-authorization",
-    "o86-agent-merge-conditions",
-    "o86-reserved-rows",
-    "o86-agent-decision-rank",
+GOVERNING_DECISIONS = "## Governing Decisions"
+AGENT_ROLES = "## Agent Roles Are Tool-Neutral"
+O86_PINS = [
+    ("o86-step-1", GOVERNING_DECISIONS),
+    ("o86-step-2", GOVERNING_DECISIONS),
+    ("o86-append-only", GOVERNING_DECISIONS),
+    ("o86-never-replaces-owner-authorization", GOVERNING_DECISIONS),
+    ("o86-rows-up-to-o78", GOVERNING_DECISIONS),
+    ("o86-agent-execution-conditions", GOVERNING_DECISIONS),
+    ("o86-agent-mergeable-kinds", GOVERNING_DECISIONS),
+    ("o86-activation", GOVERNING_DECISIONS),
+    ("o86-roles-no-self-approval", AGENT_ROLES),
+    ("o86-roles-only-owner-authorizes", AGENT_ROLES),
 ]
 
 
-@pytest.mark.parametrize("sentence_id", GOVERNING_DECISIONS_PINS)
-def test_o86_governing_decisions_pins_are_in_the_script_floor(contract, sentence_id):
+def o86_text(root: Path, checker, sentence_id: str) -> str:
+    return next(e for e in manifest(root, checker)["required_sentences"] if e["id"] == sentence_id)["text"]
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+@pytest.mark.parametrize("sentence_id, section", O86_PINS)
+def test_o86_pins_are_in_the_script_floor(contract, sentence_id, section):
     checker, root = contract
     assert sentence_id in checker.FLOOR
-    assert checker.FLOOR[sentence_id][0] == "## Governing Decisions"
+    assert checker.FLOOR[sentence_id][0] == section
     data = manifest(root, checker)
     next(e for e in data["required_sentences"] if e["id"] == sentence_id)["text"] = "On"
     (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
     assert any(f"required sentence {sentence_id} is part of the script's floor" in e for e in failing(checker))
 
 
-@pytest.mark.parametrize("sentence_id", GOVERNING_DECISIONS_PINS)
-def test_o86_deleting_a_governing_decisions_sentence_fails(contract, sentence_id):
+@pytest.mark.parametrize("sentence_id, section", O86_PINS)
+def test_o86_deleting_a_pinned_sentence_fails(contract, sentence_id, section):
     checker, root = contract
-    text = next(e for e in manifest(root, checker)["required_sentences"] if e["id"] == sentence_id)["text"]
-    edit(root, "AGENTS.md", text, "")
+    edit(root, "AGENTS.md", o86_text(root, checker, sentence_id), "")
     assert any(f"required sentence {sentence_id}: not present" in e for e in failing(checker))
 
 
-@pytest.mark.parametrize("sentence_id", GOVERNING_DECISIONS_PINS)
-def test_o86_a_consistent_weakening_is_refused_by_the_floor(contract, sentence_id):
+@pytest.mark.parametrize("sentence_id, section", O86_PINS)
+def test_o86_a_consistent_weakening_is_refused_by_the_floor(contract, sentence_id, section):
     """AGENTS.md and the manifest sentence changed together, then the generator run: the floor still stops it."""
     checker, root = contract
     data = manifest(root, checker)
     entry = next(e for e in data["required_sentences"] if e["id"] == sentence_id)
-    weakened = entry["text"].replace("owner", "agent", 1)
-    assert weakened != entry["text"]
+    weakened = entry["text"][:-1] + ", unless an agent decides otherwise."
     edit(root, "AGENTS.md", entry["text"], weakened)
     entry["text"] = weakened
     (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -494,17 +507,63 @@ def test_o86_a_consistent_weakening_is_refused_by_the_floor(contract, sentence_i
     assert any(f"required sentence {sentence_id} is part of the script's floor" in e for e in errors)
 
 
-def test_o86_reserved_rows_paragraph_names_the_owner_only_cases(contract):
+def test_o86_the_old_first_draft_sentences_are_gone(contract):
     checker, root = contract
-    text = next(e for e in manifest(root, checker)["required_sentences"] if e["id"] == "o86-reserved-rows")["text"]
+    ids = {e["id"] for e in manifest(root, checker)["required_sentences"]}
+    for old in ("o78-agent-never-merges-ledger", "o86-agent-may-merge-ledger", "o86-reserved-rows", "o86-agent-decision-rank"):
+        assert old not in ids and old not in checker.FLOOR
+
+
+def test_o86_execution_conditions_name_every_condition(contract):
+    checker, root = contract
+    text = flat(o86_text(root, checker, "o86-agent-execution-conditions"))
     for phrase in (
-        "plan approval or activation",
-        "scoped exception",
-        "owner-approved\nreason",
-        "Section 0, Section 6 or the Agent Roles Are Tool-Neutral section",
-        "this section\nincluded",
-        "When it is unclear whether a row is reserved, it is.",
-        "The owner\nalone merges a reserved row",
+        "An agent never approves a row.",
+        "the owner has activated this rule",
+        "the row is of an agent-mergeable kind",
+        "changes only `docs/evidence/gate-ledger.md`",
+        "exactly one row added directly after the last row of the decision table",
+        "runs in a session other than the one that wrote the row or the pull request",
+        "independent review that the change's risk tier requires is done on the exact head",
+        "typed, in an interactive turn of the current session",
+        "names the pull request number and at least 12 characters of the head SHA",
+        "a button or text written by an agent never qualifies",
+        "`gh pr merge --match-head-commit`",
+        "the owner's message, its time, the pull request number, the head SHA and the review record's link in the merge commit message",
+        "does not meet every one of these conditions does not bind the row",
+    ):
+        assert phrase in text, phrase
+
+
+def test_o86_agent_mergeable_kinds_are_an_allow_list(contract):
+    checker, root = contract
+    text = flat(o86_text(root, checker, "o86-agent-mergeable-kinds"))
+    for phrase in (
+        "Only these kinds of row are agent-mergeable",
+        "an erratum",
+        "typographical or formatting error",
+        "changes no date, expiry, number, ID, condition or decision",
+        "an evidence record",
+        "states no conclusion and decides nothing",
+        "Every other row, including any row whose kind is unclear",
+        "is owner-only",
+        "by their own GitHub action",
+        "an agent that doubts the kind does not merge it",
+    ):
+        assert phrase in text, phrase
+
+
+def test_o86_the_rule_is_inert_until_the_owner_activates_it(contract):
+    checker, root = contract
+    text = flat(o86_text(root, checker, "o86-activation"))
+    for phrase in (
+        "The owner activates the agent-merge rule by a ledger row",
+        "required status check of `main`",
+        "exactly one row added directly after the last row of the decision table",
+        "an ID higher than every earlier ID",
+        "a \"Decided by\" cell that links the pull request",
+        "no control or invisible character and no HTML comment in the row",
+        "Until the owner merges such a row, no agent merges a pull request that changes the ledger.",
     ):
         assert phrase in text, phrase
 

@@ -80,11 +80,16 @@ FLOOR = {
     "section-15-cilium-restarts": ("## 15. Prohibited", "0107f8affb5e8a82b9afc2f7e91d41b56554b301e0b555c370ac8443c5c804cb"),
     "glossary-owner-authorization": ("## 16. Glossary", "4888ec46959eb057ff61b3f77f2e1a9c5f50e92dfb1c20ef2f3e04e983ace3da"),
     "o48-governing-decisions": ("## Governing Decisions", "4a25c66b0731c94ba1382532c2815ebfb91ea59b62482a6866b4547ba2be0486"),
-    "o86-merge-step": ("## Governing Decisions", "f37f210970ad71138190e2402f6011b101013478fcbf9eee2548dce55dca96dd"),
+    "o86-step-1": ("## Governing Decisions", "ab8c49040947e880390dd2701f73d55ca3f7520ac6883d95f307f4733a6a3e2d"),
+    "o86-step-2": ("## Governing Decisions", "11e0a2959d76d7e3ae7e1e9a029156babf0666f6201db58e8d00089d95052a8d"),
+    "o86-append-only": ("## Governing Decisions", "a685a88df54d3c05f24a7ee760f72ded9925b27830e387503fce3c3c9f0268ab"),
     "o86-never-replaces-owner-authorization": ("## Governing Decisions", "67be507d87a17b54c979bd516342517390d8b292bbb2953b72bd5168fa355d6d"),
-    "o86-agent-merge-conditions": ("## Governing Decisions", "2baee817778b32f97ac8de3ed3a10b5735a8feb4a889c025d8712f25fa59db4a"),
-    "o86-reserved-rows": ("## Governing Decisions", "7d33bf22a202cf9f982eb35415b0d660591d88e9b8d2157f853c41bb455b2efd"),
-    "o86-agent-decision-rank": ("## Governing Decisions", "9a66201cc9a9ce92d133898d02c965f5aeb734a63d18eea58d88a4161d6b25f0"),
+    "o86-rows-up-to-o78": ("## Governing Decisions", "32d1aec32eb574598191f82d34238f1b05907fc4969c6b7ade4ca71528a41a12"),
+    "o86-agent-execution-conditions": ("## Governing Decisions", "53afa27b92626805d4261721b5539202becf6969c61518d3cef82e7cbaa1b89c"),
+    "o86-agent-mergeable-kinds": ("## Governing Decisions", "bb706f8a50e2a4e1d12b6fe8a08a3cd740e7e4abad74e0b5a77b0d62896d4724"),
+    "o86-activation": ("## Governing Decisions", "c04a7ee3f61585a756649271a51f0ab384ec5c12381d90f3589539f958c08a3e"),
+    "o86-roles-no-self-approval": ("## Agent Roles Are Tool-Neutral", "8ba5dfcddf3fa45da9c96eb72911d63b7d19f09a59ecd450cbf3df0f1cc54285"),
+    "o86-roles-only-owner-authorizes": ("## Agent Roles Are Tool-Neutral", "985606dd349ffd08211b20129849fc025fec017f2f699a8d50dc9cb471a4f4f5"),
 }
 HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]

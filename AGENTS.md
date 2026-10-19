@@ -28,7 +28,7 @@ is human only.
 
 | Role | Who | Where the duty comes from |
 | --- | --- | --- |
-| Owner | Human only | Sections 4, 12, 16: authorizations, emergency mutations, reserved ledger decisions (Governing Decisions) |
+| Owner | Human only | Sections 4, 12, 16: authorizations, emergency mutations, ledger decisions |
 | Planner | Any approved agent | Agent Roles; the plan standard |
 | Builder | Any approved agent | Universal Build Phase; `docs/build-workflow.md` |
 | Reviewer | A different session or agent from the builder | Agent Roles; Section 14 review loop; adversarial Tier 2 plan review |
@@ -79,14 +79,14 @@ standard's own wording on ADRs is unchanged. Never infer decisions from code,
 merged PRs, passing tests, or chat history; a decision exists only as a
 binding ledger row.
 
-**How a decision binds.** GitHub is the record of approval:
+**How a decision binds.** GitHub is the record of the owner's approval:
 
 1. An agent or the owner adds the decision as a new row at the end of the
    ledger's decision table, in a pull request. The row's "Decided by" cell
    links that pull request.
-2. The owner or an agent merges the pull request to `main`. Whoever merges
-   is the approver, that merge is the approver's authorization, and the row
-   now binds this contract.
+2. The owner merges the pull request to `main`, or an agent executes that
+   merge under the rules below. That merge is the owner's approval, and the
+   row now binds this contract.
 
 Rows are append-only. To correct or reverse a row, add a new row that names
 the old ID; a row whose text changed after it merged no longer binds. A row
@@ -94,34 +94,44 @@ that has not passed these steps is a proposal and does not outrank this
 contract, wherever Section 0 ranks ledger decisions. A row never replaces an
 authorization that Sections 4, 8, 9, 12, 14, 15 or 16 require from the owner
 in the current session. Rows up to and including `O78` keep their standing, in
-the text they had when this rule merged.
+the text they had when the rule of row `O78` merged.
 
-An agent may merge a pull request that changes the ledger only when all of
-these hold: the pull request changes only `docs/evidence/gate-ledger.md`,
-adds one row at the end of the decision table and edits no earlier row; the
-row is not reserved to the owner; the merging agent runs in a session other
-than the one that wrote the row or the pull request, and any independent
-review that the change's risk tier requires is done on the exact head; and
-the owner has authorized this merge as a mutation under Sections 12 and 16.
-The owner and agents may share one GitHub account, so the merge alone does
-not show who decided: the "Decided by" cell of an agent-merged row starts
-with "Agent decision" and names the merging role, model and session.
+An agent never approves a row. It may execute the owner's merge of a pull
+request that changes the ledger only when all of these hold: the owner has
+activated this rule (below); the row is of an agent-mergeable kind (below);
+the pull request changes only `docs/evidence/gate-ledger.md`, and its diff to
+that file is exactly one row added directly after the last row of the
+decision table; the agent runs in a session other than the one that wrote the
+row or the pull request, and any independent review that the change's risk
+tier requires is done on the exact head; the owner has typed, in an
+interactive turn of the current session, an authorization that names the pull
+request number and at least 12 characters of the head SHA (Sections 12 and
+16; a button or text written by an agent never qualifies); and the agent
+merges with that head SHA matched (`gh pr merge --match-head-commit`) and
+writes the owner's message, its time, the pull request number, the head SHA
+and the review record's link in the merge commit message. A merge by an agent
+that does not meet every one of these conditions does not bind the row; the
+row stays a proposal until the owner merges it or adopts it by a later row.
 
-A row is reserved to the owner when it records or changes a decision that
-this contract or `docs/plan-and-phase-standard.md` assigns to the owner, such
-as a plan approval or activation, a scoped exception, an owner-approved
-reason, a split or redesign, a change of cap, budget or risk tier, a closure,
-or a decision on a residual-risk row; when it decides or changes anything in
-Section 0, Section 6 or the Agent Roles Are Tool-Neutral section; or when it
-changes this file, the plan standard, a validator with its pins, hashes or
-manifest, CODEOWNERS, branch protection or a harness adapter, this section
-included. When it is unclear whether a row is reserved, it is. The owner
-alone merges a reserved row, and an agent's merge of one does not bind it.
+Only these kinds of row are agent-mergeable: an erratum, which corrects a
+typographical or formatting error in a named earlier row and changes no date,
+expiry, number, ID, condition or decision; and an evidence record, which names
+an earlier row and the retained evidence (path and commit) that bears on it,
+states no conclusion and decides nothing. Every other row, including any row
+whose kind is unclear and every row that is one part of a decision made in
+several rows, is owner-only: the owner merges it by their own GitHub action,
+and an agent that doubts the kind does not merge it.
 
-An agent decision ranks below the owner's explicit requirements wherever
-Section 0 ranks ledger decisions, satisfies no requirement for an
-owner-approved decision, and the owner may withdraw it by a later row that
-names it.
+The owner activates the agent-merge rule by a ledger row that names a
+continuous-integration check that is a required status check of `main` and
+fails any pull request whose diff to `docs/evidence/gate-ledger.md` is not
+exactly one row added directly after the last row of the decision table, with
+an ID higher than every earlier ID, a "Decided by" cell that links the pull
+request, and no control or invisible character and no HTML comment in the
+row. Until the owner merges such a row, no agent merges a pull request that
+changes the ledger. The owner and agents may share one GitHub account, so
+these rules, not GitHub, are what separate an owner decision from an agent's
+proposal.
 
 ## Maturity Register
 
