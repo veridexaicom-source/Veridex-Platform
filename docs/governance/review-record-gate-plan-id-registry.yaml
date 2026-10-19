@@ -63,7 +63,7 @@ entries:
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
   - id: D.RRG.7
-    title: Hardened gate shell, hardening script and live U1 U2 U3 tests
+    title: Hardened gate shell, hardening script and live U1 to U4 tests
     scope: RRG
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
@@ -73,7 +73,7 @@ entries:
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
   - id: EG.RRG.7
-    title: Hardened shell rejects U1 U2 U3 routes in tests and live, security-reviewed before the validator
+    title: Hardened shell rejects U1 to U4 routes in tests and live, security-reviewed before the validator
     scope: RRG
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
