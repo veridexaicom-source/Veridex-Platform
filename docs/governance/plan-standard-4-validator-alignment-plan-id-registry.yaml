@@ -1,0 +1,86 @@
+schema: 1
+plan: VERIDEX-PLAN-STANDARD-4-VALIDATORS
+scopes: [VA]
+entries:
+  - id: D.VA.1
+    title: Registry and review-record contract
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: D1
+  - id: D.VA.2
+    title: Plan ID registry validator
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: D2
+  - id: D.VA.3
+    title: Scoped-plan support in the plan integrity linter
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: D3
+  - id: D.VA.4
+    title: Review-record validator
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: D4
+  - id: D.VA.5
+    title: CODEOWNERS coverage for the validators, tests and records
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+  - id: D.VA.6
+    title: Independent adversarial and security review of the validators
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: D5
+  - id: D.VA.7
+    title: CI wiring of the three validators
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: D6
+  - id: EG.VA.1
+    title: Every deterministic rule maps to a contract rule or a reviewer duty
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: EG1
+  - id: EG.VA.2
+    title: Registry validator baseline and mutations
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: EG2
+  - id: EG.VA.3
+    title: Integrity linter checks scoped plans and 3.x results are unchanged
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: EG3
+  - id: EG.VA.4
+    title: Review-record validator baseline and mutations
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: EG4
+  - id: EG.VA.5
+    title: Every validator and test path has a code owner
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+  - id: EG.VA.6
+    title: Independent review and security review hold
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: EG5
+  - id: EG.VA.7
+    title: CI step fails closed on each mutation and passes on main
+    scope: VA
+    claimed_by: docs/governance/plan-standard-4-validator-alignment-plan.md
+    status: active
+    alias_of: EG6
