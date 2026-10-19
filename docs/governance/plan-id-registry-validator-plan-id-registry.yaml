@@ -1,0 +1,54 @@
+schema: 1
+plan: VERIDEX-PLAN-ID-REGISTRY
+scopes: [IDR]
+entries:
+  - id: D.IDR.1
+    title: Registry format and rules contract
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: D.IDR.2
+    title: Plan ID registry validator
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: D.IDR.3
+    title: Scoped-plan support in the plan integrity linter
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: D.IDR.4
+    title: CI wiring and code owners for the registry validator
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: D.IDR.5
+    title: Independent review of the validators
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: EG.IDR.1
+    title: Every Section 6 bullet maps to a rule or a reviewer duty
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: EG.IDR.2
+    title: Registry validator baseline and mutations
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: EG.IDR.3
+    title: Integrity linter checks scoped plans and 3.x results are unchanged
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: EG.IDR.4
+    title: CI step fails closed on each mutation and passes on main
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
+  - id: EG.IDR.5
+    title: Independent review holds
+    scope: IDR
+    claimed_by: docs/governance/plan-id-registry-validator-plan.md
+    status: active
