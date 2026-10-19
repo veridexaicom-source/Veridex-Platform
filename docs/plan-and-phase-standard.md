@@ -6,10 +6,10 @@
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
 | Version | `4.0.0` |
-| Status | `ACTIVE` — in force under gate-ledger row O79. A scoped exception to the Section 11 sentence that requires validator enforcement before `ACTIVE` covers the rules of Sections 6, 9, 11, 14 and 18 that no validator checks yet; those rules are review-enforced under O79 until the exception ends (see O79 for its terms and expiry) |
+| Status | `ACTIVE` — in force from the merge of pull request #684, the activation pull request under Section 13.1, which adds gate-ledger row O82. The scoped exceptions in force are those O82 records, approved by the owner's merge of that pull request: validator enforcement of the rules of Sections 6, 9, 11, 14 and 18 (review-enforced until the exception ends) and the downstream wording of Section 13.1 |
 | Owner | Platform Engineering |
-| Effective date | 2026-10-18T22:14:28Z, the committer time of merge commit `3a75f034`, as stated in gate-ledger row O79 |
-| Supersedes | On activation: `VERIDEX-PLAN-STANDARD` 3.0.0, `docs/planning-standard.md`, `docs/templates/plan-and-phase-template.md` |
+| Effective date | The UTC committer time of the merge commit of pull request #684 (Section 13.1; gate-ledger row O82) |
+| Supersedes | From activation (O82): `VERIDEX-PLAN-STANDARD` 3.0.0 and `docs/planning-standard.md` |
 | Change authority | Repository owner through a reviewed pull request |
 
 This document is the single source of truth for planning, building, reviewing,
