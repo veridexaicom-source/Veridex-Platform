@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `SUPERSEDED` — closed at `BLOCKED_REVIEW_CAP` at review pass 5; replaced by `docs/governance/plan-id-registry-validator-plan.md` (Plan A) and `docs/governance/review-record-gate-plan.md` (Plan B) under gate-ledger row O84 |
 | Plan ID | `VERIDEX-PLAN-STANDARD-4-VALIDATORS` |
 | Plan revision | `2.4` |
 | Standard version | `VERIDEX-PLAN-STANDARD` `4.0.0` (`ACTIVE` per gate-ledger row O79; the standard's own Status text still reads `PENDING ACTIVATION`, an open owner item in Section 15) |
