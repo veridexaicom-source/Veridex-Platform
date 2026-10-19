@@ -208,9 +208,10 @@ Section 14; Standard Section 14). Tier A work, every Section 12 trigger and
 every security-controlling path run the full loop: up to five builder iterations,
 an independent Tier 2 review, an independent security pass, and a report of every
 finding, fix and attack. Tier B runs up to three builder and five review
-iterations (in an Agent-Team packet a fourth or fifth review pass needs an
-owner-approved recorded reason; Standard Section 14). Tier C gets one independent pass and escalates on any material
-finding. When unsure, take the higher tier and say so.
+iterations (in an Agent-Team packet a fourth or fifth review pass, or spending
+more than half of the packet's economic budget, needs an owner-approved
+recorded reason; Standard Section 14). Tier C gets one independent pass and
+escalates on any material finding. When unsure, take the higher tier and say so.
 
 Section 12 triggers: Cilium and networking, etcd, CNPG / Temporal / MinIO /
 Redis persistence, PV migrations, CRDs and operators, cluster-scoped deletions,
@@ -234,7 +235,7 @@ identity units touch these areas; each packet states its own tier.
 Other rows a builder needs: O14 (single human builder; gate check G14-B12
 deferred to 2027-03-31), O15, O16 and O34 (tenant data and the ForwardAuth
 binding; O34 lifted the bar but onboarding a real tenant stays a separate owner
-action), O46 (interim secret-recovery custody), O47 (Standard 3.0.0 active) and
+action), O46 (interim secret-recovery custody), O47 (Standard 3.0.0 active; superseded by O82) and
 O48 (single ledger).
 
 ### 2.6 Authorization strategy (owner actions)
