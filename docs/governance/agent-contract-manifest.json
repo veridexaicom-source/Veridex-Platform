@@ -20,7 +20,7 @@
     {
       "heading": "## Governing Decisions",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "f3d5a2e86953df8460422fdae6fe518319c4f8f09d0f3fc84689b62eeb108509"
+      "sha256": "a8efe254bfcf0b09b2d2a5c1820d510410c207217004f09accf1d88d9801ac78"
     },
     {
       "heading": "## Maturity Register",
@@ -249,9 +249,9 @@
       "text": "Record and look up governing decisions in the append-only decision ledger at\n`docs/evidence/gate-ledger.md`. Under decision `O48` it is the single\nrepository-wide ledger, covering `O1`–`O47` and every later decision. The plan\nstandard's own wording on ADRs is unchanged. Never infer decisions from code,\nmerged PRs, passing tests, or chat history; a decision exists only as a\nbinding ledger row."
     },
     {
-      "id": "o78-agent-never-merges-ledger",
+      "id": "o86-agent-may-merge-ledger",
       "section": "## Governing Decisions",
-      "text": "An agent never merges a pull request that changes the ledger, even when it\ncan. The owner and agents may share one GitHub account, so this rule, not\nGitHub, is what separates an owner decision from an agent's proposal."
+      "text": "An agent may merge a pull request that changes the ledger. The owner and\nagents may share one GitHub account, so the merge alone does not show who\ndecided. The owner alone merges a row that decides or changes anything in\nSection 0, Section 6 or the Agent Roles Are Tool-Neutral section, or that\ndecides something Sections 4, 8, 9, 12 or 16 require the owner to\nauthorize. An agent's merge of such a row does not bind it. For every other\nrow, an agent's merge binds the row as an agent decision."
     }
   ],
   "ledger_rows": [

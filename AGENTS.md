@@ -79,13 +79,13 @@ standard's own wording on ADRs is unchanged. Never infer decisions from code,
 merged PRs, passing tests, or chat history; a decision exists only as a
 binding ledger row.
 
-**How a decision binds.** GitHub is the record of the owner's approval:
+**How a decision binds.** GitHub is the record of approval:
 
 1. An agent or the owner adds the decision as a new row at the end of the
    ledger's decision table, in a pull request. The row's "Decided by" cell
    links that pull request.
-2. The owner merges the pull request to `main`. That merge is the owner's
-   approval, and the row now binds this contract.
+2. The owner or an agent merges the pull request to `main`. That merge is
+   the approver's authorization, and the row now binds this contract.
 
 Rows are append-only. To correct or reverse a row, add a new row that names
 the old ID; a row whose text changed after it merged no longer binds. A row
@@ -95,9 +95,13 @@ authorization that Sections 4, 8, 9, 12 or 16 require from the owner in the
 current session. Rows up to and including `O78` keep their standing, in the
 text they had when this rule merged.
 
-An agent never merges a pull request that changes the ledger, even when it
-can. The owner and agents may share one GitHub account, so this rule, not
-GitHub, is what separates an owner decision from an agent's proposal.
+An agent may merge a pull request that changes the ledger. The owner and
+agents may share one GitHub account, so the merge alone does not show who
+decided. The owner alone merges a row that decides or changes anything in
+Section 0, Section 6 or the Agent Roles Are Tool-Neutral section, or that
+decides something Sections 4, 8, 9, 12 or 16 require the owner to
+authorize. An agent's merge of such a row does not bind it. For every other
+row, an agent's merge binds the row as an agent decision.
 
 ## Maturity Register
 
