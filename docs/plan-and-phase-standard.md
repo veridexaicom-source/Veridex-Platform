@@ -6,9 +6,9 @@
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
 | Version | `4.0.0` |
-| Status | `ACTIVE` — in force from the merge of pull request #684, the activation pull request under Section 13.1, which adds gate-ledger row O82. The scoped exceptions in force are those O82 records, and they apply only once the owner has merged that pull request: validator enforcement of the rules of Sections 6, 9, 11, 14 and 18 (review-enforced until the exception ends); the downstream wording of Section 13.1; and the independent-ownership-review requirement of Section 11, which branch protection does not meet |
+| Status | `ACTIVE` — in force from the merge of pull request #684, the activation pull request under Section 13.1, which added gate-ledger row O82. The scoped exceptions in force are those O82 records, approved by the owner's merge of that pull request and narrowed by row O83: validator enforcement of the rules of Sections 6, 9, 11, 14 and 18 (review-enforced until the exception ends); the stale-reference cleanup of Section 13.1 that O83 leaves open; and the independent-ownership-review requirement of Section 11, which branch protection does not meet |
 | Owner | Platform Engineering |
-| Effective date | The UTC committer time of the merge commit of pull request #684 (Section 13.1; gate-ledger row O82) |
+| Effective date | 2026-10-19T13:56:13Z, the UTC committer time of merge commit `688a7341` of pull request #684 (Section 13.1; gate-ledger row O82) |
 | Supersedes | From activation (O82): `VERIDEX-PLAN-STANDARD` 3.0.0 and `docs/planning-standard.md` |
 | Change authority | Repository owner through a reviewed pull request |
 
