@@ -33,6 +33,11 @@
       "sha256": "794e2147c583b8ffcdce54d12df1653497d1dbebebe3a02be45db19df4f47810"
     },
     {
+      "heading": "## Shared Agent Lessons",
+      "declared_by": "O87",
+      "sha256": "ec6d573ec3b16357addb1a0d115ef6e37fe0d68af301b2f0f2a9bfe6d2855233"
+    },
+    {
       "heading": "## 0. Precedence (the contract's own ordering)",
       "declared_by": "AGENT-CONTRACT-AC-1",
       "sha256": "75f0d70d170831bb7ab7bf544bbc8a375f79ae2a377969a0cd807ba3cbe67501"
