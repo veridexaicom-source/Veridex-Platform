@@ -13,7 +13,7 @@ entries:
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
   - id: D.RRG.3
-    title: Required-check hardening spec and independent security review
+    title: Required-check hardening specification and independent security review
     scope: RRG
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
@@ -23,7 +23,7 @@ entries:
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
   - id: D.RRG.5
-    title: Protected gate workflow and required check
+    title: Full gate wired into the protected workflow
     scope: RRG
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
@@ -43,7 +43,7 @@ entries:
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
   - id: EG.RRG.3
-    title: Hardening independently security-reviewed
+    title: Hardening specification independently security-reviewed
     scope: RRG
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
@@ -53,12 +53,32 @@ entries:
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
   - id: EG.RRG.5
-    title: Workflow gates, protected, U1 live test
+    title: Full gate holds and the required check is set
     scope: RRG
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
   - id: EG.RRG.6
     title: Independent review of validator and workflow holds
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: D.RRG.7
+    title: Hardened gate shell, hardening script and live U1 U2 U3 tests
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: D.RRG.8
+    title: Owner final approval of exception C closure
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.7
+    title: Hardened shell rejects U1 U2 U3 routes in tests and live, security-reviewed before the validator
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.8
+    title: Owner final approval recorded in the ledger
     scope: RRG
     claimed_by: docs/governance/review-record-gate-plan.md
     status: active
