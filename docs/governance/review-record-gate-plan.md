@@ -859,7 +859,8 @@ on every gate run is stated in Section 8.2.
     comparison.
 13. `RG-13` Void (add time): a void file names an existing earlier record of the same
     deliverable's chain, in any loop, that fails one of `RG-1` to `RG-7` or `RG-15`
-    as evaluated when it was added; its `owner_reason_ref` names an `O<n>` ledger row
+    as evaluated when it was added (for a record merged before the validator
+    existed, as evaluated now against the chain up to that record); its `owner_reason_ref` names an `O<n>` ledger row
     whose text contains the voided path; a void of a valid record, or a second void
     of the same record, is an error; a void of a passing record while a later loop has
     non-voided records is an error until those are voided first.
@@ -1059,6 +1060,7 @@ contexts remain.
 | The timeline event name `base_ref_changed` and the `pull-requests: read` permission behave as assumed (`ASSUMED`) | Medium | `D.RRG.3` reads GitHub's documentation; the live U4 test confirms; if wrong, `D.RRG.7` reopens and the planner proposes an extension row | Platform Engineering | 2026-11-25 | `D.RRG.3`, `D.RRG.7` |
 | The default `gh` identity of agent sessions is a repository admin and can change the protection that `EG.RRG.1` reads; only `AGENTS.md` forbids it | Medium | Dated re-reads (Section 10); owner decision whether to accept | Repository owner | Ongoing | Owner decision |
 | After `D.RRG.1` one approval is required on every PR, including rollback PRs and ledger rows; absent second reviewer and deputy forces the owner to lower protection first, which reopens exception C | Medium | Deputy named in CODEOWNERS; stated order | Repository owner | At `D.RRG.1` | `D.RRG.1` |
+| A legitimately retargeted pull request (including a stacked pull request that GitHub retargets when its base branch is deleted, if that is recorded as a base change) stays red for good under `RG-14(b)` | Low | Open a new pull request against `main`; the operational cost is accepted with the stateful U4 control | Repository owner | At `D.RRG.7` | `D.RRG.7` |
 | Under `strict: false` two separately green PRs for one deliverable can combine on `main` into bytes no reviewer saw (standard Section 18); CI does not prevent it; `RG-10` is a non-required push signal; strict mode was rejected 2026-10-05 | Medium | Added to A3's scope in the proposed row with expiry 2027-01-31 (relayed owner decision, formally documented accepted exception); R8 (owner reruns before merging), one code PR at a time per deliverable, the `RG-10` push job watched by the owner | Repository owner | 2027-01-31 | Deferred |
 | `RG-12(c)`: the permission parse is exact (default workflow permission is `read`, `VERIFIED`); only the API-path text check is heuristic; the check source binding to app 15368 is an owner action | Low | Owner action; stated residual | Repository owner | `D.RRG.7` | Owner action |
 | Reviewer freshness, different model and session truthfulness cannot be proved by a script | Medium | Reviewer duties R1 to R4 | Repository owner | Until a verifiable identity source exists | Deferred |
