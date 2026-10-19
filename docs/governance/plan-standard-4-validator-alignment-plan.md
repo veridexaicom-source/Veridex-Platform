@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | `DRAFT` |
 | Plan ID | `VERIDEX-PLAN-STANDARD-4-VALIDATORS` |
-| Plan revision | `2.1` |
+| Plan revision | `2.2` |
 | Standard version | `VERIDEX-PLAN-STANDARD` `4.0.0` (`ACTIVE` per gate-ledger row O79; the standard's own Status text still reads `PENDING ACTIVATION`, an open owner item in Section 15) |
 | Owner | Platform Engineering |
 | Approver | `Pending` (adversarial Tier 2 plan review, then the repository owner) |
@@ -16,17 +16,25 @@
 | Governing decisions | Root `AGENTS.md`; `docs/plan-and-phase-standard.md` Sections 6, 9, 11, 14, 18 and 13.1; gate-ledger row O79 (4.0.0 `ACTIVE`, with the scoped Section 11 exception this plan closes); O47 as cited by O79 |
 | Parent plan/register | None. This plan is the validator alignment that O79 defers to a separate pull request. |
 | ID registry | `docs/governance/plan-standard-4-validator-alignment-plan-id-registry.yaml` (scope `VA`) |
-| Supersedes | Plan revisions 1 (PR #679 head `23bb7be9`) and 2 (local commit `aebd0004`) of this plan; neither was merged or `Specified`. Review of revision 1: `docs/evidence/plan-standard-4-validators/plan-review-va1-pass1-2026-10-19.md` |
+| Supersedes | Plan revisions 1 (PR #679 head `23bb7be9`), 2 (`aebd0004`) and 2.1 (`f710c352`, PR #679 head) of this plan; none was merged or `Specified`. Reviews: pass 1 `docs/evidence/plan-standard-4-validators/plan-review-va1-pass1-2026-10-19.md`; pass 2 `docs/evidence/plan-standard-4-validators/plan-review-va1-pass2-2026-10-19.md` |
 
 Planner role: planning agent. This plan is a proposal. It is not `Specified`
 until the adversarial Tier 2 plan review in `AGENTS.md` (Agent Roles) closes
 every finding or reaches the review cap, and the owner approves it. Nothing in
 it authorizes a build step, a `.github/` change, or a merge.
 
+Revision 2.2 closes pass 2 findings G1 to G10 (owner instruction, session
+2026-10-19: use best practice for G1 and G2). G1 and G2 are one design: a
+review pass counts only once its record is merged to `main` in its own
+docs-only pull request, before the code PR merges; the code PR gate reads
+those records from `main` and fails closed (Sections 8.2 to 8.4). The PR
+description is no longer in the trust path. No identifier is added or
+changed; the registry is unchanged. OO-1 to OO-5 stand as recorded in 2.1.
+
 Revision 2.1 applies the owner decisions OO-1 to OO-5 (owner message, session
 2026-10-19, relayed by the reviewer session; `DOCUMENTED`, see Section 2). The
 main change is OO-5: review records never sit inside the commit they review
-(Sections 8.2 to 8.4). No identifier changed; the registry is unchanged.
+(Sections 8.2 to 8.4).
 
 Revision 2 closes findings F1 to F13 of the pass 1 review. Identifiers changed
 from `D<n>`/`EG<n>` to scoped `D.VA.<n>`/`EG.VA.<n>`; the registry lists the
@@ -60,7 +68,8 @@ and `D.VA.5` merged by 2026-11-06; `D.VA.2` to `D.VA.4` merged by 2026-11-24;
 `D.VA.6` closed by 2026-12-01; `D.VA.7` merged by 2026-12-04, leaving a week of
 slack. Hard checkpoint 2026-11-20 (owner decision): if the work is behind
 then, the planner proposes a new ledger row that extends the expiry, rather
-than letting it lapse. No review loop is shortened to meet
+than letting it lapse. Each review pass now costs one small evidence PR
+(Section 8.2); the estimates assume that overhead (`ASSUMED`). No review loop is shortened to meet
 a date.
 
 ## 2. Preconditions and Dependencies
@@ -105,6 +114,12 @@ a date.
   `tests/test_lint_plan_integrity.py`, review-record directories or
   `docs/evidence/plan-standard-4-validators/` — `VERIFIED`, read from
   `origin/main`. `D.VA.5` closes this.
+- `.github/workflows/ci.yml` runs on `pull_request` types `opened`,
+  `synchronize`, `reopened`, `ready_for_review`, and on push to `main` —
+  `VERIFIED` by reading lines 4 to 12 on this branch. There is no `edited`
+  trigger, which is one reason the PR description cannot be a record store.
+  `scripts/lint-pr-governance.py` is not changed by this plan; the review-loop
+  gate is a rule of `lint-review-records.py` (REV-13) wired by `D.VA.7`.
 - CI job "Fast validations" runs the Python linters on pull requests —
   `DOCUMENTED` by the agent-lessons plan; `D.VA.7` re-reads
   `.github/workflows/ci.yml` before editing it.
@@ -168,7 +183,7 @@ a date.
 | --- | --- | --- | --- | --- | --- | --- |
 | VA-P1 Registry validation | GitHub Actions | Every pull request and every push to `main` that changes a plan or registry | Plan, registry, base-commit registry | Pass or fail of the registry validator | PR author | `NEW` |
 | VA-P2 Scoped plan integrity | GitHub Actions | Every pull request that changes a plan | Plan text and registry | Pass or fail of `lint-plan-integrity.py` | PR author | `MODIFIED` |
-| VA-P3 Review-record validation | GitHub Actions | Every code pull request with a review-record block in its description, and every evidence pull request or push to `main` that adds or changes a review record | Review records (from the PR description or the evidence tree), git history of candidate SHAs, the code PR head | Pass or fail of the review-record validator | PR author | `NEW` |
+| VA-P3 Review-record validation and review-loop gate | GitHub Actions | Every pull request (the validator classifies it from its diff) and every push to `main` | Records on `main`, git history of candidate SHAs, PR number and head SHA from the event, plan and contract at the base | Pass or fail of the review-record validator | PR author | `NEW` |
 | VA-P4 Validator review | Reviewer and security reviewer (separate sessions) | D.VA.2 to D.VA.4 candidate | Validators, tests, contract | Review record (D.VA.6) | Builder | `NEW` |
 
 ## 5. Invariants
@@ -186,7 +201,11 @@ a date.
    moved or removed.
 6. The validators do not widen what any role may do; they only reject.
 7. Every path that holds a validator, its tests, a registry or a review record
-   has a named code owner.
+   has a named code owner in `.github/CODEOWNERS`. That is ownership metadata;
+   it is independent review only while branch protection requires code-owner
+   review (EG.VA.5 reads and records that setting).
+8. A review pass counts only when its record is merged to `main`; no
+   author-editable text (PR title, body, branch name) is an input to any gate.
 
 ## 6. Deliverables
 
@@ -195,17 +214,19 @@ a date.
 | D.VA.1 | The registry and review-record formats and every checked rule are defined in one contract | Contract | Platform Engineering | `docs/governance/plan-4-validator-contract.md` | None | A | L | Reviewer (separate session from the D.VA.1 author) | Static review that every rule in Section 8.4 appears once, with a rule ID, in the contract | Specified | EG.VA.1 | Contract at merged SHA; `static` | Revert the PR | Each deterministic rule in standard Sections 6, 9, 11, 14 and 18 maps to one contract rule ID, each non-deterministic one is a reviewer duty, and the contract lists the governed paths used by `D.VA.5` |
 | D.VA.2 | CI rejects a registry or plan that breaks the Section 6 identifier rules | Code + test | Platform Engineering | `scripts/lint-plan-registry.py`, `tests/test_lint_plan_registry.py` | D.VA.1, D.VA.5 | A | L | Reviewer (separate session from the D.VA.2 builder) | Baseline pass plus one failing mutation per rule ID `REG-1` to `REG-8`, including rename, move and removal of a base registry and a brand-new registry | Coded | EG.VA.2 | Pytest output and CI run at merged SHA; `unit` | Revert the PR | Every `REG` rule has a failing mutation test, the clean baseline passes from a clean checkout, and the validator accepts this plan's own registry unchanged |
 | D.VA.3 | The plan integrity linter checks scoped plans as strictly as 3.x plans and leaves 3.x results unchanged | Code + test | Platform Engineering | `scripts/lint-plan-integrity.py`, `tests/test_lint_plan_integrity.py` | D.VA.1, D.VA.5 | A | L | Reviewer (separate session from the D.VA.3 builder) | Existing tests unchanged and passing; scoped-plan copies of one 3.x fixture must give the same errors as the original for every existing mutation test; a scoped plan with rows but no phase heading fails | Coded | EG.VA.3 | Pytest output; one-time before-and-after output of the linter over every plan in `docs/`; `unit` and `integration` | Revert the PR | Every existing test passes unmodified, the one-time before-and-after run is byte-identical for 3.x plans, a scoped plan is no longer skipped, and this plan passes the linter |
-| D.VA.4 | CI rejects a review record that breaks the Section 9.1, 9.2, 14 and 18 rules | Code + test | Platform Engineering | `scripts/lint-review-records.py`, `tests/test_lint_review_records.py` | D.VA.1, D.VA.5 | A | L | Reviewer (separate session from the D.VA.4 builder) | Baseline pass plus one failing mutation per rule ID `REV-1` to `REV-12`, run against a temporary git repository fixture so candidate-SHA rules use real commits | Coded | EG.VA.4 | Pytest output and CI run at merged SHA; review records of its own code PR in the PR description, archived by an evidence PR; `unit` | Revert the PR | Every `REV` rule has a failing mutation test and the clean baseline passes from a clean checkout |
-| D.VA.5 | Every validator, test, registry and review-record path has a code owner | Config + test | Platform Engineering | `.github/CODEOWNERS`, `tests/test_codeowners_validators.py` | D.VA.1 | A | L | Reviewer (separate session from the D.VA.5 builder) | The test reads the governed-path list from the contract and asserts a literal CODEOWNERS line for each; removing any one line makes it fail | Coded | EG.VA.5 | Pytest output at merged SHA; GitHub `codeowners/errors` API result; `unit` and `integration` | Revert the PR | Every governed path has a CODEOWNERS entry, the API reports no CODEOWNERS errors, the owner authorized the `.github/` change in a message naming the branch, the exact file and the push, and the PR is separate from D.VA.7 |
-| D.VA.6 | The validators and contract are attacked by a reviewer and a security reviewer, and hold | Review record | Reviewer | `docs/evidence/plan-standard-4-validators/review-va1-<UTC date>.md` | D.VA.2, D.VA.3, D.VA.4 | A | L | Security Reviewer | Attempts: edit a merged registry entry through a rename, alias spoofing, scope case tricks, YAML anchors and tags, path traversal in the registry path, oversized input, a cost field that is negative or not a number, duplicate keys, a Delta Review whose declared `fix_paths` differ from the git diff, a `candidate_sha` that is missing, unrelated or out of order, a brand-new registry that hides a removed one | None (evidence for EG.VA.2 to EG.VA.4; a review record advances no maturity state) | EG.VA.6 | Review report with findings, fixes and attacks; `static` and `unit` | Findings fixed forward; the report is append-only | The report records every attack, result and residual risk, with no open material finding and the independent security pass present |
-| D.VA.7 | The three validators run on every pull request | Code | Platform Engineering | `.github/workflows/ci.yml` | D.VA.6 | A | L | Reviewer (separate session from the D.VA.7 builder) | A pull request with a registry mutation fails the new step; a clean pull request passes it; the step is read-only; a static test or grep proves the workflow never passes a skip option and gives the validators a full-depth checkout | Coded | EG.VA.7 | CI runs on a mutation branch and on the merged SHA; review records in the PR description, archived by a later evidence PR (never in the reviewed commit); `integration` | Revert the PR; the step removal is part of the same revert | The step fails closed on each mutation and passes on `main` with a green run on `main` after merge, and the owner authorized the `.github/` change in a message naming the branch, the exact file and the push |
+| D.VA.4 | CI rejects a review record that breaks the Section 9.1, 9.2, 14 and 18 rules, and rejects a code PR that touches a governed or deliverable path without a matching passing record on `main` | Code + test | Platform Engineering | `scripts/lint-review-records.py`, `tests/test_lint_review_records.py` | D.VA.1, D.VA.5 | A | L | Reviewer (separate session from the D.VA.4 builder) | Baseline pass plus one failing mutation per rule ID `GEN-1` and `REV-1` to `REV-13`, run against a temporary git repository fixture so candidate-SHA, base-tree and gate rules use real commits: record absent, record naming an old head, force-push after the last record, record PR mixed with code, record for an unrelated deliverable, rewritten or deleted merged record | Coded | EG.VA.4 | Pytest output and CI run at merged SHA; the review records of its own code PR merged to `main` before it (Section 8.2); `unit` | Revert the PR | Every `GEN-1` and `REV` rule has a failing mutation test and the clean baseline passes from a clean checkout |
+| D.VA.5 | Every validator, test, registry and review-record path has a named code owner; independent review is claimed only if branch protection requires it | Config + test | Platform Engineering | `.github/CODEOWNERS`, `tests/test_codeowners_validators.py` | D.VA.1 | A | L | Reviewer (separate session from the D.VA.5 builder) | The test reads the governed-path list from the contract and asserts a literal CODEOWNERS line for each; removing any one line makes it fail | Coded | EG.VA.5 | Pytest output at merged SHA; GitHub `codeowners/errors` API result; dated read of branch protection for `main`; `unit` and `integration` | Revert the PR | Every governed path has a CODEOWNERS entry, the API reports no CODEOWNERS errors, the branch protection read is recorded and the plan's wording matches it, the owner authorized the `.github/` change in a message naming the branch, the exact file and the push, and the PR is separate from D.VA.7 |
+| D.VA.6 | The validators and contract are attacked by a reviewer and a security reviewer, and hold | Review record | Reviewer | `docs/evidence/plan-standard-4-validators/review-va1-<UTC date>.md` | D.VA.2, D.VA.3, D.VA.4 | A | L | Security Reviewer | Attempts: edit a merged registry entry through a rename, alias spoofing, scope case tricks, YAML anchors and tags, path traversal in the registry path, oversized input, a cost field that is negative or not a number, duplicate keys, a Delta Review whose declared `fix_paths` differ from the git diff, a `candidate_sha` that is missing, unrelated or out of order, a brand-new registry that hides a removed one, a record that names a stale or unrelated PR head, a code PR that touches a governed path with no record, a forced push after the last record, a `BLOCKED_REVIEW_CAP` stop continued without an owner reason, PR title, body or branch-name text interpolated into a workflow or script (script injection), a base equal to head | None (evidence for EG.VA.2 to EG.VA.4; a review record advances no maturity state) | EG.VA.6 | Review report with findings, fixes and attacks; `static` and `unit` | Findings fixed forward; the report is append-only | The report records every attack, result and residual risk, with no open material finding and the independent security pass present |
+| D.VA.7 | The three validators run on every pull request, and a code PR that touches a governed or deliverable path fails without a passing record on `main` | Code | Platform Engineering | `.github/workflows/ci.yml` | D.VA.6 | A | L | Reviewer (separate session from the D.VA.7 builder) | A pull request with a registry mutation fails the new step; a clean pull request passes it; a code PR on a governed path with no record fails and passes after the record PR merges and the check is rerun; the step is read-only; a static test or grep proves the workflow passes no skip option, always passes `--base`, gives the validators a full-depth checkout, fetches `main` and the PR refs, and never places `github.event.pull_request.title`, `.body`, `github.head_ref` or any other author-controlled text inside a `run:` step | Coded | EG.VA.7 | CI runs on a mutation branch and on the merged SHA; the review records of its own code PR merged to `main` before it (never inside the reviewed commit); `integration` | Revert the PR; the step removal is part of the same revert | The step fails closed on each mutation and passes on `main` with a green run on `main` after merge, and the owner authorized the `.github/` change in a message naming the branch, the exact file and the push |
 
 Tier and class notes. All seven are Tier A: validators, tests, CODEOWNERS and
 CI are security-controlling paths (`AGENTS.md` Section 14, governance
 validators with their pins, CODEOWNERS and branch-protection settings), and the
 standard's Section 19 assigns security work Class L. `D.VA.6` is a review
 record, so it has no maturity transition. Roles are the `AGENTS.md` roles
-(Builder, Reviewer, Security Reviewer); this plan does not use the Agent-Team
+(Builder, Reviewer, Security Reviewer); the demonstration attempt for a finding
+is made by a Reviewer in a session separate from the Builder and from the
+reviewer who raised it; this plan does not use the Agent-Team
 Test Designer role.
 
 ## 7. Capability Maturity
@@ -264,7 +285,9 @@ retained evidence bound to the merged SHA.
   Section 14). Current CODEOWNERS covers only two of them
   (`/scripts/lint-plan-*.py`); `D.VA.5` adds the rest, the new tests, the
   registry and review-record paths and the D.VA.6 evidence directory, so each
-  has independent code-owner review.
+  has a named code owner. That is ownership metadata; independent code-owner
+  review follows only while branch protection requires it (`UNKNOWN` today, see
+  Section 15; EG.VA.5 reads it).
 - **Owner:** Platform Engineering owns the scripts and the contract; the
   repository owner approves the plan and any `.github/` change.
 - **Version gate.** A plan or record is checked under the 4.0.0 rules only when
@@ -306,39 +329,66 @@ entries:
     alias_of: D3          # optional; a 3.x identifier
 ```
 
-Review record, one per review pass, written by the reviewer who ran the pass,
-not by the Builder. Under OO-5 a record never sits inside the commit it
-reviews (any byte change invalidates the review, standard Section 18). It
-lives in exactly two places, and never in the code pull request's tree:
+Review record, one file per review pass:
+`docs/evidence/<plan-stem>/review-records/<code_pr>-<NN>.yaml`. Design
+(owner instruction: best practice; immutable, append-only, fail closed, least
+trust in author-controlled input):
 
-- **Code PR gate.** The code PR description holds a fenced block
-  ` ```review-records ` with one YAML document per pass, in pass order, for the
-  whole loop so far. Editing the description does not change the PR head SHA.
-  CI writes the block from the event payload to a temporary file (no network)
-  and runs the validator in `pr` mode.
-- **Archive.** After the code PR merges, an evidence PR (docs-only) adds the
-  same documents as `docs/evidence/<plan-stem>/review-records/<NN>.yaml`. The
-  validator runs in `evidence` mode. For the D.VA.2 to D.VA.4 and D.VA.7 code
-  PRs, this is where the retained evidence for the Exit Gates lives.
+- A pass counts only when its record is merged to `main`, in its own docs-only
+  evidence PR that adds exactly one new record file. The record names the code
+  PR (`code_pr`) and the exact code commit reviewed (`candidate_sha`, a commit
+  of that PR's head history). The record is never inside the commit it reviews,
+  so standard Section 18 holds: no byte of the reviewed code changes.
+- The code PR gate (REV-13) reads the records from `main` (fetched at job time),
+  not from the PR, and never reads PR text. Once a record is merged,
+  `REV-11` protects it as real history.
+- Ordering. Reviewer finishes pass N on code head X, then opens the evidence PR
+  for pass N. The evidence PR touches only record paths, so it is not a gated
+  code path and needs no record of its own (no deadlock). When the final
+  passing record names X and is merged, the code PR gate is rerun and passes
+  if X is still the head. The owner merges evidence PRs and the code PR.
+- A new commit or a force-push to the code PR changes the head. The gate then
+  fails until a new `stop: passing` record names the new head. Passes keep
+  counting (standard Section 9); if the new head is not a descendant of the
+  previous candidate, REV-2 forces a `full` pass.
+- A merged commit SHA cannot be in a record: it does not exist yet and would
+  be a self-reference. The Evidence Manifest and closure record name it.
+- The record is written by the reviewer who ran the pass. In this repository
+  one account authors and merges, so no tool enforces authorship; independence
+  is review-enforced (reviewer duty R9).
 
-A record never holds its own commit SHA, so no record needs a self-reference.
+Rejected alternatives:
+
+- **Records in the PR description.** Rejected (G1): editable without history,
+  no base for `REV-11`, no CI rerun on edit, a script-injection input.
+- **Records committed inside the code PR.** Rejected: changes the head and
+  invalidates the review (standard Section 18, owner decision OO-5).
+- **Records after the code PR merges (follow-up evidence PR only).** Rejected:
+  nothing would gate the merge, so the check could not fail closed.
+- **A GitHub check-run or status as the record.** Rejected: not in Git, not
+  append-only, set by whoever holds the token.
+- **A signed git tag or notes ref per pass.** Rejected for now: needs key
+  custody and a new verification path; the merged-to-`main` record already
+  has Git's history and branch protection behind it. Revisit if identity
+  proof becomes available.
 
 ```yaml
 schema: 1
 plan: VERIDEX-EXAMPLE
+deliverable: D.EXAMPLE.1  # null | an active registry D.* entry of this plan (REV-1)
 tier: B                   # A | B | C; may change only by escalation (REV-5)
 escalated_from: null      # null | C
-pass: 2                   # integer, contiguous from 1; equals the file number NN
+pass: 2                   # integer, contiguous from 1 per code_pr; equals NN in the file name
 pass_type: delta          # full | delta
-candidate_sha: 40-hex     # the exact code commit reviewed in this pass (never the commit holding the record)
-code_pr: 123              # integer PR number of the code PR; used in evidence mode (REV-3)
+candidate_sha: 40-hex     # the exact code commit reviewed in this pass
+code_pr: 123              # integer PR number of the code PR
 started_utc: 2026-10-18T19:00:00Z
 reviewer: {role: tier2-reviewer, class: M, session: s-r2, different_model_from_builder: true}
 builder: {class: M, session: s-b1}
 fix_paths: [scripts/example.py]   # must equal the git diff from the previous pass (REV-2)
 delta_scope: [scripts/example.py, tests/test_example.py]
 cost: {unit: usd, amount: 1.25}
-owner_reason_ref: null    # ledger row or ADR; required by REV-5
+owner_reason_ref: null    # ledger row (O<n>) or ADR path; required by REV-5
 findings:
   - id: F1
     path: scripts/example.py
@@ -347,7 +397,7 @@ findings:
     class: material       # material | non_material | unconfirmed
     area: other           # security | authorization | tenant_isolation | secret_custody | data_loss | other
     demonstration_ref: scripts/example.py::test_f1   # required when class is material
-    verifier_attempts:
+    verifier_attempts:    # made by a Reviewer in a separate session (or the Verifier in an Agent-Team packet)
       - {method: reproduce, result: confirmed, session: s-v1, utc: 2026-10-18T19:10:00Z}
     residual_risk_ref: null   # plan Section 15 row; required when class is unconfirmed
     owner_ack_ref: null       # ledger row; required by REV-7
@@ -357,43 +407,57 @@ stop: null                # null | passing | BLOCKED_REVIEW_CAP | BLOCKED_BUDGET
 Which packets these rules cover. The Agent-Team profile is optional (standard
 Section 14). A packet opts in by giving Section 8.7 a `loop_charter:` block
 (`tier`, `review_cap`, `budget: {unit, amount}`, `tier_a_paths`,
-`protected_paths`). The registry rules and the structural review-record rules
-(`REV-1` to `REV-3`, `REV-6`, `REV-7`, `REV-9` to `REV-12`) apply to every
-review-record file whether or not a charter exists. The charter-dependent parts
-(`REV-4` budget, the Tier A and Tier C caps in `REV-5`, and the path lists used
-by `REV-2`) apply only when the plan has a `loop_charter:` block. Without one,
-the cap is the Section 9 default of five review passes, no budget is checked
-and `REV-2` uses an empty path list. A plan with no review records is not
-checked by `lint-review-records.py` at all. This plan opts out (Section 8.7).
+`protected_paths`). All structural rules apply to every record whether or not a
+charter exists. The charter-dependent parts are the budget (`REV-4`) and the
+Tier A and Tier C caps in `REV-5`. Without a charter the cap is the Section 9
+default of five review passes and no budget is checked. The Tier A and
+protected path list used by `REV-2` always includes the contract's built-in
+`governed_paths`; a charter can add paths and cannot remove any. This plan opts
+out (Section 8.7). A record file is capped at 64 KiB; there is no whole-loop
+block, so no GitHub description limit applies.
 
 ### 8.3 API and Event Contracts
 
-Command line, each script: `python3 scripts/<name>.py --base <sha> <paths...>`;
-`lint-review-records.py` also takes `--mode pr|evidence` (CI chooses it from the
-event, never to skip a check) and, in `pr` mode, `--pr-head <sha>` and
-`--records <file>`. Exit code 0 means pass; any error prints one line per
-error, each citing a rule ID, and exits 1. There is no skip flag and no
-"no base" mode. When `--base` is absent the script computes the merge-base of
-`origin/main` and `HEAD`; if it cannot, it fails. `--pr-head` is required in `pr`
-mode.
+Command line, each of `lint-plan-registry.py` and `lint-review-records.py`:
+`python3 scripts/<name>.py --base <sha> <paths...>`; `lint-review-records.py`
+also takes `--pr-number <n>`, `--pr-head <sha>` and `--records-ref <ref>` for
+the code PR gate. The validator decides whether a PR is an evidence PR or a
+code PR from its diff (REV-12); there is no mode flag the author can pick.
+Exit code 0 means pass; any error prints one line per error, each citing a rule
+ID, and exits 1. There is no skip flag and no "no base" mode.
+
+`GEN-1` (both scripts): `--base` is mandatory in every run, including local
+runs (developers pass `--base origin/main`); there is no default. An
+unresolvable base is an error. A base equal to head while any registry, plan or
+record file is in scope is an error, because nothing can be diffed (a run at
+`main` with no real base would otherwise pass vacuously).
 
 CI inputs, fixed by `D.VA.7` and the contract:
 
 - Pull request events: `--base` is the merge-base of the pull request's base
-  ref and its head (`git merge-base`). For a code PR whose description holds a
-  `review-records` block, CI runs `--mode pr --pr-head
-  github.event.pull_request.head.sha --records <file>`. For a PR that adds
-  records under the evidence directory, CI runs `--mode evidence`; it also
-  fetches `+refs/pull/*/head:refs/remotes/origin/pr/*` (a CI fetch step, so the
-  script stays network-free).
-- Push events to `main`: `--base` is `github.event.before`; `--mode evidence`
-  applies to records on `main`. A push whose `before` is the all-zero SHA, or is not an
-  ancestor of `github.sha`, fails (a force-push is an error, not a skip).
+  ref and its head (`git merge-base`); `--pr-number` is
+  `github.event.pull_request.number` and `--pr-head` is
+  `github.event.pull_request.head.sha`. A CI step runs `git fetch origin main`
+  and `+refs/pull/*/head:refs/remotes/origin/pr/*`, and `--records-ref` is
+  `refs/remotes/origin/main` as fetched at job time, so a rerun after an
+  evidence PR merges sees the new record (`ASSUMED`; `EG.VA.7` tests it).
+  The fetch is a CI step; the script stays network-free.
+- Push events to `main`: `--base` is `github.event.before`. A push whose
+  `before` is the all-zero SHA, or is not an ancestor of `github.sha`, fails (a
+  force-push is an error, not a skip). Records and registries merged to `main`
+  are checked for append-only changes.
+- No PR title, body, branch name or other author-controlled text is an input.
+  If a later step needs PR text it must reach the script only through an
+  environment variable or a file written by an action, never by `${{ }}`
+  interpolation into a `run:` step.
 - The checkout uses full history so both SHAs resolve; a SHA that does not
   resolve fails the step.
 
-The contract (`D.VA.1`) fixes the rule IDs (`REG-n`, `INT-n`, `REV-n`) so tests
-and error lines cite them.
+The contract (`D.VA.1`) fixes the rule IDs (`GEN-n`, `REG-n`, `INT-n`, `REV-n`)
+so tests and error lines cite them, and holds the machine-readable
+`governed_paths` list and the list of plan Status values that count as
+approved (`ASSUMED` to be read from the standard's Document control when the
+contract is written).
 
 ### 8.4 Transactions, Idempotency, and Ordering
 
@@ -438,44 +502,55 @@ Rules, each with at least one mutation test:
    existing contiguity (per scope), dependency, cycle, phase-ownership,
    gate-coverage and invariant checks. A scoped plan with rows but no phase
    heading is an error.
-10. `REV-1` Record parses (64 KiB cap, safe loader, known keys only); pass
-    numbers are contiguous from 1 and equal the file number; the first pass is
-    `full`.
+10. `REV-1` Record parses (64 KiB cap, safe loader, known keys only); the file
+    name `<code_pr>-<NN>.yaml` matches `code_pr` and `pass`; for one `plan` and
+    `code_pr` the passes on the records tree are contiguous from 1; the first
+    pass is `full`; `deliverable` is `null` or an `active` `D.` entry of the
+    plan's registry.
 11. `REV-2` Git-derived scope. The validator checks `candidate_sha` exists
-    (`git cat-file -e`) and, for pass N>1, is a strict descendant of pass N-1's
-    `candidate_sha` (`git merge-base --is-ancestor`). It computes the fix paths
-    itself as `git diff --name-only <previous candidate_sha> <candidate_sha>`,
-    over all paths (records never sit in the code PR), and requires the declared
-    `fix_paths` to equal that set. Pass N+1 may be `delta` only when every
-    computed path is within the `scope_paths` of the findings fixed, none is in
-    the charter's `tier_a_paths` or `protected_paths`. Otherwise pass N+1 must be `full`.
+    (`git cat-file -e`). For pass N>1 it computes the fix paths itself as
+    `git diff --name-only <previous candidate_sha> <candidate_sha>` over all
+    paths (a tree diff, so a rewritten history still yields a result) and
+    requires the declared `fix_paths` to equal that set. If `candidate_sha` is
+    not a descendant of the previous one (`git merge-base --is-ancestor`), pass
+    N must be `full`. Pass N+1 may be `delta` only when every computed path is
+    within the `scope_paths` of the findings fixed and none matches the Tier A
+    and protected path list: the contract's built-in `governed_paths`, plus any
+    charter additions (a charter cannot remove entries). Otherwise pass N+1
+    must be `full`.
 12. `REV-3` A `stop: passing` record is a `full` pass with zero material
-    findings whose `candidate_sha` equals the code PR head exactly, with no
-    path-based exception. In `pr` mode that head is the `--pr-head` supplied by
-    CI. In `evidence` mode the validator resolves `refs/remotes/origin/pr/<code_pr>`
-    (fetched by CI) and requires `candidate_sha` to equal its SHA; an
-    unresolvable ref fails. Two consecutive non-material passes end the loop only
-    when the second is `full`. A record never contains its own commit, and no
-    charter SHA is used.
+    findings. When the record is added, `candidate_sha` must be reachable from
+    `refs/remotes/origin/pr/<code_pr>` (equal to or an ancestor of that head),
+    so a record cannot name an unrelated commit. The gate (`REV-13`) then
+    requires `candidate_sha` to equal the code PR head exactly, with no path
+    exception. Two consecutive non-material passes end the loop only when the
+    second is `full`. A record never contains its own commit.
 13. `REV-4` Cost is a non-negative number in the charter's unit; cumulative cost
     over the budget requires `stop: BLOCKED_BUDGET` on or before the pass that
     crosses it. Tier A exhaustion stops for an owner decision and never skips
     the security pass.
 14. `REV-5` Caps and owner reasons. Default cap 5; with a charter, Tier A cap is
-    at most 11, Tier B at most 5, Tier C 1. A pass above the cap is an error
-    unless the prior pass has `stop: BLOCKED_REVIEW_CAP`. A Tier B packet's
-    fourth and fifth passes, and any pass after it has spent more than 50% of
-    budget, each carry `owner_reason_ref`. A Tier C record with a material
-    finding must be followed by records with `tier: B` and `escalated_from: C`.
-15. `REV-6` Each finding has at least one Verifier attempt with method, result,
-    session and UTC time; a finding with `area` in the security set needs two
-    attempts with different methods; `class: material` needs one attempt with
-    result `confirmed` and a non-empty `demonstration_ref`; `class: unconfirmed`
-    is valid only when no attempt confirmed it.
-16. `REV-7` An `unconfirmed` finding needs a `residual_risk_ref` that resolves to
-    a Section 15 row of the plan, and needs `owner_ack_ref` when the tier is A
-    or the area is in the security set, before a `stop: passing` record is
-    accepted.
+    at most 11, Tier B at most 5, Tier C 1. A pass above the cap, and any pass
+    after a record with `stop: BLOCKED_REVIEW_CAP` or `BLOCKED_BUDGET`, needs
+    `owner_reason_ref` that resolves; the count continues (it is not reset). A
+    Tier B packet's fourth and fifth passes, and any pass after it has spent
+    more than 50% of budget, each carry `owner_reason_ref`. A reference
+    resolves only when it names an `O<n>` row present in
+    `docs/evidence/gate-ledger.md`, or an existing ADR path, in the tree at
+    `--records-ref`. A Tier C record with a material finding must be followed by
+    records with `tier: B` and `escalated_from: C`.
+15. `REV-6` Each finding has at least one demonstration attempt with method,
+    result, session and UTC time. The attempt is made by a Reviewer (the
+    `AGENTS.md` role) in a session separate from the Builder and from the
+    reviewer who raised the finding; in an Agent-Team packet it is the
+    Verifier. A finding with `area` in the security set needs two attempts with
+    different methods; `class: material` needs one attempt with result
+    `confirmed` and a non-empty `demonstration_ref`; `class: unconfirmed` is
+    valid only when no attempt confirmed it.
+16. `REV-7` An `unconfirmed` finding needs a `residual_risk_ref` that resolves
+    to a Section 15 row of the plan, and needs `owner_ack_ref` (resolved as in
+    `REV-5`) when the tier is A or the area is in the security set, before a
+    `stop: passing` record is accepted.
 17. `REV-8` Delta Routing: a Tier A packet's reviewer class is L on every pass; a
     Tier B packet's first and last passes are class L; a class M reviewer is
     allowed only on `delta` passes and is not lower than the Builder's class
@@ -484,19 +559,33 @@ Rules, each with at least one mutation test:
 18. `REV-9` `BLOCKED_OSCILLATION`: `recurs_of` links must resolve to earlier
     findings; when a finding chain appears in a third pass (it returned after
     two fixes), that pass must carry `stop: BLOCKED_OSCILLATION`.
-19. `REV-10` Verifier independence: no attempt's `session` equals the Builder's
-    or the reviewer's session on that pass; the two attempts of a security
-    finding use different sessions unless the attempt records
+19. `REV-10` Independence of sessions: no attempt's `session` equals the
+    Builder's or the reviewer's session on that pass; the two attempts of a
+    security finding use different sessions unless the attempt records
     `no_second_verifier: true`, which is accepted only for tier B or C.
-20. `REV-11` Record immutability: a review record that exists at the base is
-    byte-identical at the head and is not renamed, moved or removed (same base
-    rules as `REG-6`). A record drafted and amended inside one unmerged pull
-    request is covered by the Reviewer duties below.
-
-21. `REV-12` Placement: in `pr` mode the PR diff (`--base` to `--pr-head`)
-    contains no review-record or loop-evidence file, so a record cannot change
-    the head it reviews; in `evidence` mode the PR diff touches only the
-    review-record and evidence directories of the plan.
+20. `REV-11` Immutability: a record that exists at `--base` is byte-identical at
+    the head and is not renamed, moved or removed, and its `plan`, `code_pr`
+    and `deliverable` do not change (same base rules as `REG-6`). This protects
+    merged history; before merge the record is only a proposal.
+21. `REV-12` Classification and placement, from the diff: a diff whose changed
+    files are all review-record files is an evidence PR and must add exactly one
+    new record file whose pass number is the next one after the passes on the
+    base tree for that `plan` and `code_pr`; a diff that mixes record files
+    with any other file fails; every other diff is a code PR and is gated by
+    `REV-13`. An evidence PR needs no record of its own: record paths are not
+    trigger paths.
+22. `REV-13` Code PR gate. The trigger set is the contract's `governed_paths`
+    plus the `Repository path` cells of the Section 6 rows of every approved
+    plan, both read from the tree at `--base`, never from the PR. If the diff
+    touches none, the gate passes; the diff, not the author, decides. If it
+    touches any, then for each touched deliverable (and, for governed paths
+    outside every deliverable, for `deliverable: null`) the tree at
+    `--records-ref` must hold a `stop: passing` record that passes `REV-1` to
+    `REV-10` for the whole chain, has `code_pr` equal to `--pr-number`,
+    `candidate_sha` equal to `--pr-head`, and a `deliverable` whose registered
+    paths the diff touches. No record, a record for an old head, or a record
+    for another deliverable fails. This is the single check that makes the
+    review loop non-optional once `D.VA.7` is merged.
 
 Reviewer duties (not machine-decidable; the Tier 2 reviewer and security
 reviewer check them and record the result):
@@ -508,16 +597,18 @@ reviewer check them and record the result):
   Review, and `recurs_of` links honestly reflect recurrence.
 - R4 A `demonstration_ref` is a real command, test or trace that a reader other
   than the reviewer can re-execute against the candidate SHA.
-- R5 Charter `tier_a_paths` and `protected_paths` cover the security-controlling
-  paths of `AGENTS.md` Section 14.
+- R5 Charter additions to the Tier A path list are sensible, and the contract's
+  `governed_paths` covers the security-controlling paths of `AGENTS.md`
+  Section 14.
 - R6 Edits made to a record inside one unmerged evidence pull request before
   its first merge.
-- R8 That a code PR which needs a review loop carries the `review-records`
-  block at all (an absent block means the validator does not run; deciding which
-  PRs need one belongs to PR governance, see Section 15).
-- R9 That, for a squash or rebase merge, the merged tree equals the reviewed
-  candidate (the validator checks only that `candidate_sha` equals the PR head).
 - R7 The pre-PR Candidate Review Gate content (standard Section 18).
+- R8 For a squash or rebase merge, the merged tree equals the reviewed
+  candidate (the gate checks only that `candidate_sha` equals the PR head).
+- R9 The record's author is the reviewer who ran the pass (one account authors
+  and merges here, so authorship is not tool-enforced), and an `O<n>` or ADR
+  reference actually authorizes what the record says (the validator checks only
+  that it exists).
 
 Ordering and concurrency: two pull requests that both add a registry entry
 under the same scope conflict textually; the second rebases, and the validator
@@ -567,7 +658,12 @@ Label material claims `VERIFIED`, `DOCUMENTED`, `ASSUMED`, or `UNKNOWN`.
 | The base or head SHA cannot be resolved in CI | None | `REG-6`, `REV-2` or `REV-3` fails closed | Platform Engineering | Fix the checkout depth or the event inputs; never fall back to pass | Any occurrence |
 | A registry is renamed, moved or removed to dodge the append-only check | PR branch | `REG-6` fails | PR author | Restore the registry at its path | Any occurrence |
 | A review record's declared `fix_paths` differ from the git diff, or `candidate_sha` is not a descendant of the previous pass | PR branch | `REV-2` fails | PR author and reviewer | Correct the record from git; reviewer reruns the pass if the scope was hidden | Any occurrence |
-| A review record is committed inside the code PR, or the final record does not name the PR head | PR branch | `REV-12` or `REV-3` fails | PR author | Move the record to the description or an evidence PR; the reviewer reruns on the new head | Any occurrence |
+| A code PR touches a governed or deliverable path and no passing record on `main` names its head (no record, a record for an old head after a new commit or force-push, or a record for another deliverable) | PR branch | `REV-13` fails | PR author | Review the new head, then land the record in its own evidence PR; rerun the check | Any occurrence |
+| A record is committed inside the code PR, or an evidence PR mixes record and other files | PR branch | `REV-12` fails | PR author | Move the record to its own evidence PR | Any occurrence |
+| A merged record is edited, renamed or removed | `main` if merged | `REV-11` fails on the PR | PR author | Restore it; correct by a new record | Any occurrence |
+| A loop continues past a cap or budget stop without an owner reference | PR branch | `REV-5` fails | Reviewer | Owner records a ledger row or ADR; the count continues | Any occurrence |
+| A validator runs with base equal to head, or without `--base` | None | `GEN-1` fails | Platform Engineering | Fix the CI input | Any occurrence |
+| Author-controlled PR text reaches a `run:` step | CI runner | Caught by the `EG.VA.7` grep and the `D.VA.6` attack | Platform Engineering | Pass text only through an environment variable | Any occurrence |
 | A 3.x plan's result changes after D.VA.3 | PR branch | Existing unchanged `tests/test_lint_plan_integrity.py` cases fail; there is no continuous before-and-after comparison (EG.VA.3 is a one-time check) | PR author | Revert the integrity change | Any existing test failure |
 | A validator or test path has no code owner | `main` if unnoticed | `tests/test_codeowners_validators.py` fails | Platform Engineering | Add the CODEOWNERS line (needs the owner authorization for `.github/`) | Any missing line |
 | Registry merge conflict between two PRs | `main` after rebase | Second PR fails `REG-3` or `REG-4` | Second PR author | Renumber the unmerged entry | Any `main` failure |
@@ -588,7 +684,7 @@ the unchanged existing test suite.
 ## 11. Security and Privacy
 
 - Authentication and authorization: the validators grant nothing. A change to
-  a validator path needs independent CODEOWNER review (`D.VA.5`); the
+  a validator path gets a named code owner (`D.VA.5`), and independent review only while branch protection requires code-owner review; the
   `.github/` changes in `D.VA.5` and `D.VA.7` each need the owner authorization
   of `AGENTS.md` Sections 12 and 16 (a message the owner types in the session
   that pushes), and each is its own pull request. Negative tests: the mutation
@@ -600,7 +696,7 @@ the unchanged existing test suite.
 - Data/PII: registries and review records hold identifiers, paths, costs,
   session labels and timestamps only; the validator rejects fields it does not
   know.
-- Abuse controls: safe YAML loading only, anchors and merge keys rejected,
+- Abuse controls: safe YAML loading only, no PR text as input (Section 8.3), anchors and merge keys rejected,
   duplicate keys rejected, size caps, repository-relative paths only (no `..`,
   no absolute path, no symlink leaving the repository), git object names
   validated as 40 hex characters before use and passed as arguments, never
@@ -625,12 +721,12 @@ the unchanged existing test suite.
 | ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | EG.VA.1 | Every deterministic 4.0.0 rule in Sections 6, 9, 11, 14 and 18 maps to one contract rule ID, and every non-deterministic one is a listed reviewer duty | D.VA.1 | Specified | Static review of the contract against the standard text and Section 8.4 of this plan | static | All rules mapped; zero unmapped rules; includes the oscillation stop, the Tier A cap of 11, Tier C escalation, the materiality demonstration and Verifier independence | `docs/governance/plan-4-validator-contract.md` | Standard text change; contract change | `PENDING` |
-| EG.VA.2 | The registry validator accepts a clean registry, including this plan's own, and rejects a mutation of each registry rule | D.VA.2 | Coded | `python3 -m pytest -q tests/test_lint_plan_registry.py` and a run of the validator over this plan's registry | unit | Baseline passes; one failing mutation per rule ID `REG-1` to `REG-8`, each citing its rule ID; this plan's registry passes unchanged | Pytest output at the merged SHA | Validator or contract change | `PENDING` |
+| EG.VA.2 | The registry validator accepts a clean registry, including this plan's own, and rejects a mutation of each registry rule | D.VA.2 | Coded | `python3 -m pytest -q tests/test_lint_plan_registry.py` and a run of the validator over this plan's registry | unit | Baseline passes; one failing mutation per rule ID `GEN-1` and `REG-1` to `REG-8`, each citing its rule ID; this plan's registry passes unchanged | Pytest output at the merged SHA | Validator or contract change | `PENDING` |
 | EG.VA.3 | The integrity linter checks scoped plans, passes this plan, and leaves every 3.x result byte-identical (checked once) | D.VA.3 | Coded | Existing tests unchanged; linter run over every plan in `docs/` before and after, once, with the old script taken from the base commit | integration | Zero test edits to existing cases; zero output differences for 3.x plans; the scoped fixture is no longer skipped; this plan passes | Pytest output and the before-and-after diff | Linter change | `PENDING` |
-| EG.VA.4 | The review-record validator accepts a clean loop and rejects a mutation of each review rule | D.VA.4 | Coded | `python3 -m pytest -q tests/test_lint_review_records.py` | unit | Baseline passes; one failing mutation per rule ID `REV-1` to `REV-12`, each citing its rule ID | Pytest output at the merged SHA | Validator or contract change | `PENDING` |
-| EG.VA.5 | Every validator, test, registry and review-record path in the contract has a code owner, and the owner authorized the `.github/` change | D.VA.5 | Coded | `python3 -m pytest -q tests/test_codeowners_validators.py`; `gh api repos/{owner}/{repo}/codeowners/errors`; delete-one-line mutation | integration | Test passes; mutation fails; API reports zero errors; authorization reference recorded | Pytest output, API output, owner authorization reference | CODEOWNERS or contract change | `PENDING` |
+| EG.VA.4 | The review-record validator accepts a clean loop and rejects a mutation of each review rule, including the code PR gate | D.VA.4 | Coded | `python3 -m pytest -q tests/test_lint_review_records.py` | unit | Baseline passes; one failing mutation per rule ID `GEN-1` and `REV-1` to `REV-13`, each citing its rule ID; a code PR on a governed path with no record fails and with a matching merged record passes | Pytest output at the merged SHA | Validator or contract change | `PENDING` |
+| EG.VA.5 | Every validator, test, registry and review-record path in the contract has a code owner; the branch protection setting is read and the plan's review claim matches it; the owner authorized the `.github/` change | D.VA.5 | Coded | `python3 -m pytest -q tests/test_codeowners_validators.py`; `gh api repos/{owner}/{repo}/codeowners/errors`; `gh api repos/{owner}/{repo}/branches/main/protection`; delete-one-line mutation | integration | Test passes; mutation fails; API reports zero errors; the dated protection output is captured. Independent code-owner review is claimed only if that output shows required code-owner review and at least one required approval; otherwise the result records "ownership metadata only". Authorization reference recorded | Pytest output, both API outputs, owner authorization reference | CODEOWNERS, contract or branch protection change | `PENDING` |
 | EG.VA.6 | An independent reviewer and an independent security reviewer attacked D.VA.2 to D.VA.4 and the contract, and no material finding is open | D.VA.6 | None | Review record per Section 9 of the standard | static | Every attack, result and residual risk recorded; zero open material findings | `docs/evidence/plan-standard-4-validators/review-va1-<UTC date>.md` | Any validator change after the review | `PENDING` |
-| EG.VA.7 | The CI step fails closed on each mutation, passes on `main`, never passes a skip option, and the owner's authorization for the `.github/` change is recorded | D.VA.7 | Coded | CI runs on a mutation branch and on the merged SHA; grep of the workflow for the validator command lines | integration | Red on each mutation, green on `main`, no skip option present | CI run links and the owner authorization reference | Workflow change | `PENDING` |
+| EG.VA.7 | The CI step fails closed on each mutation, rejects a gated code PR with no matching record, passes on `main`, never passes a skip option, never interpolates PR text into a shell, and the owner's authorization for the `.github/` change is recorded | D.VA.7 | Coded | CI runs on a mutation branch and on the merged SHA; a gated PR run red, then green after its record PR merges and the check is rerun; grep of the workflow for the validator command lines, for `--base` on every call, and for `github.event.pull_request.title`, `.body`, `github.head_ref` inside `run:` | integration | Red on each mutation and on the unrecorded gated PR, green on `main` and after the record, no skip option, `--base` on every call, zero author-text interpolations | CI run links and the owner authorization reference | Workflow change | `PENDING` |
 
 ## 14. Rollback
 
@@ -642,7 +738,7 @@ changed 3.x result. The repository owner authorizes the revert.
 ### 14.2 Application and GitOps Reversal
 
 Revert the offending pull request. `D.VA.7` is reverted together with the
-validator it wires; `D.VA.2` to `D.VA.4` alone have no CI effect. A revert of
+validator it wires (records already merged to `main` stay; they are append-only); `D.VA.2` to `D.VA.4` alone have no CI effect. A revert of
 `D.VA.5` removes only CODEOWNERS lines and its test.
 
 ### 14.3 Database and Data Handling
@@ -668,11 +764,14 @@ before-and-after run with zero 3.x differences.
 | OO-2 (decided) O79's exception ends only when `D.VA.7` is merged with a green run on `main`; the intermediate validators do not end it. Expiry 2026-12-11 confirmed by the owner (owner message, session 2026-10-19). Hard checkpoint 2026-11-20: if behind, add a new ledger row to extend | Medium | Relayed through the reviewer session, so `DOCUMENTED`; the confirmation binds only through a ledger row (`AGENTS.md`, Governing Decisions), which the owner still needs to add | Repository owner | 2026-11-20 checkpoint; 2026-12-11 expiry | VA-1 |
 | OO-3 (decided: not authorized now) The CODEOWNERS change in `D.VA.5` is a `.github/` edit. Authorized later only by the owner's own typed message naming the branch, the exact file under `.github/` and the push (`AGENTS.md` Sections 12 and 16) | High | `D.VA.5` is its own pull request and waits for that message; nothing under `.github/` is edited by this plan revision | Repository owner | At `D.VA.5` | VA-1 |
 | OO-4 (decided: not authorized now) `D.VA.7` is a `.github/` edit. Authorized later only by the owner's own typed message naming the branch, the exact file under `.github/` and the push | Medium | `D.VA.7` is its own pull request and waits for that message | Repository owner | At `D.VA.7` | VA-1 |
-| OO-5 (decided: no carve-out) Standard Section 18 stands: any byte change invalidates the review. `REV-3` has no path exception; records live in the PR description and a follow-up evidence PR (Section 8.2). Any future exemption is a deliberate standard change (4.1.0), not a plan detail | Medium | `REV-3` and `REV-12` enforce exact-head matching and placement; reviewer duty R9 covers squash-merge equality | Repository owner | Closed by this revision | VA-1 |
-| OO-6 (open owner item, new) A code PR with no `review-records` block is not checked at all, so nothing machine-enforces that a PR needing a review loop carries one | Medium | Reviewer duty R8; deciding which PRs require the block (for example in `scripts/lint-pr-governance.py`) is a separate change | Repository owner | Before `D.VA.7` merges | Owner decision |
-| Reviewer freshness, "different model" and session truthfulness cannot be proved by a script | Medium | Reviewer duties R1 to R7 (Section 8.4); fields are checked for presence and consistency | Repository owner | Until a verifiable identity source exists | Deferred |
+| OO-5 (decided: no carve-out) Standard Section 18 stands: any byte change invalidates the review. `REV-3` has no path exception; a record is never inside the reviewed commit and counts only once merged to `main` in its own evidence PR before the code PR merges (Section 8.2). Any future exemption is a deliberate standard change (4.1.0), not a plan detail | Medium | `REV-3`, `REV-12`, `REV-13` enforce exact-head matching, placement and the gate; reviewer duty R8 covers squash-merge equality | Repository owner | Closed by this revision | VA-1 |
+| OO-6 (resolved in revision 2.2) A code PR with no record was not checked, so the review loop was opt-in | Medium | Folded into `D.VA.7` and `REV-13`: a code PR touching a governed or deliverable path fails without a matching passing record on `main`, so it cannot slip past the exception end. `scripts/lint-pr-governance.py` is not touched | Platform Engineering | `D.VA.7` merged | VA-1 |
+| Branch protection requires 0 approvals (O79 under the O47 exception, `DOCUMENTED`), so CODEOWNERS is ownership metadata, not independent review (G6) | Medium | EG.VA.5 reads and records branch protection; the plan claims independent review only if it requires it | Repository owner | Before `D.VA.5` | VA-1 |
+| One small evidence PR per review pass adds merge overhead; the gate depends on the check being rerun after the record merges (`ASSUMED`) | Low | Schedule assumes the overhead; `EG.VA.7` tests the rerun | Platform Engineering | `D.VA.7` | VA-1 |
+| A reference (`O<n>` or ADR) is checked for existence, not for meaning | Low | Reviewer duty R9 | Reviewer | First real use | Deferred |
+| Reviewer freshness, "different model" and session truthfulness cannot be proved by a script | Medium | Reviewer duties R1 to R9 (Section 8.4); fields are checked for presence and consistency | Repository owner | Until a verifiable identity source exists | Deferred |
 | Branch protection and code-owner enforcement are `UNKNOWN` | Medium | Read through the GitHub API before `D.VA.5` and `D.VA.7` merge | Repository owner | Before `D.VA.5` | VA-1 |
-| Until `D.VA.2` to `D.VA.4` are required in CI, this plan's registry, ID consistency and review records are review-enforced; `lint-plan-integrity.py` does not check this plan | Medium | Hand check by the plan reviewer; `EG.VA.2` and `EG.VA.3` re-prove it by code | Platform Engineering | `D.VA.7` merged or 2026-12-11 | VA-1 |
+| Until `D.VA.2` to `D.VA.4` are required in CI, this plan's registry, ID consistency and review loop (records on `main`) are review-enforced; `lint-plan-integrity.py` does not check this plan | Medium | Hand check by the plan reviewer; `EG.VA.2` and `EG.VA.3` re-prove it by code | Platform Engineering | `D.VA.7` merged or 2026-12-11 | VA-1 |
 | Within one unmerged PR a review record can be edited before its first merge (`REV-11` checks only against the base, in an evidence PR) | Low | Reviewer duty R6; `REV-2` still recomputes scope from git | Platform Engineering | First real use | Deferred |
 | Existing 3.x plans are not registry-backed | Low | Historical plans stay as they are; the new rules apply from the next plan that declares 4.0.0 | Platform Engineering | Next plan revision | Deferred |
 | Review-record format may need amending once used on a real packet | Low | Schema version field; changes add a schema number | Platform Engineering | First real use | Deferred |
@@ -681,7 +780,7 @@ before-and-after run with zero 3.x differences.
 
 | Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| None yet | D.VA.1 to D.VA.7, EG.VA.1 to EG.VA.7 | 2 | static | Not yet verified | N/A | Not applicable | Not yet | Not yet | Not yet | Not yet | Repository history | `PARTIAL` | Plan only; no build has started |
+| None yet | D.VA.1 to D.VA.7, EG.VA.1 to EG.VA.7 | 2.2 | static | Not yet verified | N/A | Not applicable | Not yet | Not yet | Not yet | Not yet | Repository history | `PARTIAL` | Plan only; no build has started |
 
 ### Closure Readiness and Verdict Reference
 
