@@ -23,7 +23,7 @@ entries:
     claimed_by: docs/governance/plan-id-registry-validator-plan.md
     status: active
   - id: D.IDR.5
-    title: Independent review of the validators
+    title: Independent review of the validators, contract and CI wiring
     scope: IDR
     claimed_by: docs/governance/plan-id-registry-validator-plan.md
     status: active
@@ -43,12 +43,12 @@ entries:
     claimed_by: docs/governance/plan-id-registry-validator-plan.md
     status: active
   - id: EG.IDR.4
-    title: CI step fails closed on each mutation and passes on main
+    title: CI step in the required job fails closed on each named mutation and passes on main
     scope: IDR
     claimed_by: docs/governance/plan-id-registry-validator-plan.md
     status: active
   - id: EG.IDR.5
-    title: Independent review holds
+    title: Independent review of validators and CI wiring holds
     scope: IDR
     claimed_by: docs/governance/plan-id-registry-validator-plan.md
     status: active
