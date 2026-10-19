@@ -57,7 +57,7 @@ standard Sections 6 and 11 on `origin/main`):
   for every other 4.x packet.
 
 Proposed restatement of exception A's end condition (a proposal for the owner;
-this plan edits no ledger). Row O82 ties exception A to deliverable `D.VA.7` of
+this plan edits no ledger). Row O82 ties exception A to the last deliverable of
 the closed packet, which no longer exists. Proposed successor row text:
 
 "Scoped exception A of row O82 is restated and split. A1 (standard Section 6 and
@@ -65,7 +65,7 @@ the plan-structure rules that depend on it) ends when deliverable `D.IDR.4` of
 `VERIDEX-PLAN-ID-REGISTRY` merges and the CI check it wires has a green run on
 `main`. A2 (the rules of Sections 9, 14 and 18, and Section 11 enforcement of
 them) ends, for the gated chain of `VERIDEX-REVIEW-RECORD-GATE`, when that
-plan's deliverable `D.RRG.5` merges and its gate has a green run on `main`; for
+plan's workflow deliverable (the protected gate workflow) merges and its gate has a green run on `main`; for
 every other 4.x packet those rules stay review-enforced, under a continuing
 exception with affected Exit Gates none, until a deliberate standard change
 (4.1.0) extends the record format repository-wide and updates
@@ -458,7 +458,7 @@ exception row first.
 | --- | --- | --- | --- | --- | --- |
 | Exception A's end condition names a deliverable of a closed packet | High | Proposed successor row in Section 1; the owner merges it or decides otherwise | Repository owner | Before this plan is approved | Owner decision |
 | Proposed row O84 (split) is not merged | Medium | Authority is `DOCUMENTED` only; no `.github/` step runs before the owner's typed authorization | Repository owner | Before approval | Owner action |
-| A hostile PR can edit the validator and pass itself (Section 3.2) | Medium | `scripts/lint-plan-*.py` and `docs/governance/` have a code owner; independence needs branch protection | Repository owner | Exception C expiry 2026-12-11 | Sibling plan `D.RRG.1` |
+| A hostile PR can edit the validator and pass itself (Section 3.2) | Medium | `scripts/lint-plan-*.py` and `docs/governance/` have a code owner; independence needs branch protection | Repository owner | Exception C expiry 2026-12-11 | Sibling plan, independent-review deliverable |
 | `D.IDR.4` is a `.github/` edit (three files) | Medium | Own pull request; waits for the owner's typed message naming branch, files and push | Repository owner | At `D.IDR.4` | Owner action |
 | Branch protection settings are `UNKNOWN` today | Medium | Not relied on; read before approval | Repository owner | Before approval | Owner action |
 | Identifier claim-before-reference ordering and alias history are reviewer duties | Low | Plan reviewer checks them | Reviewer | Ongoing | Deferred |

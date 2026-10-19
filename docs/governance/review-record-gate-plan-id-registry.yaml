@@ -1,0 +1,64 @@
+schema: 1
+plan: VERIDEX-REVIEW-RECORD-GATE
+scopes: [RRG]
+entries:
+  - id: D.RRG.1
+    title: Close exception C, independent ownership review
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: D.RRG.2
+    title: Review record and gate contract
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: D.RRG.3
+    title: Required-check hardening spec and independent security review
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: D.RRG.4
+    title: Review-record validator and gate with tests
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: D.RRG.5
+    title: Protected gate workflow and required check
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: D.RRG.6
+    title: Independent adversarial and security review of validator and workflow
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.1
+    title: Independent ownership review enforced, live test
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.2
+    title: Contract maps every rule and the gated map is complete
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.3
+    title: Hardening independently security-reviewed
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.4
+    title: Validator baseline and mutation tests
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.5
+    title: Workflow gates, protected, U1 live test
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
+  - id: EG.RRG.6
+    title: Independent review of validator and workflow holds
+    scope: RRG
+    claimed_by: docs/governance/review-record-gate-plan.md
+    status: active
