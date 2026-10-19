@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` |
+| Status | `SUPERSEDED` — stopped at `BLOCKED_REVIEW_CAP` at review pass 5; replaced by `docs/governance/exception-c-closure-plan.md` and `docs/governance/review-record-chain-plan.md` under gate-ledger row O84 and the consolidated proposed row |
 | Plan ID | `VERIDEX-REVIEW-RECORD-GATE` |
 | Plan revision | `5` |
 | Standard version | `VERIDEX-PLAN-STANDARD` `4.0.0` (`ACTIVE` from the merge of pull request #684, `VERIFIED`: standard Document control and gate-ledger rows O82 and O83 on `origin/main`) |
