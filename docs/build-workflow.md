@@ -102,11 +102,15 @@ For each deliverable whose prerequisites are complete:
 7. Run the required independent adversarial review against the exact candidate
    revision. The Section 9 cap (five iterations by default, or the Section 14
    tier cap when the packet opts into the Agent-Team profile) is cumulative per
-   packet and change. At the cap or the packet's economic budget, stop and report
-   every remaining finding (`BLOCKED_REVIEW_CAP` or `BLOCKED_BUDGET` in an
-   Agent-Team packet); continue only as Section 9 allows: an owner-approved
-   split or redesign, or an owner-authorized higher cap or budget. A packet
-   correction continues the same count.
+   packet and change. In an Agent-Team packet, a Tier B packet needs an
+   owner-approved reason recorded in an ADR or the decision ledger before a
+   fourth or fifth Tier 2 pass and before it spends more than half of its
+   economic budget (Sections 14 and 18). At the cap or at an Agent-Team
+   packet's economic budget, stop and report every remaining finding
+   (`BLOCKED_REVIEW_CAP` or `BLOCKED_BUDGET` in an Agent-Team packet); continue
+   only as Section 9 allows: an owner-approved split or redesign, or an
+   owner-authorized higher cap or budget. A packet correction continues the
+   same count.
    Any byte or packet change makes that verdict stale.
 8. Hand the exact candidate to the Integrator. Merge remains an owner action
    and requires separate authorization.

@@ -208,7 +208,8 @@ Section 14; Standard Section 14). Tier A work, every Section 12 trigger and
 every security-controlling path run the full loop: up to five builder iterations,
 an independent Tier 2 review, an independent security pass, and a report of every
 finding, fix and attack. Tier B runs up to three builder and five review
-iterations. Tier C gets one independent pass and escalates on any material
+iterations (in an Agent-Team packet a fourth or fifth review pass needs an
+owner-approved recorded reason; Standard Section 14). Tier C gets one independent pass and escalates on any material
 finding. When unsure, take the higher tier and say so.
 
 Section 12 triggers: Cilium and networking, etcd, CNPG / Temporal / MinIO /
@@ -909,7 +910,7 @@ for provenance). Statuses are as written at the base revision.
 | Document | Class | Governs |
 | --- | --- | --- |
 | [`AGENTS.md`](../AGENTS.md) | Authoritative | Operating contract for every harness |
-| [`plan-and-phase-standard.md`](plan-and-phase-standard.md) | Authoritative | Plans, phases, units, maturity, closure (3.0.0, `ACTIVE`) |
+| [`plan-and-phase-standard.md`](plan-and-phase-standard.md) | Authoritative | Plans, phases, units, maturity, closure (4.0.0, `ACTIVE` from the merge of #684, ledger O82) |
 | [`build-workflow.md`](build-workflow.md) | Authoritative | The build procedure for one unit |
 | [`evidence/gate-ledger.md`](evidence/gate-ledger.md) | Authoritative | Append-only decisions and cluster gates |
 | [Build plan v2](Engineering%20Documents/sequential-service-build-plan-v2.md) | Authoritative | Deliverables D1 to D12 and Exit Gates EG1 to EG12 (`APPROVED`, O42) |
