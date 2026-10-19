@@ -28,7 +28,7 @@ is human only.
 
 | Role | Who | Where the duty comes from |
 | --- | --- | --- |
-| Owner | Human only | Sections 4, 12, 16: authorizations, emergency mutations, ledger decisions |
+| Owner | Human only | Sections 4, 12, 16: authorizations, emergency mutations, reserved ledger decisions (Governing Decisions) |
 | Planner | Any approved agent | Agent Roles; the plan standard |
 | Builder | Any approved agent | Universal Build Phase; `docs/build-workflow.md` |
 | Reviewer | A different session or agent from the builder | Agent Roles; Section 14 review loop; adversarial Tier 2 plan review |
@@ -84,24 +84,44 @@ binding ledger row.
 1. An agent or the owner adds the decision as a new row at the end of the
    ledger's decision table, in a pull request. The row's "Decided by" cell
    links that pull request.
-2. The owner or an agent merges the pull request to `main`. That merge is
-   the approver's authorization, and the row now binds this contract.
+2. The owner or an agent merges the pull request to `main`. Whoever merges
+   is the approver, that merge is the approver's authorization, and the row
+   now binds this contract.
 
 Rows are append-only. To correct or reverse a row, add a new row that names
 the old ID; a row whose text changed after it merged no longer binds. A row
 that has not passed these steps is a proposal and does not outrank this
 contract, wherever Section 0 ranks ledger decisions. A row never replaces an
-authorization that Sections 4, 8, 9, 12 or 16 require from the owner in the
-current session. Rows up to and including `O78` keep their standing, in the
-text they had when this rule merged.
+authorization that Sections 4, 8, 9, 12, 14, 15 or 16 require from the owner
+in the current session. Rows up to and including `O78` keep their standing, in
+the text they had when this rule merged.
 
-An agent may merge a pull request that changes the ledger. The owner and
-agents may share one GitHub account, so the merge alone does not show who
-decided. The owner alone merges a row that decides or changes anything in
-Section 0, Section 6 or the Agent Roles Are Tool-Neutral section, or that
-decides something Sections 4, 8, 9, 12 or 16 require the owner to
-authorize. An agent's merge of such a row does not bind it. For every other
-row, an agent's merge binds the row as an agent decision.
+An agent may merge a pull request that changes the ledger only when all of
+these hold: the pull request changes only `docs/evidence/gate-ledger.md`,
+adds one row at the end of the decision table and edits no earlier row; the
+row is not reserved to the owner; the merging agent runs in a session other
+than the one that wrote the row or the pull request, and any independent
+review that the change's risk tier requires is done on the exact head; and
+the owner has authorized this merge as a mutation under Sections 12 and 16.
+The owner and agents may share one GitHub account, so the merge alone does
+not show who decided: the "Decided by" cell of an agent-merged row starts
+with "Agent decision" and names the merging role, model and session.
+
+A row is reserved to the owner when it records or changes a decision that
+this contract or `docs/plan-and-phase-standard.md` assigns to the owner, such
+as a plan approval or activation, a scoped exception, an owner-approved
+reason, a split or redesign, a change of cap, budget or risk tier, a closure,
+or a decision on a residual-risk row; when it decides or changes anything in
+Section 0, Section 6 or the Agent Roles Are Tool-Neutral section; or when it
+changes this file, the plan standard, a validator with its pins, hashes or
+manifest, CODEOWNERS, branch protection or a harness adapter, this section
+included. When it is unclear whether a row is reserved, it is. The owner
+alone merges a reserved row, and an agent's merge of one does not bind it.
+
+An agent decision ranks below the owner's explicit requirements wherever
+Section 0 ranks ledger decisions, satisfies no requirement for an
+owner-approved decision, and the owner may withdraw it by a later row that
+names it.
 
 ## Maturity Register
 

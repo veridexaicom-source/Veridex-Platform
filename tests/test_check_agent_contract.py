@@ -450,6 +450,65 @@ def test_the_floor_covers_exactly_the_manifest_sentences(contract):
     assert set(checker.FLOOR) == {e["id"] for e in manifest(root, checker)["required_sentences"]}
 
 
+# Ledger row O86: the Governing Decisions rule for agent merges (review findings of PR 690).
+GOVERNING_DECISIONS_PINS = [
+    "o86-merge-step",
+    "o86-never-replaces-owner-authorization",
+    "o86-agent-merge-conditions",
+    "o86-reserved-rows",
+    "o86-agent-decision-rank",
+]
+
+
+@pytest.mark.parametrize("sentence_id", GOVERNING_DECISIONS_PINS)
+def test_o86_governing_decisions_pins_are_in_the_script_floor(contract, sentence_id):
+    checker, root = contract
+    assert sentence_id in checker.FLOOR
+    assert checker.FLOOR[sentence_id][0] == "## Governing Decisions"
+    data = manifest(root, checker)
+    next(e for e in data["required_sentences"] if e["id"] == sentence_id)["text"] = "On"
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert any(f"required sentence {sentence_id} is part of the script's floor" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize("sentence_id", GOVERNING_DECISIONS_PINS)
+def test_o86_deleting_a_governing_decisions_sentence_fails(contract, sentence_id):
+    checker, root = contract
+    text = next(e for e in manifest(root, checker)["required_sentences"] if e["id"] == sentence_id)["text"]
+    edit(root, "AGENTS.md", text, "")
+    assert any(f"required sentence {sentence_id}: not present" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize("sentence_id", GOVERNING_DECISIONS_PINS)
+def test_o86_a_consistent_weakening_is_refused_by_the_floor(contract, sentence_id):
+    """AGENTS.md and the manifest sentence changed together, then the generator run: the floor still stops it."""
+    checker, root = contract
+    data = manifest(root, checker)
+    entry = next(e for e in data["required_sentences"] if e["id"] == sentence_id)
+    weakened = entry["text"].replace("owner", "agent", 1)
+    assert weakened != entry["text"]
+    edit(root, "AGENTS.md", entry["text"], weakened)
+    entry["text"] = weakened
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    errors = checker.write_manifest()
+    assert any(f"required sentence {sentence_id} is part of the script's floor" in e for e in errors)
+
+
+def test_o86_reserved_rows_paragraph_names_the_owner_only_cases(contract):
+    checker, root = contract
+    text = next(e for e in manifest(root, checker)["required_sentences"] if e["id"] == "o86-reserved-rows")["text"]
+    for phrase in (
+        "plan approval or activation",
+        "scoped exception",
+        "owner-approved\nreason",
+        "Section 0, Section 6 or the Agent Roles Are Tool-Neutral section",
+        "this section\nincluded",
+        "When it is unclear whether a row is reserved, it is.",
+        "The owner\nalone merges a reserved row",
+    ):
+        assert phrase in text, phrase
+
+
 # Iteration 5: review findings T2-1, S4-1, S4-2, S4-3.
 
 

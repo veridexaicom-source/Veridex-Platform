@@ -15,12 +15,12 @@
     {
       "heading": "## Agent Roles Are Tool-Neutral",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "68968986ea4a1cc0a6f64493f074ed31d3ef91855993ee13814a45c0cd1ff713"
+      "sha256": "bb70ee1acb5bb84629bdd81687fec588fb4928364b6822252fdd75adee5bde64"
     },
     {
       "heading": "## Governing Decisions",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "a8efe254bfcf0b09b2d2a5c1820d510410c207217004f09accf1d88d9801ac78"
+      "sha256": "92e6e8fe189708b04b5de14188004bd05bbdd959ed074794bd0d8ebf2ac38bf3"
     },
     {
       "heading": "## Maturity Register",
@@ -249,9 +249,29 @@
       "text": "Record and look up governing decisions in the append-only decision ledger at\n`docs/evidence/gate-ledger.md`. Under decision `O48` it is the single\nrepository-wide ledger, covering `O1`–`O47` and every later decision. The plan\nstandard's own wording on ADRs is unchanged. Never infer decisions from code,\nmerged PRs, passing tests, or chat history; a decision exists only as a\nbinding ledger row."
     },
     {
-      "id": "o86-agent-may-merge-ledger",
+      "id": "o86-merge-step",
       "section": "## Governing Decisions",
-      "text": "An agent may merge a pull request that changes the ledger. The owner and\nagents may share one GitHub account, so the merge alone does not show who\ndecided. The owner alone merges a row that decides or changes anything in\nSection 0, Section 6 or the Agent Roles Are Tool-Neutral section, or that\ndecides something Sections 4, 8, 9, 12 or 16 require the owner to\nauthorize. An agent's merge of such a row does not bind it. For every other\nrow, an agent's merge binds the row as an agent decision."
+      "text": "2. The owner or an agent merges the pull request to `main`. Whoever merges\n   is the approver, that merge is the approver's authorization, and the row\n   now binds this contract."
+    },
+    {
+      "id": "o86-never-replaces-owner-authorization",
+      "section": "## Governing Decisions",
+      "text": "A row never replaces an\nauthorization that Sections 4, 8, 9, 12, 14, 15 or 16 require from the owner\nin the current session."
+    },
+    {
+      "id": "o86-agent-merge-conditions",
+      "section": "## Governing Decisions",
+      "text": "An agent may merge a pull request that changes the ledger only when all of\nthese hold: the pull request changes only `docs/evidence/gate-ledger.md`,\nadds one row at the end of the decision table and edits no earlier row; the\nrow is not reserved to the owner; the merging agent runs in a session other\nthan the one that wrote the row or the pull request, and any independent\nreview that the change's risk tier requires is done on the exact head; and\nthe owner has authorized this merge as a mutation under Sections 12 and 16.\nThe owner and agents may share one GitHub account, so the merge alone does\nnot show who decided: the \"Decided by\" cell of an agent-merged row starts\nwith \"Agent decision\" and names the merging role, model and session."
+    },
+    {
+      "id": "o86-reserved-rows",
+      "section": "## Governing Decisions",
+      "text": "A row is reserved to the owner when it records or changes a decision that\nthis contract or `docs/plan-and-phase-standard.md` assigns to the owner, such\nas a plan approval or activation, a scoped exception, an owner-approved\nreason, a split or redesign, a change of cap, budget or risk tier, a closure,\nor a decision on a residual-risk row; when it decides or changes anything in\nSection 0, Section 6 or the Agent Roles Are Tool-Neutral section; or when it\nchanges this file, the plan standard, a validator with its pins, hashes or\nmanifest, CODEOWNERS, branch protection or a harness adapter, this section\nincluded. When it is unclear whether a row is reserved, it is. The owner\nalone merges a reserved row, and an agent's merge of one does not bind it."
+    },
+    {
+      "id": "o86-agent-decision-rank",
+      "section": "## Governing Decisions",
+      "text": "An agent decision ranks below the owner's explicit requirements wherever\nSection 0 ranks ledger decisions, satisfies no requirement for an\nowner-approved decision, and the owner may withdraw it by a later row that\nnames it."
     }
   ],
   "ledger_rows": [
