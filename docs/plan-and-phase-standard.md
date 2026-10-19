@@ -6,9 +6,9 @@
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
 | Version | `4.0.0` |
-| Status | `PENDING ACTIVATION` — not in force. Version 3.0.0, as at commit `1ab7c47d0dd149e1f0ac840f870c0073aed99a6f`, governs until an activation pull request makes this `ACTIVE`. Activation needs a binding gate-ledger row, validator alignment for Sections 6, 9, 11, 14 and 18 (Section 11), and the downstream wording check in Section 13.1 |
+| Status | `ACTIVE` — in force under gate-ledger row O79. A scoped exception to the Section 11 sentence that requires validator enforcement before `ACTIVE` covers the rules of Sections 6, 9, 11, 14 and 18 that no validator checks yet; those rules are review-enforced under O79 until the exception ends (see O79 for its terms and expiry) |
 | Owner | Platform Engineering |
-| Effective date | Not yet effective; the UTC committer date of the merge commit of the activation pull request (Section 13.1) |
+| Effective date | 2026-10-18T22:14:28Z, the committer time of merge commit `3a75f034`, as stated in gate-ledger row O79 |
 | Supersedes | On activation: `VERIDEX-PLAN-STANDARD` 3.0.0, `docs/planning-standard.md`, `docs/templates/plan-and-phase-template.md` |
 | Change authority | Repository owner through a reviewed pull request |
 
