@@ -1,0 +1,76 @@
+schema: 1
+plan: VERIDEX-AGENT-LESSONS
+scopes: [AL]
+entries:
+  - id: D.AL.1
+    title: Lesson format and folder contract
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: D1
+  - id: D.AL.2
+    title: Lessons linter, mutation tests and CI step
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: D2
+  - id: D.AL.3
+    title: Read, rank and write policy text, and CODEOWNERS for the lessons paths
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: D3
+  - id: D.AL.4
+    title: Adversarial review of the linter, policy text and CODEOWNERS
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: D4
+  - id: D.AL.5
+    title: Owner-approved seed of lessons
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: D5
+  - id: D.AL.6
+    title: Cross-harness drill
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: D6
+  - id: EG.AL.1
+    title: Lesson contract defines every field, cap, prohibited class and retirement rule
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: EG1
+  - id: EG.AL.2
+    title: Linter fails every mutation and passes the baseline
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: EG2
+  - id: EG.AL.3
+    title: AGENTS.md carries the read, rank, write and stale-checkout rules; CODEOWNERS lists the new paths
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: EG3
+  - id: EG.AL.4
+    title: Tier 2 and security review of the linter and policy text with no open material finding
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: EG4
+  - id: EG.AL.5
+    title: Each seeded lesson is owner-approved, traceable and lint-clean
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: EG5
+  - id: EG.AL.6
+    title: Two harnesses cite each other's lessons and a conflicting lesson stops the agent
+    scope: AL
+    claimed_by: docs/governance/agent-lessons-plan.md
+    status: active
+    alias_of: EG6
