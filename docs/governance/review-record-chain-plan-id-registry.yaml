@@ -1,0 +1,44 @@
+schema: 1
+plan: VERIDEX-REVIEW-RECORD-CHAIN
+scopes: [RRC]
+entries:
+  - id: D.RRC.1
+    title: Review record chain contract (was the record half of D.RRG.2)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
+  - id: D.RRC.2
+    title: Review record validator and gate rules with tests (was D.RRG.4)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
+  - id: D.RRC.3
+    title: Validator wired into the protected workflow (was D.RRG.5)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
+  - id: D.RRC.4
+    title: Independent review of the validator and the wired gate (was D.RRG.6)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
+  - id: EG.RRC.1
+    title: Contract maps every rule, schema present, not a plan (was the record half of EG.RRG.2)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
+  - id: EG.RRC.2
+    title: Validator baseline and mutation tests, started after the sibling gates (was EG.RRG.4)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
+  - id: EG.RRC.3
+    title: Wired gate blocks gated PRs without a record, check holds (was EG.RRG.5)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
+  - id: EG.RRC.4
+    title: Independent review of validator and wired gate holds (was EG.RRG.6)
+    scope: RRC
+    claimed_by: docs/governance/review-record-chain-plan.md
+    status: active
