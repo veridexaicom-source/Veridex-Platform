@@ -1,0 +1,54 @@
+schema: 1
+plan: VERIDEX-EXCEPTION-C-CLOSURE
+scopes: [EXC]
+entries:
+  - id: D.EXC.1
+    title: Second reviewer, deputy and branch protection for exception C (was D.RRG.1)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: D.EXC.2
+    title: Hardening contract (was the hardening half of D.RRG.2)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: D.EXC.3
+    title: Hardening specification and security review (was D.RRG.3)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: D.EXC.4
+    title: Hardened gate shell and live tests (was D.RRG.7)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: D.EXC.5
+    title: Owner final approval of the exception C closure (was D.RRG.8)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: EG.EXC.1
+    title: Independent ownership review enforced, live test (was EG.RRG.1)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: EG.EXC.2
+    title: Hardening contract complete and not a plan (was the hardening half of EG.RRG.2)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: EG.EXC.3
+    title: Hardening specification independently security-reviewed (was EG.RRG.3)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: EG.EXC.4
+    title: Shell rejects U1 to U4 routes in tests and live, security-reviewed (was EG.RRG.7)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
+  - id: EG.EXC.5
+    title: Owner final approval recorded in the ledger (was EG.RRG.8)
+    scope: EXC
+    claimed_by: docs/governance/exception-c-closure-plan.md
+    status: active
