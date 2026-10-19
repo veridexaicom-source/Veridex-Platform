@@ -7,6 +7,8 @@
 | Role | Tier 2 plan reviewer (adversarial) |
 | Reviewer | Separate session, model `claude-opus-5-5` (self-reported, not authenticated); the planner was `claude-sonnet-5-5`. Independence tier 2 (different model) by self-report |
 | Date | 2026-10-19 |
+| UTC start | 2026-10-19T15:55Z (approximate: the time the review was launched, taken from the session transcript) |
+| Pass type | Full Context Review (first review of revision 2) |
 | Standard | `VERIDEX-PLAN-STANDARD` 4.0.0 |
 | Verdict | **REQUEST CHANGES** (five material findings) |
 

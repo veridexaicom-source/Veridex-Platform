@@ -7,6 +7,8 @@
 | Role | Tier 2 plan reviewer (adversarial) |
 | Reviewer | Separate session, model `claude-opus-5-5` (self-reported); the planner was `claude-sonnet-5-5`. Independence tier 2 by self-report |
 | Date | 2026-10-19 |
+| UTC start | 2026-10-19T16:03Z (approximate: the time the review was launched, taken from the session transcript) |
+| Pass type | Full Context Review (fresh session) |
 | Verdict | **REQUEST CHANGES** (two material findings F1 and F2, both from the M4 fix being incomplete) |
 
 Iteration 1 findings M1, M2, M3, M5, N1 to N7 and OQ-1/OQ-2 were closed or reduced to wording. M2 was checked by simulation: a new `## Shared Lessons` section before `## Governing Principle`, declared by hand in the manifest, passes `check-agent-contract.py`, changes no existing part hash, and leaves `files` and `required_sentences` identical.
