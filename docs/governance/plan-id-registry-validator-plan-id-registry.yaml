@@ -28,7 +28,7 @@ entries:
     claimed_by: docs/governance/plan-id-registry-validator-plan.md
     status: active
   - id: EG.IDR.1
-    title: Every Section 6 bullet maps to a rule or a reviewer duty
+    title: Every Section 6 bullet maps to a rule ID or an A3 entry
     scope: IDR
     claimed_by: docs/governance/plan-id-registry-validator-plan.md
     status: active
