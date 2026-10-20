@@ -16,6 +16,7 @@ FILES = {
     "profile": Path("docs/governance/agent-team-execution-profile-v5.md"),
     "workflow": Path("docs/build-workflow.md"),
     "agents": Path("AGENTS.md"),
+    "ledger": Path("docs/evidence/gate-ledger.md"),
 }
 ARCHIVE_SHA256 = "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3"
 CORE_HEADINGS = tuple(f"## {n}." for n in range(1, 13))
@@ -60,6 +61,11 @@ REQUIRED = {
         "`docs/plan-and-phase-standard.md` Section 6",
         "`docs/plan-and-phase-standard.md` Section 10",
         "loop in Section 7 of `docs/plan-and-phase-standard.md`",
+    ),
+    "ledger": (
+        "| O87 | 2026-10-20 | Activate `VERIDEX-PLAN-STANDARD` 5.0.0",
+        "https://github.com/veridexaicom-source/Veridex-Platform/pull/694",
+        "This is an owner-only activation decision; an agent must not merge it.",
     ),
 }
 
@@ -106,6 +112,11 @@ def check(root: Path) -> list[str]:
 
     if "PROPOSED" in text["standard"].split("## 1.", 1)[0]:
         errors.append(f"{FILES['standard']}: document control still marks the standard proposed")
+    decision_block = text["ledger"].split("## Open ordering conflicts", 1)[0]
+    if decision_block.count("\n| O87 |") != 1 or not decision_block.rstrip().endswith(
+        "This is an owner-only activation decision; an agent must not merge it. |"
+    ):
+        errors.append(f"{FILES['ledger']}: O87 must be the single final decision row")
     return errors
 
 

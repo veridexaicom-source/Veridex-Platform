@@ -52,3 +52,13 @@ def test_activation_or_role_weakening_fails_closed(tmp_path: Path) -> None:
     errors = validator.check(root)
     assert any("agent MUST NOT merge" in error for error in errors)
     assert any("Security Reviewer" in error for error in errors)
+
+
+def test_activation_ledger_row_removal_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    ledger = root / validator.FILES["ledger"]
+    ledger.write_text(
+        "\n".join(line for line in ledger.read_text(encoding="utf-8").splitlines() if not line.startswith("| O87 |")) + "\n",
+        encoding="utf-8",
+    )
+    assert any("O87" in error for error in validator.check(root))
