@@ -81,6 +81,16 @@ def test_duplicate_activation_ledger_row_fails_closed(tmp_path: Path) -> None:
     assert any("found 2" in error for error in validator.check(root))
 
 
+def test_activation_row_must_fill_all_five_ledger_cells(tmp_path: Path) -> None:
+    # A four-cell row shifts its text into the Conflict column and leaves Decided by empty.
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    cells = [cell.strip() for cell in row.strip().strip("|").split(" | ")]
+    short = "| " + " | ".join(cells[:2] + cells[3:]) + " |"
+    edit_ledger(root, lambda text: text.replace(row, short, 1))
+    assert any("five cells" in error for error in validator.check(root))
+
+
 def test_activation_row_must_link_the_pull_request(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     edit_ledger(root, lambda text: text.replace(validator.ACTIVATION_ROW_PR, "https://example.invalid/pull/694", 1))

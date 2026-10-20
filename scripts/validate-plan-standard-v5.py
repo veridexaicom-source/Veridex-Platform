@@ -123,6 +123,11 @@ def check(root: Path) -> list[str]:
         errors.append(
             f"{FILES['ledger']}: exactly one decision row must activate Standard 5.0.0, found {len(rows)}"
         )
+    elif len(rows[0].strip().strip("|").split(" | ")) != 5:
+        errors.append(
+            f"{FILES['ledger']}: the activation row must have the table's five cells "
+            "(#, Date, Conflict, Decision, Decided by)"
+        )
     else:
         if ACTIVATION_ROW_PR not in rows[0].rsplit("|", 2)[-2]:
             errors.append(f"{FILES['ledger']}: the activation row's Decided by cell must link pull request #694")
