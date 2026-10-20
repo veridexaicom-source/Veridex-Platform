@@ -122,11 +122,11 @@ hold:
 - A pull request that touches `.github/`, `scripts/lint-*`, `scripts/check-*`, the contract manifest, CODEOWNERS or branch protection is owner-merged, because it can change what a required check does.
 - The agent never merges with `--admin`, `--auto` or `--rebase`, always sets `--match-head-commit` to the full head SHA, and writes in the merge body the pull request number, the full head SHA, the names of the required checks it found, and its own role, harness and model.
 
-The owner may give a standing merge instruction. It is a message typed directly in an interactive turn of the current session that says it is a standing merge instruction and states its expiry; a bare assent such as "yes" or "go ahead" never qualifies.
-While it is active, an agent may merge a pull request that the owner has not named, whichever agent or session wrote it, if its head branch is in this repository; every other condition of this section still applies, and only the condition that the owner names the pull request or the agent wrote it is replaced.
-The instruction ends when the owner revokes it, when the session ends, after 24 hours, or at its stated expiry, whichever is first; only the agent that received it acts on it, and a subagent or fork does not.
-The agent quotes the instruction in the merge body.
-A standing instruction never covers a pull request that touches an owner-merged path above, edits this section, or changes a Section 12 trigger area or a Section 14 security-controlling path; the owner must name such a pull request.
+The owner may give a standing merge instruction. It is a message typed directly in an interactive turn of the current session that says it is a standing merge instruction and states its expiry as a UTC time no more than 24 hours ahead; a bare assent such as "yes" or "go ahead" never qualifies.
+While it is active, an agent may merge a pull request that the owner has not named, whichever agent or session wrote it, if its head branch is in this repository (a branch opened by a bot or GitHub App only if the instruction names that bot); every other condition of this section still applies, and only the condition that the owner names the pull request or the agent wrote it is replaced.
+The instruction ends when the owner revokes it, when the session ends or is resumed, compacted or handed off, after 24 hours, or at its stated expiry, whichever is first; summarized, resumed or handed-off context does not carry it, and only the agent that received the message acts on it, not a subagent or fork.
+The agent quotes the instruction in the merge body, with the UTC time the owner sent it and its UTC expiry.
+A standing instruction never covers a pull request that touches an owner-merged path above or `docs/evidence/gate-ledger.md`, edits this section, is Tier A under the plan standard, changes a Section 12 trigger area or a Section 14 security-controlling path, or touches `gitops/`, `kubernetes/`, `ansible/`, `services/auth-service/`, a database migration or `*.sql` file, or a test that guards RLS or admission; if the agent cannot tell, the owner must name the pull request.
 It is not the authorization that Sections 4, 9, 12 or 15 require for an action that follows a merge, and Section 16 applies.
 
 A separate reviewer and the security pass are not conditions of an agent merge

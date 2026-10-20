@@ -1,0 +1,20 @@
+# Review round 2: Tier 2 and security, PR 701 head `b82bf647`
+
+Reviewers: Tier 2 reviewer and security reviewer, each Claude Code, claude-opus-5-5, read-only, separate
+sessions from each other and from the Builder (claude-sonnet-5-5). Both returned CHANGE_REQUEST.
+(A first security review attempt on claude-fable-5-1 failed on a usage limit and produced no findings.)
+Summary kept by the Builder; the full reports went to the Builder session.
+
+| # | Source | Severity | Finding | Answer in revision 2 |
+| --- | --- | --- | --- | --- |
+| 1 | Tier 2, security | High | Section 12/14 exclusion depended on the agent's judgment; Tier A work not excluded | Concrete path list, Tier A excluded, "if the agent cannot tell, the owner must name the pull request" |
+| 2 | Tier 2 | Medium | Row O91 example `services/` includes auth and RLS paths | Example changed to `apps/`, `packages/`, non-auth `services/` |
+| 3 | Tier 2, security | Medium/Low | Scope, quote and ledger-paragraph sentences unpinned; review record overstated | Three more sentences pinned with tests; round-1 record corrected |
+| 4 | Tier 2, security | Medium | 24-hour cap not auditable; session, resume, compaction, hand-off undefined | UTC expiry required; UTC time sent and expiry in the merge body; resume, compaction and hand-off end the instruction |
+| 5 | Security | Medium | Another agent's ledger PR could land under a standing instruction | `docs/evidence/gate-ledger.md` excluded |
+| 6 | Tier 2, security | Low | Row summary omitted end conditions and had no effective time | Row completed; effective time added |
+| 7 | Tier 2 | Low | Bot or GitHub App branches not addressed | Covered only if the instruction names the bot |
+
+Open (UNKNOWN): whether real compaction or resume keeps the owner's original turn visible; whether image-digest
+bumps for `services/` count as auth trigger areas in practice. Residual: required checks run the PR's own
+non-carved-out test code (O89 residual (b)). A fresh Tier 2 and security review of revision 2 are owed.

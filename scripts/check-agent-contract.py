@@ -105,9 +105,12 @@ FLOOR = {
     "agent-merge-section-12-mutation": ("## 12. High-Risk Operations", "802e85fda67723a6ee57823aa4d5e7caecca2bd554bcf52946af8ce3e5ace089"),
     "agent-merge-reads-required-checks": ("## Agent Merges During App Build", "d1a2b2c414efbec8615e0687f6fd6a0ee78adf7933148d8e8222127a045583ea"),
     "agent-merge-check-source": ("## Agent Merges During App Build", "ac3436dcc10c44a24da3142b63b01c937dee4f364d8184ed6e331b165703ed45"),
-    "agent-merge-standing-instruction-form": ("## Agent Merges During App Build", "1267b598170bfcf514eacc5db62991006e331d142a260a878b14c29be61174ae"),
-    "agent-merge-standing-instruction-expiry": ("## Agent Merges During App Build", "affb489ee377a578629044fdf7fb488a8a04d850581ba4ad453da8b71217390b"),
-    "agent-merge-standing-instruction-exclusions": ("## Agent Merges During App Build", "3e00cc050a4f629a203290e3814b71b6cf9413da8b9b598ffa1394fd08cf7d27"),
+    "agent-merge-standing-instruction-form": ("## Agent Merges During App Build", "ceec5196e942ed7682eb4a451887aa7bbac287f33701a3e03b34e94549a6f84b"),
+    "agent-merge-standing-instruction-expiry": ("## Agent Merges During App Build", "1f56c92fbd307c74b414fa11dff87a0a5682190bf7a46d970d8296fe481ee966"),
+    "agent-merge-standing-instruction-exclusions": ("## Agent Merges During App Build", "b1f9859854142d0a4d45d4031915f6f605c801308c3b2155c34631825e6cedad"),
+    "agent-merge-standing-instruction-scope": ("## Agent Merges During App Build", "3062074c4c360874029563191416b25c50b1ecda0992d8934e81ddd87e4d3c70"),
+    "agent-merge-standing-instruction-quote": ("## Agent Merges During App Build", "d0f34453981f1c80d034731af8672931725c3ec8b577c5466a2389c2897f8b9f"),
+    "o91-decision-ledger-rows": ("## Governing Decisions", "202a09d1b47cc93579dabf37f1c3c4e07f661e6abcd9111cf16d1b3223893ff2"),
 }
 HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]
