@@ -97,6 +97,19 @@ authorization that Sections 4, 8, 9, 12, 14, 15 or 16 require from the owner
 in the current session. Rows up to and including `O78` keep their standing, in
 the text they had when the rule of row `O78` merged.
 
+Add a decision-ledger row only for a repository-wide rule change, an accepted risk or
+exception, an expiry change, an ordering decision, an acknowledgement or acceptance
+of a review finding or a lowering of a risk tier where the plan standard requires a
+binding row, an owner decision that changes how agents must act in later sessions
+(such as a rule on merging, authority or review), or a matter another binding
+provision requires to be in the ledger. Routine merges, build progress, reviews,
+evidence, maturity updates and phase or unit closure need no decision-ledger row
+solely because they occurred; record them in their governing artifacts. This removes
+no entry that `docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires,
+including in the closed-gates and reopen tables of the gate ledger. A row holds the
+decision, scope, rollback and the approving pull request's link; put extended
+analysis in a linked artifact.
+
 ## Agent Merges During App Build
 
 While the application is being built, an agent may merge a pull request to
@@ -108,6 +121,13 @@ hold:
 - At merge time the agent reads `main`'s required status checks with `gh api` on the branch-protection endpoint and finds the list non-empty. Every listed check has a run that concluded `success` (not `skipped`, not `neutral`, not missing) on the pull request's exact head commit. After `git fetch origin` has fetched the head SHA and immediately before the merge, `git merge-base --is-ancestor origin/main` followed by the full head SHA exits 0. Each of those runs comes from the app that branch protection names for that check (any app if it names none, which the agent states in the merge body), and the list is not shorter than the list in the most recent merge commit on `main` whose body names required checks; if there is none, no comparison is made.
 - A pull request that touches `.github/`, `scripts/lint-*`, `scripts/check-*`, the contract manifest, CODEOWNERS or branch protection is owner-merged, because it can change what a required check does.
 - The agent never merges with `--admin`, `--auto` or `--rebase`, always sets `--match-head-commit` to the full head SHA, and writes in the merge body the pull request number, the full head SHA, the names of the required checks it found, and its own role, harness and model.
+
+The owner may give a standing merge instruction. It is a message typed directly in an interactive turn of the current session that says it is a standing merge instruction and states its expiry; a bare assent such as "yes" or "go ahead" never qualifies.
+While it is active, an agent may merge a pull request that the owner has not named, whichever agent or session wrote it, if its head branch is in this repository; every other condition of this section still applies, and only the condition that the owner names the pull request or the agent wrote it is replaced.
+The instruction ends when the owner revokes it, when the session ends, after 24 hours, or at its stated expiry, whichever is first; only the agent that received it acts on it, and a subagent or fork does not.
+The agent quotes the instruction in the merge body.
+A standing instruction never covers a pull request that touches an owner-merged path above, edits this section, or changes a Section 12 trigger area or a Section 14 security-controlling path; the owner must name such a pull request.
+It is not the authorization that Sections 4, 9, 12 or 15 require for an action that follows a merge, and Section 16 applies.
 
 A separate reviewer and the security pass are not conditions of an agent merge
 under this section. A merge does not set a maturity state: Specified and

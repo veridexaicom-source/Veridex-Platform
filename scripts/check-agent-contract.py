@@ -105,6 +105,9 @@ FLOOR = {
     "agent-merge-section-12-mutation": ("## 12. High-Risk Operations", "802e85fda67723a6ee57823aa4d5e7caecca2bd554bcf52946af8ce3e5ace089"),
     "agent-merge-reads-required-checks": ("## Agent Merges During App Build", "d1a2b2c414efbec8615e0687f6fd6a0ee78adf7933148d8e8222127a045583ea"),
     "agent-merge-check-source": ("## Agent Merges During App Build", "ac3436dcc10c44a24da3142b63b01c937dee4f364d8184ed6e331b165703ed45"),
+    "agent-merge-standing-instruction-form": ("## Agent Merges During App Build", "1267b598170bfcf514eacc5db62991006e331d142a260a878b14c29be61174ae"),
+    "agent-merge-standing-instruction-expiry": ("## Agent Merges During App Build", "affb489ee377a578629044fdf7fb488a8a04d850581ba4ad453da8b71217390b"),
+    "agent-merge-standing-instruction-exclusions": ("## Agent Merges During App Build", "3e00cc050a4f629a203290e3814b71b6cf9413da8b9b598ffa1394fd08cf7d27"),
 }
 HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]

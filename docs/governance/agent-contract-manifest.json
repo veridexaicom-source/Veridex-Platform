@@ -19,13 +19,13 @@
     },
     {
       "heading": "## Governing Decisions",
-      "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "0ce3583d9dc8351c4f21c6612bd5335ab06d2f86bcc4941304ec949cd4fb1fe8"
+      "declared_by": "O91",
+      "sha256": "2755c223b700bb4164770fbac9f0d053d8a63148958f667c93d23ee8be27f2ad"
     },
     {
       "heading": "## Agent Merges During App Build",
-      "declared_by": "O88",
-      "sha256": "39450affbf427522133a0158b874b810f1c66ce10e2f8ebd1e8781e605de1071"
+      "declared_by": "O91",
+      "sha256": "8b148644e956bffb04d322b5386906c545efe4b45cb0c0a3b81d4acf9d1f9d55"
     },
     {
       "heading": "## Maturity Register",
@@ -382,6 +382,21 @@
       "id": "agent-merge-check-source",
       "section": "## Agent Merges During App Build",
       "text": "Each of those runs comes from the app that branch protection names for that check (any app if it names none, which the agent states in the merge body), and the list is not shorter than the list in the most recent merge commit on `main` whose body names required checks; if there is none, no comparison is made."
+    },
+    {
+      "id": "agent-merge-standing-instruction-form",
+      "section": "## Agent Merges During App Build",
+      "text": "The owner may give a standing merge instruction. It is a message typed directly in an interactive turn of the current session that says it is a standing merge instruction and states its expiry; a bare assent such as \"yes\" or \"go ahead\" never qualifies."
+    },
+    {
+      "id": "agent-merge-standing-instruction-expiry",
+      "section": "## Agent Merges During App Build",
+      "text": "The instruction ends when the owner revokes it, when the session ends, after 24 hours, or at its stated expiry, whichever is first; only the agent that received it acts on it, and a subagent or fork does not."
+    },
+    {
+      "id": "agent-merge-standing-instruction-exclusions",
+      "section": "## Agent Merges During App Build",
+      "text": "A standing instruction never covers a pull request that touches an owner-merged path above, edits this section, or changes a Section 12 trigger area or a Section 14 security-controlling path; the owner must name such a pull request."
     }
   ],
   "ledger_rows": [
