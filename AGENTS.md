@@ -84,20 +84,81 @@ binding ledger row.
 1. An agent or the owner adds the decision as a new row at the end of the
    ledger's decision table, in a pull request. The row's "Decided by" cell
    links that pull request.
-2. The owner merges the pull request to `main`. That merge is the owner's
-   approval, and the row now binds this contract.
+2. The owner merges the pull request to `main`, or an agent executes that
+   merge under the rules below. That merge is the owner's approval, and the
+   row now binds this contract.
 
 Rows are append-only. To correct or reverse a row, add a new row that names
 the old ID; a row whose text changed after it merged no longer binds. A row
 that has not passed these steps is a proposal and does not outrank this
 contract, wherever Section 0 ranks ledger decisions. A row never replaces an
-authorization that Sections 4, 8, 9, 12 or 16 require from the owner in the
-current session. Rows up to and including `O78` keep their standing, in the
-text they had when this rule merged.
+authorization that Sections 4, 8, 9, 12, 14, 15 or 16 require from the owner
+in the current session. Rows up to and including `O78` keep their standing, in
+the text they had when the rule of row `O78` merged.
 
-An agent never merges a pull request that changes the ledger, even when it
-can. The owner and agents may share one GitHub account, so this rule, not
-GitHub, is what separates an owner decision from an agent's proposal.
+An agent never approves a row. It may execute the owner's merge of a pull
+request that changes the ledger only while this rule is active (below) and
+only when all of these hold: the row is of an agent-mergeable kind (below);
+the pull request changes only `docs/evidence/gate-ledger.md`, and its diff to
+that file is exactly one row added directly after the last row of the
+decision table; the agent runs in a session other than the one that wrote the
+row or the pull request and was not the builder or reviewer of any unit the
+row concerns; any independent review that the change's risk tier requires is
+recorded, in a file under `docs/evidence/` already merged to `main` or where
+the tier allows in the pull request description, with the full head SHA, the
+row ID, the kind of row, the earlier row it names and the result of a search
+of the ledger, `scripts/` and `.github/` for anything that reads that earlier
+row or the new row as a trigger, closing event, expiry, acceptance or
+activation; the owner has typed, in an interactive turn of the current
+session and after the agent showed the owner the full text of the added row,
+an authorization to merge pull request N, adding the row with a stated ID as
+an erratum or an evidence record, at the full 40-character head SHA, for one
+merge by one command (Sections 12 and 16; a button or text written by an
+agent never qualifies); and the agent merges with `gh pr merge --merge` or
+`--squash`, `--match-head-commit` set to that SHA, `--subject` and `--body`,
+never with `--rebase`, `--admin` or `--auto`, and writes in the body the
+owner's message and its time, the pull request number, the row ID and kind,
+the full head SHA, the review record's link, the activation check's result
+and its own role, harness and model. The agent acts in no role of the roles
+table, and its quote of the owner's message is a record, not a relay of an
+owner authorization. A merge by an agent that does not meet every one of
+these conditions does not bind the row. An agent that finds it has merged
+without meeting a condition tells the owner at once; the row is void until the
+owner adopts it by a later row, and a void row is evidence for no rule,
+exception or anchor.
+
+Only these kinds of row are agent-mergeable: an erratum, which corrects a
+typographical or formatting error in a named earlier row and changes no date,
+expiry, number, ID, identifier, hash, path, URL, version, condition or
+decision; and an evidence record, which names an earlier row and the retained
+evidence that bears on it (a path, a commit reachable from `main` and the
+SHA-256 of the file at that commit), states no conclusion and decides
+nothing. No earlier row, validator or script may treat the existence or the
+wording of an agent-mergeable row as a trigger, closing event, expiry,
+acceptance or activation. Every other row, including any row whose kind is
+unclear and every row that is one part of a decision made in several rows, is
+owner-only: the owner merges it by their own GitHub action, and an agent that
+doubts the kind does not merge it.
+
+The rule is inactive until the owner merges a ledger row that says in so many
+words that it activates the rule of row `O86`, is a later row than `O86`, and
+names the workflow file, the job, the required status-check context and the
+script (with its SHA-256) of a check that runs, not path-filtered and failing
+closed, on every pull request that changes the ledger. For a pull request
+whose diff to `docs/evidence/gate-ledger.md` is exactly one row added
+directly after the last row of the decision table, with an ID higher than
+every earlier ID, a "Decided by" cell that links the pull request, only
+printable ASCII in the row, no HTML tag, character reference or link title in
+it, and the fixed template that the activation row names for the row's kind,
+the check concludes `success` and says so; for any other change to the ledger
+the check fails or marks the change owner-only, as the activation row says,
+together with how the owner then merges it. The rule is active only while
+that check is a required status check of `main` and has concluded `success`,
+not `skipped`, with that statement on the exact head; the agent confirms both
+with `gh` at merge time. When the rule is not active, no agent merges a pull
+request that changes the ledger. The owner and agents may share one GitHub
+account, so these rules, not GitHub, are what separate an owner decision from
+an agent's proposal.
 
 ## Maturity Register
 
