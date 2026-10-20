@@ -31,7 +31,6 @@ import json
 from pathlib import Path
 import re
 import sys
-import unicodedata
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,21 +101,24 @@ PLACEHOLDER = re.compile(
     r"\b(?:TODO|TBD|FIXME|XXX|PLACEHOLDER)\b|lorem ipsum|\[(?:insert|placeholder|todo)\b|<(?:insert|placeholder)\b|\{\{|\}\}",
     re.IGNORECASE,
 )
-# Markup that can hide, visually delete or demote a pinned sentence while it stays in the file.
-# AGENTS.md uses none of these today; reword the text rather than use them. Each entry is
-# (pattern, what it refuses, how to fix it).
-HIDING_MARKUP = (
-    (re.compile(r"<[A-Za-z/!?]"), "HTML tags", "write the text in plain Markdown"),
-    (re.compile(r"~"), "the tilde character (single or double tilde strikes text out)", "write 'about' instead of '~'"),
-    (re.compile(r"\t|^ {4,}\S", re.MULTILINE), "tabs and indented code blocks", "use no tabs and no indent of 4 or more spaces"),
-    (re.compile(r"^ {0,3}>", re.MULTILINE), "block quotes", "write a normal paragraph"),
-    (re.compile(r"^ {1,3}(?:`{3}|~{3})", re.MULTILINE), "indented code fences", "start a fence in column 0"),
-    (re.compile(r"^ {0,3}\[[^\]]*\]:", re.MULTILINE), "link reference and footnote definitions", "use an inline link"),
-    (re.compile(r"!\[|\]\([^)]*\s[\"'(]"), "images and links with a title", "use a plain inline link"),
-    (re.compile(r"&#|\$\$"), "character references and display math", "write the character itself"),
+# AGENTS.md may use only the Markdown subset below. Anything else is refused, so no form of
+# markup can hide, strike out or demote a pinned sentence. Every pattern is anchored or
+# stops at the next bracket, so the check is linear in the size of the input.
+# To use a new character or construct, change this validator in a reviewed change.
+ALLOWED_NON_ASCII = "\u2013\u2014\u2192\u2264\u00a7"  # en dash, em dash, arrow, <=, section sign
+DISALLOWED_CHARACTER = re.compile(r"[^\x20-\x7e\n" + ALLOWED_NON_ASCII + r"]|[<>~$\\]")
+DISALLOWED_SEQUENCE = (
+    (re.compile(r"&[A-Za-z0-9#]+;"), "character references"),
+    (re.compile(r"`{3}"), "code fences"),
+    (re.compile(r"!\["), "images"),
+    (re.compile(r"\](?!\([A-Za-z0-9_./#-]+\))"), "a ']' that does not end a plain link (a link title or reference)"),
+    (re.compile(r"\[(?![^\[\]]*\]\([A-Za-z0-9_./#-]+\))"), "a '[' that does not start a plain link"),
 )
-TABLE_ROW = re.compile(r"^\|.*\|\s*$")
-UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
+LINE_START = r"(?:[A-Za-z0-9`(\[]|\*\*[^*\s])"
+PROSE_LINE = re.compile(r" {0,3}(?:(?:- |[0-9]{1,3}\. )?" + LINE_START + r"|#{1,6} " + LINE_START + r").*")
+TABLE_LINE = re.compile(r"\|(?:[^|\n]*\|)+")
+TABLE_DELIMITER = re.compile(r"\|(?: ?:?-{3,}:? ?\|)+")
+MAX_REPORTED = 20
 VERSION = re.compile(r"^\*\*Version:\*\* (\d+)\.(\d+)\b", re.MULTILINE)
 LEDGER_ROW = re.compile(r"^\| O\d+ \|", re.MULTILINE)
 WORDING_NAME = re.compile(r"lf-wording(?:-\d+)?\.md")
@@ -229,26 +231,61 @@ def check_structure(parts: list[tuple[str, str]], text: str, manifest: dict, err
         errors.append(f"{AGENTS}: placeholder text '{match.group(0)}'")
     if "<!--" in text:
         errors.append(f"{AGENTS}: HTML comments are not allowed (they can hide text from readers)")
-    for pattern, name, fix in HIDING_MARKUP:
-        if pattern.search(text):
-            errors.append(f"{AGENTS}: {name} are not allowed (they can hide or visually delete text from readers); {fix}")
-    if any(unicodedata.category(char) == "Cf" for char in text):
-        errors.append(f"{AGENTS}: invisible format characters (zero-width, bidirectional) are not allowed")
-    errors.extend(check_table_cells(text))
+    errors.extend(check_markdown_subset(text))
 
 
-def check_table_cells(text: str) -> list[str]:
-    """A table body row with more cells than its header hides the extra cells from readers."""
+def check_markdown_subset(text: str) -> list[str]:
     errors: list[str] = []
-    width = 0
-    for number, line in enumerate(text.split("\n"), 1):
-        if not TABLE_ROW.match(line):
-            width = 0
-            continue
-        cells = len(UNESCAPED_PIPE.findall(line)) - 1
-        width = width or cells
-        if cells != width:
-            errors.append(f"{AGENTS}:{number}: table row has {cells} cells, its header has {width} (extra cells are hidden from readers)")
+    line_starts = [0]
+    for match in re.finditer("\n", text):
+        line_starts.append(match.end())
+
+    def line_number(offset: int) -> int:
+        low, high = 0, len(line_starts)
+        while high - low > 1:
+            middle = (low + high) // 2
+            if line_starts[middle] <= offset:
+                low = middle
+            else:
+                high = middle
+        return low + 1
+
+    for match in DISALLOWED_CHARACTER.finditer(text):
+        errors.append(f"{AGENTS}:{line_number(match.start())}: character U+{ord(match.group(0)):04X} is not in the allowed set (invisible, markup or HTML characters)")
+        if len(errors) >= MAX_REPORTED:
+            return errors
+    for pattern, name in DISALLOWED_SEQUENCE:
+        for match in pattern.finditer(text):
+            errors.append(f"{AGENTS}:{line_number(match.start())}: {name} are not allowed (they can hide or visually delete text); use plain text and plain inline links")
+            if len(errors) >= MAX_REPORTED:
+                return errors
+    if errors:
+        return errors
+    lines = text.split("\n")
+    in_table = False
+    for number, line in enumerate(lines, 1):
+        if line.startswith("|"):
+            if not TABLE_LINE.fullmatch(line):
+                errors.append(f"{AGENTS}:{number}: table row must start and end with '|' and use no other markup")
+            elif not in_table:
+                if number > 1 and lines[number - 2] != "":
+                    errors.append(f"{AGENTS}:{number}: a table must follow a blank line")
+                if number >= len(lines) or not TABLE_DELIMITER.fullmatch(lines[number]) or line.count("|") != lines[number].count("|"):
+                    errors.append(f"{AGENTS}:{number}: a table needs a delimiter row with the same number of cells as its header")
+                width = line.count("|")
+            elif line.count("|") != width:
+                errors.append(f"{AGENTS}:{number}: table row has {line.count('|') - 1} cells, its header has {width - 1} (extra cells are hidden from readers)")
+            in_table = True
+        else:
+            if in_table and line != "":
+                errors.append(f"{AGENTS}:{number}: a table must be followed by a blank line")
+            in_table = False
+            if line != "" and not PROSE_LINE.fullmatch(line):
+                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a heading, '- ' or 'N. ' item, or plain text starting with a letter, digit, backtick, '(', '[' (plain link) or bold; indent at most 3 spaces; no '|')")
+        if "|" in line and not line.startswith("|"):
+            errors.append(f"{AGENTS}:{number}: '|' is allowed only in table rows")
+        if len(errors) >= MAX_REPORTED:
+            break
     return errors
 
 
