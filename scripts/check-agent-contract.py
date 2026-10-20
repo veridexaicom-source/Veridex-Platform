@@ -109,14 +109,16 @@ ALLOWED_NON_ASCII = "\u2013\u2014\u2192\u2264\u00a7"  # en dash, em dash, arrow,
 DISALLOWED_CHARACTER = re.compile(r"[^\x20-\x7e\n" + ALLOWED_NON_ASCII + r"]|[<>~$\\]")
 DISALLOWED_SEQUENCE = (
     (re.compile(r"&[A-Za-z0-9#]+;"), "character references"),
-    (re.compile(r"`{3}"), "code fences"),
+    (re.compile(r"`{2}"), "code fences and double-backtick code spans"),
     (re.compile(r"!\["), "images"),
     (re.compile(r"\](?!\([A-Za-z0-9_./#-]+\))"), "a ']' that does not end a plain link (a link title or reference)"),
     (re.compile(r"\[(?![^\[\]]*\]\([A-Za-z0-9_./#-]+\))"), "a '[' that does not start a plain link"),
 )
-LINE_START = r"(?:[A-Za-z0-9`(\[]|\*\*[^*\s])"
-PROSE_LINE = re.compile(r" {0,3}(?:- |[0-9]{1,3}\. )?" + LINE_START + r".*|#{2,6} " + LINE_START + r".*")
-ORDERED_CODE = re.compile(r" {0,3}(?:- )?[0-9]{1,9}[.)] {2,}")
+# Text after a list marker (or at the start of a paragraph) must not itself start with another
+# marker: "1. 1.     text" or "1. # x" would nest a code block or heading inside the item.
+TEXT_START = r"(?:[A-Za-z`(\[]|\*\*[^*\s]|[0-9](?![0-9]{0,8}[.)](?: |$)))"
+HEADING_TEXT_START = r"(?:[A-Za-z0-9`(\[]|\*\*[^*\s])"
+PROSE_LINE = re.compile(r" {0,3}(?:(?:- |[0-9]{1,9}[.)] )?" + TEXT_START + r".*)|#{2,6} " + HEADING_TEXT_START + r".*")
 TABLE_LINE = re.compile(r"\|(?:[^|\n]*\|)+")
 TABLE_DELIMITER = re.compile(r"\|(?: ?:?-{3,}:? ?\|)+")
 MAX_REPORTED = 20
@@ -286,16 +288,14 @@ def check_markdown_subset(text: str) -> list[str]:
             in_table = False
             title = number == 1 and line.startswith("# ") and PROSE_LINE.fullmatch("#" + line) is not None
             if line != "" and not title and not PROSE_LINE.fullmatch(line):
-                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a '## ' to '###### ' heading, '- ' or 'N. ' item, or plain text starting with a letter, digit, backtick, '(', '[' (plain link) or bold; indent at most 3 spaces; no '|'; the title '# ' only on line 1)")
-            elif ORDERED_CODE.match(line):
-                errors.append(f"{AGENTS}:{number}: a numbered item marker followed by two or more spaces renders as a code block; use one space")
+                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a '## ' to '###### ' heading, '- ' or 'N. ' item (one space after the marker), or plain text starting with a letter, a digit that is not a list marker, backtick, '(', '[' (plain link) or bold; indent at most 3 spaces; no '|'; the title '# ' only on line 1)")
         if line.count("`") % 2:
             errors.append(f"{AGENTS}:{number}: an odd number of backticks can turn following lines into one code span; close the span on the same line")
         if "|" in line and not line.startswith("|"):
             errors.append(f"{AGENTS}:{number}: '|' is allowed only in table rows")
         if len(errors) >= MAX_REPORTED:
             break
-    return errors
+    return errors[:MAX_REPORTED]
 
 
 def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:

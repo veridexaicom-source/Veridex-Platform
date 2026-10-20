@@ -686,6 +686,15 @@ HIDING_MUTATIONS = [
     ("ordered_paren_marker_five_spaces", PINNED_BULLET, "1)     Least privilege by default."),
     ("nested_ordered_marker_five_spaces", PINNED_BULLET, "- 1.     Least privilege by default."),
     ("ordered_marker_two_spaces", PINNED_BULLET, "1.  Least privilege by default."),
+    ("nested_ordered_markers", PINNED_BULLET, "1. 1.     Least privilege by default."),
+    ("ordered_then_bullet_code", PINNED_BULLET, "1. -     Least privilege by default."),
+    ("bullet_then_two_ordered_markers", PINNED_BULLET, "- 1. 1.     Least privilege by default."),
+    ("ordered_paren_twice", PINNED_BULLET, "1) 1)     Least privilege by default."),
+    ("ordered_then_star", PINNED_BULLET, "1. *     Least privilege by default."),
+    ("heading_inside_list_item", PINNED_BULLET, "1. # Superseded"),
+    ("section_heading_inside_list_item", PINNED_BULLET, "1. ## 12. High-Risk Operations"),
+    ("rule_inside_list_item", PINNED_BULLET, "1. ***"),
+    ("double_backtick_span", PINNED_BULLET, "- ``Least privilege\nby default.``"),
     ("indented_heading", PINNED_BULLET, "\n\n ## Superseded\n\n{s}"),
     ("title_heading_mid_file", PINNED_BULLET, "\n\n# Superseded\n\n{s}"),
     ("odd_backticks_open_a_code_span", PINNED_BULLET, "- Least privilege `by default."),
@@ -784,6 +793,13 @@ def test_a_subset_error_names_the_line_and_the_fix():
 def test_the_error_list_is_capped():
     checker = load_checker()
     assert len(checker.check_markdown_subset("~\n" * 10_000)) == checker.MAX_REPORTED
+    assert len(checker.check_markdown_subset("@bad line\n" * 10_000)) == checker.MAX_REPORTED
+
+
+@pytest.mark.parametrize("line", ["1.5 meters is a length.", "2026-10-19 is a date.", "1h is an hour.", "## 12. High-Risk Operations", "10. A ten."])
+def test_digits_that_do_not_form_a_list_marker_are_allowed(line):
+    checker = load_checker()
+    assert checker.check_markdown_subset(f"# Title\n\n{line}\n") == []
 
 
 PATHOLOGICAL = {
