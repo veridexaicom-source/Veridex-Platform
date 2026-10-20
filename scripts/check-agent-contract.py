@@ -82,7 +82,7 @@ FLOOR = {
     "o48-governing-decisions": ("## Governing Decisions", "4a25c66b0731c94ba1382532c2815ebfb91ea59b62482a6866b4547ba2be0486"),
     "o86-lead-in": ("## Governing Decisions", "b80c0984c4985f851f64d31d01ee0b6084c110bbad28084871497763cce0c632"),
     "o86-step-1": ("## Governing Decisions", "ab8c49040947e880390dd2701f73d55ca3f7520ac6883d95f307f4733a6a3e2d"),
-    "o86-step-2": ("## Governing Decisions", "11e0a2959d76d7e3ae7e1e9a029156babf0666f6201db58e8d00089d95052a8d"),
+    "o86-step-2": ("## Governing Decisions", "7987403d4ea1c0010ccb2a84cc78bfee14eaf5417ea1098f2865afc3f37536e7"),
     "o86-append-only": ("## Governing Decisions", "a685a88df54d3c05f24a7ee760f72ded9925b27830e387503fce3c3c9f0268ab"),
     "o86-never-replaces-owner-authorization": ("## Governing Decisions", "67be507d87a17b54c979bd516342517390d8b292bbb2953b72bd5168fa355d6d"),
     "o86-rows-up-to-o78": ("## Governing Decisions", "32d1aec32eb574598191f82d34238f1b05907fc4969c6b7ade4ca71528a41a12"),
@@ -98,6 +98,13 @@ FLOOR = {
     "agent-merge-owner-edits-section": ("## Agent Merges During App Build", "e4f3981fcb28b7d085d4679d7c6f38a0d168cddca82a922430e7b6ec7552dd5c"),
     "agent-merge-section-12-exception": ("## 12. High-Risk Operations", "bbd0345f3dbbd2bcff88ddfd794c476f66a1e1436d0d8dc9d705215bddbc0add"),
     "agent-merge-not-an-approval": ("## Agent Roles Are Tool-Neutral", "ccc5a672ba4947b5f3e1cf6df609c3dcb89d3fcc05109344fb4f69c68e59db45"),
+    "agent-merge-not-a-draft": ("## Agent Merges During App Build", "ed62d49dda896982c30668aea1531b9c627a64aee512120341367d90092042b3"),
+    "agent-merge-success-on-head": ("## Agent Merges During App Build", "b687dd8b5eafebabd670d4c290ba1345e8732cb312d3778c3b9281ff4f4cc964"),
+    "agent-merge-ancestor-check": ("## Agent Merges During App Build", "ec009a49a25a11a35aa400673a70fdbc7024475b4afd8327d91f3df7ca48139e"),
+    "agent-merge-append-only": ("## Agent Merges During App Build", "4cdab6c08c956e15341653076d4f67c6ca20d88deaffbfaa1a6631fbee1cb88c"),
+    "agent-merge-section-12-mutation": ("## 12. High-Risk Operations", "802e85fda67723a6ee57823aa4d5e7caecca2bd554bcf52946af8ce3e5ace089"),
+    "agent-merge-reads-required-checks": ("## Agent Merges During App Build", "d1a2b2c414efbec8615e0687f6fd6a0ee78adf7933148d8e8222127a045583ea"),
+    "agent-merge-check-source": ("## Agent Merges During App Build", "ac3436dcc10c44a24da3142b63b01c937dee4f364d8184ed6e331b165703ed45"),
 }
 HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]
