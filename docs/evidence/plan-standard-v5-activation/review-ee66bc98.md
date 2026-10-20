@@ -1,0 +1,52 @@
+# Standard 5.0.0 activation (PR #694): independent reviews of head `ee66bc98`
+
+Role: the builder session recorded two independent review passes, each run by a separate
+subagent session with read-only access to a detached worktree of the head. Verdicts of both:
+**CHANGE_REQUESTED**. No Critical or High findings. Both verdicts are stale for any later head.
+This is not an owner approval and is not a merge recommendation.
+
+## Tier 2 plan review (Reviewer role)
+
+Attacks tried: stale citations after the section renumbering; weakening the standard in place with
+the bundle validator alone; rewriting the effective-time rule; editing, duplicating, fencing or
+commenting the activation ledger row; editing maturity definitions on either side; CI wiring gaps;
+comparing 4.0.0 Sections 10, 11, 13.1 and 18 with 5.0.0 for undisclosed relaxations; whether the
+activation can satisfy its own Section 12; stdlib shadowing; cwd-relative template path.
+
+| ID | Finding | Resolution |
+| --- | --- | --- |
+| I1 | Ledger row O87 item (2) omits relaxed controls: target-bound PR maturity evidence; two-pass non-material stop; UNCONFIRMED findings not consuming an iteration; BLOCKED_OSCILLATION for core packets; iteration-record fields (pass type, delta scope, cost) | Fixed: items (h) to (l) added to O87 and `ACTIVATION_ROW_SHA256` moved |
+| I2 | `lint-plan-template.py` accepts any table row naming a state | Fixed: a table header must list Capability and the six states in order; test added |
+| S1 | Bundle validator does not pin the standard | Fixed: `PINS["standard"]` added (same hash as `check-build-phase-adapters.py`) |
+| S2 | `CANONICAL_TEMPLATE` is cwd-relative | Fixed: rooted at `REPO_ROOT` |
+| S3 | "UTC committer time" is undefined for a rebase merge | Open: standard text change; needs a re-pin and owner decision |
+| S4 | Standard Section 12 item 3 / Section 8 do not point at exception D | Open: standard text change |
+| S5 | Role-name check in `check_ledger` is a substring match | Open: redundant with the row hash; no change |
+| S6 | Validator requires exactly one row containing the activation sentence | Open: documented limitation, fails closed |
+| S7 | Profile Tier C security review vs Tier C cap of 1 | Open: one clarifying sentence in the profile; needs a re-pin |
+
+## Security review (Security Reviewer role)
+
+Attacks tried: weakening `AGENTS.md` or the standard while validators pass (blocked by whole-file and
+manifest pins); in-place edit of the 4.0.0 archive (blocked); archive path-tail bypass (blocked);
+ledger spoofing by duplicate ID, duplicate row, fence, comment, edited cells (blocked); CI path-filter
+gap (none found); workflow permission or injection changes (none); weakening of `AGENTS.md`
+Sections 4, 12, 16 (none); agent self-authorization of O87 (not by the text).
+
+| ID | Severity | Finding | Resolution |
+| --- | --- | --- | --- |
+| S1 | Medium | A file named `plan-and-phase-standard.md` anywhere bypasses plan linting | Fixed: the standard is recognised by exact resolved path; test added |
+| S2 | Low | A trailing `<!--` on a decision row hides later rows in rendered Markdown | Fixed: validator fails closed; test added |
+| S3 | Low | Unclosed or tilde fences hide ledger rows | Fixed: `~~~` handled; unclosed fence or comment at end of file fails; tests added |
+| S4 | Low | Per-state maturity lint weaker than before | Fixed with Tier 2 I2 |
+| S5 | Low | Stdlib-shadow check misses tagged extension modules and the repository root | Fixed: first name segment, root scanned; test added. Not done: `-I` on the other governance steps in `ci.yml` |
+| I2 | Info | CODEOWNERS gaps: `scripts/requirements-lint.txt`, wave6 lint and its test | Fixed: three entries added and covered by the code-owner test |
+| I1, I3 | Info | One account with code-owner review off makes owner-only rules unenforceable by tooling; Section 8 validators absent at activation | Open: accepted under exceptions C and D; the owner decides at merge |
+
+## Verification after the fixes (builder session, local)
+
+- `python -I scripts/validate-plan-standard-v5.py`, `scripts/check-agent-contract.py` and
+  `scripts/check-build-phase-adapters.py --strict` pass.
+- The CI plan-job pytest list (7 files): 617 passed.
+- `tests/test_wave6_network_deferral.py` (outside the CI plan-job list): 94 passed.
+- Both reviews still owe a re-review of the changed lines. Any further byte change makes it stale.

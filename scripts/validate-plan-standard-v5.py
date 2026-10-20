@@ -24,8 +24,9 @@ FILES = {
     "agents": Path("AGENTS.md"),
     "ledger": Path("docs/evidence/gate-ledger.md"),
 }
-# The standard, the workflow and AGENTS.md are pinned in check-build-phase-adapters.py.
+# The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
+    "standard": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
     "template": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
     "profile": "be4606304b4ffae10cfe1440c0b4be5106cf82b1a8b5ebc1ffd2757ccf299409",
@@ -84,7 +85,7 @@ REQUIRED = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/694"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "5de1f64b955536bf3edef33e0ed0f99b80eb034f461077bdd51cfe7ea2d0136e"
+ACTIVATION_ROW_SHA256 = "19051028e23051c0937016b57449cdd92f3c8203010d540f305083307a1d786b"
 DECISION_ROW = re.compile(r"^\| (O\d+) \|")
 
 
@@ -115,25 +116,32 @@ def maturity_meanings(block: str) -> dict[str, list[str]]:
     return meanings
 
 
-def ledger_rows(text: str) -> tuple[list[str], list[tuple[int, str]]]:
-    """Decision rows outside code fences and HTML comments, with their line numbers."""
+def ledger_rows(text: str) -> tuple[list[str], list[tuple[int, str]], list[str]]:
+    """Decision rows outside code fences and HTML comments, their line numbers and structural problems."""
     lines = text.splitlines()
     rows: list[tuple[int, str]] = []
+    problems: list[str] = []
     in_fence = in_comment = False
     for number, line in enumerate(lines):
         if in_comment:
             in_comment = "-->" not in line
             continue
-        if line.startswith("```"):
+        if line.lstrip(" ").startswith(("```", "~~~")):
             in_fence = not in_fence
             continue
         if in_fence:
             continue
         if DECISION_ROW.match(line):
+            if line.rfind("<!--") > line.rfind("-->"):  # a quoted marker is fine; an unclosed one hides later rows
+                problems.append(f"line {number + 1}: a decision row must not leave an HTML comment open")
             rows.append((number, line))
         elif line.rfind("<!--") > line.rfind("-->"):
             in_comment = True
-    return lines, rows
+    if in_fence:
+        problems.append("the file ends inside an unclosed code fence")
+    if in_comment:
+        problems.append("the file ends inside an unclosed HTML comment")
+    return lines, rows, problems
 
 
 def profile_roles(text: str) -> list[str]:
@@ -147,7 +155,8 @@ def profile_roles(text: str) -> list[str]:
 
 def check_ledger(text: dict[str, str], errors: list[str]) -> None:
     ledger = FILES["ledger"]
-    lines, rows = ledger_rows(text["ledger"])
+    lines, rows, problems = ledger_rows(text["ledger"])
+    errors.extend(f"{ledger}: {problem}" for problem in problems)
     seen: dict[str, int] = {}
     for _, line in rows:
         row_id = DECISION_ROW.match(line).group(1)  # type: ignore[union-attr]
@@ -201,9 +210,9 @@ def check_maturity_states(text: dict[str, str], errors: list[str]) -> None:
 
 
 def check_no_stdlib_shadow(root: Path, errors: list[str]) -> None:
-    for directory in ("scripts", "tests"):
+    for directory in (".", "scripts", "tests"):
         for entry in sorted((root / directory).glob("*")):
-            name = entry.stem if entry.is_file() else entry.name
+            name = entry.name.split(".")[0]  # also catches hashlib.abi3.so and tagged extension modules
             if name in sys.stdlib_module_names:
                 errors.append(f"{directory}/{entry.name}: shadows the standard library module {name}")
 

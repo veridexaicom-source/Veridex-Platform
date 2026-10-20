@@ -40,9 +40,12 @@ REQUIRED_HEADINGS = (
 
 EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
 CANONICAL_STANDARD = "plan-and-phase-standard.md"
-CANONICAL_TEMPLATE = Path("docs/templates/plan-and-closure-template-v5.md")
-COMPATIBILITY_POINTERS = {"planning-standard.md"}
 REPO_ROOT = Path(__file__).resolve().parents[1]
+CANONICAL_TEMPLATE = REPO_ROOT / "docs/templates/plan-and-closure-template-v5.md"
+# The standard is recognised by its exact path, never by its file name: a plan that
+# merely carries the name is linted as an ordinary plan.
+CANONICAL_STANDARD_PATH = (REPO_ROOT / "docs" / CANONICAL_STANDARD).resolve()
+COMPATIBILITY_POINTERS = {"planning-standard.md"}
 # Exact archived copies of earlier standards. They are historical records, not
 # plans: the activation bundle validator pins each one by SHA-256, so the bytes
 # cannot change without failing CI. Match the whole path under this repository,
@@ -73,7 +76,7 @@ def scaffold_fence(template: str) -> str:
 def validation_text(path: Path, text: str) -> str:
     if path.name == CANONICAL_TEMPLATE.name:
         return scaffold_fence(text)  # the scaffold is linted whenever the template itself changes
-    if path.name != CANONICAL_STANDARD:
+    if path.resolve() != CANONICAL_STANDARD_PATH:
         return without_fenced_code(text)
     try:
         template = CANONICAL_TEMPLATE.read_text(encoding="utf-8")
@@ -89,7 +92,7 @@ def is_plan(path: Path, text: str) -> bool:
         return False
     if path.resolve() in ARCHIVED_STANDARDS:
         return False
-    if path.name in (CANONICAL_STANDARD, CANONICAL_TEMPLATE.name):
+    if path.resolve() == CANONICAL_STANDARD_PATH or path.name == CANONICAL_TEMPLATE.name:
         return True
     if any(part.lower() in EXCLUDED_PARTS for part in path.parts):
         return False
@@ -138,9 +141,16 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
             r"(?ms)^##\s+7\.\s+Capability Maturity\s*$(.*?)(?=^##\s+|\Z)", text
         )
         for index, body in enumerate(maturity_sections, start=1):
-            for state in MATURITY_STATES:
-                if not re.search(rf"\|[^\n]*\b{state}\b[^\n]*\|", body):
-                    errors.append(f"Capability Maturity section {index} missing state column: {state}")
+            rows = [
+                [cell.strip() for cell in line.strip().strip("|").split("|")]
+                for line in body.splitlines()
+                if line.lstrip().startswith("|")
+            ]
+            if not any(row[:7] == ["Capability", *MATURITY_STATES] for row in rows):
+                errors.append(
+                    f"Capability Maturity section {index} must have a table whose header lists "
+                    f"Capability and the six states in order: {', '.join(MATURITY_STATES)}"
+                )
     else:
         # Plans that predate the canonical standard state the definitions once.
         for line in MATURITY_LINES:

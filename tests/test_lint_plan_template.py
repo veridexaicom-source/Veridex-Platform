@@ -163,7 +163,7 @@ def test_maturity_definitions_must_be_in_each_maturity_section(tmp_path: Path) -
     candidate.parent.mkdir()
     candidate.write_text(source.replace(definition, "Missing", 1) + "\n" + definition, encoding="utf-8")
     errors = lint_plan_template.check(candidate)
-    assert any("Capability Maturity section 1 missing state column" in error for error in errors)
+    assert any("Capability Maturity section 1 must have a table whose header lists" in error for error in errors)
 
 
 def test_canonical_plan_missing_new_contract_field_fails(tmp_path: Path) -> None:
@@ -296,3 +296,25 @@ def test_ci_command_is_the_one_the_workflow_runs() -> None:
     workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert 'lint-plan-template.py "${changed[@]}"' in workflow
     assert "lint-plan-template.py --require-canonical" in workflow and 'lint-plan-integrity.py "${changed[@]}"' in workflow
+
+
+def test_a_file_named_like_the_standard_is_linted_as_an_ordinary_plan(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "x" / "plan-and-phase-standard.md"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("# Plan with no sections" + chr(10), encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("missing required section" in error for error in errors)
+
+
+def test_a_state_name_in_a_body_row_does_not_replace_the_header(tmp_path: Path) -> None:
+    standard = Path("docs/plan-and-phase-standard.md")
+    source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
+    header = "| Capability | Specified | Coded | Declared | Reconciled | Running | Verified |"
+    assert header in source
+    swapped = "| Capability | Coded | Specified | Declared | Reconciled | Running | Verified |"
+    body_row = "| x | Specified Coded Declared Reconciled Running Verified |"
+    candidate = tmp_path / "docs" / "header-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(source.replace(header, swapped) + chr(10) + body_row + chr(10), encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("header lists" in error for error in errors)

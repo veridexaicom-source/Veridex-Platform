@@ -81,7 +81,8 @@ def test_every_required_text_is_enforced(tmp_path: Path, name: str, snippet: str
 def test_a_rewrap_does_not_hide_a_rule_but_a_change_does(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     edit(root, "standard", lambda text: text.replace("Tier B pass 4 or 5 needs a\nrecorded owner-approved reason.", "Tier B pass 4 or 5 needs\na recorded owner-approved reason.", 1))
-    assert validator.check(root) == []
+    # The pin catches the rewrap's bytes; the required-text check itself must not.
+    assert [e for e in validator.check(root) if "pinned standard hash changed" not in e] == []
     edit(root, "standard", lambda text: text.replace("Tier B pass 4 or 5 needs", "Tier B pass 4 or 5 may need", 1))
     assert errors_for(root, "missing required text: Tier B pass 4 or 5 needs")
 
@@ -280,6 +281,38 @@ def test_a_module_in_scripts_that_shadows_the_standard_library_fails_closed(tmp_
     assert errors_for(root, "tests/json: shadows the standard library module json")
 
 
+def test_a_decision_row_that_leaves_a_comment_open_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    ledger = (root / validator.FILES["ledger"]).read_text(encoding="utf-8").splitlines()
+    previous = ledger[ledger.index(row) - 1]
+    edit_ledger(root, lambda text: text.replace(previous, previous + " <!--", 1))
+    assert errors_for(root, "must not leave an HTML comment open")
+
+
+@pytest.mark.parametrize("opener", ["```", "~~~", "<!--"])
+def test_a_ledger_that_ends_inside_a_fence_or_comment_fails_closed(tmp_path: Path, opener: str) -> None:
+    root = fixture(tmp_path)
+    edit_ledger(root, lambda text: text + "\n" + opener + "\n")
+    assert errors_for(root, "unclosed")
+
+
+def test_a_tilde_fence_hides_a_decision_row_only_while_it_is_balanced(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    edit_ledger(root, lambda text: text.replace(row + "\n", "", 1) + "\n~~~\n" + row + "\n~~~\n")
+    assert errors_for(root, "exactly one decision row must activate")
+
+
+def test_an_extension_module_that_shadows_the_standard_library_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    (root / "scripts").mkdir(exist_ok=True)
+    (root / "scripts" / "hashlib.abi3.so").write_bytes(b"")
+    (root / "json.py").write_text("", encoding="utf-8")
+    assert errors_for(root, "scripts/hashlib.abi3.so: shadows the standard library module hashlib")
+    assert errors_for(root, "./json.py: shadows the standard library module json")
+
+
 def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
     monkeypatch.setattr(sys, "argv", ["validate-plan-standard-v5.py", "--root", str(root)])
     code = validator.main()
@@ -317,6 +350,9 @@ def test_bundle_validator_and_its_tests_are_code_owned() -> None:
         "tests/test_lint_plan_integrity.py",
         "tests/test_lint_pr_governance.py",
         "scripts/requirements-plan-tests.txt",
+        "scripts/requirements-lint.txt",
+        "scripts/lint-wave6-network-deferral.py",
+        "tests/test_wave6_network_deferral.py",
     ]
     assert [path for path in governed if not code_owned(path)] == []
 
