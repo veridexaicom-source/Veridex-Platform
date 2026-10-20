@@ -524,6 +524,46 @@ def test_o86_removed_ledger_merge_pins_are_gone_and_new_section_is_declared(cont
     assert "## Agent Merges During App Build" in [p["heading"] for p in manifest(root, checker)["parts"]]
 
 
+# Pins for the section "Agent Merges During App Build" and its two related sentences.
+AGENT_MERGE_PINS = [
+    ("agent-merge-no-text-authority", "## Agent Merges During App Build"),
+    ("agent-merge-check-carve-out", "## Agent Merges During App Build"),
+    ("agent-merge-no-bypass-flags", "## Agent Merges During App Build"),
+    ("agent-merge-row-limits", "## Agent Merges During App Build"),
+    ("agent-merge-halt", "## Agent Merges During App Build"),
+    ("agent-merge-owner-edits-section", "## Agent Merges During App Build"),
+    ("agent-merge-section-12-exception", "## 12. High-Risk Operations"),
+    ("agent-merge-not-an-approval", "## Agent Roles Are Tool-Neutral"),
+]
+
+
+@pytest.mark.parametrize("sentence_id, section", AGENT_MERGE_PINS)
+def test_agent_merge_pins_are_in_the_script_floor(contract, sentence_id, section):
+    checker, root = contract
+    assert sentence_id in checker.FLOOR
+    assert checker.FLOOR[sentence_id][0] == section
+
+
+@pytest.mark.parametrize("sentence_id, section", AGENT_MERGE_PINS)
+def test_agent_merge_deleting_a_pinned_sentence_fails(contract, sentence_id, section):
+    checker, root = contract
+    edit(root, "AGENTS.md", o86_text(root, checker, sentence_id), "")
+    assert any(f"required sentence {sentence_id}: not present" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize("sentence_id, section", AGENT_MERGE_PINS)
+def test_agent_merge_a_consistent_weakening_is_refused_by_the_floor(contract, sentence_id, section):
+    checker, root = contract
+    data = manifest(root, checker)
+    entry = next(e for e in data["required_sentences"] if e["id"] == sentence_id)
+    weakened = entry["text"][:-1] + ", unless an agent decides otherwise."
+    edit(root, "AGENTS.md", entry["text"], weakened)
+    entry["text"] = weakened
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    errors = checker.write_manifest()
+    assert any(f"required sentence {sentence_id} is part of the script's floor" in e for e in errors)
+
+
 # Iteration 5: review findings T2-1, S4-1, S4-2, S4-3.
 
 
