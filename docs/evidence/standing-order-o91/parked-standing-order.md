@@ -1,6 +1,6 @@
 # Parked: standing merge instruction (was part of PR 701 / row O91)
 
-Status: PARKED by the owner's decision on 2026-10-20. Not in `AGENTS.md`. Needs its own ledger row and review.
+Status: NOT IN FORCE. Parked at the owner's request in the 2026-10-20 session (no ledger row records this). Not in `AGENTS.md`. Needs its own ledger row and review.
 
 ## Why parked
 
@@ -9,7 +9,7 @@ round 3 also found that the instruction would be inert today: eight of the nine 
 "skipped" on docs and app pull requests (path filters), and the agent-merge section requires `success`,
 not `skipped`. Fix that first (an owner-merged CI change), then reopen this.
 
-## Last wording (head `93d74144`, to be re-reviewed)
+## Last wording (head `93d74144`, to be re-reviewed). NOT IN FORCE; do not act on it
 
 ```
 The owner may give a standing merge instruction. It is a message typed directly in an interactive turn of the current session that says it is a standing merge instruction and states its expiry as a UTC time no more than 24 hours ahead; a bare assent such as "yes" or "go ahead" never qualifies.
@@ -31,3 +31,11 @@ It is not the authorization that Sections 4, 9, 12 or 15 require for an action t
   `*.sql.tmpl` migration templates) must be named as excluded.
 - The residual about skipped required checks and the self-attested merge-body quote belong in the row.
 - Row text: "rollback, where applicable" for finding-acknowledgement rows.
+
+## Later review rounds on the combined draft
+
+- Tier 2 round 4 (CHANGE_REQUEST, Medium): exclude `docs/architecture/`, `docs/runbooks/`, `docs/operations/`;
+  count renames by old and new path; name the security code in `services/` and `packages/`.
+- Security round 3 (CHANGE_REQUEST, High): see the findings above.
+- Reduced head 46afd458: security APPROVE; Tier 2 CHANGE_REQUEST (tier-lowering wording, decisions outside the
+  list, row and record wording), answered in the next revision.

@@ -1,5 +1,7 @@
 # Review round 2: Tier 2 and security, PR 701 head `b82bf647`
 
+> Describes the withdrawn combined draft (it included a standing merge instruction). Superseded by the reduced head of PR 701; statements here about that instruction, its pins and the supersession of O88/O89 do not hold at the reduced head.
+
 Reviewers: Tier 2 reviewer and security reviewer, each Claude Code, claude-opus-5-5, read-only, separate
 sessions from each other and from the Builder (claude-sonnet-5-5). Both returned CHANGE_REQUEST.
 (A first security review attempt on claude-fable-5-1 failed on a usage limit and produced no findings.)

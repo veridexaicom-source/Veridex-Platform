@@ -99,18 +99,17 @@ the text they had when the rule of row `O78` merged.
 
 Add a decision-ledger row only for a repository-wide rule change, an accepted risk or
 exception, an expiry change, an ordering decision, an acknowledgement or acceptance
-of a review finding or a lowering of a risk tier where the plan standard requires a
-binding row, an owner decision that changes how agents must act in later sessions
-(such as a rule on merging, authority or review), a branch-protection or
-credential-custody decision, or a matter another binding provision requires to be in
-the ledger. Routine merges, build progress, reviews, evidence, maturity updates and
-phase or unit closure need no decision-ledger row solely because they occurred;
-record them in their governing artifacts. This removes no entry that
-`docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires, including in
-the closed-gates and reopen tables of the gate ledger. A row holds at least the
-decision, scope, rollback (where applicable) and the approving pull request's link (an acceptance or
-exception row also holds the fields the plan standard requires); put extended
-analysis in a linked artifact.
+of a review finding, a lowering of an approved risk tier, a branch-protection or
+credential-custody decision, any other owner decision that a later session must rely
+on (unless the plan standard names another artifact as its record), or a matter
+another binding provision requires to be in the ledger. Routine merges, build
+progress, reviews, evidence, maturity updates and phase or unit closure need no
+decision-ledger row solely because they occurred; record them in their governing
+artifacts. This removes no entry that `docs/plan-and-phase-standard.md` or
+`docs/build-workflow.md` requires, including in the closed-gates and reopen tables of
+the gate ledger. A row holds at least the decision, scope, rollback (where applicable)
+and the approving pull request's link (an acceptance or exception row also holds the
+fields the plan standard requires); put extended analysis in a linked artifact.
 
 ## Agent Merges During App Build
 

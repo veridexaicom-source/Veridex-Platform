@@ -20,7 +20,7 @@
     {
       "heading": "## Governing Decisions",
       "declared_by": "O91",
-      "sha256": "574bec6935363ff8c338a2454db544cf87be201773aef55107f6ae2b5e024ba4"
+      "sha256": "316d7a68db5eba4a2ddbab801dc8de295a5a9851aa6c98a73ddb350568890e5c"
     },
     {
       "heading": "## Agent Merges During App Build",
@@ -386,7 +386,7 @@
     {
       "id": "o91-decision-ledger-rows",
       "section": "## Governing Decisions",
-      "text": "Add a decision-ledger row only for a repository-wide rule change, an accepted risk or\nexception, an expiry change, an ordering decision, an acknowledgement or acceptance\nof a review finding or a lowering of a risk tier where the plan standard requires a\nbinding row, an owner decision that changes how agents must act in later sessions\n(such as a rule on merging, authority or review), a branch-protection or\ncredential-custody decision, or a matter another binding provision requires to be in\nthe ledger. Routine merges, build progress, reviews, evidence, maturity updates and\nphase or unit closure need no decision-ledger row solely because they occurred;\nrecord them in their governing artifacts. This removes no entry that\n`docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires, including in\nthe closed-gates and reopen tables of the gate ledger. A row holds at least the\ndecision, scope, rollback (where applicable) and the approving pull request's link (an acceptance or\nexception row also holds the fields the plan standard requires); put extended\nanalysis in a linked artifact."
+      "text": "Add a decision-ledger row only for a repository-wide rule change, an accepted risk or\nexception, an expiry change, an ordering decision, an acknowledgement or acceptance\nof a review finding, a lowering of an approved risk tier, a branch-protection or\ncredential-custody decision, any other owner decision that a later session must rely\non (unless the plan standard names another artifact as its record), or a matter\nanother binding provision requires to be in the ledger. Routine merges, build\nprogress, reviews, evidence, maturity updates and phase or unit closure need no\ndecision-ledger row solely because they occurred; record them in their governing\nartifacts. This removes no entry that `docs/plan-and-phase-standard.md` or\n`docs/build-workflow.md` requires, including in the closed-gates and reopen tables of\nthe gate ledger. A row holds at least the decision, scope, rollback (where applicable)\nand the approving pull request's link (an acceptance or exception row also holds the\nfields the plan standard requires); put extended analysis in a linked artifact."
     }
   ],
   "ledger_rows": [
