@@ -20,12 +20,12 @@
     {
       "heading": "## Governing Decisions",
       "declared_by": "O91",
-      "sha256": "6bcefb686bd62870768420665548d41ae4205cfdc3e37803bd3c7524cab624b8"
+      "sha256": "574bec6935363ff8c338a2454db544cf87be201773aef55107f6ae2b5e024ba4"
     },
     {
       "heading": "## Agent Merges During App Build",
-      "declared_by": "O91",
-      "sha256": "6276cd1ddfd464eafca85c8611a3786a33d5779d8782bdcf30a2fea56601a7a5"
+      "declared_by": "O88",
+      "sha256": "39450affbf427522133a0158b874b810f1c66ce10e2f8ebd1e8781e605de1071"
     },
     {
       "heading": "## Maturity Register",
@@ -384,39 +384,9 @@
       "text": "Each of those runs comes from the app that branch protection names for that check (any app if it names none, which the agent states in the merge body), and the list is not shorter than the list in the most recent merge commit on `main` whose body names required checks; if there is none, no comparison is made."
     },
     {
-      "id": "agent-merge-standing-instruction-form",
-      "section": "## Agent Merges During App Build",
-      "text": "The owner may give a standing merge instruction. It is a message typed directly in an interactive turn of the current session that says it is a standing merge instruction and states its expiry as a UTC time no more than 24 hours ahead; a bare assent such as \"yes\" or \"go ahead\" never qualifies."
-    },
-    {
-      "id": "agent-merge-standing-instruction-expiry",
-      "section": "## Agent Merges During App Build",
-      "text": "The instruction ends when the owner revokes it, when the session ends or is resumed, compacted or handed off, after 24 hours, or at its stated expiry, whichever is first; summarized, resumed or handed-off context does not carry it, and only the agent that received the message acts on it, not a subagent or fork."
-    },
-    {
-      "id": "agent-merge-standing-instruction-exclusions",
-      "section": "## Agent Merges During App Build",
-      "text": "A standing instruction covers only a pull request whose every changed file is under `apps/`, `packages/`, `tools/`, `services/` (other than `services/auth-service/`, a database migration or a `*.sql` file) or `docs/` (other than `docs/evidence/`, `docs/governance/`, `docs/security/` and `docs/data-plane/`), and that is not Tier A under the plan standard, does not edit this section and touches no owner-merged path above; for any other pull request, or if the agent cannot tell, the owner must name the pull request."
-    },
-    {
-      "id": "agent-merge-standing-instruction-scope",
-      "section": "## Agent Merges During App Build",
-      "text": "While it is active, an agent may merge a pull request that the owner has not named, whichever agent or session wrote it, if its head branch is in this repository (a branch opened by a bot or GitHub App only if the instruction names that bot); every other condition of this section still applies, and only the condition that the owner names the pull request or the agent wrote it is replaced."
-    },
-    {
-      "id": "agent-merge-standing-instruction-quote",
-      "section": "## Agent Merges During App Build",
-      "text": "The agent quotes the instruction in the merge body, with the UTC time the owner sent it and its UTC expiry."
-    },
-    {
       "id": "o91-decision-ledger-rows",
       "section": "## Governing Decisions",
-      "text": "Add a decision-ledger row only for a repository-wide rule change, an accepted risk or\nexception, an expiry change, an ordering decision, an acknowledgement or acceptance\nof a review finding or a lowering of a risk tier where the plan standard requires a\nbinding row, an owner decision that changes how agents must act in later sessions\n(such as a rule on merging, authority or review), a branch-protection or\ncredential-custody decision, or a matter another binding provision requires to be in\nthe ledger. Routine merges, build progress, reviews, evidence, maturity updates and\nphase or unit closure need no decision-ledger row solely because they occurred;\nrecord them in their governing artifacts. This removes no entry that\n`docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires, including in\nthe closed-gates and reopen tables of the gate ledger. A row holds at least the\ndecision, scope, rollback and the approving pull request's link (an acceptance or\nexception row also holds the fields the plan standard requires); put extended\nanalysis in a linked artifact."
-    },
-    {
-      "id": "agent-merge-standing-instruction-follow-on",
-      "section": "## Agent Merges During App Build",
-      "text": "It is not the authorization that Sections 4, 9, 12 or 15 require for an action that follows a merge, and Section 16 applies."
+      "text": "Add a decision-ledger row only for a repository-wide rule change, an accepted risk or\nexception, an expiry change, an ordering decision, an acknowledgement or acceptance\nof a review finding or a lowering of a risk tier where the plan standard requires a\nbinding row, an owner decision that changes how agents must act in later sessions\n(such as a rule on merging, authority or review), a branch-protection or\ncredential-custody decision, or a matter another binding provision requires to be in\nthe ledger. Routine merges, build progress, reviews, evidence, maturity updates and\nphase or unit closure need no decision-ledger row solely because they occurred;\nrecord them in their governing artifacts. This removes no entry that\n`docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires, including in\nthe closed-gates and reopen tables of the gate ledger. A row holds at least the\ndecision, scope, rollback (where applicable) and the approving pull request's link (an acceptance or\nexception row also holds the fields the plan standard requires); put extended\nanalysis in a linked artifact."
     }
   ],
   "ledger_rows": [

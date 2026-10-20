@@ -552,13 +552,7 @@ AGENT_MERGE_PINS = [
     ("agent-merge-section-12-mutation", "## 12. High-Risk Operations"),
     ("agent-merge-reads-required-checks", "## Agent Merges During App Build"),
     ("agent-merge-check-source", "## Agent Merges During App Build"),
-    ("agent-merge-standing-instruction-form", "## Agent Merges During App Build"),
-    ("agent-merge-standing-instruction-expiry", "## Agent Merges During App Build"),
-    ("agent-merge-standing-instruction-exclusions", "## Agent Merges During App Build"),
-    ("agent-merge-standing-instruction-scope", "## Agent Merges During App Build"),
-    ("agent-merge-standing-instruction-quote", "## Agent Merges During App Build"),
     ("o91-decision-ledger-rows", "## Governing Decisions"),
-    ("agent-merge-standing-instruction-follow-on", "## Agent Merges During App Build"),
 ]
 
 
