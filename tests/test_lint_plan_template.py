@@ -83,17 +83,19 @@ def test_real_template_passes_its_own_lint() -> None:
 
 
 @pytest.mark.parametrize("marker", lint_plan_template.CANONICAL_MARKERS)
-def test_template_change_that_drops_a_canonical_marker_fails(tmp_path: Path, marker: str) -> None:
+def test_template_change_that_drops_a_canonical_marker_fails(tmp_path: Path, marker: str, monkeypatch) -> None:
     # A change to the template alone must be linted; the standard need not be in the diff.
     candidate = template_copy(tmp_path, lambda text: text.replace(marker, "REMOVED", 1))
+    monkeypatch.setattr(lint_plan_template, "CANONICAL_TEMPLATE", candidate)
     errors = lint_plan_template.check(candidate)
     assert errors
     if marker != "| Standard version |":  # without it the document is read as a legacy plan instead
         assert any(marker in error for error in errors)
 
 
-def test_template_without_a_scaffold_fence_fails(tmp_path: Path) -> None:
+def test_template_without_a_scaffold_fence_fails(tmp_path: Path, monkeypatch) -> None:
     candidate = template_copy(tmp_path, lambda text: text.replace("```markdown", "```text"))
+    monkeypatch.setattr(lint_plan_template, "CANONICAL_TEMPLATE", candidate)
     assert lint_plan_template.check(candidate) == ["canonical scaffold is missing or malformed"]
 
 
@@ -318,3 +320,11 @@ def test_a_state_name_in_a_body_row_does_not_replace_the_header(tmp_path: Path) 
     candidate.write_text(source.replace(header, swapped) + chr(10) + body_row + chr(10), encoding="utf-8")
     errors = lint_plan_template.check(candidate)
     assert any("header lists" in error for error in errors)
+
+
+def test_a_file_named_like_the_template_is_linted_as_an_ordinary_plan(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "x" / TEMPLATE.name
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(TEMPLATE.read_text(encoding="utf-8") + "Anything outside the fence." + chr(10), encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("missing required section" in error for error in errors)

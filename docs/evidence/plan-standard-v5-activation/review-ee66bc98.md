@@ -50,3 +50,21 @@ Sections 4, 12, 16 (none); agent self-authorization of O87 (not by the text).
 - The CI plan-job pytest list (7 files): 617 passed.
 - `tests/test_wave6_network_deferral.py` (outside the CI plan-job list): 94 passed.
 - Both reviews still owe a re-review of the changed lines. Any further byte change makes it stale.
+
+## Re-review of head `6e7fc7d2`
+
+- **Tier 2 re-review (Reviewer role): APPROVE.** Every fix above closed its finding; items (h) to (l)
+  of O87 are accurate against 4.0.0 and 5.0.0. Two optional wording nits (items (h) and (l) say
+  "no counterpart" where 5.0.0 Sections 8 and 9 keep part of the idea) are left as they are,
+  because a wording change moves the row pin.
+- **Security re-review (Security Reviewer role): CHANGE_REQUESTED.** No Critical or High finding.
+
+| ID | Severity | Finding | Resolution |
+| --- | --- | --- | --- |
+| M1 | Medium | The template is still recognised by file name, so a plan named `plan-and-closure-template-v5.md` skips everything outside its first fence | Fixed: exact resolved path (`is_template`); the two template mutation tests now point `CANONICAL_TEMPLATE` at their copy; test added |
+| L1 | Low | The ledger parser is not CommonMark: an indented fence or a `<!--` in a code span can hide a decision row from it | Fixed: the validator refuses a ledger whose column-0 decision rows are not all visible to it; tests added |
+| L2, I1 | Low, Info | Row hash covers four cells; shadow check lists standard-library names only; other CI steps lack `-I` | Open: no action, as before |
+| I2 | Info | One account, code-owner review off | Open: accepted under exceptions C and D |
+
+These fixes are a further change, so both verdicts above are stale for it and a re-review of the
+changed lines is owed.

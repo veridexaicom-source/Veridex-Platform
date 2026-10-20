@@ -137,6 +137,9 @@ def ledger_rows(text: str) -> tuple[list[str], list[tuple[int, str]], list[str]]
             rows.append((number, line))
         elif line.rfind("<!--") > line.rfind("-->"):
             in_comment = True
+    hidden = sum(1 for line in lines if DECISION_ROW.match(line)) - len(rows)
+    if hidden:  # this parser is not CommonMark; a row it skips may still render, so refuse the file
+        problems.append(f"{hidden} decision row(s) sit inside a code fence or HTML comment")
     if in_fence:
         problems.append("the file ends inside an unclosed code fence")
     if in_comment:

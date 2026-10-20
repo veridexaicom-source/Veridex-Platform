@@ -73,8 +73,13 @@ def scaffold_fence(template: str) -> str:
     return match.group(1) if match else ""
 
 
+def is_template(path: Path) -> bool:
+    # Exact path, like the standard: a plan that carries the template's name is an ordinary plan.
+    return path.resolve() == CANONICAL_TEMPLATE.resolve()
+
+
 def validation_text(path: Path, text: str) -> str:
-    if path.name == CANONICAL_TEMPLATE.name:
+    if is_template(path):
         return scaffold_fence(text)  # the scaffold is linted whenever the template itself changes
     if path.resolve() != CANONICAL_STANDARD_PATH:
         return without_fenced_code(text)
@@ -92,7 +97,7 @@ def is_plan(path: Path, text: str) -> bool:
         return False
     if path.resolve() in ARCHIVED_STANDARDS:
         return False
-    if path.resolve() == CANONICAL_STANDARD_PATH or path.name == CANONICAL_TEMPLATE.name:
+    if path.resolve() == CANONICAL_STANDARD_PATH or is_template(path):
         return True
     if any(part.lower() in EXCLUDED_PARTS for part in path.parts):
         return False

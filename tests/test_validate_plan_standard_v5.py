@@ -313,6 +313,13 @@ def test_an_extension_module_that_shadows_the_standard_library_fails_closed(tmp_
     assert errors_for(root, "./json.py: shadows the standard library module json")
 
 
+@pytest.mark.parametrize("fence", ["    ```", "```", "~~~"])
+def test_a_decision_row_the_parser_would_skip_is_refused(tmp_path: Path, fence: str) -> None:
+    root = fixture(tmp_path)
+    edit_ledger(root, lambda text: text + "\n" + fence + "\n| O9990 | 2026-10-21 | x | y | z |\n" + fence + "\n")
+    assert errors_for(root, "sit inside a code fence or HTML comment")
+
+
 def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
     monkeypatch.setattr(sys, "argv", ["validate-plan-standard-v5.py", "--root", str(root)])
     code = validator.main()
