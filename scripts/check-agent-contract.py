@@ -101,6 +101,27 @@ PLACEHOLDER = re.compile(
     r"\b(?:TODO|TBD|FIXME|XXX|PLACEHOLDER)\b|lorem ipsum|\[(?:insert|placeholder|todo)\b|<(?:insert|placeholder)\b|\{\{|\}\}",
     re.IGNORECASE,
 )
+# AGENTS.md may use only the Markdown subset below. Anything else is refused, so no form of
+# markup can hide, strike out or demote a pinned sentence. Every pattern is anchored or
+# stops at the next bracket, so the check is linear in the size of the input.
+# To use a new character or construct, change this validator in a reviewed change.
+ALLOWED_NON_ASCII = "\u2013\u2014\u2192\u2264\u00a7"  # en dash, em dash, arrow, <=, section sign
+DISALLOWED_CHARACTER = re.compile(r"[^\x20-\x7e\n" + ALLOWED_NON_ASCII + r"]|[<>~$\\]")
+DISALLOWED_SEQUENCE = (
+    (re.compile(r"&[A-Za-z0-9#]+;"), "character references"),
+    (re.compile(r"`{2}"), "code fences and double-backtick code spans"),
+    (re.compile(r"!\["), "images"),
+    (re.compile(r"\](?!\([A-Za-z0-9_./#-]+\))"), "a ']' that does not end a plain link (a link title or reference)"),
+    (re.compile(r"\[(?![^\[\]]*\]\([A-Za-z0-9_./#-]+\))"), "a '[' that does not start a plain link"),
+)
+# Text after a list marker (or at the start of a paragraph) must not itself start with another
+# marker: "1. 1.     text" or "1. # x" would nest a code block or heading inside the item.
+TEXT_START = r"(?:[A-Za-z`(\[]|\*\*[^*\s]|[0-9](?![0-9]{0,8}[.)](?: |$)))"
+HEADING_TEXT_START = r"(?:[A-Za-z0-9`(\[]|\*\*[^*\s])"
+PROSE_LINE = re.compile(r" {0,3}(?:(?:- |[0-9]{1,9}[.)] )?" + TEXT_START + r".*)|#{2,6} " + HEADING_TEXT_START + r".*")
+TABLE_LINE = re.compile(r"\|(?:[^|\n]*\|)+")
+TABLE_DELIMITER = re.compile(r"\|(?: ?:?-{3,}:? ?\|)+")
+MAX_REPORTED = 20
 VERSION = re.compile(r"^\*\*Version:\*\* (\d+)\.(\d+)\b", re.MULTILINE)
 LEDGER_ROW = re.compile(r"^\| O\d+ \|", re.MULTILINE)
 WORDING_NAME = re.compile(r"lf-wording(?:-\d+)?\.md")
@@ -213,6 +234,68 @@ def check_structure(parts: list[tuple[str, str]], text: str, manifest: dict, err
         errors.append(f"{AGENTS}: placeholder text '{match.group(0)}'")
     if "<!--" in text:
         errors.append(f"{AGENTS}: HTML comments are not allowed (they can hide text from readers)")
+    errors.extend(check_markdown_subset(text))
+
+
+def check_markdown_subset(text: str) -> list[str]:
+    errors: list[str] = []
+    line_starts = [0]
+    for match in re.finditer("\n", text):
+        line_starts.append(match.end())
+
+    def line_number(offset: int) -> int:
+        low, high = 0, len(line_starts)
+        while high - low > 1:
+            middle = (low + high) // 2
+            if line_starts[middle] <= offset:
+                low = middle
+            else:
+                high = middle
+        return low + 1
+
+    for match in DISALLOWED_CHARACTER.finditer(text):
+        errors.append(f"{AGENTS}:{line_number(match.start())}: character U+{ord(match.group(0)):04X} is not in the allowed set (invisible, markup or HTML characters)")
+        if len(errors) >= MAX_REPORTED:
+            return errors
+    for pattern, name in DISALLOWED_SEQUENCE:
+        for match in pattern.finditer(text):
+            errors.append(f"{AGENTS}:{line_number(match.start())}: {name} are not allowed (they can hide or visually delete text); use plain text and plain inline links")
+            if len(errors) >= MAX_REPORTED:
+                return errors
+    if errors:
+        return errors
+    lines = text.split("\n")
+    in_table = False
+    width = 0
+    for number, line in enumerate(lines, 1):
+        if line.startswith("|"):
+            first = not in_table
+            if first:
+                width = line.count("|")
+            if not TABLE_LINE.fullmatch(line):
+                errors.append(f"{AGENTS}:{number}: table row must start and end with '|' and use no other markup")
+            elif first:
+                if number > 1 and lines[number - 2] != "":
+                    errors.append(f"{AGENTS}:{number}: a table must follow a blank line")
+                if number >= len(lines) or not TABLE_DELIMITER.fullmatch(lines[number]) or width != lines[number].count("|"):
+                    errors.append(f"{AGENTS}:{number}: a table needs a delimiter row with the same number of cells as its header")
+            elif line.count("|") != width:
+                errors.append(f"{AGENTS}:{number}: table row has {line.count('|') - 1} cells, its header has {width - 1} (extra cells are hidden from readers)")
+            in_table = True
+        else:
+            if in_table and line != "":
+                errors.append(f"{AGENTS}:{number}: a table must be followed by a blank line")
+            in_table = False
+            title = number == 1 and line.startswith("# ") and PROSE_LINE.fullmatch("#" + line) is not None
+            if line != "" and not title and not PROSE_LINE.fullmatch(line):
+                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a '## ' to '###### ' heading, '- ' or 'N. ' item (one space after the marker), or plain text starting with a letter, a digit that is not a list marker, backtick, '(', '[' (plain link) or bold; indent at most 3 spaces; no '|'; the title '# ' only on line 1)")
+        if line.count("`") % 2:
+            errors.append(f"{AGENTS}:{number}: an odd number of backticks can turn following lines into one code span; close the span on the same line")
+        if "|" in line and not line.startswith("|"):
+            errors.append(f"{AGENTS}:{number}: '|' is allowed only in table rows")
+        if len(errors) >= MAX_REPORTED:
+            break
+    return errors[:MAX_REPORTED]
 
 
 def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
