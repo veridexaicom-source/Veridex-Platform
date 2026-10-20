@@ -238,8 +238,10 @@ def test_agents_md_is_pinned(contract, capsys, mutation: str) -> None:
 
 
 def test_standard_states_are_checked_in_place(contract, capsys) -> None:
+    # This checker catches any edit through the whole-file pin; the word-for-word comparison of the
+    # six definitions with AGENTS.md is tested in tests/test_validate_plan_standard_v5.py.
     checker, root = contract
-    original = "| Running | Workloads are available and Services have ready EndpointSlices |"
+    original = "| Running | Desired workloads are available and Services have ready EndpointSlices |"
     altered = "| Running | Workloads exist |"
 
     def reword_section_five(text: str) -> str:
@@ -253,7 +255,7 @@ def test_standard_states_are_checked_in_place(contract, capsys) -> None:
 def test_standard_rejects_second_copy_hiding_a_reworded_definition(contract, capsys) -> None:
     checker, root = contract
     block = "\n".join(checker.STATES) + "\n"
-    original = "| Running | Workloads are available and Services have ready EndpointSlices |"
+    original = "| Running | Desired workloads are available and Services have ready EndpointSlices |"
 
     def mutate(text: str) -> str:
         first = text.index(original)

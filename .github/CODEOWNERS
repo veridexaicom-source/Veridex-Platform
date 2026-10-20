@@ -9,6 +9,9 @@
 /docs/archive/ @veridexaicom-source
 /docs/templates/ @veridexaicom-source
 /scripts/lint-plan-*.py @veridexaicom-source
+/tests/test_lint_plan_*.py @veridexaicom-source
+/tests/test_lint_pr_governance.py @veridexaicom-source
+/scripts/requirements-plan-tests.txt @veridexaicom-source
 /scripts/validate-plan-standard-v5.py @veridexaicom-source
 /tests/test_validate_plan_standard_v5.py @veridexaicom-source
 /scripts/lint-pr-governance.py @veridexaicom-source

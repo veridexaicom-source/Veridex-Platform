@@ -53,7 +53,7 @@ is human only.
   Standard Section 7 requires for Tier A work, every Section 12 trigger and every
   security-controlling path, and for Tier B work that is security-relevant. It
   attempts adversarial bypasses of the security-controlling paths listed in
-  Standard Section 7 and reports each attack tried, its result, and anything left
+  Section 14 and reports each attack tried, its result, and anything left
   open. It reads the repository and the governing plan itself rather than
   relying on another role's summary.
 - Builder, planner, reviewer, and security reviewer identify themselves by

@@ -6,12 +6,12 @@
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
 | Version | `5.0.0` |
-| Status | `ACTIVE` upon the repository owner's merge of this activation pull request |
+| Status | `ACTIVE` upon the repository owner's merge of this activation pull request; scoped exceptions are recorded only in the binding ledger rows |
 | Owner | Platform Engineering |
 | Approver | Repository owner, by merging the activation pull request under Section 12 |
 | Created | 2026-10-19 |
 | Effective date | UTC committer time of the owner-merged activation pull request |
-| Supersedes | 4.0.0, preserved at [`archive/plan-and-phase-standard-4.0.0.md`](archive/plan-and-phase-standard-4.0.0.md) |
+| Supersedes | 4.0.0, preserved at [`archive/plan-and-phase-standard-4.0.0.md`](archive/plan-and-phase-standard-4.0.0.md); from activation the archive's own Status line is historical and 4.0.0 has no authority |
 | Prior standard | [`archive/plan-and-phase-standard-4.0.0.md`](archive/plan-and-phase-standard-4.0.0.md) |
 | Packet templates | [`templates/plan-and-closure-template-v5.md`](templates/plan-and-closure-template-v5.md) |
 | Optional profile | [`governance/agent-team-execution-profile-v5.md`](governance/agent-team-execution-profile-v5.md) |
@@ -117,7 +117,7 @@ changes status to `REOPENED` without rewriting history. Child closure does not
 close a parent gate until every mandatory contributor passes.
 
 The canonical register is the `## Unit Register` table in the parent packet or
-its single linked `<plan-stem>-unit-register.md`. Validators reject duplicate
+its single linked `<plan-stem>-unit-register.md`. Validators MUST reject duplicate
 unit numbers, invalid status, unresolved links, and unsupported transitions.
 
 ## 4. Capability maturity
@@ -128,16 +128,21 @@ Evaluate every material capability against all six cumulative states:
 | --- | --- | --- |
 | Specified | Present in the architecture | `static` architecture inspection plus independent adversarial plan-review record |
 | Coded | Substantive source exists | source inspection and applicable `unit` tests |
-| Declared | GitOps manifests exist and are reachable from a parent | rendered/reachability `static` proof |
-| Reconciled | An Argo CD `Application` exists on the identified target | `live_runtime` observation |
-| Running | Workloads are available and Services have ready EndpointSlices | `live_runtime` observation |
-| Verified | Required functional and failure tests pass with retained evidence | Exit-Gate proof classes |
+| Declared | GitOps manifests exist and are reachable from a parent application | rendered/reachability `static` proof |
+| Reconciled | An Argo CD `Application` exists in the target cluster | `live_runtime` observation of the identified target |
+| Running | Desired workloads are available and Services have ready EndpointSlices | `live_runtime` observation of the identified target |
+| Verified | The unit-specific functional and failure tests pass with retained evidence | Exit-Gate proof classes |
 
 States cannot be skipped. Repository inspection cannot prove Reconciled,
 Running, or live Verified. `N/A` is allowed only when a state cannot apply to
 one capability, with a reason and alternative mechanism. It does not prove a
 later state. The packet states the required maturity before implementation;
 lowering it later requires a governing decision.
+
+Effective maturity is the highest state in the ordered chain for which every
+applicable state up to that point is proved. A justified `N/A` is removed from
+that capability's applicable chain; it does not become proved and does not prove
+any later state.
 
 ## 5. Evidence
 
@@ -216,8 +221,8 @@ For every material change:
 5. stop on a clean independent Full Context Review or the applicable cap.
 
 Builder and independent-review counts are separate. Caps are Tier A 5 builder /
-11 review, Tier B 3 / 5, and Tier C 1 / 1. Tier B pass 4 or 5 needs a recorded
-owner-approved reason. Every required security-specialist pass is inside the
+11 review, Tier B 3 / 5, and Tier C 1 / 1. In an Agent-Team packet, Tier B pass 4 or 5 needs a
+recorded owner-approved reason. Every required security-specialist pass is inside the
 applicable review cap but performed by its separate role; cap or budget
 exhaustion never removes it, so reserve a pass or stop before exhaustion. The
 counts follow the packet across sessions and reviewers. A packet
@@ -284,7 +289,7 @@ specification owner independent of the feature Builder; a gate-test implementer
 independent of both for Tier A and security-controlling gates; and an eligible
 approver independent of the feature Builder and gate-test implementer. The
 feature Builder MUST NOT author or modify the protected executable gate test.
-Validators reject those forbidden identity combinations. Branch protection MUST require these checks and independent
+Validators MUST reject those forbidden identity combinations. Branch protection MUST require these checks and independent
 ownership review for this standard, validators, and adapters. Only the human
 owner approves an exception, with scope, reason, expiry, gates, decision, and
 closure event. No exception may fabricate evidence, skip maturity, bypass

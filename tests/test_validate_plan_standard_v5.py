@@ -2,7 +2,10 @@ import fnmatch
 import importlib.util
 import re
 import shutil
+import sys
 from pathlib import Path
+
+import pytest
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -21,44 +24,9 @@ def fixture(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_repository_bundle_passes() -> None:
-    assert validator.check(Path.cwd()) == []
-
-
-def test_archive_mutation_fails_closed(tmp_path: Path) -> None:
-    root = fixture(tmp_path)
-    archive = root / validator.FILES["archive"]
-    archive.write_text(archive.read_text(encoding="utf-8") + "\nmutation\n", encoding="utf-8")
-    assert any("archive hash changed" in error for error in validator.check(root))
-
-
-def test_missing_packet_section_fails_closed(tmp_path: Path) -> None:
-    root = fixture(tmp_path)
-    template = root / validator.FILES["template"]
-    template.write_text(
-        template.read_text(encoding="utf-8").replace("## 11. Security and Privacy", "## Security and Privacy", 1),
-        encoding="utf-8",
-    )
-    assert any("exact 16-section scaffold" in error for error in validator.check(root))
-
-
-def test_activation_or_role_weakening_fails_closed(tmp_path: Path) -> None:
-    root = fixture(tmp_path)
-    standard = root / validator.FILES["standard"]
-    standard.write_text(
-        standard.read_text(encoding="utf-8").replace("an agent MUST NOT merge this activation", "an agent may merge this activation", 1),
-        encoding="utf-8",
-    )
-    profile = root / validator.FILES["profile"]
-    profile.write_text(profile.read_text(encoding="utf-8").replace("| Security Reviewer |", "| Security Observer |", 1), encoding="utf-8")
-    errors = validator.check(root)
-    assert any("agent MUST NOT merge" in error for error in errors)
-    assert any("Security Reviewer" in error for error in errors)
-
-
-def edit_ledger(root: Path, change) -> None:
-    ledger = root / validator.FILES["ledger"]
-    ledger.write_text(change(ledger.read_text(encoding="utf-8")), encoding="utf-8")
+def edit(root: Path, name: str, change) -> None:
+    path = root / validator.FILES[name]
+    path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
 
 
 def activation_row(root: Path) -> str:
@@ -66,11 +34,114 @@ def activation_row(root: Path) -> str:
     return next(line for line in ledger.splitlines() if validator.ACTIVATION_ROW_TEXT in line)
 
 
+def errors_for(root: Path, needle: str) -> bool:
+    return any(needle in error for error in validator.check(root))
+
+
+def test_repository_bundle_passes() -> None:
+    assert validator.check(Path.cwd()) == []
+
+
+def test_unreadable_file_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    (root / validator.FILES["standard"]).unlink()
+    assert errors_for(root, "unreadable UTF-8 file")
+
+
+@pytest.mark.parametrize("name", sorted(validator.PINS))
+def test_pinned_file_mutation_fails_closed(tmp_path: Path, name: str) -> None:
+    root = fixture(tmp_path)
+    edit(root, name, lambda text: text + "\nmutation\n")
+    assert errors_for(root, f"{name} hash changed") or errors_for(root, "archive hash changed")
+
+
+def test_missing_packet_section_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "template", lambda text: text.replace("## 11. Security and Privacy", "## Security and Privacy", 1))
+    assert errors_for(root, "exact 16-section scaffold")
+
+
+def test_template_without_a_fence_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "template", lambda text: text.replace("```markdown", "```text"))
+    assert errors_for(root, "packet template fence is missing")
+
+
+@pytest.mark.parametrize(
+    ("name", "snippet"),
+    [(name, snippet) for name, snippets in validator.REQUIRED.items() for snippet in snippets],
+)
+def test_every_required_text_is_enforced(tmp_path: Path, name: str, snippet: str) -> None:
+    root = fixture(tmp_path)
+    edit(root, name, lambda text: text.replace(snippet, "REMOVED"))
+    assert errors_for(root, f"missing required text: {snippet}")
+
+
+def test_activation_or_role_weakening_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "standard", lambda text: text.replace("an agent MUST NOT merge this activation", "an agent may merge this activation", 1))
+    edit(root, "profile", lambda text: text.replace("| Security Reviewer |", "| Security Observer |", 1))
+    assert errors_for(root, "agent MUST NOT merge")
+    assert errors_for(root, "Security Reviewer")
+
+
+def test_core_sections_must_be_one_through_twelve(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "standard", lambda text: text + "\n## 13. Extra\n")
+    assert errors_for(root, "core sections must be exactly 1 through 12")
+
+
+def test_a_proposed_standard_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "standard", lambda text: text.replace("| Owner | Platform Engineering |", "| Owner | Platform Engineering PROPOSED |", 1))
+    assert errors_for(root, "still marks the standard proposed")
+
+
+STATES = validator.STATES
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_standard_must_repeat_each_maturity_definition_word_for_word(tmp_path: Path, state: str) -> None:
+    root = fixture(tmp_path)
+    meaning = validator.maturity_meanings(validator.section(Path(validator.FILES["agents"]).read_text(encoding="utf-8"), "## Maturity Register"))[state][0]
+    edit(root, "standard", lambda text: text.replace(f"| {state} | {meaning} |", f"| {state} | changed |", 1))
+    assert errors_for(root, f"must define {state} exactly once")
+
+
+def test_the_old_pin_bump_attack_on_running_and_verified_is_caught(tmp_path: Path) -> None:
+    # Reword the definitions and re-pin the file: only the word-for-word comparison with AGENTS.md catches it.
+    root = fixture(tmp_path)
+    edit(root, "standard", lambda text: text.replace("Desired workloads are available", "Workloads exist").replace("The unit-specific functional", "Some"))
+    assert errors_for(root, "must define Running exactly once")
+    assert errors_for(root, "must define Verified exactly once")
+
+
+def test_contract_definition_drift_is_caught_from_the_other_side(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "agents", lambda text: text.replace("Desired workloads are available", "Workloads are available", 1))
+    assert errors_for(root, "must define Running exactly once")
+
+
+def test_each_maturity_definition_must_appear_once_in_the_contract(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "agents", lambda text: text.replace("| Coded |", "| Coded2 |", 1))
+    assert errors_for(root, "must define Coded exactly once")
+
+
+def edit_ledger(root: Path, change) -> None:
+    edit(root, "ledger", change)
+
+
+def replace_row(root: Path, new_row: str) -> None:
+    row = activation_row(root)
+    edit_ledger(root, lambda text: text.replace(row, new_row, 1))
+
+
 def test_activation_ledger_row_removal_fails_closed(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     row = activation_row(root)
     edit_ledger(root, lambda text: text.replace(row + "\n", "", 1))
-    assert any("exactly one decision row must activate" in error for error in validator.check(root))
+    assert errors_for(root, "exactly one decision row must activate")
 
 
 def test_duplicate_activation_ledger_row_fails_closed(tmp_path: Path) -> None:
@@ -78,29 +149,100 @@ def test_duplicate_activation_ledger_row_fails_closed(tmp_path: Path) -> None:
     row = activation_row(root)
     duplicate = re.sub(r"^\| O\d+ \|", "| O9996 |", row)
     edit_ledger(root, lambda text: text.replace(row + "\n", row + "\n" + duplicate + "\n", 1))
-    assert any("found 2" in error for error in validator.check(root))
+    assert errors_for(root, "found 2")
 
 
-def test_activation_row_must_fill_all_five_ledger_cells(tmp_path: Path) -> None:
-    # A four-cell row shifts its text into the Conflict column and leaves Decided by empty.
+def test_activation_row_must_have_five_cells(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     row = activation_row(root)
-    cells = [cell.strip() for cell in row.strip().strip("|").split(" | ")]
-    short = "| " + " | ".join(cells[:2] + cells[3:]) + " |"
-    edit_ledger(root, lambda text: text.replace(row, short, 1))
-    assert any("five cells" in error for error in validator.check(root))
+    cells = validator.table_cells(row)
+    replace_row(root, "| " + " | ".join(cells[:2] + cells[3:]) + " |")
+    assert errors_for(root, "five cells")
+
+
+def test_an_unspaced_pipe_that_adds_a_sixth_cell_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    replace_row(root, row.replace("Rollback:", "Rollback|:", 1))
+    assert errors_for(root, "five cells")
+
+
+def test_activation_row_must_directly_follow_the_table(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    edit_ledger(root, lambda text: text.replace(row, "\n" + row, 1))
+    assert errors_for(root, "must follow the previous table row directly")
+
+
+def test_activation_row_inside_a_code_fence_or_comment_does_not_count(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    edit_ledger(root, lambda text: text.replace(row + "\n", "", 1) + "\n```\n" + row + "\n```\n")
+    assert errors_for(root, "exactly one decision row must activate")
+
+    root = fixture(tmp_path / "comment")
+    row = activation_row(root)
+    edit_ledger(root, lambda text: text.replace(row + "\n", "", 1) + "\n<!--\n" + row + "\n-->\n")
+    assert errors_for(root, "exactly one decision row must activate")
+
+
+def test_activation_row_must_not_hide_text_in_an_html_comment(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    replace_row(root, row.replace("Rollback:", "<!-- hidden --> Rollback:", 1))
+    assert errors_for(root, "must not contain an HTML comment")
 
 
 def test_activation_row_must_link_the_pull_request(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     edit_ledger(root, lambda text: text.replace(validator.ACTIVATION_ROW_PR, "https://example.invalid/pull/694", 1))
-    assert any("Decided by cell must link" in error for error in validator.check(root))
+    assert errors_for(root, "Decided by cell must link")
+
+
+def test_a_longer_pull_request_number_is_not_the_link(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    cells = validator.table_cells(row)
+    changed = cells[4].replace(validator.ACTIVATION_ROW_PR, validator.ACTIVATION_ROW_PR + "1")
+    replace_row(root, row.replace(cells[4], changed, 1))
+    assert errors_for(root, "Decided by cell must link")
 
 
 def test_activation_row_must_stay_owner_only(tmp_path: Path) -> None:
     root = fixture(tmp_path)
-    edit_ledger(root, lambda text: text.replace(validator.ACTIVATION_ROW_END, "An agent may merge it. |", 1))
-    assert any("must state that it is owner-only" in error for error in validator.check(root))
+    edit_ledger(root, lambda text: text.replace(validator.ACTIVATION_ROW_END, "An agent may merge it.", 1))
+    assert errors_for(root, "must state that it is owner-only")
+
+
+def test_activation_sentence_must_be_in_the_decision_cell(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    cells = validator.table_cells(row)
+    swapped = [cells[0], cells[1], cells[3], cells[2], cells[4]]
+    replace_row(root, "| " + " | ".join(swapped) + " |")
+    assert errors_for(root, "must be in the Decision cell")
+
+
+def test_interior_edit_of_the_activation_row_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    assert "2026-12-11" in row
+    replace_row(root, row.replace("2026-12-11", "2099-12-11", 1))
+    assert errors_for(root, "activation row text changed")
+
+
+def test_activation_row_must_name_every_profile_role(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    replace_row(root, row.replace("Adversarial Reviewer", "Reviewer", 1))
+    assert errors_for(root, "does not name the profile role Adversarial Reviewer")
+
+
+def test_activation_row_may_not_reuse_an_existing_id(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    row = activation_row(root)
+    replace_row(root, re.sub(r"^\| O\d+ \|", "| O12 |", row))
+    assert errors_for(root, "decision row O12 appears 2 times")
 
 
 def test_later_ledger_rows_do_not_break_the_bundle(tmp_path: Path) -> None:
@@ -116,9 +258,34 @@ def test_the_activation_row_may_take_any_id(tmp_path: Path) -> None:
     # The row takes the next free ID when the owner merges, which another pull request may have used.
     root = fixture(tmp_path)
     row = activation_row(root)
-    renumbered = re.sub(r"^\| O\d+ \|", "| O9997 |", row)
-    edit_ledger(root, lambda text: text.replace(row, renumbered, 1))
+    replace_row(root, re.sub(r"^\| O\d+ \|", "| O9997 |", row))
     assert validator.check(root) == []
+
+
+def test_a_module_in_scripts_that_shadows_the_standard_library_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    (root / "scripts").mkdir()
+    (root / "scripts" / "hashlib.py").write_text("def sha256(*a):\n    pass\n", encoding="utf-8")
+    (root / "tests" / "json").mkdir(parents=True)
+    assert errors_for(root, "scripts/hashlib.py: shadows the standard library module hashlib")
+    assert errors_for(root, "tests/json: shadows the standard library module json")
+
+
+def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
+    monkeypatch.setattr(sys, "argv", ["validate-plan-standard-v5.py", "--root", str(root)])
+    code = validator.main()
+    return code, capsys.readouterr().out
+
+
+def test_command_line_exit_codes(tmp_path: Path, monkeypatch, capsys) -> None:
+    good = fixture(tmp_path / "good")
+    code, out = run_main(monkeypatch, capsys, good)
+    assert (code, out) == (0, "Standard 5.0.0 activation bundle passed.\n")
+
+    bad = fixture(tmp_path / "bad")
+    edit(bad, "archive", lambda text: text + "\nmutation\n")
+    code, out = run_main(monkeypatch, capsys, bad)
+    assert code == 1 and out.startswith("Standard 5.0.0 validation failed:") and "archive hash changed" in out
 
 
 def code_owned(path: str) -> bool:
@@ -134,5 +301,32 @@ def code_owned(path: str) -> bool:
 def test_bundle_validator_and_its_tests_are_code_owned() -> None:
     # Standard 5.0.0 Section 8: independent ownership review for the standard, validators and adapters.
     governed = [relative.as_posix() for relative in validator.FILES.values()]
-    governed += ["scripts/validate-plan-standard-v5.py", "tests/test_validate_plan_standard_v5.py"]
+    governed += [
+        "scripts/validate-plan-standard-v5.py",
+        "tests/test_validate_plan_standard_v5.py",
+        "tests/test_lint_plan_template.py",
+        "tests/test_lint_plan_integrity.py",
+        "tests/test_lint_pr_governance.py",
+        "scripts/requirements-plan-tests.txt",
+    ]
     assert [path for path in governed if not code_owned(path)] == []
+
+
+def ci_step(name: str) -> str:
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    blocks = [block for block in workflow.split("\n      - name: ") if block.startswith(name)]
+    assert len(blocks) == 1, name
+    return blocks[0]
+
+
+def test_ci_runs_the_bundle_validator_isolated_and_blocking() -> None:
+    step = ci_step("Validate Standard 5.0.0 activation bundle")
+    assert "run: python3 -I scripts/validate-plan-standard-v5.py" in step
+    assert "steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'" in step
+    assert "continue-on-error" not in step
+
+
+def test_ci_runs_this_test_file_in_the_plan_job() -> None:
+    step = ci_step("Unit-test the plan linters and ingestion contracts")
+    assert "tests/test_validate_plan_standard_v5.py" in step
+    assert "steps.filter.outputs.plan == 'true'" in step

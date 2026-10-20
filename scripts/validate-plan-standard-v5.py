@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Fail closed when the Standard 5.0.0 activation bundle drifts."""
+"""Fail closed when the Standard 5.0.0 activation bundle drifts.
+
+Run it isolated (python3 -I) so a module in scripts/ cannot shadow the standard
+library. The whole-file pins here move only in the reviewed change that edits
+the pinned file, like the pins in scripts/check-build-phase-adapters.py.
+"""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import re
+import sys
 from pathlib import Path
 
 
@@ -18,8 +24,13 @@ FILES = {
     "agents": Path("AGENTS.md"),
     "ledger": Path("docs/evidence/gate-ledger.md"),
 }
-ARCHIVE_SHA256 = "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3"
-CORE_HEADINGS = tuple(f"## {n}." for n in range(1, 13))
+# The standard, the workflow and AGENTS.md are pinned in check-build-phase-adapters.py.
+PINS = {
+    "archive": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
+    "template": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
+    "profile": "be4606304b4ffae10cfe1440c0b4be5106cf82b1a8b5ebc1ffd2757ccf299409",
+}
+ARCHIVE_SHA256 = PINS["archive"]
 PACKET_HEADINGS = (
     "Objective", "Preconditions and Dependencies", "Scope", "Processes Activated",
     "Invariants", "Deliverables", "Capability Maturity", "Technical Detail",
@@ -27,6 +38,7 @@ PACKET_HEADINGS = (
     "Migration and Compatibility", "Exit Gates", "Rollback",
     "Residual Risks and Deferred Work", "Evidence Manifest",
 )
+STATES = ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified")
 REQUIRED = {
     "standard": (
         "| Version | `5.0.0` |",
@@ -63,13 +75,135 @@ REQUIRED = {
         "loop in Section 7 of `docs/plan-and-phase-standard.md`",
     ),
 }
-# The activation row is found by what it says, never by its ID or position: the
-# ledger is append-only, so later rows follow it, and the row takes whichever ID
-# is next when the owner merges.
+# The activation row is found by what it says, never by its ID: the ledger is
+# append-only, so later rows follow it, and the row takes whichever ID is next
+# when the owner merges. Its other cells are pinned, so an edit after review
+# needs a reviewed change to this validator.
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/694"
-ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it. |"
-DECISION_ROW = re.compile(r"^\| O\d+ \|")
+ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
+ACTIVATION_ROW_SHA256 = "24f1f9e42008cdfdfece121cbd970b960228330b135418e32d063148aeecf949"
+DECISION_ROW = re.compile(r"^\| (O\d+) \|")
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def table_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def section(text: str, heading: str) -> str:
+    """The text from the heading line up to the next level-2 heading."""
+    start = text.find(f"\n{heading}\n")
+    if start == -1:
+        return ""
+    body = text[start + len(heading) + 2 :]
+    end = body.find("\n## ")
+    return body if end == -1 else body[:end]
+
+
+def maturity_meanings(block: str) -> dict[str, list[str]]:
+    meanings: dict[str, list[str]] = {state: [] for state in STATES}
+    for line in block.splitlines():
+        cells = table_cells(line) if line.startswith("|") else []
+        if len(cells) >= 2 and cells[0] in meanings:
+            meanings[cells[0]].append(cells[1])
+    return meanings
+
+
+def ledger_rows(text: str) -> tuple[list[str], list[tuple[int, str]]]:
+    """Decision rows outside code fences and HTML comments, with their line numbers."""
+    lines = text.splitlines()
+    rows: list[tuple[int, str]] = []
+    in_fence = in_comment = False
+    for number, line in enumerate(lines):
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if DECISION_ROW.match(line):
+            rows.append((number, line))
+        elif line.rfind("<!--") > line.rfind("-->"):
+            in_comment = True
+    return lines, rows
+
+
+def profile_roles(text: str) -> list[str]:
+    block = section(text, "## 1. Roles")
+    return [
+        table_cells(line)[0]
+        for line in block.splitlines()
+        if line.startswith("| ") and not line.startswith(("| Role |", "| ---"))
+    ]
+
+
+def check_ledger(text: dict[str, str], errors: list[str]) -> None:
+    ledger = FILES["ledger"]
+    lines, rows = ledger_rows(text["ledger"])
+    seen: dict[str, int] = {}
+    for _, line in rows:
+        row_id = DECISION_ROW.match(line).group(1)  # type: ignore[union-attr]
+        seen[row_id] = seen.get(row_id, 0) + 1
+    errors.extend(f"{ledger}: decision row {row_id} appears {n} times" for row_id, n in seen.items() if n > 1)
+
+    found = [(number, line) for number, line in rows if ACTIVATION_ROW_TEXT in line]
+    if len(found) != 1:
+        errors.append(f"{ledger}: exactly one decision row must activate Standard 5.0.0, found {len(found)}")
+        return
+    number, row = found[0]
+    if "<!--" in row:
+        errors.append(f"{ledger}: the activation row must not contain an HTML comment")
+    if number == 0 or not lines[number - 1].startswith("|"):
+        errors.append(f"{ledger}: the activation row must follow the previous table row directly")
+    cells = table_cells(row)
+    if len(cells) != 5:
+        errors.append(f"{ledger}: the activation row must have the table's five cells (#, Date, Conflict, Decision, Decided by)")
+        return
+    decision, decided_by = cells[3], cells[4]
+    if ACTIVATION_ROW_TEXT not in decision:
+        errors.append(f"{ledger}: the activation sentence must be in the Decision cell")
+    if not re.search(re.escape(ACTIVATION_ROW_PR) + r"(?!\d)", decided_by):
+        errors.append(f"{ledger}: the activation row's Decided by cell must link pull request #694")
+    if not decided_by.endswith(ACTIVATION_ROW_END):
+        errors.append(f"{ledger}: the activation row must state that it is owner-only")
+    roles = profile_roles(text["profile"])
+    if not roles:
+        errors.append(f"{FILES['profile']}: the role table in Section 1 is missing")
+    for role in roles:
+        if role not in decision:
+            errors.append(f"{ledger}: the activation row does not name the profile role {role}")
+    if hashlib.sha256("\n".join(cells[1:]).encode("utf-8")).hexdigest() != ACTIVATION_ROW_SHA256:
+        errors.append(
+            f"{ledger}: the activation row text changed; update ACTIVATION_ROW_SHA256 in "
+            "scripts/validate-plan-standard-v5.py in the same reviewed change"
+        )
+
+
+def check_maturity_states(text: dict[str, str], errors: list[str]) -> None:
+    contract = maturity_meanings(section(text["agents"], "## Maturity Register"))
+    standard = maturity_meanings(section(text["standard"], "## 4. Capability maturity"))
+    for state in STATES:
+        if len(contract[state]) != 1:
+            errors.append(f"{FILES['agents']}: the Maturity Register must define {state} exactly once")
+        elif standard[state] != contract[state]:
+            errors.append(
+                f"{FILES['standard']}: Section 4 must define {state} exactly once, word for word as "
+                f"{FILES['agents']} does ({contract[state][0]})"
+            )
+
+
+def check_no_stdlib_shadow(root: Path, errors: list[str]) -> None:
+    for directory in ("scripts", "tests"):
+        for entry in sorted((root / directory).glob("*")):
+            name = entry.stem if entry.is_file() else entry.name
+            if name in sys.stdlib_module_names:
+                errors.append(f"{directory}/{entry.name}: shadows the standard library module {name}")
 
 
 def check(root: Path) -> list[str]:
@@ -84,9 +218,13 @@ def check(root: Path) -> list[str]:
     if errors:
         return errors
 
-    digest = hashlib.sha256((root / FILES["archive"]).read_bytes()).hexdigest()
-    if digest != ARCHIVE_SHA256:
-        errors.append(f"{FILES['archive']}: immutable 4.0.0 archive hash changed")
+    for name, expected in PINS.items():
+        if sha256(root / FILES[name]) != expected:
+            label = "immutable 4.0.0 archive" if name == "archive" else f"pinned {name}"
+            errors.append(
+                f"{FILES[name]}: {label} hash changed; move the pin in scripts/validate-plan-standard-v5.py "
+                "only in the reviewed change that edits the file"
+            )
 
     for name, snippets in REQUIRED.items():
         for snippet in snippets:
@@ -96,43 +234,22 @@ def check(root: Path) -> list[str]:
     core = tuple(re.findall(r"(?m)^## (\d+)\.", text["standard"]))
     if core != tuple(str(n) for n in range(1, 13)):
         errors.append(f"{FILES['standard']}: core sections must be exactly 1 through 12")
+    check_maturity_states(text, errors)
 
     match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", text["template"])
     if not match:
         errors.append(f"{FILES['template']}: packet template fence is missing")
     else:
-        packet = match.group(1)
         headings = tuple(
-            m.group(1) for m in re.finditer(r"(?m)^## \d+\. (.+?)\s*$", packet)
+            m.group(1) for m in re.finditer(r"(?m)^## \d+\. (.+?)\s*$", match.group(1))
         )
         if headings != PACKET_HEADINGS:
             errors.append(f"{FILES['template']}: packet sections must be the exact 16-section scaffold")
 
-    for state in ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified"):
-        if f"| {state} |" not in text["standard"]:
-            errors.append(f"{FILES['standard']}: missing maturity state {state}")
-
     if "PROPOSED" in text["standard"].split("## 1.", 1)[0]:
         errors.append(f"{FILES['standard']}: document control still marks the standard proposed")
-    rows = [
-        line
-        for line in text["ledger"].splitlines()
-        if DECISION_ROW.match(line) and ACTIVATION_ROW_TEXT in line
-    ]
-    if len(rows) != 1:
-        errors.append(
-            f"{FILES['ledger']}: exactly one decision row must activate Standard 5.0.0, found {len(rows)}"
-        )
-    elif len(rows[0].strip().strip("|").split(" | ")) != 5:
-        errors.append(
-            f"{FILES['ledger']}: the activation row must have the table's five cells "
-            "(#, Date, Conflict, Decision, Decided by)"
-        )
-    else:
-        if ACTIVATION_ROW_PR not in rows[0].rsplit("|", 2)[-2]:
-            errors.append(f"{FILES['ledger']}: the activation row's Decided by cell must link pull request #694")
-        if not rows[0].endswith(ACTIVATION_ROW_END):
-            errors.append(f"{FILES['ledger']}: the activation row must state that it is owner-only")
+    check_ledger(text, errors)
+    check_no_stdlib_shadow(root, errors)
     return errors
 
 

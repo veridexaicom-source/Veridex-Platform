@@ -20,18 +20,19 @@ def test_canonical_template_passes() -> None:
     assert lint_plan_template.check(path) == []
 
 
-def test_missing_maturity_definition_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize("state", ["Specified", "Coded", "Declared", "Reconciled", "Running", "Verified"])
+def test_missing_maturity_state_fails(tmp_path: Path, state: str) -> None:
     standard = Path("docs/plan-and-phase-standard.md")
     source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
     docs = tmp_path / "docs"
     docs.mkdir()
     candidate = docs / "new-service-plan.md"
     candidate.write_text(
-        source.replace("| Running |", "| Missing |"),
+        source.replace(f"| {state} |", "| Missing |"),
         encoding="utf-8",
     )
     errors = lint_plan_template.check(candidate)
-    assert any("Running" in error for error in errors)
+    assert any(state in error for error in errors)
 
 
 def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
@@ -54,6 +55,9 @@ def test_archived_4_0_0_standard_is_historical_not_a_new_plan() -> None:
         "docs/archive/another-plan.md",  # the directory is not exempt
         "docs/archive/plan-and-phase-standard-4.0.1.md",  # only the pinned name is exempt
         "docs/other/plan-and-phase-standard-4.0.0.md",  # the name elsewhere is not exempt
+        "docs/foo/docs/archive/plan-and-phase-standard-4.0.0.md",  # a path tail is not the archive
+        "plans/docs/archive/plan-and-phase-standard-4.0.0.md",
+        "docs/archive/sub/plan-and-phase-standard-4.0.0.md",
     ],
 )
 def test_archive_exemption_is_exact(tmp_path: Path, relative: str) -> None:
@@ -61,6 +65,42 @@ def test_archive_exemption_is_exact(tmp_path: Path, relative: str) -> None:
     candidate.parent.mkdir(parents=True)
     candidate.write_text("# A plan\n\nNo scaffold.\n", encoding="utf-8")
     assert lint_plan_template.check(candidate) != []
+
+
+TEMPLATE = Path("docs/templates/plan-and-closure-template-v5.md")
+
+
+def template_copy(tmp_path: Path, change) -> Path:
+    candidate = tmp_path / "docs" / "templates" / TEMPLATE.name
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(change(TEMPLATE.read_text(encoding="utf-8")), encoding="utf-8")
+    return candidate
+
+
+def test_real_template_passes_its_own_lint() -> None:
+    assert lint_plan_template.check(TEMPLATE) == []
+    assert lint_plan_template.check(TEMPLATE, require_canonical=True) == []
+
+
+@pytest.mark.parametrize("marker", lint_plan_template.CANONICAL_MARKERS)
+def test_template_change_that_drops_a_canonical_marker_fails(tmp_path: Path, marker: str) -> None:
+    # A change to the template alone must be linted; the standard need not be in the diff.
+    candidate = template_copy(tmp_path, lambda text: text.replace(marker, "REMOVED", 1))
+    errors = lint_plan_template.check(candidate)
+    assert errors
+    if marker != "| Standard version |":  # without it the document is read as a legacy plan instead
+        assert any(marker in error for error in errors)
+
+
+def test_template_without_a_scaffold_fence_fails(tmp_path: Path) -> None:
+    candidate = template_copy(tmp_path, lambda text: text.replace("```markdown", "```text"))
+    assert lint_plan_template.check(candidate) == ["canonical scaffold is missing or malformed"]
+
+
+def test_standard_lint_fails_closed_when_the_template_is_unreadable(monkeypatch) -> None:
+    monkeypatch.setattr(lint_plan_template, "CANONICAL_TEMPLATE", Path("docs/templates/does-not-exist.md"))
+    standard = Path("docs/plan-and-phase-standard.md")
+    assert lint_plan_template.check(standard) == ["canonical scaffold is missing or malformed"]
 
 
 def test_compatibility_files_are_pointers_only() -> None:

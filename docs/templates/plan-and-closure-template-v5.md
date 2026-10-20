@@ -102,7 +102,7 @@ plan-review record.
 | --- | --- | --- | --- | --- | --- |
 | [EG/path] | [identity] | [identity] | [identity] | [identity] | [PASS + immutable reference] |
 
-Validators reject missing roles, Builder self-approval, and forbidden identity
+Validators MUST reject missing roles, Builder self-approval, and forbidden identity
 combinations; review evidence proves actual independence.
 
 ## 14. Rollback

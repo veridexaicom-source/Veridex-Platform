@@ -42,11 +42,12 @@ EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
 CANONICAL_STANDARD = "plan-and-phase-standard.md"
 CANONICAL_TEMPLATE = Path("docs/templates/plan-and-closure-template-v5.md")
 COMPATIBILITY_POINTERS = {"planning-standard.md"}
+REPO_ROOT = Path(__file__).resolve().parents[1]
 # Exact archived copies of earlier standards. They are historical records, not
 # plans: the activation bundle validator pins each one by SHA-256, so the bytes
-# cannot change without failing CI. Match the whole tail of the path, never a
-# directory or a name pattern, so this cannot hide any other plan.
-ARCHIVED_STANDARDS = {("docs", "archive", "plan-and-phase-standard-4.0.0.md")}
+# cannot change without failing CI. Match the whole path under this repository,
+# never a directory, a name pattern or a path tail, so this hides no other plan.
+ARCHIVED_STANDARDS = {(REPO_ROOT / "docs/archive/plan-and-phase-standard-4.0.0.md").resolve()}
 CANONICAL_MARKERS = (
     "| Plan ID and revision |",
     "| Standard version |",
@@ -64,15 +65,21 @@ def without_fenced_code(text: str) -> str:
     return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
 
 
+def scaffold_fence(template: str) -> str:
+    match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", template)
+    return match.group(1) if match else ""
+
+
 def validation_text(path: Path, text: str) -> str:
+    if path.name == CANONICAL_TEMPLATE.name:
+        return scaffold_fence(text)  # the scaffold is linted whenever the template itself changes
     if path.name != CANONICAL_STANDARD:
         return without_fenced_code(text)
     try:
         template = CANONICAL_TEMPLATE.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return ""
-    match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", template)
-    return match.group(1) if match else ""
+    return scaffold_fence(template)
 
 
 def is_plan(path: Path, text: str) -> bool:
@@ -80,9 +87,9 @@ def is_plan(path: Path, text: str) -> bool:
         return False
     if path.name in COMPATIBILITY_POINTERS:
         return False
-    if path.parts[-3:] in ARCHIVED_STANDARDS:
+    if path.resolve() in ARCHIVED_STANDARDS:
         return False
-    if path.name == CANONICAL_STANDARD:
+    if path.name in (CANONICAL_STANDARD, CANONICAL_TEMPLATE.name):
         return True
     if any(part.lower() in EXCLUDED_PARTS for part in path.parts):
         return False
@@ -176,7 +183,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
     print(
-        "Use the canonical scaffold in docs/plan-and-phase-standard.md. Historical documents "
+        "Use the canonical scaffold in docs/templates/plan-and-closure-template-v5.md. Historical documents "
         "need not change unless they are modified or superseded.",
         file=sys.stderr,
     )
