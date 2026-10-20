@@ -40,6 +40,29 @@ def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
     assert lint_plan_template.check(candidate) == []
 
 
+def test_archived_4_0_0_standard_is_historical_not_a_new_plan() -> None:
+    # CI lists it as an added document (a copy, not a rename), so it must be exempt.
+    archive = Path("docs/archive/plan-and-phase-standard-4.0.0.md")
+    assert archive.exists()
+    assert lint_plan_template.check(archive) == []
+    assert lint_plan_template.check(archive, require_canonical=True) == []
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "docs/archive/another-plan.md",  # the directory is not exempt
+        "docs/archive/plan-and-phase-standard-4.0.1.md",  # only the pinned name is exempt
+        "docs/other/plan-and-phase-standard-4.0.0.md",  # the name elsewhere is not exempt
+    ],
+)
+def test_archive_exemption_is_exact(tmp_path: Path, relative: str) -> None:
+    candidate = tmp_path / relative
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("# A plan\n\nNo scaffold.\n", encoding="utf-8")
+    assert lint_plan_template.check(candidate) != []
+
+
 def test_compatibility_files_are_pointers_only() -> None:
     pointer = Path("docs/planning-standard.md")
     assert pointer.read_text(encoding="utf-8") == "[Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md)\n"

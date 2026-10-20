@@ -364,7 +364,7 @@ A later version becomes active only when one activation pull request:
 2. appends the binding decision-ledger row;
 3. includes every validator required by Section 8 with passing mutations;
 4. updates `docs/build-workflow.md`, `AGENTS.md`, adapters, and every document
-   that restates a changed rule; and
+   that restates a changed rule;
 5. explicitly preserves/adopts every optional-profile role in its binding row;
    and
 6. is independently reviewed and merged by the repository owner.

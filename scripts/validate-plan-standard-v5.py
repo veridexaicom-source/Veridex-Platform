@@ -62,12 +62,14 @@ REQUIRED = {
         "`docs/plan-and-phase-standard.md` Section 10",
         "loop in Section 7 of `docs/plan-and-phase-standard.md`",
     ),
-    "ledger": (
-        "| O87 | 2026-10-20 | Activate `VERIDEX-PLAN-STANDARD` 5.0.0",
-        "https://github.com/veridexaicom-source/Veridex-Platform/pull/694",
-        "This is an owner-only activation decision; an agent must not merge it.",
-    ),
 }
+# The activation row is found by what it says, never by its ID or position: the
+# ledger is append-only, so later rows follow it, and the row takes whichever ID
+# is next when the owner merges.
+ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694."
+ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/694"
+ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it. |"
+DECISION_ROW = re.compile(r"^\| O\d+ \|")
 
 
 def check(root: Path) -> list[str]:
@@ -112,11 +114,20 @@ def check(root: Path) -> list[str]:
 
     if "PROPOSED" in text["standard"].split("## 1.", 1)[0]:
         errors.append(f"{FILES['standard']}: document control still marks the standard proposed")
-    decision_block = text["ledger"].split("## Open ordering conflicts", 1)[0]
-    if decision_block.count("\n| O87 |") != 1 or not decision_block.rstrip().endswith(
-        "This is an owner-only activation decision; an agent must not merge it. |"
-    ):
-        errors.append(f"{FILES['ledger']}: O87 must be the single final decision row")
+    rows = [
+        line
+        for line in text["ledger"].splitlines()
+        if DECISION_ROW.match(line) and ACTIVATION_ROW_TEXT in line
+    ]
+    if len(rows) != 1:
+        errors.append(
+            f"{FILES['ledger']}: exactly one decision row must activate Standard 5.0.0, found {len(rows)}"
+        )
+    else:
+        if ACTIVATION_ROW_PR not in rows[0].rsplit("|", 2)[-2]:
+            errors.append(f"{FILES['ledger']}: the activation row's Decided by cell must link pull request #694")
+        if not rows[0].endswith(ACTIVATION_ROW_END):
+            errors.append(f"{FILES['ledger']}: the activation row must state that it is owner-only")
     return errors
 
 

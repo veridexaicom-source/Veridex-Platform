@@ -42,6 +42,11 @@ EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
 CANONICAL_STANDARD = "plan-and-phase-standard.md"
 CANONICAL_TEMPLATE = Path("docs/templates/plan-and-closure-template-v5.md")
 COMPATIBILITY_POINTERS = {"planning-standard.md"}
+# Exact archived copies of earlier standards. They are historical records, not
+# plans: the activation bundle validator pins each one by SHA-256, so the bytes
+# cannot change without failing CI. Match the whole tail of the path, never a
+# directory or a name pattern, so this cannot hide any other plan.
+ARCHIVED_STANDARDS = {("docs", "archive", "plan-and-phase-standard-4.0.0.md")}
 CANONICAL_MARKERS = (
     "| Plan ID and revision |",
     "| Standard version |",
@@ -74,6 +79,8 @@ def is_plan(path: Path, text: str) -> bool:
     if path.suffix.lower() != ".md" or "docs" not in path.parts:
         return False
     if path.name in COMPATIBILITY_POINTERS:
+        return False
+    if path.parts[-3:] in ARCHIVED_STANDARDS:
         return False
     if path.name == CANONICAL_STANDARD:
         return True

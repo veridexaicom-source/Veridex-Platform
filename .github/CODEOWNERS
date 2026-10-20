@@ -6,8 +6,11 @@
 /docs/governance/ @veridexaicom-source
 /docs/plan-and-phase-standard.md @veridexaicom-source
 /docs/planning-standard.md @veridexaicom-source
+/docs/archive/ @veridexaicom-source
 /docs/templates/ @veridexaicom-source
 /scripts/lint-plan-*.py @veridexaicom-source
+/scripts/validate-plan-standard-v5.py @veridexaicom-source
+/tests/test_validate_plan_standard_v5.py @veridexaicom-source
 /scripts/lint-pr-governance.py @veridexaicom-source
 /.codex/ @veridexaicom-source
 /.kilo/ @veridexaicom-source

@@ -41,7 +41,7 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "374c571a51c4fe0636e925215131080ea5d0756740d17c8bf2bb1aef8f73f28b"
+STANDARD_SHA256 = "90eed7492b37fe383615656849e7dc15136a4d7ab7e8c1704fa4c6b435168121"
 AGENTS_SHA256 = "a2f4e7736419d3782255bb8a867e7d80560025c23d7bae3c22b007d6b513ec2f"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
@@ -295,15 +295,6 @@ def check_shadow_adapters(errors: list[str]) -> None:
 def check_pinned(path: str, expected: str, errors: list[str]) -> None:
     if sha256(path) != expected:
         errors.append(f"{path}: differs from the pinned revision (update its SHA-256 in {CHECKER_NAME} in the same reviewed change)")
-
-
-def section(text: str, start: str, end: str) -> str | None:
-    """Return the text from the single line equal to start up to the single line equal to end."""
-    lines = text.split("\n")
-    if lines.count(start) != 1 or lines.count(end) != 1:
-        return None
-    first, last = lines.index(start), lines.index(end)
-    return "\n".join(lines[first:last]) + "\n" if first < last else None
 
 
 def check_standard(errors: list[str]) -> None:
