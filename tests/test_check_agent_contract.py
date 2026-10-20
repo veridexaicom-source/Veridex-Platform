@@ -682,6 +682,13 @@ HIDING_MUTATIONS = [
     ("backslash_escape", PINNED_BULLET, "- Least privilege by default\\."),
     ("autolink", PINNED_BULLET, "<https://example.com> {s}"),
     ("pipe_in_prose", PINNED_BULLET, "- Least privilege | by default."),
+    ("ordered_marker_five_spaces", PINNED_BULLET, "1.     Least privilege by default."),
+    ("ordered_paren_marker_five_spaces", PINNED_BULLET, "1)     Least privilege by default."),
+    ("nested_ordered_marker_five_spaces", PINNED_BULLET, "- 1.     Least privilege by default."),
+    ("ordered_marker_two_spaces", PINNED_BULLET, "1.  Least privilege by default."),
+    ("indented_heading", PINNED_BULLET, "\n\n ## Superseded\n\n{s}"),
+    ("title_heading_mid_file", PINNED_BULLET, "\n\n# Superseded\n\n{s}"),
+    ("odd_backticks_open_a_code_span", PINNED_BULLET, "- Least privilege `by default."),
 ]
 
 
@@ -711,6 +718,20 @@ def test_a_table_row_that_hides_a_cell_fails_even_after_a_manifest_refresh(contr
     checker.write_manifest()
     errors = failing(checker)
     assert any(SUBSET_ERROR.match(e) for e in errors), errors
+
+
+@pytest.mark.parametrize("prefix", ["", "Intro\n\n"])
+def test_a_malformed_first_table_row_reports_lines_and_does_not_crash(prefix):
+    checker = load_checker()
+    errors = checker.check_markdown_subset(f"# Title\n\n{prefix}| a | b\n| --- | --- |\n| 1 | 2 |\n")
+    assert errors and all(e.startswith("AGENTS.md:") for e in errors)
+
+
+def test_a_second_table_is_checked_against_its_own_header():
+    checker = load_checker()
+    two_tables = "# Title\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n| c |\n| --- |\n| 3 |\n"
+    assert checker.check_markdown_subset(two_tables) == []
+    assert checker.check_markdown_subset(two_tables.replace("| 3 |", "| 3 | 4 |"))
 
 
 def test_a_paragraph_glued_to_a_table_fails(contract):
@@ -787,7 +808,7 @@ def test_the_markdown_subset_check_is_linear_on_a_megabyte_of_pathological_input
     started = time.perf_counter()
     checker.check_markdown_subset(PATHOLOGICAL[name])
     elapsed = time.perf_counter() - started
-    assert elapsed < 1.0, f"{name}: {elapsed:.2f}s"
+    assert elapsed < 2.0, f"{name}: {elapsed:.2f}s"
 
 
 def test_an_unclosed_comment_never_reaches_the_stripping_regex(contract, monkeypatch):

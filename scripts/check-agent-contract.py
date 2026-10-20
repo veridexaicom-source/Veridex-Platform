@@ -115,7 +115,8 @@ DISALLOWED_SEQUENCE = (
     (re.compile(r"\[(?![^\[\]]*\]\([A-Za-z0-9_./#-]+\))"), "a '[' that does not start a plain link"),
 )
 LINE_START = r"(?:[A-Za-z0-9`(\[]|\*\*[^*\s])"
-PROSE_LINE = re.compile(r" {0,3}(?:(?:- |[0-9]{1,3}\. )?" + LINE_START + r"|#{1,6} " + LINE_START + r").*")
+PROSE_LINE = re.compile(r" {0,3}(?:- |[0-9]{1,3}\. )?" + LINE_START + r".*|#{2,6} " + LINE_START + r".*")
+ORDERED_CODE = re.compile(r" {0,3}(?:- )?[0-9]{1,9}[.)] {2,}")
 TABLE_LINE = re.compile(r"\|(?:[^|\n]*\|)+")
 TABLE_DELIMITER = re.compile(r"\|(?: ?:?-{3,}:? ?\|)+")
 MAX_REPORTED = 20
@@ -263,16 +264,19 @@ def check_markdown_subset(text: str) -> list[str]:
         return errors
     lines = text.split("\n")
     in_table = False
+    width = 0
     for number, line in enumerate(lines, 1):
         if line.startswith("|"):
+            first = not in_table
+            if first:
+                width = line.count("|")
             if not TABLE_LINE.fullmatch(line):
                 errors.append(f"{AGENTS}:{number}: table row must start and end with '|' and use no other markup")
-            elif not in_table:
+            elif first:
                 if number > 1 and lines[number - 2] != "":
                     errors.append(f"{AGENTS}:{number}: a table must follow a blank line")
-                if number >= len(lines) or not TABLE_DELIMITER.fullmatch(lines[number]) or line.count("|") != lines[number].count("|"):
+                if number >= len(lines) or not TABLE_DELIMITER.fullmatch(lines[number]) or width != lines[number].count("|"):
                     errors.append(f"{AGENTS}:{number}: a table needs a delimiter row with the same number of cells as its header")
-                width = line.count("|")
             elif line.count("|") != width:
                 errors.append(f"{AGENTS}:{number}: table row has {line.count('|') - 1} cells, its header has {width - 1} (extra cells are hidden from readers)")
             in_table = True
@@ -280,8 +284,13 @@ def check_markdown_subset(text: str) -> list[str]:
             if in_table and line != "":
                 errors.append(f"{AGENTS}:{number}: a table must be followed by a blank line")
             in_table = False
-            if line != "" and not PROSE_LINE.fullmatch(line):
-                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a heading, '- ' or 'N. ' item, or plain text starting with a letter, digit, backtick, '(', '[' (plain link) or bold; indent at most 3 spaces; no '|')")
+            title = number == 1 and line.startswith("# ") and PROSE_LINE.fullmatch("#" + line) is not None
+            if line != "" and not title and not PROSE_LINE.fullmatch(line):
+                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a '## ' to '###### ' heading, '- ' or 'N. ' item, or plain text starting with a letter, digit, backtick, '(', '[' (plain link) or bold; indent at most 3 spaces; no '|'; the title '# ' only on line 1)")
+            elif ORDERED_CODE.match(line):
+                errors.append(f"{AGENTS}:{number}: a numbered item marker followed by two or more spaces renders as a code block; use one space")
+        if line.count("`") % 2:
+            errors.append(f"{AGENTS}:{number}: an odd number of backticks can turn following lines into one code span; close the span on the same line")
         if "|" in line and not line.startswith("|"):
             errors.append(f"{AGENTS}:{number}: '|' is allowed only in table rows")
         if len(errors) >= MAX_REPORTED:
