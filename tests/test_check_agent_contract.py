@@ -6,6 +6,8 @@ import fnmatch
 import importlib.util
 import json
 import os
+import re
+import time
 from pathlib import Path
 import shutil
 import subprocess
@@ -624,6 +626,205 @@ def test_moving_a_pin_to_a_forged_row_fails(contract):
     next(r for r in data["ledger_rows"] if r["wording_file"] == "lf-wording-5.md").update({"row": "O51", "sha256": digest})
     (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
     assert any("ledger_rows must equal the rows pinned in the script" in e for e in failing(checker))
+
+
+PINNED_BULLET = "- Least privilege by default."
+FLOOR_SENTENCE = "No agent approves its own substantive change."
+SUBSET_ERROR = re.compile(r"^AGENTS\.md:\d+: ")
+
+
+def owner_row(root: Path) -> str:
+    return next(line for line in (root / "AGENTS.md").read_text(encoding="utf-8").split("\n") if line.startswith("| Owner |"))
+
+
+# Each mutation hides, strikes out, demotes or contradicts text a reader sees. The first group is
+# the forms the PR 691 reviews tried; the second is the spelling variants that beat the denylist.
+HIDING_MUTATIONS = [
+    ("html_div_hidden", PINNED_BULLET, "<div hidden>{s}</div>"),
+    ("html_details", PINNED_BULLET, "<details>{s}</details>"),
+    ("html_inline_style", PINNED_BULLET, '<span style="display:none">{s}</span>'),
+    ("double_tilde", PINNED_BULLET, "~~{s}~~"),
+    ("single_tilde", PINNED_BULLET, "~{s}~"),
+    ("indented_code", PINNED_BULLET, "\n\n    {s}\n"),
+    ("tab_indent", PINNED_BULLET, "\n\n\t{s}\n"),
+    ("space_tab_indent", PINNED_BULLET, "\n\n \t{s}\n"),
+    ("block_quote", PINNED_BULLET, "\n\n> {s}\n"),
+    ("list_block_quote", PINNED_BULLET, "- > Least privilege by default."),
+    ("indented_fence", PINNED_BULLET, "\n\n  ```\n{s}\n  ```\n"),
+    ("unclosed_fence", PINNED_BULLET, "\n\n```\n{s}"),
+    ("reference_definition", PINNED_BULLET, "\n\n[//]: # ({s})\n"),
+    ("list_reference_definition", PINNED_BULLET, "- [x]: /u (Least privilege by default.)"),
+    ("ordered_reference_definition", PINNED_BULLET, "1. [x]: /u (Least privilege by default.)"),
+    ("escaped_label_definition", PINNED_BULLET, "\n\n[a\\]]: /u (Least privilege by default.)\n"),
+    ("footnote_definition", PINNED_BULLET, "\n\n[^x]: {s}\n"),
+    ("list_footnote_definition", PINNED_BULLET, "- [^n]: Least privilege by default."),
+    ("link_title", PINNED_BULLET, '[a](b "Least privilege by default.")'),
+    ("link_title_balanced_parens", PINNED_BULLET, '[a](b(c) "Least privilege by default.")'),
+    ("reference_link", PINNED_BULLET, "[a][b]"),
+    ("image_alt", PINNED_BULLET, "![{s}](b)"),
+    ("numeric_character_reference", PINNED_BULLET, "&#x202E;{s}"),
+    ("named_soft_hyphen", PINNED_BULLET, "&shy;{s}"),
+    ("named_zero_width", PINNED_BULLET, "&ZeroWidthSpace;{s}"),
+    ("display_math", PINNED_BULLET, "$$ {s} $$"),
+    ("inline_math", PINNED_BULLET, "$\\phantom{{x}}$ {s}"),
+    ("zero_width_space", PINNED_BULLET, "\u200b{s}"),
+    ("bidi_override", PINNED_BULLET, "\u202e{s}"),
+    ("ansi_escape", PINNED_BULLET, "\x1b[8m{s}"),
+    ("combining_mark", PINNED_BULLET, "{s}\u0301"),
+    ("variation_selector", PINNED_BULLET, "{s}\ufe0f"),
+    ("cyrillic_homoglyph", PINNED_BULLET, "- Least privilege by d\u0435fault."),
+    ("list_indented_code", PINNED_BULLET, "-     Least privilege by default."),
+    ("setext_heading", PINNED_BULLET, "\n\nLeast privilege by default.\n===\n"),
+    ("star_bullet", PINNED_BULLET, "* Least privilege by default."),
+    ("plus_bullet", PINNED_BULLET, "+ Least privilege by default."),
+    ("thematic_break", PINNED_BULLET, "\n\n***\n"),
+    ("spaced_thematic_break", PINNED_BULLET, "\n\n- - -\n"),
+    ("backslash_escape", PINNED_BULLET, "- Least privilege by default\\."),
+    ("autolink", PINNED_BULLET, "<https://example.com> {s}"),
+    ("pipe_in_prose", PINNED_BULLET, "- Least privilege | by default."),
+    ("ordered_marker_five_spaces", PINNED_BULLET, "1.     Least privilege by default."),
+    ("ordered_paren_marker_five_spaces", PINNED_BULLET, "1)     Least privilege by default."),
+    ("nested_ordered_marker_five_spaces", PINNED_BULLET, "- 1.     Least privilege by default."),
+    ("ordered_marker_two_spaces", PINNED_BULLET, "1.  Least privilege by default."),
+    ("nested_ordered_markers", PINNED_BULLET, "1. 1.     Least privilege by default."),
+    ("ordered_then_bullet_code", PINNED_BULLET, "1. -     Least privilege by default."),
+    ("bullet_then_two_ordered_markers", PINNED_BULLET, "- 1. 1.     Least privilege by default."),
+    ("ordered_paren_twice", PINNED_BULLET, "1) 1)     Least privilege by default."),
+    ("ordered_then_star", PINNED_BULLET, "1. *     Least privilege by default."),
+    ("heading_inside_list_item", PINNED_BULLET, "1. # Superseded"),
+    ("section_heading_inside_list_item", PINNED_BULLET, "1. ## 12. High-Risk Operations"),
+    ("rule_inside_list_item", PINNED_BULLET, "1. ***"),
+    ("double_backtick_span", PINNED_BULLET, "- ``Least privilege\nby default.``"),
+    ("indented_heading", PINNED_BULLET, "\n\n ## Superseded\n\n{s}"),
+    ("title_heading_mid_file", PINNED_BULLET, "\n\n# Superseded\n\n{s}"),
+    ("odd_backticks_open_a_code_span", PINNED_BULLET, "- Least privilege `by default."),
+]
+
+
+@pytest.mark.parametrize(("name", "old", "new"), HIDING_MUTATIONS, ids=[m[0] for m in HIDING_MUTATIONS])
+def test_markup_that_hides_text_fails_even_after_a_manifest_refresh(contract, name, old, new):
+    checker, root = contract
+    edit(root, "AGENTS.md", old, new.format(s=old) if "{s}" in new else new)
+    checker.write_manifest()
+    errors = failing(checker)
+    assert any(SUBSET_ERROR.match(e) for e in errors), errors
+
+
+TABLE_MUTATIONS = [
+    ("table_row_without_trailing_pipe", lambda row: f"{row[:-1].rstrip()} | {FLOOR_SENTENCE}"),
+    ("table_row_with_escaped_trailing_pipe", lambda row: f"{row[:-1].rstrip()} | {FLOOR_SENTENCE} \\|"),
+    ("table_row_with_extra_cell", lambda row: f"{row} {FLOOR_SENTENCE} |"),
+    ("table_row_with_leading_space", lambda row: f" {row}"),
+    ("table_row_with_tab", lambda row: f"\t{row}"),
+]
+
+
+@pytest.mark.parametrize(("name", "mutate"), TABLE_MUTATIONS, ids=[m[0] for m in TABLE_MUTATIONS])
+def test_a_table_row_that_hides_a_cell_fails_even_after_a_manifest_refresh(contract, name, mutate):
+    checker, root = contract
+    row = owner_row(root)
+    edit(root, "AGENTS.md", row, mutate(row))
+    checker.write_manifest()
+    errors = failing(checker)
+    assert any(SUBSET_ERROR.match(e) for e in errors), errors
+
+
+@pytest.mark.parametrize("prefix", ["", "Intro\n\n"])
+def test_a_malformed_first_table_row_reports_lines_and_does_not_crash(prefix):
+    checker = load_checker()
+    errors = checker.check_markdown_subset(f"# Title\n\n{prefix}| a | b\n| --- | --- |\n| 1 | 2 |\n")
+    assert errors and all(e.startswith("AGENTS.md:") for e in errors)
+
+
+def test_a_second_table_is_checked_against_its_own_header():
+    checker = load_checker()
+    two_tables = "# Title\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n| c |\n| --- |\n| 3 |\n"
+    assert checker.check_markdown_subset(two_tables) == []
+    assert checker.check_markdown_subset(two_tables.replace("| 3 |", "| 3 | 4 |"))
+
+
+def test_a_paragraph_glued_to_a_table_fails(contract):
+    checker, root = contract
+    row = owner_row(root)
+    edit(root, "AGENTS.md", row, f"{row}\nA line that GitHub would turn into a table row.")
+    checker.write_manifest()
+    assert any("must be followed by a blank line" in e for e in failing(checker))
+
+
+def test_hiding_a_floor_sentence_fails_after_a_manifest_refresh(contract):
+    checker, root = contract
+    edit(root, "AGENTS.md", f"- {FLOOR_SENTENCE}", f"[//]: # ({FLOOR_SENTENCE})\n\n- An agent may approve its own substantive change.")
+    checker.write_manifest()
+    assert any("not allowed" in e for e in failing(checker))
+
+
+COMPLIANT = """# Title
+
+**Version:** 2.0 (see `docs/a.md`) & more, 1h \u2264 2h \u2013 3h \u2014 4h \u2192 5h \u00a7 6.
+
+## 1. Section
+
+- A bullet with [a plain link](docs/plan-and-phase-standard.md#x) and **bold**.
+  A wrapped continuation line.
+  - A nested bullet.
+1. A numbered item.
+   continued.
+
+| A | B |
+| --- | --- |
+| 1 | 2 |
+
+Plain text after the table (with parentheses).
+"""
+
+
+def test_the_real_contract_and_a_compliant_sample_pass_the_markdown_subset():
+    checker = load_checker()
+    assert checker.check_markdown_subset((ROOT / "AGENTS.md").read_text(encoding="utf-8")) == []
+    assert checker.check_markdown_subset(COMPLIANT) == []
+
+
+def test_a_subset_error_names_the_line_and_the_fix():
+    checker = load_checker()
+    errors = checker.check_markdown_subset("# Title\n\n- fine\n- see [x]: y\n")
+    assert errors and errors[0].startswith("AGENTS.md:4: ") and "plain inline links" in errors[0]
+
+
+def test_the_error_list_is_capped():
+    checker = load_checker()
+    assert len(checker.check_markdown_subset("~\n" * 10_000)) == checker.MAX_REPORTED
+    assert len(checker.check_markdown_subset("@bad line\n" * 10_000)) == checker.MAX_REPORTED
+
+
+@pytest.mark.parametrize("line", ["1.5 meters is a length.", "2026-10-19 is a date.", "1h is an hour.", "## 12. High-Risk Operations", "10. A ten."])
+def test_digits_that_do_not_form_a_list_marker_are_allowed(line):
+    checker = load_checker()
+    assert checker.check_markdown_subset(f"# Title\n\n{line}\n") == []
+
+
+PATHOLOGICAL = {
+    "open_brackets": "[" * 999_000,
+    "link_openers": "](" * 499_000,
+    "title_openers": "[a](b " * 160_000,
+    "entity_openers": "&a" * 499_000,
+    "one_long_line": "a" * 999_000,
+    "pipes": "|" * 999_000,
+    "table_rows": "| a |\n" * 160_000,
+    "short_lines": "a\n" * 499_000,
+    "backticks": "`" * 999_000,
+    "spaces_then_text": " " * 998_000 + "x",
+    "bullets": "- a\n" * 249_000,
+    "headings": "# a\n" * 249_000,
+}
+
+
+@pytest.mark.parametrize("name", sorted(PATHOLOGICAL))
+def test_the_markdown_subset_check_is_linear_on_a_megabyte_of_pathological_input(name):
+    checker = load_checker()
+    started = time.perf_counter()
+    checker.check_markdown_subset(PATHOLOGICAL[name])
+    elapsed = time.perf_counter() - started
+    assert elapsed < 2.0, f"{name}: {elapsed:.2f}s"
 
 
 def test_an_unclosed_comment_never_reaches_the_stripping_regex(contract, monkeypatch):
