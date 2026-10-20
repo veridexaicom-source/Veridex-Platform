@@ -14,3 +14,9 @@ Tool adapters may add invocation syntax, but may not redefine repository
 policy. A planning agent must follow `docs/plan-and-phase-standard.md`; a
 review agent must independently inspect the plan, diff, tests, security,
 failure paths, rollback, and maturity evidence.
+
+A harness that loads `AGENTS.md` is told to read shared lessons through its
+"Shared Agent Lessons" section: from `refs/remotes/origin/main` only, as
+advisory claims that are at most `DOCUMENTED`. Whether each harness loads
+`AGENTS.md` is `UNKNOWN` until the AL-1 D6 drill; a harness that does not load
+it needs a thin adapter.

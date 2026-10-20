@@ -3,6 +3,7 @@
 | Artifact | Authority | Must not duplicate |
 | --- | --- | --- |
 | `AGENTS.md` | Repository operating policy | Tool-specific policy copies |
+| `agent-lessons/` | Advisory how-to notes for agents; a `DOCUMENTED` claim, never authority | Policy, plans, decisions, status or maturity |
 | Architecture documents | Intended design and boundaries | Task status |
 | Canonical plan/phase | Deliverables, dependencies, gates, maturity | Issue discussion |
 | GitHub Issue | Demand, owner, scheduling, acceptance request | Full implementation plan |

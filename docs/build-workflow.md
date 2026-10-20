@@ -110,11 +110,12 @@ For each deliverable whose prerequisites are complete:
    same count.
    Any byte or packet change makes that verdict stale.
 8. Hand the exact candidate to the Integrator. Merge remains an owner action
-   and requires separate authorization.
+   and requires separate authorization, except an agent merge under
+   `AGENTS.md` "Agent Merges During App Build".
 
 The Builder must not change approved deliverable or Exit Gate semantics,
 weaken protected tests, approve its own work, infer live maturity, use target
-credentials outside its authorization, or merge/close on behalf of the owner.
+credentials outside its authorization, or merge/close on behalf of the owner (except as that section allows).
 
 ## Evidence and outcomes
 

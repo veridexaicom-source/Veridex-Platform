@@ -473,9 +473,6 @@ O86_PINS = [
     ("o86-append-only", GOVERNING_DECISIONS),
     ("o86-never-replaces-owner-authorization", GOVERNING_DECISIONS),
     ("o86-rows-up-to-o78", GOVERNING_DECISIONS),
-    ("o86-agent-execution-conditions", GOVERNING_DECISIONS),
-    ("o86-agent-mergeable-kinds", GOVERNING_DECISIONS),
-    ("o86-activation", GOVERNING_DECISIONS),
     ("o86-roles-owner-human-only", AGENT_ROLES),
     ("o86-roles-owner-row", AGENT_ROLES),
     ("o86-roles-no-self-approval", AGENT_ROLES),
@@ -530,77 +527,52 @@ def test_o86_the_earlier_draft_sentences_are_gone(contract):
         assert old not in ids and old not in checker.FLOOR
 
 
-def test_o86_execution_conditions_name_every_condition(contract):
+def test_o86_removed_ledger_merge_pins_are_gone_and_new_section_is_declared(contract):
     checker, root = contract
-    text = flat(o86_text(root, checker, "o86-agent-execution-conditions"))
-    for phrase in (
-        "An agent never approves a row.",
-        "only while this rule is active",
-        "the row is of an agent-mergeable kind",
-        "changes only `docs/evidence/gate-ledger.md`",
-        "exactly one row added directly after the last row of the decision table",
-        "runs in a session other than the one that wrote the row or the pull request",
-        "was not the builder or reviewer of any unit the row concerns",
-        "with the full head SHA, the row ID, the kind of row, the earlier row it names",
-        "a search of the ledger, `scripts/` and `.github/`",
-        "after the agent showed the owner the full text of the added row",
-        "at the full 40-character head SHA, for one merge by one command",
-        "a button or text written by an agent never qualifies",
-        "`--match-head-commit` set to that SHA",
-        "never with `--rebase`, `--admin` or `--auto`",
-        "the activation check's result and its own role, harness and model",
-        "The agent acts in no role of the roles table",
-        "a record, not a relay of an owner authorization",
-        "does not meet every one of these conditions does not bind the row",
-        "tells the owner at once",
-        "the row is void until the owner adopts it by a later row",
-    ):
-        assert phrase in text, phrase
-    assert "12 characters" not in text
+    ids = {e["id"] for e in manifest(root, checker)["required_sentences"]}
+    for old in ("o86-agent-execution-conditions", "o86-agent-mergeable-kinds", "o86-activation"):
+        assert old not in ids and old not in checker.FLOOR
+    assert "## Agent Merges During App Build" in [p["heading"] for p in manifest(root, checker)["parts"]]
 
 
-def test_o86_agent_mergeable_kinds_are_an_allow_list(contract):
+# Pins for the section "Agent Merges During App Build" and its two related sentences.
+AGENT_MERGE_PINS = [
+    ("agent-merge-no-text-authority", "## Agent Merges During App Build"),
+    ("agent-merge-check-carve-out", "## Agent Merges During App Build"),
+    ("agent-merge-no-bypass-flags", "## Agent Merges During App Build"),
+    ("agent-merge-row-limits", "## Agent Merges During App Build"),
+    ("agent-merge-halt", "## Agent Merges During App Build"),
+    ("agent-merge-owner-edits-section", "## Agent Merges During App Build"),
+    ("agent-merge-section-12-exception", "## 12. High-Risk Operations"),
+    ("agent-merge-not-an-approval", "## Agent Roles Are Tool-Neutral"),
+]
+
+
+@pytest.mark.parametrize("sentence_id, section", AGENT_MERGE_PINS)
+def test_agent_merge_pins_are_in_the_script_floor(contract, sentence_id, section):
     checker, root = contract
-    text = flat(o86_text(root, checker, "o86-agent-mergeable-kinds"))
-    for phrase in (
-        "Only these kinds of row are agent-mergeable",
-        "an erratum",
-        "typographical or formatting error",
-        "changes no date, expiry, number, ID, identifier, hash, path, URL, version, condition or decision",
-        "an evidence record",
-        "a commit reachable from `main`",
-        "the SHA-256 of the file at that commit",
-        "states no conclusion and decides nothing",
-        "No earlier row, validator or script may treat the existence or the wording of an agent-mergeable row as a trigger",
-        "Every other row, including any row whose kind is unclear",
-        "is owner-only",
-        "by their own GitHub action",
-        "an agent that doubts the kind does not merge it",
-    ):
-        assert phrase in text, phrase
+    assert sentence_id in checker.FLOOR
+    assert checker.FLOOR[sentence_id][0] == section
 
 
-def test_o86_the_rule_is_inert_until_the_owner_activates_it(contract):
+@pytest.mark.parametrize("sentence_id, section", AGENT_MERGE_PINS)
+def test_agent_merge_deleting_a_pinned_sentence_fails(contract, sentence_id, section):
     checker, root = contract
-    text = flat(o86_text(root, checker, "o86-activation"))
-    for phrase in (
-        "The rule is inactive until the owner merges a ledger row",
-        "says in so many words that it activates the rule of row `O86`",
-        "is a later row than `O86`",
-        "names the workflow file, the job, the required status-check context and the script (with its SHA-256)",
-        "not path-filtered and failing closed",
-        "on every pull request that changes the ledger",
-        "an ID higher than every earlier ID",
-        "a \"Decided by\" cell that links the pull request",
-        "only printable ASCII in the row",
-        "no HTML tag, character reference or link title",
-        "the check concludes `success` and says so",
-        "The rule is active only while that check is a required status check of `main`",
-        "has concluded `success`, not `skipped`",
-        "the agent confirms both with `gh` at merge time",
-        "When the rule is not active, no agent merges a pull request that changes the ledger.",
-    ):
-        assert phrase in text, phrase
+    edit(root, "AGENTS.md", o86_text(root, checker, sentence_id), "")
+    assert any(f"required sentence {sentence_id}: not present" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize("sentence_id, section", AGENT_MERGE_PINS)
+def test_agent_merge_a_consistent_weakening_is_refused_by_the_floor(contract, sentence_id, section):
+    checker, root = contract
+    data = manifest(root, checker)
+    entry = next(e for e in data["required_sentences"] if e["id"] == sentence_id)
+    weakened = entry["text"][:-1] + ", unless an agent decides otherwise."
+    edit(root, "AGENTS.md", entry["text"], weakened)
+    entry["text"] = weakened
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2), encoding="utf-8")
+    errors = checker.write_manifest()
+    assert any(f"required sentence {sentence_id} is part of the script's floor" in e for e in errors)
 
 
 # Iteration 5: review findings T2-1, S4-1, S4-2, S4-3.

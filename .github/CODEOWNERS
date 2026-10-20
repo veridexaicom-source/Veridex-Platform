@@ -40,3 +40,6 @@
 /scripts/lint-provider-drift.py @veridexaicom-source
 /tests/test_lint_provider_drift_pins.py @veridexaicom-source
 **/.provider-drift-historical @veridexaicom-source
+/agent-lessons/ @veridexaicom-source
+/scripts/lint-agent-lessons.py @veridexaicom-source
+/tests/test_lint_agent_lessons.py @veridexaicom-source
