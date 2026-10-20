@@ -31,6 +31,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,12 +102,21 @@ PLACEHOLDER = re.compile(
     r"\b(?:TODO|TBD|FIXME|XXX|PLACEHOLDER)\b|lorem ipsum|\[(?:insert|placeholder|todo)\b|<(?:insert|placeholder)\b|\{\{|\}\}",
     re.IGNORECASE,
 )
-# Markup that can hide or visually delete a pinned sentence while it stays in the file.
+# Markup that can hide, visually delete or demote a pinned sentence while it stays in the file.
+# AGENTS.md uses none of these today; reword the text rather than use them. Each entry is
+# (pattern, what it refuses, how to fix it).
 HIDING_MARKUP = (
-    (re.compile(r"<[A-Za-z/!?]"), "HTML tags (for example <div hidden> or <details>)"),
-    (re.compile(r"~~"), "strikethrough"),
-    (re.compile(r"^(?: {4,}|\t)\S", re.MULTILINE), "indented code blocks"),
+    (re.compile(r"<[A-Za-z/!?]"), "HTML tags", "write the text in plain Markdown"),
+    (re.compile(r"~"), "the tilde character (single or double tilde strikes text out)", "write 'about' instead of '~'"),
+    (re.compile(r"\t|^ {4,}\S", re.MULTILINE), "tabs and indented code blocks", "use no tabs and no indent of 4 or more spaces"),
+    (re.compile(r"^ {0,3}>", re.MULTILINE), "block quotes", "write a normal paragraph"),
+    (re.compile(r"^ {1,3}(?:`{3}|~{3})", re.MULTILINE), "indented code fences", "start a fence in column 0"),
+    (re.compile(r"^ {0,3}\[[^\]]*\]:", re.MULTILINE), "link reference and footnote definitions", "use an inline link"),
+    (re.compile(r"!\[|\]\([^)]*\s[\"'(]"), "images and links with a title", "use a plain inline link"),
+    (re.compile(r"&#|\$\$"), "character references and display math", "write the character itself"),
 )
+TABLE_ROW = re.compile(r"^\|.*\|\s*$")
+UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 VERSION = re.compile(r"^\*\*Version:\*\* (\d+)\.(\d+)\b", re.MULTILINE)
 LEDGER_ROW = re.compile(r"^\| O\d+ \|", re.MULTILINE)
 WORDING_NAME = re.compile(r"lf-wording(?:-\d+)?\.md")
@@ -219,9 +229,27 @@ def check_structure(parts: list[tuple[str, str]], text: str, manifest: dict, err
         errors.append(f"{AGENTS}: placeholder text '{match.group(0)}'")
     if "<!--" in text:
         errors.append(f"{AGENTS}: HTML comments are not allowed (they can hide text from readers)")
-    for pattern, name in HIDING_MARKUP:
+    for pattern, name, fix in HIDING_MARKUP:
         if pattern.search(text):
-            errors.append(f"{AGENTS}: {name} are not allowed (they can hide or visually delete text from readers)")
+            errors.append(f"{AGENTS}: {name} are not allowed (they can hide or visually delete text from readers); {fix}")
+    if any(unicodedata.category(char) == "Cf" for char in text):
+        errors.append(f"{AGENTS}: invisible format characters (zero-width, bidirectional) are not allowed")
+    errors.extend(check_table_cells(text))
+
+
+def check_table_cells(text: str) -> list[str]:
+    """A table body row with more cells than its header hides the extra cells from readers."""
+    errors: list[str] = []
+    width = 0
+    for number, line in enumerate(text.split("\n"), 1):
+        if not TABLE_ROW.match(line):
+            width = 0
+            continue
+        cells = len(UNESCAPED_PIPE.findall(line)) - 1
+        width = width or cells
+        if cells != width:
+            errors.append(f"{AGENTS}:{number}: table row has {cells} cells, its header has {width} (extra cells are hidden from readers)")
+    return errors
 
 
 def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:

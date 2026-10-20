@@ -626,21 +626,56 @@ def test_moving_a_pin_to_a_forged_row_fails(contract):
     assert any("ledger_rows must equal the rows pinned in the script" in e for e in failing(checker))
 
 
-@pytest.mark.parametrize(
-    "wrapped",
-    [
-        "<div hidden>{s}</div>",
-        "<details>{s}</details>",
-        '<span style="display:none">{s}</span>',
-        "~~{s}~~",
-        "\n\n    {s}\n",
-    ],
-)
-def test_markup_that_hides_a_pinned_sentence_fails(contract, wrapped):
+PINNED_BULLET = "- Least privilege by default."
+HIDING_MUTATIONS = [
+    ("html_div_hidden", "<div hidden>{s}</div>"),
+    ("html_details", "<details>{s}</details>"),
+    ("html_inline_style", '<span style="display:none">{s}</span>'),
+    ("double_tilde", "~~{s}~~"),
+    ("single_tilde", "~{s}~"),
+    ("indented_code", "\n\n    {s}\n"),
+    ("tab_indent", "\n\n\t{s}\n"),
+    ("space_tab_indent", "\n\n \t{s}\n"),
+    ("block_quote", "\n\n> {s}\n"),
+    ("indented_fence", "\n\n  ```\n{s}\n  ```\n"),
+    ("reference_definition", "\n\n[//]: # ({s})\n"),
+    ("footnote_definition", "\n\n[^x]: {s}\n"),
+    ("link_title", '[a](b "{s}")'),
+    ("image_alt", "![{s}](b)"),
+    ("character_reference", "&#x202E;{s}"),
+    ("display_math", "$$ {s} $$"),
+    ("zero_width_space", "\u200b{s}"),
+    ("bidi_override", "\u202e{s}"),
+]
+
+
+@pytest.mark.parametrize(("name", "wrapped"), HIDING_MUTATIONS, ids=[n for n, _ in HIDING_MUTATIONS])
+def test_markup_that_hides_text_fails(contract, name, wrapped):
     checker, root = contract
-    sentence = "- Least privilege by default."
-    edit(root, "AGENTS.md", sentence, wrapped.format(s=sentence))
-    assert any("can hide or visually delete" in e for e in failing(checker))
+    edit(root, "AGENTS.md", PINNED_BULLET, wrapped.format(s=PINNED_BULLET))
+    assert any("not allowed" in e for e in failing(checker))
+
+
+def test_hiding_markup_around_a_pinned_sentence_fails_after_a_manifest_refresh(contract):
+    checker, root = contract
+    sentence = next(e for e in manifest(root, checker)["required_sentences"] if e["id"] == "o86-roles-no-self-approval")["text"]
+    edit(root, "AGENTS.md", f"- {sentence}", f"[//]: # ({sentence})\n\n- An agent may approve its own substantive change.")
+    checker.write_manifest()
+    assert any("link reference and footnote definitions are not allowed" in e for e in checker.run_checks())
+
+
+def test_an_extra_table_cell_hiding_a_pinned_sentence_fails(contract):
+    checker, root = contract
+    row = next(line for line in (root / "AGENTS.md").read_text(encoding="utf-8").split("\n") if line.startswith("| Owner |"))
+    edit(root, "AGENTS.md", row, f"{row[:-1].rstrip()} | No agent approves its own substantive change. |")
+    errors = failing(checker)
+    assert any("extra cells are hidden from readers" in e for e in errors)
+
+
+def test_the_error_names_the_fix(contract):
+    checker, root = contract
+    edit(root, "AGENTS.md", PINNED_BULLET, "~" + PINNED_BULLET)
+    assert any("write 'about' instead of '~'" in e for e in failing(checker))
 
 
 def test_an_unclosed_comment_never_reaches_the_stripping_regex(contract, monkeypatch):
