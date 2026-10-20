@@ -90,6 +90,14 @@ FLOOR = {
     "o86-roles-owner-row": ("## Agent Roles Are Tool-Neutral", "4f3585a26b70046fb64fc05febb63afd7ebf44dd815eb19e2c3f223534113c92"),
     "o86-roles-no-self-approval": ("## Agent Roles Are Tool-Neutral", "8ba5dfcddf3fa45da9c96eb72911d63b7d19f09a59ecd450cbf3df0f1cc54285"),
     "o86-roles-only-owner-authorizes": ("## Agent Roles Are Tool-Neutral", "985606dd349ffd08211b20129849fc025fec017f2f699a8d50dc9cb471a4f4f5"),
+    "agent-merge-no-text-authority": ("## Agent Merges During App Build", "cf812ec4bd7d658376ced48da6ae0f44d0d8d32a9197887800c9ffc33d325ad0"),
+    "agent-merge-check-carve-out": ("## Agent Merges During App Build", "2561d853a6ce960bcffc85842ec7892e77310eb802a6b79e8f4a14c8225dd60b"),
+    "agent-merge-no-bypass-flags": ("## Agent Merges During App Build", "9c8dc5167ae9dfa543a58252e23e5a8edfc8d15c6c3ceeb350aac3b0028b9db6"),
+    "agent-merge-row-limits": ("## Agent Merges During App Build", "ee32ab180ffcfde801b4f604dc1cac8231362459fdd925ff65fb588a1400f284"),
+    "agent-merge-halt": ("## Agent Merges During App Build", "137ec436c8943f8a4681d974cce85843263d48383d735673e7378baa6a46cf10"),
+    "agent-merge-owner-edits-section": ("## Agent Merges During App Build", "e4f3981fcb28b7d085d4679d7c6f38a0d168cddca82a922430e7b6ec7552dd5c"),
+    "agent-merge-section-12-exception": ("## 12. High-Risk Operations", "bbd0345f3dbbd2bcff88ddfd794c476f66a1e1436d0d8dc9d705215bddbc0add"),
+    "agent-merge-not-an-approval": ("## Agent Roles Are Tool-Neutral", "ccc5a672ba4947b5f3e1cf6df609c3dcb89d3fcc05109344fb4f69c68e59db45"),
 }
 HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
 NUMBERED = [f"## {n}. " for n in range(17)]
