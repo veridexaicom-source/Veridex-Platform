@@ -18,3 +18,13 @@ Summary kept by the Builder; the full reports went to the Builder session.
 Open (UNKNOWN): whether real compaction or resume keeps the owner's original turn visible; whether image-digest
 bumps for `services/` count as auth trigger areas in practice. Residual: required checks run the PR's own
 non-carved-out test code (O89 residual (b)). A fresh Tier 2 and security review of revision 2 are owed.
+
+## Round 3 (Tier 2) and security round 2, head `ab322bd4`: both CHANGE_REQUEST
+
+One High from both: the deny-list left out agent-harness config (`.claude/settings.json` hooks, `.mcp.json`,
+skills, commands), `agent-skills/`, `agent-lessons/`, owner-run credential scripts under `scripts/`, and
+`tests/`. Lows: ledger field list ("at least"), "rest of O88 stands" wording, residuals, branch-protection and
+credential-custody decisions not named, follow-on-authorization sentence unpinned.
+Answer in revision 3: the deny-list is replaced by an allow-list (`apps/`, `packages/`, `tools/`, non-auth
+`services/`, `docs/` minus evidence, governance, security, data-plane), so every unlisted path needs the owner to
+name the pull request; the Low items are fixed and the follow-on sentence is pinned. Fresh reviews are owed.

@@ -20,12 +20,12 @@
     {
       "heading": "## Governing Decisions",
       "declared_by": "O91",
-      "sha256": "2755c223b700bb4164770fbac9f0d053d8a63148958f667c93d23ee8be27f2ad"
+      "sha256": "6bcefb686bd62870768420665548d41ae4205cfdc3e37803bd3c7524cab624b8"
     },
     {
       "heading": "## Agent Merges During App Build",
       "declared_by": "O91",
-      "sha256": "80157a0c4d245ff0c46c969d1914e281af6fa26fbde8f08da1c4b9f8a1b17db9"
+      "sha256": "6276cd1ddfd464eafca85c8611a3786a33d5779d8782bdcf30a2fea56601a7a5"
     },
     {
       "heading": "## Maturity Register",
@@ -396,7 +396,7 @@
     {
       "id": "agent-merge-standing-instruction-exclusions",
       "section": "## Agent Merges During App Build",
-      "text": "A standing instruction never covers a pull request that touches an owner-merged path above or `docs/evidence/gate-ledger.md`, edits this section, is Tier A under the plan standard, changes a Section 12 trigger area or a Section 14 security-controlling path, or touches `gitops/`, `kubernetes/`, `ansible/`, `services/auth-service/`, a database migration or `*.sql` file, or a test that guards RLS or admission; if the agent cannot tell, the owner must name the pull request."
+      "text": "A standing instruction covers only a pull request whose every changed file is under `apps/`, `packages/`, `tools/`, `services/` (other than `services/auth-service/`, a database migration or a `*.sql` file) or `docs/` (other than `docs/evidence/`, `docs/governance/`, `docs/security/` and `docs/data-plane/`), and that is not Tier A under the plan standard, does not edit this section and touches no owner-merged path above; for any other pull request, or if the agent cannot tell, the owner must name the pull request."
     },
     {
       "id": "agent-merge-standing-instruction-scope",
@@ -411,7 +411,12 @@
     {
       "id": "o91-decision-ledger-rows",
       "section": "## Governing Decisions",
-      "text": "Add a decision-ledger row only for a repository-wide rule change, an accepted risk or\nexception, an expiry change, an ordering decision, an acknowledgement or acceptance\nof a review finding or a lowering of a risk tier where the plan standard requires a\nbinding row, an owner decision that changes how agents must act in later sessions\n(such as a rule on merging, authority or review), or a matter another binding\nprovision requires to be in the ledger. Routine merges, build progress, reviews,\nevidence, maturity updates and phase or unit closure need no decision-ledger row\nsolely because they occurred; record them in their governing artifacts. This removes\nno entry that `docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires,\nincluding in the closed-gates and reopen tables of the gate ledger. A row holds the\ndecision, scope, rollback and the approving pull request's link; put extended\nanalysis in a linked artifact."
+      "text": "Add a decision-ledger row only for a repository-wide rule change, an accepted risk or\nexception, an expiry change, an ordering decision, an acknowledgement or acceptance\nof a review finding or a lowering of a risk tier where the plan standard requires a\nbinding row, an owner decision that changes how agents must act in later sessions\n(such as a rule on merging, authority or review), a branch-protection or\ncredential-custody decision, or a matter another binding provision requires to be in\nthe ledger. Routine merges, build progress, reviews, evidence, maturity updates and\nphase or unit closure need no decision-ledger row solely because they occurred;\nrecord them in their governing artifacts. This removes no entry that\n`docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires, including in\nthe closed-gates and reopen tables of the gate ledger. A row holds at least the\ndecision, scope, rollback and the approving pull request's link (an acceptance or\nexception row also holds the fields the plan standard requires); put extended\nanalysis in a linked artifact."
+    },
+    {
+      "id": "agent-merge-standing-instruction-follow-on",
+      "section": "## Agent Merges During App Build",
+      "text": "It is not the authorization that Sections 4, 9, 12 or 15 require for an action that follows a merge, and Section 16 applies."
     }
   ],
   "ledger_rows": [

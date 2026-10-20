@@ -558,6 +558,7 @@ AGENT_MERGE_PINS = [
     ("agent-merge-standing-instruction-scope", "## Agent Merges During App Build"),
     ("agent-merge-standing-instruction-quote", "## Agent Merges During App Build"),
     ("o91-decision-ledger-rows", "## Governing Decisions"),
+    ("agent-merge-standing-instruction-follow-on", "## Agent Merges During App Build"),
 ]
 
 

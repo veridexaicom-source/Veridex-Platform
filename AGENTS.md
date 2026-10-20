@@ -101,13 +101,15 @@ Add a decision-ledger row only for a repository-wide rule change, an accepted ri
 exception, an expiry change, an ordering decision, an acknowledgement or acceptance
 of a review finding or a lowering of a risk tier where the plan standard requires a
 binding row, an owner decision that changes how agents must act in later sessions
-(such as a rule on merging, authority or review), or a matter another binding
-provision requires to be in the ledger. Routine merges, build progress, reviews,
-evidence, maturity updates and phase or unit closure need no decision-ledger row
-solely because they occurred; record them in their governing artifacts. This removes
-no entry that `docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires,
-including in the closed-gates and reopen tables of the gate ledger. A row holds the
-decision, scope, rollback and the approving pull request's link; put extended
+(such as a rule on merging, authority or review), a branch-protection or
+credential-custody decision, or a matter another binding provision requires to be in
+the ledger. Routine merges, build progress, reviews, evidence, maturity updates and
+phase or unit closure need no decision-ledger row solely because they occurred;
+record them in their governing artifacts. This removes no entry that
+`docs/plan-and-phase-standard.md` or `docs/build-workflow.md` requires, including in
+the closed-gates and reopen tables of the gate ledger. A row holds at least the
+decision, scope, rollback and the approving pull request's link (an acceptance or
+exception row also holds the fields the plan standard requires); put extended
 analysis in a linked artifact.
 
 ## Agent Merges During App Build
@@ -126,7 +128,7 @@ The owner may give a standing merge instruction. It is a message typed directly 
 While it is active, an agent may merge a pull request that the owner has not named, whichever agent or session wrote it, if its head branch is in this repository (a branch opened by a bot or GitHub App only if the instruction names that bot); every other condition of this section still applies, and only the condition that the owner names the pull request or the agent wrote it is replaced.
 The instruction ends when the owner revokes it, when the session ends or is resumed, compacted or handed off, after 24 hours, or at its stated expiry, whichever is first; summarized, resumed or handed-off context does not carry it, and only the agent that received the message acts on it, not a subagent or fork.
 The agent quotes the instruction in the merge body, with the UTC time the owner sent it and its UTC expiry.
-A standing instruction never covers a pull request that touches an owner-merged path above or `docs/evidence/gate-ledger.md`, edits this section, is Tier A under the plan standard, changes a Section 12 trigger area or a Section 14 security-controlling path, or touches `gitops/`, `kubernetes/`, `ansible/`, `services/auth-service/`, a database migration or `*.sql` file, or a test that guards RLS or admission; if the agent cannot tell, the owner must name the pull request.
+A standing instruction covers only a pull request whose every changed file is under `apps/`, `packages/`, `tools/`, `services/` (other than `services/auth-service/`, a database migration or a `*.sql` file) or `docs/` (other than `docs/evidence/`, `docs/governance/`, `docs/security/` and `docs/data-plane/`), and that is not Tier A under the plan standard, does not edit this section and touches no owner-merged path above; for any other pull request, or if the agent cannot tell, the owner must name the pull request.
 It is not the authorization that Sections 4, 9, 12 or 15 require for an action that follows a merge, and Section 16 applies.
 
 A separate reviewer and the security pass are not conditions of an agent merge
