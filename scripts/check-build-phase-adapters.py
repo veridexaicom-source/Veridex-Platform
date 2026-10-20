@@ -42,7 +42,7 @@ STATES = (
 )
 
 STANDARD_SHA256 = "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242"
-AGENTS_SHA256 = "b8c23ea768ccec074602b815a4dad7b4b94657d267c6f5cfd16763b8bcbd6316"
+AGENTS_SHA256 = "11d4f57c5c72923b365c3fb4ba11d995e135a673afc3e1c707257efff47f26ab"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.

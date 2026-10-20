@@ -20,12 +20,12 @@
     {
       "heading": "## Governing Decisions",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "9023c262d4e043867a434bd96e5731f27e01fcd4be3213640ab8b31c4e274a18"
+      "sha256": "0ce3583d9dc8351c4f21c6612bd5335ab06d2f86bcc4941304ec949cd4fb1fe8"
     },
     {
       "heading": "## Agent Merges During App Build",
       "declared_by": "O88",
-      "sha256": "cee38dc09960354e6d371948a6848227991d06f97680a77716e832218cbdf9eb"
+      "sha256": "39450affbf427522133a0158b874b810f1c66ce10e2f8ebd1e8781e605de1071"
     },
     {
       "heading": "## Maturity Register",
@@ -39,7 +39,7 @@
     },
     {
       "heading": "## Shared Agent Lessons",
-      "declared_by": "O89",
+      "declared_by": "O87",
       "sha256": "ace66fe98edb6ebb21812fad16ee1760cc546d04367443290a567d838b1e2f07"
     },
     {
@@ -271,7 +271,7 @@
     {
       "id": "o86-step-2",
       "section": "## Governing Decisions",
-      "text": "2. The owner merges the pull request to `main`, or an agent executes that\n   merge under the rules below. That merge is the owner's approval, and the\n   row now binds this contract."
+      "text": "2. The owner merges the pull request to `main`. That merge is the owner's\n   approval, and the row now binds this contract. A merge by an agent under\n   the section on agent merges during the app build is a record only and is\n   not the owner's approval."
     },
     {
       "id": "o86-append-only",
@@ -347,6 +347,41 @@
       "id": "agent-merge-not-an-approval",
       "section": "## Agent Roles Are Tool-Neutral",
       "text": "Merging a pull request under the section on agent merges during the app build is not an approval."
+    },
+    {
+      "id": "agent-merge-not-a-draft",
+      "section": "## Agent Merges During App Build",
+      "text": "The pull request is not a draft."
+    },
+    {
+      "id": "agent-merge-success-on-head",
+      "section": "## Agent Merges During App Build",
+      "text": "Every listed check has a run that concluded `success` (not `skipped`, not `neutral`, not missing) on the pull request's exact head commit."
+    },
+    {
+      "id": "agent-merge-ancestor-check",
+      "section": "## Agent Merges During App Build",
+      "text": "After `git fetch origin` has fetched the head SHA and immediately before the merge, `git merge-base --is-ancestor origin/main` followed by the full head SHA exits 0."
+    },
+    {
+      "id": "agent-merge-append-only",
+      "section": "## Agent Merges During App Build",
+      "text": "An agent merge may only add ledger rows after the last row of the decision table; it never edits or removes a row."
+    },
+    {
+      "id": "agent-merge-section-12-mutation",
+      "section": "## 12. High-Risk Operations",
+      "text": "A merge made under the section on agent merges during the app build is not itself a mutation needing the owner's authorization, but every action that follows it still is."
+    },
+    {
+      "id": "agent-merge-reads-required-checks",
+      "section": "## Agent Merges During App Build",
+      "text": "At merge time the agent reads `main`'s required status checks with `gh api` on the branch-protection endpoint and finds the list non-empty."
+    },
+    {
+      "id": "agent-merge-check-source",
+      "section": "## Agent Merges During App Build",
+      "text": "Each of those runs comes from the app that branch protection names for that check (any app if it names none, which the agent states in the merge body), and the list is not shorter than the list in the most recent merge commit on `main` whose body names required checks; if there is none, no comparison is made."
     }
   ],
   "ledger_rows": [

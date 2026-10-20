@@ -323,8 +323,8 @@ def test_a_decision_row_the_parser_would_skip_is_refused(tmp_path: Path, fence: 
 @pytest.mark.parametrize("indent", ["", " ", "   "])
 def test_an_indented_duplicate_decision_row_is_still_a_duplicate(tmp_path: Path, indent: str) -> None:
     root = fixture(tmp_path)
-    edit_ledger(root, lambda text: text + "\n" + indent + "| O89 | 2026-10-21 | x | y | z |\n")
-    assert errors_for(root, "decision row O89 appears 2 times")
+    edit_ledger(root, lambda text: text + "\n" + indent + "| O90 | 2026-10-21 | x | y | z |\n")
+    assert errors_for(root, "decision row O90 appears 2 times")
 
 
 def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
