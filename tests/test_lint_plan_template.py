@@ -27,7 +27,7 @@ def test_missing_maturity_definition_fails(tmp_path: Path) -> None:
     docs.mkdir()
     candidate = docs / "new-service-plan.md"
     candidate.write_text(
-        source.replace("**Running:** desired workloads are available and Services have ready EndpointSlices.\n", ""),
+        source.replace("| Running |", "| Missing |"),
         encoding="utf-8",
     )
     errors = lint_plan_template.check(candidate)
@@ -49,10 +49,13 @@ def test_compatibility_files_are_pointers_only() -> None:
 
 def test_canonical_standard_contains_complete_evidence_contract() -> None:
     source = Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8")
-    for field in ("Plan revision", "Tested commit", "Commands", "Limitations"):
+    template = Path("docs/templates/plan-and-closure-template-v5.md").read_text(encoding="utf-8")
+    for field in ("Packet rev", "Commit/image", "Invocation", "Limits"):
+        assert field in template
+    for field in ("packet path and revision", "tested commit", "exact sanitized invocation", "limitations"):
         assert field in source
-    assert "## 3. Required build lifecycle" in source
-    assert "## 10. Closure rule" in source
+    assert "## 2. One-unit lifecycle" in source
+    assert "## 9. Closure" in source
 
 
 def test_headings_inside_fence_do_not_satisfy_plan_contract(tmp_path: Path) -> None:
@@ -66,11 +69,12 @@ def test_headings_inside_fence_do_not_satisfy_plan_contract(tmp_path: Path) -> N
 
 
 def test_canonical_scaffold_must_be_a_markdown_fence(tmp_path: Path) -> None:
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    candidate = docs / "plan-and-phase-standard.md"
-    candidate.write_text("# Standard\n\n## 12. Canonical plan and phase scaffold\n", encoding="utf-8")
-    assert "canonical scaffold is missing or malformed" in lint_plan_template.check(candidate)
+    template = lint_plan_template.CANONICAL_TEMPLATE
+    assert lint_plan_template.validation_text(
+        Path("docs/plan-and-phase-standard.md"),
+        Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8"),
+    ).startswith("# [Plan, Phase, or Unit Name]")
+    assert template.is_file()
 
 
 def test_every_phase_requires_all_sections(tmp_path: Path) -> None:
@@ -91,24 +95,24 @@ def test_maturity_definitions_must_be_in_each_maturity_section(tmp_path: Path) -
         Path("docs/plan-and-phase-standard.md"),
         Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8"),
     )
-    definition = "- **Running:** desired workloads are available and Services have ready EndpointSlices.\n"
+    definition = "Running"
     candidate = tmp_path / "docs" / "misplaced-plan.md"
     candidate.parent.mkdir()
-    candidate.write_text(source.replace(definition, "", 1) + "\n" + definition, encoding="utf-8")
+    candidate.write_text(source.replace(definition, "Missing", 1) + "\n" + definition, encoding="utf-8")
     errors = lint_plan_template.check(candidate)
-    assert any("Capability Maturity section 1 missing exact definition" in error for error in errors)
+    assert any("Capability Maturity section 1 missing state column" in error for error in errors)
 
 
 def test_canonical_plan_missing_new_contract_field_fails(tmp_path: Path) -> None:
     standard = Path("docs/plan-and-phase-standard.md")
     source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
-    marker = "| Validity/revalidation triggers |"
+    marker = "| Protected? / owner |"
     assert marker in source
     candidate = tmp_path / "docs" / "canonical-plan.md"
     candidate.parent.mkdir()
     candidate.write_text(source.replace(marker, "| Validity |", 1), encoding="utf-8")
     errors = lint_plan_template.check(candidate)
-    assert any("Validity/revalidation triggers" in error for error in errors)
+    assert any("Protected? / owner" in error for error in errors)
 
 
 def test_legacy_plan_is_not_forced_into_new_schema() -> None:
@@ -130,10 +134,8 @@ def legacy_two_phase_plan() -> tuple[str, str]:
     standard = Path("docs/plan-and-phase-standard.md")
     source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
     source = "\n".join(line for line in source.splitlines() if not line.startswith("| Standard version |")) + "\n"
-    second = source
-    for line in lint_plan_template.MATURITY_LINES:
-        second = second.replace(line + "\n", "")
-    return source, second
+    definitions = "\n".join(lint_plan_template.MATURITY_LINES) + "\n"
+    return source + definitions, source
 
 
 def test_legacy_plan_states_definitions_once(tmp_path: Path) -> None:

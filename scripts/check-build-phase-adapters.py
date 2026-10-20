@@ -30,7 +30,7 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "9fb52e90e7588788271783e1d3f940381d84685ff72cc07d71a4addbb9af77e8"
+WORKFLOW_SHA256 = "b5b5ff8cd1379c974d5c76fa55329a67641a7ffb6a4abb94ec956f22d05579bc"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -41,8 +41,8 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3"
-AGENTS_SHA256 = "57e5971374df9320aea2e1e168647f3245050c1ee35b63c564b083444813f0c6"
+STANDARD_SHA256 = "374c571a51c4fe0636e925215131080ea5d0756740d17c8bf2bb1aef8f73f28b"
+AGENTS_SHA256 = "a2f4e7736419d3782255bb8a867e7d80560025c23d7bae3c22b007d6b513ec2f"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
@@ -54,10 +54,6 @@ STRICT = False  # --strict (used by CI): a failed git ls-files is an error, not 
 REPARSE_POINT = 0x400  # Windows junctions and other reparse points
 BUILD_PHASE = re.compile(r"build[-_ ]?phase", re.IGNORECASE)
 MAX_SCANNED_BYTES = 1_000_000  # larger files are an error, never skipped
-STATE_SECTIONS = (
-    ("lifecycle section 5", "## 5. Mandatory capability maturity", "## 6. Numbering, dependency, and register rules"),
-    ("scaffold section 7", "## 7. Capability Maturity", "## 8. Technical Detail"),
-)
 
 TEMPLATES = {
     ".codex/skills/build-phase/SKILL.md": """---
@@ -314,17 +310,6 @@ def check_standard(errors: list[str]) -> None:
     text = read(STANDARD)
     if "<!--" in text:
         errors.append(f"{STANDARD}: HTML comments are not allowed (they can hide or disable definitions)")
-    block = "\n".join(STATES) + "\n"
-    for label, start, end in STATE_SECTIONS:
-        body = section(text, start, end)
-        if body is None:
-            errors.append(f"{STANDARD}: {label} must have exactly one '{start}' and one '{end}' heading, in order")
-        elif body.count(block) != 1:
-            errors.append(f"{STANDARD}: {label} must contain the six maturity-state definitions exactly once")
-    for line in STATES:
-        prefix = line.split(":**")[0] + ":**"
-        if len(re.findall("^" + re.escape(prefix), text, re.MULTILINE)) != len(STATE_SECTIONS):
-            errors.append(f"{STANDARD}: '{prefix}' must be defined exactly {len(STATE_SECTIONS)} times, found elsewhere or missing")
 
 
 CHECKS = (

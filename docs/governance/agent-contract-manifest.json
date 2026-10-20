@@ -15,7 +15,7 @@
     {
       "heading": "## Agent Roles Are Tool-Neutral",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "68968986ea4a1cc0a6f64493f074ed31d3ef91855993ee13814a45c0cd1ff713"
+      "sha256": "423dfa6a1ee13659ca9d6df8cc2019ca4989f5f490dbbeb199d3e8fc2b9c1b23"
     },
     {
       "heading": "## Governing Decisions",
@@ -25,7 +25,7 @@
     {
       "heading": "## Maturity Register",
       "declared_by": "O78",
-      "sha256": "dea3f6c57cdf71dd6ff23697aeafbfe31275d49999e20dd1391d1ae7db3fbbbe"
+      "sha256": "7b9d1bf2ba22275bd7ed31e3d23e48ba51704bd7976b94cd98aff3cd4f967d87"
     },
     {
       "heading": "## Universal Build Phase",
@@ -55,7 +55,7 @@
     {
       "heading": "## 4. Core Engineering Principles",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "6d758bc25897685abdcbe01f9f816657c58a53bc3d17208453344024f671a21c"
+      "sha256": "5ba0c8dee32ab93dec1328d610c3123a7680dda6dcb1740f929b61ee61d36a6a"
     },
     {
       "heading": "## 5. Layered Ownership",
@@ -90,7 +90,7 @@
     {
       "heading": "## 11. Change Workflow",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "085a16fceedfd4c61c263cb31ed86cebf14e7c047cfccde1b3e093538099a95b"
+      "sha256": "321d98992014af9694de7fa6ac5f8081bcf9e71c844dc5308f273d62b172cc33"
     },
     {
       "heading": "## 12. High-Risk Operations",
@@ -105,7 +105,7 @@
     {
       "heading": "## 14. Response Contract",
       "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "7fbade59b647dbf3177d1f050246a0fa1b4a5461e594b13e8e2e50ec87f5d4e7"
+      "sha256": "b6747e80b2ebcdc50904754ceb207c12c2d6593fad596d387cfaa1ecab31169b"
     },
     {
       "heading": "## 15. Prohibited",

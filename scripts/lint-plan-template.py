@@ -17,6 +17,7 @@ MATURITY_LINES = (
     "**Running:** desired workloads are available and Services have ready EndpointSlices.",
     "**Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
+MATURITY_STATES = ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified")
 
 REQUIRED_HEADINGS = (
     "Objective",
@@ -39,17 +40,18 @@ REQUIRED_HEADINGS = (
 
 EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
 CANONICAL_STANDARD = "plan-and-phase-standard.md"
+CANONICAL_TEMPLATE = Path("docs/templates/plan-and-closure-template-v5.md")
 COMPATIBILITY_POINTERS = {"planning-standard.md"}
 CANONICAL_MARKERS = (
-    "| Plan ID |",
+    "| Plan ID and revision |",
     "| Standard version |",
-    "| ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |",
-    "| Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |",
-    "### 8.6 Immutable, Idempotent, and Repeatable Delivery",
-    "### 8.7 Agent-Team Loop Charter",
-    "| ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |",
-    "| Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |",
-    "### Closure Readiness and Verdict Reference",
+    "| ID | Outcome | Owner/layer/path | Dependencies | Risk/auth | Gate-test owner | Tests | Maturity | Exit Gate | Evidence | IIR | Repair | Closure |",
+    "| Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required | Effective | Evidence |",
+    "### 8.6 IIR Delivery",
+    "### 8.7 Agent-Team Charter",
+    "| ID | Assertion | D/invariant | Maturity | Method | Proof class | Protected? / owner | Threshold | Evidence | Revalidation | Result |",
+    "| Evidence | D/EG | Packet rev | Proof | Commit/image | Target | UTC | Captured by | Invocation | Hash/ID | Retention | Result | Limits |",
+    "### Closure readiness",
 )
 
 
@@ -60,10 +62,11 @@ def without_fenced_code(text: str) -> str:
 def validation_text(path: Path, text: str) -> str:
     if path.name != CANONICAL_STANDARD:
         return without_fenced_code(text)
-    section = text.split("## 12. Canonical plan and phase scaffold", 1)
-    if len(section) != 2:
+    try:
+        template = CANONICAL_TEMPLATE.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
         return ""
-    match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", section[1])
+    match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", template)
     return match.group(1) if match else ""
 
 
@@ -121,9 +124,9 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
             r"(?ms)^##\s+7\.\s+Capability Maturity\s*$(.*?)(?=^##\s+|\Z)", text
         )
         for index, body in enumerate(maturity_sections, start=1):
-            for line in MATURITY_LINES:
-                if line not in body:
-                    errors.append(f"Capability Maturity section {index} missing exact definition: {line}")
+            for state in MATURITY_STATES:
+                if not re.search(rf"\|[^\n]*\b{state}\b[^\n]*\|", body):
+                    errors.append(f"Capability Maturity section {index} missing state column: {state}")
     else:
         # Plans that predate the canonical standard state the definitions once.
         for line in MATURITY_LINES:

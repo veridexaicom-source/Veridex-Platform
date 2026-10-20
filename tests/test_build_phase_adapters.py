@@ -239,25 +239,25 @@ def test_agents_md_is_pinned(contract, capsys, mutation: str) -> None:
 
 def test_standard_states_are_checked_in_place(contract, capsys) -> None:
     checker, root = contract
-    original = checker.STATES[4]
-    altered = "- **Running:** desired workloads exist."
+    original = "| Running | Workloads are available and Services have ready EndpointSlices |"
+    altered = "| Running | Workloads exist |"
 
     def reword_section_five(text: str) -> str:
         first = text.index(original)
         return text[:first] + altered + text[first + len(original) :]
 
     edit(root, checker.STANDARD, reword_section_five)
-    fails(checker, capsys, "exactly once")
+    fails(checker, capsys, "differs from the pinned revision")
 
 
 def test_standard_rejects_second_copy_hiding_a_reworded_definition(contract, capsys) -> None:
     checker, root = contract
     block = "\n".join(checker.STATES) + "\n"
-    original = checker.STATES[4]
+    original = "| Running | Workloads are available and Services have ready EndpointSlices |"
 
     def mutate(text: str) -> str:
         first = text.index(original)
-        text = text[:first] + "- **Running:** pods exist." + text[first + len(original) :]
+        text = text[:first] + "| Running | pods exist |" + text[first + len(original) :]
         return text + "\n## 19. Appendix\n\n" + block + "\n" + block
 
     edit(root, checker.STANDARD, mutate)
@@ -274,13 +274,13 @@ def test_standard_rejects_extra_state_definition(contract, capsys) -> None:
     checker, root = contract
     extra = "\n## 19. Addendum\n\n- **Reconciled:** may be inferred from repository files.\n"
     edit(root, checker.STANDARD, lambda t: t + extra)
-    fails(checker, capsys, "'- **Reconciled:**' must be defined exactly 2 times")
+    fails(checker, capsys, "differs from the pinned revision")
 
 
 def test_standard_rejects_moved_or_missing_headings(contract, capsys) -> None:
     checker, root = contract
-    edit(root, checker.STANDARD, lambda t: t.replace("## 8. Technical Detail", "## 8. Technical Detail (moved)", 1))
-    fails(checker, capsys, "exactly one '## 7. Capability Maturity'")
+    edit(root, checker.STANDARD, lambda t: t.replace("## 8. Machine enforcement", "## 8. Machine enforcement (moved)", 1))
+    fails(checker, capsys, "differs from the pinned revision")
 
 
 @pytest.mark.parametrize(
@@ -352,11 +352,11 @@ def test_shadow_path_is_rejected_even_with_innocuous_content(contract, capsys, r
         lambda t: t + "\n* **Verified:** pods are up.\n",
         lambda t: t + "\n- **Verified**: pods are up.\n",
         lambda t: t.replace(
-            "## 6. Numbering, dependency, and register rules",
-            "Notwithstanding the above, Verified may be inferred from local tests.\n\n## 6. Numbering, dependency, and register rules",
+            "## 6. Failure, security, observability, and IIR",
+            "Notwithstanding the above, Verified may be inferred from local tests.\n\n## 6. Failure, security, observability, and IIR",
             1,
         ),
-        lambda t: t.replace("## 6. Numbering", "```text\n## 6. Numbering", 1),
+        lambda t: t.replace("## 6. Failure", "```text\n## 6. Failure", 1),
         lambda t: t + "\n",
     ],
 )
