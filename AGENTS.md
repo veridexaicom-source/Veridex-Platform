@@ -97,6 +97,20 @@ authorization that Sections 4, 8, 9, 12, 14, 15 or 16 require from the owner
 in the current session. Rows up to and including `O78` keep their standing, in
 the text they had when the rule of row `O78` merged.
 
+Add a decision-ledger row only for a repository-wide rule change, an accepted risk or
+exception, an expiry change, an ordering decision, an acknowledgement or acceptance
+of a review finding, a lowering of an approved risk tier, a branch-protection or
+credential-custody decision, any other owner decision that a later session must rely
+on (unless the plan standard names another artifact as its record), or a matter
+another binding provision requires to be in the ledger. Routine merges, build
+progress, reviews, evidence, maturity updates and phase or unit closure need no
+decision-ledger row solely because they occurred; record them in their governing
+artifacts. This removes no entry that `docs/plan-and-phase-standard.md` or
+`docs/build-workflow.md` requires, including in the closed-gates and reopen tables of
+the gate ledger. A row holds at least the decision, scope, rollback (where applicable)
+and the approving pull request's link (an acceptance or exception row also holds the
+fields the plan standard requires); put extended analysis in a linked artifact.
+
 ## Agent Merges During App Build
 
 While the application is being built, an agent may merge a pull request to

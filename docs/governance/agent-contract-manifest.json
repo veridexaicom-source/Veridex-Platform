@@ -19,8 +19,8 @@
     },
     {
       "heading": "## Governing Decisions",
-      "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "0ce3583d9dc8351c4f21c6612bd5335ab06d2f86bcc4941304ec949cd4fb1fe8"
+      "declared_by": "O91",
+      "sha256": "316d7a68db5eba4a2ddbab801dc8de295a5a9851aa6c98a73ddb350568890e5c"
     },
     {
       "heading": "## Agent Merges During App Build",
@@ -382,6 +382,11 @@
       "id": "agent-merge-check-source",
       "section": "## Agent Merges During App Build",
       "text": "Each of those runs comes from the app that branch protection names for that check (any app if it names none, which the agent states in the merge body), and the list is not shorter than the list in the most recent merge commit on `main` whose body names required checks; if there is none, no comparison is made."
+    },
+    {
+      "id": "o91-decision-ledger-rows",
+      "section": "## Governing Decisions",
+      "text": "Add a decision-ledger row only for a repository-wide rule change, an accepted risk or\nexception, an expiry change, an ordering decision, an acknowledgement or acceptance\nof a review finding, a lowering of an approved risk tier, a branch-protection or\ncredential-custody decision, any other owner decision that a later session must rely\non (unless the plan standard names another artifact as its record), or a matter\nanother binding provision requires to be in the ledger. Routine merges, build\nprogress, reviews, evidence, maturity updates and phase or unit closure need no\ndecision-ledger row solely because they occurred; record them in their governing\nartifacts. This removes no entry that `docs/plan-and-phase-standard.md` or\n`docs/build-workflow.md` requires, including in the closed-gates and reopen tables of\nthe gate ledger. A row holds at least the decision, scope, rollback (where applicable)\nand the approving pull request's link (an acceptance or exception row also holds the\nfields the plan standard requires); put extended analysis in a linked artifact."
     }
   ],
   "ledger_rows": [
