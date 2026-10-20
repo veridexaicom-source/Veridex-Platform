@@ -221,7 +221,7 @@ For every material change:
 5. stop on a clean independent Full Context Review or the applicable cap.
 
 Builder and independent-review counts are separate. Caps are Tier A 5 builder /
-11 review, Tier B 3 / 5, and Tier C 1 / 1. In an Agent-Team packet, Tier B pass 4 or 5 needs a
+11 review, Tier B 3 / 5, and Tier C 1 / 1. Tier B pass 4 or 5 needs a
 recorded owner-approved reason. Every required security-specialist pass is inside the
 applicable review cap but performed by its separate role; cap or budget
 exhaustion never removes it, so reserve a pass or stop before exhaustion. The

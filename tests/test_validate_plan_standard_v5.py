@@ -73,8 +73,17 @@ def test_template_without_a_fence_fails_closed(tmp_path: Path) -> None:
 )
 def test_every_required_text_is_enforced(tmp_path: Path, name: str, snippet: str) -> None:
     root = fixture(tmp_path)
-    edit(root, name, lambda text: text.replace(snippet, "REMOVED"))
+    pattern = r"\s+".join(re.escape(word) for word in snippet.split())  # the text may be wrapped
+    edit(root, name, lambda text: re.sub(pattern, "REMOVED", text))
     assert errors_for(root, f"missing required text: {snippet}")
+
+
+def test_a_rewrap_does_not_hide_a_rule_but_a_change_does(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "standard", lambda text: text.replace("Tier B pass 4 or 5 needs a\nrecorded owner-approved reason.", "Tier B pass 4 or 5 needs\na recorded owner-approved reason.", 1))
+    assert validator.check(root) == []
+    edit(root, "standard", lambda text: text.replace("Tier B pass 4 or 5 needs", "Tier B pass 4 or 5 may need", 1))
+    assert errors_for(root, "missing required text: Tier B pass 4 or 5 needs")
 
 
 def test_activation_or_role_weakening_fails_closed(tmp_path: Path) -> None:

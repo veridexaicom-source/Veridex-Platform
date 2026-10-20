@@ -41,8 +41,8 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "11920986c32e8d4cffa8614f68a0a0d2736e604a062b848b8c0b43ecbfd8fea1"
-AGENTS_SHA256 = "337b973f1b0ca81ae51026098c082260850eca2d6a5ffe23b753c912f23c8ccb"
+STANDARD_SHA256 = "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242"
+AGENTS_SHA256 = "de06e95cbb04751c2c1d8898ef001b6f7f270680c29d4bdd25a0b212095517d2"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.

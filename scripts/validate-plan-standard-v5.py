@@ -48,6 +48,7 @@ REQUIRED = {
         "States cannot be skipped.",
         "Every validator change includes a passing baseline and a mutation",
         "an agent MUST NOT merge this activation",
+        "Tier B pass 4 or 5 needs a recorded owner-approved reason.",
     ),
     "template": (
         "`VERIDEX-PLAN-STANDARD` 5.0.0",
@@ -73,6 +74,7 @@ REQUIRED = {
         "`docs/plan-and-phase-standard.md` Section 6",
         "`docs/plan-and-phase-standard.md` Section 10",
         "loop in Section 7 of `docs/plan-and-phase-standard.md`",
+        "in a packet, a fourth or fifth review pass needs an owner-approved reason",
     ),
 }
 # The activation row is found by what it says, never by its ID: the ledger is
@@ -82,7 +84,7 @@ REQUIRED = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/694"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "24f1f9e42008cdfdfece121cbd970b960228330b135418e32d063148aeecf949"
+ACTIVATION_ROW_SHA256 = "5de1f64b955536bf3edef33e0ed0f99b80eb034f461077bdd51cfe7ea2d0136e"
 DECISION_ROW = re.compile(r"^\| (O\d+) \|")
 
 
@@ -227,8 +229,9 @@ def check(root: Path) -> list[str]:
             )
 
     for name, snippets in REQUIRED.items():
+        squashed = re.sub(r"\s+", " ", text[name])  # a rewrap must not hide or fake a rule
         for snippet in snippets:
-            if snippet not in text[name]:
+            if re.sub(r"\s+", " ", snippet) not in squashed:
                 errors.append(f"{FILES[name]}: missing required text: {snippet}")
 
     core = tuple(re.findall(r"(?m)^## (\d+)\.", text["standard"]))
