@@ -68,3 +68,16 @@ Sections 4, 12, 16 (none); agent self-authorization of O87 (not by the text).
 
 These fixes are a further change, so both verdicts above are stale for it and a re-review of the
 changed lines is owed.
+
+## Security re-review of head `9eac7b5c`
+
+Verdict: CHANGE_REQUESTED, Low only. M1 and L1 are closed for every vector tried (fenced, tilde,
+indented-fence, info-string, multi-line comment, code-span comment, mismatched fences, CRLF).
+
+| ID | Severity | Finding | Resolution |
+| --- | --- | --- | --- |
+| L3 | Low | `DECISION_ROW` matched column 0 only, so a row with up to three leading spaces (which GFM renders as a table row) escaped the duplicate-ID, activation and hidden-row checks | Fixed: `^ {0,3}\| (O\d+) \|`; test added for 0, 1 and 3 spaces |
+
+Checked, not findings: blockquote and `<pre>` rows do not render as ledger rows; non-O IDs are not
+decision rows; extra fence toggling can only add rows (fail-safe). The real ledger passes
+(86 rows, no fences). A re-check of that single regex line is owed.

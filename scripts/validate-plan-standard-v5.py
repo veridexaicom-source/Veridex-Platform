@@ -86,7 +86,7 @@ ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull reque
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/694"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
 ACTIVATION_ROW_SHA256 = "19051028e23051c0937016b57449cdd92f3c8203010d540f305083307a1d786b"
-DECISION_ROW = re.compile(r"^\| (O\d+) \|")
+DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 
 def sha256(path: Path) -> str:

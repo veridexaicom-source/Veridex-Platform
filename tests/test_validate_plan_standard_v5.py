@@ -320,6 +320,13 @@ def test_a_decision_row_the_parser_would_skip_is_refused(tmp_path: Path, fence: 
     assert errors_for(root, "sit inside a code fence or HTML comment")
 
 
+@pytest.mark.parametrize("indent", ["", " ", "   "])
+def test_an_indented_duplicate_decision_row_is_still_a_duplicate(tmp_path: Path, indent: str) -> None:
+    root = fixture(tmp_path)
+    edit_ledger(root, lambda text: text + "\n" + indent + "| O87 | 2026-10-21 | x | y | z |\n")
+    assert errors_for(root, "decision row O87 appears 2 times")
+
+
 def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
     monkeypatch.setattr(sys, "argv", ["validate-plan-standard-v5.py", "--root", str(root)])
     code = validator.main()
