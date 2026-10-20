@@ -30,7 +30,7 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "5badbc216fad82fa8e1c3328b1498b0f967b5d0956a9e5973c48a5ab7d3fa018"
+WORKFLOW_SHA256 = "ebe7aa444b429094fb53f96acbdc69fd46c41eae39614361212d53a09c604c11"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -41,8 +41,8 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3"
-AGENTS_SHA256 = "e1a83b9c21f6d28dd804cc86812167b6c3a9ca1bd750f4cd72e795f3716cab49"
+STANDARD_SHA256 = "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242"
+AGENTS_SHA256 = "11d4f57c5c72923b365c3fb4ba11d995e135a673afc3e1c707257efff47f26ab"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
@@ -54,10 +54,6 @@ STRICT = False  # --strict (used by CI): a failed git ls-files is an error, not 
 REPARSE_POINT = 0x400  # Windows junctions and other reparse points
 BUILD_PHASE = re.compile(r"build[-_ ]?phase", re.IGNORECASE)
 MAX_SCANNED_BYTES = 1_000_000  # larger files are an error, never skipped
-STATE_SECTIONS = (
-    ("lifecycle section 5", "## 5. Mandatory capability maturity", "## 6. Numbering, dependency, and register rules"),
-    ("scaffold section 7", "## 7. Capability Maturity", "## 8. Technical Detail"),
-)
 
 TEMPLATES = {
     ".codex/skills/build-phase/SKILL.md": """---
@@ -301,30 +297,10 @@ def check_pinned(path: str, expected: str, errors: list[str]) -> None:
         errors.append(f"{path}: differs from the pinned revision (update its SHA-256 in {CHECKER_NAME} in the same reviewed change)")
 
 
-def section(text: str, start: str, end: str) -> str | None:
-    """Return the text from the single line equal to start up to the single line equal to end."""
-    lines = text.split("\n")
-    if lines.count(start) != 1 or lines.count(end) != 1:
-        return None
-    first, last = lines.index(start), lines.index(end)
-    return "\n".join(lines[first:last]) + "\n" if first < last else None
-
-
 def check_standard(errors: list[str]) -> None:
     text = read(STANDARD)
     if "<!--" in text:
         errors.append(f"{STANDARD}: HTML comments are not allowed (they can hide or disable definitions)")
-    block = "\n".join(STATES) + "\n"
-    for label, start, end in STATE_SECTIONS:
-        body = section(text, start, end)
-        if body is None:
-            errors.append(f"{STANDARD}: {label} must have exactly one '{start}' and one '{end}' heading, in order")
-        elif body.count(block) != 1:
-            errors.append(f"{STANDARD}: {label} must contain the six maturity-state definitions exactly once")
-    for line in STATES:
-        prefix = line.split(":**")[0] + ":**"
-        if len(re.findall("^" + re.escape(prefix), text, re.MULTILINE)) != len(STATE_SECTIONS):
-            errors.append(f"{STANDARD}: '{prefix}' must be defined exactly {len(STATE_SECTIONS)} times, found elsewhere or missing")
 
 
 CHECKS = (

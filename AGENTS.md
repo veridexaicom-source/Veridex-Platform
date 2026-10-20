@@ -31,8 +31,8 @@ is human only.
 | Owner | Human only | Sections 4, 12, 16: authorizations, emergency mutations, ledger decisions |
 | Planner | Any approved agent | Agent Roles; the plan standard |
 | Builder | Any approved agent | Universal Build Phase; `docs/build-workflow.md` |
-| Reviewer | A different session or agent from the builder | Agent Roles; Section 14 review loop; adversarial Tier 2 plan review |
-| Security Reviewer | Independent of builder and reviewer | Section 14's required security pass |
+| Reviewer | A different session or agent from the builder | Agent Roles; Standard Section 7 review loop; adversarial Tier 2 plan review |
+| Security Reviewer | Independent of builder and reviewer | Standard Section 7's required security pass |
 
 - The **planning agent** inspects the repository, follows
   `docs/plan-and-phase-standard.md`, and writes or materially revises plans
@@ -50,7 +50,7 @@ is human only.
   closed or the standard's review cap is reached; findings still open go to
   the owner.
 - The **security review agent** performs the independent security pass that
-  Section 14 requires for Tier A work, every Section 12 trigger and every
+  Standard Section 7 requires for Tier A work, every Section 12 trigger and every
   security-controlling path, and for Tier B work that is security-relevant. It
   attempts adversarial bypasses of the security-controlling paths listed in
   Section 14 and reports each attack tried, its result, and anything left
@@ -158,7 +158,7 @@ decisions stay in the decision ledger.
   commit that says why. Git history keeps the record.
 
 Each unit gets two reviewer checkpoints: at Specified and at Verified. The
-security reviewer joins only where Section 14 requires a security pass.
+security reviewer joins only where Standard Section 7 requires a security pass.
 
 ## Universal Build Phase
 
@@ -258,7 +258,7 @@ If repo evidence conflicts with any item above, STOP and report per Section 0.
 
 ## 4. Core Engineering Principles
 
-- **IIR (Immutable, Idempotent, Repeatable)**, as defined in `docs/plan-and-phase-standard.md` Section 4: permanent changes must be declarative, version-controlled, repeatable, and reversible.
+- **IIR (Immutable, Idempotent, Repeatable)**, as defined in `docs/plan-and-phase-standard.md` Section 6: permanent changes must be declarative, version-controlled, repeatable, and reversible.
 - **GitOps**: Git is the source of truth. The live cluster is evidence to check Git against, not an alternate source of truth. Changes to reconciled resources go through ArgoCD, not direct cluster mutation, except an emergency mutation or an owner-authorized test mutation under the rules below.
 - **Emergency mutations and owner-authorized test mutations.** An *emergency mutation* is any direct write to the cluster or to a host outside Git and Argo CD, made in response to an outage, security incident or data-loss risk. An *owner-authorized test mutation* is a planned, scoped, time-limited direct write made for a drill or verification. Ordinary changes through Git and Argo CD are neither.
 
@@ -344,7 +344,7 @@ This ladder is for ad hoc status claims. The six capability maturity states of `
   - If the requirement's scope is ambiguous, ask when genuinely blocked, after gathering the facts yourself, rather than guessing broad and building extra to cover every interpretation.
   - Update code, tests, and docs together. Pin versions explicitly.
   - Efficient by default: no dead code, no redundant work, no speculative abstractions.
-- **Validation**: static → unit → integration → adversarial → recovery, in that order. Test the actual invariant the change is supposed to preserve, not a proxy for it. Adversarial tests are required for Tier A and Tier B work (risk tiers: `docs/plan-and-phase-standard.md` Section 14) and for every security-controlling path (the list in Section 14). A recovery test is required for any change to a stateful component or a Section 12 trigger. Other changes run the stages their Exit Gates require.
+- **Validation**: static → unit → integration → adversarial → recovery, in that order. Test the actual invariant the change is supposed to preserve, not a proxy for it. Adversarial tests are required for Tier A and Tier B work (risk tiers: `docs/plan-and-phase-standard.md` Section 10) and for every security-controlling path (the list in this section's Recommendations). A recovery test is required for any change to a stateful component or a Section 12 trigger. Other changes run the stages their Exit Gates require.
 - **Completion**: do not claim a change ready unless tests pass, a rollback path is viable and stated, and residual risks are disclosed. A phase or unit is complete only with the closure record required by `docs/build-workflow.md`; no other change is complete without those three conditions. "Complete" is a claim under Section 1 — it needs evidence like any other.
 
 ## 12. High-Risk Operations
@@ -384,7 +384,7 @@ Rules: lead with the outcome. State uncertainty using the Section 1 labels. Ask 
 
 **Explanations:** keep every explanation clear, simple and to the point. Use plain words and short sentences, and say only what the reader needs to decide or act. Put detail in the PR, commit or evidence file, not the reply. End every reply with the recommended next step — one concrete action, and who must take it.
 
-**Recommendations:** before recommending a coding next step, harden it first. Risk tiers are those of `docs/plan-and-phase-standard.md` Section 14. Tier A work, every Section 12 trigger and every **security-controlling path** run the full loop below. Security-controlling paths: RBAC, RLS, admission policy, TLS, network policy, workload identity, secrets and their custody, GitOps ownership, CODEOWNERS and branch-protection settings, protected acceptance tests, and governance validators with their pins, hashes and manifests (for example `scripts/lint-*.py`, `scripts/check-build-phase-adapters.py`, `scripts/check-agent-contract.py` and its manifest, and tests that guard RLS or admission). Tier B work runs the steps below with up to 3 builder iterations and up to 5 review iterations (in an Agent-Team packet, under Section 14 of the standard, a fourth or fifth review pass, or spending more than half of the packet's economic budget, needs an owner-approved reason recorded in an ADR or the decision ledger), plus a security review when the work is security-relevant. Tier C work: one independent pass; any material finding escalates to the full loop with the Tier B cap and rule. For ad hoc work with no plan, take the higher tier when unsure and state the tier in the reply so the owner can raise it. Build work uses the loop in Section 9 of `docs/plan-and-phase-standard.md`.
+**Recommendations:** before recommending a coding next step, harden it first. Risk tiers are those of `docs/plan-and-phase-standard.md` Section 10. Tier A work, every Section 12 trigger and every **security-controlling path** run the full loop below. Security-controlling paths: RBAC, RLS, admission policy, TLS, network policy, workload identity, secrets and their custody, GitOps ownership, CODEOWNERS and branch-protection settings, protected acceptance tests, and governance validators with their pins, hashes and manifests (for example `scripts/lint-*.py`, `scripts/check-build-phase-adapters.py`, `scripts/check-agent-contract.py` and its manifest, and tests that guard RLS or admission). Tier B work runs the steps below with up to 3 builder iterations and up to 5 review iterations (in a packet, a fourth or fifth review pass needs an owner-approved reason recorded in an ADR or the decision ledger, and in an Agent-Team packet, under the optional Agent-Team profile, so does spending more than half of the packet's economic budget), plus a security review when the work is security-relevant. Tier C work: one independent pass; any material finding escalates to the full loop with the Tier B cap and rule. For ad hoc work with no plan, take the higher tier when unsure and state the tier in the reply so the owner can raise it. Build work uses the loop in Section 7 of `docs/plan-and-phase-standard.md`.
 
 Full loop (up to 5 builder iterations, an independent Tier 2 review up to the standard's cap, an independent security pass, and a report of every finding, fix and attack):
 
@@ -393,7 +393,7 @@ Full loop (up to 5 builder iterations, an independent Tier 2 review up to the st
 3. Verify, validate and test the fixes as an adversary: try to break them, don't just rerun the happy path.
 4. Identify errors and weaknesses in the fixes themselves.
 5. Repeat steps 1–4 until every weakness and error is fixed, or stop after 5 iterations (3 for Tier B). Either way, give a detailed report of what happened: each finding, its fix, the attack tried, and anything left open.
-6. For all work that runs this loop, including Tier B, make sure every fix is immutable, idempotent and repeatable in all future builds (Section 4, IIR), and follows best practice.
+6. For all work that runs this loop, including Tier B, make sure every fix is immutable, idempotent and repeatable in all future builds (standard Section 6, IIR), and follows best practice.
 
 Only then give the recommendation. It still needs the owner's authorization where Section 12 applies.
 

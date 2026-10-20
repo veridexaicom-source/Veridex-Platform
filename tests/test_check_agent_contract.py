@@ -154,7 +154,18 @@ def test_m6_reordering_two_sections_fails(contract):
 
 
 @pytest.mark.skipif(find_bash() is None or shutil.which("git") is None, reason="needs bash and git")
-@pytest.mark.parametrize("changed", ["scripts/check-agent-contract.py", "tests/test_check_agent_contract.py"])
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "scripts/check-agent-contract.py",
+        "tests/test_check_agent_contract.py",
+        "scripts/validate-plan-standard-v5.py",
+        "tests/test_validate_plan_standard_v5.py",
+        "docs/archive/plan-and-phase-standard-4.0.0.md",
+        "docs/templates/plan-and-closure-template-v5.md",
+        "docs/governance/agent-team-execution-profile-v5.md",
+    ],
+)
 def test_m7_editing_the_checker_alone_still_runs_the_ci_step(tmp_path, changed):
     def git(*args: str) -> str:
         return subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True, text=True).stdout.strip()

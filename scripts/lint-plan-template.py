@@ -17,6 +17,7 @@ MATURITY_LINES = (
     "**Running:** desired workloads are available and Services have ready EndpointSlices.",
     "**Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
+MATURITY_STATES = ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified")
 
 REQUIRED_HEADINGS = (
     "Objective",
@@ -39,17 +40,27 @@ REQUIRED_HEADINGS = (
 
 EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
 CANONICAL_STANDARD = "plan-and-phase-standard.md"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CANONICAL_TEMPLATE = REPO_ROOT / "docs/templates/plan-and-closure-template-v5.md"
+# The standard is recognised by its exact path, never by its file name: a plan that
+# merely carries the name is linted as an ordinary plan.
+CANONICAL_STANDARD_PATH = (REPO_ROOT / "docs" / CANONICAL_STANDARD).resolve()
 COMPATIBILITY_POINTERS = {"planning-standard.md"}
+# Exact archived copies of earlier standards. They are historical records, not
+# plans: the activation bundle validator pins each one by SHA-256, so the bytes
+# cannot change without failing CI. Match the whole path under this repository,
+# never a directory, a name pattern or a path tail, so this hides no other plan.
+ARCHIVED_STANDARDS = {(REPO_ROOT / "docs/archive/plan-and-phase-standard-4.0.0.md").resolve()}
 CANONICAL_MARKERS = (
-    "| Plan ID |",
+    "| Plan ID and revision |",
     "| Standard version |",
-    "| ID | Outcome | Type | Owner | Repository path | Depends on | Risk tier | Model class | Gate-test owner | Tests | Maturity transition | Exit Gate | Evidence | Rollback | Closure condition |",
-    "| Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Effective maturity | Evidence |",
-    "### 8.6 Immutable, Idempotent, and Repeatable Delivery",
-    "### 8.7 Agent-Team Loop Charter",
-    "| ID | Assertion | D/invariant | Maturity transition | Method/command | Proof class | Pass threshold | Evidence | Validity/revalidation triggers | Result |",
-    "| Evidence | D/EG | Plan revision | Proof class | Tested commit | Image digest | Target identity | UTC window | Captured by | Commands | SHA-256/immutable ID | Retention | Result | Limitations |",
-    "### Closure Readiness and Verdict Reference",
+    "| ID | Outcome | Owner/layer/path | Dependencies | Risk/auth | Gate-test owner | Tests | Maturity | Exit Gate | Evidence | IIR | Repair | Closure |",
+    "| Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required | Effective | Evidence |",
+    "### 8.6 IIR Delivery",
+    "### 8.7 Agent-Team Charter",
+    "| ID | Assertion | D/invariant | Maturity | Method | Proof class | Protected? / owner | Threshold | Evidence | Revalidation | Result |",
+    "| Evidence | D/EG | Packet rev | Proof | Commit/image | Target | UTC | Captured by | Invocation | Hash/ID | Retention | Result | Limits |",
+    "### Closure readiness",
 )
 
 
@@ -57,14 +68,26 @@ def without_fenced_code(text: str) -> str:
     return re.sub(r"(?ms)^```[^\n]*\n.*?^```\s*$", "", text)
 
 
-def validation_text(path: Path, text: str) -> str:
-    if path.name != CANONICAL_STANDARD:
-        return without_fenced_code(text)
-    section = text.split("## 12. Canonical plan and phase scaffold", 1)
-    if len(section) != 2:
-        return ""
-    match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", section[1])
+def scaffold_fence(template: str) -> str:
+    match = re.search(r"(?ms)^```markdown\s*$\n(.*?)^```\s*$", template)
     return match.group(1) if match else ""
+
+
+def is_template(path: Path) -> bool:
+    # Exact path, like the standard: a plan that carries the template's name is an ordinary plan.
+    return path.resolve() == CANONICAL_TEMPLATE.resolve()
+
+
+def validation_text(path: Path, text: str) -> str:
+    if is_template(path):
+        return scaffold_fence(text)  # the scaffold is linted whenever the template itself changes
+    if path.resolve() != CANONICAL_STANDARD_PATH:
+        return without_fenced_code(text)
+    try:
+        template = CANONICAL_TEMPLATE.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return ""
+    return scaffold_fence(template)
 
 
 def is_plan(path: Path, text: str) -> bool:
@@ -72,7 +95,9 @@ def is_plan(path: Path, text: str) -> bool:
         return False
     if path.name in COMPATIBILITY_POINTERS:
         return False
-    if path.name == CANONICAL_STANDARD:
+    if path.resolve() in ARCHIVED_STANDARDS:
+        return False
+    if path.resolve() == CANONICAL_STANDARD_PATH or is_template(path):
         return True
     if any(part.lower() in EXCLUDED_PARTS for part in path.parts):
         return False
@@ -121,9 +146,16 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
             r"(?ms)^##\s+7\.\s+Capability Maturity\s*$(.*?)(?=^##\s+|\Z)", text
         )
         for index, body in enumerate(maturity_sections, start=1):
-            for line in MATURITY_LINES:
-                if line not in body:
-                    errors.append(f"Capability Maturity section {index} missing exact definition: {line}")
+            rows = [
+                [cell.strip() for cell in line.strip().strip("|").split("|")]
+                for line in body.splitlines()
+                if line.lstrip().startswith("|")
+            ]
+            if not any(row[:7] == ["Capability", *MATURITY_STATES] for row in rows):
+                errors.append(
+                    f"Capability Maturity section {index} must have a table whose header lists "
+                    f"Capability and the six states in order: {', '.join(MATURITY_STATES)}"
+                )
     else:
         # Plans that predate the canonical standard state the definitions once.
         for line in MATURITY_LINES:
@@ -166,7 +198,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
     print(
-        "Use the canonical scaffold in docs/plan-and-phase-standard.md. Historical documents "
+        "Use the canonical scaffold in docs/templates/plan-and-closure-template-v5.md. Historical documents "
         "need not change unless they are modified or superseded.",
         file=sys.stderr,
     )

@@ -20,24 +20,89 @@ def test_canonical_template_passes() -> None:
     assert lint_plan_template.check(path) == []
 
 
-def test_missing_maturity_definition_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize("state", ["Specified", "Coded", "Declared", "Reconciled", "Running", "Verified"])
+def test_missing_maturity_state_fails(tmp_path: Path, state: str) -> None:
     standard = Path("docs/plan-and-phase-standard.md")
     source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
     docs = tmp_path / "docs"
     docs.mkdir()
     candidate = docs / "new-service-plan.md"
     candidate.write_text(
-        source.replace("**Running:** desired workloads are available and Services have ready EndpointSlices.\n", ""),
+        source.replace(f"| {state} |", "| Missing |"),
         encoding="utf-8",
     )
     errors = lint_plan_template.check(candidate)
-    assert any("Running" in error for error in errors)
+    assert any(state in error for error in errors)
 
 
 def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
     candidate = tmp_path / "runbook.md"
     candidate.write_text("# Recovery Runbook\n", encoding="utf-8")
     assert lint_plan_template.check(candidate) == []
+
+
+def test_archived_4_0_0_standard_is_historical_not_a_new_plan() -> None:
+    # CI lists it as an added document (a copy, not a rename), so it must be exempt.
+    archive = Path("docs/archive/plan-and-phase-standard-4.0.0.md")
+    assert archive.exists()
+    assert lint_plan_template.check(archive) == []
+    assert lint_plan_template.check(archive, require_canonical=True) == []
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "docs/archive/another-plan.md",  # the directory is not exempt
+        "docs/archive/plan-and-phase-standard-4.0.1.md",  # only the pinned name is exempt
+        "docs/other/plan-and-phase-standard-4.0.0.md",  # the name elsewhere is not exempt
+        "docs/foo/docs/archive/plan-and-phase-standard-4.0.0.md",  # a path tail is not the archive
+        "plans/docs/archive/plan-and-phase-standard-4.0.0.md",
+        "docs/archive/sub/plan-and-phase-standard-4.0.0.md",
+    ],
+)
+def test_archive_exemption_is_exact(tmp_path: Path, relative: str) -> None:
+    candidate = tmp_path / relative
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("# A plan\n\nNo scaffold.\n", encoding="utf-8")
+    assert lint_plan_template.check(candidate) != []
+
+
+TEMPLATE = Path("docs/templates/plan-and-closure-template-v5.md")
+
+
+def template_copy(tmp_path: Path, change) -> Path:
+    candidate = tmp_path / "docs" / "templates" / TEMPLATE.name
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(change(TEMPLATE.read_text(encoding="utf-8")), encoding="utf-8")
+    return candidate
+
+
+def test_real_template_passes_its_own_lint() -> None:
+    assert lint_plan_template.check(TEMPLATE) == []
+    assert lint_plan_template.check(TEMPLATE, require_canonical=True) == []
+
+
+@pytest.mark.parametrize("marker", lint_plan_template.CANONICAL_MARKERS)
+def test_template_change_that_drops_a_canonical_marker_fails(tmp_path: Path, marker: str, monkeypatch) -> None:
+    # A change to the template alone must be linted; the standard need not be in the diff.
+    candidate = template_copy(tmp_path, lambda text: text.replace(marker, "REMOVED", 1))
+    monkeypatch.setattr(lint_plan_template, "CANONICAL_TEMPLATE", candidate)
+    errors = lint_plan_template.check(candidate)
+    assert errors
+    if marker != "| Standard version |":  # without it the document is read as a legacy plan instead
+        assert any(marker in error for error in errors)
+
+
+def test_template_without_a_scaffold_fence_fails(tmp_path: Path, monkeypatch) -> None:
+    candidate = template_copy(tmp_path, lambda text: text.replace("```markdown", "```text"))
+    monkeypatch.setattr(lint_plan_template, "CANONICAL_TEMPLATE", candidate)
+    assert lint_plan_template.check(candidate) == ["canonical scaffold is missing or malformed"]
+
+
+def test_standard_lint_fails_closed_when_the_template_is_unreadable(monkeypatch) -> None:
+    monkeypatch.setattr(lint_plan_template, "CANONICAL_TEMPLATE", Path("docs/templates/does-not-exist.md"))
+    standard = Path("docs/plan-and-phase-standard.md")
+    assert lint_plan_template.check(standard) == ["canonical scaffold is missing or malformed"]
 
 
 def test_compatibility_files_are_pointers_only() -> None:
@@ -49,10 +114,13 @@ def test_compatibility_files_are_pointers_only() -> None:
 
 def test_canonical_standard_contains_complete_evidence_contract() -> None:
     source = Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8")
-    for field in ("Plan revision", "Tested commit", "Commands", "Limitations"):
+    template = Path("docs/templates/plan-and-closure-template-v5.md").read_text(encoding="utf-8")
+    for field in ("Packet rev", "Commit/image", "Invocation", "Limits"):
+        assert field in template
+    for field in ("packet path and revision", "tested commit", "exact sanitized invocation", "limitations"):
         assert field in source
-    assert "## 3. Required build lifecycle" in source
-    assert "## 10. Closure rule" in source
+    assert "## 2. One-unit lifecycle" in source
+    assert "## 9. Closure" in source
 
 
 def test_headings_inside_fence_do_not_satisfy_plan_contract(tmp_path: Path) -> None:
@@ -66,11 +134,12 @@ def test_headings_inside_fence_do_not_satisfy_plan_contract(tmp_path: Path) -> N
 
 
 def test_canonical_scaffold_must_be_a_markdown_fence(tmp_path: Path) -> None:
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    candidate = docs / "plan-and-phase-standard.md"
-    candidate.write_text("# Standard\n\n## 12. Canonical plan and phase scaffold\n", encoding="utf-8")
-    assert "canonical scaffold is missing or malformed" in lint_plan_template.check(candidate)
+    template = lint_plan_template.CANONICAL_TEMPLATE
+    assert lint_plan_template.validation_text(
+        Path("docs/plan-and-phase-standard.md"),
+        Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8"),
+    ).startswith("# [Plan, Phase, or Unit Name]")
+    assert template.is_file()
 
 
 def test_every_phase_requires_all_sections(tmp_path: Path) -> None:
@@ -91,24 +160,24 @@ def test_maturity_definitions_must_be_in_each_maturity_section(tmp_path: Path) -
         Path("docs/plan-and-phase-standard.md"),
         Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8"),
     )
-    definition = "- **Running:** desired workloads are available and Services have ready EndpointSlices.\n"
+    definition = "Running"
     candidate = tmp_path / "docs" / "misplaced-plan.md"
     candidate.parent.mkdir()
-    candidate.write_text(source.replace(definition, "", 1) + "\n" + definition, encoding="utf-8")
+    candidate.write_text(source.replace(definition, "Missing", 1) + "\n" + definition, encoding="utf-8")
     errors = lint_plan_template.check(candidate)
-    assert any("Capability Maturity section 1 missing exact definition" in error for error in errors)
+    assert any("Capability Maturity section 1 must have a table whose header lists" in error for error in errors)
 
 
 def test_canonical_plan_missing_new_contract_field_fails(tmp_path: Path) -> None:
     standard = Path("docs/plan-and-phase-standard.md")
     source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
-    marker = "| Validity/revalidation triggers |"
+    marker = "| Protected? / owner |"
     assert marker in source
     candidate = tmp_path / "docs" / "canonical-plan.md"
     candidate.parent.mkdir()
     candidate.write_text(source.replace(marker, "| Validity |", 1), encoding="utf-8")
     errors = lint_plan_template.check(candidate)
-    assert any("Validity/revalidation triggers" in error for error in errors)
+    assert any("Protected? / owner" in error for error in errors)
 
 
 def test_legacy_plan_is_not_forced_into_new_schema() -> None:
@@ -130,10 +199,8 @@ def legacy_two_phase_plan() -> tuple[str, str]:
     standard = Path("docs/plan-and-phase-standard.md")
     source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
     source = "\n".join(line for line in source.splitlines() if not line.startswith("| Standard version |")) + "\n"
-    second = source
-    for line in lint_plan_template.MATURITY_LINES:
-        second = second.replace(line + "\n", "")
-    return source, second
+    definitions = "\n".join(lint_plan_template.MATURITY_LINES) + "\n"
+    return source + definitions, source
 
 
 def test_legacy_plan_states_definitions_once(tmp_path: Path) -> None:
@@ -231,3 +298,33 @@ def test_ci_command_is_the_one_the_workflow_runs() -> None:
     workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert 'lint-plan-template.py "${changed[@]}"' in workflow
     assert "lint-plan-template.py --require-canonical" in workflow and 'lint-plan-integrity.py "${changed[@]}"' in workflow
+
+
+def test_a_file_named_like_the_standard_is_linted_as_an_ordinary_plan(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "x" / "plan-and-phase-standard.md"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("# Plan with no sections" + chr(10), encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("missing required section" in error for error in errors)
+
+
+def test_a_state_name_in_a_body_row_does_not_replace_the_header(tmp_path: Path) -> None:
+    standard = Path("docs/plan-and-phase-standard.md")
+    source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
+    header = "| Capability | Specified | Coded | Declared | Reconciled | Running | Verified |"
+    assert header in source
+    swapped = "| Capability | Coded | Specified | Declared | Reconciled | Running | Verified |"
+    body_row = "| x | Specified Coded Declared Reconciled Running Verified |"
+    candidate = tmp_path / "docs" / "header-plan.md"
+    candidate.parent.mkdir()
+    candidate.write_text(source.replace(header, swapped) + chr(10) + body_row + chr(10), encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("header lists" in error for error in errors)
+
+
+def test_a_file_named_like_the_template_is_linted_as_an_ordinary_plan(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "x" / TEMPLATE.name
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(TEMPLATE.read_text(encoding="utf-8") + "Anything outside the fence." + chr(10), encoding="utf-8")
+    errors = lint_plan_template.check(candidate)
+    assert any("missing required section" in error for error in errors)
