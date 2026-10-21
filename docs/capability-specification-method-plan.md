@@ -4,17 +4,17 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` (revision 2.3.0 is not approved; no earlier revision was approved or merged to `main`) |
-| Plan ID and revision | `CAPABILITY-SPEC-METHOD-PLAN` revision `2.3.0` |
+| Status | `DRAFT` (revision 2.3.1 is not approved; no earlier revision was approved or merged to `main`) |
+| Plan ID and revision | `CAPABILITY-SPEC-METHOD-PLAN` revision `2.3.1` |
 | Standard version | `VERIDEX-PLAN-STANDARD` 5.0.0 (`ACTIVE` from the merge of pull request #694, ledger row O90) |
 | Owner / approver | Platform Architecture / repository owner. Approval is a binding gate-ledger row that the owner merges, after the independent reviews listed in the Review Manifest (Section 16) under standard Section 7 |
 | Created / revised | 2026-10-10 / 2026-10-21 |
 | Target | GitHub repository `veridexaicom-source/Veridex-Platform` (repository files and CI only; no cluster target) |
 | Decisions / parent / ID registry | `AGENTS.md`; `docs/plan-and-phase-standard.md`; `docs/evidence/gate-ledger.md` (O48, O90, O91); parent: none; registry: [`capability-specification-method-plan-id-registry.yaml`](capability-specification-method-plan-id-registry.yaml) |
-| Supersedes | Revisions 2.2.0 (`085db2a9`), 2.1.0 (`d80bf1b1`) and 2.0.0 (`1e67dcf1`) in this pull request; revision 1.3.0 (`0c8f2668`, branch `docs/standard-4-plan-coordination`) and 1.2.0 (`0df6f61d`, branch `feat/wip-plans`). None was approved or merged; all stay in Git history |
+| Supersedes | Revisions 2.3.0 (`96a5cd21`), 2.2.0 (`085db2a9`), 2.1.0 (`d80bf1b1`) and 2.0.0 (`1e67dcf1`) in this pull request; revision 1.3.0 (`0c8f2668`, branch `docs/standard-4-plan-coordination`) and 1.2.0 (`0df6f61d`, branch `feat/wip-plans`). None was approved or merged; all stay in Git history |
 
 Planner role: planning agent. Provenance: revisions 1.1.0 to 1.3.0 by earlier
-planning sessions; revisions 2.0.0 to 2.3.0 by Claude Code (Opus 5.5).
+planning sessions; revisions 2.0.0 to 2.3.1 by Claude Code (Opus 5.5).
 Approving this plan authorizes the build of its deliverables only. Each
 deliverable pull request still needs its own review, and every action that
 `AGENTS.md` Sections 4, 9, 12 and 15 reserve for the owner still needs the
@@ -31,8 +31,9 @@ it).**
    together with the catalog unchecked. Drop the worked example (former D6).
 4. Option 2: an agent-merged catalog change that alters ownership, status,
    dependencies or dispositions is an accepted residual risk, with tightened
-   checks (base-ledger decisions only, a new `change_ref` per change, a cited
-   record that names the entry).
+   checks. The owner's words: "base-ledger IDs only, a fresh change_ref per
+   change, the packet must name the function". Both routes of P5 (a base-ledger
+   row, or a packet that names the function) come from that direction.
 5. Option B (after the third reviews): redesign the plan into design
    decisions plus a list of required properties, each proved by named attack
    tests in the deliverable pull requests, instead of specifying the code in
@@ -61,6 +62,20 @@ the disposition of every pass-3 finding; the pass-1 and pass-2 dispositions
 stay in revision 2.2.0 Section 15 (commit `085db2a9`), and where 2.3.0 replaces
 a prose detail with a property, that property and its tests now carry the
 disposition.
+
+**What changed in 2.3.1.** It answers review pass 4 (Tier 2 R4-1 to R4-11,
+security SEC4-1 to SEC4-6), which judged 2.3.0 as a design and property plan.
+The security pass closed or accepted every pass-3 finding and found two
+material gaps, both now properties: the pin comparison lives under `.github/`
+(P12), and committed bytecode, `.pth` files and nested `.gitattributes` are
+refused while the bytecode cache is redirected (P11, P12). The Tier 2 pass
+added a hermetic-behaviour property (P15), full input safety for `units.yaml`
+and the ledger (P1), Markdown-safe values (P1, P7), defined header and
+exemption forms (P8, P10), a defined internal depth (P9) and the
+`CATALOG_MISSING` code (P4); corrected the exception citation (exception C, not
+D, for branch protection); made the owner's acknowledgements and OD-4 rows
+preconditions of approval; dated every residual; and added adversarial checks
+to EG2. Section 15 records each disposition.
 
 Material claim labels (inspection of `origin/main` at `3896a528`, 2026-10-21):
 
@@ -107,7 +122,12 @@ Material claim labels (inspection of `origin/main` at `3896a528`, 2026-10-21):
   per character.
 - **VERIFIED:** ledger row O90 item 3 records exception D for the validator
   requirement of 4.0.0 Section 13.1 bullet 1 and of 5.0.0 Section 12 item 3,
-  expiring 2026-12-11. Neither covers a 5.1.0 activation.
+  expiring 2026-12-11. Neither covers a 5.1.0 activation. O90 item (4) carries
+  exception C: standard 5.0.0 Section 8 requires branch protection to enforce
+  independent ownership review for the standard, its validators and adapters;
+  exception C waives that until 2026-12-11, and on lapse the affected
+  components revert to an unapproved state until a valid independent review is
+  completed (O82 item 4).
 - **VERIFIED:** standard 5.0.0 Section 7 requires acknowledgement and
   acceptance of a finding as separate binding ledger rows, and an acceptance to
   name the finding, scope, owner, expiry, compensating control and closure
@@ -138,11 +158,23 @@ guidance.
 ## 2. Preconditions and Dependencies
 
 - The owner approves this revision by a binding ledger row before any
-  deliverable starts.
+  deliverable starts. Before or with that approval, and as standard 5.0.0
+  Section 7 requires, the owner merges: an acknowledgement row for the open
+  security and Tier A findings that remain as residuals (R2-1, R2-2, SEC2-5);
+  the OD-4a ruling; and the OD-4b acceptance row. These rows are preconditions
+  of approval, not only of agent merges.
+- **Exception C (dependency of D3, D4 and D5).** The new validators, selector
+  and CI steps fall under standard 5.0.0 Section 8's requirement of
+  independent ownership review in branch protection. While exception C is in
+  force (until 2026-12-11) they may merge under it. If any of them would merge
+  after that date with no independent ownership review in place, it waits for
+  the owner's decision; one that merged under exception C reverts to an
+  unapproved state on lapse, as O82 item 4 says.
 - Standard 5.0.0 is `ACTIVE` (O90). Before D1 starts, the builder writes
   `docs/evidence/capability-spec-cs1/standard-baseline.md`: the `main` commit,
   the standard's blob ID, and the SHA-256 of the text of each of Sections 2, 3,
-  4 and 9, taken from its `## N.` heading line up to the next `## ` heading,
+  4 and 9, taken from its numbered level-2 heading line up to the next level-2
+  heading,
   with LF line endings. A change to the meaning of those sections before D8
   merges repeats the D1 and D7 reviews; an editorial change does not. D8's own
   pointer is exempt.
@@ -168,19 +200,24 @@ guidance.
   - **OD-3, validator coverage for the 5.1.0 activation (blocks D8 only).**
     Either the validator alignment work closes exception D first, or the owner
     extends exception D to 5.1.0 in the D8 activation row.
-  - **OD-4a, ruling on conflict R2-2 (acknowledgement row; blocks agent merges
-    of catalog pull requests only).** The owner rules whether a governed
-    catalog change (P5) is "material" under standard Section 7.
-  - **OD-4b, acceptance of the governed-change residual (acceptance row; blocks
-    agent merges of catalog pull requests only).** Finding: R2-1, SEC2-5,
-    R3-3 and SEC3-2. Scope: agent-merged pull requests that make a governed
-    catalog change. Owner: repository owner. Expiry: 2027-01-31 (aligned with
-    OD-2). Compensating control: P5 and the printed delta in the required check;
-    the owner may halt agent merges at any time. Closure condition: the 6.0.0
-    plan decides the route, or code-owner review is turned on for
-    `docs/capabilities/`, whichever is first.
+  - **OD-4a, ruling on conflict R2-2 (precondition of approval).** The owner
+    rules whether a governed catalog change (P5) is "material" under standard
+    Section 7. If it is, every pull request that changes `docs/capabilities/`
+    stays owner-merged and OD-4b is not needed.
+  - **OD-4b, acceptance of the governed-change residual (precondition of
+    approval).** Finding: the residual of R2-1 and SEC2-5 that remains after
+    P5, namely that a governed change is checked for form but nobody checks that
+    its cited record decides it, including a packet line written in the same
+    pull request and a record-only ledger row merged earlier by an agent.
+    Scope: agent-merged pull requests that make a governed catalog change.
+    Owner: repository owner. Expiry: 2027-01-31 (aligned with OD-2); at expiry
+    the owner-merge hold of Section 6.2 returns by itself. Compensating
+    control: P5 and the printed delta in the required check; the owner may halt
+    agent merges at any time. Closure condition: the 6.0.0 plan decides the
+    route, or code-owner review is turned on for `docs/capabilities/`, whichever
+    is first.
   - **OD-5, scope confirmation.** The owner confirms that the full property
-    list (P1 to P14) and `--verify-map` are in scope. Recommendation: keep
+    list (P1 to P15) and `--verify-map` are in scope. Recommendation: keep
     them; they carry the owner's direction to protect the tools.
 
 ## 3. Scope
@@ -215,7 +252,8 @@ In: D1-D5, D7, D8. Out: everything listed in Section 3.2.
 - Any change to the six maturity states, lifecycle steps, review caps or
   closure rules.
 - Turning on code-owner review or approvals in branch protection, and any
-  `AGENTS.md` change (owner actions; Section 15).
+  `AGENTS.md` change other than D8's update of a restated version, if one
+  exists by then (owner actions; Section 15).
 - Hash-pinned (`--require-hashes`) installs (Section 15).
 - Any work of `DOC-GROUNDING-PLAN`.
 
@@ -288,10 +326,10 @@ In: D1-D5, D7, D8. Out: everything listed in Section 3.2.
 | ID | Outcome | Owner/layer/path | Dependencies | Risk/auth | Gate-test owner | Tests | Maturity | Exit Gate | Evidence | IIR | Repair | Closure |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | A reviewer can apply one documented eight-step method and get consistently shaped function specifications and traceability | Platform Architecture; `docs/capability-specification-method.md` | None | Tier C; agent merge allowed | Independent reviewer (not the D1 author) | Reviewer checklist of Section 13, including the ownerless-function case | Specified to Coded | EG1 | `docs/evidence/capability-spec-cs1/eg1-method-review.md`; static | Text only; checklist repeatable | Delete before D8; after D8, through D8's rollback | EG1 `PASS` |
-| D2 | The catalog contract exists, seeded with every IS-1 Section 8.7 feature, with no function invented and dispositions that respect the IS-1 approval status | Platform Architecture; `docs/capabilities/catalog.yaml`, `docs/capabilities/catalog.schema.json`, `docs/capabilities/README.md` | D1 | Tier B (governance input); owner merge | Independent reviewer | Schema accepts the seed; each of F1 to F33 cited at least once by its real path; IS-1 status recorded and applied | Specified to Coded | EG2 | `docs/evidence/capability-spec-cs1/eg2-catalog-review.md`; static | Pure data; IDs immutable | Delete the folder (no consumer before D3) | EG2 `PASS` |
-| D3 | The validator meets properties P1 to P8 | Platform Engineering; `scripts/lint-capability-catalog.py`, `tests/test_lint_capability_catalog.py`, `tests/fixtures/capability-catalog/` (clean baselines only) | D2 | Tier A; owner merge (`scripts/lint-*`); security review on the code | Gate-test implementer in a session separate from the D3 builder | Every attack test named for P1 to P8 in Section 8.2, plus a property-to-test table in the pull request | Coded to Verified | EG3 | `docs/evidence/capability-spec-cs1/eg3-validator-run.md`; unit | Deterministic, offline, isolated | Revert after D5's step is reverted, or in the same pull request | EG3 `PASS` and the security pass on the code |
-| D4 | The selector meets properties P7, P9 and P10 | Platform Engineering; `scripts/check-phase-capabilities.py`, `tests/test_check_phase_capabilities.py`, `tests/fixtures/capability-selector/` (clean baselines only) | D3 | Tier A; owner merge (`scripts/check-*`); security review on the code | Gate-test implementer in a session separate from the D4 builder | Every attack test named for P7, P9 and P10, plus a property-to-test table | Coded to Verified | EG4 | `docs/evidence/capability-spec-cs1/eg4-selector-run.md`; unit | Deterministic, read-only | Revert after D5's step is reverted, or in the same pull request | EG4 `PASS` and the security pass on the code |
-| D5 | The required job runs both tools and their tests under properties P11 to P14 on every event, and the new paths have a code owner | Platform Engineering; `.github/workflows/ci.yml`, `.github/CODEOWNERS`, `scripts/requirements-plan-tests.txt` (transitive pins), a pinned empty pytest configuration file | D3, D4 | Tier A; every push needs the owner's authorization (`.github/`); owner merge; security review on the diff | Repository owner; mutation branches written by a session separate from the D5 builder | The EG5 mutation branches | Coded to Verified | EG5 | `docs/evidence/capability-spec-cs1/eg5-ci-evidence.md`, committed in a follow-up pull request; static | No new action, secret or permission | Revert (owner merge) before D3 or D4 | EG5 `PASS` and the security pass on the diff |
+| D2 | The catalog contract exists, seeded with every IS-1 Section 8.7 feature, with no function invented and dispositions that respect the IS-1 approval status | Platform Architecture; `docs/capabilities/catalog.yaml`, `docs/capabilities/catalog.schema.json`, `docs/capabilities/README.md` | D1 | Tier B (governance input); owner merge; the D3 security pass also reviews the seed, because P5 and the selector rely on its ownership data | Independent reviewer | Schema accepts the seed; each of F1 to F33 cited at least once by its real path; IS-1 status recorded and applied; the adversarial seed checks of EG2 | Specified to Coded | EG2 | `docs/evidence/capability-spec-cs1/eg2-catalog-review.md`; static | Pure data; IDs immutable | Delete the folder (no consumer before D3) | EG2 `PASS` |
+| D3 | The validator meets properties P1 to P8 and P15 | Platform Engineering; `scripts/lint-capability-catalog.py`, `tests/test_lint_capability_catalog.py`, `tests/fixtures/capability-catalog/` (clean baselines only) | D2 | Tier A; owner merge (`scripts/lint-*`); security review on the code | Gate-test implementer in a session separate from the D3 builder | Every attack test named for P1 to P8 and P15 in Section 8.2, plus a property-to-test table in the pull request | Coded to Verified | EG3 | `docs/evidence/capability-spec-cs1/eg3-validator-run.md`; unit | Deterministic, offline, isolated | Revert after D5's step is reverted, or in the same pull request | EG3 `PASS` and the security pass on the code |
+| D4 | The selector meets properties P7, P9, P10 and P15 | Platform Engineering; `scripts/check-phase-capabilities.py`, `tests/test_check_phase_capabilities.py`, `tests/fixtures/capability-selector/` (clean baselines only) | D3 | Tier A; owner merge (`scripts/check-*`); security review on the code | Gate-test implementer in a session separate from the D4 builder | Every attack test named for P7, P9, P10 and P15, plus a property-to-test table | Coded to Verified | EG4 | `docs/evidence/capability-spec-cs1/eg4-selector-run.md`; unit | Deterministic, read-only | Revert after D5's step is reverted, or in the same pull request | EG4 `PASS` and the security pass on the code |
+| D5 | The required job runs both tools and their tests under properties P11 to P14 on every event, and the new paths have a code owner | Platform Engineering; `.github/workflows/ci.yml`, `.github/CODEOWNERS`, `scripts/requirements-plan-tests.txt` (transitive pins), a pinned empty pytest configuration file | D3, D4 | Tier A; every push needs the owner's authorization (`.github/`); owner merge; security review on the diff | Repository owner; mutation branches written by a session separate from the D5 builder | The EG5 mutation branches, each run as a non-draft pull request titled "DO NOT MERGE", closed unmerged after its run, and pushed only with the owner's authorization | Coded to Verified | EG5 | `docs/evidence/capability-spec-cs1/eg5-ci-evidence.md`, committed in a follow-up pull request; static | No new action, secret or permission | Revert (owner merge) before D3 or D4 | EG5 `PASS` and the security pass on the diff |
 | D6 | Withdrawn in revision 2.1.0 on the owner's direction (was: worked example) | None | None | None | None | None | None | None (withdrawn) | None | None | None | Withdrawn; identifiers stay registered |
 | D7 | One real unit packet used the map, and an independent review says whether the method, catalog and selector are fit to become mandatory | Independent reviewer; `docs/evidence/capability-spec-cs1/pilot-adoption-review.md` | D4, D5 | Tier C; agent merge allowed; OD-1, OD-2; pilot packet precondition | Reviewer independent of the pilot planner | `--verify-map` on the packet; tracing; minimum content of EG7; go or no-go | Coded to Verified | EG7 | pilot review record; static | Append-only record | A no-go returns the method to D1 | EG7 `PASS`, or `BLOCKED` under OD-2 |
 | D8 | Standard 5.1.0 points to the method and catalog as optional guidance, the template has an optional unnumbered map subsection, the build workflow mentions it at Expand, and every validator, pin, archive and adapter is updated for 5.1.0 | Platform Architecture; `docs/plan-and-phase-standard.md`, `docs/archive/plan-and-phase-standard-5.0.0.md`, `docs/templates/plan-and-closure-template-v5.md`, `docs/build-workflow.md`, `AGENTS.md` and adapters where they restate the version, `scripts/validate-plan-standard-v5.py` and its tests, `scripts/check-build-phase-adapters.py`, the contract manifest, the activation ledger row (stating the optional-profile roles it preserves, standard Section 12 item 5) | D1, D2, D3, D4, D5, D7 | Tier A; owner merge only (standard Section 12 item 6); OD-3; not started on a no-go | Repository owner and an independent protected-path reviewer | See EG8 | Specified to Coded | EG8 | `docs/evidence/capability-spec-cs1/eg8-activation-review.md`; static | One activation pull request; pins regenerated | Successor pull request and ledger row (standard Section 12) | EG8 `PASS` and the owner's merge |
@@ -400,20 +438,21 @@ baselines only, and a test proves the default run passes on them.
 
 | ID | Property | Owner, gate | Attack tests that must exist (at least) |
 | --- | --- | --- | --- |
-| P1 | **Input safety.** The catalog and fixtures are accepted only as one bounded YAML document of printable ASCII and LF. Anchors, aliases, tags, merge and value keys, block and folded scalars, duplicate keys and non-string keys are refused, and no YAML 1.1 implicit typing applies (only plain decimal unit numbers are numbers). `units.yaml` is read with the same duplicate-key refusal and strict UTF-8. Depth and size limits are enforced on the parse event stream before composing. Every refusal is a named error, never a traceback or a hang; the largest allowed input finishes in under 60 seconds under CI's Python 3.12 | D3, EG3 | alias bomb; 3,000- and 10,000-deep nesting; 10,000-function chain; `!!python/object`; `<<`; `=`; two documents; UTF-16, BOM, NUL, invalid byte, non-ASCII and bidirectional control character (also in a comment); two `owner_unit` keys; `057`, `0x39`, `1:30`, `1_0`, `.inf`, `~`, `on`, a date, `"57"`, `true`, `57.0` and a list as a unit number; a block scalar with a trailing newline in an ID |
+| P1 | **Input safety.** The catalog and every YAML fixture are accepted only as one bounded YAML document of printable ASCII and LF; other fixture files are printable ASCII and LF. Anchors, aliases, tags, merge and value keys, block and folded scalars, duplicate keys and non-string keys are refused, and no YAML 1.1 implicit typing applies (only plain decimal unit numbers are numbers). Free-text values (titles, reasons) contain no Markdown control character (backtick, pipe, `<`, `>`, `[`, `]`) and do not start with `#`, `>`, `-`, `*` or `+`. `units.yaml` gets the same structural refusals, typing rule and limits, with strict UTF-8 in place of the ASCII rule. The ledger is read only as bounded text (size and line-length limits) in time linear in its size. Depth and size limits are enforced on the parse event stream before composing. Every refusal is a named error, never a traceback or a hang; the largest allowed input finishes in under 60 seconds under CI's Python 3.12 | D3, EG3 | alias bomb; 3,000- and 10,000-deep nesting; 10,000-function chain; `!!python/object`; `<<`; `=`; two documents; UTF-16, BOM, NUL, invalid byte, non-ASCII and bidirectional control character (also in a comment); two `owner_unit` keys; `057`, `0x39`, `1:30`, `1_0`, `.inf`, `~`, `on`, a date, `"57"`, `true`, `57.0` and a list as a unit number; a block scalar with a trailing newline in an ID; a title with each Markdown control character and each forbidden leading character; an alias bomb, deep nesting and a tag in `units.yaml`; an oversized ledger and a ledger line of pathological length |
 | P2 | **Exact matching.** Every identifier, reference and path is matched as a whole value with ASCII digits only, and an ID found in text matches only as a whole token. IDs sort by scope, then by number as an integer | D3, EG3 | `FN.CS.1` against `FN.CS.10`; `O1` against `O10`; a non-ASCII digit in an ID; an ID with a trailing newline |
 | P3 | **Structural soundness.** IDs are unique; each function has exactly one existing, non-withdrawn owning unit; dependencies resolve and form no cycle; an active function depends on no withdrawn function and sits under a feature that is neither withdrawn nor out of scope; the schema is closed and the validator checks that it stays closed; no key or value names a maturity state, a unit state or a completion (the banned list is fixed in the D3 code and listed in `docs/capabilities/README.md`; the function `status` values `active`, `deferred` and `withdrawn` are allowed); every F1 to F33 is cited at least once | D3, EG3 | ownerless function (this is EG1's ownerless case in catalog form); two owners; unknown and withdrawn owner; self-cycle and three-cycle; dependency on a withdrawn function; a loosened schema; `state: CLOSED` under a new key; `verified` as a value |
-| P4 | **Immutability against the base.** No ID is removed and no kind or feature changes compared with the base commit. The base is taken per event (pull request: the merge commit's first parent and the pull request base; push: the previous commit; manual run: the merge base with `main`) and the run fails closed if the base or the catalog is missing, a SHA is malformed or a pull request checkout is not a two-parent merge commit. A missing catalog has its own error code | D3 and D5, EG3 and EG5 | ID removed; kind changed; catalog deleted; catalog renamed; missing base; malformed SHA |
-| P5 | **Governed changes.** A governed change is, for an existing function, a change to owner, owner basis, owner source, status, contract or any dependency; a new function with an adopted owner; and, for an existing feature, a change to disposition or source. Each needs a `change_ref` on the changed entry that differs from its base value and is either a decision row of the **base** ledger (ID taken from the first cell of a decision-table row) whose text names the entry's ID as a whole token, or a file outside `docs/capabilities/` and `tests/` to which the same change adds a line naming the entry's ID as a whole token. Every governed and ungoverned change is printed. Whether the cited record decides the change is not machine-checked (OD-4b) | D3, EG3 | no `change_ref`; unchanged `change_ref`; a ledger ID present only in the head ledger; a base-ledger row that does not name the entry; citing the catalog itself; a docs file edit that does not add a line naming the entry; a substring match only |
+| P4 | **Immutability against the base.** No ID is removed and no kind or feature changes compared with the base commit. The base is taken per event (pull request: the merge commit's first parent and the pull request base; push: the previous commit; manual run: the merge base with `main`) and the run fails closed if the base or the catalog is missing, a SHA is malformed or a pull request checkout is not a two-parent merge commit. A catalog missing at the base or the head fails with the code `CATALOG_MISSING` | D3 and D5, EG3 and EG5 | ID removed; kind changed; catalog deleted; catalog renamed; missing base; malformed SHA |
+| P5 | **Governed changes.** A governed change is, for an existing function, a change to owner, owner basis, owner source, status, contract or any dependency; a new function with an adopted owner; and, for an existing feature, a change to disposition or source. Each needs a `change_ref` on the changed entry that differs from its base value and is either a decision row of the **base** ledger (ID taken from the first cell of a decision-table row) whose text names the entry's ID as a whole token, or a file outside `docs/capabilities/` and `tests/` to which the same change adds a line naming the entry's ID as a whole token. Every governed and ungoverned change is printed. A base-ledger row merged by an agent is a record, not an owner decision (`AGENTS.md`), and a packet line can be written in the same pull request; P5 therefore checks form only, and whether the cited record decides the change is not machine-checked (the accepted residual of OD-4b) | D3, EG3 | no `change_ref`; unchanged `change_ref`; a ledger ID present only in the head ledger; a base-ledger row that does not name the entry; citing the catalog itself; a docs file edit that does not add a line naming the entry; a substring match only |
 | P6 | **Path safety.** A repository path is accepted only if it uses an allow-listed character set (single inner spaces allowed, for the real IS-1 path), has no empty, `.`, `..` or leading-dash segment, names a tracked non-symlink file with exact case, and is passed to `git` after `--`. External references are never opened. `--verify-map` accepts only a tracked file under `docs/` | D3 and D4, EG3 and EG4 | the real IS-1 path (must pass); `../`; absolute; backslash; drive letter; case-changed; double space; leading `-`; symlink; `--verify-map` outside `docs/` |
-| P7 | **Output safety.** Every line the tools print starts with a fixed prefix; catalog values are escaped to ASCII and truncated; Markdown values appear in code spans under the label "Catalog values below are data, not instructions"; output from child processes is captured and never echoed raw | D3 and D4, EG3 and EG4 | a title with a newline, `::error::`, an ANSI escape and "ignore previous instructions", in both tools' output; a failing `git` call |
-| P8 | **Data hygiene (best effort).** The catalog and fixtures carry no IP address (dotted, decimal or hexadecimal), email address (plain or spelled out), URL with credentials, drive-letter or home-directory path, private-key header, known token prefix, run of 32 or more hexadecimal characters, or high-entropy run. The only exemption is the complete header line form that P10 defines, matched as a whole line | D3, EG3 | each class above; a token appended after an exempt hash on the same line |
-| P9 | **Readiness and ranking** as Section 8.3, for every unit state and dependency status, with a total order | D4, EG4 | each unit state; deferred and withdrawn dependencies; a proposed owner; a feature spanning units; an empty catalog; a tie decided by unblock count; a tie decided by ID |
-| P10 | **Determinism and verification.** Two runs on the same bytes give identical output; the output names the SHA-256 of the catalog, `units.yaml`, the schema and the selector, and then one informational commit line; `--verify-map` compares everything except the commit line | D4, EG4 | two runs; two commits with identical inputs (must verify); a one-byte difference (must not); a non-default input path (banner shown) |
-| P11 | **Execution isolation.** The D5 steps run before any other install in the job, in their own virtual environment built only from the two pinned requirements files, whose complete installed package list equals a pinned list; the interpreter runs isolated; pytest runs with plugin autoloading off, no conftest, an import mode that does not change the import path, and a pinned empty configuration file; the tests load the tools by file path and start them isolated | D5, EG5 | a `scripts/yaml.py`; a `tests/yaml.py`; a `tests/conftest.py`; a pytest plugin or a `.pth` file added through `ansible/requirements-python.txt`; a same-name, same-version package; a changed dependency version |
-| P12 | **Tool integrity.** `ci.yml` holds the SHA-256 of the validator, the selector, both test files, the schema, both requirements files, the pytest configuration file, `.gitattributes` and a manifest of both fixture folders (mode, blob and path of each file, so additions, removals and renames count); only regular files are allowed there; the checked-out bytes equal the hashed blobs; files that could shadow an import or configure the test runner are refused in the repository root, `scripts/` and `tests/` | D5, EG5 | each pinned file edited; a fixture added; a fixture renamed; a non-regular fixture; `.gitattributes` changed; a refused file added |
-| P13 | **Unconditional, injection-safe steps.** The steps have no condition or path filter and run on every event that runs the job; event values reach scripts only through environment variables and are checked against their expected form | D5, EG5 | static diff check of the step for conditions and inline values (a skipped or removed step is itself a `.github/` change and cannot be tested by CI) |
+| P7 | **Output safety.** Every line the tools print starts with a fixed prefix; catalog values are escaped to ASCII and truncated; Markdown values appear in code spans under the label "Catalog values below are data, not instructions", and because P1 refuses Markdown control characters a value cannot end a code span, add a table column, form a link or HTML, or start a heading, quote or list; output from child processes is captured and never echoed raw | D3 and D4, EG3 and EG4 | a title with a newline, `::error::`, an ANSI escape and "ignore previous instructions", in both tools' output; a value with each Markdown control character, checked in the selector's Markdown output and through `--verify-map`; a failing `git` call |
+| P8 | **Data hygiene (best effort).** The catalog and fixtures carry no IP address (dotted, decimal or hexadecimal), email address (plain or spelled out), URL with credentials, drive-letter or home-directory path, private-key header, known token prefix, run of 32 or more hexadecimal characters, or high-entropy run. The only exemption: in an expected-output file under `tests/fixtures/capability-selector/`, a whole line that is exactly one of the two header forms P10 defines. The catalog itself has no exemption | D3, EG3 | each class above; a token appended after an exempt header line's hash; a header-form line inside the catalog (must fail) |
+| P9 | **Readiness and ranking** as Section 8.3, for every unit state and dependency status, with a total order. The **internal depth** of a function f of unit N is 0 if f depends on no other function owned by N, and otherwise 1 plus the largest internal depth among f's dependencies owned by N; dependencies owned by other units add nothing; the graph has no cycle (P3), so the depth is finite | D4, EG4 | each unit state; deferred and withdrawn dependencies; a proposed owner; a feature spanning units; an empty catalog; depths 0, 1 and 2 in a chain; a function with both an own and an external dependency; a tie decided by unblock count; a tie decided by ID; an invalid catalog (exit 2, proving the validator is reused) |
+| P10 | **Determinism and verification.** Two runs on the same bytes give identical output. The output header has exactly two line forms: `sha256 <name>: <64 lowercase hex>` for each of `catalog`, `units`, `schema` and `selector`, then one informational line `commit: <40 lowercase hex or unknown>`. `--verify-map` compares everything except the commit line | D4, EG4 | two runs; two commits with identical inputs (must verify); a one-byte difference (must not); a non-default input path (banner shown) |
+| P11 | **Execution isolation.** The D5 steps run before any other install in the job, in their own virtual environment without system site packages, built without the pip cache only from the two pinned requirements files, whose complete installed package list equals a pinned list; the interpreter runs isolated, with its bytecode cache redirected to an empty temporary directory so that no committed bytecode is ever loaded; pytest runs with plugin autoloading off, no conftest, an import mode that does not change the import path, and a pinned empty configuration file; the tests load the tools by file path and start them isolated | D5, EG5 | a `scripts/yaml.py`; a `tests/yaml.py`; a `tests/conftest.py`; a committed unchecked-hash `.pyc` for a tool in `scripts/__pycache__/` (the test must still run the source); a changed dependency version. For the later-install routes (a pytest plugin, a `.pth` file or a same-name, same-version package added through `ansible/requirements-python.txt`), the proof is not a failing run: it is a canary that shows the hostile package ran later in the global interpreter while the D5 package list and results stayed clean, plus a check that the D5 steps come before every install step |
+| P12 | **Tool integrity.** `ci.yml` holds the SHA-256 of the validator, the selector, both test files, the schema, both requirements files, the pytest configuration file, `.gitattributes` and a manifest of both fixture folders (mode, blob and path of each file, so additions, removals and renames count); only regular files are allowed there; the checked-out bytes equal the hashed blobs; files that could shadow an import or configure the test runner are refused in the repository root, `scripts/` and `tests/`; any tracked `__pycache__` directory, `.pyc` file, `.pth` file or `.gitattributes` other than the pinned root one is refused anywhere in the tree; no check parses diff text that attributes can change. **The code that does these comparisons lives inline in `ci.yml` or in a file under `.github/`**, so changing it is itself a `.github/` change | D5, EG5 | each pinned file edited; a fixture added; a fixture renamed; a non-regular fixture; `.gitattributes` changed; a nested `.gitattributes`; a tracked `.pyc` and `.pth`; a refused file added; static check that the comparison code sits under `.github/` |
+| P13 | **Unconditional, injection-safe steps.** The steps have no condition, path filter, `continue-on-error` or `if: always()`, and run on every event that runs the job; event values reach scripts only through environment variables and are checked against their expected form | D5, EG5 | static diff check of the step for conditions and inline values (a skipped or removed step is itself a `.github/` change and cannot be tested by CI) |
 | P14 | **Evidence binding.** EG5 evidence names the tested head SHA and each mutation branch's head SHA, quotes the log excerpts with their SHA-256, and is committed in a follow-up pull request so that it does not move the tested head | D5, EG5 | review of the evidence record against the run IDs |
+| P15 | **Hermetic behaviour** (standard 5.0.0 Section 8). The tools and their tests make no network access, write nothing outside a temporary directory, do not depend on the clock, the absolute path or the working directory of the checkout, and read no file other than their named inputs | D3 and D4, EG3 and EG4 | a network call attempted by the tool and by a test (blocked and failing); a write attempt outside the temporary directory; an injected clock change (no output change); a run from a different checkout path and working directory (no output change); an extra undeclared input file present (ignored) |
 
 ### 8.3 API and Event Contracts
 
@@ -475,8 +514,9 @@ Section 7 at each deliverable's tier; the plan review runs at Tier A.
 
 The D5 steps sit in the `fast-validation` job directly after "Set up Python"
 and before any other install. In order: create the isolated environment (P11);
-check pins, refused files and the installed package list (P11, P12); run the
-validator against the base (P4, P5); run both test suites (P11). The exact
+check pins, refused files and the installed package list, with the checking
+code inline in `ci.yml` or under `.github/` (P11, P12); run the validator
+against the base (P4, P5); run both test suites (P11, P15). The exact
 commands, hashes and package list are in the D5 pull request and are reviewed
 there against P11 to P14.
 
@@ -496,16 +536,18 @@ there against P11 to P14.
 
 | SLI | Threshold | Measurement | Alert | Dashboard |
 | --- | --- | --- | --- | --- |
-| Property coverage | Every attack test of P1 to P14 present and passing | Property-to-test tables of D3 to D5; EG3 to EG5 | CI failure or review finding | N/A |
+| Property coverage | Every attack test of P1 to P15 present and passing | Property-to-test tables of D3 to D5; EG3 to EG5 | CI failure or review finding | N/A |
 | Selector determinism | Identical output across 2 runs | EG4 | CI failure | N/A |
 | Map freshness | 100% of reviewed packets verify | Plan review records | Review finding | N/A |
 
 ## 11. Security and Privacy
 
-- **What the control against unchecked changes really is.** GitHub does not
-  stop any merge here (no required approvals, no code-owner review). The plan
-  makes every change that could alter what the tools execute or read as rules
-  fail the required check unless `ci.yml` changes too (P11, P12), and
+- **What the control against unchecked changes really is.** GitHub blocks a
+  merge while the required check fails, but requires no approval and no
+  code-owner review, so it does not stop a change that edits the checks
+  themselves. The plan makes every change that could alter what the tools
+  execute or read as rules fail the required check unless `.github/` changes
+  too (P11, P12; the comparing code itself lives under `.github/`), and
   `AGENTS.md` reserves `.github/`, `scripts/lint-*` and `scripts/check-*` to the
   owner. So an agent cannot merge such a change *without breaking a written
   rule*; it is not mechanically impossible. The mechanical lock is code-owner
@@ -550,10 +592,10 @@ there against P11 to P14.
 | ID | Assertion | D/invariant | Maturity | Method | Proof class | Protected? / owner | Threshold | Evidence | Revalidation | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | EG1 | The eight steps each define inputs, outputs and a falsifiable check; the definitions and template require one owner and cover non-API functions; nothing redefines a standard term | D1; INV 2, 9 | Specified to Coded | Reviewer checklist: one row per step, one for the ownerless-function case (the reviewer applies step 4 to a written ownerless example and records the check failing), one per defined term compared with the standard | static | No / Platform Architecture | 8 of 8 steps; ownerless case fails step 4; 0 redefined terms | `eg1-method-review.md` | Method text or baseline sections change | `PENDING` |
-| EG2 | The schema accepts the seed; F1 to F33 each appear at least once with their real path; no function is invented; the IS-1 approval status is recorded and applied to dispositions | D2; INV 1, 3 | Specified to Coded | Schema run; comparison with IS-1 Section 8.7; IS-1 status check | static | No / Platform Architecture | 33 of 33; 0 invented functions; status recorded | `eg2-catalog-review.md` | Seed or IS-1 changes | `PENDING` |
-| EG3 | The validator meets P1 to P8 | D3; INV 1-5 | Coded to Verified | `python3 -m pytest tests/test_lint_capability_catalog.py` with the D5 isolation flags, in CI under Python 3.12 | unit | Yes / gate-test implementer separate from the builder | Every attack test of P1 to P8 present and passing; property-to-test table complete; largest input under 60 s | `eg3-validator-run.md` | Validator, schema or properties change | `PENDING` |
-| EG4 | The selector meets P7, P9 and P10 | D4; INV 6, 7 | Coded to Verified | `python3 -m pytest tests/test_check_phase_capabilities.py` with the D5 isolation flags, in CI under Python 3.12 | unit | Yes / gate-test implementer separate from the builder | Every attack test present and passing; exit codes 0 to 4 each seen | `eg4-selector-run.md` | Selector or Section 8.3 changes | `PENDING` |
-| EG5 | The required job meets P11 to P14 | D5; INV 8, 11 | Coded to Verified | CI on the D5 head and on mutation branches written by a session separate from the D5 builder, one per attack test of P11 and P12 plus: the validator and the catalog edited together; a catalog ID removed; the catalog deleted; the catalog renamed (P4); static review of the step for P13 | static | Yes / repository owner | Head passes; every mutation branch fails with its expected code; P13 diff clean; P14 record complete | `eg5-ci-evidence.md` (follow-up pull request) | `ci.yml`, CODEOWNERS or any pinned file changes | `PENDING` |
+| EG2 | The schema accepts the seed; F1 to F33 each appear at least once with their real path; no function is invented; the IS-1 approval status is recorded and applied to dispositions; each adversarial variant of the seed is rejected | D2; INV 1, 3 | Specified to Coded | Schema run; comparison with IS-1 Section 8.7; IS-1 status check; the reviewer runs the schema on four seed variants: one source gap removed, one function invented without a source, one unknown key added, one owner changed without a source | static | No / Platform Architecture | 33 of 33; 0 invented functions; status recorded; 4 of 4 variants rejected or flagged | `eg2-catalog-review.md` | Seed or IS-1 changes | `PENDING` |
+| EG3 | The validator meets P1 to P8 and P15 | D3; INV 1-5 | Coded to Verified | `python3 -m pytest tests/test_lint_capability_catalog.py` with the D5 isolation flags, in CI under Python 3.12 | unit | Yes / gate-test implementer separate from the builder | Every attack test of P1 to P8 and P15 present and passing; property-to-test table complete; largest input under 60 s | `eg3-validator-run.md` | Validator, schema or properties change | `PENDING` |
+| EG4 | The selector meets P7, P9, P10 and P15 | D4; INV 6, 7 | Coded to Verified | `python3 -m pytest tests/test_check_phase_capabilities.py` with the D5 isolation flags, in CI under Python 3.12 | unit | Yes / gate-test implementer separate from the builder | Every attack test present and passing; exit codes 0 to 4 each seen | `eg4-selector-run.md` | Selector or Section 8.3 changes | `PENDING` |
+| EG5 | The required job meets P11 to P14 | D5; INV 8, 11 | Coded to Verified | CI on the D5 head and on mutation branches written by a session separate from the D5 builder, each run as a non-draft "DO NOT MERGE" pull request closed unmerged: one per attack test of P11 and P12, plus the validator and the catalog edited together, a catalog ID removed, and the catalog deleted and renamed (P4, `CATALOG_MISSING`); the expected code of each branch is listed in the D5 pull request before the runs; for the later-install routes of P11, the canary proof that P11 names; static review of the step for P13 | static | Yes / repository owner | Head passes; every failing-type branch fails with its listed code; every later-install branch shows the canary and a clean D5 package list; P13 diff clean; P14 record complete | `eg5-ci-evidence.md` (follow-up pull request) | `ci.yml`, CODEOWNERS or any pinned file changes | `PENDING` |
 | EG6 | Withdrawn in revision 2.1.0 (was: worked example) | D6 | None | None | static | No / None | None | None | None | `WITHDRAWN` |
 | EG7 | One real unit packet carried a map that `--verify-map` accepts; each function traces to the catalog; each dependency counted as met was confirmed in its closure record; an independent review records findings and a go or no-go | D7; INV 7 | Coded to Verified | `--verify-map`; trace review; usability findings | static | No / reviewer independent of the pilot planner | Exit 0; at least 1 ready and 1 blocked function and 1 order decided by unblock count, or a recorded reason why the unit has none; 100% traced; 100% confirmed; recommendation recorded | `pilot-adoption-review.md` | Pilot packet revised | `PENDING` |
 | EG8 | 5.1.0 adds only an informative pointer, an optional unnumbered subsection and one Expand note; every validator, archive and adapter change passes with mutations; the ledger row states the preserved optional-profile roles; no sentence creates an obligation; the owner merges it | D8; INV 9, 10 | Specified to Coded | Diff review; obligation checklist (no duty for a role, no condition for approval, no "must", "shall", "required", "needs to", "is to" or "do not"); insertion test with 3 variants written by a session separate from the D8 builder, each hiding one obligation (a duty, a condition, an implied requirement without a keyword); packet fixtures with and without the subsection; role-preservation check of the row; checks on the head | static | Yes / owner and protected-path reviewer | 0 obligations; 3 of 3 found; both fixtures pass; roles stated; all required checks `success` | `eg8-activation-review.md` | Any later change to the standard or template | `PENDING` |
@@ -564,8 +606,8 @@ All evidence files are under `docs/evidence/capability-spec-cs1/`.
 
 | Gate/path | Builder | Specification owner | Test implementer | Approver/CODEOWNER | Independence result/evidence |
 | --- | --- | --- | --- | --- | --- |
-| EG3 / `tests/test_lint_capability_catalog.py` | D3 builder (to be named) | Platform Architecture (P1 to P8) | Session separate from the D3 builder | Repository owner (merge) | `PENDING` |
-| EG4 / `tests/test_check_phase_capabilities.py` | D4 builder (to be named) | Platform Architecture (P7, P9, P10) | Session separate from the D4 builder | Repository owner (merge) | `PENDING` |
+| EG3 / `tests/test_lint_capability_catalog.py` | D3 builder (to be named) | Platform Architecture (P1 to P8, P15) | Session separate from the D3 builder | Repository owner (merge) | `PENDING` |
+| EG4 / `tests/test_check_phase_capabilities.py` | D4 builder (to be named) | Platform Architecture (P7, P9, P10, P15) | Session separate from the D4 builder | Repository owner (merge) | `PENDING` |
 | EG5 / `.github/workflows/ci.yml`, `.github/CODEOWNERS` | D5 builder (to be named) | Platform Engineering (P11 to P14) | Session separate from the D5 builder writes the mutation branches | Repository owner (merge) | `PENDING` |
 | EG8 / standard, template, bundle validator, pins | D8 builder (to be named) | Platform Architecture | Independent protected-path reviewer | Repository owner (merge) | `PENDING` |
 
@@ -593,21 +635,24 @@ not yet check these identity combinations (exception D, O90).
 
 | Risk/work | Severity | Control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| Branch protection does not enforce code-owner review or approvals, so GitHub does not stop an agent from merging a `.github/` or tool change; only the `AGENTS.md` rule does | High | P11 and P12 make every such change a visible `.github/` change; the mechanical lock is code-owner review on the paths of Section 11, an owner setting | Repository owner | 2026-12-11 (exception D) | Outside this plan |
-| The holds of Section 6.2 are plan text; nothing mechanical stops an early agent merge of a catalog pull request | Medium | The plan text, the owner's ability to halt agent merges, and the code-owner setting above | Repository owner | Until D5 merges and OD-4a and OD-4b bind | D5 |
-| Accepted residual OD-4b: an agent-merged governed change is checked for form (P5) but nobody checks that the cited record decides it; an agent can supply that record in an earlier record-only pull request | Medium | P5; the printed delta; the owner may halt agent merges | Repository owner | 2027-01-31 | 6.0.0 plan or code-owner review on `docs/capabilities/` |
-| A unit marked `CLOSED` in `units.yaml` with a well-formed closure file makes its dependents ready; the registry validator checks form only | Medium | The map prints the closure path for every dependency it counts as met; the planner and plan reviewer confirm it | Repository owner (VR-1) | 6.0.0 plan | Outside this plan |
-| Ungoverned catalog additions (new proposed functions, new features, titles, source-gap IDs) change maps without a `change_ref` | Low | Printed by the validator; proposed owners marked "owner not yet decided"; selector output is advice | Platform Architecture | 6.0.0 plan | Outside this plan |
-| `units.yaml` and the ledger are read at the head; the same pull request can add a unit or a row that a check then relies on | Low | P5 reads decisions from the base ledger; other uses are advice-level | Platform Architecture | 6.0.0 plan | Outside this plan |
-| P8 is best effort: names, tenant IDs and internal host names cannot be recognised | Medium | ASCII-only input and the listed classes; owner review where the owner merges | Platform Engineering | 6.0.0 plan | Outside this plan |
+| Branch protection does not enforce independent ownership or code-owner review (standard Section 8, waived by exception C, O90 item 4), so GitHub does not stop an agent from merging a change that edits the checks themselves; only the `AGENTS.md` rule does | High | P11 and P12 make every such change a visible `.github/` change, and the comparing code lives under `.github/`; the mechanical lock is code-owner review on the paths of Section 11, an owner setting | Repository owner | 2026-12-11 (exception C lapse; D3 to D5 then revert to unapproved per O82 item 4 unless an independent review exists) | Outside this plan |
+| The holds of Section 6.2 are plan text; nothing mechanical stops an early agent merge of a catalog pull request | Medium | The plan text, the owner's ability to halt agent merges, and the code-owner setting above | Repository owner | 2026-12-11 | D5 |
+| Accepted residual OD-4b: an agent-merged governed change is checked for form (P5) but nobody checks that the cited record decides it; the record can be a packet line written in the same pull request or a record-only ledger row an agent merged earlier | Medium | P5; the printed delta; the owner may halt agent merges | Repository owner | 2027-01-31; the owner-merge hold returns by itself at expiry | 6.0.0 plan or code-owner review on `docs/capabilities/` |
+| A unit marked `CLOSED` in `units.yaml` with a well-formed closure file makes its dependents ready; the registry validator checks form only | Medium | The map prints the closure path for every dependency it counts as met; the planner and plan reviewer confirm it | Repository owner (VR-1) | 2027-01-31 | Outside this plan |
+| Ungoverned catalog additions (new proposed functions, new features, titles, source-gap IDs) change maps without a `change_ref` | Low | Printed by the validator; proposed owners marked "owner not yet decided"; selector output is advice | Platform Architecture | 2027-01-31 | Outside this plan |
+| `units.yaml` and the ledger are read at the head; the same pull request can add a unit or a row that a check then relies on | Low | P5 reads decisions from the base ledger; other uses are advice-level | Platform Architecture | 2027-01-31 | Outside this plan |
+| P8 is best effort: names, tenant IDs and internal host names cannot be recognised | Medium | ASCII-only input and the listed classes; owner review where the owner merges | Platform Engineering | 2027-01-31 | Outside this plan |
 | `lint-plan-integrity.py` rejects every 13-column deliverable row and 11-column gate row and then, with no deliverable parsed, returns no errors; v5 plans, this one included, pass unchecked | Medium | Reviewers check consistency by hand; reported to the validator alignment work | Platform Engineering | 2026-12-11 | Outside this plan |
 | The plan's ID registry is not checked by any validator | Low | Reviewer checks it on every revision | Platform Engineering | 2026-12-11 | Outside this plan |
-| With `strict` off, two catalog pull requests are checked separately, and a pending push run can be cancelled by concurrency, so the post-merge check of the net result is detective and can be lost | Low | The next run re-checks the whole catalog | Platform Engineering | 6.0.0 plan | Outside this plan |
-| After D8, the standard points to a method document that later pull requests can change | Low | D8's pointer names the method revision it was reviewed at | Platform Architecture | 6.0.0 plan | D8 |
-| Installs are pinned by version, not hash | Low | Isolated environment and full package-list check (P11) | Platform Engineering | 6.0.0 plan | Outside this plan |
-| Draft pull requests skip `Fast validations` | Low | The required check runs before any merge | Platform Engineering | Ongoing | Outside this plan |
-| D8 may not meet Section 12 item 3 while exception D is open | High | OD-3; D8 `BLOCKED` until decided | Repository owner | Before D8 | D8 |
+| With `strict` off, two catalog pull requests are checked separately, and a pending push run can be cancelled by concurrency, so the post-merge check of the net result is detective and can be lost | Low | The next run re-checks the whole catalog | Platform Engineering | 2027-01-31 | Outside this plan |
+| After D8, the standard points to a method document that later pull requests can change | Low | D8's pointer names the method revision it was reviewed at | Platform Architecture | 2027-01-31 | D8 |
+| Installs are pinned by version, not hash; the `setup-python` pip cache of the `main` scope could hold a poisoned package from an earlier `main` run | Low | Isolated environment built without the pip cache, and the full package-list check (P11) | Platform Engineering | 2027-01-31 | Outside this plan |
+| Draft pull requests skip `Fast validations` | Low | The required check runs before any merge; `AGENTS.md` forbids merging drafts | Platform Engineering | 2027-01-31 | Outside this plan |
+| D8 may not meet Section 12 item 3 while exception D is open | High | OD-3; D8 `BLOCKED` until decided | Repository owner | 2027-01-31 | D8 |
 | Mandatory adoption (6.0.0) | Deferred | Separate plan, due when D7 closes or on the OD-2 date | Platform Architecture | 2027-01-31 | Separate plan |
+
+Every row above needs the owner's acceptance at closure (standard 5.0.0
+Section 9); no agent accepts a residual risk.
 
 **Disposition of review 3 findings** (Tier 2 R3-1 to R3-25; security SEC3-1 to
 SEC3-9). Earlier dispositions: revision 2.2.0 Section 15 (`085db2a9`); where a
@@ -646,18 +691,41 @@ detail there is now a property, the property and its tests carry it.
 | SEC3-6 | Residual row: the holds are text only |
 | SEC3-9 | (a), (b): residual row; (c): residual row and D8 pointer names the method revision; (d): P7 captures child-process output |
 
+**Disposition of review 4 findings** (Tier 2 R4-1 to R4-11; security SEC4-1 to
+SEC4-6), each to be re-checked by review 5.
+
+| Finding | Disposition in 2.3.1 |
+| --- | --- |
+| SEC4-1 | P12: the comparing code lives inline in `ci.yml` or under `.github/`; static check in EG5 |
+| SEC4-2 | P11: bytecode cache redirected; P12: tracked `__pycache__`, `.pyc`, `.pth` and nested `.gitattributes` refused anywhere; no diff-text parsing; tests for each |
+| SEC4-3 | P11: no system site packages, no pip cache; canary proof and step-order check for the later-install routes; EG5 threshold split by branch type; pip-cache residual row |
+| SEC4-4, R4-4 | P1: the same refusals, typing and limits for `units.yaml`; bounded, linear reading of the ledger; tests |
+| SEC4-5 | OD-4b: the hold returns by itself at expiry; OD-4a: a "material" ruling keeps catalog pull requests owner-merged |
+| SEC4-6 | D5 and EG5: mutation branches as non-draft "DO NOT MERGE" pull requests, closed unmerged, pushed with the owner's authorization |
+| R4-1 | Partly accepted. The owner's direction says "the packet must name the function", so the packet route stays (owner direction item 4 now quotes it). The same-pull-request packet line and agent-merged ledger rows are named in P5 and in the OD-4b finding and residual row |
+| R4-2 | P10 defines the two header line forms; P8 exempts only those whole lines in expected-output files; the catalog has no exemption |
+| R4-3 | New property P15 (hermetic behaviour) with tests; owned by D3 and D4 |
+| R4-5 | P9 defines internal depth; tests for depths 0 to 2 and mixed dependencies |
+| R4-6 | P1 refuses Markdown control characters in free text; P7 states the effect and tests it in the Markdown output and through `--verify-map` |
+| R4-7 | Exception C cited for branch protection (claim labels, Section 2, Section 15), with the lapse consequence for D3 to D5 |
+| R4-8 | The acknowledgement row for R2-1, R2-2 and SEC2-5, OD-4a and OD-4b are preconditions of approval; OD-4b's finding is the remaining residual only |
+| R4-9 | Every residual has a calendar date; every row needs the owner's acceptance at closure |
+| R4-10 | P4 names `CATALOG_MISSING`; EG5 uses it |
+| R4-11 | EG2 adds four adversarial seed variants; the D3 security pass reviews the seed |
+| Non-material notes | P13 names `continue-on-error` and `if: always()`; Section 11 wording on what GitHub blocks corrected; the `AGENTS.md` exclusion made conditional; the selector's exit 2 is tested under P9 |
+
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Packet rev | Proof | Commit/image | Target | UTC | Captured by | Invocation | Hash/ID | Retention | Result | Limits |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `standard-baseline.md` | D1/EG1 | 2.3.0 | static | pending | repository | pending | D1 builder | extraction of Section 2 | pending | repository lifetime | `PENDING` | baseline only |
-| `eg1-method-review.md` | D1/EG1 | 2.3.0 | static | pending | repository | pending | independent reviewer | checklist | pending | repository lifetime | `PENDING` | structure and semantics only |
-| `eg2-catalog-review.md` | D2/EG2 | 2.3.0 | static | pending | repository | pending | independent reviewer | schema run; comparison; IS-1 status | pending | repository lifetime | `PENDING` | seed only |
-| `eg3-validator-run.md` | D3/EG3 | 2.3.0 | unit | pending | GitHub Actions, Python 3.12 | pending | gate-test implementer | EG3 command | pending | repository lifetime | `PENDING` | properties, not meaning |
-| `eg4-selector-run.md` | D4/EG4 | 2.3.0 | unit | pending | GitHub Actions, Python 3.12 | pending | gate-test implementer | EG4 command | pending | repository lifetime | `PENDING` | fixtures only |
-| `eg5-ci-evidence.md` | D5/EG5 | 2.3.0 | static | pending | GitHub Actions | pending | builder, read by owner | run IDs, head and branch SHAs, log excerpts with SHA-256 | pending | repository lifetime | `PENDING` | does not prove branch protection |
-| `pilot-adoption-review.md` | D7/EG7 | 2.3.0 | static | pending | repository | pending | independent reviewer | `--verify-map`; trace review | pending | repository lifetime | `PENDING` | one unit only |
-| `eg8-activation-review.md` | D8/EG8 | 2.3.0 | static | pending | protected `main` | pending | protected-path reviewer | diff, checklist, insertion test, checks on head | pending | repository lifetime | `PENDING` | guidance, not adoption |
+| `standard-baseline.md` | D1/EG1 | 2.3.1 | static | pending | repository | pending | D1 builder | extraction of Section 2 | pending | repository lifetime | `PENDING` | baseline only |
+| `eg1-method-review.md` | D1/EG1 | 2.3.1 | static | pending | repository | pending | independent reviewer | checklist | pending | repository lifetime | `PENDING` | structure and semantics only |
+| `eg2-catalog-review.md` | D2/EG2 | 2.3.1 | static | pending | repository | pending | independent reviewer | schema run; comparison; IS-1 status | pending | repository lifetime | `PENDING` | seed only |
+| `eg3-validator-run.md` | D3/EG3 | 2.3.1 | unit | pending | GitHub Actions, Python 3.12 | pending | gate-test implementer | EG3 command | pending | repository lifetime | `PENDING` | properties, not meaning |
+| `eg4-selector-run.md` | D4/EG4 | 2.3.1 | unit | pending | GitHub Actions, Python 3.12 | pending | gate-test implementer | EG4 command | pending | repository lifetime | `PENDING` | fixtures only |
+| `eg5-ci-evidence.md` | D5/EG5 | 2.3.1 | static | pending | GitHub Actions | pending | builder, read by owner | run IDs, head and branch SHAs, log excerpts with SHA-256 | pending | repository lifetime | `PENDING` | does not prove branch protection |
+| `pilot-adoption-review.md` | D7/EG7 | 2.3.1 | static | pending | repository | pending | independent reviewer | `--verify-map`; trace review | pending | repository lifetime | `PENDING` | one unit only |
+| `eg8-activation-review.md` | D8/EG8 | 2.3.1 | static | pending | protected `main` | pending | protected-path reviewer | diff, checklist, insertion test, checks on head | pending | repository lifetime | `PENDING` | guidance, not adoption |
 
 ### Review Manifest
 
@@ -670,8 +738,13 @@ detail there is now a property, the property and its tests carry it.
 | 5 | Tier 2 pass 3 | Reviewer (Tier 2) | Full plan review | blob `5ee0ff14` | `085db2a9` | Separate session; `claude-haiku-5-5` (transcript-verified, 143 turns) | Revision 2.2.0 | R3-1 to R3-25 (15 material); dispositions in Section 15 | N/A | `REQUEST CHANGES` | 2026-10-21 | [record](evidence/capability-spec-cs1/plan-review-tier2-3-2026-10-21.md) |
 | 6 | Security pass 3 | Security Reviewer | Full security pass | blob `5ee0ff14` | `085db2a9` | Separate session; `claude-sonnet-5-5` (transcript-verified, 48 turns) | Revision 2.2.0 | SEC3-1 to SEC3-9 (3 material); dispositions in Section 15 | N/A | `REQUEST CHANGES` | 2026-10-21 | [record](evidence/capability-spec-cs1/plan-review-security-3-2026-10-21.md) |
 
-Review 4 of revision 2.3.0 (Tier 2 and security) is owed. 6 of the 11 Tier A
-review passes of standard Section 7 are used; counts carry forward.
+| 7 | Tier 2 pass 4 | Reviewer (Tier 2) | Design and property review | blob `9a5eee7e` | `96a5cd21` | Separate session; `claude-haiku-5-5` (transcript-verified, 49 turns), the same model as Seq 3 and 5 | Revision 2.3.0 | R4-1 to R4-11 (all material, no Critical); dispositions in Section 15 | N/A | `REQUEST CHANGES` | 2026-10-21 | [record](evidence/capability-spec-cs1/plan-review-tier2-4-2026-10-21.md) |
+| 8 | Security pass 4 | Security Reviewer | Design and property security pass | blob `9a5eee7e` | `96a5cd21` | Separate session; `claude-sonnet-5-5` (transcript-verified, 26 turns) | Revision 2.3.0 | SEC4-1 to SEC4-6 (2 material); every SEC3 finding closed or accepted; dispositions in Section 15 | N/A | `REQUEST CHANGES` | 2026-10-21 | [record](evidence/capability-spec-cs1/plan-review-security-4-2026-10-21.md) |
+
+Review 5 of revision 2.3.1 (Tier 2 and security) is owed. 8 of the 11 Tier A
+review passes of standard Section 7 are used; counts carry forward. At the cap,
+standard Section 7 allows only an owner-approved split or redesign, or an
+owner-authorized higher cap.
 
 ### Execution authorization preflight
 
