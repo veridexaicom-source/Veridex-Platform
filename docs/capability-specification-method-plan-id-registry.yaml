@@ -57,7 +57,7 @@ entries:
     status: active
     alias_of: EG1
   - id: EG.CS.2
-    title: Catalog seed covers F1 to F33 with no status field
+    title: Catalog seed covers F1 to F33 with no maturity, completion or unit-state field
     scope: CS
     claimed_by: docs/capability-specification-method-plan.md
     status: active
