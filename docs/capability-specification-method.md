@@ -33,8 +33,9 @@ These terms keep the exact meaning that `docs/plan-and-phase-standard.md` and
 `AGENTS.md` give them, and this method does not redefine them: capability,
 material capability, the six maturity states (Specified, Coded, Declared,
 Reconciled, Running, Verified), effective maturity, plan, phase, unit, packet,
-deliverable, Exit Gate, proof class, evidence, closure, closure record, risk
-tier, and owner (the repository owner). "Capability list" is the item that
+deliverable, Exit Gate, closure, closure record, and owner (the repository
+owner). This method never uses "owner" alone for a unit; it says "owning
+unit". "Capability list" is the item that
 standard Section 2 step 2 names; Section 7 of this method shows how its output
 can fill it.
 
@@ -45,10 +46,11 @@ can fill it.
 | Source | A document that states needs, such as a gap analysis, a product plan or an architecture record. |
 | Source register | The list of sources one run of the method uses, each with a content address (Step 1). |
 | Source need | One need stated in a source, under the source's own identifier where it has one (for example gap `F5`). |
-| Feature | A user-visible or operator-visible outcome that groups one or more source needs. A feature has no owner; its functions do. |
-| Function | One unit of behaviour that a single unit builds and runs, of exactly one function kind. |
-| Function kind | One of: **API** (a request-response operation), **event producer**, **event consumer**, **job** (scheduled or triggered batch work), **reconciliation** (compares desired and observed state and converges them), **UI** (a user-facing screen or action), **transformation** (turns one input into one output, such as a conversion or extraction). |
+| Feature | A user-visible or operator-visible outcome that groups one or more source needs. A feature has no owning unit; its functions do. |
+| Function | One unit of behaviour that a single unit builds and runs, of exactly one function kind. Its kind is fixed by what starts it (Step 3). Two functions are the same function when they have the same feature, the same kind and the same interface (operation, subject, route, schedule or input); the method keeps only one of them. |
+| Function kind | One of: **API** (a request-response operation), **event producer**, **event consumer**, **job** (scheduled or triggered batch work), **reconciliation** (compares desired and observed state and converges them), **UI** (a user-facing screen or action), **transformation** (turns one input into one output, such as a conversion or extraction). The governing plan lists "event producer or consumer" as one kind; this method splits it into two because their contracts need different fields (Step 5), and the catalog schema (D2) carries the same seven kinds. |
 | Owning unit | The single unit number from `docs/verification/units.yaml` that builds and runs a function. |
+| Approved | A record that binds under the `AGENTS.md` section "Governing Decisions": a decision-ledger row that the repository owner merged, or a plan whose approval such a row records. A draft plan, a proposed revision, or a ledger row that an agent merged (a record only) is not approved. |
 | Owner basis | `adopted` when an approved record assigns the owning unit; `proposed` when no approved record does yet. A proposed owner is not a decision. |
 | Owner source | The record that assigns the owning unit: a path and section of an approved plan, or a ledger decision ID. |
 | Contract | What a function promises: its interface and its transaction, idempotency, ordering and recovery behaviour (Step 5). Either a repository path, or `open` with a reason. |
@@ -61,7 +63,8 @@ can fill it.
 
 Run the steps in order. Each step names its inputs and outputs and ends with a
 check that passes or fails. A failed check stops the run at that step until the
-cause is fixed or recorded.
+cause is fixed. A failure cannot be waived by recording it: a later step never
+starts from a failed one.
 
 ### Step 1. Pin sources
 
@@ -73,8 +76,11 @@ cause is fixed or recorded.
   read, or `none` with the reason the copy cannot be held. Approval status is
   `approved` (name the approving record), `proposed` or `unknown`.
 - **Output:** the source register.
-- **Check:** every row has a content address, or `none` with a reason. A row
-  with neither fails. A source with approval status `proposed` or `unknown`
+- **Check:** every repository file has its Git blob ID at a named commit, and
+  every external document has a SHA-256 or `none` with a reason. A repository
+  file without a blob ID fails, and so does any row with neither. External
+  documents may have `none` because the method and the catalog never open
+  them; they are cited, not read by tools. A source with approval status `proposed` or `unknown`
   can only produce features with disposition `proposed` (Step 2).
 
 ### Step 2. Enumerate features
@@ -96,15 +102,24 @@ cause is fixed or recorded.
 - **Inputs:** the feature list.
 - **Do:** for each feature that is `adopted` or `proposed`, go through all seven
   function kinds. For each kind, either list the functions of that kind the
-  feature needs, or write `none` and why. Give each function a stable ID, a
-  title, its feature and its kind.
+  feature needs, or write `none` and why. Choose a function's kind by what
+  starts it: a request is an API; a delivered event is an event consumer; a
+  schedule or trigger is a job; a difference between desired and observed
+  state is a reconciliation; a user action on a screen is UI. A function
+  whose purpose is to emit an event is an event producer, and a pure step
+  that another function calls to turn one input into one output is a
+  transformation. Behaviour that spans two kinds (for example: consume an
+  event, convert it, emit a result) is split into one function per kind,
+  linked by dependencies (Step 6). Give each function a stable ID, a title,
+  its feature and its kind.
 - **Output:** the function list and, per feature, a kind table with seven rows.
 - **Check:** every `adopted` or `proposed` feature has a complete kind table
   (seven rows, each a function or `none` with a reason) and at least one
-  function, or a recorded reason why it has none. The check does not depend on
-  APIs: a feature with no API passes when its other kinds are recorded.
+  function, or a recorded reason why it has none. Every feature ID and function
+  ID is unique. The check does not depend on APIs: a feature with no API
+  passes when its other kinds are recorded.
 
-### Step 4. Assign one owner per function
+### Step 4. Assign one owning unit per function
 
 - **Inputs:** the function list; `docs/verification/units.yaml`; approved plans
   and ledger decisions that assign work to units.
@@ -116,7 +131,8 @@ cause is fixed or recorded.
 - **Output:** the owner assignment for each function.
 - **Check:** each function has exactly one owning unit, and that unit exists in
   `units.yaml` with a state other than `WITHDRAWN`. A function with no owning
-  unit (ownerless) fails. A function with two owning units fails. Owner basis
+  unit (ownerless) fails, and so does an owning unit written as `open`: if
+  no record assigns a unit, the function gets a `proposed` owner, never none. A function with two owning units fails. Owner basis
   `adopted` without an approved owner source fails.
 
 ### Step 5. Specify contracts
@@ -151,9 +167,10 @@ cause is fixed or recorded.
   unit's function; never copy the function into the depending unit.
 - **Output:** the dependency edges.
 - **Check:** every dependency names an existing function; the edges form no
-  cycle; and no edge gives a function a second owning unit. A dependency on an
-  unknown function, a cycle, or a duplicated function under a second unit
-  fails.
+  cycle; no edge gives a function a second owning unit; an `active` function
+  depends on no `withdrawn` function; and no two functions are the same
+  function (Section 2.2). A dependency on an unknown or withdrawn function, a
+  cycle, or a duplicated function under a second unit fails.
 
 ### Step 7. Build traceability
 
@@ -161,9 +178,12 @@ cause is fixed or recorded.
   Gates, where they exist.
 - **Do:** write one trace row per function in the format of Section 5.
 - **Output:** the trace.
-- **Check:** every function has exactly one trace row, and every field of
-  every row is set or is `open` with a reason. A missing row, a second row for
-  one function, or an empty field fails.
+- **Check:** every function has exactly one trace row. Function, feature,
+  source needs, source register row, owning unit and owner basis are always
+  set and are never `open`. Contract, deliverables and Exit Gates are set or
+  `open` with a reason, and dependencies are listed or `none`. A missing row,
+  a second row for one function, an empty field, or `open` in a field that
+  must be set fails.
 
 ### Step 8. Reconcile and freeze
 
@@ -171,17 +191,23 @@ cause is fixed or recorded.
   the catalog in `docs/capabilities/` once it exists.
 - **Do:** compare the trace with the previous frozen trace and the catalog.
   Explain every difference: a new need, a changed source, a decision, or a
-  correction. Record the repository revision the trace is frozen at.
+  correction. A function's kind and feature never change, even as a
+  correction: the old function is withdrawn and a new one is added. Record
+  the repository revision the trace is frozen at.
 - **Output:** the frozen trace and its revision.
 - **Check:** a rerun of Steps 1 to 7 on unchanged inputs gives the same IDs and
   the same mapping, or each difference is explained. An unexplained difference
   fails. An ID that was renumbered, reused for something else, or removed
-  fails; a withdrawn item keeps its ID with listing status `withdrawn`.
+  fails; a withdrawn item keeps its ID with listing status `withdrawn`. A
+  changed kind or feature fails, and so does a frozen trace with no recorded
+  revision.
 
 ## 4. Function template
 
 Copy this block for each function. Field names in the catalog are fixed by the
 catalog's own schema; this template carries the same content in prose form.
+The catalog may hold fields that only its tools use (such as a change
+reference); they are not part of the method.
 
 ```markdown
 #### <function ID>: <title>
@@ -190,7 +216,7 @@ catalog's own schema; this template carries the same content in prose form.
 | --- | --- |
 | Feature | <feature ID> |
 | Kind | <API, event producer, event consumer, job, reconciliation, UI or transformation> |
-| Owning unit | <one unit number> |
+| Owning unit | <exactly one unit number; never open> |
 | Owner basis / owner source | <adopted or proposed> / <path and section, or ledger decision ID> |
 | Listing status | <active, deferred or withdrawn> |
 | Source needs | <source need IDs> |
@@ -205,8 +231,9 @@ catalog's own schema; this template carries the same content in prose form.
 
 ## 5. Traceability format
 
-One row per function. Write `open: <reason>` in any field that is not yet
-known; an empty cell fails Step 7.
+One row per function. Only the Contract, Deliverables and Exit Gates cells may
+hold `open: <reason>`; every other cell is always set, and an empty cell fails
+Step 7.
 
 | Function | Feature | Source needs | Source register row | Owning unit | Owner basis | Contract | Dependencies | Deliverables | Exit Gates |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -227,7 +254,8 @@ repository owner merges every pull request that changes `docs/capabilities/`
 
 ## 7. Using the method in a unit packet
 
-When a packet is created or materially revised (standard Section 2 step 2):
+A packet that chooses to use this method does the following when it is
+created or materially revised (standard Section 2 step 2):
 
 1. Read the catalog entries for the unit's features and functions.
 2. Run the eight steps for any source need of the unit that the catalog does
