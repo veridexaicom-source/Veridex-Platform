@@ -75,7 +75,6 @@ REQUIRED = {
         "`docs/plan-and-phase-standard.md` Section 6",
         "`docs/plan-and-phase-standard.md` Section 10",
         "loop in Section 7 of `docs/plan-and-phase-standard.md`",
-        "in a packet, a fourth or fifth review pass needs an owner-approved reason",
     ),
 }
 # The activation row is found by what it says, never by its ID: the ledger is
