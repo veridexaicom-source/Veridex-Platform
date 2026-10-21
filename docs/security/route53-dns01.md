@@ -61,6 +61,15 @@ together and `scripts/New-Route53SopsSecret.ps1` becomes the path. Nothing in
 this document's original section is withdrawn; it describes the target
 mechanism, not the current one.
 
+**Superseded by unit 15 D6 once its PR is merged and the Secret reconciles.** From then on
+`route53-credentials` is a SOPS-encrypted manifest,
+`kubernetes/infrastructure/cert-manager-credentials/route53-credentials.enc.yaml`, owned by the
+`cert-manager-credentials` Application, with a NEW access key (rotation, not a copy), and the
+register entry is no longer `manual_only`. The path is `scripts/new-d6-secrets.py` (it seals to both
+`.sops.yaml` recipients), not `scripts/New-Route53SopsSecret.ps1`, which encrypts to one recipient and
+is not used for D6. Steps and rollback: `docs/security/d6-sops-migration-runbook.md`. The paragraph
+above and the cost paragraph below describe the state before D6 and are kept as the record.
+
 **What this costs, stated plainly:** the credential is not in Git, so it is not
 reproducible from the repository and a cluster rebuild needs this runbook and
 the AWS console. That is a real IIR gap (§4) and it is the reason Gates 21/22

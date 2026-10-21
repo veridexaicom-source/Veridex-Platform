@@ -84,6 +84,9 @@ APPLICATION_TOP_KEYS = frozenset({"apiVersion", "kind", "metadata", "spec"})
 APPLICATION_METADATA_KEYS = frozenset({"name", "namespace", "annotations", "finalizers"})
 APPLICATION_ANNOTATIONS = frozenset({"argocd.argoproj.io/sync-wave"})
 APPLICATION_FINALIZERS = ["resources-finalizer.argocd.argoproj.io"]
+# Only these Applications carry the finalizer; none other may (a finalizer turns deleting the Application into a cascade delete
+# of what it manages, which for cert-manager-credentials would delete the live Route53 Secret).
+APPLICATIONS_WITH_FINALIZER = frozenset({"sops-age-validation"})
 APPLICATION_SPEC_KEYS = frozenset({"project", "source", "destination", "syncPolicy", "ignoreDifferences"})
 APPLICATION_SYNC_KEYS = frozenset({"automated", "retry", "syncOptions"})
 APPLICATION_SYNC_OPTIONS = frozenset({"CreateNamespace=false", "RespectIgnoreDifferences=true"})
@@ -161,6 +164,12 @@ KSOPS_SHAPE = {
     # temporal-workers renders, so removing that input stops the mover's next
     # image pull.
     ("gitops/applications/temporal-nats-workers.yaml", "temporal-nats-workers"): ("kubernetes/applications/temporal-nats-workers", "veridex-workers"),
+    # Unit 15 D6, 2026-10-10 owner decision: the Route 53 DNS-01 credential for cert-manager's ClusterIssuers.
+    # One input, route53-credentials.enc.yaml (a NEW AWS access key of IAM user veridex-cert-manager-dns01, scoped
+    # by docs/security/route53-iam-policy.json to TXT changes on the ACME challenge records of one hosted zone).
+    # A separate Application so the cert-manager Application (plain directory, 1 MB of CRDs, ServerSideApply) is
+    # untouched. Reviewed by: see docs/evidence/unit-15/ once the independent review of the D6 PR is saved.
+    ("gitops/infrastructure/cert-manager-credentials.yaml", "cert-manager-credentials"): ("kubernetes/infrastructure/cert-manager-credentials", "cert-manager"),
 }
 KSOPS_APPLICATIONS = frozenset(KSOPS_SHAPE)
 EXPECTED_NODES = {
@@ -377,8 +386,11 @@ def check_application_fields(key: tuple, app: dict, namespace: str) -> list[str]
     annotations = metadata.get("annotations") or {}
     if not isinstance(annotations, dict) or set(annotations) - APPLICATION_ANNOTATIONS:
         errors.append(f"{where}: only {sorted(APPLICATION_ANNOTATIONS)} is allowed in metadata.annotations")
-    if "finalizers" in metadata and metadata["finalizers"] != APPLICATION_FINALIZERS:
-        errors.append(f"{where}: metadata.finalizers must be exactly {APPLICATION_FINALIZERS}")
+    if name in APPLICATIONS_WITH_FINALIZER:
+        if metadata.get("finalizers") != APPLICATION_FINALIZERS:
+            errors.append(f"{where}: metadata.finalizers must be exactly {APPLICATION_FINALIZERS}")
+    elif "finalizers" in metadata:
+        errors.append(f"{where}: this Application must not carry a finalizer")
     for extra in sorted(set(spec) - APPLICATION_SPEC_KEYS):
         errors.append(f"{where}: unreviewed spec key {extra!r}")
     destination = spec.get("destination")

@@ -1,7 +1,12 @@
 ---
-# Decrypts the Grafana IRM Alertmanager-integration webhook URL at
-# manifest-generation time in the ksops sidecar of argocd-repo-server. The
-# encrypted file is produced by .github/workflows/irm-bootstrap.yml.
+# Decrypts, at manifest-generation time in the ksops sidecar of argocd-repo-server:
+#  - the Grafana IRM Alertmanager-integration webhook URL, produced by
+#    .github/workflows/irm-bootstrap.yml; and
+#  - the Grafana admin password (unit 15 D6), produced by scripts/new-d6-secrets.py
+#    from the existing password (owner decision 2026-10-10: kept, not rotated). Grafana
+#    reads it as an environment variable, so a running pod uses the value it started
+#    with; the value is unchanged, but restart once to prove the encrypted copy is right
+#    (docs/security/d6-sops-migration-runbook.md).
 apiVersion: viaduct.ai/v1
 kind: ksops
 metadata:
@@ -12,3 +17,4 @@ metadata:
         path: ksops
 files:
   - ./alertmanager-irm-webhook.enc.yaml
+  - ./grafana-admin-credentials.enc.yaml

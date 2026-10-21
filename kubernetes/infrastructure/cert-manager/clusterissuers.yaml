@@ -28,8 +28,10 @@
 # The referenced Secret route53-credentials lives in the cert-manager
 # namespace because --cluster-resource-namespace=$(POD_NAMESPACE) is set on
 # the controller (controller.yaml) and a ClusterIssuer resolves every
-# secretRef there. It is applied out-of-band and is never committed --
-# see docs/security/route53-dns01.md and docs/security/secret-register.yml.
+# secretRef there. Until unit 15 D6 merges and reconciles it was applied out-of-band;
+# from then on it is the SOPS-encrypted route53-credentials.enc.yaml owned by the
+# cert-manager-credentials Application. See docs/security/route53-dns01.md and
+# docs/security/secret-register.yml.
 #
 # Two issuers, not one. Let's Encrypt's production endpoint enforces a
 # duplicate-certificate limit (5 per identical name set per week) that a
