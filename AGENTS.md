@@ -41,6 +41,10 @@ Record and look up governing decisions in the append-only decision ledger at `do
 
 Add a row only for a decision a later session must rely on: a rule change, an accepted risk or exception, an expiry, an ordering decision, a lowered risk tier, or a branch-protection or credential-custody decision. Routine merges, progress, reviews, evidence and closures go in their own files, not the ledger (the plan standard and build workflow may still require their own ledger entries). A row holds the decision, its scope, its rollback (where it has one) and the pull request link; put long analysis in a linked file.
 
+**Plan approvals and review counts.** The owner's merge of a plan's pull request after its review is the plan's approval. The plan's review record holds the revision number, the review-pass count, and any owner-approved extra pass or cap change within a tier. None of these needs a ledger row. A change of tier, an accepted risk or exception, and a security exception still do. When one pull request needs several rows (for example the acknowledgement row and the acceptance row of a finding), put them in the same pull request.
+
+**Pending decisions.** To avoid one ledger pull request per decision, a decision may be written as a file in `docs/evidence/ledger-pending/` (format and steps in its README). A pending file is a proposal, not a decision. A batch pull request, normally once a day, appends the files as rows with `scripts/ledger-batch.py`, and the decision binds when the owner merges that pull request. A decision that must bind sooner uses its own row pull request.
+
 ## Agent Merges During App Build
 
 An agent may merge any pull request to main, including one that adds a ledger row, when all of these hold:
