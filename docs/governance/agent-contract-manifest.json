@@ -20,7 +20,7 @@
     {
       "heading": "## Governing Decisions",
       "declared_by": "O91",
-      "sha256": "33083bcfb2105f46a0c286355b7862f0aa52493aac3acb666069fd3e6571a4d6"
+      "sha256": "ac28b20ba20fc41589484cd56dc1fcba746691b1cf3eab1e8a29b4fa17356a98"
     },
     {
       "heading": "## Agent Merges During App Build",
