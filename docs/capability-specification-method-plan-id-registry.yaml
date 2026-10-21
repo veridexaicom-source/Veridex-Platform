@@ -1,0 +1,100 @@
+schema: 1
+plan: CAPABILITY-SPEC-METHOD-PLAN
+scopes: [CS]
+entries:
+  - id: D.CS.1
+    title: Capability specification method document
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D1
+  - id: D.CS.2
+    title: Feature and function catalog contract and seed
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D2
+  - id: D.CS.3
+    title: Catalog validator and mutation tests
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D3
+  - id: D.CS.4
+    title: Phase capability selector and fixture tests
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D4
+  - id: D.CS.5
+    title: CI steps and CODEOWNERS lines for the new paths
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D5
+  - id: D.CS.6
+    title: Worked example with the baseline withheld
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D6
+  - id: D.CS.7
+    title: Pilot adoption review on one real unit packet
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D7
+  - id: D.CS.8
+    title: Standard 5.1.0 guidance release
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: D8
+  - id: EG.CS.1
+    title: Method steps, definitions and template are complete and conflict-free
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG1
+  - id: EG.CS.2
+    title: Catalog seed covers F1 to F33 with no status field
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG2
+  - id: EG.CS.3
+    title: Validator passes the seed and fails every mutation
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG3
+  - id: EG.CS.4
+    title: Selector is deterministic and ranks and blocks as specified
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG4
+  - id: EG.CS.5
+    title: Required CI job runs the new checks; paths have a code owner
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG5
+  - id: EG.CS.6
+    title: Worked example re-derives the functions with every difference explained
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG6
+  - id: EG.CS.7
+    title: Pilot map regenerates and the review records a 6.0.0 recommendation
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG7
+  - id: EG.CS.8
+    title: 5.1.0 adds guidance only and is owner-merged
+    scope: CS
+    claimed_by: docs/capability-specification-method-plan.md
+    status: active
+    alias_of: EG8
