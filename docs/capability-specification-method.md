@@ -42,7 +42,11 @@ Some words this method uses also appear in the standard with another sense.
 Here they always carry the sense of Section 2.2: "source" means a document
 that states needs, not source code; "dependency" means an edge between two
 functions, not an ordering between deliverables or phases; "contract" means a
-function's promise, not the standard's dependency contracts between units.
+function's promise, not the standard's dependency contracts between units;
+"trigger" means what starts a function, not a Section 12 trigger area of
+`AGENTS.md`; "job" is a function kind, not a Kubernetes Job; "frozen" applies
+to a trace, not to the standard's frozen packet; and "feature" means a group
+of source needs, not a feature branch or a feature Builder.
 The unit states this method reads (`WITHDRAWN` and the others) are those of
 `docs/verification/units.yaml`; they are not the standard's unit register
 status values, which still govern packets. The function kind
@@ -60,8 +64,9 @@ of this method shows how its output can fill it.
 | Source register | The list of sources one run of the method uses, each with a content address (Step 1). |
 | Source need | One need stated in a source, under the source's own identifier where it has one (for example gap `F5`). |
 | Feature | A user-visible or operator-visible outcome that groups one or more source needs. A feature has no owning unit; its functions do. |
-| Function | One unit of behaviour that a single unit builds and runs, of exactly one function kind. Its kind is fixed by its trigger (Step 3). Two functions are the same function when they have the same kind and the same interface (the operation, subject, route, schedule or input that starts them), whatever feature they are listed under; the method keeps only one of them, under one feature. Any other feature that needs it writes `none` for that kind in Step 3, naming the kept function as the reason. |
+| Function | One unit of behaviour that a single unit builds and runs, of exactly one function kind. Its kind is fixed by its trigger (Step 3). Two functions are the same function when they have the same kind and the same recorded interface (Step 3), whatever feature they are listed under; the method keeps only one of them, under one feature. Any other feature that needs it writes `none` for that kind in Step 3, naming the kept function as the reason. |
 | Trigger | What starts a function: a request, a delivered event, a schedule or trigger, a difference between desired and observed state, a user action on a screen, the need to announce a change by emitting an event, or a call from another function. |
+| Interface | The exact thing that starts one function, recorded in Step 3: for an API, its operation and path, or its operation name when another function calls it directly; for an event consumer or producer, its stream and subject; for a job, its schedule or trigger name; for a reconciliation, the desired-state object it converges; for UI, its route and action; for a transformation, the calling function and the input type. |
 | Function kind | One of: **API** (a request-response operation), **event producer**, **event consumer**, **job** (scheduled or triggered batch work), **reconciliation** (compares desired and observed state and converges them), **UI** (a user-facing screen or action), **transformation** (turns one input into one output, such as a conversion or extraction). The governing plan lists "event producer or consumer" as one kind; this method splits it into two because their contracts need different fields (Step 5), and the catalog schema (D2) carries the same seven kinds. |
 | Owning unit | The single unit number from `docs/verification/units.yaml` that builds and runs a function. |
 | Approved | A record that binds under the `AGENTS.md` section "Governing Decisions": a decision-ledger row that the repository owner merged, or a plan whose approval such a row records. A draft plan, a proposed revision, or a ledger row that an agent merged (a record only) is not approved. |
@@ -105,15 +110,18 @@ starts from a failed one.
 - **Inputs:** the source register; each source's needs.
 - **Do:** list each source need under its own identifier. Group needs into
   features. Give each feature a stable ID, a title, the source needs it covers,
-  the source register row, and a disposition. Disposition `adopted` requires an
+  the source register row of each of those needs, and a disposition. Disposition `adopted` requires an
   approved source that adopts the need. Record `deferred`, `out_of_scope` and
   `withdrawn` with the reason the source or a decision gives.
 - **Output:** the need list and the feature list.
 - **Check:** every source need maps to at least one feature, and every feature
   covers at least one source need. A need with no feature, or a feature with no
-  need (an orphan), fails. A feature marked `adopted` whose source is not
-  `approved` fails; a feature from a `proposed` or `unknown` source may be
-  `proposed`, `deferred`, `out_of_scope` or `withdrawn`, never `adopted`.
+  need (an orphan), fails. A feature marked `adopted` fails unless every
+  source need it covers comes from an `approved` source that adopts that
+  need; a feature with any need from a `proposed` or `unknown` source may be
+  `proposed`, `deferred`, `out_of_scope` or `withdrawn`, never `adopted`. A
+  feature that covers needs from more than one source lists every source
+  register row.
 
 ### Step 3. Enumerate functions per feature
 
@@ -125,27 +133,32 @@ starts from a failed one.
 
   | Trigger | Kind |
   | --- | --- |
-  | A request | API |
+  | A request, including a call from another function that writes state or emits an event | API |
   | A delivered event | Event consumer |
-  | A schedule or a trigger that is not a request, an event or a user action | Job |
-  | A difference between desired and observed state | Reconciliation |
+  | A schedule or a trigger that is not a request, an event, a user action or a difference between desired and observed state | Job |
+  | A difference between desired and observed state, even when it is checked on a timer | Reconciliation |
   | A user action on a screen | UI |
   | The need to announce a change by emitting an event | Event producer |
   | A call from another function, with no side effect (it writes no state and emits nothing) | Transformation |
 
-  Behaviour that has two triggers, or that has a side effect when called as a
-  transformation (for example: consume an event, convert it, store or emit a
-  result), is split into one function per trigger, linked by dependencies
-  (Step 6). Give each function a stable ID, a title, its feature, its trigger
-  and its kind.
-- **Output:** the function list and, per feature, a kind table with seven rows.
+  Behaviour that has two triggers (for example: consume an event, convert it,
+  then store or emit the result) is split into one function per trigger,
+  linked by dependencies (Step 6). Give each function a stable ID, a title,
+  its feature, its trigger, its kind, its interface (Section 2.2) and its
+  listing status: `active`, or `deferred` or `withdrawn` with a reason.
+- **Output:** the function list (ID, title, feature, trigger, kind, interface,
+  listing status) and, per feature, a kind table with seven rows.
 - **Check:** every `adopted` or `proposed` feature has a complete kind table
   (seven rows, each a function or `none` with a reason) and at least one
   function, or a recorded reason why it has none. Every feature ID and function
   ID is unique. Every function has one trigger, and its kind is the kind the
   table gives for that trigger; a function recorded under another kind (for
   example, an event consumer recorded as a transformation) fails, and so does
-  a transformation that writes state or emits an event. A function with
+  a transformation that writes state or emits an event. A reviewer judges the
+  recorded trigger against the function's described behaviour. Every function
+  has an interface, never `open`, and no two functions share a kind and an
+  interface. Every function has a listing status, and `deferred` or
+  `withdrawn` has a reason. A function with
   listing status `active` sits under a feature whose disposition is not
   `withdrawn` or `out_of_scope`; one that does fails. A reviewer judges each
   `none` reason: it must name why the feature needs no function of that kind,
@@ -208,10 +221,12 @@ starts from a failed one.
 - **Output:** the dependency edges.
 - **Check:** every dependency names an existing function; the edges form no
   cycle; no edge gives a function a second owning unit; an `active` function
-  depends on no `withdrawn` function; and no two functions are the same
-  function (Section 2.2), under the same feature or under different features.
-  A dependency on an unknown or withdrawn function, a cycle, or two functions
-  with the same kind and interface fails.
+  depends on no `withdrawn` function; no two functions are the same
+  function (Section 2.2), under the same feature or under different features;
+  and every function that a contract names as called or used appears as a
+  dependency of the function whose contract names it. A dependency on an
+  unknown or withdrawn function, a cycle, two functions with the same kind and
+  interface, or a called function missing from the dependencies fails.
 
 ### Step 7. Build traceability
 
@@ -220,11 +235,11 @@ starts from a failed one.
 - **Do:** write one trace row per function in the format of Section 5.
 - **Output:** the trace.
 - **Check:** every function has exactly one trace row. Function, feature,
-  trigger, kind, source needs, source register row, owning unit, owner basis and owner
+  trigger, kind, interface, listing status, source needs, source register row, owning unit, owner basis and owner
   source are always set and are never `open`. Contract, deliverables and Exit
   Gates are set or `open` with a reason, and dependencies are listed or
   `none`. Each value equals the output of the step that produced it: trigger,
-  kind and feature from Step 3, source needs from Step 2, owner fields from Step 4,
+  kind, interface, listing status and feature from Step 3, source needs from Step 2, owner fields from Step 4,
   contract from Step 5, dependencies from Step 6. A missing row, a second row
   for one function, an empty field, `open` in a field that must be set, or a
   value that differs from its step's output fails.
@@ -234,13 +249,14 @@ starts from a failed one.
 - **Inputs:** the trace; the previous frozen trace for the same scope, if any;
   the catalog in `docs/capabilities/` once it exists.
 - **Do:** compare the trace with the previous frozen trace and the catalog.
-  Explain every difference: a new need, a changed source, a decision, or a
-  correction. A function's kind and feature never change, even as a
+  Explain every difference, including every change of listing status or
+  disposition: a new need, a changed source, a decision, or a correction. A function's kind and feature never change, even as a
   correction: the old function is withdrawn and a new one is added. Record
   the repository revision the trace is frozen at.
 - **Output:** the frozen trace and its revision.
-- **Check:** a rerun of Steps 1 to 7 on unchanged inputs gives the same IDs and
-  the same mapping, or each difference is explained. A reviewer judges each
+- **Check:** a rerun of Steps 1 to 7 on unchanged inputs gives the same IDs,
+  the same mapping and the same listing statuses, or each difference is
+  explained. A reviewer judges each
   explanation: it must name the new need, changed source, decision or
   correction, and a bare "updated" fails. An unexplained difference fails. An
   ID that was renumbered, reused for something else, or removed fails; a
@@ -262,9 +278,10 @@ reference); they are not part of the method.
 | Feature | <feature ID> |
 | Trigger | <request, delivered event, schedule or trigger, state difference, user action, announce a change, or call from another function> |
 | Kind | <the kind Step 3's table gives for the trigger> |
+| Interface | <the exact operation and path (or operation name for a direct call), stream and subject, schedule, desired-state object, route and action, or caller and input type; never open> |
 | Owning unit | <exactly one unit number; never open> |
 | Owner basis / owner source | <adopted: approved record and the place that assigns it> or <proposed: the reason> |
-| Listing status | <active, deferred or withdrawn> |
+| Listing status | <active, or deferred or withdrawn with the reason> |
 | Source needs | <source need IDs> |
 | Contract | <repository path, or "open: <reason>"> |
 | Transaction boundary | <what commits together> |
@@ -281,9 +298,9 @@ One row per function. Only the Contract, Deliverables and Exit Gates cells may
 hold `open: <reason>`; every other cell is always set, and an empty cell fails
 Step 7.
 
-| Function | Feature | Trigger | Kind | Source needs | Source register row | Owning unit | Owner basis | Owner source | Contract | Dependencies | Deliverables | Exit Gates |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `<function ID>` | `<feature ID>` | `<trigger>` | `<kind>` | `<need IDs>` | `<source ID>` | `<unit>` | `<adopted or proposed>` | `<record and place, or reason>` | `<path or open>` | `<function IDs or none>` | `<packet deliverable IDs or open>` | `<packet Exit Gate IDs or open>` |
+| Function | Feature | Trigger | Kind | Interface | Listing status | Source needs | Source register row | Owning unit | Owner basis | Owner source | Contract | Dependencies | Deliverables | Exit Gates |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `<function ID>` | `<feature ID>` | `<trigger>` | `<kind>` | `<interface>` | `<active, deferred or withdrawn>` | `<need IDs>` | `<source ID>` | `<unit>` | `<adopted or proposed>` | `<record and place, or reason>` | `<path or open>` | `<function IDs or none>` | `<packet deliverable IDs or open>` | `<packet Exit Gate IDs or open>` |
 
 ## 6. The catalog
 
