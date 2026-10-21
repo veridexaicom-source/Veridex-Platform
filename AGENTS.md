@@ -7,6 +7,8 @@
 
 Every new plan and every materially revised plan or phase must follow `docs/plan-and-phase-standard.md`, including its canonical scaffold and build lifecycle.
 
+Store every new plan in `docs/plans/` (see its README). Plans written before that folder existed stay where they are.
+
 Every material capability must use the standard's six exact cumulative maturity states. Do not infer Reconciled, Running, or live Verified status from repository files or local tests.
 
 Do not reformat immutable historical evidence merely to adopt the template. When a historical plan is superseded or materially revised, create the new version with the canonical scaffold and link to the prior record.
