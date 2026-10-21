@@ -33,11 +33,24 @@ These terms keep the exact meaning that `docs/plan-and-phase-standard.md` and
 `AGENTS.md` give them, and this method does not redefine them: capability,
 material capability, the six maturity states (Specified, Coded, Declared,
 Reconciled, Running, Verified), effective maturity, plan, phase, unit, packet,
-deliverable, Exit Gate, closure, closure record, and owner (the repository
-owner). This method never uses "owner" alone for a unit; it says "owning
-unit". "Capability list" is the item that
-standard Section 2 step 2 names; Section 7 of this method shows how its output
-can fill it.
+deliverable, Exit Gate, closure and closure record. The standard uses
+"owner" for the repository owner and for the accountable owner of a unit or
+deliverable; this method keeps both meanings and never uses "owner" alone for
+the unit that builds a function, which it calls the "owning unit".
+
+Some words this method uses also appear in the standard with another sense.
+Here they always carry the sense of Section 2.2: "source" means a document
+that states needs, not source code; "dependency" means an edge between two
+functions, not an ordering between deliverables or phases; "contract" means a
+function's promise, not the standard's dependency contracts between units.
+The unit states this method reads (`WITHDRAWN` and the others) are those of
+`docs/verification/units.yaml`; they are not the standard's unit register
+status values, which still govern packets. The function kind
+"reconciliation" names runtime behaviour that a unit builds; it is unrelated
+to the standard's lifecycle step Reconcile and maturity state Reconciled.
+
+"Capability list" is the item that standard Section 2 step 2 names; Section 7
+of this method shows how its output can fill it.
 
 ### 2.2 Terms this method adds
 
@@ -47,17 +60,19 @@ can fill it.
 | Source register | The list of sources one run of the method uses, each with a content address (Step 1). |
 | Source need | One need stated in a source, under the source's own identifier where it has one (for example gap `F5`). |
 | Feature | A user-visible or operator-visible outcome that groups one or more source needs. A feature has no owning unit; its functions do. |
-| Function | One unit of behaviour that a single unit builds and runs, of exactly one function kind. Its kind is fixed by what starts it (Step 3). Two functions are the same function when they have the same feature, the same kind and the same interface (operation, subject, route, schedule or input); the method keeps only one of them. |
+| Function | One unit of behaviour that a single unit builds and runs, of exactly one function kind. Its kind is fixed by its trigger (Step 3). Two functions are the same function when they have the same kind and the same interface (the operation, subject, route, schedule or input that starts them), whatever feature they are listed under; the method keeps only one of them, under one feature. Any other feature that needs it writes `none` for that kind in Step 3, naming the kept function as the reason. |
+| Trigger | What starts a function: a request, a delivered event, a schedule or trigger, a difference between desired and observed state, a user action on a screen, the need to announce a change by emitting an event, or a call from another function. |
 | Function kind | One of: **API** (a request-response operation), **event producer**, **event consumer**, **job** (scheduled or triggered batch work), **reconciliation** (compares desired and observed state and converges them), **UI** (a user-facing screen or action), **transformation** (turns one input into one output, such as a conversion or extraction). The governing plan lists "event producer or consumer" as one kind; this method splits it into two because their contracts need different fields (Step 5), and the catalog schema (D2) carries the same seven kinds. |
 | Owning unit | The single unit number from `docs/verification/units.yaml` that builds and runs a function. |
 | Approved | A record that binds under the `AGENTS.md` section "Governing Decisions": a decision-ledger row that the repository owner merged, or a plan whose approval such a row records. A draft plan, a proposed revision, or a ledger row that an agent merged (a record only) is not approved. |
 | Owner basis | `adopted` when an approved record assigns the owning unit; `proposed` when no approved record does yet. A proposed owner is not a decision. |
-| Owner source | The record that assigns the owning unit: a path and section of an approved plan, or a ledger decision ID. |
+| Owner source | For owner basis `adopted`: the approved record and the place in it that assigns the owning unit (a path and section of an approved plan, or a ledger decision ID). For `proposed`: the reason that unit is the most likely owner. |
 | Contract | What a function promises: its interface and its transaction, idempotency, ordering and recovery behaviour (Step 5). Either a repository path, or `open` with a reason. |
 | Dependency | A directed edge from one function to another function it needs at run time or build time. |
 | Listing status | Whether a feature or function is listed for use: a feature's disposition (`adopted`, `proposed`, `deferred`, `out_of_scope`, `withdrawn`) and a function's status (`active`, `deferred`, `withdrawn`). Listing status is not a maturity state, a unit state or a completion claim. |
 | Trace row | One row per function that links it back to its source need and forward to the deliverables and Exit Gates that build it (Step 7). |
 | Frozen trace | The set of trace rows at one named repository revision (Step 8). |
+| Compare | Step 8's check of a trace against the previous frozen trace and the catalog. The governing plan names Step 8 "Reconcile and freeze"; this method calls it "Compare and freeze" so that it does not reuse the standard's lifecycle step Reconcile, which means Argo CD evidence. |
 
 ## 3. The eight steps
 
@@ -76,12 +91,14 @@ starts from a failed one.
   read, or `none` with the reason the copy cannot be held. Approval status is
   `approved` (name the approving record), `proposed` or `unknown`.
 - **Output:** the source register.
-- **Check:** every repository file has its Git blob ID at a named commit, and
+- **Check:** every repository file has a Git blob ID that is that file's blob
+  at the named commit (`git rev-parse <commit>:<path>` gives the same ID), and
   every external document has a SHA-256 or `none` with a reason. A repository
-  file without a blob ID fails, and so does any row with neither. External
-  documents may have `none` because the method and the catalog never open
-  them; they are cited, not read by tools. A source with approval status `proposed` or `unknown`
-  can only produce features with disposition `proposed` (Step 2).
+  file without a blob ID, or with a blob ID that does not match, fails, and so
+  does any row with neither. External documents may have `none` because the
+  method and the catalog never open them; they are cited, not read by tools. A
+  source with approval status `proposed` or `unknown` never produces a feature
+  with disposition `adopted` (Step 2).
 
 ### Step 2. Enumerate features
 
@@ -95,45 +112,67 @@ starts from a failed one.
 - **Check:** every source need maps to at least one feature, and every feature
   covers at least one source need. A need with no feature, or a feature with no
   need (an orphan), fails. A feature marked `adopted` whose source is not
-  `approved` fails.
+  `approved` fails; a feature from a `proposed` or `unknown` source may be
+  `proposed`, `deferred`, `out_of_scope` or `withdrawn`, never `adopted`.
 
 ### Step 3. Enumerate functions per feature
 
 - **Inputs:** the feature list.
 - **Do:** for each feature that is `adopted` or `proposed`, go through all seven
   function kinds. For each kind, either list the functions of that kind the
-  feature needs, or write `none` and why. Choose a function's kind by what
-  starts it: a request is an API; a delivered event is an event consumer; a
-  schedule or trigger is a job; a difference between desired and observed
-  state is a reconciliation; a user action on a screen is UI. A function
-  whose purpose is to emit an event is an event producer, and a pure step
-  that another function calls to turn one input into one output is a
-  transformation. Behaviour that spans two kinds (for example: consume an
-  event, convert it, emit a result) is split into one function per kind,
-  linked by dependencies (Step 6). Give each function a stable ID, a title,
-  its feature and its kind.
+  feature needs, or write `none` and why. Record each function's trigger and
+  take its kind from this table:
+
+  | Trigger | Kind |
+  | --- | --- |
+  | A request | API |
+  | A delivered event | Event consumer |
+  | A schedule or a trigger that is not a request, an event or a user action | Job |
+  | A difference between desired and observed state | Reconciliation |
+  | A user action on a screen | UI |
+  | The need to announce a change by emitting an event | Event producer |
+  | A call from another function, with no side effect (it writes no state and emits nothing) | Transformation |
+
+  Behaviour that has two triggers, or that has a side effect when called as a
+  transformation (for example: consume an event, convert it, store or emit a
+  result), is split into one function per trigger, linked by dependencies
+  (Step 6). Give each function a stable ID, a title, its feature, its trigger
+  and its kind.
 - **Output:** the function list and, per feature, a kind table with seven rows.
 - **Check:** every `adopted` or `proposed` feature has a complete kind table
   (seven rows, each a function or `none` with a reason) and at least one
   function, or a recorded reason why it has none. Every feature ID and function
-  ID is unique. The check does not depend on APIs: a feature with no API
-  passes when its other kinds are recorded.
+  ID is unique. Every function has one trigger, and its kind is the kind the
+  table gives for that trigger; a function recorded under another kind (for
+  example, an event consumer recorded as a transformation) fails, and so does
+  a transformation that writes state or emits an event. A function with
+  listing status `active` sits under a feature whose disposition is not
+  `withdrawn` or `out_of_scope`; one that does fails. A reviewer judges each
+  `none` reason: it must name why the feature needs no function of that kind,
+  and a bare `n/a` fails. The check does not depend on APIs: a feature with no
+  API passes when its other kinds are recorded.
 
 ### Step 4. Assign one owning unit per function
 
 - **Inputs:** the function list; `docs/verification/units.yaml`; approved plans
   and ledger decisions that assign work to units.
 - **Do:** give each function exactly one owning unit, an owner basis and an
-  owner source. If two units could own a function, split it into one function
-  per unit, linked by a dependency (Step 6), or choose one unit and record why.
-  If no record assigns an owner, name the most likely unit with owner basis
+  owner source. For owner basis `adopted`, the owner source is the approved
+  record and the place in it that assigns this function, its feature or the
+  source need it serves to that unit. For `proposed`, the owner source is the
+  reason that unit is the most likely owner. If two units could own a
+  function, split it into one function per unit, each with its own interface,
+  linked by a dependency (Step 6), or choose one unit and record why. If no
+  record assigns an owner, name the most likely unit with owner basis
   `proposed`.
 - **Output:** the owner assignment for each function.
 - **Check:** each function has exactly one owning unit, and that unit exists in
   `units.yaml` with a state other than `WITHDRAWN`. A function with no owning
-  unit (ownerless) fails, and so does an owning unit written as `open`: if
-  no record assigns a unit, the function gets a `proposed` owner, never none. A function with two owning units fails. Owner basis
-  `adopted` without an approved owner source fails.
+  unit (ownerless) fails, and so does an owning unit written as `open`: if no
+  record assigns a unit, the function gets a `proposed` owner, never none. A
+  function with two owning units fails. Owner basis `adopted` fails unless its
+  owner source is approved and names this unit for the function, its feature
+  or its source need. Owner basis `proposed` fails without a reason.
 
 ### Step 5. Specify contracts
 
@@ -156,8 +195,9 @@ starts from a failed one.
 - **Output:** one contract per function: a repository path, or `open` with a
   reason.
 - **Check:** every function has a contract or `open` with a reason, and every
-  contract that is not `open` has every field its kind requires. A missing
-  field fails.
+  contract that is not `open` is a path tracked at a named commit and has every
+  field its kind requires. A path that is not tracked at that commit, or a
+  missing field, fails.
 
 ### Step 6. Record dependencies
 
@@ -169,8 +209,9 @@ starts from a failed one.
 - **Check:** every dependency names an existing function; the edges form no
   cycle; no edge gives a function a second owning unit; an `active` function
   depends on no `withdrawn` function; and no two functions are the same
-  function (Section 2.2). A dependency on an unknown or withdrawn function, a
-  cycle, or a duplicated function under a second unit fails.
+  function (Section 2.2), under the same feature or under different features.
+  A dependency on an unknown or withdrawn function, a cycle, or two functions
+  with the same kind and interface fails.
 
 ### Step 7. Build traceability
 
@@ -179,13 +220,16 @@ starts from a failed one.
 - **Do:** write one trace row per function in the format of Section 5.
 - **Output:** the trace.
 - **Check:** every function has exactly one trace row. Function, feature,
-  source needs, source register row, owning unit and owner basis are always
-  set and are never `open`. Contract, deliverables and Exit Gates are set or
-  `open` with a reason, and dependencies are listed or `none`. A missing row,
-  a second row for one function, an empty field, or `open` in a field that
-  must be set fails.
+  trigger, kind, source needs, source register row, owning unit, owner basis and owner
+  source are always set and are never `open`. Contract, deliverables and Exit
+  Gates are set or `open` with a reason, and dependencies are listed or
+  `none`. Each value equals the output of the step that produced it: trigger,
+  kind and feature from Step 3, source needs from Step 2, owner fields from Step 4,
+  contract from Step 5, dependencies from Step 6. A missing row, a second row
+  for one function, an empty field, `open` in a field that must be set, or a
+  value that differs from its step's output fails.
 
-### Step 8. Reconcile and freeze
+### Step 8. Compare and freeze
 
 - **Inputs:** the trace; the previous frozen trace for the same scope, if any;
   the catalog in `docs/capabilities/` once it exists.
@@ -196,11 +240,12 @@ starts from a failed one.
   the repository revision the trace is frozen at.
 - **Output:** the frozen trace and its revision.
 - **Check:** a rerun of Steps 1 to 7 on unchanged inputs gives the same IDs and
-  the same mapping, or each difference is explained. An unexplained difference
-  fails. An ID that was renumbered, reused for something else, or removed
-  fails; a withdrawn item keeps its ID with listing status `withdrawn`. A
-  changed kind or feature fails, and so does a frozen trace with no recorded
-  revision.
+  the same mapping, or each difference is explained. A reviewer judges each
+  explanation: it must name the new need, changed source, decision or
+  correction, and a bare "updated" fails. An unexplained difference fails. An
+  ID that was renumbered, reused for something else, or removed fails; a
+  withdrawn item keeps its ID with listing status `withdrawn`. A changed kind
+  or feature fails, and so does a frozen trace with no recorded revision.
 
 ## 4. Function template
 
@@ -215,9 +260,10 @@ reference); they are not part of the method.
 | Field | Value |
 | --- | --- |
 | Feature | <feature ID> |
-| Kind | <API, event producer, event consumer, job, reconciliation, UI or transformation> |
+| Trigger | <request, delivered event, schedule or trigger, state difference, user action, announce a change, or call from another function> |
+| Kind | <the kind Step 3's table gives for the trigger> |
 | Owning unit | <exactly one unit number; never open> |
-| Owner basis / owner source | <adopted or proposed> / <path and section, or ledger decision ID> |
+| Owner basis / owner source | <adopted: approved record and the place that assigns it> or <proposed: the reason> |
 | Listing status | <active, deferred or withdrawn> |
 | Source needs | <source need IDs> |
 | Contract | <repository path, or "open: <reason>"> |
@@ -235,9 +281,9 @@ One row per function. Only the Contract, Deliverables and Exit Gates cells may
 hold `open: <reason>`; every other cell is always set, and an empty cell fails
 Step 7.
 
-| Function | Feature | Source needs | Source register row | Owning unit | Owner basis | Contract | Dependencies | Deliverables | Exit Gates |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `<function ID>` | `<feature ID>` | `<need IDs>` | `<source ID>` | `<unit>` | `<adopted or proposed>` | `<path or open>` | `<function IDs or none>` | `<packet deliverable IDs or open>` | `<packet Exit Gate IDs or open>` |
+| Function | Feature | Trigger | Kind | Source needs | Source register row | Owning unit | Owner basis | Owner source | Contract | Dependencies | Deliverables | Exit Gates |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `<function ID>` | `<feature ID>` | `<trigger>` | `<kind>` | `<need IDs>` | `<source ID>` | `<unit>` | `<adopted or proposed>` | `<record and place, or reason>` | `<path or open>` | `<function IDs or none>` | `<packet deliverable IDs or open>` | `<packet Exit Gate IDs or open>` |
 
 ## 6. The catalog
 
@@ -269,8 +315,10 @@ created or materially revised (standard Section 2 step 2):
    will confirm that function is built: by the other unit's closure record,
    not by the catalog.
 
-The map is advice. The approved packet decides the unit's scope, and an
-approved packet with no map is not defective under standard 5.0.0.
+The map is advice, and the approved packet decides the unit's scope. A packet
+that does not use this method still carries the capability list that standard
+Section 2 step 2 requires; the map is one way to write that list, and no
+validator fails a packet for having no map.
 
 ## 8. Changing this method
 
