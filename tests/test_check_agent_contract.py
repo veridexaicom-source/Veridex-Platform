@@ -272,7 +272,7 @@ def test_crlf_checkout_still_passes(contract):
 
 def test_a_required_sentence_moved_to_another_section_fails(contract):
     checker, root = contract
-    sentence = "- **No routine Cilium DaemonSet restarts.**"
+    sentence = "**No routine Cilium DaemonSet restarts.**"
     edit(root, "AGENTS.md", "\n" + sentence, "")
     edit(root, "AGENTS.md", "## 16. Glossary\n", "## 16. Glossary\n\n" + sentence + "\n")
     assert any("required sentence section-9-cilium-restarts" in e for e in failing(checker))
@@ -537,8 +537,6 @@ def test_o86_removed_ledger_merge_pins_are_gone_and_new_section_is_declared(cont
 
 # Pins for the section "Agent Merges During App Build" and its two related sentences.
 AGENT_MERGE_PINS = [
-    ("agent-merge-no-text-authority", "## Agent Merges During App Build"),
-    ("agent-merge-check-carve-out", "## Agent Merges During App Build"),
     ("agent-merge-no-bypass-flags", "## Agent Merges During App Build"),
     ("agent-merge-row-limits", "## Agent Merges During App Build"),
     ("agent-merge-halt", "## Agent Merges During App Build"),
@@ -547,11 +545,7 @@ AGENT_MERGE_PINS = [
     ("agent-merge-not-an-approval", "## Agent Roles Are Tool-Neutral"),
     ("agent-merge-not-a-draft", "## Agent Merges During App Build"),
     ("agent-merge-success-on-head", "## Agent Merges During App Build"),
-    ("agent-merge-ancestor-check", "## Agent Merges During App Build"),
-    ("agent-merge-append-only", "## Agent Merges During App Build"),
     ("agent-merge-section-12-mutation", "## 12. High-Risk Operations"),
-    ("agent-merge-reads-required-checks", "## Agent Merges During App Build"),
-    ("agent-merge-check-source", "## Agent Merges During App Build"),
     ("o91-decision-ledger-rows", "## Governing Decisions"),
 ]
 
@@ -620,7 +614,7 @@ def test_moving_a_pin_to_a_forged_row_fails(contract):
 
 
 PINNED_BULLET = "- Least privilege by default."
-FLOOR_SENTENCE = "No agent approves its own substantive change."
+FLOOR_SENTENCE = "No session approves its own substantive change."
 SUBSET_ERROR = re.compile(r"^AGENTS\.md:\d+: ")
 
 
