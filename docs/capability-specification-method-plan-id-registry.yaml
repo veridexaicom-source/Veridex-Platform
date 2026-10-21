@@ -36,7 +36,7 @@ entries:
     title: Worked example with the baseline withheld
     scope: CS
     claimed_by: docs/capability-specification-method-plan.md
-    status: active
+    status: withdrawn
     alias_of: D6
   - id: D.CS.7
     title: Pilot adoption review on one real unit packet
@@ -84,7 +84,7 @@ entries:
     title: Worked example re-derives the functions with every difference explained
     scope: CS
     claimed_by: docs/capability-specification-method-plan.md
-    status: active
+    status: withdrawn
     alias_of: EG6
   - id: EG.CS.7
     title: Pilot map regenerates and the review records a 6.0.0 recommendation
