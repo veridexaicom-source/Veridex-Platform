@@ -159,11 +159,12 @@ def test_m6_reordering_two_sections_fails(contract):
     [
         "scripts/check-agent-contract.py",
         "tests/test_check_agent_contract.py",
-        "scripts/validate-plan-standard-v5.py",
-        "tests/test_validate_plan_standard_v5.py",
+        "scripts/validate-plan-standard-v6.py",
+        "tests/test_validate_plan_standard_v6.py",
         "docs/archive/plan-and-phase-standard-4.0.0.md",
-        "docs/templates/plan-and-closure-template-v5.md",
-        "docs/governance/agent-team-execution-profile-v5.md",
+        "docs/archive/plan-and-phase-standard-5.0.0.md",
+        "docs/templates/plan-and-closure-template-v6.md",
+        "docs/governance/agent-team-execution-profile-v6.md",
     ],
 )
 def test_m7_editing_the_checker_alone_still_runs_the_ci_step(tmp_path, changed):

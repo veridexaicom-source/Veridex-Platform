@@ -41,9 +41,10 @@ def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
     assert lint_plan_template.check(candidate) == []
 
 
-def test_archived_4_0_0_standard_is_historical_not_a_new_plan() -> None:
+@pytest.mark.parametrize("version", ["4.0.0", "5.0.0"])
+def test_archived_standard_is_historical_not_a_new_plan(version: str) -> None:
     # CI lists it as an added document (a copy, not a rename), so it must be exempt.
-    archive = Path("docs/archive/plan-and-phase-standard-4.0.0.md")
+    archive = Path(f"docs/archive/plan-and-phase-standard-{version}.md")
     assert archive.exists()
     assert lint_plan_template.check(archive) == []
     assert lint_plan_template.check(archive, require_canonical=True) == []
@@ -67,7 +68,7 @@ def test_archive_exemption_is_exact(tmp_path: Path, relative: str) -> None:
     assert lint_plan_template.check(candidate) != []
 
 
-TEMPLATE = Path("docs/templates/plan-and-closure-template-v5.md")
+TEMPLATE = Path("docs/templates/plan-and-closure-template-v6.md")
 
 
 def template_copy(tmp_path: Path, change) -> Path:
@@ -114,7 +115,7 @@ def test_compatibility_files_are_pointers_only() -> None:
 
 def test_canonical_standard_contains_complete_evidence_contract() -> None:
     source = Path("docs/plan-and-phase-standard.md").read_text(encoding="utf-8")
-    template = Path("docs/templates/plan-and-closure-template-v5.md").read_text(encoding="utf-8")
+    template = Path("docs/templates/plan-and-closure-template-v6.md").read_text(encoding="utf-8")
     for field in ("Packet rev", "Commit/image", "Invocation", "Limits"):
         assert field in template
     for field in ("packet path and revision", "tested commit", "exact sanitized invocation", "limitations"):
@@ -328,3 +329,106 @@ def test_a_file_named_like_the_template_is_linted_as_an_ordinary_plan(tmp_path: 
     candidate.write_text(TEMPLATE.read_text(encoding="utf-8") + "Anything outside the fence." + chr(10), encoding="utf-8")
     errors = lint_plan_template.check(candidate)
     assert any("missing required section" in error for error in errors)
+
+
+# Standard 6.0.0 Section 1: created and revised times, the planner model, open and closed decisions.
+V6_FILLS = (
+    ("[planner identity] / `claude-opus-5-5` (Claude Opus 5.5)", "Planner session 7 / `claude-opus-5-5`"),
+    ("[YYYY-MM-DD HH:MM UTC] / [YYYY-MM-DD HH:MM UTC]", "2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC"),
+    ("#### PD-1: [question to decide]", "#### PD-1: Which store holds the queue?"),
+    ("- Recommended: Option [A or B] — [reason].", "- Recommended: Option A — cheaper to reverse."),
+    (
+        "| PD-[n] | [question] | [option] | [decider / ledger row, pull request, or record] | [YYYY-MM-DD HH:MM UTC] |",
+        "| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |",
+    ),
+)
+
+
+def v6_plan() -> str:
+    text = lint_plan_template.scaffold_fence(TEMPLATE.read_text(encoding="utf-8"))
+    for placeholder, value in V6_FILLS:
+        assert text.count(placeholder) == 1, placeholder
+        text = text.replace(placeholder, value)
+    return text
+
+
+def v6_errors(tmp_path: Path, text: str, require_canonical: bool = False) -> list[str]:
+    candidate = tmp_path / "docs" / "new-service-plan.md"
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    candidate.write_text(text, encoding="utf-8")
+    return lint_plan_template.check(candidate, require_canonical=require_canonical)
+
+
+def test_a_filled_6_0_0_plan_passes(tmp_path: Path) -> None:
+    assert v6_errors(tmp_path, v6_plan(), require_canonical=True) == []
+
+
+def test_a_6_0_0_plan_with_nothing_open_or_closed_passes(tmp_path: Path) -> None:
+    text = re.sub(r"(?ms)^#### PD-1.*?(?=^### Closed Decisions)", "None open.\n\n", v6_plan())
+    text = text.replace("| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |\n", "None closed.\n")
+    assert v6_errors(tmp_path, text) == []
+
+
+def test_a_new_plan_must_declare_6_0_0(tmp_path: Path) -> None:
+    errors = v6_errors(tmp_path, v6_plan().replace("6.0.0", "5.0.0"), require_canonical=True)
+    assert any("new plan must declare `VERIDEX-PLAN-STANDARD` 6.0.0" in error for error in errors)
+
+
+def test_a_changed_5_0_0_plan_keeps_the_5_0_0_rules(tmp_path: Path) -> None:
+    v5 = lint_plan_template.scaffold_fence(Path("docs/templates/plan-and-closure-template-v5.md").read_text(encoding="utf-8"))
+    assert v6_errors(tmp_path, v5) == []
+
+
+@pytest.mark.parametrize("marker", lint_plan_template.V6_MARKERS)
+def test_a_6_0_0_plan_missing_a_new_field_fails(tmp_path: Path, marker: str) -> None:
+    errors = v6_errors(tmp_path, v6_plan().replace(marker, "REMOVED"))
+    assert any(f"6.0.0 plan missing required marker: {marker}" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "needle"),
+    [
+        ("2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC", "2026-10-22 / 2026-10-22", "with real dates and times"),
+        ("2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC", "2026-10-22 25:15 UTC / 2026-10-22 15:02 UTC", "with real dates and times"),
+        ("2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC", "2026-02-30 09:15 UTC / 2026-10-22 15:02 UTC", "with real dates and times"),
+        ("2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC", "2026-10-23 09:15 UTC / 2026-10-22 15:02 UTC", "revised time is earlier"),
+        ("Planner session 7 / `claude-opus-5-5`", "Planner session 7 / `claude-sonnet-5-5`", "Planner / model"),
+        ("Planner session 7 / `claude-opus-5-5`", "Planner / `claude-opus-5-5` then claude-haiku-5-5", "Planner / model"),
+        ("Planner session 7 / `claude-opus-5-5`", "[planner identity] / `claude-opus-5-5`", "Planner / model"),
+        ("Planner session 7 / `claude-opus-5-5`", "Planner session 7 / Claude Opus", "Planner / model"),
+        ("| B | [option] | [ramifications] |\n", "", "at least two options"),
+        ("| B | [option] | [ramifications] |", "| B | [option] |  |", "must fill what it means and its ramifications"),
+        ("| B | [option] | [ramifications] |", "| A | [option] | [ramifications] |", "repeats an option label"),
+        ("Option A — cheaper", "Option C — cheaper", "recommends option C"),
+        ("- Recommended: Option A — cheaper to reverse.", "", "must have one line '- Recommended"),
+        ("- Recommended: Option A — cheaper to reverse.", "- Recommended: Option A", "must have one line '- Recommended"),
+        ("- Decider: [owner", "- Decider:\n[owner", "must state '- Decider: ...'"),
+        ("- Needed by: [", "- Needed by:\n[", "must state '- Needed by: ...'"),
+        ("#### PD-1: Which store holds the queue?", "#### Which store holds the queue?", "heading must be 'PD-<n>: question'"),
+        ("| PD-2 |", "| PD-1 |", "listed as both open and closed"),
+        ("| PD-2 |", "| D-2 |", "closed decision ID must be PD-<n>"),
+        ("2026-10-21 10:00 UTC |", "yesterday |", "must give its closed time"),
+        ("| PD-2 | Which port? | B |", "| PD-2 | Which port? |  |", "must fill exactly five cells"),
+        ("Decisions still to be made. Write `None open.` when there are none.", "None open.", "not both"),
+        ("Decisions already made. Write `None closed.` when there are none.", "None closed.", "not both"),
+        ("## Decisions\n", "## Choices\n", "missing required section: Decisions"),
+    ],
+)
+def test_a_broken_6_0_0_field_fails(tmp_path: Path, old: str, new: str, needle: str) -> None:
+    text = v6_plan()
+    assert old in text, old
+    errors = v6_errors(tmp_path, text.replace(old, new, 1))
+    assert any(needle in error for error in errors), errors
+
+
+def test_open_and_closed_decisions_must_not_be_swapped(tmp_path: Path) -> None:
+    text = v6_plan().replace("### Open Decisions", "### X").replace("### Closed Decisions", "### Open Decisions").replace("### X", "### Closed Decisions")
+    errors = v6_errors(tmp_path, text)
+    assert any("one Open Decisions part followed by one Closed Decisions part" in error for error in errors)
+
+
+def test_6_0_0_fields_inside_a_code_fence_do_not_count(tmp_path: Path) -> None:
+    text = v6_plan()
+    decisions = re.search(r"(?ms)^## Decisions\n.*?(?=^## 1\. Objective)", text).group(0)
+    errors = v6_errors(tmp_path, text.replace(decisions, "```text\n" + decisions + "```\n\n", 1))
+    assert any("missing required section: Decisions" in error for error in errors)

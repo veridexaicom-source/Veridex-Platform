@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import re
 import sys
 from pathlib import Path
@@ -41,7 +42,7 @@ REQUIRED_HEADINGS = (
 EXCLUDED_PARTS = {"evidence", "templates", "incidents"}
 CANONICAL_STANDARD = "plan-and-phase-standard.md"
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CANONICAL_TEMPLATE = REPO_ROOT / "docs/templates/plan-and-closure-template-v5.md"
+CANONICAL_TEMPLATE = REPO_ROOT / "docs/templates/plan-and-closure-template-v6.md"
 # The standard is recognised by its exact path, never by its file name: a plan that
 # merely carries the name is linted as an ordinary plan.
 CANONICAL_STANDARD_PATH = (REPO_ROOT / "docs" / CANONICAL_STANDARD).resolve()
@@ -50,7 +51,9 @@ COMPATIBILITY_POINTERS = {"planning-standard.md"}
 # plans: the activation bundle validator pins each one by SHA-256, so the bytes
 # cannot change without failing CI. Match the whole path under this repository,
 # never a directory, a name pattern or a path tail, so this hides no other plan.
-ARCHIVED_STANDARDS = {(REPO_ROOT / "docs/archive/plan-and-phase-standard-4.0.0.md").resolve()}
+ARCHIVED_STANDARDS = {
+    (REPO_ROOT / f"docs/archive/plan-and-phase-standard-{version}.md").resolve() for version in ("4.0.0", "5.0.0")
+}
 CANONICAL_MARKERS = (
     "| Plan ID and revision |",
     "| Standard version |",
@@ -62,6 +65,143 @@ CANONICAL_MARKERS = (
     "| Evidence | D/EG | Packet rev | Proof | Commit/image | Target | UTC | Captured by | Invocation | Hash/ID | Retention | Result | Limits |",
     "### Closure readiness",
 )
+# Standard 6.0.0 Section 1. A plan that declares 6.0.0 must also carry these; one that
+# declares 5.0.0 is linted as before. A newly added plan must declare 6.0.0.
+CURRENT_VERSION = "`VERIDEX-PLAN-STANDARD` 6.0.0"
+V6_MARKERS = (
+    "| Planner / model |",
+    "| Created / revised |",
+    "### Open Decisions",
+    "### Closed Decisions",
+)
+PLANNER_MODEL = "claude-opus-5-5"
+MODEL_ID = re.compile(r"claude-[a-z0-9.-]+", re.IGNORECASE)
+UTC_TIME = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC"
+CREATED_REVISED = re.compile(rf"^({UTC_TIME}) / ({UTC_TIME})$")
+DECISION_ID = re.compile(r"^PD-[1-9]\d*$")
+OPTIONS_HEADER = ["Option", "What it means", "Ramifications (benefits, costs, risks, reversibility)"]
+CLOSED_HEADER = ["ID", "Decision", "Chosen option", "Decided by / binding record", "Closed (UTC)"]
+DELIMITER = re.compile(r":?-{3,}:?")
+
+
+def cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def tables(block: str) -> list[tuple[list[str], list[list[str]]]]:
+    """Every table in the block as (header, data rows); a table is consecutive '|' lines."""
+    found: list[tuple[list[str], list[list[str]]]] = []
+    run: list[list[str]] = []
+    for line in [*block.splitlines(), ""]:
+        if line.lstrip().startswith("|"):
+            run.append(cells(line))
+            continue
+        if len(run) >= 2 and all(DELIMITER.fullmatch(cell) for cell in run[1]):
+            found.append((run[0], run[2:]))
+        run = []
+    return found
+
+
+def utc_time(value: str) -> datetime | None:
+    try:
+        return datetime.strptime(value, "%Y-%m-%d %H:%M UTC")
+    except ValueError:
+        return None
+
+
+def control_values(text: str, field: str) -> list[str]:
+    rows = [cells(line) for line in text.splitlines() if line.startswith(f"| {field} |")]
+    return [row[1] if len(row) == 2 else "|".join(row[1:]) or "" for row in rows]
+
+
+def subsections(block: str, heading: str) -> list[str]:
+    """The body of every '### heading' in the block, each up to the next level-3 heading."""
+    return re.findall(rf"(?ms)^###[ \t]+{re.escape(heading)}[ \t]*$(.*?)(?=^###[ \t]|\Z)", block)
+
+
+def check_open_decisions(body: str, seen: dict[str, str], errors: list[str]) -> None:
+    preamble, *entries = re.split(r"(?m)^####[ \t]+", body)
+    none_open = re.search(r"(?m)^None open\.[ \t]*$", preamble) is not None
+    if none_open == bool(entries):
+        errors.append("Open Decisions must hold either the line 'None open.' or '#### PD-<n>: question' entries, not both")
+    for entry in entries:
+        title, _, rest = entry.partition("\n")
+        match = re.fullmatch(r"(PD-[1-9]\d*):[ \t]*(\S.*?)[ \t]*", title)
+        if not match:
+            errors.append(f"open decision heading must be 'PD-<n>: question': {title.strip()}")
+            continue
+        decision = match.group(1)
+        if decision in seen:
+            errors.append(f"decision {decision} appears more than once")
+        seen[decision] = "open"
+        for field in ("Decider", "Needed by"):
+            if not re.search(rf"(?m)^- {field}:[ \t]*\S", rest):
+                errors.append(f"open decision {decision} must state '- {field}: ...'")
+        options = [rows for header, rows in tables(rest) if header == OPTIONS_HEADER]
+        if len(options) != 1:
+            errors.append(f"open decision {decision} must have one options table headed | {' | '.join(OPTIONS_HEADER)} |")
+            continue
+        labels = [row[0] for row in options[0]]
+        if len(labels) < 2:
+            errors.append(f"open decision {decision} must list at least two options")
+        if len(set(labels)) != len(labels):
+            errors.append(f"open decision {decision} repeats an option label")
+        for row in options[0]:
+            if len(row) != 3 or not all(row):
+                errors.append(f"open decision {decision}: option {row[0] or '?'} must fill what it means and its ramifications")
+        recommended = re.findall(r"(?m)^- Recommended: Option (\S+) (?:—|--) (\S.*)$", rest)
+        if len(recommended) != 1:
+            errors.append(f"open decision {decision} must have one line '- Recommended: Option <label> — <reason>'")
+        elif recommended[0][0] not in labels:
+            errors.append(f"open decision {decision} recommends option {recommended[0][0]}, which its options table does not list")
+
+
+def check_closed_decisions(body: str, seen: dict[str, str], errors: list[str]) -> None:
+    closed = [rows for header, rows in tables(body) if header == CLOSED_HEADER]
+    rows = [row for table in closed for row in table]
+    none_closed = re.search(r"(?m)^None closed\.[ \t]*$", body) is not None
+    if len(closed) > 1 or none_closed == bool(rows):
+        errors.append(f"Closed Decisions must hold either the line 'None closed.' or one table headed | {' | '.join(CLOSED_HEADER)} | with rows, not both")
+    for row in rows:
+        if len(row) != 5 or not all(row):
+            errors.append(f"closed decision row must fill exactly five cells: {' | '.join(row)}")
+            continue
+        if not DECISION_ID.match(row[0]):
+            errors.append(f"closed decision ID must be PD-<n>: {row[0]}")
+        elif row[0] in seen:
+            state = "as both open and closed" if seen[row[0]] == "open" else "more than once"
+            errors.append(f"decision {row[0]} is listed {state}")
+        seen[row[0]] = "closed"
+        if utc_time(row[4]) is None:
+            errors.append(f"closed decision {row[0]} must give its closed time as YYYY-MM-DD HH:MM UTC")
+
+
+def check_v6_values(text: str) -> list[str]:
+    """Value checks for a real 6.0.0 packet; the template's placeholders get the marker checks only."""
+    errors: list[str] = []
+    for value in control_values(text, "Created / revised"):
+        match = CREATED_REVISED.match(value.replace("`", ""))
+        created, revised = (utc_time(match.group(1)), utc_time(match.group(2))) if match else (None, None)
+        if created is None or revised is None:
+            errors.append(f"Created / revised must be 'YYYY-MM-DD HH:MM UTC / YYYY-MM-DD HH:MM UTC' with real dates and times: {value}")
+        elif revised < created:
+            errors.append(f"Created / revised: the revised time is earlier than the created time: {value}")
+    for value in control_values(text, "Planner / model"):
+        models = {model.lower() for model in MODEL_ID.findall(value)}
+        if models != {PLANNER_MODEL} or "[" in value:
+            errors.append(f"Planner / model must name the planner and the model {PLANNER_MODEL} and no other: {value}")
+    blocks = re.findall(r"(?ms)^##[ \t]+Decisions[ \t]*$(.*?)(?=^##[ \t]|\Z)", text)
+    if not blocks:
+        errors.append("missing required section: Decisions")
+    seen: dict[str, str] = {}
+    for block in blocks:
+        open_parts, closed_parts = subsections(block, "Open Decisions"), subsections(block, "Closed Decisions")
+        if len(open_parts) != 1 or len(closed_parts) != 1 or block.index("### Open") > block.index("### Closed"):
+            errors.append("each Decisions section must have one Open Decisions part followed by one Closed Decisions part")
+            continue
+        check_open_decisions(open_parts[0], seen, errors)
+        check_closed_decisions(closed_parts[0], seen, errors)
+    return errors
 
 
 def without_fenced_code(text: str) -> str:
@@ -116,13 +256,18 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
     if not is_plan(path, text):
         return []
 
+    scaffold = is_template(path) or path.resolve() == CANONICAL_STANDARD_PATH
     text = validation_text(path, text)
     if not text:
         return ["canonical scaffold is missing or malformed"]
 
     errors: list[str] = []
+    versions = control_values(text, "Standard version")
+    current = bool(versions) and all(CURRENT_VERSION in version for version in versions)
     if require_canonical and "| Standard version |" not in text:
         errors.append("new plan must declare the canonical Standard version")
+    elif require_canonical and not current:
+        errors.append(f"new plan must declare {CURRENT_VERSION} in every Standard version row")
     heading_matches = list(re.finditer(r"(?m)^##\s+(?:\d+\.\s+)?(.+?)\s*$", text))
     heading_counts: dict[str, int] = {}
     for match in heading_matches:
@@ -166,6 +311,12 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
         for marker in CANONICAL_MARKERS:
             if marker not in text:
                 errors.append(f"canonical-standard plan missing required marker: {marker}")
+    if canonical and any(CURRENT_VERSION in version for version in versions):
+        for marker in V6_MARKERS:
+            if marker not in text:
+                errors.append(f"6.0.0 plan missing required marker: {marker}")
+        if not scaffold:
+            errors.extend(check_v6_values(text))
     return errors
 
 
@@ -198,7 +349,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
     print(
-        "Use the canonical scaffold in docs/templates/plan-and-closure-template-v5.md. Historical documents "
+        "Use the canonical scaffold in docs/templates/plan-and-closure-template-v6.md. Historical documents "
         "need not change unless they are modified or superseded.",
         file=sys.stderr,
     )

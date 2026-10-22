@@ -9,7 +9,7 @@ import pytest
 
 
 SPEC = importlib.util.spec_from_file_location(
-    "validate_plan_standard_v5", Path("scripts/validate-plan-standard-v5.py")
+    "validate_plan_standard_v6", Path("scripts/validate-plan-standard-v6.py")
 )
 assert SPEC is not None and SPEC.loader is not None
 validator = importlib.util.module_from_spec(SPEC)
@@ -52,13 +52,27 @@ def test_unreadable_file_fails_closed(tmp_path: Path) -> None:
 def test_pinned_file_mutation_fails_closed(tmp_path: Path, name: str) -> None:
     root = fixture(tmp_path)
     edit(root, name, lambda text: text + "\nmutation\n")
-    assert errors_for(root, f"{name} hash changed") or errors_for(root, "archive hash changed")
+    assert errors_for(root, f"pinned {name} hash changed") or errors_for(root, f"immutable historical {name} hash changed")
 
 
 def test_missing_packet_section_fails_closed(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     edit(root, "template", lambda text: text.replace("## 11. Security and Privacy", "## Security and Privacy", 1))
     assert errors_for(root, "exact 16-section scaffold")
+
+
+def test_decisions_section_out_of_place_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "template", lambda text: text.replace("\n## Decisions\n", "\n## Choices\n", 1))
+    assert errors_for(root, "Decisions section must sit between Document Control and section 1")
+
+
+def test_planner_model_weakening_fails_closed(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "standard", lambda text: text.replace("The Planner role\n  MUST run on", "The Planner role\n  SHOULD run on", 1))
+    edit(root, "agents", lambda text: text.replace("Any approved agent running Claude Opus 5.5", "Any approved agent", 1))
+    assert errors_for(root, "missing required text: The Planner role MUST run on Claude Opus 5.5")
+    assert errors_for(root, "missing required text: | Planner | Any approved agent running Claude Opus 5.5")
 
 
 def test_template_without_a_fence_fails_closed(tmp_path: Path) -> None:
@@ -328,7 +342,7 @@ def test_an_indented_duplicate_decision_row_is_still_a_duplicate(tmp_path: Path,
 
 
 def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
-    monkeypatch.setattr(sys, "argv", ["validate-plan-standard-v5.py", "--root", str(root)])
+    monkeypatch.setattr(sys, "argv", ["validate-plan-standard-v6.py", "--root", str(root)])
     code = validator.main()
     return code, capsys.readouterr().out
 
@@ -336,12 +350,12 @@ def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
 def test_command_line_exit_codes(tmp_path: Path, monkeypatch, capsys) -> None:
     good = fixture(tmp_path / "good")
     code, out = run_main(monkeypatch, capsys, good)
-    assert (code, out) == (0, "Standard 5.0.0 activation bundle passed.\n")
+    assert (code, out) == (0, "Standard 6.0.0 activation bundle passed.\n")
 
     bad = fixture(tmp_path / "bad")
     edit(bad, "archive", lambda text: text + "\nmutation\n")
     code, out = run_main(monkeypatch, capsys, bad)
-    assert code == 1 and out.startswith("Standard 5.0.0 validation failed:") and "archive hash changed" in out
+    assert code == 1 and out.startswith("Standard 6.0.0 validation failed:") and "archive hash changed" in out
 
 
 def code_owned(path: str) -> bool:
@@ -355,11 +369,11 @@ def code_owned(path: str) -> bool:
 
 
 def test_bundle_validator_and_its_tests_are_code_owned() -> None:
-    # Standard 5.0.0 Section 8: independent ownership review for the standard, validators and adapters.
+    # Standard 6.0.0 Section 8: independent ownership review for the standard, validators and adapters.
     governed = [relative.as_posix() for relative in validator.FILES.values()]
     governed += [
-        "scripts/validate-plan-standard-v5.py",
-        "tests/test_validate_plan_standard_v5.py",
+        "scripts/validate-plan-standard-v6.py",
+        "tests/test_validate_plan_standard_v6.py",
         "tests/test_lint_plan_template.py",
         "tests/test_lint_plan_integrity.py",
         "tests/test_lint_pr_governance.py",
@@ -379,13 +393,13 @@ def ci_step(name: str) -> str:
 
 
 def test_ci_runs_the_bundle_validator_isolated_and_blocking() -> None:
-    step = ci_step("Validate Standard 5.0.0 activation bundle")
-    assert "run: python3 -I scripts/validate-plan-standard-v5.py" in step
+    step = ci_step("Validate Standard 6.0.0 activation bundle")
+    assert "run: python3 -I scripts/validate-plan-standard-v6.py" in step
     assert "steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'" in step
     assert "continue-on-error" not in step
 
 
 def test_ci_runs_this_test_file_in_the_plan_job() -> None:
     step = ci_step("Unit-test the plan linters and ingestion contracts")
-    assert "tests/test_validate_plan_standard_v5.py" in step
+    assert "tests/test_validate_plan_standard_v6.py" in step
     assert "steps.filter.outputs.plan == 'true'" in step
