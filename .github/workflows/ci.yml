@@ -218,13 +218,13 @@ jobs:
 
       - name: Unit-test the plan linters and ingestion contracts
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
-        run: python3 -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_validate_plan_standard_v5.py tests/test_ingestion_classification_schemas.py tests/test_lint_pr_governance.py tests/test_build_phase_adapters.py tests/test_check_agent_contract.py
+        run: python3 -m pytest -q tests/test_lint_plan_template.py tests/test_lint_plan_integrity.py tests/test_validate_plan_standard_v6.py tests/test_ingestion_classification_schemas.py tests/test_lint_pr_governance.py tests/test_build_phase_adapters.py tests/test_check_agent_contract.py
 
       # Isolated (-I): a module in scripts/ cannot shadow hashlib or re and
       # defeat the pins this validator checks.
-      - name: Validate Standard 5.0.0 activation bundle
+      - name: Validate Standard 6.0.0 activation bundle
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
-        run: python3 -I scripts/validate-plan-standard-v5.py
+        run: python3 -I scripts/validate-plan-standard-v6.py
 
       - name: Validate build-phase harness adapters
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.plan == 'true'
@@ -243,7 +243,7 @@ jobs:
           base=${BASE_SHA:-HEAD^}
           mapfile -d '' -t changed < <(git -c core.quotePath=false diff --name-only -z --diff-filter=AM "$base" "$HEAD_SHA" -- 'docs/*.md' 'docs/**/*.md')
           mapfile -d '' -t added < <(git -c core.quotePath=false diff --name-only -z --diff-filter=A "$base" "$HEAD_SHA" -- 'docs/*.md' 'docs/**/*.md')
-          python3 scripts/lint-plan-template.py "${changed[@]}"
+          python3 scripts/lint-plan-template.py --base "$base" "${changed[@]}"
           python3 scripts/lint-plan-template.py --require-canonical "${added[@]}"
           python3 scripts/lint-plan-integrity.py "${changed[@]}"
 

@@ -30,7 +30,7 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "ebe7aa444b429094fb53f96acbdc69fd46c41eae39614361212d53a09c604c11"
+WORKFLOW_SHA256 = "acce7c17e70d39c8f60c8db901f657e6575463c2ed672e31b065589fd6c042fb"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -41,8 +41,8 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242"
-AGENTS_SHA256 = "9cb3cdfa8a99a7324783ac2650a81d7479037c4a2ed9b06326f75a749eae79c3"
+STANDARD_SHA256 = "e1c2f98777fe67e6977213b3763e4ac5a8638c87026f676ffb57252264a9b360"
+AGENTS_SHA256 = "56653f7244bb3039a02fcf41d6c4b52a7f20b68d2f9c7da9a9a850bf3505aef7"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.

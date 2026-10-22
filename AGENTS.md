@@ -15,12 +15,12 @@ Do not reformat immutable historical evidence merely to adopt the template. When
 
 ## Agent Roles Are Tool-Neutral
 
-Planning, building, review and security review are repository roles, not assignments to a particular vendor, model, subscription, or chat product. A compatible agent running in Codex, Claude Code, Kilo Code, Cursor, Copilot, or another approved harness may perform any agent role when it can read the required repository context and produce the required artifact. The owner role is human only.
+Planning, building, review and security review are repository roles, not assignments to a particular vendor, model, subscription, or chat product. A compatible agent running in Codex, Claude Code, Kilo Code, Cursor, Copilot, or another approved harness may perform any agent role when it can read the required repository context and produce the required artifact, except that the planner runs on Claude Opus 5.5 (the plan standard, Section 1). The owner role is human only.
 
 | Role | Who | Where the duty comes from |
 |---|---|---|
 | Owner | Human only | Sections 4, 12, 16: authorizations, emergency mutations, ledger decisions |
-| Planner | Any approved agent | Agent Roles; the plan standard |
+| Planner | Any approved agent running Claude Opus 5.5 (`claude-opus-5-5`) | Agent Roles; the plan standard, Section 1 |
 | Builder | Any approved agent | Universal Build Phase; `docs/build-workflow.md` |
 | Reviewer | A fresh session separate from the builder's (it may be the same agent or model) | Agent Roles; Standard Section 7 review loop; adversarial Tier 2 plan review |
 | Security Reviewer | Independent of builder and reviewer | Standard Section 7's required security pass |
@@ -29,7 +29,7 @@ Planning, building, review and security review are repository roles, not assignm
 - The builder agent builds exactly one phase or unit in the Builder role, following `docs/build-workflow.md` (see Universal Build Phase).
 - The review agent independently evaluates the proposed change against the governing plan, repository rules, tests, security boundaries, failure modes, rollback, and claimed maturity evidence. For Tier A and Tier B work, it also reviews every new or materially revised plan before the unit it covers is marked Specified (Tier C plans skip this review) in the Maturity Register, as an adversarial Tier 2 review under the plan standard: it tries to break the plan (missing failure modes, untestable Exit Gates, unsafe rollback, wrong owning layer, unproven maturity claims) and reports each attack tried and its result. The planner revises until every finding is closed or the standard's review cap is reached; findings still open go to the owner.
 - The security review agent performs the independent security pass that Standard Section 7 requires for Tier A work, every Section 12 trigger and every security-controlling path, and for Tier B work that is security-relevant. It attempts adversarial bypasses of the security-controlling paths listed in Section 14 and reports each attack tried, its result, and anything left open. It reads the repository and the governing plan itself rather than relying on another role's summary.
-- Builder, planner, reviewer, and security reviewer identify themselves by role in their output; the tool or model used is optional provenance, not the role definition.
+- Builder, planner, reviewer, and security reviewer identify themselves by role in their output; the tool or model used is optional provenance, not the role definition, except that the planner records its model, which the plan standard requires to be Claude Opus 5.5.
 - No session approves its own substantive change. Merging a pull request under the section on agent merges during the app build is not an approval. The reviewer and the security reviewer each run in a fresh session separate from the builder's for that change. The same agent or model may be used; a different model is optional.
 - Only the owner authorizes. No agent role grants, carries or relays an owner authorization (Section 16).
 - Tool-specific commands and adapter files may expose these roles, but they must reference this repository policy instead of redefining it.
