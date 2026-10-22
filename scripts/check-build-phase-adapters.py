@@ -41,7 +41,7 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "ec11a86b97832c4bf45c1f7985939e1842098bea6dc17df1cc46878e0b05a343"
+STANDARD_SHA256 = "aafece7e6d46bf3abc565b9fba9edbf306e1406919ec9e58f0787acfd02569a0"
 AGENTS_SHA256 = "56653f7244bb3039a02fcf41d6c4b52a7f20b68d2f9c7da9a9a850bf3505aef7"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import html
 import re
 import subprocess
 import sys
@@ -211,6 +212,80 @@ def check_closed_decisions(body: str, seen: dict[str, str], errors: list[str]) -
             errors.append(f"closed decision {row[0]} must give its closed time as YYYY-MM-DD HH:MM UTC")
 
 
+FIELD_FORMS = {"standard version": "Standard version", "planner / model": "Planner / model", "created / revised": "Created / revised"}
+HEADING_FORMS = {
+    "document control": "## Document Control",
+    "decisions": "## Decisions",
+    "open decisions": "### Open Decisions",
+    "closed decisions": "### Closed Decisions",
+}
+LIST_FORMS = {"decider": "- Decider:", "needed by": "- Needed by:", "recommended": "- Recommended:"}
+PLAIN_SECTIONS = ("## Document Control", "## Decisions")
+HEADING_LINE = re.compile(r"^ {0,3}(#{1,6})[ \t]+([^\n]*)$")
+LIST_LINE = re.compile(r"^ {0,3}[-*+][ \t]+([^\n]*)$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+FENCE_LINE = re.compile(r"^ {0,3}(?:`{3,}|~{3,})")
+ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+
+
+def norm(text: str) -> str:
+    """What a reader takes a short piece of Markdown to say: markup, entities and spacing removed."""
+    text = re.sub(r"<!--.*?-->", "", text[:MAX_LINE])
+    text = unicodedata.normalize("NFKC", html.unescape(text))
+    return " ".join(re.sub(r"[*_`\\]", "", text).split()).casefold()
+
+
+def check_field_forms(raw: str) -> list[str]:
+    """Every plan: a row that reads as a 6.0.0 field is spelled exactly as the template spells it."""
+    errors: list[str] = []
+    for number, line in enumerate(raw.splitlines(), start=1):
+        if not line.lstrip(" ").startswith("|"):
+            continue
+        row = cells(line[:MAX_LINE])
+        if len(row) < 2:
+            continue
+        name = norm(row[0])
+        if name in FIELD_FORMS and row[0] != FIELD_FORMS[name]:
+            errors.append(f"line {number}: write the field name exactly as '{FIELD_FORMS[name]}': {row[0]!r}")
+        value = "|".join(row[1:])
+        if name == "standard version" and "6.0.0" in norm(value) and value != CURRENT_VERSION:
+            errors.append(f"line {number}: write the version exactly as {CURRENT_VERSION}: {value!r}")
+    return errors
+
+
+def check_plain_region(raw: str) -> list[str]:
+    """A 6.0.0 plan: exact headings and list markers, and plain Markdown in Document Control and Decisions."""
+    errors: list[str] = []
+    lines = raw.splitlines()
+    in_region = False
+    for index, line in enumerate(lines):
+        number = index + 1
+        heading = HEADING_LINE.match(line[:MAX_LINE])
+        if heading:
+            title = norm(heading.group(2).rstrip(" \t#"))
+            if title in HEADING_FORMS and line != HEADING_FORMS[title]:
+                errors.append(f"line {number}: write the heading exactly as '{HEADING_FORMS[title]}': {line!r}")
+            if re.match(r"pd-\d", title) and not re.fullmatch(r"#### PD-[1-9]\d*: \S.*", line):
+                errors.append(f"line {number}: an open decision heading is exactly '#### PD-<n>: question': {line!r}")
+            if len(heading.group(1)) <= 2:
+                in_region = line in PLAIN_SECTIONS
+        elif index + 1 < len(lines) and line.strip() and SETEXT_UNDERLINE.match(lines[index + 1]):
+            title = norm(line)
+            if title in HEADING_FORMS or re.match(r"pd-\d", title):
+                errors.append(f"line {number}: use the template's '#' heading, not an underlined one: {line!r}")
+        item = LIST_LINE.match(line[:MAX_LINE])
+        if item:
+            text = norm(item.group(1))
+            for key, form in LIST_FORMS.items():
+                if text.startswith(key + ":") and not line.startswith(form):
+                    errors.append(f"line {number}: write this line starting exactly '{form}': {line!r}")
+        if in_region:
+            odd = [c for c in line if c not in " \t" and unicodedata.category(c) in ("Zs", "Zl", "Zp", "Cf", "Cc", "Co", "Cn")]
+            if "<!--" in line or "-->" in line or FENCE_LINE.match(line) or "\\" in line or ENTITY.search(line) or odd:
+                errors.append(f"line {number}: Document Control and Decisions must be plain Markdown (no HTML comments, code fences, entities, backslash escapes or unusual spaces): {line[:120]!r}")
+    return errors
+
+
 def hidden_v6_lines(raw: str, shown: str) -> list[str]:
     """6.0.0 field or decision lines in the file that the linter's view does not contain."""
     remaining: dict[str, int] = {}
@@ -317,7 +392,9 @@ def check_v6_values(text: str) -> list[str]:
     seen: dict[str, str] = {}
     for block in blocks:
         open_parts, closed_parts = subsections(block, "Open Decisions"), subsections(block, "Closed Decisions")
-        if len(open_parts) != 1 or len(closed_parts) != 1 or block.index("### Open") > block.index("### Closed"):
+        open_at = re.search(r"(?m)^###[ \t]+Open Decisions", block)
+        closed_at = re.search(r"(?m)^###[ \t]+Closed Decisions", block)
+        if len(open_parts) != 1 or len(closed_parts) != 1 or not open_at or not closed_at or open_at.start() > closed_at.start():
             errors.append("each Decisions section must have one Open Decisions part followed by one Closed Decisions part")
             continue
         check_open_decisions(open_parts[0], seen, errors)
@@ -367,10 +444,10 @@ def is_plan(path: Path, text: str) -> bool:
     name = path.name.lower()
     if "plan" in name or "phase" in name:
         return True
-    if control_values(visible(without_fenced_code(text[:MAX_FILE])), "Standard version"):
+    if any(line.lstrip(" ").startswith("|") and norm(cells(line[:MAX_LINE])[0]) == "standard version" for line in text[:MAX_FILE].splitlines()):
         return True
     opening = "\n".join(text.splitlines()[:60])
-    return bool(re.search(r"(?im)^#(?:#)?\s+(?:phase\b|.*\bplan\b)", opening))
+    return bool(re.search(r"(?im)^#{1,2}[ \t]++(?:phase\b|[^\n]*\bplan\b)", opening))
 
 
 def check(path: Path, require_canonical: bool = False, base: str | None = None) -> list[str]:
@@ -442,6 +519,8 @@ def check(path: Path, require_canonical: bool = False, base: str | None = None) 
         for marker in CANONICAL_MARKERS:
             if marker not in text:
                 errors.append(f"canonical-standard plan missing required marker: {marker}")
+    if not scaffold:
+        errors.extend(check_field_forms(raw))
     for version in versions:
         if not version.isascii() or unicodedata.normalize("NFKC", version) != version:
             errors.append(f"Standard version must use plain ASCII characters only: {version!r}")
@@ -457,6 +536,7 @@ def check(path: Path, require_canonical: bool = False, base: str | None = None) 
             if long_lines:
                 errors.append(f"6.0.0 field or decision line is longer than {MAX_LINE} characters")
                 return errors
+            errors.extend(check_plain_region(raw))
             for line in hidden_v6_lines(raw, shown):
                 errors.append(f"6.0.0 field or decision line is hidden by an HTML comment or code fence; move it out: {line}")
             errors.extend(check_v6_values(shown))

@@ -740,3 +740,80 @@ def test_a_respaced_planner_row_hidden_from_the_linter_fails(tmp_path: Path) -> 
     text = v6_plan().replace("## 1. Objective", insert + "\n## 1. Objective", 1)
     errors = v6_errors(tmp_path, text, require_canonical=True)
     assert any("is hidden by an HTML comment or code fence" in error for error in errors), errors
+
+
+# Review pass 6: the plain-region rule closes the whole class of disguised spellings.
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        "| Standard\u00a0version |",
+        "| **Standard version** |",
+        "| standard version |",
+        "| Standard&nbsp;version |",
+        "| Standard version<!-- --> |",
+    ],
+)
+def test_a_disguised_version_field_name_fails_on_any_plan(tmp_path: Path, spelling: str) -> None:
+    text = v6_plan().replace("6.0.0", "5.0.0").replace("| Standard version |", spelling, 1)
+    assert any("write the field name exactly" in error for error in v6_errors(tmp_path, text)), spelling
+
+
+@pytest.mark.parametrize("value", ["`VERIDEX-PLAN-STANDARD` 6\\.0\\.0", "`VERIDEX-PLAN-STANDARD` 6&#46;0&#46;0", "VERIDEX-PLAN-STANDARD 6.0.0"])
+def test_a_disguised_version_value_fails(tmp_path: Path, value: str) -> None:
+    text = v6_plan().replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", value + " |", 1)
+    assert any("write the version exactly" in error for error in v6_errors(tmp_path, text)), value
+
+
+def test_a_disguised_version_row_makes_any_doc_a_plan(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "architecture" / "queue-design.md"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(v6_plan().replace("# [Plan, Phase, or Unit Name]", "# Queue design").replace("| Standard version |", "| Standard\u00a0version |", 1), encoding="utf-8")
+    assert lint_plan_template.check(candidate, require_canonical=True) != []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "needle"),
+    [
+        ("#### PD-1: Which store holds the queue?", " #### PD-1: Which store holds the queue?", "open decision heading is exactly"),
+        ("#### PD-1: Which store holds the queue?", "##### PD-1: Which store holds the queue?", "open decision heading is exactly"),
+        ("### Closed Decisions", "  ### Closed Decisions", "write the heading exactly"),
+        ("### Open Decisions", "###  Open Decisions", "write the heading exactly"),
+        ("- Recommended: Option A", "* Recommended: Option A", "starting exactly '- Recommended:'"),
+        ("- Decider: Repository owner", " - Decider: Repository owner", "starting exactly '- Decider:'"),
+        ("| B | Redis list |", "| B | Redis list `<!--` |", "must be plain Markdown"),
+        ("| B | Redis list |", "| B | Redis&nbsp;list |", "must be plain Markdown"),
+        ("| B | Redis list |", "| B | Redis\\_list |", "must be plain Markdown"),
+        ("| B | Redis list |", "| B | Redis\u2007list |", "must be plain Markdown"),
+    ],
+)
+def test_a_disguised_decision_line_fails(tmp_path: Path, old: str, new: str, needle: str) -> None:
+    text = v6_plan()
+    assert old in text, old
+    errors = v6_errors(tmp_path, text.replace(old, new, 1), require_canonical=True)
+    assert any(needle in error for error in errors), errors
+
+
+def test_an_underlined_decisions_heading_fails(tmp_path: Path) -> None:
+    text = v6_plan().replace("## 1. Objective", "Decisions\n---------\n\n## 1. Objective", 1)
+    assert any("not an underlined one" in error for error in v6_errors(tmp_path, text))
+
+
+def test_a_double_spaced_subsection_heading_does_not_crash(tmp_path: Path) -> None:
+    errors = v6_errors(tmp_path, v6_plan().replace("### Open Decisions", "###  Open Decisions", 1))
+    assert errors
+
+
+def test_plain_text_elsewhere_in_a_6_0_0_plan_is_not_restricted(tmp_path: Path) -> None:
+    text = v6_plan().replace("[Observable outcome.]", "Use `a\\b` and &amp; and <!-- a note --> here.", 1)
+    assert v6_errors(tmp_path, text, require_canonical=True) == []
+
+
+def test_a_slow_title_line_is_linear(tmp_path: Path) -> None:
+    import time
+
+    candidate = tmp_path / "docs" / "notes.md"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("# " + " " * 40_000 + "x" * 40_000 + "\n", encoding="utf-8")
+    start = time.monotonic()
+    lint_plan_template.check(candidate)
+    assert time.monotonic() - start < 5

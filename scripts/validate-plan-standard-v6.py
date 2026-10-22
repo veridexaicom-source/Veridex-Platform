@@ -29,7 +29,7 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "ec11a86b97832c4bf45c1f7985939e1842098bea6dc17df1cc46878e0b05a343",
+    "standard": "aafece7e6d46bf3abc565b9fba9edbf306e1406919ec9e58f0787acfd02569a0",
     "archive": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive_4": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
     "template_5": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
@@ -66,6 +66,7 @@ REQUIRED = {
         "the ramifications of each option (benefits, costs, risks, and how hard it is to reverse), and the recommended option with its reason.",
         "A recommendation is advice: it never decides, binds, or authorizes.",
         "Work that an open decision blocks does not start until that decision closes.",
+        "Write Document control and Decisions in plain Markdown with the template's exact field names, headings and list markers",
         "every closed decision cites a binding record that exists and binds",
     ),
     "template": (
@@ -118,7 +119,7 @@ PRIOR_ACTIVATION_ROWS = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "ede7c98002efb7ab7d187d8d5f2e8caeeaaca737c6c2ea1503cb17a3e5eadee5"
+ACTIVATION_ROW_SHA256 = "cd9888a9e25aeb390952fa7d6f2ea74b1f0a88b80f5afbf02180c716f59efdec"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 
