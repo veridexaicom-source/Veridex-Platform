@@ -53,7 +53,8 @@ Before spending a build iteration or modifying the repository:
 3. Confirm its packet uses the standard's complete sixteen-section scaffold
    and Decisions section, has an approved revision, and defines cumulative
    deliverable and Exit Gate identifiers. Stop if an open decision blocks the
-   selected phase or unit.
+   selected phase or unit, and confirm the binding record of each closed
+   decision it relies on.
 4. Record the exact packet revision and current repository revision. A packet
    change invalidates the build input and requires renewed review/approval.
 5. Inspect the worktree. Preserve unrelated changes and establish path and

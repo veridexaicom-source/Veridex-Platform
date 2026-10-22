@@ -29,7 +29,7 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "784d5dcb1099347465eba2d7859eef8f02d06de60395cea79a1ab3a4da19ac32",
+    "standard": "853ce76b8447124b2620983ceacc7dc36bc25ddf4efa46dececb2d245194dff4",
     "archive": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive_4": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
     "template_5": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
@@ -66,6 +66,7 @@ REQUIRED = {
         "the ramifications of each option (benefits, costs, risks, and how hard it is to reverse), and the recommended option with its reason.",
         "A recommendation is advice: it never decides, binds, or authorizes.",
         "Work that an open decision blocks does not start until that decision closes.",
+        "every closed decision cites a binding record that exists and binds",
     ),
     "template": (
         "`VERIDEX-PLAN-STANDARD` 6.0.0",
@@ -94,14 +95,21 @@ REQUIRED = {
         "Follow Section 2 of the standard in order:",
         "The Section 7 cap is cumulative per packet and change.",
         "Sections 5 and 9 of the standard.",
-        "Stop if an open decision blocks the selected phase or unit.",
+        "Stop if an open decision blocks the selected phase or unit, and confirm the binding record of each closed decision it relies on.",
     ),
     "agents": (
         "`docs/plan-and-phase-standard.md` Section 6",
         "`docs/plan-and-phase-standard.md` Section 10",
         "loop in Section 7 of `docs/plan-and-phase-standard.md`",
         "| Planner | Any approved agent running Claude Opus 5.5 (`claude-opus-5-5`) |",
+        "except that the planner runs on Claude Opus 5.5 (the plan standard, Section 1).",
     ),
+}
+# Earlier activation rows that still hold live terms (O90: exceptions B, C and D, which
+# row O107 carries forward). Each stays pinned by its text and whole-row hash, as the
+# validator of its own version pinned it, so an edit to an expiry fails CI.
+PRIOR_ACTIVATION_ROWS = {
+    "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694.": "0c5acf0a733cf59cca6e07f9d9021e5b3482c150c1aeb761d04e0f2853af05dc",
 }
 # The activation row is found by what it says, never by its ID: the ledger is
 # append-only, so later rows follow it, and the row takes whichever ID is next
@@ -110,7 +118,7 @@ REQUIRED = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "55304e2b4ff782836f24f2ecba9e3d8084ee9cb9f5285f09b03b813221dd8865"
+ACTIVATION_ROW_SHA256 = "f0ee3fd91c0b9def33d9795e75345e95552cb457a34a89a5f56eb20e5d244d73"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 
@@ -190,6 +198,13 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
         row_id = DECISION_ROW.match(line).group(1)  # type: ignore[union-attr]
         seen[row_id] = seen.get(row_id, 0) + 1
     errors.extend(f"{ledger}: decision row {row_id} appears {n} times" for row_id, n in seen.items() if n > 1)
+
+    for prior_text, prior_sha in PRIOR_ACTIVATION_ROWS.items():
+        prior = [line for _, line in rows if prior_text in line]
+        if len(prior) != 1:
+            errors.append(f"{ledger}: exactly one decision row must say '{prior_text}', found {len(prior)}")
+        elif hashlib.sha256("\n".join(table_cells(prior[0])[1:]).encode("utf-8")).hexdigest() != prior_sha:
+            errors.append(f"{ledger}: the earlier activation row '{prior_text}' changed; its terms are pinned")
 
     found = [(number, line) for number, line in rows if ACTIVATION_ROW_TEXT in line]
     if len(found) != 1:

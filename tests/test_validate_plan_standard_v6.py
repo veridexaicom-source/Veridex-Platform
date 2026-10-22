@@ -405,3 +405,24 @@ def test_ci_runs_this_test_file_in_the_plan_job() -> None:
     step = ci_step("Unit-test the plan linters and ingestion contracts")
     assert "tests/test_validate_plan_standard_v6.py" in step
     assert "steps.filter.outputs.plan == 'true'" in step
+
+
+@pytest.mark.parametrize("text", sorted(validator.PRIOR_ACTIVATION_ROWS))
+def test_an_edit_to_an_earlier_activation_row_fails_closed(tmp_path: Path, text: str) -> None:
+    # Row O90 holds exceptions B, C and D; extending an expiry must fail CI.
+    root = fixture(tmp_path)
+    row = next(line for line in (root / validator.FILES["ledger"]).read_text(encoding="utf-8").splitlines() if text in line)
+    assert "2026-11-02" in row
+    edit_ledger(root, lambda ledger: ledger.replace(row, row.replace("2026-11-02", "2027-11-02", 1), 1))
+    assert errors_for(root, "its terms are pinned")
+
+
+@pytest.mark.parametrize("text", sorted(validator.PRIOR_ACTIVATION_ROWS))
+def test_an_earlier_activation_row_removed_or_duplicated_fails_closed(tmp_path: Path, text: str) -> None:
+    root = fixture(tmp_path)
+    row = next(line for line in (root / validator.FILES["ledger"]).read_text(encoding="utf-8").splitlines() if text in line)
+    edit_ledger(root, lambda ledger: ledger.replace(row + "\n", "", 1))
+    assert errors_for(root, "found 0")
+    root = fixture(tmp_path / "dup")
+    edit_ledger(root, lambda ledger: ledger + "\n" + re.sub(r"^\| O\d+ \|", "| O9995 |", row) + "\n")
+    assert errors_for(root, "found 2")

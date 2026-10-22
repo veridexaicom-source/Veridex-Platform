@@ -15,7 +15,7 @@ Do not reformat immutable historical evidence merely to adopt the template. When
 
 ## Agent Roles Are Tool-Neutral
 
-Planning, building, review and security review are repository roles, not assignments to a particular vendor, model, subscription, or chat product. A compatible agent running in Codex, Claude Code, Kilo Code, Cursor, Copilot, or another approved harness may perform any agent role when it can read the required repository context and produce the required artifact. The owner role is human only.
+Planning, building, review and security review are repository roles, not assignments to a particular vendor, model, subscription, or chat product. A compatible agent running in Codex, Claude Code, Kilo Code, Cursor, Copilot, or another approved harness may perform any agent role when it can read the required repository context and produce the required artifact, except that the planner runs on Claude Opus 5.5 (the plan standard, Section 1). The owner role is human only.
 
 | Role | Who | Where the duty comes from |
 |---|---|---|

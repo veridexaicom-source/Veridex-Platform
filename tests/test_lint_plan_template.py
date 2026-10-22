@@ -336,6 +336,10 @@ V6_FILLS = (
     ("[planner identity] / `claude-opus-5-5` (Claude Opus 5.5)", "Planner session 7 / `claude-opus-5-5`"),
     ("[YYYY-MM-DD HH:MM UTC] / [YYYY-MM-DD HH:MM UTC]", "2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC"),
     ("#### PD-1: [question to decide]", "#### PD-1: Which store holds the queue?"),
+    ("- Decider: [owner, or the role for a choice `AGENTS.md` leaves to agents]", "- Decider: Repository owner"),
+    ("- Needed by: [deliverable, Exit Gate, or YYYY-MM-DD HH:MM UTC it blocks]", "- Needed by: D.QUEUE.2"),
+    ("| A | [option] | [ramifications] |", "| A | NATS JetStream | Already approved; replay; idempotent consumers needed |"),
+    ("| B | [option] | [ramifications] |", "| B | Redis list | Simpler; not durable, so not allowed as a record |"),
     ("- Recommended: Option [A or B] — [reason].", "- Recommended: Option A — cheaper to reverse."),
     (
         "| PD-[n] | [question] | [option] | [decider / ledger row, pull request, or record] | [YYYY-MM-DD HH:MM UTC] |",
@@ -396,14 +400,20 @@ def test_a_6_0_0_plan_missing_a_new_field_fails(tmp_path: Path, marker: str) -> 
         ("Planner session 7 / `claude-opus-5-5`", "Planner / `claude-opus-5-5` then claude-haiku-5-5", "Planner / model"),
         ("Planner session 7 / `claude-opus-5-5`", "[planner identity] / `claude-opus-5-5`", "Planner / model"),
         ("Planner session 7 / `claude-opus-5-5`", "Planner session 7 / Claude Opus", "Planner / model"),
-        ("| B | [option] | [ramifications] |\n", "", "at least two options"),
-        ("| B | [option] | [ramifications] |", "| B | [option] |  |", "must fill what it means and its ramifications"),
-        ("| B | [option] | [ramifications] |", "| A | [option] | [ramifications] |", "repeats an option label"),
+        ("| B | Redis list | Simpler; not durable, so not allowed as a record |\n", "", "at least two options"),
+        ("| B | Redis list | Simpler; not durable, so not allowed as a record |", "| B | Redis list |  |", "must fill what it means and its ramifications"),
+        ("| B | Redis list |", "| A | Redis list |", "repeats an option label"),
+        ("| B | Redis list |", "| B | [option] |", "still holds a template placeholder"),
+        ("| B | Redis list | Simpler; not durable, so not allowed as a record |", "| --- | --- | --- |", "at least two options"),
         ("Option A — cheaper", "Option C — cheaper", "recommends option C"),
         ("- Recommended: Option A — cheaper to reverse.", "", "must have one line '- Recommended"),
         ("- Recommended: Option A — cheaper to reverse.", "- Recommended: Option A", "must have one line '- Recommended"),
-        ("- Decider: [owner", "- Decider:\n[owner", "must state '- Decider: ...'"),
-        ("- Needed by: [", "- Needed by:\n[", "must state '- Needed by: ...'"),
+        ("- Decider: Repository owner", "- Decider:", "must state '- Decider: ...'"),
+        ("- Needed by: D.QUEUE.2", "- Needed by:", "must state '- Needed by: ...'"),
+        ("| Builder / pull request #1 |", "| [decider / ledger row] |", "still holds a template placeholder"),
+        ("Planner session 7 / `claude-opus-5-5`", " / `claude-opus-5-5`", "Planner / model"),
+        ("Planner session 7 / `claude-opus-5-5`", "Codex / gpt-5.5 with `claude-opus-5-5` review", "Planner / model"),
+        ("`VERIDEX-PLAN-STANDARD` 6.0.0 |", "`VERIDEX-PLAN-STANDARD` 6.0.0 superseded by 5.0.0 |", "must be exactly"),
         ("#### PD-1: Which store holds the queue?", "#### Which store holds the queue?", "heading must be 'PD-<n>: question'"),
         ("| PD-2 |", "| PD-1 |", "listed as both open and closed"),
         ("| PD-2 |", "| D-2 |", "closed decision ID must be PD-<n>"),
@@ -432,3 +442,43 @@ def test_6_0_0_fields_inside_a_code_fence_do_not_count(tmp_path: Path) -> None:
     decisions = re.search(r"(?ms)^## Decisions\n.*?(?=^## 1\. Objective)", text).group(0)
     errors = v6_errors(tmp_path, text.replace(decisions, "```text\n" + decisions + "```\n\n", 1))
     assert any("missing required section: Decisions" in error for error in errors)
+
+
+# Review pass 1 bypasses: rows GFM still renders, markers only in prose, hidden or fenced fields.
+@pytest.mark.parametrize(
+    ("old", "new", "needle"),
+    [
+        ("| Planner / model | Planner session 7 / `claude-opus-5-5` |", " | Planner / model | Planner / `claude-sonnet-5-5` |", "Planner / model"),
+        ("| Planner / model | Planner session 7 / `claude-opus-5-5` |", "   | Planner / model | Codex / gpt-5 |", "Planner / model"),
+        ("| Created / revised | 2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC |", "  | Created / revised | 2026-10-22 / 2026-10-22 |", "with real dates and times"),
+        ("| Planner / model | Planner session 7 / `claude-opus-5-5` |\n", "", "missing required marker: | Planner / model |"),
+        ("| Planner / model | Planner session 7 / `claude-opus-5-5` |", "<!--\n| Planner / model | Planner session 7 / `claude-opus-5-5` |\n-->", "missing required marker: | Planner / model |"),
+    ],
+)
+def test_a_6_0_0_field_a_reader_does_not_see_correctly_fails(tmp_path: Path, old: str, new: str, needle: str) -> None:
+    text = v6_plan()
+    assert old in text, old
+    text = text.replace(old, new, 1)
+    if "missing required marker" in needle:
+        text = text.replace("## Decisions\n", "Fields `| Planner / model |` and `| Created / revised |` are above.\n\n## Decisions\n", 1)
+    errors = v6_errors(tmp_path, text)
+    assert any(needle in error for error in errors), errors
+
+
+@pytest.mark.parametrize("wrap", [("<!--\n", "-->\n"), ("~~~\n", "~~~\n"), ("````text\n", "````\n")])
+def test_a_hidden_or_fenced_decisions_section_does_not_count(tmp_path: Path, wrap: tuple[str, str]) -> None:
+    text = v6_plan()
+    decisions = re.search(r"(?ms)^## Decisions\n.*?(?=^## 1\. Objective)", text).group(0)
+    errors = v6_errors(tmp_path, text.replace(decisions, wrap[0] + decisions + wrap[1] + "\n", 1))
+    assert any("missing required section: Decisions" in error for error in errors), errors
+
+
+def test_an_open_decision_under_closed_decisions_fails(tmp_path: Path) -> None:
+    text = v6_plan().replace("| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |\n",
+                             "| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |\n\n#### PD-3: Hidden question\n", 1)
+    assert any("must not hold '####' entries" in error for error in v6_errors(tmp_path, text))
+
+
+def test_a_markdown_link_in_a_closed_decision_is_not_a_placeholder(tmp_path: Path) -> None:
+    text = v6_plan().replace("| Builder / pull request #1 |", "| Owner / [O107](../evidence/gate-ledger.md) |", 1)
+    assert v6_errors(tmp_path, text) == []

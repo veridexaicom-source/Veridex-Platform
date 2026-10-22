@@ -75,17 +75,24 @@ V6_MARKERS = (
     "### Closed Decisions",
 )
 PLANNER_MODEL = "claude-opus-5-5"
-MODEL_ID = re.compile(r"claude-[a-z0-9.-]+", re.IGNORECASE)
+# The whole cell: an identity, then exactly the model. Review proves the model actually used.
+PLANNER_VALUE = re.compile(r"[^|/\[\]`]*[^\s|/\[\]`][^|/\[\]`]* / `?claude-opus-5-5`?(?: \(Claude Opus 5\.5\))?")
 UTC_TIME = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC"
-CREATED_REVISED = re.compile(rf"^({UTC_TIME}) / ({UTC_TIME})$")
+CREATED_REVISED = re.compile(rf"({UTC_TIME}) / ({UTC_TIME})")
 DECISION_ID = re.compile(r"^PD-[1-9]\d*$")
 OPTIONS_HEADER = ["Option", "What it means", "Ramifications (benefits, costs, risks, reversibility)"]
 CLOSED_HEADER = ["ID", "Decision", "Chosen option", "Decided by / binding record", "Closed (UTC)"]
 DELIMITER = re.compile(r":?-{3,}:?")
+PLACEHOLDER = re.compile(r"\[[^\]\n]*\](?!\()")  # a bracketed template placeholder, not a Markdown link
+TABLE_LINE = re.compile(r"^ {0,3}\|")  # GFM renders a row with up to three leading spaces
 
 
 def cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def is_delimiter(row: list[str]) -> bool:
+    return all(DELIMITER.fullmatch(cell) for cell in row)
 
 
 def tables(block: str) -> list[tuple[list[str], list[list[str]]]]:
@@ -93,13 +100,19 @@ def tables(block: str) -> list[tuple[list[str], list[list[str]]]]:
     found: list[tuple[list[str], list[list[str]]]] = []
     run: list[list[str]] = []
     for line in [*block.splitlines(), ""]:
-        if line.lstrip().startswith("|"):
+        if TABLE_LINE.match(line):
             run.append(cells(line))
             continue
-        if len(run) >= 2 and all(DELIMITER.fullmatch(cell) for cell in run[1]):
-            found.append((run[0], run[2:]))
+        if len(run) >= 2 and is_delimiter(run[1]):
+            found.append((run[0], [row for row in run[2:] if not is_delimiter(row)]))
         run = []
     return found
+
+
+def visible(text: str) -> str:
+    """The text a reader sees: HTML comments and backtick or tilde fences removed."""
+    text = re.sub(r"(?s)<!--.*?(?:-->|\Z)", "", text)
+    return re.sub(r"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", text)
 
 
 def utc_time(value: str) -> datetime | None:
@@ -110,8 +123,9 @@ def utc_time(value: str) -> datetime | None:
 
 
 def control_values(text: str, field: str) -> list[str]:
-    rows = [cells(line) for line in text.splitlines() if line.startswith(f"| {field} |")]
-    return [row[1] if len(row) == 2 else "|".join(row[1:]) or "" for row in rows]
+    row = re.compile(rf"^ {{0,3}}\|[ \t]*{re.escape(field)}[ \t]*\|")
+    rows = [cells(line) for line in text.splitlines() if row.match(line)]
+    return ["|".join(row[1:]) for row in rows]
 
 
 def subsections(block: str, heading: str) -> list[str]:
@@ -134,6 +148,8 @@ def check_open_decisions(body: str, seen: dict[str, str], errors: list[str]) -> 
         if decision in seen:
             errors.append(f"decision {decision} appears more than once")
         seen[decision] = "open"
+        if PLACEHOLDER.search(entry):
+            errors.append(f"open decision {decision} still holds a template placeholder such as {PLACEHOLDER.search(entry).group(0)}")
         for field in ("Decider", "Needed by"):
             if not re.search(rf"(?m)^- {field}:[ \t]*\S", rest):
                 errors.append(f"open decision {decision} must state '- {field}: ...'")
@@ -157,6 +173,8 @@ def check_open_decisions(body: str, seen: dict[str, str], errors: list[str]) -> 
 
 
 def check_closed_decisions(body: str, seen: dict[str, str], errors: list[str]) -> None:
+    if re.search(r"(?m)^####[ \t]", body):
+        errors.append("Closed Decisions must not hold '####' entries; an open decision belongs under Open Decisions")
     closed = [rows for header, rows in tables(body) if header == CLOSED_HEADER]
     rows = [row for table in closed for row in table]
     none_closed = re.search(r"(?m)^None closed\.[ \t]*$", body) is not None
@@ -166,6 +184,8 @@ def check_closed_decisions(body: str, seen: dict[str, str], errors: list[str]) -
         if len(row) != 5 or not all(row):
             errors.append(f"closed decision row must fill exactly five cells: {' | '.join(row)}")
             continue
+        if any(PLACEHOLDER.search(cell) for cell in row):
+            errors.append(f"closed decision row still holds a template placeholder: {' | '.join(row)}")
         if not DECISION_ID.match(row[0]):
             errors.append(f"closed decision ID must be PD-<n>: {row[0]}")
         elif row[0] in seen:
@@ -176,20 +196,25 @@ def check_closed_decisions(body: str, seen: dict[str, str], errors: list[str]) -
             errors.append(f"closed decision {row[0]} must give its closed time as YYYY-MM-DD HH:MM UTC")
 
 
+def v6_marker_present(text: str, marker: str) -> bool:
+    if marker.startswith("|"):
+        return bool(control_values(text, marker.strip("| ")))
+    return re.search(rf"(?m)^{re.escape(marker)}[ \t]*$", text) is not None
+
+
 def check_v6_values(text: str) -> list[str]:
     """Value checks for a real 6.0.0 packet; the template's placeholders get the marker checks only."""
     errors: list[str] = []
     for value in control_values(text, "Created / revised"):
-        match = CREATED_REVISED.match(value.replace("`", ""))
+        match = CREATED_REVISED.fullmatch(value.replace("`", ""))
         created, revised = (utc_time(match.group(1)), utc_time(match.group(2))) if match else (None, None)
         if created is None or revised is None:
             errors.append(f"Created / revised must be 'YYYY-MM-DD HH:MM UTC / YYYY-MM-DD HH:MM UTC' with real dates and times: {value}")
         elif revised < created:
             errors.append(f"Created / revised: the revised time is earlier than the created time: {value}")
     for value in control_values(text, "Planner / model"):
-        models = {model.lower() for model in MODEL_ID.findall(value)}
-        if models != {PLANNER_MODEL} or "[" in value:
-            errors.append(f"Planner / model must name the planner and the model {PLANNER_MODEL} and no other: {value}")
+        if not PLANNER_VALUE.fullmatch(value):
+            errors.append(f"Planner / model must be '<planner identity> / `{PLANNER_MODEL}`' and nothing else: {value}")
     blocks = re.findall(r"(?ms)^##[ \t]+Decisions[ \t]*$(.*?)(?=^##[ \t]|\Z)", text)
     if not blocks:
         errors.append("missing required section: Decisions")
@@ -262,8 +287,9 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
         return ["canonical scaffold is missing or malformed"]
 
     errors: list[str] = []
-    versions = control_values(text, "Standard version")
-    current = bool(versions) and all(CURRENT_VERSION in version for version in versions)
+    shown = visible(text)  # 6.0.0 fields count only where a reader sees them
+    versions = control_values(shown, "Standard version")
+    current = bool(versions) and all(version == CURRENT_VERSION for version in versions)
     if require_canonical and "| Standard version |" not in text:
         errors.append("new plan must declare the canonical Standard version")
     elif require_canonical and not current:
@@ -311,12 +337,15 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
         for marker in CANONICAL_MARKERS:
             if marker not in text:
                 errors.append(f"canonical-standard plan missing required marker: {marker}")
-    if canonical and any(CURRENT_VERSION in version for version in versions):
+    loose = [version for version in versions if "6.0.0" in version and version != CURRENT_VERSION]
+    if loose:
+        errors.append(f"Standard version must be exactly {CURRENT_VERSION} for a 6.0.0 plan: {loose[0]}")
+    if canonical and any("6.0.0" in version for version in versions):
         for marker in V6_MARKERS:
-            if marker not in text:
+            if not v6_marker_present(shown, marker):
                 errors.append(f"6.0.0 plan missing required marker: {marker}")
         if not scaffold:
-            errors.extend(check_v6_values(text))
+            errors.extend(check_v6_values(shown))
     return errors
 
 

@@ -291,8 +291,10 @@ decision-ledger rows; acceptance names finding, scope, owner, expiry,
 compensating control, and closure condition.
 
 The plan review confirms from session provenance that the Planner ran on
-`claude-opus-5-5`, and that every open decision gives real options, their
-ramifications, and a recommendation.
+`claude-opus-5-5`, that every open decision gives real options, their
+ramifications, and a recommendation, and that every closed decision cites a
+binding record that exists and binds (an owner-merged ledger row where
+`AGENTS.md` requires one).
 
 Tier A and security-controlling paths require an independent security review.
 The optional Agent-Team profile defines stricter roles, tier caps, budgets,
