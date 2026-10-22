@@ -219,7 +219,7 @@ def test_activation_row_must_not_hide_text_in_an_html_comment(tmp_path: Path) ->
 
 def test_activation_row_must_link_the_pull_request(tmp_path: Path) -> None:
     root = fixture(tmp_path)
-    edit_ledger(root, lambda text: text.replace(validator.ACTIVATION_ROW_PR, "https://example.invalid/pull/694", 1))
+    edit_ledger(root, lambda text: text.replace(validator.ACTIVATION_ROW_PR, "https://example.invalid/pull/728", 1))
     assert errors_for(root, "Decided by cell must link")
 
 
@@ -234,7 +234,9 @@ def test_a_longer_pull_request_number_is_not_the_link(tmp_path: Path) -> None:
 
 def test_activation_row_must_stay_owner_only(tmp_path: Path) -> None:
     root = fixture(tmp_path)
-    edit_ledger(root, lambda text: text.replace(validator.ACTIVATION_ROW_END, "An agent may merge it.", 1))
+    # Edit the activation row itself: an earlier activation row (O90) ends with the same sentence.
+    row = activation_row(root)
+    replace_row(root, row.replace(validator.ACTIVATION_ROW_END, "An agent may merge it.", 1))
     assert errors_for(root, "must state that it is owner-only")
 
 

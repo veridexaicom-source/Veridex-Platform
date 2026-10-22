@@ -107,10 +107,10 @@ REQUIRED = {
 # append-only, so later rows follow it, and the row takes whichever ID is next
 # when the owner merges. Its other cells are pinned, so an edit after review
 # needs a reviewed change to this validator.
-ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #PRNUM."
-ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/PRNUM"
+ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
+ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "ROW_PIN"
+ACTIVATION_ROW_SHA256 = "55304e2b4ff782836f24f2ecba9e3d8084ee9cb9f5285f09b03b813221dd8865"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 
@@ -208,7 +208,7 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
     if ACTIVATION_ROW_TEXT not in decision:
         errors.append(f"{ledger}: the activation sentence must be in the Decision cell")
     if not re.search(re.escape(ACTIVATION_ROW_PR) + r"(?!\d)", decided_by):
-        errors.append(f"{ledger}: the activation row's Decided by cell must link pull request #PRNUM")
+        errors.append(f"{ledger}: the activation row's Decided by cell must link pull request #728")
     if not decided_by.endswith(ACTIVATION_ROW_END):
         errors.append(f"{ledger}: the activation row must state that it is owner-only")
     roles = profile_roles(text["profile"])
