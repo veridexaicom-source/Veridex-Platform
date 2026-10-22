@@ -1,0 +1,29 @@
+schema: 1
+plan: CAPABILITY-SPEC-CS1B-PLAN
+scopes: [CSB]
+entries:
+  - id: D.CSB.1
+    title: Catalog test over the CS-1a catalog and units.yaml
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
+  - id: D.CSB.2
+    title: Standard 6.0.0 capability and function map requirement
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
+  - id: EG.CSB.1
+    title: Catalog test passes the baseline and fails 8 broken variants
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
+  - id: EG.CSB.2
+    title: 6.0.0 adds the map requirement and no other obligation
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
+  - id: EG.CSB.3
+    title: Hand-written map reproduced by an independent reviewer
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
