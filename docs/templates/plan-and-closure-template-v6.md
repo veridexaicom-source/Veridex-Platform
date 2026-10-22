@@ -43,7 +43,8 @@ Decisions still to be made. Write `None open.` when there are none.
 - Recommended: Option [A or B] — [reason]. The recommendation does not decide.
 
 ### Closed Decisions
-Decisions already made. Write `None closed.` when there are none.
+Decisions already made. Write `None closed.` when there are none. A row keeps
+the open decision's ID and repeats its question word for word.
 
 | ID | Decision | Chosen option | Decided by / binding record | Closed (UTC) |
 | --- | --- | --- | --- | --- |

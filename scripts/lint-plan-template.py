@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
-import os
 import re
 import subprocess
 import sys
@@ -252,6 +251,10 @@ def check_against_base(path: Path, raw: str, shown: str, base: str) -> list[str]
     def git(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(["git", "-C", str(REPO_ROOT), *args], capture_output=True, text=True, encoding="utf-8")
 
+    try:
+        git("--version")
+    except OSError as exc:
+        return [f"git is unavailable ({exc}); the 6.0.0 revision rules cannot be checked"]
     if git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
         return [f"base revision {base} is not a commit; the 6.0.0 revision rules cannot be checked"]
     try:
@@ -267,6 +270,9 @@ def check_against_base(path: Path, raw: str, shown: str, base: str) -> list[str]
     if not any(version == CURRENT_VERSION for version in control_values(before, "Standard version")):
         return []  # the earlier revision was not a 6.0.0 packet
     errors: list[str] = []
+    versions = control_values(shown, "Standard version")
+    if not versions or any(version != CURRENT_VERSION for version in versions):
+        return [f"a plan that declared {CURRENT_VERSION} must keep declaring it, in visible Standard version rows only"]
     old, new = decision_index(before), decision_index(shown)
     for decision, (state, question) in old.items():
         if decision not in new:
@@ -383,7 +389,7 @@ def check(path: Path, require_canonical: bool = False, base: str | None = None) 
         errors.append("new plan must declare the canonical Standard version")
     elif require_canonical and not current:
         errors.append(f"new plan must declare {CURRENT_VERSION} in every Standard version row")
-    heading_matches = list(re.finditer(r"(?m)^##\s+(?:\d+\.\s+)?(.+?)\s*$", text))
+    heading_matches = list(re.finditer(r"(?m)^##[ \t]+(?:\d+\.[ \t]+)?(\S(?:[^\n]*\S)?)[ \t]*$", text))
     heading_counts: dict[str, int] = {}
     for match in heading_matches:
         heading = match.group(1).strip()
@@ -444,8 +450,8 @@ def check(path: Path, require_canonical: bool = False, base: str | None = None) 
             for line in hidden_v6_lines(raw, shown):
                 errors.append(f"6.0.0 field or decision line is hidden by an HTML comment or code fence; move it out: {line}")
             errors.extend(check_v6_values(shown))
-            if base:
-                errors.extend(check_against_base(path, raw, shown, base))
+    if base and not scaffold:
+        errors.extend(check_against_base(path, raw, shown, base))
     return errors
 
 
@@ -458,8 +464,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--base",
-        default=os.environ.get("BASE_SHA") or None,
-        help="Earlier revision for the 6.0.0 revision rules; defaults to $BASE_SHA, which CI sets on pull requests",
+        default=None,
+        help="Earlier revision for the 6.0.0 revision rules; CI passes the pull request base, or HEAD^ on a push",
     )
     parser.add_argument("paths", nargs="*", help="Changed files to inspect")
     args = parser.parse_args()

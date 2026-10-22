@@ -243,7 +243,7 @@ jobs:
           base=${BASE_SHA:-HEAD^}
           mapfile -d '' -t changed < <(git -c core.quotePath=false diff --name-only -z --diff-filter=AM "$base" "$HEAD_SHA" -- 'docs/*.md' 'docs/**/*.md')
           mapfile -d '' -t added < <(git -c core.quotePath=false diff --name-only -z --diff-filter=A "$base" "$HEAD_SHA" -- 'docs/*.md' 'docs/**/*.md')
-          python3 scripts/lint-plan-template.py "${changed[@]}"
+          python3 scripts/lint-plan-template.py --base "$base" "${changed[@]}"
           python3 scripts/lint-plan-template.py --require-canonical "${added[@]}"
           python3 scripts/lint-plan-integrity.py "${changed[@]}"
 

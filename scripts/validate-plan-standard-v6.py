@@ -29,12 +29,12 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "66ec92d6a4994216c6eda8fe84e5533f507e96cc4d2cf0c73a176fad4afec8be",
+    "standard": "ec11a86b97832c4bf45c1f7985939e1842098bea6dc17df1cc46878e0b05a343",
     "archive": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive_4": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
     "template_5": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
     "profile_5": "be4606304b4ffae10cfe1440c0b4be5106cf82b1a8b5ebc1ffd2757ccf299409",
-    "template": "44ac784d262f371ca1d770e7fef49d9f847efcd756862a1af12973d3e4df85d2",
+    "template": "863ad9a468679cb1a21a54f16b3913c748a5529fe9b2a7b1ec327f3c10c5d20b",
     "profile": "8d6874b5123797dc027e295a40f7140a465d1c7b78c7207caa172cbeda96653f",
 }
 # The 5.0.0 archive is the exact 5.0.0 standard, so its pin is the old standard pin.
@@ -118,7 +118,7 @@ PRIOR_ACTIVATION_ROWS = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "fe258f48e767fbc7ce304c3f1ab84bef8be7fdba36e1b30f376a0c8271152f6d"
+ACTIVATION_ROW_SHA256 = "0d89127337c2e6ddb455bfff114666eece30f4621dce1667fa035b3e140a06bc"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 

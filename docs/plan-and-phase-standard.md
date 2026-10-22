@@ -9,7 +9,7 @@
 | Status | `ACTIVE` upon the repository owner's merge of this activation pull request; scoped exceptions are recorded only in the binding ledger rows |
 | Owner | Platform Engineering |
 | Approver | Repository owner, by merging the activation pull request under Section 12 |
-| Created / revised | 2026-10-22 15:02 UTC / 2026-10-22 15:02 UTC |
+| Created / revised | 2026-10-22 15:02 UTC / 2026-10-22 17:30 UTC |
 | Effective date | UTC committer time of the owner-merged activation pull request |
 | Supersedes | 5.0.0, preserved at [`archive/plan-and-phase-standard-5.0.0.md`](archive/plan-and-phase-standard-5.0.0.md) with its template and profile files ending `-v5.md`; from activation their Status lines are historical and 5.0.0 has no authority |
 | Prior standard | [`archive/plan-and-phase-standard-5.0.0.md`](archive/plan-and-phase-standard-5.0.0.md) |

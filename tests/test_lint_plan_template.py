@@ -297,7 +297,7 @@ def test_ci_command_is_the_one_the_workflow_runs() -> None:
         assert "--no-renames" not in command and "-M" not in command and "-C" not in command
         assert "--find-renames" not in command and "--find-copies" not in command and "diff.renames" not in command
     workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert 'lint-plan-template.py "${changed[@]}"' in workflow
+    assert 'lint-plan-template.py --base "$base" "${changed[@]}"' in workflow
     assert "lint-plan-template.py --require-canonical" in workflow and 'lint-plan-integrity.py "${changed[@]}"' in workflow
 
 
@@ -420,7 +420,7 @@ def test_a_6_0_0_plan_missing_a_new_field_fails(tmp_path: Path, marker: str) -> 
         ("2026-10-21 10:00 UTC |", "yesterday |", "must give its closed time"),
         ("| PD-2 | Which port? | B |", "| PD-2 | Which port? |  |", "must fill exactly five cells"),
         ("Decisions still to be made. Write `None open.` when there are none.", "None open.", "not both"),
-        ("Decisions already made. Write `None closed.` when there are none.", "None closed.", "not both"),
+        ("Decisions already made. Write `None closed.` when there are none.", "None closed.\n", "not both"),
         ("## Decisions\n", "## Choices\n", "missing required section: Decisions"),
     ],
 )
@@ -613,4 +613,46 @@ def test_a_plan_added_in_the_change_has_no_base_rules(tmp_path: Path, monkeypatc
 def test_the_ci_step_gives_the_linter_its_base() -> None:
     step = Path(".github/workflows/ci.yml").read_text(encoding="utf-8").split("- name: Validate changed plans and phases", 1)[1].split("- name:", 1)[0]
     assert "BASE_SHA: ${{ github.event.pull_request.base.sha }}" in step
-    assert 'python3 scripts/lint-plan-template.py "${changed[@]}"' in step
+    assert 'base=${BASE_SHA:-HEAD^}' in step
+    assert 'python3 scripts/lint-plan-template.py --base "$base" "${changed[@]}"' in step
+
+
+# Review pass 3: a 6.0.0 plan cannot leave the 6.0.0 rules to get past the base comparison.
+@pytest.mark.parametrize(
+    "downgrade",
+    [
+        lambda text: text.replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", "`VERIDEX-PLAN-STANDARD` 5.0.0 |", 1),
+        lambda text: text.replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", "`VERIDEX-PLAN-STANDARD` 6.0.O |", 1),
+        lambda text: re.sub(r"(?m)^(\| Standard version \|.*)$", "<!--\n\\1\n-->", text, count=1),
+    ],
+)
+def test_a_6_0_0_plan_that_stops_declaring_6_0_0_fails(tmp_path: Path, monkeypatch, downgrade) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    base = commit(repo, plan, v6_plan())
+    text = downgrade(v6_plan().replace("| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |\n", "None closed.\n"))
+    plan.write_text(text, encoding="utf-8", newline="\n")
+    errors = lint_plan_template.check(plan, base=base)
+    assert any("must keep declaring it" in error for error in errors), errors
+
+
+def test_a_missing_git_fails_with_a_message(tmp_path: Path, monkeypatch) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    base = commit(repo, plan, v6_plan())
+
+    def no_git(*args, **kwargs):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(lint_plan_template.subprocess, "run", no_git)
+    errors = lint_plan_template.check(plan, base=base)
+    assert any("git is unavailable" in error for error in errors), errors
+
+
+def test_a_whitespace_padded_heading_is_linear(tmp_path: Path) -> None:
+    import time
+
+    candidate = tmp_path / "docs" / "padded-plan.md"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("## Objective" + " \t" * 200_000 + "x\n", encoding="utf-8")
+    start = time.monotonic()
+    lint_plan_template.check(candidate)
+    assert time.monotonic() - start < 5
