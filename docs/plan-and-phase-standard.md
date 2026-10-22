@@ -316,7 +316,9 @@ Validators prove structure and binding, not semantic truth:
   required stage records, and mutation-test results;
 - compatibility pointers that contain no independent policy; and
 - the Section 1 packet fields: UTC created and revised times, the declared
-  planner model, and the structure of open and closed decisions.
+  planner model, and the structure of open and closed decisions; and,
+  against the plan's previous revision, that no decision ID is deleted or
+  reused, no closed decision reopens, and the revised time moves forward.
 
 Independent review or live evidence proves production equivalence, actual
 independence, the planner's actual model, valid current-session

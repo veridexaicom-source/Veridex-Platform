@@ -482,3 +482,135 @@ def test_an_open_decision_under_closed_decisions_fails(tmp_path: Path) -> None:
 def test_a_markdown_link_in_a_closed_decision_is_not_a_placeholder(tmp_path: Path) -> None:
     text = v6_plan().replace("| Builder / pull request #1 |", "| Owner / [O107](../evidence/gate-ledger.md) |", 1)
     assert v6_errors(tmp_path, text) == []
+
+
+# Review pass 2: Markdown that renders but that visible() drops must fail, not be skipped.
+AFTER_RECOMMENDED = "- Recommended: Option A — cheaper to reverse. The recommendation does not decide.\n"
+
+
+@pytest.mark.parametrize(
+    "insert",
+    [
+        "\nWe never write `<!--` in rows.\n\n#### PD-3: Do we skip options?\n- Decider: owner\n\nNo options.\n\nAnd `-->` closes nothing.\n",
+        "\nWe never write `<!--` in rows.\n\n| Planner / model | X / `claude-sonnet-5-5` |\n| --- | --- |\n\nAnd `-->` closes nothing.\n",
+        "\n```text\nexample\n````\n\n#### PD-3: Do we skip options?\n- Decider: owner\n\n<div>\n\n```\n\n</div>\n",
+    ],
+)
+def test_a_decision_line_hidden_from_the_linter_but_shown_to_a_reader_fails(tmp_path: Path, insert: str) -> None:
+    text = v6_plan()
+    assert AFTER_RECOMMENDED in text
+    errors = v6_errors(tmp_path, text.replace(AFTER_RECOMMENDED, AFTER_RECOMMENDED + insert, 1), require_canonical=True)
+    assert any("is hidden by an HTML comment or code fence" in error for error in errors), errors
+
+
+def test_an_unclosed_inline_comment_in_closed_decisions_fails(tmp_path: Path) -> None:
+    text = v6_plan().replace("### Closed Decisions\n", "### Closed Decisions\nWe never write `<!--` here.\n", 1)
+    errors = v6_errors(tmp_path, text, require_canonical=True)
+    assert any("is hidden by an HTML comment or code fence" in error for error in errors), errors
+
+
+def test_a_huge_planner_cell_fails_fast(tmp_path: Path) -> None:
+    import time
+
+    text = v6_plan().replace("Planner session 7 / `claude-opus-5-5`", "a" * 100_000 + " /", 1)
+    start = time.monotonic()
+    errors = v6_errors(tmp_path, text)
+    assert time.monotonic() - start < 5
+    assert any("longer than" in error or "Planner / model" in error for error in errors)
+
+
+# Security pass 2: invisible or look-alike characters, the base comparison, slow patterns.
+@pytest.mark.parametrize("dot", ["6.\u200b0.0", "6\u24240.0", "\uff16.0.0"])
+def test_a_version_with_hidden_or_look_alike_characters_fails(tmp_path: Path, dot: str) -> None:
+    text = v6_plan().replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", f"`VERIDEX-PLAN-STANDARD` {dot} |", 1)
+    text = text.replace("Planner session 7 / `claude-opus-5-5`", "Planner / `gpt-9`", 1)
+    errors = v6_errors(tmp_path, text)
+    assert any("plain ASCII characters only" in error for error in errors), errors
+
+
+def test_a_long_bracket_run_in_a_title_fails_fast(tmp_path: Path) -> None:
+    import time
+
+    text = v6_plan().replace("#### PD-1: Which store holds the queue?", "#### PD-1: " + "[" * 200_000, 1)
+    start = time.monotonic()
+    errors = v6_errors(tmp_path, text)
+    assert time.monotonic() - start < 5
+    assert errors
+
+
+def git_repo(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    for args in (["init", "-q"], ["config", "user.email", "test@example.invalid"], ["config", "user.name", "test"]):
+        subprocess.run(["git", "-C", str(repo), *args], check=True)
+    monkeypatch.setattr(lint_plan_template, "REPO_ROOT", repo)
+    return repo, repo / "docs" / "queue-plan.md"
+
+
+def commit(repo: Path, plan: Path, text: str) -> str:
+    plan.write_text(text, encoding="utf-8", newline="\n")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "x"], check=True)
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+
+REVISED = "2026-10-22 09:15 UTC / 2026-10-22 15:02 UTC"
+LATER = "2026-10-22 09:15 UTC / 2026-10-23 08:00 UTC"
+
+
+@pytest.mark.parametrize(
+    ("change", "needle"),
+    [
+        (lambda text: text.replace("| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |\n", "None closed.\n").replace(REVISED, LATER), "decision PD-2 was deleted"),
+        (lambda text: text.replace("| PD-2 | Which port? |", "| PD-2 | Which region? |").replace(REVISED, LATER), "PD-2 changed its question"),
+        (lambda text: text.replace("Which store holds the queue?", "Which cache?").replace(REVISED, LATER), "PD-1 changed its question"),
+        (lambda text: text.replace("### Closed Decisions\nDecisions already made.", "### Closed Decisions\nDecisions already made. Edited."), "move the revised time forward"),
+        (lambda text: text.replace(REVISED, "2026-10-21 09:15 UTC / 2026-10-23 08:00 UTC"), "created time must not change"),
+    ],
+)
+def test_a_revision_that_breaks_the_decision_or_time_rules_fails(tmp_path: Path, monkeypatch, change, needle: str) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    base = commit(repo, plan, v6_plan())
+    plan.write_text(change(v6_plan()), encoding="utf-8", newline="\n")
+    errors = lint_plan_template.check(plan, base=base)
+    assert any(needle in error for error in errors), errors
+
+
+def test_a_proper_revision_passes_the_base_comparison(tmp_path: Path, monkeypatch) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    base = commit(repo, plan, v6_plan())
+    # PD-1 closes under the same ID and question, and the revised time moves forward.
+    text = re.sub(r"(?ms)^#### PD-1.*?(?=^### Closed Decisions)", "None open.\n\n", v6_plan())
+    text = text.replace("| PD-2 | Which port? |", "| PD-1 | Which store holds the queue? | A | Owner / pull request #2 | 2026-10-23 07:00 UTC |\n| PD-2 | Which port? |")
+    plan.write_text(text.replace(REVISED, LATER), encoding="utf-8", newline="\n")
+    assert lint_plan_template.check(plan, base=base) == []
+
+
+def test_a_closed_decision_may_not_reopen(tmp_path: Path, monkeypatch) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    base = commit(repo, plan, v6_plan())
+    text = v6_plan().replace("| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |\n", "None closed.\n")
+    text = text.replace("### Closed Decisions", "#### PD-2: Which port?\n- Decider: owner\n- Needed by: D.QUEUE.3\n\n| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |\n| --- | --- | --- |\n| A | 80 | Plain |\n| B | 443 | TLS |\n\n- Recommended: Option B \u2014 encrypted.\n\n### Closed Decisions", 1)
+    plan.write_text(text.replace(REVISED, LATER), encoding="utf-8", newline="\n")
+    errors = lint_plan_template.check(plan, base=base)
+    assert any("was closed and is open again" in error for error in errors), errors
+
+
+def test_an_unknown_base_fails_closed(tmp_path: Path, monkeypatch) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    commit(repo, plan, v6_plan())
+    errors = lint_plan_template.check(plan, base="0" * 40)
+    assert any("is not a commit" in error for error in errors), errors
+
+
+def test_a_plan_added_in_the_change_has_no_base_rules(tmp_path: Path, monkeypatch) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    base = commit(repo, repo / "docs" / "other.md", "# Notes\n")
+    plan.write_text(v6_plan(), encoding="utf-8", newline="\n")
+    assert lint_plan_template.check(plan, base=base, require_canonical=True) == []
+
+
+def test_the_ci_step_gives_the_linter_its_base() -> None:
+    step = Path(".github/workflows/ci.yml").read_text(encoding="utf-8").split("- name: Validate changed plans and phases", 1)[1].split("- name:", 1)[0]
+    assert "BASE_SHA: ${{ github.event.pull_request.base.sha }}" in step
+    assert 'python3 scripts/lint-plan-template.py "${changed[@]}"' in step

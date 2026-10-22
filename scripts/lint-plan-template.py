@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import os
 import re
+import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 
@@ -83,8 +86,18 @@ DECISION_ID = re.compile(r"^PD-[1-9]\d*$")
 OPTIONS_HEADER = ["Option", "What it means", "Ramifications (benefits, costs, risks, reversibility)"]
 CLOSED_HEADER = ["ID", "Decision", "Chosen option", "Decided by / binding record", "Closed (UTC)"]
 DELIMITER = re.compile(r":?-{3,}:?")
-PLACEHOLDER = re.compile(r"\[[^\]\n]*\](?!\()")  # a bracketed template placeholder, not a Markdown link
+PLACEHOLDER = re.compile(r"\[[^\[\]\n]*\](?!\()")  # a bracketed template placeholder, not a Markdown link
 TABLE_LINE = re.compile(r"^ {0,3}\|")  # GFM renders a row with up to three leading spaces
+# Lines the 6.0.0 checks rely on. visible() is not CommonMark, so a line it drops may still
+# render; such a plan is refused rather than linted on less than a reader sees.
+V6_LINE = re.compile(
+    r"^ {0,3}(?:\|[ \t]*(?:Planner / model|Created / revised|Standard version|PD-)"
+    r"|#{2,4}[ \t]+(?:Decisions|Open Decisions|Closed Decisions|PD-)"
+    r"|- (?:Decider|Needed by|Recommended):"
+    r"|None (?:open|closed)\.)"
+)
+MAX_PLANNER_CELL = 200  # bounds the planner regex on hostile input
+MAX_LINE = 2000  # a 6.0.0 field or decision line longer than this is refused before any regex
 
 
 def cells(line: str) -> list[str]:
@@ -140,7 +153,8 @@ def check_open_decisions(body: str, seen: dict[str, str], errors: list[str]) -> 
         errors.append("Open Decisions must hold either the line 'None open.' or '#### PD-<n>: question' entries, not both")
     for entry in entries:
         title, _, rest = entry.partition("\n")
-        match = re.fullmatch(r"(PD-[1-9]\d*):[ \t]*(\S.*?)[ \t]*", title)
+        title = title.rstrip()
+        match = re.fullmatch(r"(PD-[1-9]\d*):[ \t]*(\S.*)", title)
         if not match:
             errors.append(f"open decision heading must be 'PD-<n>: question': {title.strip()}")
             continue
@@ -196,6 +210,80 @@ def check_closed_decisions(body: str, seen: dict[str, str], errors: list[str]) -
             errors.append(f"closed decision {row[0]} must give its closed time as YYYY-MM-DD HH:MM UTC")
 
 
+def hidden_v6_lines(raw: str, shown: str) -> list[str]:
+    """6.0.0 field or decision lines in the file that the linter's view does not contain."""
+    remaining: dict[str, int] = {}
+    for line in shown.splitlines():
+        if V6_LINE.match(line):
+            remaining[line] = remaining.get(line, 0) + 1
+    hidden: list[str] = []
+    for line in raw.splitlines():
+        if V6_LINE.match(line):
+            if remaining.get(line, 0):
+                remaining[line] -= 1
+            else:
+                hidden.append(line.strip())
+    return hidden
+
+
+def decision_index(shown: str) -> dict[str, tuple[str, str]]:
+    """Every PD-<n> in the Decisions sections as id -> (open or closed, question)."""
+    index: dict[str, tuple[str, str]] = {}
+    for block in re.findall(r"(?ms)^##[ \t]+Decisions[ \t]*$(.*?)(?=^##[ \t]|\Z)", shown):
+        for body in subsections(block, "Open Decisions"):
+            for match in re.finditer(r"(?m)^####[ \t]+(PD-[1-9]\d*):[ \t]*(\S.*)$", body):
+                index[match.group(1)] = ("open", match.group(2).strip())
+        for body in subsections(block, "Closed Decisions"):
+            for header, rows in tables(body):
+                if header == CLOSED_HEADER:
+                    index.update({row[0]: ("closed", row[1]) for row in rows if len(row) == 5})
+    return index
+
+
+def created_revised(shown: str) -> tuple[datetime, datetime] | None:
+    values = control_values(shown, "Created / revised")
+    match = CREATED_REVISED.fullmatch(values[0].replace("`", "")) if values else None
+    times = (utc_time(match.group(1)), utc_time(match.group(2))) if match else (None, None)
+    return None if None in times else times  # type: ignore[return-value]
+
+
+def check_against_base(path: Path, raw: str, shown: str, base: str) -> list[str]:
+    """Standard 6.0.0 Section 1 rules that need the previous revision of the same plan."""
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", "-C", str(REPO_ROOT), *args], capture_output=True, text=True, encoding="utf-8")
+
+    if git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        return [f"base revision {base} is not a commit; the 6.0.0 revision rules cannot be checked"]
+    try:
+        relative = path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return [f"{path} is outside the repository; the 6.0.0 revision rules cannot be checked"]
+    if git("cat-file", "-e", f"{base}:{relative}").returncode != 0:
+        return []  # added in this change: there is no earlier revision
+    shown_file = git("show", f"{base}:{relative}")
+    if shown_file.returncode != 0:
+        return [f"cannot read {relative} at {base}: the 6.0.0 revision rules cannot be checked"]
+    before = visible(without_fenced_code(shown_file.stdout))
+    if not any(version == CURRENT_VERSION for version in control_values(before, "Standard version")):
+        return []  # the earlier revision was not a 6.0.0 packet
+    errors: list[str] = []
+    old, new = decision_index(before), decision_index(shown)
+    for decision, (state, question) in old.items():
+        if decision not in new:
+            errors.append(f"decision {decision} was deleted; a decision moves from Open to Closed and is never removed")
+        elif new[decision][1] != question:
+            errors.append(f"decision {decision} changed its question; a new question needs a new PD ID")
+        elif state == "closed" and new[decision][0] != "closed":
+            errors.append(f"decision {decision} was closed and is open again; record a new decision instead")
+    times_before, times_after = created_revised(before), created_revised(shown)
+    if times_before and times_after and shown_file.stdout != raw:
+        if times_after[0] != times_before[0]:
+            errors.append("Created / revised: the created time must not change between revisions")
+        if times_after[1] <= times_before[1]:
+            errors.append("Created / revised: every revision must move the revised time forward")
+    return errors
+
+
 def v6_marker_present(text: str, marker: str) -> bool:
     if marker.startswith("|"):
         return bool(control_values(text, marker.strip("| ")))
@@ -213,7 +301,7 @@ def check_v6_values(text: str) -> list[str]:
         elif revised < created:
             errors.append(f"Created / revised: the revised time is earlier than the created time: {value}")
     for value in control_values(text, "Planner / model"):
-        if not PLANNER_VALUE.fullmatch(value):
+        if len(value) > MAX_PLANNER_CELL or not PLANNER_VALUE.fullmatch(value):
             errors.append(f"Planner / model must be '<planner identity> / `{PLANNER_MODEL}`' and nothing else: {value}")
     blocks = re.findall(r"(?ms)^##[ \t]+Decisions[ \t]*$(.*?)(?=^##[ \t]|\Z)", text)
     if not blocks:
@@ -273,7 +361,7 @@ def is_plan(path: Path, text: str) -> bool:
     return bool(re.search(r"(?im)^#(?:#)?\s+(?:phase\b|.*\bplan\b)", opening))
 
 
-def check(path: Path, require_canonical: bool = False) -> list[str]:
+def check(path: Path, require_canonical: bool = False, base: str | None = None) -> list[str]:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
@@ -282,6 +370,7 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
         return []
 
     scaffold = is_template(path) or path.resolve() == CANONICAL_STANDARD_PATH
+    raw = text
     text = validation_text(path, text)
     if not text:
         return ["canonical scaffold is missing or malformed"]
@@ -337,6 +426,9 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
         for marker in CANONICAL_MARKERS:
             if marker not in text:
                 errors.append(f"canonical-standard plan missing required marker: {marker}")
+    for version in versions:
+        if not version.isascii() or unicodedata.normalize("NFKC", version) != version:
+            errors.append(f"Standard version must use plain ASCII characters only: {version!r}")
     loose = [version for version in versions if "6.0.0" in version and version != CURRENT_VERSION]
     if loose:
         errors.append(f"Standard version must be exactly {CURRENT_VERSION} for a 6.0.0 plan: {loose[0]}")
@@ -345,7 +437,15 @@ def check(path: Path, require_canonical: bool = False) -> list[str]:
             if not v6_marker_present(shown, marker):
                 errors.append(f"6.0.0 plan missing required marker: {marker}")
         if not scaffold:
+            long_lines = [line for line in raw.splitlines() if len(line) > MAX_LINE and V6_LINE.match(line[:MAX_LINE])]
+            if long_lines:
+                errors.append(f"6.0.0 field or decision line is longer than {MAX_LINE} characters")
+                return errors
+            for line in hidden_v6_lines(raw, shown):
+                errors.append(f"6.0.0 field or decision line is hidden by an HTML comment or code fence; move it out: {line}")
             errors.extend(check_v6_values(shown))
+            if base:
+                errors.extend(check_against_base(path, raw, shown, base))
     return errors
 
 
@@ -356,6 +456,11 @@ def main() -> int:
         action="store_true",
         help="Require the canonical schema; use for newly added plan files",
     )
+    parser.add_argument(
+        "--base",
+        default=os.environ.get("BASE_SHA") or None,
+        help="Earlier revision for the 6.0.0 revision rules; defaults to $BASE_SHA, which CI sets on pull requests",
+    )
     parser.add_argument("paths", nargs="*", help="Changed files to inspect")
     args = parser.parse_args()
 
@@ -364,7 +469,7 @@ def main() -> int:
         path = Path(raw)
         if not path.is_file():
             continue
-        errors = check(path, require_canonical=args.require_canonical)
+        errors = check(path, require_canonical=args.require_canonical, base=args.base)
         if errors:
             failures[path] = errors
 

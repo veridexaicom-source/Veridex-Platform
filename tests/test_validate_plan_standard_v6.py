@@ -426,3 +426,14 @@ def test_an_earlier_activation_row_removed_or_duplicated_fails_closed(tmp_path: 
     root = fixture(tmp_path / "dup")
     edit_ledger(root, lambda ledger: ledger + "\n" + re.sub(r"^\| O\d+ \|", "| O9995 |", row) + "\n")
     assert errors_for(root, "found 2")
+
+
+@pytest.mark.parametrize("text", sorted(validator.PRIOR_ACTIVATION_ROWS))
+def test_an_earlier_activation_row_renumbered_or_moved_fails_closed(tmp_path: Path, text: str) -> None:
+    root = fixture(tmp_path)
+    row = next(line for line in (root / validator.FILES["ledger"]).read_text(encoding="utf-8").splitlines() if text in line)
+    edit_ledger(root, lambda ledger: ledger.replace(row, re.sub(r"^\| O\d+ \|", "| O9000 |", row), 1))
+    assert errors_for(root, "its terms are pinned")
+    root = fixture(tmp_path / "moved")
+    edit_ledger(root, lambda ledger: ledger.replace(row + "\n", "", 1) + "\nA paragraph.\n\n" + row + "\n")
+    assert errors_for(root, "must follow the previous table row directly")

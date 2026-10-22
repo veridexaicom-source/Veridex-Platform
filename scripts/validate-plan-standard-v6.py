@@ -29,7 +29,7 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "853ce76b8447124b2620983ceacc7dc36bc25ddf4efa46dececb2d245194dff4",
+    "standard": "66ec92d6a4994216c6eda8fe84e5533f507e96cc4d2cf0c73a176fad4afec8be",
     "archive": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive_4": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
     "template_5": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
@@ -106,10 +106,10 @@ REQUIRED = {
     ),
 }
 # Earlier activation rows that still hold live terms (O90: exceptions B, C and D, which
-# row O107 carries forward). Each stays pinned by its text and whole-row hash, as the
-# validator of its own version pinned it, so an edit to an expiry fails CI.
+# row O107 carries forward). Each is pinned by its text and the hash of every cell,
+# its ID included, and must stay a table row, so an edit, renumbering or move fails CI.
 PRIOR_ACTIVATION_ROWS = {
-    "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694.": "0c5acf0a733cf59cca6e07f9d9021e5b3482c150c1aeb761d04e0f2853af05dc",
+    "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694.": "5efbf7aa6941f948202fd987db8916ed16ca79f1bc79334f688a35ccf513a43f",
 }
 # The activation row is found by what it says, never by its ID: the ledger is
 # append-only, so later rows follow it, and the row takes whichever ID is next
@@ -118,7 +118,7 @@ PRIOR_ACTIVATION_ROWS = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "f0ee3fd91c0b9def33d9795e75345e95552cb457a34a89a5f56eb20e5d244d73"
+ACTIVATION_ROW_SHA256 = "fe258f48e767fbc7ce304c3f1ab84bef8be7fdba36e1b30f376a0c8271152f6d"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 
@@ -200,11 +200,15 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
     errors.extend(f"{ledger}: decision row {row_id} appears {n} times" for row_id, n in seen.items() if n > 1)
 
     for prior_text, prior_sha in PRIOR_ACTIVATION_ROWS.items():
-        prior = [line for _, line in rows if prior_text in line]
+        prior = [(number, line) for number, line in rows if prior_text in line]
         if len(prior) != 1:
             errors.append(f"{ledger}: exactly one decision row must say '{prior_text}', found {len(prior)}")
-        elif hashlib.sha256("\n".join(table_cells(prior[0])[1:]).encode("utf-8")).hexdigest() != prior_sha:
+            continue
+        number, line = prior[0]
+        if hashlib.sha256("\n".join(table_cells(line)).encode("utf-8")).hexdigest() != prior_sha:
             errors.append(f"{ledger}: the earlier activation row '{prior_text}' changed; its terms are pinned")
+        if number == 0 or not lines[number - 1].lstrip(" ").startswith("|"):
+            errors.append(f"{ledger}: the earlier activation row '{prior_text}' must follow the previous table row directly")
 
     found = [(number, line) for number, line in rows if ACTIVATION_ROW_TEXT in line]
     if len(found) != 1:
