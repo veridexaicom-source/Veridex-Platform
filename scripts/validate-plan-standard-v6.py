@@ -29,7 +29,7 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "aafece7e6d46bf3abc565b9fba9edbf306e1406919ec9e58f0787acfd02569a0",
+    "standard": "e1c2f98777fe67e6977213b3763e4ac5a8638c87026f676ffb57252264a9b360",
     "archive": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive_4": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
     "template_5": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
@@ -119,7 +119,7 @@ PRIOR_ACTIVATION_ROWS = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "cd9888a9e25aeb390952fa7d6f2ea74b1f0a88b80f5afbf02180c716f59efdec"
+ACTIVATION_ROW_SHA256 = "bd05020f73e97eecd4c7337d78878f67909d2838e890668b8ab8ff8b51592f02"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 

@@ -232,6 +232,7 @@ def norm(text: str) -> str:
     """What a reader takes a short piece of Markdown to say: markup, entities and spacing removed."""
     text = re.sub(r"<!--.*?-->", "", text[:MAX_LINE])
     text = unicodedata.normalize("NFKC", html.unescape(text))
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")  # invisible format characters
     return " ".join(re.sub(r"[*_`\\]", "", text).split()).casefold()
 
 
@@ -522,7 +523,7 @@ def check(path: Path, require_canonical: bool = False, base: str | None = None) 
     if not scaffold:
         errors.extend(check_field_forms(raw))
     for version in versions:
-        if not version.isascii() or unicodedata.normalize("NFKC", version) != version:
+        if "6.0.0" in norm(version) and (not version.isascii() or unicodedata.normalize("NFKC", version) != version):
             errors.append(f"Standard version must use plain ASCII characters only: {version!r}")
     loose = [version for version in versions if "6.0.0" in version and version != CURRENT_VERSION]
     if loose:

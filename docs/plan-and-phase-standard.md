@@ -9,7 +9,7 @@
 | Status | `ACTIVE` upon the repository owner's merge of this activation pull request; scoped exceptions are recorded only in the binding ledger rows |
 | Owner | Platform Engineering |
 | Approver | Repository owner, by merging the activation pull request under Section 12 |
-| Created / revised | 2026-10-22 15:02 UTC / 2026-10-22 20:30 UTC |
+| Created / revised | 2026-10-22 15:02 UTC / 2026-10-23 00:30 UTC |
 | Effective date | UTC committer time of the owner-merged activation pull request |
 | Supersedes | 5.0.0, preserved at [`archive/plan-and-phase-standard-5.0.0.md`](archive/plan-and-phase-standard-5.0.0.md) with its template and profile files ending `-v5.md`; from activation their Status lines are historical and 5.0.0 has no authority |
 | Prior standard | [`archive/plan-and-phase-standard-5.0.0.md`](archive/plan-and-phase-standard-5.0.0.md) |
@@ -82,8 +82,9 @@ A `PD-<n>` ID is unique within its packet and never reused. When a decision
 is made it moves from Open to Closed with the same ID; it is never deleted.
 Work that an open decision blocks does not start until that decision closes.
 Write Document control and Decisions in plain Markdown with the template's
-exact field names, headings and list markers: no HTML comments, code fences,
-character entities, backslash escapes or unusual spaces.
+exact field names, headings and list markers: no HTML comments, raw HTML,
+block quotes, link reference definitions, code fences, character entities,
+backslash escapes or unusual spaces.
 
 ## 2. One-unit lifecycle
 

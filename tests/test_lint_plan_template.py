@@ -520,7 +520,7 @@ def test_a_huge_planner_cell_fails_fast(tmp_path: Path) -> None:
 
 
 # Security pass 2: invisible or look-alike characters, the base comparison, slow patterns.
-@pytest.mark.parametrize("dot", ["6.\u200b0.0", "6\u24240.0", "\uff16.0.0"])
+@pytest.mark.parametrize("dot", ["6.\u200b0.0", "6\u20240.0", "\uff16.0.0"])
 def test_a_version_with_hidden_or_look_alike_characters_fails(tmp_path: Path, dot: str) -> None:
     text = v6_plan().replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", f"`VERIDEX-PLAN-STANDARD` {dot} |", 1)
     text = text.replace("Planner session 7 / `claude-opus-5-5`", "Planner / `gpt-9`", 1)
@@ -817,3 +817,14 @@ def test_a_slow_title_line_is_linear(tmp_path: Path) -> None:
     start = time.monotonic()
     lint_plan_template.check(candidate)
     assert time.monotonic() - start < 5
+
+
+def test_a_non_6_0_0_version_cell_may_hold_non_ascii_text(tmp_path: Path) -> None:
+    # Review pass 7: a 3.0.0 plan citing a section with a section sign must not newly fail.
+    text = v6_plan().replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", "`VERIDEX-PLAN-STANDARD` 3.0.0 (\u00a72) |", 1)
+    assert not any("plain ASCII characters only" in error for error in v6_errors(tmp_path, text))
+
+
+def test_a_6_0_0_version_cell_must_still_be_plain_ascii(tmp_path: Path) -> None:
+    text = v6_plan().replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", "`VERIDEX-PLAN-STANDARD` 6.0.0\u200b |", 1)
+    assert any("plain ASCII characters only" in error for error in v6_errors(tmp_path, text))
