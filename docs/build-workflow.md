@@ -1,166 +1,253 @@
 # Universal Build Workflow
 
-This is the repository-owned entry point for building one approved plan phase
-or unit. It is intentionally tool-neutral. Codex, Claude Code, Kilo Code,
-ChatGPT with repository access, humans, and other compatible harnesses use the
-same procedure.
+**Version:** 1.0 · **Created:** 2026-10-22 15:22 (UTC-4) · **Revised:** 2026-10-22 16:18 (UTC-4)
 
-The authoritative policy is the
-[Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md).
-If this entry point or a harness adapter conflicts with that standard, the
-standard controls.
+Repository-owned entry point for building one approved plan phase or unit. Tool-neutral: Codex, Claude Code, Kilo Code, ChatGPT with repository access, humans, and other approved harnesses follow the same procedure (AGENTS.md, Agent Roles Are Tool-Neutral).
 
-## Invocation contract
+The authoritative policy is the Canonical Plan, Phase, and Unit Build Standard. Repository authorization rules remain in AGENTS.md.
 
-Invoke the workflow with exactly one phase or unit identifier and, when it is
-not unambiguous from the repository, the governing plan path. Examples:
+This file is a procedure and compatibility pointer (standard §8): it restates rules only to make them easy to follow and adds no policy of its own.
 
-```text
+If it conflicts with the standard or AGENTS.md, they control.
+
+If no approved plan exists for the requested phase or unit, one is created using the framework in docs/plan-and-phase-standard.md before any build starts (§4 below).
+
+Section references: "standard §N" is docs/plan-and-phase-standard.md; "profile §N" is the optional Agent-Team Execution Profile, which applies only when a packet explicitly opts in.
+
+## 1. Invocation contract
+
+Invoke with exactly one phase or unit identifier and, when not unambiguous from the repository, the governing plan path:
+
+```
 build-phase Phase 6a from docs/Engineering Documents/example-plan.md
-build-phase Unit 15 from docs/governance/example-plan.md
+build-phase Unit 15 from docs/plans/example-plan.md
 ```
 
-Do not accept a range, `all`, or an implicit collection of phases. If the
-identifier is absent or ambiguous, stop before changing files and request the
-single missing value.
+Rules:
 
-## Authoritative inputs
+- Never accept a range, all, or an implicit collection (standard §2: one unit per invocation). Stop before changing files with outcome BLOCKED and request the single missing value. A missing identifier ends the run BLOCKED; it never waits open-ended and never guesses.
+- The plan path is required when the identifier matches more than one packet anywhere in the repository; otherwise it may be omitted.
 
-Read these inputs completely before implementation:
+## 2. Authoritative inputs
 
-1. `AGENTS.md` and every applicable descendant instruction file.
-2. `docs/plan-and-phase-standard.md`.
-3. The governing parent plan, selected phase or unit packet, and every section
-   that it incorporates by reference.
-4. Applicable ADRs, contracts, process definitions, security rules, and
-   repository validation commands referenced by the packet.
+Read completely before implementation:
 
-Never treat a harness adapter, chat history, status summary, or generated view
-as authority over these inputs.
+1. AGENTS.md and every applicable descendant instruction file.
+2. docs/plan-and-phase-standard.md and its packet template docs/templates/plan-and-closure-template-v6.md.
+3. The governing parent plan, selected phase/unit packet, and every section it incorporates by reference.
+4. The Agent-Team profile, when the packet opts into it.
+5. Applicable decision-ledger rows (docs/evidence/gate-ledger.md), ADRs, contracts, process definitions, security rules, and repository validation commands referenced by the packet.
 
-## Preflight
+A harness adapter, chat history, status summary, or generated view is never authority over these inputs. Decisions exist only as binding ledger rows (AGENTS.md, Governing Decisions).
+
+## 3. Roles and independence
+
+Roles are defined in AGENTS.md (Agent Roles Are Tool-Neutral). This workflow uses them as follows; it creates no role. A new role is added only by a binding gate-ledger decision.
+
+| Role | Who | Part in this workflow |
+| --- | --- | --- |
+| Owner | Human only | Approves plans by merging their pull request; authorizes mutations, credentialed reads, exceptions, cap or tier changes; approves closure |
+| Planner | Any approved agent | Writes or materially revises the packet from the standard's scaffold (§4) |
+| Builder | Any approved agent | Runs this workflow for exactly one phase or unit |
+| Reviewer | Fresh session separate from the Builder's; a higher capability class than the Builder's is preferred; the same class is accepted; never a lower class | Adversarial plan review before Specified (Tier A/B) and review of the build candidate, including the final Verified checkpoint |
+| Security Reviewer | Independent of Builder and Reviewer | Required security pass for Tier A, every AGENTS.md Section 12 trigger, every security-controlling path, and security-relevant Tier B work |
+
+Independence minimums (standard §7–§8, AGENTS.md):
+
+- No session approves its own substantive change. An agent merge is not an approval.
+- Reviewer and Security Reviewer each run in a fresh session separate from the Builder's for that change. Reviewer rank is measured in the profile's capability classes (`S`, `M`, `L`; profile §3) for every packet: a higher class than the Builder's is preferred, the same class ("similar") is accepted, and a lower class is never used. This matches the profile's "never a downgrade" rule and is pending as a ledger decision.
+- The final Full Context Review uses a fresh reviewer: one that took part in no earlier review pass for that change and authored none of the packet, implementation, reviewed tests, or fixes. If none is available, stop; continuing needs a binding, expiring owner exception.
+- Protected auth, tenancy, RLS, data-loss, migration, retry/idempotency, backup/recovery, rollback, governance, and evidence gates need a specification owner independent of the Builder; for Tier A and security-controlling gates, a gate-test implementer independent of both; and an approver independent of both. The Builder never authors or modifies a protected executable gate test.
+- Review records bind identity/session, independence, packet hash, and candidate SHA.
+
+**Agent-Team profile.** When a packet opts in, profile §1 adds execution functions under these roles: Plan Reviewer, Test Designer, Gate-Test Implementer, Orchestrator, Verifier, Integrator, and Adversarial Reviewer. The Orchestrator is deterministic: it computes assignments, leases, counts, budgets, hashes, and stops from the approved packet and immutable event history, and never judges findings, changes code or gates, approves, or merges (profile §4). Without opt-in, no orchestration, model-routing, or budget rules apply (standard §11).
+
+## 4. Planning: when no approved packet exists
+
+The Builder never builds from an unapproved or missing packet. When the selected phase or unit has none, the build run ends BLOCKED and planning runs separately:
+
+1. **Write.** The Planner writes a complete plan from docs/templates/plan-and-closure-template-v6.md under docs/plan-and-phase-standard.md, as `docs/plans/<plan-id-in-lower-case>.md` (docs/plans/README.md). An outline or partial plan is not a valid Planner output. Review records and other evidence go in `docs/evidence/<plan-name>/`.
+2. **Review.** For Tier A and Tier B, an independent Reviewer runs the adversarial Tier 2 plan review before the unit is marked Specified, reporting each attack and its result. The Planner revises until every finding is closed or the review cap is reached; open findings go to the owner. Tier C plans skip this review.
+3. **Acknowledge.** Before the pull request opens, the owner acknowledges every Tier A finding and every finding involving security, authorization, tenancy, secrets, or data loss, as decision-ledger rows (standard §7).
+4. **Approve.** The owner's merge of the plan's pull request after its review is the plan's approval (AGENTS.md, Plan approvals and review counts). An agent merge is not an approval. The review record holds the revision number and review-pass count.
+5. **Build.** A later, separate build run uses the approved revision. A material revision (standard §1) stays in the same file and needs renewed review and approval.
+
+**Planner model.** Model choice is optional provenance, not part of the role (AGENTS.md). The owner's preferred Planner is the latest Claude Opus model; the plan records the exact model identifier used. When the packet opts into the Agent-Team profile, planning uses capability class L, mapped to models in the validated routing file (profile §3).
+
+## 5. Preflight
 
 Before spending a build iteration or modifying the repository:
 
-1. Identify yourself as the `Builder` role. Harness or model provenance is
-   optional; the repository role is required.
-2. Confirm every prerequisite of the selected phase/unit is complete, with
-   its closure record or required maturity evidence present. Then confirm,
-   from the closure record and evidence, that the phase/unit itself is
-   not already completed. If a prior build was partial, resume from the
-   highest maturity state actually proved instead of restarting, and
-   record that you are resuming.
-3. Confirm its packet uses the standard's complete sixteen-section scaffold
-   and Decisions section, has an approved revision, and defines cumulative
-   deliverable and Exit Gate identifiers. Stop if an open decision blocks the
-   selected phase or unit, and confirm the binding record of each closed
-   decision it relies on.
-4. Record the exact packet revision and current repository revision. A packet
-   change invalidates the build input and requires renewed review/approval.
-5. Inspect the worktree. Preserve unrelated changes and establish path and
-   mutable-resource ownership before parallel work.
-6. Confirm authorization boundaries. Planning text never authorizes secrets,
-   deployment, destructive tests, production mutation, merge, or closure.
-7. Check source drift, dependency availability, required model/reviewer class,
-   protected gate tests, rollback viability, and evidence destinations.
-8. If any safety-critical input conflicts or a gate is defective or
-   infeasible, stop with the standard's applicable stop code; do not silently
-   reinterpret the packet.
+1. Identify yourself as the Builder. Harness/model provenance is optional; the repository role is required.
+2. Confirm every prerequisite of the selected phase/unit is complete, with its closure record or required maturity evidence present, and that evidence is still valid: check each prerequisite Exit Gate's validity and revalidation triggers (standard §5). A changed commit, artifact, target, material configuration, dependency contract, or acceptance method invalidates affected evidence unless the packet defines a narrower rule. Then confirm the phase/unit itself is not already closed. If a prior build was partial, resume from the highest maturity state actually proved and record that you are resuming.
+3. Confirm the packet uses the standard's sixteen-section scaffold and Decisions section, was approved by the owner's merge of its pull request, and defines registered deliverable and Exit Gate identifiers. Otherwise go to §4. Stop if an open decision blocks the selected phase or unit, and confirm the binding record of each closed decision it relies on.
+4. Record the exact packet revision and repository revision. A packet change invalidates the build input and requires renewed review and approval.
+5. Inspect the worktree. Preserve unrelated changes and establish path and mutable-resource ownership before parallel work; parallel work is allowed only when paths and mutable resources are disjoint (standard §2).
+6. Confirm authorization boundaries. Planning text never authorizes secrets, deployment, destructive tests, production mutation, merge, exception, or closure. Mutations, credentialed reads, and tenant-data reads need the owner's authorization (AGENTS.md Section 12).
+7. Confirm the packet defines, for every deliverable, its timeout, retry, failure, and rollback behavior and its Repair method with verification (standard §3, §6). A deliverable with no defined rollback or forward repair is not buildable.
+8. Check source drift, dependency availability, the required reviewer and security-reviewer availability, protected gate tests, evidence destinations, and, using standing reads only, reachability of every live-verification target (cluster API, Argo CD, observability). An unreachable target is a preflight finding: live states cannot be proved this run.
+9. If any safety-critical input conflicts or a gate is defective or infeasible, stop. Do not silently reinterpret the packet. When the conflict touches security, legal, tenancy, or recovery controls, report to the owner before continuing (AGENTS.md Section 0).
 
-## Closed-loop execution
+## 6. Closed-loop execution
 
-Follow Section 2 of the standard in order:
+Follow Section 2 of the standard in order: its ten steps run against the existing approved plan. Steps 1–3 were done by the Planner and proved by the plan review, so the Builder confirms them against the packet and does not redo them. Steps 4–10 are the build. Evaluate every step; record a step that cannot apply as N/A with a reason and alternative proof.
 
-1. Select.
-2. Expand.
-3. Specify.
-4. Code one coherent, independently reversible deliverable at a time.
+### 6.1 Confirm the approved plan (steps 1–3)
+
+| Step | Where the approved packet already covers it | Builder confirms |
+| --- | --- | --- |
+| 1. Select | Document Control; §2 Preconditions and Dependencies; §3.4 Applicability; the unit's row in the parent's Unit Register; Execution authorization preflight | Status is APPROVED (or ACTIVE when resuming) by the owner's merge; dependencies meet their required maturity; the unit row exists; every authority class the run needs is PRESENT in the current session |
+| 2. Expand | §6 Deliverables; §13 Exit Gates; §14 Rollback; §16 Evidence Manifest destinations; the `<plan-stem>-id-registry.yaml` | Every deliverable and Exit Gate the run touches is registered, has an owner, test, evidence destination, IIR, and Repair entry |
+| 3. Specify | §5 Invariants; §8 Technical Detail; §9 Failure Model; §10 Observability; §11 Security; §12 Migration; §7 Specified column | Specified is proved for each capability in scope, with its adversarial plan-review record |
+
+Anything missing or wrong here is a planning defect, not build work. The run stops BLOCKED (CHANGE_REQUEST or PLANNING_BLOCKED under the profile) and the gap goes back to the Planner (§4). A unit the parent plan lists but has not yet expanded into a packet is also Planner work.
+
+### 6.2 Build (steps 4–10)
+
+Honour the timeouts the packet defines: a timed-out step is recorded as a failure with elapsed time and last observed state, and is never retried silently.
+
+4. Code one coherent, independently reversible deliverable at a time, as §6 Deliverables defines it.
 5. Declare GitOps state and prove parent reachability when applicable.
-6. Reconcile against the identified Argo CD target when applicable.
+6. Reconcile against the target named in Document Control, retaining target-bound revision, sync, health, identity, and UTC evidence. Check that Argo CD itself is healthy before trusting its verdict; a degraded Argo CD proves nothing.
 7. Run and observe workloads and dependencies when applicable.
-8. Verify positive, negative, failure, retry, restart, security, isolation,
-   recovery, and rollback behavior required by the Exit Gates.
-9. Harden and obtain the required independent review.
-10. Close only through a separate append-only closure record.
+8. Verify each §13 Exit Gate by its stated method, proof class, and threshold, on the exact revision, including the failure, retry, restart, duplicate, security, isolation, recovery, and rollback behavior it requires.
+9. Harden and obtain the required independent reviews (§7).
+10. Close only through a separate append-only closure record from the template (standard §9).
 
-For every material capability, report all six exact cumulative states:
-`Specified`, `Coded`, `Declared`, `Reconciled`, `Running`, and `Verified`.
-Repository inspection and local tests cannot prove `Reconciled`, `Running`, or
-live `Verified`. Use a per-state justified `N/A` only as permitted by the
-standard.
+### 6.3 Where results are recorded
 
-## Builder loop
+The Builder writes results only into the packet's record fields and never into its approved specification (§1–§15 content, deliverable or Exit Gate semantics). The packet hash covers the approved specification only; writing a record field does not make a review verdict stale or invalidate the build input (pending ledger decision). The record fields are:
 
-For each deliverable whose prerequisites are complete:
+- §7 Capability Maturity: each state proved, with evidence, and the Effective column;
+- §13 Exit Gates: the Result column;
+- §16 Evidence Manifest and Review Manifest: one row per item or pass;
+- Unit Register: Status, Effective maturity, Last verified revision, Updated (UTC);
+- Closure readiness: the closure-record link once it exists.
 
-1. Implement only the approved outcome and paths.
-2. Add positive, negative, and applicable failure-path tests.
-3. Produce Immutable, Idempotent, and Repeatable delivery attestations and
-   evidence.
-4. Run the risk-tier-bounded self-check defined by the packet.
-5. Give an independent Verifier the frozen packet revision, exact candidate
-   revision/diff, protected tests, and sanitized evidence.
-6. Fix reproduced findings at their owning layer and attack each fix directly.
-7. Run the required independent adversarial review against the exact candidate
-   revision. The Section 7 cap is cumulative per packet and change. When a
-   packet opts into the Agent-Team profile, that profile's tier cap and budget
-   rules also apply. At the cap or at an Agent-Team
-   packet's economic budget, stop and report every remaining finding
-   (`BLOCKED_REVIEW_CAP` or `BLOCKED_BUDGET` in an Agent-Team packet); continue
-   only as Section 7 allows: an owner-approved split or redesign, or an
-   owner-authorized higher cap or budget. A packet correction continues the
-   same count.
-   Any byte or packet change makes that verdict stale.
-8. Hand the exact candidate to the Integrator. Merge remains an owner action
-   and requires separate authorization, except an agent merge under
-   `AGENTS.md` "Agent Merges During App Build".
+For every material capability in §7, report all six exact cumulative states: Specified, Coded, Declared, Reconciled, Running, Verified (standard §4). Repository inspection and local tests cannot prove Reconciled, Running, or live Verified. A justified N/A never proves a later state. Mirror stage in docs/evidence/maturity-register.md: the Builder records Reconciled and Running as dated standing-read snapshots; the Reviewer confirms Verified at the final checkpoint (AGENTS.md, Maturity Register).
 
-The Builder must not change approved deliverable or Exit Gate semantics,
-weaken protected tests, approve its own work, infer live maturity, use target
-credentials outside its authorization, or merge/close on behalf of the owner (except as that section allows).
+## 7. Builder loop
 
-## Evidence and outcomes
+The Builder works through the approved plan one deliverable at a time. Every step takes its instructions from the packet; the Builder adds nothing the plan does not say. "§N" below means the packet section of that number in the v6 template.
 
-Write durable, sanitized, revision-bound evidence to the locations declared by
-the packet. Evidence must contain the fields and proof classes required by
-Sections 5 and 9 of the standard. Never retain secrets or production tenant
-data.
+1. **Pick the next deliverable.** Take the next row of §6 Deliverables whose Dependencies are all met, in dependency order. Read its whole row: Outcome, Owner/layer/path, Risk/auth, Gate-test owner, Tests, Maturity, Exit Gate, Evidence, IIR, Repair, Closure. That row is the work order.
+2. **Build exactly that row.** Implement only its Outcome, in its owning layer and paths. Respect §3.2 Out of Scope and §3.3 Prohibited Shortcuts and follow §8 Technical Detail and §5 Invariants. Anything the row does not cover is a change request back to the Planner, not extra build work.
+3. **Write the tests the row names.** Add only its positive, negative, and failure-path tests, following Test efficiently below (§6 Tests, §9 Failure Model, §11 Security). Never author or modify a protected executable gate test: those belong to the owners named in §13 Protected Gate Ownership.
+4. **Prove IIR as §8.6 describes.** Produce the Immutable, Idempotent, and Repeatable proof the row's IIR column requires, and write each item to the §6 Evidence destination (§8 below).
+5. **Self-check against the row's Exit Gates.** Run each §13 Exit Gate linked to the deliverable by its stated Method and Threshold. Each fix-and-rerun is one builder iteration, capped by the packet's risk tier: Tier A 5, Tier B 3, Tier C 1 (standard §7). At the cap, stop and report.
+6. **Review cycle.** Repeat until a clean final Full Context Review or the review cap:
+
+    1. Hand the Reviewer the frozen packet revision, the exact candidate revision and diff, the protected tests, and sanitized evidence.
+    2. The Reviewer attacks the candidate against the plan: its §13 Exit Gates, §5 Invariants, §11 trust boundaries, and §14 Rollback. Where §3.4 marks Security, a Section 12 trigger, or a security-controlling path, the Security Reviewer runs its pass too.
+    3. Fix each reproduced finding at its owning layer, attack the fix directly, and look for new weaknesses it introduced.
+    4. Record every pass as a row in §16 Review Manifest (counter, pass type, packet hash, candidate SHA, reviewer and independence, findings, verdict).
+
+    Each pass uses a reviewer of the preferred rank where available (higher class than the Builder's; same class accepted; never lower; §3). Review caps by tier: A 11, B 5 (pass 4 or 5 needs a recorded owner-approved reason), C 1. The Section 7 cap is cumulative per packet and change. Counts follow the packet across sessions and reviewers; a packet correction does not reset them. Review may be tiered but never waived, and a required security pass is never removed by cap or budget exhaustion. At the cap, stop and report every open finding; continue only through an owner-approved recorded split, redesign, or higher cap. Any byte or packet change makes the verdict stale.
+7. **Record results in the plan.** Update the record fields only (§6.3): the deliverable's §13 Result, §7 maturity states, §16 Evidence Manifest, and the Unit Register row.
+8. **Hand over for merge.** Pass the exact reviewed candidate on for merge. Merge requires the owner's authorization, except an agent merge under AGENTS.md "Agent Merges During App Build", which is a record only, not an approval. Then return to step 1 for the next deliverable.
+
+### Test efficiently
+
+Test exactly what the plan requires, once, at the cheapest level that proves it. Never cut a required test to save time.
+
+- **Scope.** Write a test only for an assertion the row or its §13 Exit Gates make, or a failure listed in §9 Failure Model. Areas §3.4 marks No get no tests. Nothing out of scope is tested.
+- **One test per assertion.** Each test proves one Exit Gate assertion or invariant and names it. Don't write two tests that prove the same thing, and test the invariant itself, not a proxy for it (AGENTS.md Section 11).
+- **Reuse first.** Extend an existing test that already covers the path instead of adding a near-copy. Protected gate tests are run, never duplicated.
+- **Lowest sufficient proof class.** Use the proof class the Exit Gate states and no higher: static before unit before integration before isolated_runtime before live_runtime. Live checks run only where a gate needs Reconciled, Running, or live Verified. Never report a lower class as a higher one.
+- **Cheap first, stop on failure.** Run in AGENTS.md Section 11 order (static, unit, integration, adversarial, recovery) and stop at the first failure; don't run expensive stages on a candidate that already failed.
+- **Rerun only what a fix touches.** After a fix, rerun the tests for the fix and every affected caller, contract, gate, and invariant. Run the full Exit Gate set once, on the final candidate.
+- **No lowering.** Tier A work, security-controlling paths, protected gates, and recovery tests keep every test the standard requires; efficiency never removes them.
+
+The Builder must not change approved deliverable or Exit Gate semantics, weaken protected tests, approve its own work, infer live maturity, use target credentials outside its authorization or the packet's Execution authorization preflight, or merge or close on behalf of the owner (except as that section allows).
+
+### Review efficiently
+
+Spend review effort where it finds defects at the lowest cost. Efficiency never removes a required review, security pass, protected gate, or recovery test (standard §7, §10).
+
+**Before any review**
+
+1. **Catch defects in the plan.** A defect fixed in the plan costs one edit; fixed after the build it costs code, tests, evidence, and re-review. Use the strongest available reviewer for the adversarial plan review. Batch it: all findings in one pass, all corrections approved in one owner merge.
+2. **Machines first.** Run CI, validators, linters, and static checks before any model review. They count as zero review passes; a reviewer never spends a pass on what CI catches.
+3. **Small candidates.** One focused pull request per deliverable (standard §3). Review cost grows with diff size, and every re-review repeats it.
+4. **Hand over everything up front.** The Reviewer gets the frozen packet revision, exact candidate SHA and diff, protected tests, sanitized evidence, and the finding history.
+5. **Freeze before the final review.** Any byte change makes the verdict stale, so finish formatting, renames, and cleanups before the final Full Context Review.
+
+**During review**
+
+6. **Full, delta, full.** The first and final passes are Full Context Reviews. Passes between them are Delta Reviews of the fix and every affected caller, contract, gate, and invariant. The next pass is full when a fix expands scope, touches a Tier A area, or changes a protected gate, migration, or security control (standard §7); no other trigger applies.
+7. **Match the reviewer to the pass.** Full passes use a higher class than the Builder's; Delta passes may use the same class; the final pass uses a fresh reviewer (§3). Under the profile, a Tier B Delta Review may use class M when independent and not weaker than the Builder (profile §3).
+8. **All findings, one pass.** The Reviewer reports every finding it can find; the Builder fixes them all before the next pass.
+9. **Findings come with a reproducer.** A material finding states a reproducible failure scenario (standard §7) and, where possible, a failing test or script anyone can run, so reproduction is mechanical and decided by neither side alone. A finding that does not reproduce is retained as UNCONFIRMED with an owner and expiry and is not fixed blindly.
+10. **Re-attack only what changed.** After a fix, rerun only the affected tests (Test efficiently above). Run the full Exit Gate set once, on the final candidate.
+11. **Security pass in parallel.** Where required, run the security review on the final candidate alongside the final Full Context Review. Reserve its pass inside the cap from the start.
+
+**Counting and stopping**
+
+12. **Tier honestly.** Don't raise a tier for comfort or lower it to save cost; lowering needs an owner decision (standard §10).
+13. **Stop loops early.** If the same finding returns after two fixes, stop and escalate to the owner instead of spending passes (BLOCKED_OSCILLATION under the profile).
+14. **Caps are ceilings, not targets.** Stop at the first clean final Full Context Review.
+
+Illustration, not a target:
+
+| Tier | Usual shape | Passes used |
+| --- | --- | --- |
+| C | CI, then one Full Context Review by a fresh reviewer | 1 of 1 |
+| B | CI, Full (higher class), fix all, Delta (same class), final Full (fresh, higher class); security pass in parallel if relevant | about 3 of 5 |
+| A | CI, Full (higher class), fix all, Deltas (a Tier A fix forces Full), final Full (fresh, higher class) plus the independent security pass | as few as findings allow, of 11 |
+
+### Security review
+
+**When:** Tier A, every AGENTS.md Section 12 trigger, every security-controlling path (AGENTS.md Section 14), and security-relevant Tier B. **Who:** the Security Reviewer, independent of Builder and Reviewer, in a fresh session, reading the repo and plan itself.
+
+1. **Scope from the plan.** Attack only the controls §3.4 and §11 name, plus security-controlling paths the diff touches.
+2. **CI first.** Secret scanning, pins, security lints, RLS and negative/mutation tests run in CI and cost no pass.
+3. **Once, at the end.** One pass on the final candidate, in parallel with the final Full Context Review. Its slot is reserved inside the cap and never dropped.
+4. **Attack.** Run §11's named bypass tests, then try to defeat each control in scope. Report every attack and its result.
+5. **Reproduce.** Each finding ships a failing test or script; security findings reproduce by two methods (profile §5). Unreproduced findings become UNCONFIRMED.
+6. **Fix and close.** Re-check only the fix and the controls it affects. The owner acknowledges all security findings in one ledger pull request before the pull request opens.
+
+## 8. Evidence
+
+Write durable, sanitized, revision-bound evidence to the destinations declared by the packet, normally `docs/evidence/<plan-name>/`. Evidence must contain the fields and proof classes required by Sections 5 and 9 of the standard. Every retained evidence item records:
+
+- packet path and revision;
+- tested commit and image digest when applicable;
+- target identity and UTC window;
+- exact sanitized invocation;
+- proof class (static, unit, integration, isolated_runtime, or live_runtime), complete safe result, sanitization metadata, and verdict;
+- limitations and retention; and
+- SHA-256 or immutable location when needed.
+
+Never report a lower proof class as a higher one. Evidence never contains secrets or production tenant data; on unexpected discovery, apply AGENTS.md stop-on-discovery and do not retain, repeat, or quote the value. Corrections create successor evidence; they never rewrite retained output. When resuming, link the evidence the new items supersede.
+
+## 9. Outcomes
 
 Stop with one truthful outcome:
 
-- `PASS`: every mandatory gate in scope passed at its required proof class;
-  required maturity is proved; independent review passed; rollback is viable;
-  and the evidence manifest is complete for the exact tested revision.
-- `PARTIAL`: authorized work produced valid progress, but one or more gates or
-  later maturity states remain open. State the highest maturity actually
-  proved and what is missing.
-- `BLOCKED`: a dependency, authorization boundary, safety conflict, defective
-  gate, isolation conflict, routing requirement, review stop condition, or
-  evidence failure prevents safe progress. Include the applicable standard
-  stop code when one exists.
+- **PASS** — every mandatory gate in scope passed at its required proof class; required maturity is proved; the required independent reviews passed on the exact candidate; rollback or forward repair is viable as the packet defines; and the evidence manifest is complete for the exact tested revision.
+- **PARTIAL** — authorized work produced valid progress, but one or more gates or later maturity states remain open. State the highest maturity actually proved and what is missing.
+- **BLOCKED** — a missing or unapproved packet, dependency, authorization boundary, safety conflict, defective gate, isolation conflict, unreachable live target, unavailable required reviewer, review stop condition, or evidence failure prevents safe progress.
 
-`PASS` means build readiness only. It does not mean merged, live, or closed
-unless the required independent evidence and separate closure record prove
-those claims.
+**Stop codes.** When the packet opts into the Agent-Team profile, report the matching profile §7 code (for example PLANNING_BLOCKED, BLOCKED_DEPENDENCY, BLOCKED_REVIEW_CAP, BLOCKED_BUDGET, STALE_REVIEW, AUTHORIZATION_REQUIRED). Otherwise state the reason in plain words; this file defines no codes of its own.
 
-## Required final report
+PASS means build readiness only. It does not mean merged, live, or closed. Closure needs the separate closure record with human repository-owner approval (standard §9).
 
-Report:
+## 10. Required final report
 
 1. Builder role and selected phase/unit.
 2. Frozen packet path/revision and tested repository revision.
-3. Outcome: `PASS`, `PARTIAL`, or `BLOCKED`.
+3. Outcome: PASS, PARTIAL, or BLOCKED, with the profile stop code when one applies.
 4. Deliverables changed and tests run.
 5. Six-state capability maturity table.
 6. Exit Gate results with proof classes and evidence paths.
-7. Hardening and independent-review findings, fixes, attacks, tier, and verdict.
+7. Hardening, independent-review, and security-review findings, fixes, attacks, tier, pass counts, and verdict.
 8. IIR attestation.
-9. Rollback or forward-repair result.
-10. Residual risks, authorization needs, and limitations.
-11. Exact next owner action; never claim merge or closure without its evidence.
+9. Rollback or forward-repair result, against the packet's Repair method.
+10. Residual risks, authorization needs, and limitations, with factual claims labelled per AGENTS.md Section 1 where a decision or gate relies on them.
+11. Exact next owner action. Never claim merge or closure without its evidence.
 
-## Harness adapters
+## 11. Harness adapters and changing this file
 
-Harness adapters are discovery and argument-passing layers only. They must link
-to this file and the standard, and must not copy or redefine the lifecycle,
-maturity states, evidence rules, gates, or closure semantics.
+Harness adapters are discovery and argument-passing layers only. They link to AGENTS.md, the standard, and this file, and never copy or redefine lifecycle, maturity, evidence, review, authorization, or closure rules. Conformance is machine-enforced: scripts/check-build-phase-adapters.py pins each adapter to an exact template and rejects any other harness or instruction file that mentions build-phase.
+
+This file is pinned by SHA-256 in that checker. Any change to it must update the pin in the same reviewed change. The checker is a security-controlling path (AGENTS.md Section 14), so that change is Tier A work with an independent security review. A change to the standard that alters a rule restated here updates this file in the standard's activation pull request (standard §12).
