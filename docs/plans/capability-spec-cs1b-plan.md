@@ -4,22 +4,23 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `DRAFT` (not reviewed, not approved; nothing in it is built) |
-| Plan ID and revision | `CAPABILITY-SPEC-CS1B-PLAN` revision `1.0.0` |
+| Status | `DRAFT` (revision 1.1.0 applies the fix brief of Tier 2 pass 1, which returned REQUEST CHANGES; not reviewed again, not approved; nothing in it is built) |
+| Plan ID and revision | `CAPABILITY-SPEC-CS1B-PLAN` revision `1.1.0` (adds deliverable D.CSB.0 under row O105; revision 1.0.0 was head `f810a00c`, plan blob `b320ee5825b8264e8dac101f0e5fa15aaebbba5a`) |
 | Standard version | `VERIDEX-PLAN-STANDARD` 5.0.0 (`ACTIVE`, ledger row O90) |
 | Owner / approver | Platform Architecture / repository owner. Approval is the owner's merge of this plan's pull request after the independent reviews in the Review Manifest (Section 16), under `AGENTS.md` 2.1 "Plan approvals and review counts"; the accepted risk OD-1, the exception OD-2 and the hold OD-3 bind only through ledger rows the owner merges |
-| Created / revised | 2026-10-21 / 2026-10-21 |
+| Created / revised | 2026-10-21 / 2026-10-22 |
 | Target | GitHub repository `veridexaicom-source/Veridex-Platform` (repository files and CI only; no cluster target) |
-| Decisions / parent / ID registry | `AGENTS.md`; `docs/plan-and-phase-standard.md`; `docs/evidence/gate-ledger.md` (O90, O99, O100, O101); parent: [`CAPABILITY-SPEC-METHOD-PLAN` revision 2.3.2](../capability-specification-method-plan.md) (branch `docs/capability-spec-plan-rev2`, commit `272cec4f`), split by row O101; registry: [`capability-spec-cs1b-plan-id-registry.yaml`](capability-spec-cs1b-plan-id-registry.yaml) |
+| Decisions / parent / ID registry | `AGENTS.md`; `docs/plan-and-phase-standard.md`; `docs/evidence/gate-ledger.md` (O90, O99, O100, O101, O102, O104, O105); parent: [`CAPABILITY-SPEC-METHOD-PLAN` revision 2.3.2](https://github.com/veridexaicom-source/Veridex-Platform/blob/272cec4fa403e165dff04ed440809deee10f7184/docs/capability-specification-method-plan.md) (commit `272cec4f`, split by row O101); D1 pass 5 record `docs/evidence/capability-spec-cs1/eg1-method-review-pass5-2026-10-21.md` (branch `docs/cs1-d1-method`, commit `753e22e1`); Tier 2 pass 1 record `docs/evidence/capability-spec-cs1b/plan-review-tier2-1-2026-10-21.md`; registry: [`capability-spec-cs1b-plan-id-registry.yaml`](capability-spec-cs1b-plan-id-registry.yaml) |
 | Supersedes | CS-1b as defined by row O101 item (1): deliverables D3, D4, D5, D7, D8, properties P1 to P15 and owner decisions OD-1 to OD-5 of revision 2.3.2. Those are replaced, not built. The registered identifiers `D.CS.3` to `D.CS.8` and `EG.CS.3` to `EG.CS.8` stay registered and are never reused |
 
 Planner role: planning agent. Provenance: revision 1.0.0 drafted by Claude
 Code (Sonnet 5.5) and corrected in the same session by Claude Code (Opus 5.5)
 after a planner self-check against `origin/main`; that self-check is not an
-independent review. Approving this plan
-authorizes the build of its deliverables only. Every action that `AGENTS.md`
-Sections 4, 9, 12 and 15 reserve for the owner still needs the owner's
-authorization in the session.
+independent review. Revision 1.1.0 applies the Tier 2 pass 1 fix brief (items
+T2-1 to T2-27) in a planner session (Claude Code, claude-haiku-5-5). That session
+is not the reviewer and reviewed nothing. Approving this plan authorizes the build
+of its deliverables only. Every action that `AGENTS.md` Sections 4, 9, 12 and 15
+reserve for the owner still needs the owner's authorization in the session.
 
 **Why this plan is shorter than revision 2.3.2.** Row O101 split revision 2.3.2
 because the last Tier 2 and security passes left material findings, all in the
@@ -27,11 +28,15 @@ tools and CI work (P1 to P15, D3 to D5). Those findings guard a validator, a
 selector and hardened CI steps that exist only to check and rank the catalog.
 This plan keeps the goal, that every plan carries a capability list drawn from
 one catalog, and drops the machinery: no new validator script, no selector, no
-CI isolation steps, no `.github/` change and no pilot gate. The list is filled
-by hand and reviewed by a person. A selector is a deferred plan with a trigger
-(Section 15).
+CI isolation steps, no `.github/` change beyond the steps of D.CSB.1, and no
+pilot gate. The list is filled by hand and reviewed by a person. A selector is a
+deferred plan with a trigger (Section 15). Revision 1.1.0 adds the capability
+specification method as D.CSB.0 because row O105 places the method inside this
+packet; it is the one deliverable that is written once and is not hand-filled
+per unit.
 
-Material claim labels (inspection of `origin/main` at `1ad3d260`, 2026-10-21):
+Material claim labels (inspection of `origin/main` at `1ad3d260` and of this
+branch at `f810a00c`, 2026-10-22):
 
 - **VERIFIED:** standard 5.0.0 Section 2 step 2 (Expand) requires a "capability
   list". No section, template field or validator defines its content.
@@ -44,11 +49,19 @@ Material claim labels (inspection of `origin/main` at `1ad3d260`, 2026-10-21):
   is approved for build; CS-1b is to be planned again with fresh builder and
   review counts "at its own tier"; every open finding of passes 11 and 12
   (R6-1 to R6-9, SEC6-1 to SEC6-3) is carried.
-- **VERIFIED:** pull request #716 (CS-1a D1) is open, and rows O102 and O104
-  record five EG1 review passes on it. D2 has not started (`UNKNOWN` whether
-  D1 has merged).
-- **DOCUMENTED:** `docs/verification/units.yaml` lists the units and their
-  `state` (revision 2.3.2 Section "Material claim labels", VR-1).
+- **VERIFIED:** row O104 stopped D1 for good after its pass 5 FAIL (F-32 and F-33
+  open; record `docs/evidence/capability-spec-cs1/eg1-method-review-pass5-2026-10-21.md`
+  on `docs/cs1-d1-method` at `753e22e1`). Pull request #716 is an open draft and
+  is not merged (`gh pr view 716`, 2026-10-22). D1 is not a precondition of this
+  plan (Section 2).
+- **VERIFIED:** row O105 (merged on `origin/main` in pull request #724) places the
+  method inside this packet and sets the order: method, then the CS-1a D2
+  catalog, then D.CSB.1, then D.CSB.2.
+- **VERIFIED:** `docs/capabilities/` is absent on this branch, so D2 has not
+  started.
+- **VERIFIED:** `docs/verification/units.yaml` has 102 `state` fields: 80
+  `NOT_STARTED`, 10 `CLOSED`, 2 `IN_PROGRESS`, 2 `DEFERRED`, 7 `WITHDRAWN` and 1
+  `BLOCKED`.
 - **VERIFIED:** `.github/workflows/ci.yml` (`Fast validations` job) names
   every test file it runs; no step collects `tests/` as a whole. The plan
   tests run in "Unit-test the plan linters and ingestion contracts" only when
@@ -57,7 +70,9 @@ Material claim labels (inspection of `origin/main` at `1ad3d260`, 2026-10-21):
   `docs/verification/units.yaml`. A new test therefore runs only after a
   `.github/` change (D.CSB.1).
 - **VERIFIED:** `scripts/requirements-lint.txt` (PyYAML, jsonschema) is
-  installed unconditionally at the start of the job, before the plan steps.
+  installed unconditionally by the step "Install pinned lint dependencies" at the
+  start of the job, before the plan steps, without a hash pin. This is the install
+  path that SEC6-1 describes.
 - **VERIFIED:** standard Section 2 step 2 has Expand create or refresh the
   packet, and `docs/build-workflow.md` Preflight steps 3 and 4 require an
   approved packet revision and say a packet change invalidates the build input.
@@ -70,8 +85,15 @@ Material claim labels (inspection of `origin/main` at `1ad3d260`, 2026-10-21):
   `scripts/lint-plan-template.py`, which CI runs on every changed `docs/*.md`
   and `docs/**/*.md` and, with `--require-canonical`, on every added one; it
   detects the `| Standard version |` field but does not read its value today.
-- **UNKNOWN:** the full set of edits `check-build-phase-adapters.py` and the
-  contract manifest need for 6.0.0. D.CSB.2's first step is to read them.
+- **VERIFIED:** `scripts/lint-plan-template.py` lists one archived standard in
+  `ARCHIVED_STANDARDS` (4.0.0, exact path). The 5.0.0 archive is not yet in
+  that list, so it would fail `--require-canonical` at its planned path.
+- **VERIFIED:** the step "Validate Standard 5.0.0 activation bundle" in
+  `.github/workflows/ci.yml` (line 225) carries the version in its label. D.CSB.2
+  changes that label, so `ci.yml` does change in D.CSB.2 (owner-merged).
+- **UNKNOWN:** the exact edits that `check-build-phase-adapters.py`, the contract
+  manifest and `scripts/check-agent-contract.py` need for 6.0.0. D.CSB.2's first
+  step is to read them and to confirm the file set of Section 3.1.
 
 ---
 
@@ -80,109 +102,209 @@ Material claim labels (inspection of `origin/main` at `1ad3d260`, 2026-10-21):
 Every new or materially revised plan packet carries a Capability and Function
 Map: the functions the unit owns, drawn from one catalog, each marked ready or
 blocked with a reason. The catalog is checked by a test in the required `Fast
-validations` job. The standard, the template and the build workflow
-each name the map in one place, and a packet without it fails a structural
-check. Nobody runs a tool to produce the map; the planner fills it by hand,
-before plan review and approval, against a recorded repository revision. The
-plan reviewer reconstructs it. A later Builder only confirms it is present and
-rechecks current dependency closure.
+validations` job. The capability specification method, which says how catalog
+entries and the map are written, is built first (D.CSB.0). The standard, the
+template and the build workflow each name the map in one place, and a packet
+without it fails a structural check. Nobody runs a tool to produce the map; the
+planner fills it by hand, before plan review and approval, against a recorded
+repository revision. The plan reviewer reconstructs it, as a duty the map
+requirement states. A later Builder only confirms it is present and rechecks
+current dependency closure.
 
 ## 2. Preconditions and Dependencies
 
-- **CS-1a D1 and D2** (method and catalog with schema and seed) are merged
-  with their Exit Gates passed. D1 (#716) is open; D2 has not started. This
-  plan builds nothing until both merge. Required maturity: Coded.
+- **Build order (row O105).** The four deliverables build in this order, and each
+  starts only after the one before it has merged with its Exit Gates passed:
+  (1) D.CSB.0, the capability specification method; (2) the CS-1a D2 catalog
+  (schema and seed; its Exit Gate is CS-1a EG2 of the parent plan; required
+  maturity Coded); (3) D.CSB.1; (4) D.CSB.2. Row O105 decides placement and
+  order only. It approves no revision, no deliverable, no maturity state and no
+  tier change, and it accepts no finding.
+- **CS-1a D1 is not a precondition.** Row O104 stopped D1 for good after its pass
+  5 FAIL, and rows O104 and O105 leave D1 unmerged. D.CSB.0 starts from the D1
+  text only as an input (Section 3.1); it does not build on D1 as merged work.
+  Row O104 item (4) is confirmed by O105, not superseded. Pull request #716 stays
+  an open draft and is not a dependency of anything in this plan.
 - **Owner approval** of this plan: the owner merges this plan's pull request
   after its reviews (`AGENTS.md` 2.1 needs no ledger row for a plan approval).
-  OD-1 (an accepted risk) and OD-2 (an exception) still need ledger rows, and
-  OD-3 is recorded in the same pull request so that later sessions can rely
-  on it. Row O100 already acknowledges the findings of passes 1 to 12 of
-  revision 2.3.2, so no new acknowledgement row is needed for the findings
-  carried here.
-- **Owner answers (chat, 2026-10-21; bind only when the rows merge).** The
-  owner accepted every recommendation: OD-1 accepted, OD-2 approved, OD-3
-  confirmed, each as written below. The rows are drafted after the
-  independent reviews of this revision, so that they cite the reviewed text.
-- **CI wiring needs the owner.** D.CSB.1 adds two lines under `.github/`
-  (Section 3.1). Every push of that branch needs the owner's authorization in
-  the session (`AGENTS.md` Section 12), and the owner merges it (`AGENTS.md`
-  "Agent Merges During App Build").
+  OD-1 (an accepted risk) and OD-2 (an exception) need ledger rows, and OD-3
+  needs a ledger row too (Owner decisions below). Row O100 already acknowledges
+  the findings of passes 1 to 12 of revision 2.3.2, so no new acknowledgement row
+  is needed for the findings carried here.
+- **Owner answers (chat, 2026-10-21; bind only when the rows merge).** The owner
+  accepted OD-1, OD-2 and OD-3 as written in revision 1.0.0. Revision 1.1.0
+  changes the text of OD-2 and OD-3 (Owner decisions below), so the owner
+  confirms the revised text before its row is merged. Rows bind only when the
+  owner merges them.
+- **CI wiring needs the owner.** D.CSB.1 changes `.github/` (Section 3.1). Every
+  push of that branch needs the owner's authorization in the session (`AGENTS.md`
+  Section 12), and the owner merges it (`AGENTS.md` "Agent Merges During App
+  Build").
 - Owner decisions (each blocks only what is named):
   - **OD-1, operational risk of an unchecked map (blocks D2).** Finding: no
-    tool checks that a map is right, only that its heading exists, so a wrong
-    but well-formed map can pass every check. Scope: all packets created after
-    the 6.0.0 activation. Owner: repository owner. Expiry: 2027-01-31.
-    Compensating control: the independent plan reviewer reconstructs the map
-    at every packet review, and EG.CSB.3. Closure condition: the selector plan
-    of Section 15 merges, or the owner extends the expiry in a new row.
+    tool checks that a map is right, only that its heading, placement and columns
+    exist, so a wrong but well-formed map can pass every check. Scope: all
+    packets created after the 6.0.0 activation. Owner: repository owner. Expiry:
+    2027-01-31. Compensating control: the independent plan reviewer reconstructs
+    the map at every packet review, a duty stated in the map requirement (D.CSB.2,
+    traced in EG.CSB.2), and EG.CSB.3. Closure condition: the selector plan of
+    Section 15 merges, or the owner extends the expiry in a new row.
   - **OD-2, temporary Section 8 and Section 12 item 3 exception (blocks D2).**
-    Standard Section 8 requires every deterministic rule to be
-    machine-enforced before a version is active; the derivation of
-    READY and BLOCKED is deterministic, and this plan does not enforce it.
-    The heading check is structural presence only and is not presented as
-    compliance with semantic enforcement. The owner accepts a temporary
-    exception from machine enforcement of map-content correctness. Scope: map
-    rows and the READY/BLOCKED derivation only; structural presence stays
-    machine-enforced. Compensating controls: independent reconstruction at
-    plan review, and EG.CSB.3. Expiry: 2027-01-31. Closure: selector or
-    content validation is activated, or a new binding decision extends or
-    replaces the exception. The exception is recorded in the 6.0.0
-    activation row (standard Section 8: only the owner approves an exception,
-    with scope, reason, expiry, gates, decision and closure event).
-  - **OD-3, catalog change hold (blocks agent merges of pull requests that
-    change `docs/capabilities/`).** Every pull request that changes
-    `docs/capabilities/` is merged by the owner (row O101 item 3 holds this
-    a CI step exists). The hold also covers any later pull request that
-    changes `tests/test_capability_catalog.py`, so the test cannot be
-    weakened by an agent merge. D.CSB.1 adds that CI step, but the hold continues
-    after it, because the test checks form, not whether a change is
-    authorized. D.CSB.1 is owner-merged anyway because it touches `.github/`.
-    The owner confirms that the hold stays in force until the selector plan
-    merges or code-owner review is turned on for `docs/capabilities/`.
+    Standard Section 8 requires every deterministic rule to be machine-enforced
+    before a version is active; the derivation of READY and BLOCKED is
+    deterministic, and this plan does not enforce it. The heading, placement and
+    column checks are structural presence only and are not presented as
+    compliance with semantic enforcement. Reason: a content check needs the real
+    catalog and a selector designed against real use (Section 15); building it
+    now would add a validator this plan removes from scope. Scope: map rows and the
+    READY/BLOCKED derivation only. Gates touched: none. Field-level structure is
+    not excepted: the heading, its placement, the header row and the
+    reason pattern stay machine-enforced (Section 8.3). Compensating controls:
+    independent reconstruction at plan review (a duty of the map requirement),
+    and EG.CSB.3. Expiry: 2027-01-31. Closure: selector or content validation is
+    activated, or a new binding decision extends or replaces the exception. The
+    exception is recorded in the 6.0.0 activation row (standard Section 8: only the
+    owner approves an exception, with scope, reason, expiry, gates, decision and
+    closure event).
+    *Draft decision row (not binding until its ledger pull request merges; the
+    ID is the next free number at merge):*
+
+    | ID | Date | Decision | Why and rollback | Decided by |
+    | --- | --- | --- | --- | --- |
+    | `O<next>` | the merge date | Exception to standard 5.0.0 Section 8 for the map content (OD-2 of `CAPABILITY-SPEC-CS1B-PLAN` revision 1.1.0): the READY/BLOCKED derivation of a Capability and Function Map is not machine-enforced until the expiry or closure below. Scope: map rows and that derivation only. Gates touched: none. Heading, placement, header row and N/A reason stay machine-enforced. Expiry 2027-01-31. Closure: selector or content validation active, or a later binding row extends or replaces this one. | Reason: the content check needs the catalog and a selector designed against real use. Compensating controls: plan-review reconstruction (a duty of the map requirement) and EG.CSB.3. **Rollback:** supersede this row by a later row; do not edit it. | The repository owner, by merging the pull request that adds this row (link to be added at merge); the owner's chat answer of 2026-10-21 to revision 1.0.0, to be confirmed for this text. |
+
+  - **OD-3, catalog change hold (blocks agent merges of pull requests that change
+    `docs/capabilities/` or `tests/test_capability_catalog.py`, once its row
+    binds).** Finding: an agent can merge a catalog change together with the test
+    that checks it (Section 15). Scope: every pull request that changes
+    `docs/capabilities/` or `tests/test_capability_catalog.py`. Compensating
+    control: the owner merges those pull requests. The OD-3 row supersedes row
+    O101 item (3) for catalog pull requests and continues its hold past that
+    item's end condition. The hold stays in force after D.CSB.1 adds its CI step,
+    because the test checks form, not whether a change is authorized. D.CSB.1 is
+    owner-merged anyway because it touches `.github/`. Expiry: 2027-01-31. Gates
+    touched: none. Closure: the selector plan merges, or code-owner review is turned
+    on for `docs/capabilities/`, or a later binding row extends or replaces OD-3.
+    Until the OD-3 row binds, agents may merge catalog pull requests under `AGENTS.md`
+    "Agent Merges During App Build". D2 waits for the OD-3 row to bind.
 
 ## 3. Scope
 
 ### 3.1 In Scope
 
+- **D.CSB.0** The capability specification method, in `docs/capability-specification-method.md`,
+  rewritten as a packet deliverable: the eight steps, the function template, the
+  trace format, the catalog's use in a unit packet, and the rules for changing the
+  method. Its input is the D1 text at commit `753e22e1` (branch
+  `docs/cs1-d1-method`), which is not approved text. Its findings F-32 and F-33
+  (pass 5 record, Section 15) are fixed in the new text. F-32 is the collision
+  between the duplicate-function clause of Step 3 and the same-unit rule of Step
+  6 that the F-31 fix created. F-33 is that a feature without functions has no trace
+  row, so a change to its disposition leaves no record. The method has its own
+  Exit Gate (EG.CSB.0), its own evidence path and its own review count (Tier B:
+  3 builder iterations and 5 review passes, the last pass final, as row O102 and
+  row O104 set for D1; the counts start fresh here).
 - **D.CSB.1** A catalog test, `tests/test_capability_catalog.py`, that checks
   the CS-1a catalog against its schema and against `docs/verification/units.yaml`,
-  and the smallest CI wiring that runs it: the file added to the pytest list
-  of "Unit-test the plan linters and ingestion contracts" in
-  `.github/workflows/ci.yml`, and `docs/capabilities/*`,
-  `docs/verification/units.yaml` and `tests/test_capability_catalog.py` added
-  to the `plan` class of `.github/scripts/classify-ci-changes.sh`, so the test
-  runs when the catalog or the unit states change.
+  loaded with the strict loader L1 (Section 8.3), and the smallest CI wiring that
+  runs it. The CI wiring is three parts in `.github/workflows/ci.yml` and one
+  classifier change in `.github/scripts/classify-ci-changes.sh`:
+  (a) a refusal step, placed before the step "Install pinned lint dependencies",
+  that fails the job when either `scripts/requirements-lint.txt` or
+  `scripts/requirements-plan-tests.txt` has a line that starts with `-` after
+  optional spaces, or contains `://` or `@` (attack E2, Section 13);
+  (b) a separate step `python3 -I -m pytest -q tests/test_capability_catalog.py`
+  under the same `plan` condition as the step "Unit-test the plan linters and
+  ingestion contracts". The `-I` flag keeps a root-level module such as `yaml.py`
+  from shadowing PyYAML, and the test asserts that `yaml` loads from a
+  site-packages directory outside the repository root (attack E1). The builder
+  verifies that `python3 -I -m pytest` collects the existing tests of that step; if
+  it does not, the existing step stays unchanged and only the new test runs with
+  `-I`. The verification result goes in `eg1-catalog-test.md`;
+  (c) three path patterns, `docs/capabilities/*`, `docs/verification/units.yaml`
+  and `tests/test_capability_catalog.py`, added to the `plan` class of
+  `classify-ci-changes.sh`, so the test runs when the catalog or the unit states
+  change.
 - **D.CSB.2** Standard 6.0.0: the Capability and Function Map becomes a
   required part of every new or materially revised packet.
-  - Standard Section 2 step 2 (Expand) and Section 11 name the map; Section
-    7's capability rows cite catalog function IDs.
-  - The template gets a required map subsection (an unnumbered `###` under
-    Section 6, so the sixteen numbered headings stay) with the minimum
-    content of Section 8.1.
+  - Standard Section 2 step 2 (Expand) and Section 11 name the map. The map
+    requirement states the plan reviewer's duty to reconstruct the map from the same
+    pinned inputs (this duty is part of the map requirement, not a new obligation;
+    EG.CSB.2 traces it). Section 7's capability rows cite catalog function IDs.
+  - The template gets a required map subsection, `### Capability and Function Map`
+    (an unnumbered `###` under Section 6, so the sixteen numbered headings stay),
+    with the columns of Section 8.1 and the presence rules of Section 8.3.
   - `docs/build-workflow.md` gets two changes. Expand: a planner who creates
     or materially revises a packet fills the map before plan review and
     approval. Preflight: the Builder confirms the approved packet carries the
     map and separately rechecks current dependency closure; the Builder does
-    not rewrite an approved map.
-  - `scripts/lint-plan-template.py` (the per-plan check) reads the
-    `Standard version` value and, for a plan that declares 6.0.0, requires the
-    map heading; a map that says `N/A` must give a reason (Section 8.1).
-    Plans that declare 5.0.0 or earlier are not affected. Mutations go in
-    `tests/test_lint_plan_template.py`, written by a session separate from the
-    builder.
+    not rewrite an approved map, and a BLOCKED row is not built without a packet
+    revision (Section 8.1).
+  - `scripts/lint-plan-template.py` (the per-plan check) applies the version-token
+    rule and the presence rules of Section 8.3 to a plan that declares the active
+    version. Mutations go in `tests/test_lint_plan_template.py`, written by a session
+    separate from the builder. The archive of 5.0.0 is added to `ARCHIVED_STANDARDS`
+    by its exact path, `docs/archive/plan-and-phase-standard-5.0.0.md`, in the same
+    change, with a mutation test: the same bytes at another path fail
+    `--require-canonical`.
   - `scripts/validate-plan-standard-v5.py` (the bundle validator) moves its
     pins, version snippets, archive path and activation-row text to 6.0.0,
     with a baseline and mutations. It keeps its file name, and so does the
-    template, so that `ci.yml` and the classifier need no change in D.CSB.2.
+    template.
+  - **Activation file set.** It is enumerated from a repository grep at branch
+    commit `f810a00c` (base `1ad3d260`):
+    `git grep -n -i -E "standard[^|]{0,40}5\.0\.0|5\.0\.0[^|]{0,40}standard|plan-and-phase-standard|PLAN-STANDARD|plan-and-closure-template-v5|archive/plan-and-phase" -- ':!docs/evidence' ':!docs/archive'`.
+    Hits that concern other numbers, such as `apps/site/package-lock.json`,
+    Kubernetes policy YAML and Ansible variables, are excluded because they do not
+    restate the standard's version. The set is:
+    1. `docs/plan-and-phase-standard.md` (Document Control, Sections 2, 11 and 12;
+       the archive link).
+    2. `docs/archive/plan-and-phase-standard-5.0.0.md` (new; the exact 5.0.0 bytes).
+    3. `docs/templates/plan-and-closure-template-v5.md` (title, status, the
+       `Standard version` value and the map subsection).
+    4. `docs/build-workflow.md` (Expand and Preflight; the two standard references).
+    5. `docs/governance/agent-team-execution-profile-v5.md` (title and status restate
+       5.0.0; the optional-profile roles it preserves are named in the activation row).
+    6. `scripts/validate-plan-standard-v5.py` and `tests/test_validate_plan_standard_v5.py`
+       (pins, version snippets, archive path, activation-row text).
+    7. `scripts/lint-plan-template.py` and `tests/test_lint_plan_template.py`
+       (`ARCHIVED_STANDARDS`, the version-token rule, the presence rules).
+    8. `scripts/lint-plan-integrity.py` and `tests/test_lint_plan_integrity.py` (one
+       hit each; changed only if the hit restates the version).
+    9. `scripts/check-build-phase-adapters.py` and `tests/test_build_phase_adapters.py`
+       (the adapter text that restates the standard).
+    10. `scripts/check-agent-contract.py`, `tests/test_check_agent_contract.py` and the
+        contract manifest `docs/governance/agent-contract-manifest.json` (pins).
+    11. `.github/workflows/ci.yml`, the step label on line 225 ("Validate Standard
+        5.0.0 activation bundle"). The label changes; the `-I` command line does not.
+    12. `.github/CODEOWNERS` (lines 7 and 18 name the standard and the validator path;
+        no change expected, because D.CSB.2 keeps both file names).
+    13. `.github/scripts/classify-ci-changes.sh` (no change expected; its patterns
+        already cover `docs/**/*.md` and the validator).
+    14. `AGENTS.md` (changed only where it restates the version as the active
+        standard).
+    15. Adapters that restate the version: `.claude/CLAUDE.md`,
+        `.claude/commands/build-phase.md`, `.codex/skills/build-phase/SKILL.md`,
+        `.kilo/command/build-phase.md`, `.kilocode/workflows/build-phase.md` and
+        `agent-skills/commands/planning.toml` (changed only where they restate the
+        version).
+    16. `docs/working-app-build-guide.md` (restates the active standard; the version
+        statement only).
+    17. `docs/plans/README.md` (names the template and the standard without a version;
+        no change expected).
+    18. The activation ledger row, added in the activation pull request.
+    Each item is changed or checked in the diff review of EG.CSB.2. The diff must
+    touch only files in this set.
   - The archive of 5.0.0, `scripts/check-build-phase-adapters.py`, the contract
     manifest, adapters that restate the version, and the activation ledger row,
     which states the optional-profile roles it preserves.
 
 ### 3.2 Out of Scope
 
-- A selector, a catalog validator script, CI isolation or pin steps, CODEOWNERS
-  lines, mutation branches (revision 2.3.2 D3, D4, D5, P1 to P15), and any
-  `.github/` change other than the two lines of D.CSB.1.
+- A selector, a catalog validator script, CI isolation or pin steps beyond the
+  two refusal and test steps of D.CSB.1, CODEOWNERS lines, mutation branches
+  (revision 2.3.2 D3, D4, D5, P1 to P15), and any `.github/` change other than the
+  steps and classifier patterns of D.CSB.1 and the label of D.CSB.2.
 - A pilot gate. The first packet written after 6.0.0 is the trial (Section 15).
 - Machine validation of the map's content (OD-1; Section 15).
 - Filling the catalog for every unit; each unit's planner adds its own
@@ -199,7 +321,7 @@ rechecks current dependency closure.
 - Do not fill or rewrite the map during a build invocation, and do not read
   `READY` as permission to build.
 - Do not let an agent merge a pull request that changes `docs/capabilities/`
-  (OD-3) or the 6.0.0 activation.
+  (OD-3, once it binds) or the 6.0.0 activation.
 - Do not add a rule to the standard, template or workflow beyond the map
   requirement of Section 3.1; EG.CSB.2 checks it.
 - Do not edit a protected gate test in the same pull request as the code it
@@ -210,7 +332,7 @@ rechecks current dependency closure.
 | Area | Applies? | Reason / alternative proof |
 | --- | --- | --- |
 | Runtime | No | Repository files only; no workload |
-| Security | Yes | D2 changes the standard, a governance validator and its adapters (security-controlling paths, `AGENTS.md` Section 14); D1 is a test over data that guides ownership. Tier A for D2 and Tier B for D1, so the plan is Tier A |
+| Security | Yes | D.CSB.1 changes a CI install path and adds a protected acceptance test, and D.CSB.2 changes the standard, a governance validator and its adapters. Both are security-controlling paths (`AGENTS.md` Section 14). **D.CSB.1 is Tier A** (standard Section 10): full loop and an independent security pass before merge. **D.CSB.2 is Tier A.** D.CSB.0 is Tier B and not security-controlling. The packet is Tier A |
 | Tenancy | No | The catalog holds no tenant data |
 | Migration | No | Section 12 covers plan compatibility |
 | Stateful work and recovery | No | No stateful component |
@@ -224,8 +346,9 @@ rechecks current dependency closure.
 | Capability expansion (lifecycle step 2) | Planner of each unit | A unit packet is created or materially revised, before review and approval | catalog and `units.yaml` at a recorded commit, method | The map in the packet with that commit SHA; proposed catalog functions | Packet review findings | `MODIFIED` |
 | Build Preflight map check | Builder | Every build invocation | approved packet, current `units.yaml` and closure records | map present; current dependency closure confirmed or a stop | Preflight stop | `MODIFIED` |
 | Catalog test | CI (`Fast validations`, plan steps) | A change to the catalog, `units.yaml`, the test, or any other `plan`-class path | catalog, schema, `units.yaml` | pass, or a named failing check | Required check failure | `NEW` |
-| Map presence check | `lint-plan-template.py` | Every changed or added plan under `docs/` that declares 6.0.0 | plan text | pass, or `MAP_MISSING` | Required check failure | `MODIFIED` |
-| Map review | Plan reviewer | Packet review | packet, catalog, `units.yaml` | finding or none | Review finding | `MODIFIED` |
+| Map presence check | `lint-plan-template.py` | Every changed or added plan under `docs/` that declares the active version | plan text | pass, or one of the codes of Section 8.3 | Required check failure | `MODIFIED` |
+| Map review | Plan reviewer | Packet review | packet, catalog, `units.yaml` | reconstruction and finding, or none | Review finding | `MODIFIED`, matched to the reviewer duty of the map requirement (D.CSB.2, Section 3.1) |
+| Capability specification method | Planner and reviewer of the catalog | A catalog entry or a map row is written | the method text (D.CSB.0) | catalog entries in the form the method gives | Review finding | `NEW` |
 
 ## 5. Invariants
 
@@ -237,7 +360,7 @@ rechecks current dependency closure.
 5. The map is advice. The approved packet decides a unit's scope.
 6. The 6.0.0 change adds the map requirement and nothing else.
 7. A pull request that changes `docs/capabilities/` or
-   `tests/test_capability_catalog.py` is owner-merged until OD-3 ends (a text
+   `tests/test_capability_catalog.py` is owner-merged while OD-3 binds (a text
    hold, not a mechanical lock).
 8. Neither the method nor the catalog redefines the maturity states, the
    lifecycle or closure.
@@ -249,36 +372,40 @@ rechecks current dependency closure.
 
 | ID | Outcome | Owner/layer/path | Dependencies | Risk/auth | Gate-test owner | Tests | Maturity | Exit Gate | Evidence | IIR | Repair | Closure |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D.CSB.1 | The catalog is checked by a test that runs in the required job whenever the catalog or the unit states change | Platform Architecture; `tests/test_capability_catalog.py`, one line of `.github/workflows/ci.yml`, one pattern line of `.github/scripts/classify-ci-changes.sh` | CS-1a D2 | Tier B; owner merge and owner-authorized pushes (`.github/`); independent review; the security pass of D.CSB.2 also reads the two CI lines | Session separate from the D.CSB.1 builder | Baseline on the real catalog; the mutations of EG.CSB.1 | Coded to Verified | EG.CSB.1 | `docs/evidence/capability-spec-cs1b/eg1-catalog-test.md`; unit | Offline, deterministic, no clock, no network | Revert the pull request (owner merge) | EG.CSB.1 `PASS` |
-| D.CSB.2 | Standard 6.0.0 requires the map in every new or materially revised packet, and the template, workflow, validator, archive and adapters agree | Platform Architecture; `docs/plan-and-phase-standard.md`, `docs/archive/plan-and-phase-standard-5.0.0.md`, `docs/templates/plan-and-closure-template-v5.md`, `docs/build-workflow.md`, `scripts/lint-plan-template.py` and its tests, `scripts/validate-plan-standard-v5.py` and its tests, `scripts/check-build-phase-adapters.py`, the contract manifest, adapters and `AGENTS.md` where they restate the version, the activation ledger row | D.CSB.1 | Tier A; owner merge only (standard Section 12 item 6); OD-1; OD-2; independent security pass | Protected-path reviewer separate from the D.CSB.2 builder | Validator baseline and mutations; obligation check; insertion test; dry-run map | Specified to Coded | EG.CSB.2, EG.CSB.3 | `docs/evidence/capability-spec-cs1b/eg2-activation-review.md`, `eg3-dry-run-map.md`; static | One activation pull request; archive is the exact 5.0.0 bytes | Successor pull request and ledger row (standard Section 12) | EG.CSB.2 and EG.CSB.3 `PASS`, security pass, and the owner's merge |
+| D.CSB.0 | The capability specification method is rewritten from the D1 text, with F-32 and F-33 fixed and the pass 1 to 5 findings of D1 closed by named steps | Platform Architecture; `docs/capability-specification-method.md` only | None; built first. D2 waits for it | Tier B (builder cap 3, review cap 5, fresh count); not security-controlling; an agent may merge after its review (`AGENTS.md` "Agent Merges During App Build") | Reviewer separate from the D.CSB.0 builder | Static counts and a dry run on one unit's feature list (EG.CSB.0) | Specified to Coded | EG.CSB.0 | `docs/evidence/capability-spec-cs1b/eg0-method-review.md`; static | Text only; no state; the file's own version is its immutable record | Revert the document pull request; before D2 merges, nothing else reads it | EG.CSB.0 `PASS` with the reviewer's record; D2 may start |
+| D.CSB.1 | The catalog is checked by a test that runs in the required job whenever the catalog or the unit states change, and the install path refuses option lines before any install | Platform Architecture; `tests/test_capability_catalog.py`; `.github/workflows/ci.yml` (refusal step before the first install; one `-I` test step); `.github/scripts/classify-ci-changes.sh` (three path patterns) | CS-1a D2 (and D.CSB.0, which precedes D2) | Tier A (standard Section 10; security-controlling install path and protected test); owner merge and owner-authorized pushes (`.github/`); independent security pass before merge | Session separate from the D.CSB.1 builder | Baseline on the real catalog; the variants and environment cases of EG.CSB.1 | Coded to Verified | EG.CSB.1 | `docs/evidence/capability-spec-cs1b/eg1-catalog-test.md`; unit | Offline, deterministic, no clock, no network; `-I` for the test; strict loader L1 refuses duplicates and anchors | Revert the pull request (owner merge) | EG.CSB.1 `PASS`, and the security pass on the head |
+| D.CSB.2 | Standard 6.0.0 requires the map in every new or materially revised packet, and the template, workflow, validators, archive and adapters agree | Platform Architecture; `docs/plan-and-phase-standard.md`, `docs/archive/plan-and-phase-standard-5.0.0.md`, `docs/templates/plan-and-closure-template-v5.md`, `docs/build-workflow.md`, `scripts/lint-plan-template.py` and its tests, `scripts/validate-plan-standard-v5.py` and its tests, and the activation file set of Section 3.1 | D.CSB.1 | Tier A; owner merge only (standard Section 12 item 6); OD-1; OD-2; independent security pass | Protected-path reviewer separate from the D.CSB.2 builder | Validator baseline and mutations; obligation check; insertion test; diff allowlist; dry-run map | Specified to Coded | EG.CSB.2, EG.CSB.3 | `docs/evidence/capability-spec-cs1b/eg2-activation-review.md`, `eg3-dry-run-map.md`; static | One activation pull request; archive is the exact 5.0.0 bytes | Successor pull request and ledger row (standard Section 12) | EG.CSB.2 and EG.CSB.3 `PASS`, security pass, and the owner's merge |
 
 ### 6.1 ID registry
 
-Scope `CSB`. D.CSB.1, D.CSB.2 and EG.CSB.1 to EG.CSB.3 are registered in
+Scope `CSB`. D.CSB.0, D.CSB.1, D.CSB.2 and EG.CSB.0 to EG.CSB.3 are registered in
 [`capability-spec-cs1b-plan-id-registry.yaml`](capability-spec-cs1b-plan-id-registry.yaml).
 
 ### 6.2 Merge authority
 
 | Pull request | Who merges | Why |
 | --- | --- | --- |
+| D.CSB.0 | An approved agent after its review passes, under `AGENTS.md` "Agent Merges During App Build" | A document under `docs/` only; no `.github/`, protected path or activation |
 | D.CSB.1 | Owner | It touches `.github/` (`AGENTS.md` "Agent Merges During App Build") |
-| D.CSB.2 | Owner only | Standard Section 12 item 6; touches a governance validator and adapters |
-| Any later pull request that changes `docs/capabilities/` or `tests/test_capability_catalog.py` | Owner (OD-3) | The hold of row O101 item 3, continued |
+| D.CSB.2 | Owner only | Standard Section 12 item 6; touches a governance validator, adapters and `ci.yml` |
+| Any later pull request that changes `docs/capabilities/` or `tests/test_capability_catalog.py` | Owner, once OD-3 binds; agents until then | The hold of row O101 item 3, superseded by the OD-3 row |
 
 ## 7. Capability Maturity
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required | Effective | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Capability specification method | No | No | N/A | N/A | N/A | No | Coded | Not started | D.CSB.0; EG.CSB.0 |
 | Catalog test | No | No | N/A | N/A | N/A | No | Verified (unit) | Not started | D.CSB.1; EG.CSB.1 |
 | Standard 6.0.0 map requirement | No | No | N/A | N/A | N/A | No | Coded | Not started | D.CSB.2; EG.CSB.2, EG.CSB.3 |
 
 Specified evidence includes architecture and an independent adversarial
 plan-review record. Declared, Reconciled and Running are `N/A`: nothing is
 deployed, and reachability through the required `Fast validations` job (D.CSB.1, and
-`lint-plan-template.py` for D.CSB.2) is the alternative control. D.CSB.2 holds
-documents and a validator edit; its Coded state is proved by source inspection
-and the validator's mutation tests. Whether builders use the map is shown by
-the first packet after 6.0.0, not by this plan.
+`lint-plan-template.py` for D.CSB.2) is the alternative control. D.CSB.0 and
+D.CSB.2 hold documents and a validator edit; their Coded state is proved by source
+inspection, the method's static counts (EG.CSB.0) and the validator's mutation
+tests. Whether builders use the map is shown by the first packet after 6.0.0, not
+by this plan.
 
 ## Unit Register
 
@@ -288,6 +415,7 @@ that register's own table.
 
 | Unit | Packet or record | Status | Effective maturity | Last verified revision | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
+| N/A | Governance plan with no numbered units | N/A | N/A | N/A | N/A |
 
 ## 8. Technical Detail
 
@@ -296,10 +424,14 @@ that register's own table.
 - **Catalog** (CS-1a D2, `docs/capabilities/`): the one list of features and
   functions and each function's owning unit. Authoritative for function
   ownership only.
+- **Method** (D.CSB.0, `docs/capability-specification-method.md`): the rules for
+  writing catalog entries and map rows. The map follows the method; the method does
+  not decide scope.
 - **Catalog test** (D.CSB.1): reads the catalog, its schema and `units.yaml`
-  with safe loading; changes nothing.
+  with the strict loader; changes nothing.
 - **The map**, a subsection of Section 6 of each packet named "Capability and
-  Function Map", one row per function the unit owns:
+  Function Map", one row per function the unit owns. Its header row is the exact
+  text of Section 8.3, rule M3:
 
 | Column | Content |
 | --- | --- |
@@ -307,34 +439,50 @@ that register's own table.
 | Title and kind | from the catalog |
 | Owner unit and basis | from the catalog; `proposed` is shown as proposed |
 | Source gap | the IS-1 feature or gap it serves |
-| Ready now? | `READY` only when the owner basis is `adopted`, every dependency is `active`, and every dependency owned by another unit has an owning unit that is `CLOSED` in `units.yaml`, with its closure record linked. Dependencies owned by this unit do not require the unit to be closed; they are recorded as **internal ordering** constraints (which function first). Otherwise `BLOCKED`, naming the unmet condition |
+| Ready now? | `READY` only when (a) the owner basis is `adopted` for the function and for every dependency; (b) every dependency is `active`; (c) every dependency owned by another unit has an owning unit that is `CLOSED` in `units.yaml`, with its closure record linked; and (d) every dependency owned by this unit is itself `READY`, transitively, or the function is `BLOCKED` and names it. Dependencies owned by this unit do not require the unit to be closed; they are recorded as **internal ordering** constraints (which function first). Otherwise `BLOCKED`, naming the unmet condition |
 
-  **Snapshot and staleness.** The map records the repository revision (commit
-  SHA) used for `catalog.yaml` and `units.yaml`. `READY` and `BLOCKED` describe
-  that planning snapshot; they do not authorize build execution. Build
-  Preflight checks current dependency evidence. A changed ownership or
-  dependency graph requires a packet revision and renewed review; a
-  dependency moving from open to `CLOSED` does not require the map to be
-  rewritten, because Preflight establishes current build eligibility.
+  **Snapshot and staleness.** The map pins: (a) the repository commit SHA used for
+  `catalog.yaml` and `units.yaml`; and (b) for each dependency whose owning unit is
+  `CLOSED`, the closure record path and its git blob SHA. Closure records follow the
+  path convention `docs/evidence/unit-<M>/closure*.md` for unit M. A unit with no
+  matching file, or more than one, is not `CLOSED` for this purpose, and the map says
+  so. A `NEW` function's ID comes from the same pull request's catalog change, and
+  the snapshot is the pull request base plus the rows that pull request adds. A unit
+  in state `DEFERRED` or `WITHDRAWN` is not `CLOSED`: a function it owns is `BLOCKED`
+  and names that state. A build of such a unit exits 3 under the parent's Preflight
+  rule (revision 2.3.2, commit `272cec4f`, `docs/capability-specification-method-plan.md`,
+  the rule for unknown, withdrawn or deferred units). `READY` and `BLOCKED` describe
+  that planning snapshot; they do not authorize build execution. Build Preflight
+  checks current dependency evidence. A changed ownership or dependency graph
+  requires a packet revision and renewed review; a dependency moving from open to
+  `CLOSED` does not require the map to be rewritten, because Preflight establishes
+  current build eligibility.
+
+  **BLOCKED rows are outside approved scope** until a packet revision names them.
+  Preflight may only stop or confirm. It never turns a `BLOCKED` row into a build
+  input. A dependency that moves from `CLOSED` to `REOPENED`, or any other closure
+  regression, is a stop.
 
   A unit with no catalog entries states that and adds its functions with the
   method. A plan that owns no product function (a governance, standard or
-  infrastructure plan) writes `N/A` under the heading with a one-line reason;
-  the presence check accepts that and a reviewer checks the reason. The Section 7 capability rows cite these function IDs.
+  infrastructure plan) writes the N/A line of Section 8.3, rule M3, with its
+  reason; the presence check accepts that line and a reviewer checks the reason.
+  The Section 7 capability rows cite these function IDs.
 - **Flow for one unit.** During planning Expand, before packet review and
   approval, the planner reads the catalog and `units.yaml`, fills the map,
-  and proposes any missing catalog entries (an owner-merged change). The
-  independent plan reviewer rebuilds the map from the same revision-bound
-  inputs. During a later build invocation, Preflight confirms that the
-  approved packet carries the map and separately verifies current dependency
-  closure; the Builder does not rewrite the approved map.
+  and proposes any missing catalog entries (an owner-merged change while OD-3
+  binds). The independent plan reviewer rebuilds the map from the same
+  revision-bound inputs, as the duty the map requirement states. During a later
+  build invocation, Preflight confirms that the approved packet carries the map and
+  separately verifies current dependency closure; the Builder does not rewrite the
+  approved map.
 
 | Lifecycle point | Governing artifact | Map treatment |
 | --- | --- | --- |
 | Select | Standard Section 2; build workflow | Identify the unit, ownership boundary and dependencies; do not edit an approved packet |
 | Planning Expand | Unit plan | Planner fills the revision-bound map and proposes missing catalog entries |
 | Plan review | Unit plan and review record | Independent reviewer reconstructs the map from the same pinned inputs |
-| Build Preflight | Build workflow | Builder confirms the approved map exists and separately verifies current dependency closure |
+| Build Preflight | Build workflow | Builder confirms the approved map exists and separately verifies current dependency closure; a BLOCKED row is not built |
 | Specify to Verify | Unit plan Section 7 | Each kept function has a maturity row citing its catalog ID |
 | Close | Closure record | Copy the maturity table and function IDs; add no new map state |
 
@@ -345,21 +493,63 @@ The catalog schema is CS-1a D2's. This plan adds only checks over it
 
 ### 8.3 API and Event Contracts
 
-`tests/test_capability_catalog.py` checks, over the catalog and `units.yaml`:
+**Checks of the catalog test** (`tests/test_capability_catalog.py`). Each check has
+a name, and the test asserts each name in its failure message. The checks run over
+the catalog, its schema and `units.yaml`:
 
-1. the catalog matches its closed schema;
-2. IDs are unique;
-3. each function has exactly one owning unit, and that unit exists in
-   `units.yaml` and, for an `active` function, is not `WITHDRAWN`;
-4. every dependency resolves and the graph has no cycle;
-5. no key or value names a maturity state, unit state or completion (the
-   banned list is fixed in the test and quoted in `docs/capabilities/README.md`);
-6. each of F1 to F33 is cited at least once.
+- C1 `schema_closed`: the catalog matches its closed schema (no unknown key).
+- C2 `ids_unique`: IDs are unique.
+- C3 `owner_single_known`: each function has exactly one owning unit, and that unit
+  exists in `units.yaml`.
+- C4 `owner_not_withdrawn`: an active function's owning unit is not in state
+  `WITHDRAWN` (the `state` field of `units.yaml`).
+- C5 `active_depends_on_withdrawn`: no active function depends on a withdrawn
+  function (parent check P3).
+- C6 `feature_not_withdrawn_or_out_of_scope`: no active function sits under a feature
+  whose disposition field, as D2's schema defines it, is `withdrawn` or
+  `out_of_scope` (parent check P3).
+- C7 `deps_resolve_acyclic`: every dependency resolves, and the graph has no cycle.
+- C8 `no_banned_maturity_key`: no key or value names a maturity state, unit state or
+  completion. The banned list is fixed in the test and quoted in
+  `docs/capabilities/README.md`.
+- C9 `f_gaps_cited`: each of F1 to F33 is cited at least once.
+- L1 `strict_yaml`: the strict loader refuses duplicate keys at any depth, anchors,
+  aliases and merge keys. It is a subclass of `yaml.SafeLoader` that rejects an
+  anchored node or an alias in `compose_node`, and a duplicate key or a `<<` key in
+  the mapping construction. The loader is tested directly, and every file the test
+  reads goes through it.
 
-It uses `yaml.safe_load`, refuses duplicate keys and anchors, and reads no file
-other than the catalog, its schema and `units.yaml`. It does not compare
-against a base commit; ID immutability (invariant 3) is a reviewer and owner
-duty under OD-3.
+A `DEFERRED` unit is not an error for C3 or C4: its functions are not withdrawn, and
+the map marks them `BLOCKED` with the state named (Section 8.1).
+
+The test also asserts that `yaml` was imported from a site-packages directory outside
+the repository root (C10 `yaml_from_site_packages`). It uses no other file than the
+catalog, its schema and `units.yaml`, and reads them through L1. It does not compare
+against a base commit; ID immutability (invariant 3) is a reviewer and owner duty under
+OD-3.
+
+**Presence rules of `lint-plan-template.py`** (D.CSB.2). The version-token rule and
+the presence rules apply to a plan that declares the active version:
+
+- M1 `version_token`: the declared version is the first `MAJOR.MINOR.PATCH` token of the
+  `Standard version` value. The first token is compared, not the last: "VERIDEX-PLAN-STANDARD
+  5.0.0 (ACTIVE)" declares 5.0.0, and "written under 2.0.1" declares 2.0.1.
+- M2 `applicability`: the version rule applies to every added plan, and to a changed
+  plan only when its `Standard version` value changes. An unchanged value on a plan
+  written before activation is not rewritten by the check, so
+  `docs/governance/agent-lessons-plan.md` keeps passing. An added plan whose declared
+  token is not the active version fails `VERSION_NOT_ACTIVE`; after 6.0.0 activates, a
+  new plan declaring 5.0.0 or 9.9.9 fails.
+- M3 `map_presence`: a plan that declares the active version must carry the map: the
+  heading `### Capability and Function Map` exactly once, after a line starting `## 6. `
+  and before a line starting `## 7. ` (otherwise `MAP_MISPLACED`, or `MAP_MISSING` if
+  there is no heading); the first table after the heading has the header row exactly
+  `| Function ID | Title and kind | Owner unit and basis | Source gap | Ready now? |`
+  (otherwise `MAP_COLUMNS`); and the table has at least one body row, or the map has one
+  N/A line of the form `N/A. Reason: <text>` (otherwise `MAP_EMPTY`). A heading with
+  no body row and no N/A line is `MAP_EMPTY`.
+- M4 `na_reason`: the reason text has at least 10 characters, contains no `<` or `>`,
+  and is not whitespace (otherwise `MAP_NA_REASON`).
 
 ### 8.4 Transactions, Idempotency, and Ordering
 
@@ -374,8 +564,8 @@ entries.
 
 - Immutable: the archive of 5.0.0 is the exact released bytes; IDs are
   registered and never reused.
-- Idempotent: the test and the heading check are read-only reruns.
-- Repeatable: a clean checkout reproduces both from declared inputs.
+- Idempotent: the test, the presence rules and the refusal step are read-only reruns.
+- Repeatable: a clean checkout reproduces each from declared inputs.
 
 ### 8.7 Agent-Team Charter
 
@@ -386,14 +576,16 @@ Section 7.
 
 | Failure | Durable state | Caller result | Retry/recovery owner | Reconciliation | Alert |
 | --- | --- | --- | --- | --- | --- |
-| Catalog breaks a check | Pull request | Test fails | Pull request author | Fix the catalog | Required check failure |
-| Map missing from a 6.0.0 packet | Pull request | `MAP_MISSING` | Packet author | Add the map | Required check failure |
+| Catalog breaks a check | Pull request | Test fails, naming the check | Pull request author | Fix the catalog | Required check failure |
+| Requirements file carries an option line or a direct reference | Pull request | Refusal step fails before any install | Pull request author | Remove the line; a change to the refusal step is owner-merged | Required check failure |
+| Map missing from a packet that declares the active version | Pull request | `MAP_MISSING` (or `MAP_MISPLACED`, `MAP_COLUMNS`, `MAP_EMPTY`, `MAP_NA_REASON`) | Packet author | Add or fix the map | Required check failure |
 | Map wrong but present | Packet | Not caught by a tool | Plan reviewer | Review finding (OD-1) | None |
-| Catalog and test edited together by an agent | Merged change | Not caught by a tool; the pull request changes `docs/capabilities/`, so it is owner-merged | Repository owner | Owner-merge hold (OD-3) | None |
+| Catalog and test edited together by an agent merge | Merged change | Not caught by a tool; while OD-3 binds the pull request changes `docs/capabilities/`, so it is owner-merged | Repository owner | Owner-merge hold (OD-3) | None |
 | Dependency graph or ownership changes after the map is approved | Approved packet | Map is stale | Planner | Packet revision and renewed review (Section 8.1) | None |
-| Dependency moves from open to `CLOSED` after approval | Approved packet | Map still says `BLOCKED` | Builder | Preflight checks current closure; no rewrite | Preflight stop or pass |
+| Dependency moves from open to `CLOSED` after approval | Approved packet | Map still says `BLOCKED` | Builder | Preflight confirms current closure; the BLOCKED row is not built without a packet revision; no rewrite | Preflight stop or pass |
+| Dependency regresses from `CLOSED` to `REOPENED` after approval | Approved packet | Build input no longer confirmed | Builder | Stop; revise the packet under review | Preflight stop |
 | Builder rewrites the approved map | Packet | Build input invalidated | Builder, then reviewer | Stop; revise the packet under review | Preflight stop |
-| A unit becomes `WITHDRAWN` while it still owns active functions | `units.yaml` | Catalog test fails on the `units.yaml` change (the classifier now includes it) | Author of the `units.yaml` change | Move or withdraw the functions in an owner-merged catalog change | Required check failure |
+| A unit becomes `WITHDRAWN` while it still owns active functions | `units.yaml` | Catalog test fails (C4) on the `units.yaml` change (the classifier now includes it) | Author of the `units.yaml` change | Move or withdraw the functions in an owner-merged catalog change | Required check failure |
 | The CI step is skipped because no `plan`-class path changed | None | No run, and none is needed: neither the catalog nor `units.yaml` changed | n/a | n/a | None |
 
 ## 10. Observability and SLOs
@@ -409,22 +601,25 @@ result on every pull request.
 
 - **Assets and boundary.** The catalog and the standard are governance inputs.
   An unauthorized change to ownership data misleads planners; an unauthorized
-  change to the standard or its validator weakens every later plan.
-- **Controls.** Safe YAML loading only; no catalog text is executed, rendered
-  as markup or sent anywhere; the test makes no network call and writes
-  nothing. D.CSB.1 adds one test-file name to an existing step and three path
-  patterns to the classifier; it adds no action, secret, permission or
-  install. D.CSB.1 and D.CSB.2 are owner-merged, and D.CSB.2 is independently
-  security reviewed.
-- **Attacks the tests must show failing** (EG.CSB.1, EG.CSB.2): an unknown
-  schema key; an ownerless function; two owners; an owner that is unknown or
-  `WITHDRAWN`; a dependency cycle; a banned maturity key; a removed F-gap; a
-  duplicate YAML key; a 6.0.0 plan without the map heading; a 6.0.0 plan
-  with `N/A` and no reason; a 5.0.0 plan without the map (must pass); a
-  version string mismatch in the bundle.
-- **Not covered by a tool (residual, Section 15).** An agent-merged change to
-  the catalog together with its test; a record-only ledger row; a wrong but
-  well-formed map. Controls are the OD-3 hold and the plan review.
+  change to the standard or its validator weakens every later plan; an option line in
+  a requirements file would let a pull request choose the package index that the test
+  imports.
+- **Controls.** Safe YAML loading only, through the strict loader L1; no catalog text is
+  executed, rendered as markup or sent anywhere; the test makes no network call and
+  writes nothing. The refusal step runs before the first install and fails on an option
+  line, a `://` or an `@` in either requirements file. The `-I` flag and C10 keep a
+  root-level module from shadowing PyYAML. D.CSB.1 adds one refusal step, one test step
+  and three path patterns to the classifier; it adds no secret, permission or install
+  beyond the existing install. D.CSB.1 and D.CSB.2 are owner-merged, and both get an
+  independent security pass before merge.
+- **Attacks the tests must show failing** (EG.CSB.1, EG.CSB.2): the catalog variants V1
+  to V15 and the environment cases E1 and E2 of Section 13; and, in EG.CSB.2, a 6.0.0 plan
+  without the map heading, a malformed map, a 5.0.0 plan added after activation, a version
+  string mismatch in the bundle, and a copy of the 5.0.0 archive at another path.
+- **Not covered by a tool (residual, Section 15).** An agent-merged change to the catalog
+  together with its test while OD-3 does not bind; a record-only ledger row that can
+  stand as authority; a wrong but well-formed map. Controls are the OD-3 hold and the plan
+  review.
 - No secrets, tenant data or credentials are read or written.
 
 ## 12. Migration and Compatibility
@@ -439,20 +634,22 @@ result on every pull request.
 - The template's map is an unnumbered `###` under Section 6, so the sixteen
   numbered headings that `validate-plan-standard-v5.py` and
   `lint-plan-template.py` check stay.
-- `lint-plan-template.py` decides by the plan's own `Standard version` value,
-  so plans approved under 5.0.0 keep passing without the map.
+- `lint-plan-template.py` decides by the first version token of the plan's
+  `Standard version` value (Section 8.3, M1 and M2), so plans approved under 5.0.0
+  keep passing without the map.
 - The activation follows standard Section 12 in full: archive the exact 5.0.0
   bytes, update the validator's version and activation checks with mutation
-  tests, update every document that restates the version, and state in the
-  ledger row the optional-profile roles it preserves.
+  tests, update every document in the Section 3.1 activation file set, and state in
+  the ledger row the optional-profile roles it preserves.
 
 ## 13. Exit Gates
 
 | ID | Assertion | D/invariant | Maturity | Method | Proof class | Protected? / owner | Threshold | Evidence | Revalidation | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EG.CSB.1 | The catalog test passes on the real catalog and fails each broken variant at its named check | D.CSB.1; INV 1-4 | Coded to Verified | `pytest tests/test_capability_catalog.py` on the real catalog; 8 variants generated in a temporary directory, never committed: unknown key, ownerless function, two owners, unknown owner unit, `WITHDRAWN` owner unit, dependency cycle, banned maturity key, F-gap removed | unit | Yes / gate-test session separate from the builder | Baseline passes; 8 of 8 variants fail, each at its named check; the CI log of the D.CSB.1 head shows the file run; the classifier, run locally on a scratch commit that changes only `docs/capabilities/` and on one that changes only `units.yaml`, sets `plan` both times | `eg1-catalog-test.md` | Catalog, schema or test changes | `PENDING` |
-| EG.CSB.2 | 6.0.0 adds the map requirement and no other obligation; the validator, archive, adapters and ledger row agree | D.CSB.2; INV 6, 8 | Specified to Coded | Diff review; list every new sentence containing "must", "shall", "required", "needs to", "is to" or "do not" and trace each to the map requirement; insertion test with 3 variants written by a session separate from the builder, each hiding one extra obligation (a duty, a condition, an implied requirement without a keyword); `lint-plan-template.py` baseline and mutations (a 6.0.0 plan without the map heading fails `MAP_MISSING`; with it passes; with `N/A` and a reason passes; with `N/A` and no reason fails; a 5.0.0 plan without it passes); bundle validator baseline and mutations (wrong version string fails; changed pinned file fails); archive equals the 5.0.0 blob; role-preservation check of the ledger row; all required checks on the head | static | Yes / owner and protected-path reviewer | 0 obligations beyond the map; 3 of 3 insertions found; mutations fail as listed; archive bytes equal; roles stated; all required checks `success` | `eg2-activation-review.md` | Any later change to the standard or template | `PENDING` |
-| EG.CSB.3 | A map written by hand for one real unit can be reproduced by an independent reviewer from the catalog and `units.yaml` at one pinned commit | D.CSB.2; INV 5, 9 | Specified to Coded | Dry run, before the activation merges: a planner fills the map for one unit with catalog entries (unit 57 File Manager is the candidate) and records the commit SHA; a reviewer who did not see that map checks out the same SHA and fills it independently from the two files and the template. The unit chosen, or a written variant of it, must contain at least one function that depends on another function of the same unit (the internal ordering case), one dependency on another unit that is not `CLOSED`, and one `proposed` owner | static | No / reviewer independent of the planner | Both maps cite the same SHA; READY and BLOCKED agree on 100% of rows, including the internal ordering case, which must be `READY` with an ordering note when its other conditions hold; or each difference is explained and the template text fixed; a go or no-go is recorded | `eg3-dry-run-map.md` | Template map text changes | `PENDING` |
+| EG.CSB.0 | The method defines the eight steps, the function template, the trace and the freeze so that an independent reviewer following it, on one pinned input set, gets the same function list; and each finding of the D1 passes 1 to 5 is closed by a named step | D.CSB.0; INV 3, 5, 8 | Specified to Coded | Static counts as in D1's EG1: each of the 8 steps defines inputs, outputs and a check that can fail; the ownerless case fails at Step 4; redefined terms counted; every attack in the D1 pass 1 to 5 records (rows O102 and O104) is blocked by a named step, including F-32 and F-33; a dry run on one unit's feature list by a reviewer separate from the builder gives the same IDs | static | No / reviewer independent of the D.CSB.0 builder | 8 of 8 steps; 0 redefined terms; every attack of passes 1 to 5 blocked; F-32 and F-33 each blocked at a named step; dry-run IDs identical to the planner's | `eg0-method-review.md` | Changes to the method text | `PENDING` |
+| EG.CSB.1 | The catalog test passes on the real catalog and fails each broken variant at its named check | D.CSB.1; INV 1-4 | Coded to Verified | `python3 -I -m pytest -q tests/test_capability_catalog.py` on the real catalog. Variants generated in a temporary directory, never committed: V1 unknown key (C1); V2 ownerless function (C3); V3 two owners (C3); V4 unknown owner unit (C3); V5 `WITHDRAWN` owner unit with an active function (C4); V6 active function depending on a withdrawn function (C5); V7 active function under a withdrawn or out-of-scope feature (C6); V8 dependency cycle (C7); V9 banned maturity key (C8); V10 F-gap removed (C9); V11 duplicate top-level key (L1); V12 duplicate key inside a function entry (L1); V13 anchor (L1); V14 alias (L1); V15 merge key (L1). Environment cases: E1 a root-level `yaml.py` in a scratch copy, which must pass under `-I` and fail the C10 assertion when the test is run without `-I`; E2 a requirements file with an `--index-url` line in a scratch copy, which the refusal step must reject before any install. The classifier, run locally on a scratch commit that changes only `docs/capabilities/` and on one that changes only `units.yaml`, sets `plan` both times. The builder records whether `python3 -I -m pytest` collects the existing tests of the job | unit | Yes / gate-test session separate from the builder | Baseline passes; 15 of 15 catalog variants fail, each at its named check; E1 and E2 behave as stated; the CI log of the D.CSB.1 head shows the refusal step, the test step and its result | `eg1-catalog-test.md` | Catalog, schema, loader or test changes | `PENDING` |
+| EG.CSB.2 | 6.0.0 adds the map requirement and no other obligation; the validators, archive, adapters, ledger row and CI label agree; the diff touches only the activation file set of Section 3.1 | D.CSB.2; INV 6, 8 | Specified to Coded | Diff review against the allowlist: every changed line of the standard, template, build workflow, validators, archive, adapters and ledger row is listed in the allowlist in `eg2-activation-review.md`, hunk by hunk, and a hunk outside the list fails; the allowlist includes the map requirement, the reviewer duty and the Preflight rule; insertion test with 3 variants written by a session separate from the builder, each hiding one extra obligation (a duty, a condition, an implied requirement without a keyword); the Build Preflight walkthrough: a BLOCKED row whose blocker closes after approval is confirmed, not built; a closure regression is a stop; `lint-plan-template.py` baseline and mutations: a 6.0.0 plan without the map heading fails `MAP_MISSING`; with the heading but no body row fails `MAP_EMPTY`; heading outside Section 6 fails `MAP_MISPLACED`; wrong header columns fail `MAP_COLUMNS`; `N/A` with empty or placeholder reason fails `MAP_NA_REASON`; `N/A` with a reason passes; a body row passes; a 5.0.0 plan without the map passes; `9.9.9` declared after activation fails `VERSION_NOT_ACTIVE`; a 5.0.0 plan added after activation fails `VERSION_NOT_ACTIVE`; a changed `Standard version` value on a plan written under 2.0.1 applies M1 and fails, an unchanged one passes; the 5.0.0 archive copied to another path fails `--require-canonical`; bundle validator baseline and mutations (wrong version string fails; changed pinned file fails); archive equals the 5.0.0 blob; role-preservation check of the ledger row; all required checks on the head | static | Yes / owner and protected-path reviewer | Zero obligations beyond the map requirement; 3 of 3 insertions found; the diff touches only the Section 3.1 set; each mutation fails with its named code; archive bytes equal; roles stated; all required checks `success` | `eg2-activation-review.md` | Any later change to the standard or template | `PENDING` |
+| EG.CSB.3 | A map written by hand for one real unit can be reproduced by an independent reviewer from the catalog and `units.yaml` at one pinned commit | D.CSB.2; INV 5, 9 | Specified to Coded | Order: D2 seed merged; then unit 57 catalog entries merged; then the dry run, before the activation merges. A planner fills the map for one unit (unit 57 File Manager is the candidate) with catalog entries and records the commit SHA. A reviewer who did not see that map checks out the same SHA and fills it independently from the two files and the template. The unit chosen, or a written variant of it, must contain: at least one function that depends on another function of the same unit (the internal ordering case, which must be `READY` with an ordering note when its other conditions hold); one dependency on another unit that is not `CLOSED`; one `proposed` owner; and one case in which an own-unit dependency is blocked by an external unit that is not `CLOSED`, which must come out `BLOCKED` naming both | static | No / reviewer independent of the planner | Both maps cite the same SHA; READY and BLOCKED agree on 100% of rows, including the own-unit blocked case; PASS requires 100% agreement after at most one fix round of the template text; any disagreement after that round is a no-go and the result is FAIL; a go or no-go is recorded | `eg3-dry-run-map.md` | Template map text changes | `PENDING` |
 
 All evidence files are under `docs/evidence/capability-spec-cs1b/`.
 
@@ -460,7 +657,8 @@ All evidence files are under `docs/evidence/capability-spec-cs1b/`.
 
 | Gate/path | Builder | Specification owner | Test implementer | Approver/CODEOWNER | Independence result/evidence |
 | --- | --- | --- | --- | --- | --- |
-| EG.CSB.1 / `tests/test_capability_catalog.py` | D.CSB.1 builder (to be named) | Platform Architecture | Session separate from the D.CSB.1 builder | Repository owner (merge) | `PENDING` |
+| EG.CSB.0 / `docs/capability-specification-method.md` | D.CSB.0 builder (to be named) | Platform Architecture | Reviewer separate from the D.CSB.0 builder | Agent merge under `AGENTS.md` after review | `PENDING` |
+| EG.CSB.1 / `tests/test_capability_catalog.py` and the refusal step | D.CSB.1 builder (to be named) | Platform Architecture | Session separate from the D.CSB.1 builder | Repository owner (merge) | `PENDING` |
 | EG.CSB.2 / `tests/test_lint_plan_template.py`, `tests/test_validate_plan_standard_v5.py` | D.CSB.2 builder (to be named) | Platform Architecture | Session separate from the D.CSB.2 builder | Repository owner (merge) | `PENDING` |
 | EG.CSB.2 / standard, template, validators, adapters | D.CSB.2 builder (to be named) | Platform Architecture | Protected-path reviewer separate from the builder | Repository owner (merge) | `PENDING` |
 
@@ -470,74 +668,104 @@ not yet check these identity combinations (exception D, O90).
 
 ## 14. Rollback
 
-- **D.CSB.1:** revert its pull request (owner merge; each push needs the
-  owner's authorization because it touches `.github/`). Nothing else reads
-  the test.
+- **D.CSB.0:** revert its document pull request. It holds no state. Revert it only
+  before D2 merges; after D2 merges, a method change is a successor revision of this
+  packet and of D2.
+- **D.CSB.1:** revert its pull request (owner merge; each push needs the owner's
+  authorization because it touches `.github/`). Nothing else reads the test.
 - **D.CSB.2:** after the activation, rollback is a reviewed successor decision
-  and change (standard Section 12): a pull request that restores the 5.0.0
-  text from the archive, reverts the validator and adapter changes, and a
-  ledger row that supersedes the activation row. Packets created under 6.0.0
-  keep their map section; the 5.0.0 validator ignores it. Verification: the
-  required checks pass on the revert head and a 5.0.0 packet fixture passes.
+  and change (standard Section 12): a pull request that restores the 5.0.0 text
+  from the archive, reverts the validator and adapter changes, and a ledger row that
+  supersedes the activation row. Packets created under 6.0.0 keep their map section;
+  the 5.0.0 validator ignores it. Verification: the required checks pass on the
+  revert head and a 5.0.0 packet fixture passes.
 - Before the activation merges, withdraw the pull request.
-- Revert order: D.CSB.2 first, then D.CSB.1. Either can be reverted alone:
-  D.CSB.2 does not read the catalog test.
+- Revert order: D.CSB.2 first, then D.CSB.1, then D.CSB.0. Each can be reverted
+  alone: D.CSB.2 does not read the catalog test, and the method is read by nothing
+  before D2 merges.
 
 ## 15. Residual Risks and Deferred Work
 
 | Risk/work | Severity | Control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
-| Map content is not machine-checked (OD-1; exception OD-2) | Medium | Plan reviewer reconstructs the map from the same commit; EG.CSB.3 dry run | Repository owner | 2027-01-31 | Selector plan |
-| Catalog and test edited together by an agent merge; a record-only ledger row can stand as authority | Medium | Owner-merge hold on `docs/capabilities/` (OD-3), a text rule that nothing enforces mechanically | Repository owner | Ends when the selector plan merges or code-owner review is on for `docs/capabilities/` | Selector plan |
+| Map content is not machine-checked (OD-1; exception OD-2) | Medium | Plan reviewer reconstructs the map from the same commit, as a duty of the map requirement; EG.CSB.3 dry run | Repository owner | 2027-01-31 | Selector plan |
+| Catalog and test edited together by an agent merge; a record-only ledger row can stand as authority | Medium | Owner-merge hold on `docs/capabilities/` (OD-3) once it binds; until then agents may merge under `AGENTS.md`. The hold is a text rule that nothing enforces mechanically | Repository owner | Ends when the selector plan merges or code-owner review is on for `docs/capabilities/`; OD-3 expiry 2027-01-31 | Selector plan |
 | No pilot before the map is required | Medium | EG.CSB.3 dry run; the first packet after 6.0.0 is reviewed for map usability; a no-go there reopens the template text by a successor change | Platform Architecture | 2027-01-31 | First packet after 6.0.0 |
-| The CI wiring of D.CSB.1 is a `.github/` change, so it costs owner-authorized pushes and an owner merge | Low | Kept to one test-file name and three classifier patterns | Repository owner | n/a | D.CSB.1 |
-| `lint-plan-integrity.py` checks nothing for v5 plans (it parses only the old table widths; the 13- and 11-column v5 tables are skipped) | Low | Known gap; the heading check of D.CSB.2 does not depend on it | Platform Engineering | Outside this plan | Row O90 validators |
-| `READY` goes stale, or a reviewer reads it as permission to build | Low | Snapshot SHA in the map; Invariant 9; Preflight rechecks closure | Planner and Builder | n/a | First packet after 6.0.0 |
+| The CI wiring of D.CSB.1 is a `.github/` change: a refusal step, a test step and three classifier patterns, so it costs owner-authorized pushes and an owner merge | Low | Kept to those steps and patterns; the refusal step is the first check of the job | Repository owner | n/a | D.CSB.1 |
+| `lint-plan-integrity.py` checks nothing for v5 plans (it parses only the old table widths; the 13- and 11-column v5 tables are skipped) | Low | Known gap; the presence rules of D.CSB.2 do not depend on it | Platform Engineering | Outside this plan | Row O90 validators |
+| `READY` goes stale, or a reviewer reads it as permission to build | Low | Snapshot SHA and pinned closure records in the map; Invariant 9; Preflight rechecks closure; BLOCKED rows are outside approved scope | Planner and Builder | n/a | First packet after 6.0.0 |
 | ID immutability and base comparison are not machine-checked (revision 2.3.2 P4 dropped) | Low | Reviewer and owner at merge | Repository owner | Selector plan | Selector plan |
-| **Deferred: selector and catalog validator CI plan.** Trigger: a plan reviewer or builder records a map error in two packets, or hand-filling takes longer than a reviewer's pass; the plan must be designed against real code with its own reviews | n/a | Findings R6-1 to R6-9, SEC6-1 to SEC6-3 and SEC5-2 of revision 2.3.2 are inputs to it | Platform Architecture | 2027-01-31 | Separate plan |
+| AGENTS 2.1 Section 14 caps conflict with standard Sections 7 and 10 (T2-19 of the Tier 2 pass 1 record). The planning standard ranks above `AGENTS.md` (Section 0) | Low | Reported only; this plan does not correct AGENTS 2.1 | Repository owner | n/a | Owner correction to AGENTS 2.1 |
+| Owner notes, no action in this plan: AGENTS 2.1 header status (T2-25); draft pull requests get no test result (T2-26); `-I` for pre-existing `python3` scripts (T2-27) | Info | Recorded only | Repository owner | n/a | Owner decision |
+| **Deferred: selector and catalog validator CI plan.** Trigger: a plan reviewer or builder records a map error in two packets, or hand-filling takes longer than a reviewer's pass; the plan must be designed against real code with its own reviews | n/a | Carried findings of the table below are inputs to it | Platform Architecture | 2027-01-31 | Separate plan |
 
-**Disposition of the findings carried by row O101 (ASSUMED until the plan
-review confirms each).** SEC6-1, SEC6-2, SEC6-3, R6-1, R6-2, R6-3, R6-6 and
-R6-8 concern properties P1 to P15 and the CI isolation steps (D3 to D5), which
-this plan does not build; they move to the deferred plan above. R6-7 (a
-`WITHDRAWN` owner unit) is settled in Section 8.3 check 3 and EG.CSB.1. R6-4,
-R6-5 and R6-9 concern the text of revision 2.3.2 and do not apply here.
+**Carried findings.** Row O101 carries the findings of passes 11 and 12 of revision
+2.3.2. Each finding below has one status. "UNCONFIRMED" means the finding is not
+reproduced against this plan; it is not an assumption. Expiry 2027-01-31 is the
+expiry of the deferred plan.
+
+| Finding | Source and summary | Status | Owner | Expiry | Compensating control | Closure condition |
+| --- | --- | --- | --- | --- | --- | --- |
+| R6-1 | Tier 2 pass 11; Medium, material. P5 requires a `change_ref` that names the function ID of a base-ledger decision row | Deferred: P5 is not built here (Section 3.2) | Platform Architecture | 2027-01-31 | OD-3 owner merge of catalog changes | The selector plan designs P5 against real rows, or an owner row closes it |
+| R6-2 | Tier 2 pass 11; Medium, material. P5 checks only that the `change_ref` differs from its base value, not that it is fresh per change | Deferred: P5 | Platform Architecture | 2027-01-31 | OD-3 owner merge of catalog changes | The selector plan designs P5's freshness check, tested with adversarial rows |
+| R6-3 | Tier 2 pass 11; Low. P1 size and line-length limits have no numbers or headroom | Deferred: P1 | Platform Architecture | 2027-01-31 | None needed while P1 is not built | The selector plan sets limits against the real ledger |
+| R6-4 | Tier 2 pass 11; Low. A table break and an indentation in revision 2.3.2 | Does not apply: text of revision 2.3.2 only; this packet's manifest is new | Platform Architecture | n/a | n/a | Closed as not applicable |
+| R6-5 | Tier 2 pass 11; Low. The sentence on how passes 11 and 12 were started can be read two ways | Does not apply to this packet: its reviews start in fresh sessions under `AGENTS.md` (Section 16) | Repository owner | n/a | Section 16 | Owner may state the rule for parent passes; no action here |
+| R6-6 | Tier 2 pass 11; Low. The P4 base-SHA assumption was not verified | UNCONFIRMED: P4 is not built here | Platform Architecture | 2027-01-31 | None needed while P4 is not built | The selector plan verifies the P4 assumption |
+| R6-7 | Tier 2 pass 11; Low. A WITHDRAWN owner unit | Closed in this plan: check C4 and variant V5 | Platform Architecture | n/a | Check C4 | Closed |
+| R6-8 | Tier 2 pass 11; Low. The P11 command rule is satisfied by any shell command line | Deferred: the CI isolation steps are not built here | Platform Architecture | 2027-01-31 | None needed while those steps are not built | The deferred plan states the `-I` rule for every Python invocation |
+| R6-9 | Tier 2 pass 11; Info. The 2.3.1 disposition wording still reads as current | Does not apply: superseded text of revision 2.3.2 | Platform Architecture | n/a | n/a | Closed as superseded |
+| SEC6-1 | Security pass 11; High, material. `pip install` reads the requirements files before any pin check, and the files can carry a package index | Addressed in this revision: the refusal step (D.CSB.1 part a) runs before the first install, and attack E2 tests it. Open until the security pass on revision 1.1.0 confirms the control | Repository owner (acceptance); Platform Architecture (control) | n/a: closes at the security pass on the head | Refusal step before install; the `-I` test step | EG.CSB.1 E2 passes; the security pass confirms; the owner's acceptance row, if any risk remains, is merged. Until then D.CSB.1 is blocked from merge |
+| SEC6-2 | Security pass 11; Medium, material. The packet route of P5 accepts the catalog itself, and the packet is named by a file the same change can edit | Deferred: P5 | Platform Architecture | 2027-01-31 | OD-3 owner merge of catalog changes | The selector plan closes the route |
+| SEC6-3 | Security pass 11; Medium, material if it applies. The isolated environment's location is unstated | Not triggered by this plan: it creates no isolated environment, and its tests run under `-I` in the checkout | Platform Architecture | 2027-01-31 | Not needed here | The deferred plan states the location and checks it |
+| SEC5-2 | Security pass 5 (parent); Low, not material. P5 route 2 accepts any file in the repository, which is wider than the owner's wording | Deferred: P5 | Platform Architecture | 2027-01-31 | OD-3 owner merge of catalog changes; the OD-4b note of the parent | The selector plan restricts route 2 to unit packet or plan files, or the owner accepts the wider route in a binding note |
+
+**Disposition of the findings carried by row O101.** The table above is the
+disposition. The findings of revision 2.3.2 concern properties P1 to P15 and the
+CI isolation steps (D3 to D5), which this plan does not build; they move to the
+deferred plan. The finding SEC6-1 is the one that touches this plan's install path,
+and this revision addresses it (D.CSB.1).
 
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Packet rev | Proof | Commit/image | Target | UTC | Captured by | Invocation | Hash/ID | Retention | Result | Limits |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `eg1-catalog-test.md` | D.CSB.1/EG.CSB.1 | 1.0.0 | unit | pending | GitHub Actions, Python 3.12 | pending | gate-test implementer | `pytest tests/test_capability_catalog.py`; 8 variants | pending | repository lifetime | `PENDING` | form only, not meaning |
-| `eg2-activation-review.md` | D.CSB.2/EG.CSB.2 | 1.0.0 | static | pending | protected `main` | pending | protected-path reviewer | diff, checklist, insertion test, validator mutations, checks on head | pending | repository lifetime | `PENDING` | document and validator edits only |
-| `eg3-dry-run-map.md` | D.CSB.2/EG.CSB.3 | 1.0.0 | static | pending | repository | pending | independent reviewer | two independent maps at one commit SHA compared | pending | repository lifetime | `PENDING` | one unit only |
+| `eg0-method-review.md` | D.CSB.0/EG.CSB.0 | 1.1.0 | static | pending | repository | pending | reviewer separate from the builder | the method's counts, the attack list of passes 1 to 5 and the dry run | pending | repository lifetime | `PENDING` | text only; no executable form |
+| `eg1-catalog-test.md` | D.CSB.1/EG.CSB.1 | 1.1.0 | unit | pending | GitHub Actions, Python 3.12 | pending | gate-test implementer | `python3 -I -m pytest -q tests/test_capability_catalog.py`; 15 catalog variants and E1 and E2 | pending | repository lifetime | `PENDING` | form only, not meaning |
+| `eg2-activation-review.md` | D.CSB.2/EG.CSB.2 | 1.1.0 | static | pending | protected `main` | pending | protected-path reviewer | diff, allowlist, insertion test, validator and presence mutations, checks on head | pending | repository lifetime | `PENDING` | document, validator and label edits only |
+| `eg3-dry-run-map.md` | D.CSB.2/EG.CSB.3 | 1.1.0 | static | pending | repository | pending | independent reviewer | two independent maps at one commit SHA compared | pending | repository lifetime | `PENDING` | one unit only |
 
 ### Review Manifest
 
 | Seq | Counter | Role / security-pass status | Pass type | Packet hash | Candidate SHA | Reviewer / independence | Scope | Findings/status | Cost/budget | Verdict | UTC | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Tier 2 pass 1 (Tier A cap 11) | Reviewer (Tier 2) | Full Context Review | pending | pending | Fresh session, not the planner | Revision 1.0.0 | pending | N/A | `PENDING` | pending | pending |
-| 2 | Security pass 1 | Security Reviewer | Full security pass | pending | pending | Fresh session, separate from Seq 1 and the planner | Revision 1.0.0 | pending | N/A | `PENDING` | pending | pending |
+| 1 | Tier 2 pass 1 (Tier A cap 11) | Reviewer (Tier 2) | Full Context Review | blob `b320ee5825b8264e8dac101f0e5fa15aaebbba5a` (revision 1.0.0) | `f810a00c5aa31caf5e05ad69fe5b25e7404958bf` | Fresh session, not the planner; authored no fix | Revision 1.0.0 | Eleven material (T2-1 to T2-11); the 27 items are applied in revision 1.1.0 by the planner | N/A | `REQUEST CHANGES` | 2026-10-21 | `docs/evidence/capability-spec-cs1b/plan-review-tier2-1-2026-10-21.md` |
+| 2 | Tier 2 pass 2 (Tier A cap 11; the next pass) | Reviewer (Tier 2) | Full Context Review of the frozen revision 1.1.0 head | pending | pending | Fresh session; took part in no earlier pass for this packet; authored none of revision 1.1.0 | Revision 1.1.0 | pending | N/A | `PENDING` | pending | pending |
+| 3 | Security pass 1 (counted in the Tier A review cap of 11) | Security Reviewer | Full security pass | pending | pending | Fresh session, separate from Seq 1, Seq 2 and the planner | Revision 1.1.0 | pending | N/A | `PENDING` | pending | pending |
 
-Counts start fresh for this packet (row O101 item 1). Passes 1 to 12 of
-revision 2.3.2 belong to the parent plan and are listed in its Review Manifest;
-their open findings are carried as Section 15 states. The plan stays at
-builder revision 1 of 5.
+The counts for Tier A (this packet) start at pass 1 under row O101 item 1 and
+continue; fixes do not reset them. Passes 1 to 12 of revision 2.3.2 belong to the parent
+plan and are listed in its Review Manifest; their open findings are carried as Section 15
+states. The method's own counts are separate: D.CSB.0 is Tier B, with 3 builder
+iterations and 5 review passes, the last pass final, starting fresh. The plan is at
+builder revision 2 of 5.
 
 ### Execution authorization preflight
 
 | Authority class | Command/resource scope | Identity | Expiry | Current-session evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| Merge of any pull request that changes `docs/capabilities/` | owner merge | repository owner | N/A | none | `AUTHORIZATION_REQUIRED` |
+| Merge of any pull request that changes `docs/capabilities/`, once OD-3 binds | owner merge | repository owner | N/A | none | `AUTHORIZATION_REQUIRED` |
 | Merge of the 6.0.0 activation (D.CSB.2) | owner merge only; an agent never merges it | repository owner | N/A | none | `AUTHORIZATION_REQUIRED` |
 | Every push of the D.CSB.1 branch (it differs from `main` under `.github/`) | each such push, or a push class the owner names | repository owner | per message | none | `AUTHORIZATION_REQUIRED` |
 | Merge of D.CSB.1 | owner merge (`.github/`) | repository owner | N/A | none | `AUTHORIZATION_REQUIRED` |
+| Merge of D.CSB.0 (a document under `docs/`) | agent merge after review under `AGENTS.md` | approved agent | N/A | none | `NOT_REQUIRED_FROM_OWNER` (agent merge rules apply) |
 
 Repository references describe the planned boundary but never replace
 interactive current-session authorization where `AGENTS.md` requires it.
 
 ### Closure readiness
 
-- Exit Gates EG.CSB.1 to EG.CSB.3: `PENDING`.
+- Exit Gates EG.CSB.0 to EG.CSB.3: `PENDING`.
 - Required maturity: not met (Section 7).
 - Rollback: specified, not exercised.
 - Residual risks: listed in Section 15; OD-1 to OD-3 await the owner, and OD-2

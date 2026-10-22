@@ -2,6 +2,11 @@ schema: 1
 plan: CAPABILITY-SPEC-CS1B-PLAN
 scopes: [CSB]
 entries:
+  - id: D.CSB.0
+    title: Capability specification method (rewritten from D1 with F-32 and F-33 fixed)
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
   - id: D.CSB.1
     title: Catalog test over the CS-1a catalog and units.yaml
     scope: CSB
@@ -12,8 +17,13 @@ entries:
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
+  - id: EG.CSB.0
+    title: Method passes static counts, closes the D1 attacks and reproduces one unit's IDs
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
   - id: EG.CSB.1
-    title: Catalog test passes the baseline and fails 8 broken variants
+    title: Catalog test passes the baseline, fails 15 catalog variants and the 2 environment cases
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
