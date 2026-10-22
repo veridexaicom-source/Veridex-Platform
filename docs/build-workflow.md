@@ -1,6 +1,6 @@
 # Universal Build Workflow
 
-**Version:** 1.0 · **Created:** 2026-10-22 19:22 UTC · **Revised:** 2026-10-22 21:41 UTC
+**Version:** 1.1 · **Created:** 2026-10-22 19:22 UTC · **Revised:** 2026-10-22 21:50 UTC
 
 Repository-owned entry point for building one approved plan phase or unit. Tool-neutral: Codex, Claude Code, Kilo Code, ChatGPT with repository access, humans, and other approved harnesses follow the same procedure (AGENTS.md, Agent Roles Are Tool-Neutral).
 
@@ -67,12 +67,12 @@ Independence minimums (standard §7–§8, AGENTS.md):
 The Builder never builds from an unapproved or missing packet. When the selected phase or unit has none, the build run ends BLOCKED and planning runs separately:
 
 1. **Write.** The Planner writes a complete plan from docs/templates/plan-and-closure-template-v6.md under docs/plan-and-phase-standard.md, as `docs/plans/<plan-id-in-lower-case>.md` (docs/plans/README.md). An outline or partial plan is not a valid Planner output. Review records and other evidence go in `docs/evidence/<plan-name>/`.
-2. **Review.** For Tier A and Tier B, an independent Reviewer runs the adversarial Tier 2 plan review before the unit is marked Specified, reporting each attack and its result. The Planner revises until every finding is closed or the review cap is reached; open findings go to the owner. Tier C plans skip this AGENTS.md Tier 2 review, but their Specified proof still needs the independent plan-review record that standard §4 requires (one independent pass, standard §7).
+2. **Review.** For Tier A and Tier B, an independent Reviewer runs the adversarial Tier 2 plan review before the unit is marked Specified, reporting each attack and its result. The Planner revises until every finding is closed or the review cap is reached; open findings go to the owner. Tier C plans skip this AGENTS.md Tier 2 review, but their Specified proof still needs the independent adversarial plan-review record that standard §4 requires (one independent pass, standard §7).
 3. **Acknowledge.** Before the pull request opens, the owner acknowledges every material Tier A finding and every finding involving security, authorization, tenancy, secrets, or data loss, as decision-ledger rows (standard §7).
 4. **Approve.** The owner's merge of the plan's pull request after its review is the plan's approval (AGENTS.md, Plan approvals and review counts). An agent merge is not an approval. The review record holds the revision number and review-pass count.
 5. **Build.** A later, separate build run uses the approved revision. A material revision (standard §1) stays in the same file and needs renewed review and approval.
 
-**Planner model.** The Planner runs on Claude Opus 5.5 (`claude-opus-5-5`) and records its model (standard §1; AGENTS.md role table). A packet planned on another model cannot be approved. If that model is unavailable, planning stops until it returns or the owner records an expiring exception in the decision ledger; the profile allows no substitute (profile §3).
+**Planner model.** The Planner runs on Claude Opus 5.5 (`claude-opus-5-5`) and records its model (standard §1). A packet planned on another model cannot be approved. If that model is unavailable, planning stops until it returns or the owner records an expiring exception in the decision ledger; the profile allows no substitute (profile §3).
 
 ## 5. Preflight
 
@@ -80,7 +80,7 @@ Before spending a build iteration or modifying the repository:
 
 1. Identify yourself as the Builder. Harness/model provenance is optional; the repository role is required.
 2. Confirm every prerequisite of the selected phase/unit is complete, with its closure record or required maturity evidence present, and that evidence is still valid: check each prerequisite Exit Gate's validity and revalidation triggers (standard §5). A changed commit, artifact, target, material configuration, dependency contract, or acceptance method invalidates affected evidence unless the packet defines a narrower evidenced rule. Then confirm the phase/unit itself is not already closed. If a prior build was partial, resume from the highest maturity state actually proved and record that you are resuming.
-3. Confirm the packet uses the standard's sixteen-section scaffold and Decisions section, was approved by the owner's merge of its pull request, and defines registered deliverable and Exit Gate identifiers. Otherwise go to §4. Stop if an open decision blocks the selected phase or unit, and confirm the binding record of each closed decision it relies on.
+3. Confirm the packet uses the standard's sixteen-section scaffold and Decisions section, was approved by the owner's merge of its pull request after review, or by a binding approval row recorded in the ledger before that rule (AGENTS.md, Governing Decisions), and defines registered deliverable and Exit Gate identifiers. Otherwise go to §4. Stop if an open decision blocks the selected phase or unit, and confirm the binding record of each closed decision it relies on.
 4. Record the exact packet revision and repository revision. A packet change invalidates the build input and requires renewed review and approval.
 5. Inspect the worktree. Preserve unrelated changes and establish path and mutable-resource ownership before parallel work; parallel work is allowed only when paths and mutable resources are disjoint (standard §2).
 6. Confirm authorization boundaries. Planning text never authorizes secrets, deployment, destructive tests, production mutation, merge, exception, or closure. Mutations, credentialed reads, and tenant-data reads need the owner's authorization (AGENTS.md Section 12). Authoring or executing AGENTS.md Section 12 trigger work also needs the owner's prior authorization; the packet grants none (standard §6).
@@ -96,7 +96,7 @@ Follow Section 2 of the standard in order: its ten steps run against the existin
 
 | Step | Where the approved packet already covers it | Builder confirms |
 | --- | --- | --- |
-| 1. Select | Document Control; §2 Preconditions and Dependencies; §3.4 Applicability; the unit's row in the parent's Unit Register; Execution authorization preflight | Status is APPROVED (or ACTIVE when resuming) by the owner's merge; dependencies meet their required maturity; the unit row exists; every authority class the run needs is PRESENT in the current session, with that evidence kept in the run's evidence (workflow §6.3), not written into the packet |
+| 1. Select | Document Control; §2 Preconditions and Dependencies; §3.4 Applicability; the unit's row in the parent's Unit Register; Execution authorization preflight | Status is APPROVED (or ACTIVE when resuming) by the owner's merge or an earlier binding approval row (workflow §5, step 3); dependencies meet their required maturity; the unit row exists; every authority class the run needs is PRESENT in the current session, with that evidence kept in the run's evidence (workflow §6.3), not written into the packet |
 | 2. Expand | §6 Deliverables; §13 Exit Gates; §14 Rollback; §16 Evidence Manifest destinations; the `<plan-stem>-id-registry.yaml` | Every deliverable and Exit Gate the run touches is registered, has an owner, test, evidence destination, IIR, and Repair entry |
 | 3. Specify | §5 Invariants; §8 Technical Detail; §9 Failure Model; §10 Observability; §11 Security; §12 Migration; §7 Specified column | Specified is proved for each capability in scope, with its adversarial plan-review record |
 
@@ -145,10 +145,10 @@ The Builder works through the approved plan one deliverable at a time. Every ste
     5. Record every pass in the review record at the evidence destination (counter, pass type, packet hash, candidate SHA, reviewer and independence, findings, verdict), never in the frozen packet (workflow §6.3).
 
     Each pass uses a reviewer independent as workflow §3 requires (profile §3 routing when the packet opts in). Review caps by tier: A 11, B 5 (pass 4 or 5 needs a recorded owner-approved reason), C 1. The Section 7 cap is cumulative per packet and change. Counts follow the packet across sessions and reviewers; a packet correction does not reset them. Review is scaled by tier but never waived, and a required security pass is never removed by cap or budget exhaustion. At the cap, stop and report every open finding; continue only through an owner-approved recorded split, redesign, or higher cap. When the packet opts into the profile, its budget rules also apply (profile §2): budget exhaustion stops work (BLOCKED_BUDGET) and never removes a security pass, and a higher budget needs a recorded owner decision. Any byte or packet change makes the verdict stale.
-7. **Record results outside the packet.** Write the deliverable's Exit Gate results, maturity states, evidence items, and review records to the destinations in workflow §6.3. The packet stays frozen.
+7. **Record results outside the packet.** Write the deliverable's Exit Gate results, maturity states, evidence items, and review records to the destinations in workflow §6.3. The packet stays frozen. Write them before the final Full Context Review of step 6, so they are part of the exact candidate it sees. After its verdict, only that pass's own review record is appended. Live evidence that can exist only after merge (Reconciled, Running, live Verified) is added as new dated items, which the Reviewer checks at the Verified checkpoint. Any other change after the verdict makes it stale.
 8. **Hand over for merge.** Pass the exact reviewed candidate on for merge. Merge remains an owner action, except an agent merge under AGENTS.md "Agent Merges During App Build", which is a record only, not an approval. Then return to step 1 for the next deliverable.
 
-The Builder must not change approved deliverable or Exit Gate semantics, weaken protected tests, approve its own work, infer live maturity, use target credentials without the owner's current-session authorization (AGENTS.md Section 12; the packet's Execution authorization preflight records that authorization and never grants it), or merge on behalf of the owner except under AGENTS.md "Agent Merges During App Build". The Builder never closes a phase or unit.
+The Builder must not change approved deliverable or Exit Gate semantics, weaken protected tests, approve its own work, infer live maturity, use target credentials without the owner's current-session authorization (AGENTS.md Section 12; the packet's Execution authorization preflight describes the planned boundary and never grants authority, and current-session evidence goes to workflow §6.3), or merge on behalf of the owner except under AGENTS.md "Agent Merges During App Build". The Builder never closes a phase or unit.
 
 ### Test efficiently
 
