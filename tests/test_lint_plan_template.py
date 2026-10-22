@@ -656,3 +656,66 @@ def test_a_whitespace_padded_heading_is_linear(tmp_path: Path) -> None:
     start = time.monotonic()
     lint_plan_template.check(candidate)
     assert time.monotonic() - start < 5
+
+
+# Review pass 4: plan detection cannot be dodged, symlinks and huge files are refused.
+def test_a_packet_under_docs_plans_is_a_plan_whatever_its_title(tmp_path: Path, monkeypatch) -> None:
+    repo, _ = git_repo(tmp_path, monkeypatch)
+    (repo / "docs" / "plans").mkdir()
+    packet = repo / "docs" / "plans" / "veridex-cache.md"
+    packet.write_text(v6_plan().replace("6.0.0", "5.0.0").replace("# [Plan, Phase, or Unit Name]", "# Cache unit"), encoding="utf-8")
+    assert any("must declare" in error for error in lint_plan_template.check(packet, require_canonical=True))
+    readme = repo / "docs" / "plans" / "README.md"
+    readme.write_text("# Plans\n", encoding="utf-8")
+    assert lint_plan_template.check(readme, require_canonical=True) == []
+
+
+def test_a_doc_with_a_standard_version_row_is_a_plan(tmp_path: Path) -> None:
+    candidate = tmp_path / "docs" / "veridex-unit-60.md"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(v6_plan().replace("# [Plan, Phase, or Unit Name]", "# Unit 60: Ingest").replace("## Decisions\n", "## Choices\n"), encoding="utf-8")
+    assert any("missing required section: Decisions" in error for error in lint_plan_template.check(candidate, require_canonical=True))
+
+
+@pytest.mark.parametrize("disguise", ["\n" * 61 + "# Queue\n", "# Queue unit\n"])
+def test_a_6_0_0_plan_that_stops_looking_like_a_plan_is_still_compared(tmp_path: Path, monkeypatch, disguise: str) -> None:
+    repo, _ = git_repo(tmp_path, monkeypatch)
+    packet = repo / "docs" / "veridex-queue.md"
+    base = commit(repo, packet, v6_plan().replace("# [Plan, Phase, or Unit Name]", "# Queue plan"))
+    text = v6_plan().replace("# [Plan, Phase, or Unit Name]\n", disguise)
+    text = text.replace("| Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |\n", "")
+    packet.write_text(text.replace("| PD-2 | Which port? | B | Builder / pull request #1 | 2026-10-21 10:00 UTC |\n", "None closed.\n"), encoding="utf-8")
+    errors = lint_plan_template.check(packet, base=base)
+    assert any("must keep declaring it" in error for error in errors), errors
+
+
+def test_a_symlinked_plan_is_refused(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    target = docs / "b-plan.md"
+    target.write_text(v6_plan(), encoding="utf-8")
+    link = docs / "a-plan.md"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symbolic links are not available")
+    assert lint_plan_template.check(link) == ["a document under docs/ must be a regular file, not a symbolic link"]
+
+
+def test_an_unterminated_fence_run_is_linear(tmp_path: Path) -> None:
+    import time
+
+    text = v6_plan() + "~" * 1_500_000
+    start = time.monotonic()
+    v6_errors(tmp_path, text)
+    assert time.monotonic() - start < 10
+
+
+def test_a_huge_document_is_refused_before_any_regex(tmp_path: Path) -> None:
+    errors = v6_errors(tmp_path, v6_plan() + "x" * 2_000_001)
+    assert any("longer than 2000000 characters" in error for error in errors)
+
+
+def test_a_field_name_with_extra_spaces_is_the_same_field(tmp_path: Path) -> None:
+    text = v6_plan().replace("| Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |", "| Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |\n| Standard  version | `VERIDEX-PLAN-STANDARD` 5.0.0 |", 1)
+    assert any("every Standard version row" in error for error in v6_errors(tmp_path, text, require_canonical=True))

@@ -97,6 +97,7 @@ V6_LINE = re.compile(
 )
 MAX_PLANNER_CELL = 200  # bounds the planner regex on hostile input
 MAX_LINE = 2000  # a 6.0.0 field or decision line longer than this is refused before any regex
+MAX_FILE = 2_000_000  # characters; a larger plan is refused before any regex runs
 
 
 def cells(line: str) -> list[str]:
@@ -124,7 +125,7 @@ def tables(block: str) -> list[tuple[list[str], list[list[str]]]]:
 def visible(text: str) -> str:
     """The text a reader sees: HTML comments and backtick or tilde fences removed."""
     text = re.sub(r"(?s)<!--.*?(?:-->|\Z)", "", text)
-    return re.sub(r"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", text)
+    return re.sub(r"(?ms)^ {0,3}(`{3,}+|~{3,}+)[^\n]*+\n.*?(?:^ {0,3}\1[ \t]*$|\Z)", "", text)
 
 
 def utc_time(value: str) -> datetime | None:
@@ -135,7 +136,8 @@ def utc_time(value: str) -> datetime | None:
 
 
 def control_values(text: str, field: str) -> list[str]:
-    row = re.compile(rf"^ {{0,3}}\|[ \t]*{re.escape(field)}[ \t]*\|")
+    name = r"[ \t]+".join(re.escape(word) for word in field.split())
+    row = re.compile(rf"^ {{0,3}}\|[ \t]*{name}[ \t]*\|")
     rows = [cells(line) for line in text.splitlines() if row.match(line)]
     return ["|".join(row[1:]) for row in rows]
 
@@ -350,6 +352,8 @@ def validation_text(path: Path, text: str) -> str:
 
 
 def is_plan(path: Path, text: str) -> bool:
+    if path.suffix.lower() == ".md" and path.name != "README.md" and path.resolve().parent == (REPO_ROOT / "docs" / "plans").resolve():
+        return True
     if path.suffix.lower() != ".md" or "docs" not in path.parts:
         return False
     if path.name in COMPATIBILITY_POINTERS:
@@ -363,17 +367,23 @@ def is_plan(path: Path, text: str) -> bool:
     name = path.name.lower()
     if "plan" in name or "phase" in name:
         return True
+    if control_values(visible(without_fenced_code(text[:MAX_FILE])), "Standard version"):
+        return True
     opening = "\n".join(text.splitlines()[:60])
     return bool(re.search(r"(?im)^#(?:#)?\s+(?:phase\b|.*\bplan\b)", opening))
 
 
 def check(path: Path, require_canonical: bool = False, base: str | None = None) -> list[str]:
+    if path.is_symlink() and path.suffix.lower() == ".md" and "docs" in path.parts:
+        return ["a document under docs/ must be a regular file, not a symbolic link"]
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         return [f"cannot read UTF-8 document: {exc}"]
+    if len(text) > MAX_FILE and path.suffix.lower() == ".md" and "docs" in path.parts:
+        return [f"document is longer than {MAX_FILE} characters; split it"]
     if not is_plan(path, text):
-        return []
+        return check_against_base(path, text, visible(without_fenced_code(text)), base) if base else []
 
     scaffold = is_template(path) or path.resolve() == CANONICAL_STANDARD_PATH
     raw = text

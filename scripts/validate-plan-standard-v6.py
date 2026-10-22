@@ -118,7 +118,7 @@ PRIOR_ACTIVATION_ROWS = {
 ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
 ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "0d89127337c2e6ddb455bfff114666eece30f4621dce1667fa035b3e140a06bc"
+ACTIVATION_ROW_SHA256 = "8533b41728da51abcd5ce5f42594607d68e649c4f3e289ff36ddd5a5312d8ad8"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 
