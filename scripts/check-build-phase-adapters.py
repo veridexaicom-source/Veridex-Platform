@@ -30,7 +30,7 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "469e4b3fc70f18ddcbbdc12c99add8b762fec5ca32692f3372c50d7e46c19295"
+WORKFLOW_SHA256 = "44666cc1be3167b4ff1c885eaab0306c1d300d3daccc84f637d320cc5961c37a"
 
 STATES = (
     "- **Specified:** present in the architecture.",

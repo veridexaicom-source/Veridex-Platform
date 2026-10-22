@@ -4,7 +4,7 @@
 
 Repository-owned entry point for building one approved plan phase or unit. Tool-neutral: Codex, Claude Code, Kilo Code, ChatGPT with repository access, humans, and other approved harnesses follow the same procedure (AGENTS.md, Agent Roles Are Tool-Neutral).
 
-The authoritative policy is the Canonical Plan, Phase, and Unit Build Standard. Repository authorization rules remain in AGENTS.md.
+The authoritative policy is the [Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md). Repository authorization rules remain in AGENTS.md.
 
 This file is a procedure and compatibility pointer (standard §8): it restates rules only to make them easy to follow and adds no policy of its own.
 
@@ -25,7 +25,7 @@ build-phase Unit 15 from docs/plans/example-plan.md
 
 Rules:
 
-- Never accept a range, all, or an implicit collection (standard §2: one unit per invocation). Stop before changing files with outcome BLOCKED and request the single missing value. A missing identifier ends the run BLOCKED; it never waits open-ended and never guesses.
+- Do not accept a range, `all`, or an implicit collection of phases. One unit per invocation (standard §2). Stop before changing files with outcome BLOCKED and request the single missing value. A missing identifier ends the run BLOCKED; it never waits open-ended and never guesses.
 - The plan path is required when the identifier matches more than one packet anywhere in the repository; otherwise it may be omitted.
 
 ## 2. Authoritative inputs
@@ -144,7 +144,7 @@ The Builder works through the approved plan one deliverable at a time. Every ste
 
     Each pass uses a reviewer of the preferred rank where available (higher class than the Builder's; same class accepted; never lower; §3). Review caps by tier: A 11, B 5 (pass 4 or 5 needs a recorded owner-approved reason), C 1. The Section 7 cap is cumulative per packet and change. Counts follow the packet across sessions and reviewers; a packet correction does not reset them. Review may be tiered but never waived, and a required security pass is never removed by cap or budget exhaustion. At the cap, stop and report every open finding; continue only through an owner-approved recorded split, redesign, or higher cap. Any byte or packet change makes the verdict stale.
 7. **Record results in the plan.** Update the record fields only (§6.3): the deliverable's §13 Result, §7 maturity states, §16 Evidence Manifest, and the Unit Register row.
-8. **Hand over for merge.** Pass the exact reviewed candidate on for merge. Merge requires the owner's authorization, except an agent merge under AGENTS.md "Agent Merges During App Build", which is a record only, not an approval. Then return to step 1 for the next deliverable.
+8. **Hand over for merge.** Pass the exact reviewed candidate on for merge. Merge remains an owner action, except an agent merge under AGENTS.md "Agent Merges During App Build", which is a record only, not an approval. Then return to step 1 for the next deliverable.
 
 ### Test efficiently
 
