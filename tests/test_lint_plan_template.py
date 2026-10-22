@@ -719,3 +719,24 @@ def test_a_huge_document_is_refused_before_any_regex(tmp_path: Path) -> None:
 def test_a_field_name_with_extra_spaces_is_the_same_field(tmp_path: Path) -> None:
     text = v6_plan().replace("| Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |", "| Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |\n| Standard  version | `VERIDEX-PLAN-STANDARD` 5.0.0 |", 1)
     assert any("every Standard version row" in error for error in v6_errors(tmp_path, text, require_canonical=True))
+
+
+# Review pass 5: one field spelling for every check, so extra spaces cannot switch rules off.
+@pytest.mark.parametrize("spelling", ["| Standard  version |", "| Standard version|", "|Standard\tversion |"])
+def test_a_respelled_version_field_does_not_switch_off_the_6_0_0_checks(tmp_path: Path, monkeypatch, spelling: str) -> None:
+    repo, plan = git_repo(tmp_path, monkeypatch)
+    base = commit(repo, plan, v6_plan())
+    text = v6_plan().replace("| Standard version |", spelling, 1)
+    text = text.replace("Planner session 7 / `claude-opus-5-5`", "Codex / gpt-5.5", 1).replace(REVISED, "2026-10-22 / 2026-10-22", 1)
+    text += "\n" + "\n".join(lint_plan_template.MATURITY_LINES) + "\n"
+    plan.write_text(text, encoding="utf-8", newline="\n")
+    errors = lint_plan_template.check(plan, base=base)
+    assert any("Planner / model" in error for error in errors), errors
+    assert any("with real dates and times" in error for error in errors), errors
+
+
+def test_a_respaced_planner_row_hidden_from_the_linter_fails(tmp_path: Path) -> None:
+    insert = "\nWe never write `<!--` in rows.\n\n| Field | Value |\n| --- | --- |\n| Planner  /  model | Codex / `gpt-5.5` |\n\nAnd `-->` closes nothing.\n"
+    text = v6_plan().replace("## 1. Objective", insert + "\n## 1. Objective", 1)
+    errors = v6_errors(tmp_path, text, require_canonical=True)
+    assert any("is hidden by an HTML comment or code fence" in error for error in errors), errors

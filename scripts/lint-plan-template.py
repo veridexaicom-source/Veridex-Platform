@@ -90,7 +90,7 @@ TABLE_LINE = re.compile(r"^ {0,3}\|")  # GFM renders a row with up to three lead
 # Lines the 6.0.0 checks rely on. visible() is not CommonMark, so a line it drops may still
 # render; such a plan is refused rather than linted on less than a reader sees.
 V6_LINE = re.compile(
-    r"^ {0,3}(?:\|[ \t]*(?:Planner / model|Created / revised|Standard version|PD-)"
+    r"^ {0,3}(?:\|[ \t]*(?:Planner[ \t]+/[ \t]+model|Created[ \t]+/[ \t]+revised|Standard[ \t]+version|PD-)"
     r"|#{2,4}[ \t]+(?:Decisions|Open Decisions|Closed Decisions|PD-)"
     r"|- (?:Decider|Needed by|Recommended):"
     r"|None (?:open|closed)\.)"
@@ -395,7 +395,8 @@ def check(path: Path, require_canonical: bool = False, base: str | None = None) 
     shown = visible(text)  # 6.0.0 fields count only where a reader sees them
     versions = control_values(shown, "Standard version")
     current = bool(versions) and all(version == CURRENT_VERSION for version in versions)
-    if require_canonical and "| Standard version |" not in text:
+    canonical = bool(control_values(text, "Standard version"))  # spelled as control_values reads it
+    if require_canonical and not canonical:
         errors.append("new plan must declare the canonical Standard version")
     elif require_canonical and not current:
         errors.append(f"new plan must declare {CURRENT_VERSION} in every Standard version row")
@@ -416,7 +417,6 @@ def check(path: Path, require_canonical: bool = False, base: str | None = None) 
                 f"section count mismatch: {heading} appears {count} times; Objective appears {phase_count} times"
             )
 
-    canonical = "| Standard version |" in text
     if canonical:
         maturity_sections = re.findall(
             r"(?ms)^##\s+7\.\s+Capability Maturity\s*$(.*?)(?=^##\s+|\Z)", text
