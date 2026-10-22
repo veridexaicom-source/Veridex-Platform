@@ -123,3 +123,21 @@ def test_a_ledger_without_the_table_fails(batch):
     add(root, "2026-10-22-a.md", pending())
     with pytest.raises(module.BatchError):
         module.apply(URL)
+
+
+def test_apply_works_on_a_ledger_larger_than_the_pending_file_limit(batch):
+    module, root = batch
+    filler = "".join(f"| O{n} | 2026-09-13 | {'x' * 200} | yes | owner |\n" for n in range(2, 200))
+    big = LEDGER.replace("| O104 |", filler + "| O104 |")
+    assert len(big.encode("utf-8")) > module.MAX_BYTES
+    (root / module.LEDGER).write_text(big, encoding="utf-8", newline="\n")
+    add(root, "2026-10-22-a.md", pending())
+    assert module.apply(URL) == ["O200"]
+
+
+def test_an_oversized_pending_file_is_still_refused(batch):
+    module, root = batch
+    add(root, "2026-10-22-a.md", pending(decision="d" * (module.MAX_BYTES + 1)))
+    assert any("larger than" in e for e in module.check())
+    with pytest.raises(module.BatchError):
+        module.apply(URL)
