@@ -2,6 +2,8 @@
 
 **Verdict: REQUEST CHANGES.** Nothing is approved. This record is not an owner approval, a ledger row, or a maturity claim.
 
+**Scope of this verdict: revision 1.3.2 at head `93ac761d` only.** A sibling session reports that the plan head has moved to revision 1.3.3 (head `8199944d`, blob `fe0afcaea710b852c8c29676e0c2413ce593c84e`). That report is unverified by this pass. This pass did not read revision 1.3.3, so this verdict does not cover it and is stale for it.
+
 ## Record identity
 
 | Field | Value |
