@@ -16,6 +16,9 @@
 | 2.2.0 | `2d270d3a` | Same session | `claude-opus-5-5` |
 | 2.3.0 | `4ae1cc97` | Same session; review pass 3 verified the model from the session transcript (683 `claude-opus-5-5` entries, no other model) | `claude-opus-5-5` |
 | 2.4.0 | `b68f0f46` | Same session; review pass 5 verified the model from the session transcript (809 `claude-opus-5-5` entries, 2 harness `<synthetic>`, no other model) | `claude-opus-5-5` |
+| 2.5.0 | `004bdb3b` | Same session | `claude-opus-5-5` |
+| 3.0.0 | `5fc6549a` | Same session; CS-1b-A after the split of row O124; review pass Seq 7 verified the model from the session transcript (939 `claude-opus-5-5` entries, 2 harness `<synthetic>`, no other model) | `claude-opus-5-5` |
+| 3.1.0 | `f2328ee7` | Same session | `claude-opus-5-5` |
 
 The session identifier is the Claude Code session that ran the planning work; its transcript is held by the harness on the owner's workstation, not in the repository.
 
