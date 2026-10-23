@@ -1,5 +1,6 @@
 schema: 1
 plan: CAPABILITY-SPEC-CS1B-PLAN
+# Revision 3.0.0 (CS-1b-A) uses D.CSB.0, D.CSB.1, EG.CSB.0 and EG.CSB.1.
 scopes: [CSB]
 entries:
   - id: D.CSB.0
@@ -12,6 +13,7 @@ entries:
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
+  # D.CSB.2 moved to CS-1b-B by row O124; reserved for it and never reused.
   - id: D.CSB.2
     title: Standard 7.0.0 capability and function map requirement, keeping every 6.0.0 rule
     scope: CSB
@@ -27,18 +29,21 @@ entries:
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
+  # EG.CSB.2 moved to CS-1b-B by row O124; reserved for it and never reused.
   - id: EG.CSB.2
     title: 7.0.0 adds the three duties of Invariant 6 and nothing else, and keeps every 6.0.0 rule
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
+  # EG.CSB.3 moved to CS-1b-B by row O124; reserved for it and never reused.
   - id: EG.CSB.3
     title: Hand-written map for unit 57 re-derived by a fresh session
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
+  # EG.CSB.4 moved to CS-1b-B by row O124; reserved for it and never reused.
   - id: EG.CSB.4
-    title: D.CSB.2 rollback drill: standard 8.0.0 restores the 6.0.0 rules without the map, keeps every 6.0.0 rule and keeps 7.0.0 packets valid
+    title: D.CSB.2 rollback drill, where standard 8.0.0 restores the 6.0.0 rules without the map, keeps every 6.0.0 rule and keeps 7.0.0 packets valid
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
