@@ -372,6 +372,23 @@ def check_pinned_rows(errors: list[str]) -> None:
             errors.append(f"{relative}: does not match the SHA-256 pinned for row {row}")
 
 
+DECLARED_ROW = re.compile(r"O\d+")
+DECLARED_PLAN = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+")
+
+
+def check_declared_by(manifest: dict, errors: list[str]) -> None:
+    """Each part's declared_by is a ledger row that exists exactly once, or a plan ID."""
+    lines = read(LEDGER).split("\n")
+    for part in manifest["parts"]:
+        declared = part["declared_by"]
+        if DECLARED_ROW.fullmatch(declared):
+            found = sum(1 for line in lines if line.startswith(f"| {declared} |"))
+            if found != 1:
+                errors.append(f"{MANIFEST}: {part['heading']} is declared by {declared}, which appears {found} times in {LEDGER}")
+        elif not DECLARED_PLAN.fullmatch(declared):
+            errors.append(f"{MANIFEST}: {part['heading']} declared_by '{declared}' is neither a ledger row nor a plan ID")
+
+
 def run_checks() -> list[str]:
     errors: list[str] = []
     try:
@@ -383,6 +400,7 @@ def run_checks() -> list[str]:
         check_hashes(parts, manifest, errors)
         check_ledger(parts[0][1], errors)
         check_pinned_rows(errors)
+        check_declared_by(manifest, errors)
     except ContractError as exc:
         errors.append(str(exc))
     return errors

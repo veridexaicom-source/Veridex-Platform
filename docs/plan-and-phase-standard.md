@@ -262,18 +262,26 @@ For every material change:
 5. stop on a clean independent Full Context Review or the applicable cap.
 
 Builder and independent-review counts are separate, and plan review and build
-review have separate caps. Plan review, before approval: Tier A 2 review passes
-plus the required security pass, with 2 Planner revisions; Tier B 1 pass and 1
-revision; Tier C 1 pass and 1 revision. Build review, of the candidate: Tier A 5
+review have separate caps. Plan review, before approval: Tier A up to 3 review
+passes and 2 Planner revisions; Tier B up to 2 passes and 1 revision; Tier C 1
+pass and no revision. Every Planner revision gets a review pass, so a plan is
+approved only at a revision that a pass reviewed. For Tier A, the security role
+reviews the first pass and confirms, in the final pass, that each security
+finding it raised is resolved or proposed for acceptance; those security passes
+are inside the plan-review cap. A Tier C plan escalated to Tier B keeps its
+count and continues to the Tier B cap. Build review, of the candidate: Tier A 5
 builder / 11 review, Tier B 3 / 5, and Tier C 1 / 1. Tier B pass 4 or 5 needs a recorded owner-approved reason. Every required security-specialist pass
 is inside the applicable review cap but performed by its separate role; cap or
 budget exhaustion never removes it, so reserve a pass or stop before
 exhaustion. The counts follow the packet across sessions and reviewers. A packet
 correction does not reset it. At a plan-review cap, the Planner stops and the
-owner decides in one step from the owner report below: approve with the open
-findings accepted, allow one more revision and pass, or drop the plan. At a
-build-review cap, stop and report every open finding; only an owner-approved
-recorded split, redesign, or higher cap creates a new boundary.
+owner decides from the owner report below: approve the last reviewed revision
+with the open findings accepted, allow one more revision and pass, or drop the
+plan. For "approve with the open findings accepted", the Planner drafts one
+acceptance row per open material finding in the plan's pull request, and the
+owner's merge of that pull request binds them. At a build-review cap, stop and
+report every open finding; only an owner-approved recorded split, redesign, or
+higher cap creates a new boundary.
 
 The first and final pass are Full Context Reviews of the frozen packet, complete
 candidate diff, evidence, and finding history. Intermediate Delta Reviews MAY
@@ -290,17 +298,32 @@ A reviewer is a separate session from the Builder; the security reviewer is
 separate from both when practical. Records bind identity/session, independence,
 packet hash, and candidate SHA. Specified maturity requires an adversarial
 plan-review record. A reviewer does not approve its own substantive change.
-Every finding carries a severity: high, medium, low, or info. A material finding
-is high or medium and must state a reproducible failure scenario that violates
-an Exit Gate, invariant, trust boundary, security control, or `MUST`; only a
-material finding blocks. Low and info findings are listed in the owner report
-and do not block. A missing required gate is itself a material planning defect.
-Unreproduced findings are retained as `UNCONFIRMED` risks with an owner and
-expiry. A material finding cannot close until resolved or explicitly accepted.
+Every finding carries one severity, set by the reviewer who raised it:
+
+- **high**: a reachable failure that breaks a security control, authorization,
+  tenancy, secrets custody, data integrity or recovery, or an Exit Gate;
+- **medium**: a reproducible violation of an invariant, trust boundary, or
+  `MUST` that is limited in reach or has a workaround;
+- **low**: a weakness or ambiguity with no concrete failure scenario; and
+- **info**: wording or a note that needs no change.
+
+A finding about security, authorization, tenancy, secrets, data loss, or a
+Section 12 trigger is at least medium. Only the reviewer who raised a finding,
+or a later reviewer, may lower its severity, with the reason in its review
+record. A material finding is high or medium and must state a reproducible
+failure scenario that violates an Exit Gate, invariant, trust boundary, security
+control, or `MUST`; only a material finding blocks. Low and info findings are
+listed in the owner report and do not block. A missing required gate is itself
+a material planning defect. Unreproduced findings are retained as
+`UNCONFIRMED` risks with an owner and expiry; an `UNCONFIRMED` finding rated
+high still blocks until the owner accepts it. A material finding cannot close
+until resolved or explicitly accepted.
 
 For a plan, the owner's approval (`AGENTS.md`, Plan approvals and review
-counts) acknowledges every finding listed in its owner report; no separate
-acknowledgement row is needed.
+counts) acknowledges every finding in the owner report as the approval record
+copies it; no separate acknowledgement row is needed. An approval whose report
+lists an open material finding takes effect only when each acceptance row for
+it binds.
 For a build candidate, before PR opening, the human owner acknowledges every
 Tier A material finding and every finding involving security, authorization,
 tenancy, secrets, or data loss as a binding decision-ledger row. Acceptance is
@@ -311,10 +334,12 @@ compensating control, and closure condition.
 The Planner MUST put one owner report in the plan's pull request description
 and keep it current until approval. It has two parts: first, every finding from
 the reviews, ordered from most to least severe, each with its ID, severity, the
-failure it describes, and whether it is resolved, open, or proposed for
-acceptance; second, every open decision, each with its options, the
+failure it describes, whether it is resolved, open, or proposed for acceptance,
+and a link to the review record that raised it, with severity and status copied
+from those records; second, every open decision, each with its options, the
 ramifications of each option, and the recommended option with its reason. The
-owner acknowledges findings and records decisions from this report.
+owner acknowledges findings and records decisions from this report, and the
+approval record copies the report as it stands at approval.
 
 The plan review confirms from session provenance that the Planner ran on
 `claude-opus-5-5`, that every open decision gives real options, their
@@ -324,7 +349,9 @@ binding record that exists and binds (an owner-merged ledger row where
 
 Tier A and security-controlling paths require an independent security review.
 The optional Agent-Team profile defines stricter roles, tier caps, budgets,
-model classes, review routing, and stop codes without weakening this section.
+model classes, review routing, and stop codes without weakening this section. A
+packet that opts into the profile uses the plan-review caps above for its plan
+review; the profile's cap table governs its build review.
 
 ## 8. Machine enforcement
 
@@ -391,9 +418,9 @@ closure. A reopen record preserves rather than edits the earlier verdict.
 
 | Tier | Typical scope | Review requirement |
 | --- | --- | --- |
-| A | Auth, authorization, tenancy, secrets, durable data, migrations, recovery, CRDs/operators, networking, control plane, protected security/evidence gates | Plan: 2 review passes and 2 revisions, plus the security pass. Build: up to 5 builder and 11 review iterations; independent security review required |
-| B | Core services, APIs, business logic, established non-destructive GitOps boundaries, repository process documents | Plan: 1 review pass and 1 revision. Build: up to 3 builder iterations and 5 review iterations; security review when relevant |
-| C | Documentation, mechanical changes, low-risk tests or metadata | One independent pass for the plan and one for the build; any material finding escalates to Tier B |
+| A | Auth, authorization, tenancy, secrets, durable data, migrations, recovery, CRDs/operators, networking, control plane, protected security/evidence gates | Plan: up to 3 review passes and 2 revisions, with the security role in the first and final pass. Build: up to 5 builder and 11 review iterations; independent security review required |
+| B | Core services, APIs, business logic, established non-destructive GitOps boundaries, repository process documents | Plan: up to 2 review passes and 1 revision. Build: up to 3 builder iterations and 5 review iterations; security review when relevant |
+| C | Documentation, mechanical changes, low-risk tests or metadata | One independent pass for the plan and one for the build; any material finding escalates to Tier B, keeping the count |
 
 Impact determines tier. A reviewer may raise it. Lowering an approved tier
 requires an owner-approved governing decision. A path-based Tier A presumption
@@ -406,12 +433,15 @@ migration, CRDs/operators, cluster-scoped deletion, stateful failover,
 auth/secrets, and the controls enumerated by `AGENTS.md` Section 14.
 
 One exception applies to plan review only. A plan whose deliverables change
-only repository process documents (this standard, the build workflow,
-templates, plans, and the text of `AGENTS.md`) is Tier B for its plan review,
-unless it changes a live security control: RBAC, RLS, admission policy, TLS,
-network policy, workload identity, secrets custody, CODEOWNERS, or branch
-protection. A deliverable that changes a validator, a pin, a CI workflow, or
-another security-controlling path keeps Tier A for its build review.
+only repository process documents is Tier B for its plan review. It does not
+qualify, and stays Tier A, when any deliverable changes: `AGENTS.md` Section 0,
+4, 8, 12, 14 or 16, Governing Decisions, or Agent Merges; Section 7, 10 or 12
+of this standard; any file under `scripts/` or `.github/`; the agent-contract
+manifest; any pin; or any live security control (RBAC, RLS, admission policy,
+TLS, network policy, workload identity, secrets custody, CODEOWNERS, or branch
+protection). A plan that moves a pin never qualifies. Plans that together
+change one control are tiered as one plan, so splitting a change cannot lower
+its tier. A plan with a Section 12 trigger never qualifies.
 
 ## 11. Required artifacts
 
@@ -429,7 +459,9 @@ for:
 Version 7.0.0 does not change the packet scaffold. A packet's Standard version
 row names the scaffold it follows, so a packet written on this template keeps
 declaring `VERIDEX-PLAN-STANDARD` 6.0.0 there until a later version changes the
-template; its review and approval follow the version in force.
+template; its review and approval follow the version in force. The template and
+profile headers that say `ACTIVE` with Standard 6.0.0 are read as the scaffold
+of the version in force.
 
 Store each new plan, phase, or unit packet as
 `docs/plans/<plan-id-in-lower-case>.md` ([`plans/README.md`](plans/README.md));
@@ -445,8 +477,8 @@ Keep a plan short; about 150 lines is the target. Any tier MAY mark a template
 section that truly does not apply `N/A` in one line, with a reason and
 alternative proof. Security, stateful, migration, recovery, tenancy, or
 Section 12 triggers disable this shortcut for the sections they touch.
-Section 12 and security-controlling paths classify as Tier A, subject to the
-plan-review exception of Section 10. Revision history holds one line per
+Section 12 and security-controlling paths classify as Tier A; the plan-review
+exception of Section 10 never applies to them. Revision history holds one line per
 revision; review detail lives in the review records, not the plan.
 
 ## 12. Versioning and activation
@@ -478,9 +510,10 @@ recorded transition exception says otherwise; counts and finding history carry
 forward rather than reset. Historical identifiers and
 evidence remain valid through registered aliases and explicit provenance.
 
-Changes to this standard are batched into at most one activation per calendar
-month, except an urgent safety or security fix, which the owner may activate
-at any time. An approved packet that is being built, not revised, keeps the
+Changes to this standard are batched into at most one activation per UTC
+calendar month, counting major, minor, and patch activations alike, except an
+urgent safety or security fix, which the owner may activate at any time and
+classifies as urgent in its activation row. An approved packet that is being built, not revised, keeps the
 version it was approved under through build and closure.
 
 Rollback of an activated standard is a reviewed successor decision and change;

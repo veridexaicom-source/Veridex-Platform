@@ -30,7 +30,7 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "3dfeb25db5449402b956e233d2060ceaa272a719b653425b05b8c3e094d3439a"
+WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -41,9 +41,13 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "ce0d4deab05059e592e931f0992635b04eadc7f4e82c70389c1bbba810db7f59"
-AGENTS_SHA256 = "6ecd77c40eb1d334fc3cfd5ba2e57e3e9c5dead42b8bd6fbefa856de4d2a160e"
+STANDARD_SHA256 = "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd"
+AGENTS_SHA256 = "6da8327bde12c8560b769ffe47a713a79631063fcaa1474ee4d9a482d000eb87"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
+# The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
+# those pins (and so to an activation row) an owner-merged change to this checker.
+BUNDLE_VALIDATOR = "scripts/validate-plan-standard-v6.py"
+BUNDLE_VALIDATOR_SHA256 = "78a4ce511af753b6c6faf797865a619d222fcd698cc028baddc2d86715760fb1"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
 SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
@@ -307,6 +311,7 @@ CHECKS = (
     lambda errors: check_pinned(WORKFLOW, WORKFLOW_SHA256, errors),
     lambda errors: check_pinned(AGENTS, AGENTS_SHA256, errors),
     lambda errors: check_pinned(STANDARD, STANDARD_SHA256, errors),
+    lambda errors: check_pinned(BUNDLE_VALIDATOR, BUNDLE_VALIDATOR_SHA256, errors),
     check_standard,
     check_codex_directory,
     check_shadow_adapters,
