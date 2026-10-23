@@ -15,6 +15,7 @@
 | 2.1.0 | `de959392` | Claude Code session `f83b1812-609e-4542-a50b-3d3113ee5c80`, Planner role | `claude-opus-5-5` |
 | 2.2.0 | `2d270d3a` | Same session | `claude-opus-5-5` |
 | 2.3.0 | `4ae1cc97` | Same session; review pass 3 verified the model from the session transcript (683 `claude-opus-5-5` entries, no other model) | `claude-opus-5-5` |
+| 2.4.0 | `b68f0f46` | Same session; review pass 5 verified the model from the session transcript (809 `claude-opus-5-5` entries, 2 harness `<synthetic>`, no other model) | `claude-opus-5-5` |
 
 The session identifier is the Claude Code session that ran the planning work; its transcript is held by the harness on the owner's workstation, not in the repository.
 
