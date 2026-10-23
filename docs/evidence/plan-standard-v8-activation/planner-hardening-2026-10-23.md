@@ -40,3 +40,25 @@ Plan file: `docs/plans/veridex-plan-standard-8-activation.md`. Draft input: loca
 
 - Approval identity (PD-6, R-1, R-2), store reach (PD-2, R-3), Tier C judgement (PD-3, R-4), timeline (PD-5, R-5) and omitted plan references (R-6) need the owner's decisions or stay as residual risks.
 - The plan is about 340 lines against the standard's target of about 150. Seven open decisions and nine deliverables account for most of it.
+
+## Revision 1.1.0 (Planner revision 1 of 2, answering plan review pass 1)
+
+Same Planner session and model. Input: records `plan-review-pass1-adversarial-2026-10-23.md` (RF-1 to RF-19) and `plan-review-pass1-security-2026-10-23.md` (SF-1 to SF-14), both REQUEST CHANGES on head `5c898642`. Every fix is mapped in the owner report of PR #743. This log lists only what the Planner's own loop found in the revision.
+
+| Round | Weakness found in the revision | Fix |
+| --- | --- | --- |
+| 1 | The store check's index match read this repository's local main, which any session can edit | Reads `refs/remotes/origin/main` after a fetch and is marked advisory; CI's read at the pull request's base is the binding match |
+| 1 | The approval date in a build pull request was not compared with the index row | EG.PS8.7 fails a differing approval date |
+| 1 | The PD-3 B diff check had no source of tier and paths for a plan kept in this repository (PD-7 A) | Reads its latest approval record at the base commit |
+| 1 | "Review record" in the store was undefined, so add-only and severity checks had nothing to parse | Section 8.2 defines it: every other file in the plan's folder, with an ID and Severity findings table |
+| 1 | Sharing the secret patterns changes `scripts/lint-secret-register.py`, a security-controlling path the deliverable did not list | Listed in D.PS8.6; EG.PS8.6 proves it still fails a key block |
+| 1 | New approval-record fields could break records already on main | Required only for records made under 8.0.0; 0 records exist on main |
+| 1 | The exemption for items under O90 exception B made the phrase scan depend on a moving set | The scan covers only the standard and the D.PS8.2 files, so no exemption is needed |
+| 1 | Retired phrases could collide with the PD-7 A wording for in-repo plans | The in-repo path is worded without them |
+| 1 | EG.PS8.8 asked for a shell state nobody can show | The owner records it |
+| 1 | The registry insert put D.PS8.10 mid-file, which reads as an edit of an append-only file | Moved to the end with a comment |
+| 2 | R-1 did not name the two-step route (merge a forged index row, cite it later) | R-1 names it; no technical fix exists while one account merges everything |
+| 2 | A test of the shared secret function that adds a tracked key fixture would trip the real lint | EG.PS8.6 uses a temporary repository |
+| 2 | The revised time was first written ahead of the clock (RF-13 again) | Set at the last edit, before the commit |
+
+Left open: the owner's ten decisions; residual risks R-1, R-6, R-7 and R-8 proposed for acceptance with expiry 2027-01-31; the timeline to 2026-10-31 is now unlikely. The plan is about 410 lines.

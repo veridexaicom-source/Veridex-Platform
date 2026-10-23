@@ -1,6 +1,7 @@
 schema: 1
 plan: VERIDEX-PLAN-STANDARD-8-ACTIVATION
-# Revision 1.0.0 uses D.PS8.1 to D.PS8.9 and EG.PS8.1 to EG.PS8.9.
+# Revision 1.0.0 used D.PS8.1 to D.PS8.9 and EG.PS8.1 to EG.PS8.9.
+# Revision 1.1.0 adds D.PS8.10, EG.PS8.10 and EG.PS8.11.
 scopes: [PS8]
 entries:
   - id: D.PS8.1
@@ -90,6 +91,22 @@ entries:
     status: active
   - id: EG.PS8.9
     title: Activation row, final reviews and the owner's merge
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  # Entries from here on were appended by revision 1.1.0.
+  - id: D.PS8.10
+    title: Tier path file with a fail-closed Tier C allowlist and the Tier A and Tier B lists
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.10
+    title: Rollback rehearsal of the successor change passes the bundle checks and keeps store-approved packets buildable
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.11
+    title: Tier path file denies every CODEOWNERS pattern, pin-set file and listed path, and fails when weakened
     scope: PS8
     claimed_by: docs/plans/veridex-plan-standard-8-activation.md
     status: active
