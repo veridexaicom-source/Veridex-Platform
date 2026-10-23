@@ -6,10 +6,11 @@ Caps under standard 6.0.0 Section 7, which governs this pull request until it me
 
 ## Review passes
 
-No review pass has run yet. Every pass must run in a fresh session separate from the Builder's, with a Reviewer (Full Context Review) and a separate Security Reviewer.
+Every pass runs in a fresh session separate from the Builder's, with a Reviewer (Full Context Review) and a separate Security Reviewer. Pass 1 used two fresh sessions on `claude-opus-5-5`; neither wrote any of this pull request.
 
 | Pass | Head reviewed | Reviewer verdict | Security verdict | Material findings | Fixed in |
 | --- | --- | --- | --- | --- | --- |
+| 1 | `22dfa7d8` | CHANGES_REQUESTED ([report](full-context-review-pass1-2026-10-23.md); 3 high, 4 medium, 5 low, 2 info) | CHANGES_REQUESTED ([report](security-review-pass1-2026-10-23.md); 2 high, 7 medium, 3 low, 2 info) | approval record can be forged and agent-published (SEC-1); Tier B plan-review exception reaches authorization rules and pins (SEC-2, FC-5); Status edit breaks the preflight blob check (FC-1, SEC-3); last revision unreviewed (FC-2, SEC-5); new deterministic rules have no validator (FC-4, SEC-4); 7.0.0 number collides with O112, O113, O124 (FC-3) | pending; findings go to the owner first |
 
 ## What reviewers should attack first
 
