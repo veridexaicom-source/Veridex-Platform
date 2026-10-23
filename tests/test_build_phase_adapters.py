@@ -31,7 +31,7 @@ ADAPTERS = load_checker().ADAPTERS
 def contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A scratch copy of the contract files with the checker pointed at it."""
     checker = load_checker()
-    for relative in (checker.AGENTS, checker.STANDARD, checker.WORKFLOW, *checker.ADAPTERS):
+    for relative in (checker.AGENTS, checker.STANDARD, checker.WORKFLOW, checker.BUNDLE_VALIDATOR, *checker.ADAPTERS):
         destination = tmp_path / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, destination)
@@ -795,3 +795,18 @@ def test_script_entry_point_passes_its_arguments_to_main() -> None:
         check=False,
     )
     assert result.returncode == 2 and "usage" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda t: t.replace("ACTIVATION_ROW_SHA256 = \"", "ACTIVATION_ROW_SHA256 = \"0", 1),
+        lambda t: t.replace("PRIOR_ACTIVATION_ROWS = {", "PRIOR_ACTIVATION_ROWS = {  # edited", 1),
+        lambda t: t + "\n",
+    ],
+)
+def test_bundle_validator_is_pinned_by_hash(contract, capsys, mutate) -> None:
+    # SEC-7 (standard 7.0.0 activation review): an edit to the activation-row pins is an edit to this checker.
+    checker, root = contract
+    edit(root, checker.BUNDLE_VALIDATOR, mutate)
+    fails(checker, capsys, f"{checker.BUNDLE_VALIDATOR}: differs from the pinned revision")

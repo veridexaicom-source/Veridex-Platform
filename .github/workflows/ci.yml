@@ -132,6 +132,15 @@ jobs:
           python3 scripts/lint-agent-lessons.py
           python3 -m unittest tests/test_lint_agent_lessons.py
 
+      # Plan approval records (standard 7.0.0 Section 7; AGENTS.md Governing
+      # Decisions). Runs on every PR: a record must match the plan blob at its
+      # full SHA, which needs the full history (fetch-depth: 0 above).
+      - name: Check plan approval records
+        run: |
+          python3 scripts/check-plan-approval.py
+          python3 -m pip install --disable-pip-version-check -r scripts/requirements-plan-tests.txt
+          python3 -m pytest -q tests/test_check_plan_approval.py
+
       # Worker plan EG5 (policy half): every temporal-workers image pinned by
       # digest, Pod Security restricted, no API token, resources set. Runs on
       # every PR inside this required job; the schema half is the

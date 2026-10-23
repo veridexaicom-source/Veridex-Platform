@@ -830,3 +830,26 @@ def test_an_oversized_input_is_an_error(contract, monkeypatch):
     checker, root = contract
     monkeypatch.setattr(checker, "MAX_BYTES", 1000)
     assert any("larger than 1000 bytes" in e for e in failing(checker))
+
+
+def set_declared_by(root: Path, checker, heading: str, value: str) -> None:
+    data = manifest(root, checker)
+    for part in data["parts"]:
+        if part["heading"] == heading:
+            part["declared_by"] = value
+    (root / checker.MANIFEST).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("value", ["O9999", "O0"])
+def test_declared_by_must_name_a_ledger_row_that_exists_once(contract, value):
+    # FC-8 and SEC-13 (standard 7.0.0 activation review).
+    checker, root = contract
+    set_declared_by(root, checker, "## Governing Decisions", value)
+    assert any("is declared by" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize("value", ["o126", "someone", "O12a", ""])
+def test_declared_by_must_be_a_row_or_a_plan_id(contract, value):
+    checker, root = contract
+    set_declared_by(root, checker, "## Governing Decisions", value)
+    assert failing(checker)

@@ -41,7 +41,7 @@ def test_non_plan_document_is_ignored(tmp_path: Path) -> None:
     assert lint_plan_template.check(candidate) == []
 
 
-@pytest.mark.parametrize("version", ["4.0.0", "5.0.0"])
+@pytest.mark.parametrize("version", ["4.0.0", "5.0.0", "6.0.0"])
 def test_archived_standard_is_historical_not_a_new_plan(version: str) -> None:
     # CI lists it as an added document (a copy, not a rename), so it must be exempt.
     archive = Path(f"docs/archive/plan-and-phase-standard-{version}.md")

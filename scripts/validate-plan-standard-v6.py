@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Fail closed when the Standard 6.0.0 activation bundle drifts.
+"""Fail closed when the Standard 7.0.0 activation bundle drifts.
+
+The file name keeps -v6 from the 6.0.0 bundle so CI and CODEOWNERS paths stay unchanged.
 
 Run it isolated (python3 -I) so a module in scripts/ cannot shadow the standard
 library. The whole-file pins here move only in the reviewed change that edits
@@ -17,7 +19,8 @@ from pathlib import Path
 
 FILES = {
     "standard": Path("docs/plan-and-phase-standard.md"),
-    "archive": Path("docs/archive/plan-and-phase-standard-5.0.0.md"),
+    "archive": Path("docs/archive/plan-and-phase-standard-6.0.0.md"),
+    "archive_5": Path("docs/archive/plan-and-phase-standard-5.0.0.md"),
     "archive_4": Path("docs/archive/plan-and-phase-standard-4.0.0.md"),
     "template_5": Path("docs/templates/plan-and-closure-template-v5.md"),
     "profile_5": Path("docs/governance/agent-team-execution-profile-v5.md"),
@@ -29,17 +32,19 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "e1c2f98777fe67e6977213b3763e4ac5a8638c87026f676ffb57252264a9b360",
-    "archive": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
+    "standard": "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd",
+    "archive": "e1c2f98777fe67e6977213b3763e4ac5a8638c87026f676ffb57252264a9b360",
+    "archive_5": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive_4": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
     "template_5": "e89cc33ec81140f6bdc1b251d8e0a74b2623497fcac60288bcd39c8b4ed27116",
     "profile_5": "be4606304b4ffae10cfe1440c0b4be5106cf82b1a8b5ebc1ffd2757ccf299409",
     "template": "863ad9a468679cb1a21a54f16b3913c748a5529fe9b2a7b1ec327f3c10c5d20b",
     "profile": "8d6874b5123797dc027e295a40f7140a465d1c7b78c7207caa172cbeda96653f",
 }
-# The 5.0.0 archive is the exact 5.0.0 standard, so its pin is the old standard pin.
-# Its template and profile, and the 4.0.0 archive, are historical and never change.
-HISTORICAL = {"archive", "archive_4", "template_5", "profile_5"}
+# The 6.0.0 archive is the exact 6.0.0 standard, so its pin is the old standard pin.
+# The 5.0.0 archive, its template and profile, and the 4.0.0 archive are historical and never change.
+# 7.0.0 keeps the -v6 template and profile unchanged.
+HISTORICAL = {"archive", "archive_5", "archive_4", "template_5", "profile_5"}
 PACKET_HEADINGS = (
     "Objective", "Preconditions and Dependencies", "Scope", "Processes Activated",
     "Invariants", "Deliverables", "Capability Maturity", "Technical Detail",
@@ -50,15 +55,15 @@ PACKET_HEADINGS = (
 STATES = ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified")
 REQUIRED = {
     "standard": (
-        "| Version | `6.0.0` |",
+        "| Version | `7.0.0` |",
         "| Status | `ACTIVE` upon the repository owner's merge",
         "UTC committer time of the owner-merged activation pull request",
-        "archive/plan-and-phase-standard-5.0.0.md",
+        "archive/plan-and-phase-standard-6.0.0.md",
         "States cannot be skipped.",
         "Every validator change includes a passing baseline and a mutation",
         "an agent MUST NOT merge this activation",
         "Tier B pass 4 or 5 needs a recorded owner-approved reason.",
-        "Before that merge, this file has no authority and 5.0.0 remains active.",
+        "Before that merge, this file has no authority and 6.0.0 remains active.",
         "each written `YYYY-MM-DD HH:MM UTC`.",
         "The Planner role MUST run on Claude Opus 5.5, model ID `claude-opus-5-5`.",
         "A packet planned on another model cannot be approved.",
@@ -68,6 +73,21 @@ REQUIRED = {
         "Work that an open decision blocks does not start until that decision closes.",
         "Write Document control and Decisions in plain Markdown with the template's exact field names, headings and list markers",
         "every closed decision cites a binding record that exists and binds",
+        "Plan review, before approval: Tier A up to 3 review passes and 2 Planner revisions;",
+        "Every Planner revision gets a review pass, so a plan is approved only at a revision that a pass reviewed.",
+        "A finding about security, authorization, tenancy, secrets, data loss, or a Section 12 trigger is at least medium.",
+        "an `UNCONFIRMED` finding rated high still blocks until the owner accepts it.",
+        "An approval whose report lists an open material finding takes effect only when each acceptance row for it binds.",
+        "Every finding carries one severity, set by the reviewer who raised it:",
+        "only a material finding blocks.",
+        "For a build candidate, before PR opening, the human owner acknowledges every Tier A material finding",
+        "The Planner MUST put one owner report in the plan's pull request description",
+        "One exception applies to plan review only.",
+        "A plan that moves a pin never qualifies.",
+        "Plans that together change one control are tiered as one plan,",
+        "A plan with a Section 12 trigger never qualifies.",
+        "Changes to this standard are batched into at most one activation per UTC calendar month,",
+        "keeps declaring `VERIDEX-PLAN-STANDARD` 6.0.0 there until a later version changes the template;",
     ),
     "template": (
         "`VERIDEX-PLAN-STANDARD` 6.0.0",
@@ -97,6 +117,8 @@ REQUIRED = {
         "The Section 7 cap is cumulative per packet and change.",
         "Sections 5 and 9 of the standard.",
         "Stop if an open decision blocks the selected phase or unit, and confirm the binding record of each closed decision it relies on.",
+        "A record that does not match the plan file at the named SHA is not an approval; `scripts/check-plan-approval.py` checks this in CI.",
+        "Only the owner merges a pull request that adds or changes an approval record,",
     ),
     "agents": (
         "`docs/plan-and-phase-standard.md` Section 6",
@@ -104,22 +126,29 @@ REQUIRED = {
         "loop in Section 7 of `docs/plan-and-phase-standard.md`",
         "| Planner | Any approved agent running Claude Opus 5.5 (`claude-opus-5-5`) |",
         "except that the planner runs on Claude Opus 5.5 (the plan standard, Section 1).",
+        "Replies such as \"yes\", \"approve\", \"go ahead\" or \"proceed\" never qualify, whatever question they answer,",
+        "A record whose version, date and time, SHA or blob does not match the plan file at that SHA, or whose SHA is not reachable from main, is not an approval;",
+        "The owner alone merges a pull request that adds or changes an approval record,",
+        "The owner alone also merges a pull request that adds or changes a plan approval record",
+        "An approval record approves the plan text only: it is not an owner authorization under Section 16",
+        "The plan file is not edited at approval:",
     ),
 }
 # Earlier activation rows that still hold live terms (O90: exceptions B, C and D, which
-# row O107 carries forward). Each is pinned by its text and the hash of every cell,
+# rows O107 and O126 carry forward; O107 activated 6.0.0). Each is pinned by its text and the hash of every cell,
 # its ID included, and must stay a table row, so an edit, renumbering or move fails CI.
 PRIOR_ACTIVATION_ROWS = {
     "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694.": "5efbf7aa6941f948202fd987db8916ed16ca79f1bc79334f688a35ccf513a43f",
+    "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728.": "976543e1680a28fe6143cd2881a82bd2b8c02198bdf36a5efbfc6337a3a7d197",
 }
 # The activation row is found by what it says, never by its ID: the ledger is
 # append-only, so later rows follow it, and the row takes whichever ID is next
 # when the owner merges. Its other cells are pinned, so an edit after review
 # needs a reviewed change to this validator.
-ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728."
-ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/728"
+ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 7.0.0 through pull request #740."
+ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/740"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "bd05020f73e97eecd4c7337d78878f67909d2838e890668b8ab8ff8b51592f02"
+ACTIVATION_ROW_SHA256 = "880103f965eb64c3a5b64413647465a7b0ce5df6f3aeeab61003c63520ce25bf"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 
@@ -213,7 +242,7 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
 
     found = [(number, line) for number, line in rows if ACTIVATION_ROW_TEXT in line]
     if len(found) != 1:
-        errors.append(f"{ledger}: exactly one decision row must activate Standard 6.0.0, found {len(found)}")
+        errors.append(f"{ledger}: exactly one decision row must activate Standard 7.0.0, found {len(found)}")
         return
     number, row = found[0]
     if "<!--" in row:
@@ -228,7 +257,7 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
     if ACTIVATION_ROW_TEXT not in decision:
         errors.append(f"{ledger}: the activation sentence must be in the Decision cell")
     if not re.search(re.escape(ACTIVATION_ROW_PR) + r"(?!\d)", decided_by):
-        errors.append(f"{ledger}: the activation row's Decided by cell must link pull request #728")
+        errors.append(f"{ledger}: the activation row's Decided by cell must link pull request #740")
     if not decided_by.endswith(ACTIVATION_ROW_END):
         errors.append(f"{ledger}: the activation row must state that it is owner-only")
     roles = profile_roles(text["profile"])
@@ -322,11 +351,11 @@ def main() -> int:
     args = parser.parse_args()
     errors = check(args.root.resolve())
     if errors:
-        print("Standard 6.0.0 validation failed:")
+        print("Standard 7.0.0 validation failed:")
         for error in errors:
             print(f"- {error}")
         return 1
-    print("Standard 6.0.0 activation bundle passed.")
+    print("Standard 7.0.0 activation bundle passed.")
     return 0
 
 

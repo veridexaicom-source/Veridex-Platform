@@ -17,6 +17,9 @@
 /tests/test_wave6_network_deferral.py @veridexaicom-source
 /scripts/validate-plan-standard-v6.py @veridexaicom-source
 /tests/test_validate_plan_standard_v6.py @veridexaicom-source
+/scripts/check-plan-approval.py @veridexaicom-source
+/tests/test_check_plan_approval.py @veridexaicom-source
+/docs/templates/plan-approval-record.md @veridexaicom-source
 /scripts/lint-pr-governance.py @veridexaicom-source
 /.codex/ @veridexaicom-source
 /.kilo/ @veridexaicom-source

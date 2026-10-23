@@ -207,7 +207,9 @@ Before recommending a coding step, harden it ([`AGENTS.md`](../AGENTS.md)
 Section 14; Standard Section 14). Tier A work, every Section 12 trigger and
 every security-controlling path run the full loop: up to five builder iterations,
 an independent Tier 2 review, an independent security pass, and a report of every
-finding, fix and attack. Tier B runs up to three builder and five review
+finding, fix and attack. Under Standard 7.0.0 Section 7, plan review has its own
+smaller caps (Tier A up to 3 passes and 2 revisions, Tier B up to 2 and 1, Tier C
+1 pass); the numbers here are build review. Tier B runs up to three builder and five review
 iterations (in an Agent-Team packet a fourth or fifth review pass, or spending
 more than half of the packet's economic budget, needs an owner-approved
 recorded reason; Standard Section 14). Tier C gets one independent pass and

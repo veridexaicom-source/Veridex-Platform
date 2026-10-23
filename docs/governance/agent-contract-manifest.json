@@ -14,18 +14,18 @@
     },
     {
       "heading": "## Agent Roles Are Tool-Neutral",
-      "declared_by": "O107",
-      "sha256": "d373d2c428dbbd43756182466c3727dec8c3c8be50721fddc38015b022788302"
+      "declared_by": "O126",
+      "sha256": "9034acc2f98b2e48fc6f1193231978b3cfa3e72417a17591101d664b85b04449"
     },
     {
       "heading": "## Governing Decisions",
-      "declared_by": "O91",
-      "sha256": "ac28b20ba20fc41589484cd56dc1fcba746691b1cf3eab1e8a29b4fa17356a98"
+      "declared_by": "O126",
+      "sha256": "5558782da2a50bfcd1df4dc1ae2167f34e4c85f6f26de9d7e8bfd58bab8729cc"
     },
     {
       "heading": "## Agent Merges During App Build",
-      "declared_by": "O88",
-      "sha256": "05b7aa5e0d79f96ff30fc205ab41f71801777f4ac8761c459fc853a22c09ed56"
+      "declared_by": "O126",
+      "sha256": "1d0f1c0158b695d487882904901f2c675aff97a3e5a0adc206e03934535b4cc0"
     },
     {
       "heading": "## Maturity Register",

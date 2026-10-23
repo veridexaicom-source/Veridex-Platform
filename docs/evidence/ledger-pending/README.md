@@ -9,7 +9,9 @@ The rule is in `AGENTS.md`, Governing Decisions.
   decision binds when the owner merges that pull request.
 - Anything that must bind sooner still uses its own ledger row pull request.
 - Plan approvals, review-pass counts and cap changes do not belong here or in the
-  ledger. The plan's review record holds them (AGENTS.md, Governing Decisions).
+  ledger. A plan approval is an `owner-approval-` record in the plan's evidence
+  folder; the plan's review record holds review-pass counts and cap changes
+  (AGENTS.md, Governing Decisions).
 
 ## File format
 
