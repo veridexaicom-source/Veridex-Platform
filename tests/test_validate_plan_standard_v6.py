@@ -352,12 +352,12 @@ def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
 def test_command_line_exit_codes(tmp_path: Path, monkeypatch, capsys) -> None:
     good = fixture(tmp_path / "good")
     code, out = run_main(monkeypatch, capsys, good)
-    assert (code, out) == (0, "Standard 6.0.0 activation bundle passed.\n")
+    assert (code, out) == (0, "Standard 7.0.0 activation bundle passed.\n")
 
     bad = fixture(tmp_path / "bad")
     edit(bad, "archive", lambda text: text + "\nmutation\n")
     code, out = run_main(monkeypatch, capsys, bad)
-    assert code == 1 and out.startswith("Standard 6.0.0 validation failed:") and "archive hash changed" in out
+    assert code == 1 and out.startswith("Standard 7.0.0 validation failed:") and "archive hash changed" in out
 
 
 def code_owned(path: str) -> bool:
@@ -371,7 +371,7 @@ def code_owned(path: str) -> bool:
 
 
 def test_bundle_validator_and_its_tests_are_code_owned() -> None:
-    # Standard 6.0.0 Section 8: independent ownership review for the standard, validators and adapters.
+    # Standard 7.0.0 Section 8: independent ownership review for the standard, validators and adapters.
     governed = [relative.as_posix() for relative in validator.FILES.values()]
     governed += [
         "scripts/validate-plan-standard-v6.py",
