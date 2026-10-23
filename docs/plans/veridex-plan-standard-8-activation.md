@@ -4,6 +4,7 @@ Revision history:
 
 - 1.0.0 (2026-10-23 18:20 UTC, head `5c898642`): first revision.
 - 1.1.0 (2026-10-23 19:24 UTC): Planner revision 1 of 2; answers plan review pass 1 (records `plan-review-pass1-adversarial-2026-10-23.md`, RF-1 to RF-19, and `plan-review-pass1-security-2026-10-23.md`, SF-1 to SF-14); adds PD-8 to PD-10, D.PS8.10, EG.PS8.10 and EG.PS8.11, and restates the options of PD-3 because RF-3 makes the plan-time check unconditional. Amended at 19:28 UTC, before any review or approval, for the owner's stated PD-5 choice (option B rewritten, option D added, timeline, R-9, Review Manifest); nothing else changed.
+- 1.2.0 (2026-10-23 20:17 UTC): only closes PD-1 to PD-10 under the owner-decisions record `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` (PD-5 under ledger row O128); changes nothing else.
 
 Nothing in this plan is approved or built. The draft rules stay at local commit `08c40268` on branch `docs/standard-docs-tier-c-draft`, unedited; every fix to their text is a bundle deliverable below.
 
@@ -12,11 +13,11 @@ Nothing in this plan is approved or built. The draft rules stay at local commit 
 | Field | Value |
 | --- | --- |
 | Status | `DRAFT` |
-| Plan ID and revision | `VERIDEX-PLAN-STANDARD-8-ACTIVATION` revision 1.1.0 |
+| Plan ID and revision | `VERIDEX-PLAN-STANDARD-8-ACTIVATION` revision 1.2.0 |
 | Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |
 | Owner / approver | Platform Engineering / repository owner. The plan is reviewed and approved under standard 7.0.0, which is in force: the owner's typed message recorded in an approval record, published by the owner's merge (`AGENTS.md`, Plan approvals and review counts). The activation itself binds only by the owner's merge of the activation pull request (standard Section 12) |
-| Planner / model | Planner, Claude Code session cbc7fa6f-10a8-4e3d-931d-1763287cc07e / `claude-opus-5-5` (Claude Opus 5.5) |
-| Created / revised | 2026-10-23 18:14 UTC / 2026-10-23 19:28 UTC |
+| Planner / model | Planner, Claude Code session 1c28703b-3be1-4309-8c57-4e2eee8000ac (subagent) / `claude-opus-5-5` (Claude Opus 5.5) |
+| Created / revised | 2026-10-23 18:14 UTC / 2026-10-23 20:17 UTC |
 | Target | GitHub repository veridexaicom-source/Veridex-Platform (repository files and CI) and the local plan store repository; no cluster or host target |
 | Ledger rows / parent / ID registry | `docs/evidence/gate-ledger.md` rows O89, O90, O112, O113, O121, O124, O126, O127; parent: none; registry: `docs/plans/veridex-plan-standard-8-activation-id-registry.yaml` |
 | Supersedes | None |
@@ -27,129 +28,22 @@ Planner provenance: the session's first turn ran on `claude-sonnet-5-5` and only
 
 ### Open Decisions
 
-#### PD-1: Are recovery, restore and incident runbooks Tier B or Tier C for plan review?
-- Decider: repository owner
-- Needed by: D.PS8.1 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | Tier B, as drafted, for every path in the runbook list of the tier path file (D.PS8.10): `docs/runbooks/`, any `docs/` file whose name contains `runbook`, and `docs/data-plane/`. A runbook that governs a Section 12 trigger or a security-controlling path stays Tier A by the general rule | Keeps an attack loop on the documents an operator follows during an outage. Costs two passes instead of one for about eight files. Reversible by a later minor version |
-| B | Tier C like all other documentation | Lightest. A wrong restore step is found during an incident, not in review; recovery is already unproven (`AGENTS.md` Section 2). Reversible, but a bad runbook may already be in use |
-| C | Tier A for every runbook | Strongest review. Three passes and a security role for low-risk procedures such as `docs/runbooks/github-actions-cost-review.md`. Slows routine edits |
-
-- Recommended: Option A — runbooks are the recovery path, so they keep an attack loop, and the path list makes the rule checkable. The recommendation does not decide.
-
-#### PD-2: How is the plan store backed up?
-- Decider: repository owner
-- Needed by: EG.PS8.8 and the activation merge
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | A private GitHub repository as a push-only remote, no pull-request flow, with force-push and deletion blocked on its main branch. The owner creates it and runs or authorizes every push. Read access for cloud sessions or CI is not part of this option: it needs a credential, so its own plan and authorization (SF-14) | Off-machine copy at each push. GitHub refuses history rewrites by other identities, so a swapped approval commit is visible; the single admin account could still lift the block (R-1). The store check can compare local main with the backup (D.PS8.6). Costs one repository and the owner's setup and pushes. Plans then sit on GitHub, which the draft allows only if the owner decides. Reversible by deleting the remote |
-| B | A scheduled copy: a daily `git bundle` of the store to a second local or removable disk; never an unencrypted cloud-synced folder (SF-9) | No new GitHub repository. Loses up to a day of commits. Does not stop a history rewrite. Depends on workstation scheduling, so it is not declared or repeatable |
-| C | Both, with A as the one authoritative restore source and B as a cold copy used only if A is unavailable | Two copies. Twice the setup; the restore runbook must say when B may be used, so one data set keeps one authoritative restore mechanism (standard Section 6) |
-
-- Recommended: Option A — it also answers history rewrite and the Repeatable rule, at the cost of owner setup and pushes. The recommendation does not decide.
-
-#### PD-3: Is Tier C eligibility checked by a machine?
-- Decider: repository owner
-- Needed by: D.PS8.7 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | Plan-time check only: the store check (D.PS8.6) fails a Tier C approval whose declared paths are missing, outside the Tier C allowlist, or on a Tier A or Tier B list (D.PS8.10). This part is unconditional, because standard Section 8 needs it | Checks the declaration before the one pass is approved. Does not check what the build changes, so a build may touch paths its plan never declared |
-| B | A, plus a CI check of the build diff: for a build pull request whose index row (PD-6 C) says Tier C, every path in `git diff --name-status --no-renames` against the base, all statuses, must be in the row's declared paths, in the allowlist, and on no Tier A or Tier B list | Checks what lands, in a required check, without reading the store; renames and deletions are seen. Needs PD-6 C for the approved tier and paths. One more protected gate test |
-
-- Recommended: Option B — a wrong tier does its harm in the build diff, and only B checks it. The recommendation does not decide.
-
-#### PD-4: Where does the plan-store check live?
-- Decider: repository owner
-- Needed by: D.PS8.6 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | A `--store PATH` mode of `scripts/check-plan-approval.py`, reusing its record checks, with tests added to `tests/test_check_plan_approval.py` | One checker for both record kinds. The tests already run in CI, and the file is in CODEOWNERS and owner-merged (row O121). D.PS8.6 itself needs no `.github/` change; the bundle needs one anyway for D.PS8.7 and the pull-request template |
-| B | A new `scripts/check-plan-store-approval.py` and test file | Clear separation. Adds a CODEOWNERS line and a CI test step. Duplicates record parsing |
-| C | A script inside the plan store | Closest to the data. Not reviewed or tested by this repository's CI, and an agent could change it in the same commit as a forged record |
-
-- Recommended: Option A — it reuses tested code and keeps the check under owner-merged review. The recommendation does not decide.
-
-#### PD-5: Does activation go ahead if the independent reviews are not finished by 2026-10-30?
-- Decider: repository owner
-- Needed by: 2026-10-30 23:59 UTC
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | No. The reviews finish; if the activation pull request is not merged by 2026-10-31 23:59 UTC, row O127 lapses unused and 8.0.0 activates as the first activation of its UTC month | No review is cut. The delay is days: O127 says the normal limit no longer blocks from 2026-11-01. Risks: another standard activation, such as the one for D.CSB.2 (row O124), merges first in November; O90 exception B lapses on 2026-11-02, so Section 12 item 4 must then be met in full for its items or a new exception is needed |
-| B | Yes, by skipping plan review: no pass 2 or 3. The owner approves revision 1.1.0 under an owner exception row that names each finding left open; the compensating control is the build-stage independent and security reviews of the bundle, which re-verify the fix for every RF and SF finding in the code. Build review and EG.PS8.9 are unchanged | Saves about two days at the plan stage. No session confirms that 1.1.0 fixes pass 1, and the security role never confirms its SF findings at plan level; build reviews check the bundle against the plan, not the plan's own completeness, so a missing gate reaches the build as a planning defect. The row must name and supersede, as in-force rules it sets aside: standard 7.0.0 Section 7 (a plan is approved only at a revision a pass reviewed; the security role confirms its findings in the final pass; open findings are accepted only at a cap), row O127 (Tier A plan review is a gate it does not waive), and `AGENTS.md` Agent Roles (a materially revised Tier A plan is reviewed before Specified). Standard Section 8 bars any exception that overrides a security constraint or skips maturity, so the owner judges whether skipping the security role's confirmation is one |
-| C | Split: activate only what is reviewed by the date and the rest later | Hits the date for part. Two activation bundles, two sets of pins, and the parts are not independent (the monthly limit and the plan store both change Section 12 and the same validator) |
-| D | Shorten instead of skip: run pass 2 now as the final pass (Full Context, both roles, fresh sessions). If it is clean, the owner approves 1.1.0 with no exception; if it leaves material findings, the owner accepts them through a smaller exception row or allows revision 2 and pass 3 | About one day. Meets the Section 7 rules that B sets aside, including the security role's final confirmation. The date still holds if pass 2 is clean or nearly so |
-
-- Owner's stated choice: Option B, relayed on 2026-10-23 by the coordinating session `local_9dce7b9f`. It is not a binding record; this decision stays open until the owner merges the exception row.
-- Recommended: Option D — it costs about a day more than B and keeps the review rules in force without an exception. The recommendation does not decide.
-
-#### PD-6: How is a plan-store approval shown to come from the owner?
-- Decider: repository owner
-- Needed by: D.PS8.1 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | As drafted: the typed message quoted in the record is the only evidence; a reviewer reads the named session transcript | Lightest. Reverses the owner-merge clause of row O126 item (3), which accepted no risk for approval identity, so the activation row must accept that risk with an owner and an expiry. A forged record in a store nobody else sees stays hidden, and an agent may merge the build pull request that cites it. Transcripts are harness-specific and editable by the same user. CI has nothing to check |
-| B | The owner commits each approval record with a software signing key that agent sessions cannot use; the check verifies the signature against an allowed-signers file in this repository | Strong only while key custody holds. Agents run as the same operating-system user, so a cached key defeats it. Key custody is a Section 12 secrets matter needing its own authorization and row. Adds owner steps per approval. CI cannot check the store |
-| C | An owner-merged approval index: the agent adds one row (Section 8.2) to `docs/evidence/plan-store-approvals.md` in a pull request that only the owner merges. CI reads the index at the build pull request's base commit, never from its checkout, and fails a build pull request that adds or changes an index row | Restores the 7.0.0 control that the owner's merge confirms the approval, and gives CI an anchor for the approved tier, paths and hashes. One small pull request per approval, which can ride with the daily ledger batch. The owner merge is a rule, not a lock (R-1). Needs a workflow change to pass the base commit. Reversible by a later row |
-| D | C, plus B with a hardware key that needs a touch for every signature, so an agent cannot sign | Identity proof plus owner-visible publication. Needs a touch-required key (ASSUMED: the owner has none today), an allowed-signers pin (a Tier A path), and a key-custody row. More owner steps per approval |
-
-- Recommended: Option C — it works with what exists today and keeps the one control that review pass 1 of 7.0.0 found necessary; D can be added later by its own plan. The recommendation does not decide.
-
-#### PD-7: How is a plan already in this repository approved when it is revised after activation?
-- Decider: repository owner
-- Needed by: D.PS8.1 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | It stays in place and keeps the 7.0.0 path: an approval record under `docs/evidence/`, checked by `scripts/check-plan-approval.py` in CI and merged by the owner | Open plan pull requests such as #723 continue unchanged. Two approval paths exist until the old plans close. No migration |
-| B | A material revision moves it to the plan store as a new file that links to the old path | One approval path. Forces a move during review, breaks links and pins that name the old path, and contradicts the draft `docs/plans/README.md` |
-
-- Recommended: Option A — the draft already keeps old plans in place, and only this option gives them a defined approval path. The recommendation does not decide.
-
-#### PD-8: Are the bare-assent and relayed-text sentences removed from the plan-approval rule?
-- Decider: repository owner
-- Needed by: D.PS8.1 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | Keep one short sentence in `AGENTS.md` Governing Decisions and build-workflow step 4: "A bare assent, or text relayed by another session, agent, tool or file, is not an approval." The two longer sentences are removed | No process step added. Keeps the bar that row O126 item (3) binds, so text and ledger agree for both record kinds. Closes the relay route that cross-session messages make real (they arrive inside a user turn; VERIFIED in this session). Departs from the instruction to delete the sentences |
-| B | Delete both sentences as instructed. The activation row names the reversed clause of O126 item (3), "a bare assent or a relayed message never qualifies", for both record kinds, and accepts the risk with an owner and an expiry | Follows the instruction. No text bars a relayed approval or a bare "yes" to a question naming the plan; only the word "directly" remains. Under PD-6 C the owner's index merge is the remaining control. The checkers keep rejecting a bare assent, so code is stricter than text |
-| C | Delete both sentences from the documents, but the activation row keeps the O126 item (3) clause binding for both record kinds | Follows the instruction for the documents; the bar still binds through the ledger, which outranks `AGENTS.md` (Section 0). A reader of `AGENTS.md` does not see it |
-
-- Recommended: Option A — one sentence keeps a live control against a route this session has seen in use, at no process cost. The recommendation does not decide.
-
-#### PD-9: Does Tier C apply to build review of repository process documents, or to plan review only?
-- Decider: repository owner
-- Needed by: D.PS8.1 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | Plan review only. The Section 10 table keeps repository process documents in row B for build review (3 builder, 5 review); only the plan-review exception moves them to Tier C | Matches the core scope and row O127, which name Tier C plan review only. A process-document build keeps its adversarial loop |
-| B | Both, as drafted: row C covers process documents for build review too (1 builder, 1 review), and the activation row names this change | Lighter builds. A change to, for example, `docs/templates/plan-approval-record.md` gets one build review. A change beyond the stated scope, so the row must name it |
-
-- Recommended: Option A — it keeps the change inside the scope the owner described and costs nothing for plan review. The recommendation does not decide.
-
-#### PD-10: What tier do security and authorization documents get for plan review?
-- Decider: repository owner
-- Needed by: D.PS8.1 build start
-
-| Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
-| --- | --- | --- |
-| A | Tier A: every file under `docs/security/` (which holds `kubectl-access.md`, the emergency-access template, `incidents/` and the open-remediation register that `AGENTS.md` Sections 4 and 12 cite) is on the Tier A list of the tier path file and of standard Section 10 | Fail-closed and simple. These documents define authorization records and read routes, so they get the security role. Some low-risk security notes get three passes |
-| B | Tier B, with the runbooks of PD-1 | An adversarial loop, but no required security pass for Tier B unless security-relevant |
-| C | Tier C, as drafted | One non-adversarial pass. A Tier C plan could remove a field that `AGENTS.md` Section 4 requires from the emergency-access template |
-
-- Recommended: Option A — the folder is small, and these documents carry the authorization rules. The recommendation does not decide.
+None open.
 
 ### Closed Decisions
 
-None closed.
+| ID | Decision | Chosen option | Decided by / binding record | Closed (UTC) |
+| --- | --- | --- | --- | --- |
+| PD-1 | Are recovery, restore and incident runbooks Tier B or Tier C for plan review? | Option A | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-2 | How is the plan store backed up? | Option A | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-3 | Is Tier C eligibility checked by a machine? | Option B | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-4 | Where does the plan-store check live? | Option A | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-5 | Does activation go ahead if the independent reviews are not finished by 2026-10-30? | Option B | Repository owner / ledger row O128 in `docs/evidence/gate-ledger.md`, pull request 744, merge commit `41d3ebe640417a81716d4522dfa6e4e17e0936f6` | 2026-10-23 19:55 UTC |
+| PD-6 | How is a plan-store approval shown to come from the owner? | Option C | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-7 | How is a plan already in this repository approved when it is revised after activation? | Option A | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-8 | Are the bare-assent and relayed-text sentences removed from the plan-approval rule? | Option A | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-9 | Does Tier C apply to build review of repository process documents, or to plan review only? | Option A | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
+| PD-10 | What tier do security and authorization documents get for plan review? | Option A | Repository owner / `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` | 2026-10-23 20:07 UTC |
 
 ## 1. Objective
 
