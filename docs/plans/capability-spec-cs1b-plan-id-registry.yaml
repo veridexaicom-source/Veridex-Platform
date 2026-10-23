@@ -25,7 +25,7 @@ entries:
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: EG.CSB.1
-    title: Catalog test passes the baseline, fails 25 catalog variants, and 7 step environment cases and a whole-job case, each with a broken catalog, fail at the named check; renamed plans are linted
+    title: Catalog test passes the baseline, fails 27 catalog variants, and 11 step environment cases and a whole-job case, each with a broken catalog, fail at the named check; renamed, re-cased and moved plans are handled
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
