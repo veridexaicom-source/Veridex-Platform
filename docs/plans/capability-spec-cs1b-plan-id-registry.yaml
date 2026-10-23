@@ -13,27 +13,32 @@ entries:
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: D.CSB.2
-    title: Standard 6.0.0 capability and function map requirement
+    title: Standard 7.0.0 capability and function map requirement, keeping every 6.0.0 rule
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: EG.CSB.0
-    title: Method passes static counts, closes the D1 attacks and reproduces one unit's IDs
+    title: Method passes static counts, closes the D1 findings and a fresh session reproduces one unit's function list
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: EG.CSB.1
-    title: Catalog test passes the baseline, fails 15 catalog variants and the 2 environment cases
+    title: Catalog test passes the baseline, fails 17 catalog variants, and 4 environment cases and a renamed plan leave it correct
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: EG.CSB.2
-    title: 6.0.0 adds the map requirement and no other obligation
+    title: 7.0.0 adds the three duties of Invariant 6 and nothing else, and keeps every 6.0.0 rule
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: EG.CSB.3
-    title: Hand-written map reproduced by an independent reviewer
+    title: Hand-written map for unit 57 re-derived by a fresh session
+    scope: CSB
+    claimed_by: docs/plans/capability-spec-cs1b-plan.md
+    status: active
+  - id: EG.CSB.4
+    title: D.CSB.2 rollback drill restores 6.0.0 and keeps every 6.0.0 rule
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
