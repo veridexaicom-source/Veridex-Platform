@@ -23,7 +23,7 @@ entries:
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: EG.CSB.1
-    title: Catalog test passes the baseline, fails 25 catalog variants, and 4 step environment cases, a whole-job case and a renamed plan leave it correct
+    title: Catalog test passes the baseline, fails 25 catalog variants, and 7 step environment cases and a whole-job case, each with a broken catalog, fail at the named check; renamed plans are linted
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
@@ -38,7 +38,7 @@ entries:
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
   - id: EG.CSB.4
-    title: D.CSB.2 rollback drill restores 6.0.0, keeps every 6.0.0 rule and keeps 7.0.0 packets valid
+    title: D.CSB.2 rollback drill: standard 8.0.0 restores the 6.0.0 rules without the map, keeps every 6.0.0 rule and keeps 7.0.0 packets valid
     scope: CSB
     claimed_by: docs/plans/capability-spec-cs1b-plan.md
     status: active
