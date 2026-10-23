@@ -3,7 +3,7 @@
 Revision history:
 
 - 1.0.0 (2026-10-23 18:20 UTC, head `5c898642`): first revision.
-- 1.1.0 (2026-10-23 19:24 UTC): Planner revision 1 of 2; answers plan review pass 1 (records `plan-review-pass1-adversarial-2026-10-23.md`, RF-1 to RF-19, and `plan-review-pass1-security-2026-10-23.md`, SF-1 to SF-14); adds PD-8 to PD-10, D.PS8.10, EG.PS8.10 and EG.PS8.11, and restates the options of PD-3 because RF-3 makes the plan-time check unconditional.
+- 1.1.0 (2026-10-23 19:24 UTC): Planner revision 1 of 2; answers plan review pass 1 (records `plan-review-pass1-adversarial-2026-10-23.md`, RF-1 to RF-19, and `plan-review-pass1-security-2026-10-23.md`, SF-1 to SF-14); adds PD-8 to PD-10, D.PS8.10, EG.PS8.10 and EG.PS8.11, and restates the options of PD-3 because RF-3 makes the plan-time check unconditional. Amended at 19:28 UTC, before any review or approval, for the owner's stated PD-5 choice (option B rewritten, option D added, timeline, R-9, Review Manifest); nothing else changed.
 
 Nothing in this plan is approved or built. The draft rules stay at local commit `08c40268` on branch `docs/standard-docs-tier-c-draft`, unedited; every fix to their text is a bundle deliverable below.
 
@@ -16,7 +16,7 @@ Nothing in this plan is approved or built. The draft rules stay at local commit 
 | Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |
 | Owner / approver | Platform Engineering / repository owner. The plan is reviewed and approved under standard 7.0.0, which is in force: the owner's typed message recorded in an approval record, published by the owner's merge (`AGENTS.md`, Plan approvals and review counts). The activation itself binds only by the owner's merge of the activation pull request (standard Section 12) |
 | Planner / model | Planner, Claude Code session cbc7fa6f-10a8-4e3d-931d-1763287cc07e / `claude-opus-5-5` (Claude Opus 5.5) |
-| Created / revised | 2026-10-23 18:14 UTC / 2026-10-23 19:24 UTC |
+| Created / revised | 2026-10-23 18:14 UTC / 2026-10-23 19:28 UTC |
 | Target | GitHub repository veridexaicom-source/Veridex-Platform (repository files and CI) and the local plan store repository; no cluster or host target |
 | Ledger rows / parent / ID registry | `docs/evidence/gate-ledger.md` rows O89, O90, O112, O113, O121, O124, O126, O127; parent: none; registry: `docs/plans/veridex-plan-standard-8-activation-id-registry.yaml` |
 | Supersedes | None |
@@ -81,10 +81,12 @@ Planner provenance: the session's first turn ran on `claude-sonnet-5-5` and only
 | Option | What it means | Ramifications (benefits, costs, risks, reversibility) |
 | --- | --- | --- |
 | A | No. The reviews finish; if the activation pull request is not merged by 2026-10-31 23:59 UTC, row O127 lapses unused and 8.0.0 activates as the first activation of its UTC month | No review is cut. The delay is days: O127 says the normal limit no longer blocks from 2026-11-01. Risks: another standard activation, such as the one for D.CSB.2 (row O124), merges first in November; O90 exception B lapses on 2026-11-02, so Section 12 item 4 must then be met in full for its items or a new exception is needed |
-| B | Yes. The owner approves the last reviewed revision with open findings accepted and merges by 2026-10-31. This also needs a new owner exception row, because O127 keeps independent review as a gate it does not waive, and a change to EG.PS8.9, which requires no open material finding | Meets the date. Accepts unreviewed Tier A changes to the approval control, which the 7.0.0 review found forgeable (row O126, SEC-1). Undoing an activation needs a reviewed successor change |
+| B | Yes, by skipping plan review: no pass 2 or 3. The owner approves revision 1.1.0 under an owner exception row that names each finding left open; the compensating control is the build-stage independent and security reviews of the bundle, which re-verify the fix for every RF and SF finding in the code. Build review and EG.PS8.9 are unchanged | Saves about two days at the plan stage. No session confirms that 1.1.0 fixes pass 1, and the security role never confirms its SF findings at plan level; build reviews check the bundle against the plan, not the plan's own completeness, so a missing gate reaches the build as a planning defect. The row must name and supersede, as in-force rules it sets aside: standard 7.0.0 Section 7 (a plan is approved only at a revision a pass reviewed; the security role confirms its findings in the final pass; open findings are accepted only at a cap), row O127 (Tier A plan review is a gate it does not waive), and `AGENTS.md` Agent Roles (a materially revised Tier A plan is reviewed before Specified). Standard Section 8 bars any exception that overrides a security constraint or skips maturity, so the owner judges whether skipping the security role's confirmation is one |
 | C | Split: activate only what is reviewed by the date and the rest later | Hits the date for part. Two activation bundles, two sets of pins, and the parts are not independent (the monthly limit and the plan store both change Section 12 and the same validator) |
+| D | Shorten instead of skip: run pass 2 now as the final pass (Full Context, both roles, fresh sessions). If it is clean, the owner approves 1.1.0 with no exception; if it leaves material findings, the owner accepts them through a smaller exception row or allows revision 2 and pass 3 | About one day. Meets the Section 7 rules that B sets aside, including the security role's final confirmation. The date still holds if pass 2 is clean or nearly so |
 
-- Recommended: Option A — the deadline costs at most a few days, while a cut review on the approval control is hard to undo. The recommendation does not decide.
+- Owner's stated choice: Option B, relayed on 2026-10-23 by the coordinating session `local_9dce7b9f`. It is not a binding record; this decision stays open until the owner merges the exception row.
+- Recommended: Option D — it costs about a day more than B and keeps the review rules in force without an exception. The recommendation does not decide.
 
 #### PD-6: How is a plan-store approval shown to come from the owner?
 - Decider: repository owner
@@ -162,13 +164,13 @@ The core scope is exactly five changes from 7.0.0: (1) Tier C plan review for do
 | Row O127 (monthly-limit exception) | Binding before the activation merge; its text unchanged | Merged in PR #742, main `66647b7b` | VERIFIED: binding; expires 2026-10-31 23:59 UTC |
 | Draft rules | Commit `08c40268`, input only; the Builder copies it and applies Section 8.1 | Local branch `docs/standard-docs-tier-c-draft` | VERIFIED: unpushed; its archive copy equals the 7.0.0 blob `e300f106` |
 | Plan store | Git repository on branch `main` | `9e0a5695` | VERIFIED: one commit, no remote, no approval records |
-| This plan's approval | Approval record under 7.0.0, owner-merged | `docs/evidence/plan-standard-v8-activation/` | Not started |
+| This plan's approval | Approval record under 7.0.0, owner-merged; under PD-5 B, the owner's exception row binds first | `docs/evidence/plan-standard-v8-activation/`; the exception row | Not started; the row is being drafted by the coordinating session |
 | Open decisions | PD-1 to PD-10 closed | Decisions | Open |
 | Owner steps | Backup setup (PD-2), `.github/` push OK, drill reads, merges | Execution authorization preflight | Not requested |
 | PR #741 (quoted-paths test) | Merged, or the bundle's local test run shows the failure predates it | PR #741 | Open; VERIFIED in no workflow, so not a CI blocker |
 | Plan PR merge method | Merge commit, so the reviewed SHA stays reachable from main | `scripts/check-plan-approval.py` | VERIFIED: #740 and #742 used merge commits |
 
-Timeline (UTC). Pass 1 ran on 2026-10-23 (both REQUEST CHANGES). Pass 2 must be a Full Context Review with the security role, because these fixes touch protected gates and Tier A areas (standard Section 7); target 2026-10-24 to 25. One Planner revision is left, then pass 3 (final, fresh reviewers, security role confirming its findings). The owner closes PD-1 to PD-10 and approves by about 2026-10-26. The bundle (eleven deliverables, `.github/` changes, a separate gate-test session, build reviews) is built and reviewed by 2026-10-31, and the owner merges before 2026-10-31 23:59 UTC, when O127 expires. This is now unlikely: it needs a clean pass 2 or 3, ten owner decisions and a first-time-clean bundle within about five days. A slip costs days, not a month (PD-5).
+Timeline (UTC). Pass 1 ran on 2026-10-23 (both REQUEST CHANGES). The owner's stated path is PD-5 B: no pass 2 or 3. On that path the exception row binds and the owner closes PD-1 to PD-10 and approves 1.1.0 by about 2026-10-24. The bundle (eleven deliverables, `.github/` changes, a separate gate-test session) is built by about 2026-10-28. Build review follows: a first Full Context Review and security pass, fixes, then a final fresh Full Context Review and security pass that re-verify every RF and SF fix (EG.PS8.9), by about 2026-10-30. The owner merges before 2026-10-31 23:59:00 UTC, when O127 expires. Still tight: a first-time-clean bundle within about four days. If the exception row does not bind, the plan path is PD-5 D or A: pass 2 as a Full Context Review with both roles (these fixes touch protected gates), then approval, which moves each later date by about one day (D) or two to three (A). A slip past O127 costs days, not a month.
 
 ## 3. Scope
 
@@ -296,7 +298,7 @@ Build pull-request body (D.PS8.7), in the Authority section: "Plan reference:" w
 
 ### 8.4 Transactions, Idempotency, and Ordering
 
-The activation is one merge. Order: O127 binds (done); this plan approved; bundle built with the row text first (D.PS8.9), then pins; reviewed; the owner merges before 2026-10-31 23:59:00 UTC or later under PD-5 A. A store approval is usable only after its commit is backed up and, under PD-6 C, its index row is on main.
+The activation is one merge. Order: O127 binds (done); under PD-5 B, the owner's exception row binds; this plan approved; bundle built with the row text first (D.PS8.9), then pins; reviewed; the owner merges before 2026-10-31 23:59:00 UTC or later under PD-5 A. A store approval is usable only after its commit is backed up and, under PD-6 C, its index row is on main.
 
 ### 8.5 Runtime and Capacity
 
@@ -381,6 +383,7 @@ Before the merge: close the pull request; nothing changes. After it: a reviewed 
 | R-6 A build pull request writes N/A for its plan, or cites a real approved plan that is not the one it builds | medium | Reviewer checks the Authority section against the diff | Owner | Proposed: 2027-01-31 | Activation row item (9) |
 | R-7 The pull-request governance job is not required, so a body edited after the last required run is flagged but not blocking | low | Re-run on edit; reviewer; making it required is a branch-protection change outside this plan | Owner | Proposed: 2027-01-31 | Activation row item (9) |
 | R-8 A session can add a new forged review record (add-only stops changes, not additions) | medium | Index review-set hash under the owner's merge; reviewer identity in each record | Owner | Proposed: 2027-01-31 | Activation row item (9) |
+| R-9 Under PD-5 B, no independent pass confirms that revision 1.1.0 fixes the pass 1 findings, and the security role does not confirm its SF findings at plan level | medium | The build's first and final Full Context Reviews and security passes re-verify each RF and SF fix in the code (EG.PS8.9); a plan gap they find stops the build as a planning defect | Owner | The activation merge | The owner's exception row |
 
 ## 16. Evidence Manifest
 
@@ -394,7 +397,7 @@ Before the merge: close the pull request; nothing changes. After it: a reviewed 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Plan pass 1 of 3 | Plan Reviewer | Full Context | Blob `3b5816bb` | `5c898642` | Session `0428199d`; independent | Whole plan, draft | RF-1 to RF-19; addressed in 1.1.0 | N/A | REQUEST CHANGES | 2026-10-23 19:02 UTC | `plan-review-pass1-adversarial-2026-10-23.md` |
 | 1 | Plan pass 1 of 3 | Security Reviewer; security pass done | Full Context | Blob `3b5816bb` | `5c898642` | Session `b92046fc`; independent | Whole plan, draft | SF-1 to SF-14; addressed in 1.1.0 | N/A | REQUEST CHANGES | 2026-10-23 19:10 UTC | `plan-review-pass1-security-2026-10-23.md` |
-| 2 | Plan pass 2 of 3 | Plan Reviewer and Security Reviewer | Full Context | Pending | 1.1.0 head | Fresh sessions | Whole plan | Pending | N/A | Pending | Pending | Pending |
+| 2 | Plan pass 2 of 3 | Plan Reviewer and Security Reviewer | Full Context | Pending | 1.1.0 head | Fresh sessions | Whole plan | Pending | N/A | Not run if the PD-5 B exception binds; otherwise pending | Pending | Pending |
 
 ### Execution authorization preflight
 
@@ -409,4 +412,4 @@ Repository references describe the planned boundary but never replace interactiv
 
 ### Closure readiness
 
-Not ready: PD-1 to PD-10 open, pass 2 pending, no approval, nothing built. Closure needs EG.PS8.1 to EG.PS8.11 `PASS`, the owner's merge, and a closure record in `docs/evidence/plan-standard-v8-activation/`.
+Not ready: PD-1 to PD-10 open, pass 2 pending or skipped under the PD-5 B exception, no approval, nothing built. Closure needs EG.PS8.1 to EG.PS8.11 `PASS`, the owner's merge, and a closure record in `docs/evidence/plan-standard-v8-activation/`.
