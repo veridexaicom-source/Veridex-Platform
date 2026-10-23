@@ -5,24 +5,25 @@ Revision history:
 - 1.0.0 (2026-10-23 18:20 UTC, head `5c898642`): first revision.
 - 1.1.0 (2026-10-23 19:24 UTC): Planner revision 1 of 2; answers plan review pass 1 (records `plan-review-pass1-adversarial-2026-10-23.md`, RF-1 to RF-19, and `plan-review-pass1-security-2026-10-23.md`, SF-1 to SF-14); adds PD-8 to PD-10, D.PS8.10, EG.PS8.10 and EG.PS8.11, and restates the options of PD-3 because RF-3 makes the plan-time check unconditional. Amended at 19:28 UTC, before any review or approval, for the owner's stated PD-5 choice (option B rewritten, option D added, timeline, R-9, Review Manifest); nothing else changed.
 - 1.2.0 (2026-10-23 20:17 UTC): only closes PD-1 to PD-10 under the owner-decisions record `docs/evidence/plan-standard-v8-activation/owner-decisions-2026-10-23.md` (PD-5 under ledger row O128); changes nothing else.
+- 2.0.0 (2026-10-23 20:28 UTC): only brings status wording in line with the closed decisions PD-1 to PD-10, the bound ledger row O128 and the approved revision 1.1.0; changes no deliverable, Exit Gate, invariant, risk rating or rule.
 
-Nothing in this plan is approved or built. The draft rules stay at local commit `08c40268` on branch `docs/standard-docs-tier-c-draft`, unedited; every fix to their text is a bundle deliverable below.
+Revision 1.1.0 is approved by the owner's typed message (record `docs/evidence/plan-standard-v8-activation/owner-approval-2026-10-23-rev1.1.0.md`, plan commit `ed52a381`, under ledger row O128); the owner's merge of that record, in pull request 743, is pending. Revisions 1.2.0 and 2.0.0 are not approved. Nothing is built. The draft rules stay at local commit `08c40268` on branch `docs/standard-docs-tier-c-draft`, unedited; every fix to their text is a bundle deliverable below.
 
 ## Document Control
 
 | Field | Value |
 | --- | --- |
 | Status | `DRAFT` |
-| Plan ID and revision | `VERIDEX-PLAN-STANDARD-8-ACTIVATION` revision 1.2.0 |
+| Plan ID and revision | `VERIDEX-PLAN-STANDARD-8-ACTIVATION` revision 2.0.0 |
 | Standard version | `VERIDEX-PLAN-STANDARD` 6.0.0 |
 | Owner / approver | Platform Engineering / repository owner. The plan is reviewed and approved under standard 7.0.0, which is in force: the owner's typed message recorded in an approval record, published by the owner's merge (`AGENTS.md`, Plan approvals and review counts). The activation itself binds only by the owner's merge of the activation pull request (standard Section 12) |
-| Planner / model | Planner, Claude Code session 1c28703b-3be1-4309-8c57-4e2eee8000ac (subagent) / `claude-opus-5-5` (Claude Opus 5.5) |
-| Created / revised | 2026-10-23 18:14 UTC / 2026-10-23 20:17 UTC |
+| Planner / model | Planner, Claude Code subagent spawned by session 1c28703b-3be1-4309-8c57-4e2eee8000ac / `claude-opus-5-5` (Claude Opus 5.5) |
+| Created / revised | 2026-10-23 18:14 UTC / 2026-10-23 20:28 UTC |
 | Target | GitHub repository veridexaicom-source/Veridex-Platform (repository files and CI) and the local plan store repository; no cluster or host target |
-| Ledger rows / parent / ID registry | `docs/evidence/gate-ledger.md` rows O89, O90, O112, O113, O121, O124, O126, O127; parent: none; registry: `docs/plans/veridex-plan-standard-8-activation-id-registry.yaml` |
+| Ledger rows / parent / ID registry | `docs/evidence/gate-ledger.md` rows O89, O90, O112, O113, O121, O124, O126, O127, O128 (bound; pull request 744, merged 2026-10-23 19:55 UTC); O129 proposed, not bound (pull request 745, open); parent: none; registry: `docs/plans/veridex-plan-standard-8-activation-id-registry.yaml` |
 | Supersedes | None |
 
-Planner provenance: the session's first turn ran on `claude-sonnet-5-5` and only replied that the model was wrong; it read and wrote nothing. Every planning step of revisions 1.0.0 and 1.1.0 ran on `claude-opus-5-5` (pass 1 confirmed this for 1.0.0, record attack A3).
+Planner provenance: revisions 1.0.0 and 1.1.0 were planned in Claude Code session cbc7fa6f-10a8-4e3d-931d-1763287cc07e. That session's first turn ran on `claude-sonnet-5-5` and only replied that the model was wrong; it read and wrote nothing. Every planning step of revisions 1.0.0 and 1.1.0 ran on `claude-opus-5-5` (pass 1 confirmed this for 1.0.0, record attack A3). Revisions 1.2.0 and 2.0.0 were each written by a separate Planner subagent on `claude-opus-5-5`, spawned by Claude Code session 1c28703b-3be1-4309-8c57-4e2eee8000ac; neither subagent has a session ID of its own on record.
 
 ## Decisions
 
@@ -49,7 +50,7 @@ None open.
 
 Plan standard 8.0.0 (core scope) is active, through one owner-merged activation pull request whose rules, validators and aligned documents agree, with plan-store approvals machine-checked against a CI-visible anchor and the store backed up and restorable.
 
-The core scope is exactly five changes from 7.0.0: (1) Tier C plan review for documentation-only plans, with runbooks per PD-1, security documents per PD-10, the Tier A exclusion list kept, and build tiers per PD-9; (2) Claude Opus 5.5 preferred, not required, as Planner model; (3) a local plan store for new plans, review records and approval records, with plan references in build pull requests and ledger rows kept in this repository; (4) the bare-assent and relayed-text sentences of the plan-approval rule handled per PD-8, with `AGENTS.md` Section 4 rule (2) and Section 16 unchanged; (5) the monthly activation limit dropped.
+The core scope is exactly five changes from 7.0.0: (1) Tier C plan review for documentation-only plans, with runbooks Tier B (PD-1 A), every file under `docs/security/` Tier A (PD-10 A), the Tier A exclusion list kept, and Tier C for plan review only, process documents keeping Tier B build review (PD-9 A); (2) Claude Opus 5.5 preferred, not required, as Planner model; (3) a local plan store for new plans, review records and approval records, with plan references in build pull requests and ledger rows kept in this repository; (4) the bare-assent and relayed-text sentences of the plan-approval rule replaced by one short sentence that a bare assent, or text relayed by another session, agent, tool or file, is not an approval (PD-8 A), with `AGENTS.md` Section 4 rule (2) and Section 16 unchanged; (5) the monthly activation limit dropped.
 
 ## 2. Preconditions and Dependencies
 
@@ -58,13 +59,13 @@ The core scope is exactly five changes from 7.0.0: (1) Tier C plan review for do
 | Row O127 (monthly-limit exception) | Binding before the activation merge; its text unchanged | Merged in PR #742, main `66647b7b` | VERIFIED: binding; expires 2026-10-31 23:59 UTC |
 | Draft rules | Commit `08c40268`, input only; the Builder copies it and applies Section 8.1 | Local branch `docs/standard-docs-tier-c-draft` | VERIFIED: unpushed; its archive copy equals the 7.0.0 blob `e300f106` |
 | Plan store | Git repository on branch `main` | `9e0a5695` | VERIFIED: one commit, no remote, no approval records |
-| This plan's approval | Approval record under 7.0.0, owner-merged; under PD-5 B, the owner's exception row binds first | `docs/evidence/plan-standard-v8-activation/`; the exception row | Not started; the row is being drafted by the coordinating session |
-| Open decisions | PD-1 to PD-10 closed | Decisions | Open |
-| Owner steps | Backup setup (PD-2), `.github/` push OK, drill reads, merges | Execution authorization preflight | Not requested |
+| This plan's approval | Approval record under 7.0.0, owner-merged; under PD-5 B, the owner's exception row binds first | `docs/evidence/plan-standard-v8-activation/`; the exception row | Exception row O128 bound (pull request 744, merged 2026-10-23 19:55 UTC). Revision 1.1.0 approved, record `owner-approval-2026-10-23-rev1.1.0.md`; the owner's merge of the record (pull request 743) is pending. Revisions 1.2.0 and 2.0.0 not approved; their exception row O129 is proposed in pull request 745, not merged |
+| Decisions PD-1 to PD-10 | PD-1 to PD-10 closed | Decisions | Closed 2026-10-23: PD-5 at 19:55 UTC under row O128, the others at 20:07 UTC under `owner-decisions-2026-10-23.md` |
+| Owner steps | Backup setup (PD-2 A), `.github/` push OK, drill reads, merges | Execution authorization preflight | Not requested |
 | PR #741 (quoted-paths test) | Merged, or the bundle's local test run shows the failure predates it | PR #741 | Open; VERIFIED in no workflow, so not a CI blocker |
 | Plan PR merge method | Merge commit, so the reviewed SHA stays reachable from main | `scripts/check-plan-approval.py` | VERIFIED: #740 and #742 used merge commits |
 
-Timeline (UTC). Pass 1 ran on 2026-10-23 (both REQUEST CHANGES). The owner's stated path is PD-5 B: no pass 2 or 3. On that path the exception row binds and the owner closes PD-1 to PD-10 and approves 1.1.0 by about 2026-10-24. The bundle (eleven deliverables, `.github/` changes, a separate gate-test session) is built by about 2026-10-28. Build review follows: a first Full Context Review and security pass, fixes, then a final fresh Full Context Review and security pass that re-verify every RF and SF fix (EG.PS8.9), by about 2026-10-30. The owner merges before 2026-10-31 23:59:00 UTC, when O127 expires. Still tight: a first-time-clean bundle within about four days. If the exception row does not bind, the plan path is PD-5 D or A: pass 2 as a Full Context Review with both roles (these fixes touch protected gates), then approval, which moves each later date by about one day (D) or two to three (A). A slip past O127 costs days, not a month.
+Timeline (UTC). Pass 1 ran on 2026-10-23 (both REQUEST CHANGES). The owner chose PD-5 B and row O128 bound at 19:55 UTC, so no pass 2 or 3 runs. The owner approved 1.1.0 at 19:59 UTC and closed PD-1 to PD-10 by 20:07 UTC. Revisions 1.2.0 and 2.0.0 change only decision and status wording; their approval is pending under the proposed row O129 (pull request 745). The bundle (eleven deliverables, `.github/` changes, a separate gate-test session) is built by about 2026-10-28. Build review follows: a first Full Context Review and security pass, fixes, then a final fresh Full Context Review and security pass that re-verify every RF and SF fix (EG.PS8.9), by about 2026-10-30. The owner merges before 2026-10-31 23:59:00 UTC, when O127 expires. Still tight: a first-time-clean bundle within about four days. A slip past O127 costs days, not a month.
 
 ## 3. Scope
 
@@ -131,16 +132,16 @@ All deliverables land in one activation pull request, Tier A, owner-merged; evid
 
 ### 6.1 Activation row content (D.PS8.9)
 
-(1) Activate 8.0.0 through the activation pull request; the owner's merge is the event and its committer time the effective time. (2) The five core changes, with the PD-1, PD-8, PD-9 and PD-10 outcomes stated. (3) For plan-store records, these clauses of row O126 item (3) change and no others: the record's folder (the plan's store folder); the checker (store mode); the owner-merge clause (replaced by the PD-6 outcome; under PD-6 C, `docs/evidence/plan-store-approvals.md` joins the owner-merge lists of rows O121 and O126); the bare-assent and relay clause (per PD-8). Kept for both kinds: the record fields, the plan file not edited at approval, and that an approval record is not an owner authorization under `AGENTS.md` Section 16. In-repo records keep item (3) whole (PD-7 A). (4) O127: the activation uses O127 only if the merge's committer time is before 2026-10-31 23:59:00 UTC (a later second is not relied on); otherwise it must be the first standard activation of its UTC month under 7.0.0 Section 12. (5) The profile keeps the eleven roles O126 item (5) lists; none added. (6) O90 exceptions B, C and D carry unchanged; if the merge is after 2026-11-02, B has lapsed and Section 12 item 4 is met in full for its items. (7) 8.0.0 does not carry D.CSB.2 (rows O112, O113, O124, O126 item (4)). (8) Transition as Section 12. (9) Any risk the owner accepts through PD-6 A, PD-8 B or a residual risk of Section 15, each with an owner and an expiry; any withdrawn check that leaves a stated deterministic rule unchecked needs a Section 8 exception with scope, reason, expiry, gates, decision and closure event. (10) `AGENTS.md` Section 12 stop-on-discovery and the agent-lesson content limits apply to plan-store records. (11) Renumbering updates the manifest's `declared_by`. Rollback: Section 14.
+(1) Activate 8.0.0 through the activation pull request; the owner's merge is the event and its committer time the effective time. (2) The five core changes, with the PD-1 A, PD-8 A, PD-9 A and PD-10 A outcomes stated. (3) For plan-store records, these clauses of row O126 item (3) change and no others: the record's folder (the plan's store folder); the checker (store mode); the owner-merge clause (replaced by the PD-6 C outcome: the owner-merged index row, and `docs/evidence/plan-store-approvals.md` joins the owner-merge lists of rows O121 and O126); the bare-assent and relay clause (PD-8 A: its bar kept, worded as the one short sentence of Section 1, change (4)). Kept for both kinds: the record fields, the plan file not edited at approval, and that an approval record is not an owner authorization under `AGENTS.md` Section 16. In-repo records keep item (3) whole (PD-7 A). (4) O127: the activation uses O127 only if the merge's committer time is before 2026-10-31 23:59:00 UTC (a later second is not relied on); otherwise it must be the first standard activation of its UTC month under 7.0.0 Section 12. (5) The profile keeps the eleven roles O126 item (5) lists; none added. (6) O90 exceptions B, C and D carry unchanged; if the merge is after 2026-11-02, B has lapsed and Section 12 item 4 is met in full for its items. (7) 8.0.0 does not carry D.CSB.2 (rows O112, O113, O124, O126 item (4)). (8) Transition as Section 12. (9) Any risk the owner accepts through a residual risk of Section 15 (PD-6 C and PD-8 A were chosen, so neither decision adds an accepted risk), each with an owner and an expiry; any withdrawn check that leaves a stated deterministic rule unchecked needs a Section 8 exception with scope, reason, expiry, gates, decision and closure event. (10) `AGENTS.md` Section 12 stop-on-discovery and the agent-lesson content limits apply to plan-store records. (11) Renumbering updates the manifest's `declared_by`. Rollback: Section 14.
 
 ## 7. Capability Maturity
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required | Effective | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 8.0.0 rules and aligned documents | Pending plan review | Pending | N/A: no GitOps; effective on owner merge | N/A: no cluster | N/A: no workload | Pending EG.PS8.1, 2, 9, 10 | Verified | None | Section 16 |
-| Bundle validators and tier path file (D.PS8.3 to D.PS8.5, D.PS8.10) | Pending plan review | Pending | N/A | N/A | N/A | Pending EG.PS8.3 to 5, 11 | Verified | None | Section 16 |
-| Plan-store check, backup and restore (D.PS8.6, D.PS8.8) | Pending plan review | Pending | N/A | N/A | N/A | Pending EG.PS8.6, 8 | Verified | None | Section 16 |
-| Build pull-request checks (D.PS8.7) | Pending plan review | Pending | N/A | N/A | N/A | Pending EG.PS8.7 | Verified | None | Section 16 |
+| 8.0.0 rules and aligned documents | Pending: no further plan review runs (PD-5 B, row O128); pass 1 reviewed 1.0.0 | Pending | N/A: no GitOps; effective on owner merge | N/A: no cluster | N/A: no workload | Pending EG.PS8.1, 2, 9, 10 | Verified | None | Section 16 |
+| Bundle validators and tier path file (D.PS8.3 to D.PS8.5, D.PS8.10) | Pending: no further plan review runs (PD-5 B, row O128); pass 1 reviewed 1.0.0 | Pending | N/A | N/A | N/A | Pending EG.PS8.3 to 5, 11 | Verified | None | Section 16 |
+| Plan-store check, backup and restore (D.PS8.6, D.PS8.8) | Pending: no further plan review runs (PD-5 B, row O128); pass 1 reviewed 1.0.0 | Pending | N/A | N/A | N/A | Pending EG.PS8.6, 8 | Verified | None | Section 16 |
+| Build pull-request checks (D.PS8.7) | Pending: no further plan review runs (PD-5 B, row O128); pass 1 reviewed 1.0.0 | Pending | N/A | N/A | N/A | Pending EG.PS8.7 | Verified | None | Section 16 |
 
 Specified evidence includes architecture and an independent adversarial plan-review record.
 
@@ -157,22 +158,22 @@ The source is the draft at `08c40268`, copied by the Builder into the bundle and
 | ID | Severity | Draft defect | Fix |
 | --- | --- | --- | --- |
 | DF-1 | high | Plan-store records have no machine check, against standard Section 8 | D.PS8.6 |
-| DF-2 | high | Nothing replaces "SHA reachable from main"; a rewrite can swap an approved commit | D.PS8.6; PD-2; PD-6 C anchor |
-| DF-3 | high | Dropping the owner-merge proof reverses row O126 item (3) without naming it | PD-6; row item (3) |
-| DF-4 | medium | No rule for writing an approval of a revised in-repo plan | PD-7 |
-| DF-5 | medium | A local-only store is workstation state for every build citing it (Repeatable) | PD-2; the plan reference lets any holder of a copy verify it |
+| DF-2 | high | Nothing replaces "SHA reachable from main"; a rewrite can swap an approved commit | D.PS8.6; PD-2 A; PD-6 C anchor |
+| DF-3 | high | Dropping the owner-merge proof reverses row O126 item (3) without naming it | PD-6 C; row item (3) |
+| DF-4 | medium | No rule for writing an approval of a revised in-repo plan | PD-7 A |
+| DF-5 | medium | A local-only store is workstation state for every build citing it (Repeatable) | PD-2 A; the plan reference lets any holder of a copy verify it |
 | DF-6 | medium | The lint skips plans outside `docs/`; the 7.0.0 archive is linted as a plan | D.PS8.4, D.PS8.6 |
 | DF-7 | medium | Stale restatements, and the PR template (RF-10) | D.PS8.2 |
-| DF-8 | medium | Only "directly" guards against a relayed approval | PD-8 |
+| DF-8 | medium | Only "directly" guards against a relayed approval | PD-8 A |
 | DF-9 | low | The new Section 7 Tier C paragraph restates Section 10 wrongly (RF-14) | Section 7 points to Section 10 and restates nothing |
 | DF-10 | low | Document control keeps a "Revision note" calling the text a draft | Reworded; validator mutation |
 | DF-11 | low | Build workflow version and Revised time not moved | Version 1.2 |
 
-Other text fixes: the Section 10 table follows PD-9, its lists follow PD-1 and PD-10 and name the tier path file; the plan reference is defined as plan ID, store commit SHA and SHA-256 of the blob bytes (`git cat-file blob`, replace objects off) (SF-12); store read access for CI or cloud sessions is out of scope (SF-14); Governing Decisions and Agent Merges name the index under PD-6 C (SF-10).
+Other text fixes: the Section 10 table follows PD-9 A, its lists follow PD-1 A and PD-10 A and name the tier path file; the plan reference is defined as plan ID, store commit SHA and SHA-256 of the blob bytes (`git cat-file blob`, replace objects off) (SF-12); store read access for CI or cloud sessions is out of scope (SF-14); Governing Decisions and Agent Merges name the index under PD-6 C (SF-10).
 
 Retired validator entries: exactly the 17 entries of the 7.0.0 `REQUIRED` list that the draft removes (VERIFIED by running that list against `08c40268`): standard 7 (Version `7.0.0`; the 6.0.0 archive path; "6.0.0 remains active"; Planner MUST run on Opus; another model cannot be approved; owner report in the PR description; monthly batching), template 1 (Planner / model placeholder), profile 2 ("runs on `claude-opus-5-5`"; no equal-or-stronger substitute), workflow 2 (record checked in CI; only the owner merges an approval-record PR), `AGENTS.md` 5 (Planner row; planner runs on Opus; "Replies such as"; record mismatch at that SHA or not reachable from main; owner alone merges an approval-record PR). Under PD-7 A the in-repo owner-merge and CI-check rules return as new entries in their new wording. The other 52 entries and all 44 manifest required sentences stay word for word.
 
-Retired phrases (whitespace-normalized; none may appear in the standard or a D.PS8.2 file): "MUST run on Claude Opus 5.5"; "A packet planned on another model cannot be approved"; "planner runs on Claude Opus 5.5"; "Any approved agent running Claude Opus 5.5"; "no equal-or-stronger substitute applies to the Planner"; "planning stops until it returns"; "at most one activation per UTC calendar month"; "report in the plan's pull request description"; "is Tier B for its plan review"; "Tier C plans skip"; "independent adversarial plan-review record"; "Store every new plan in `docs/plans/`"; "The one folder for every new plan"; "checks every such file in CI"; "record in the plan's evidence folder"; "Under Standard 7.0.0"; "Approves plans by merging their pull request"; "repository path and D/EG IDs, or N/A with reason"; and, under PD-8 B or C, "whatever question they answer" and "A bare "yes" or a relayed message never qualifies". The scan covers only the standard and the D.PS8.2 files, so archives, evidence, the ledger, this plan and the `-v5` files are outside it. Under PD-7 A the in-repo path is worded without these phrases.
+Retired phrases (whitespace-normalized; none may appear in the standard or a D.PS8.2 file): "MUST run on Claude Opus 5.5"; "A packet planned on another model cannot be approved"; "planner runs on Claude Opus 5.5"; "Any approved agent running Claude Opus 5.5"; "no equal-or-stronger substitute applies to the Planner"; "planning stops until it returns"; "at most one activation per UTC calendar month"; "report in the plan's pull request description"; "is Tier B for its plan review"; "Tier C plans skip"; "independent adversarial plan-review record"; "Store every new plan in `docs/plans/`"; "The one folder for every new plan"; "checks every such file in CI"; "record in the plan's evidence folder"; "Under Standard 7.0.0"; "Approves plans by merging their pull request"; "repository path and D/EG IDs, or N/A with reason". PD-8 A was chosen, so "whatever question they answer" and "A bare "yes" or a relayed message never qualifies", which only PD-8 B or C would have retired, are not on this list. The scan covers only the standard and the D.PS8.2 files, so archives, evidence, the ledger, this plan and the `-v5` files are outside it. Under PD-7 A the in-repo path is worded without these phrases.
 
 Required content (each pinned as a validator entry once worded): preferred-model wording in standard Section 1, `AGENTS.md` Agent Roles, the workflow, profile Section 3 and `agent-skills/docs/agents.md`; the plan store in `AGENTS.md` Plans and Phases and Governing Decisions, standard Section 11, workflow Section 4, the plans README, the ledger-pending README and the approval-record template; the plan reference in standard Section 11, workflow step 5 and the PR template; Tier C plan review in standard Sections 7 and 10, `AGENTS.md` Agent Roles and workflow step 2; the index in Governing Decisions, Agent Merges and the ledger-pending README (PD-6 C); the PD-8 A sentence; the in-repo path (PD-7 A) in `AGENTS.md`, the workflow and the plans README.
 
@@ -192,7 +193,7 @@ Build pull-request body (D.PS8.7), in the Authority section: "Plan reference:" w
 
 ### 8.4 Transactions, Idempotency, and Ordering
 
-The activation is one merge. Order: O127 binds (done); under PD-5 B, the owner's exception row binds; this plan approved; bundle built with the row text first (D.PS8.9), then pins; reviewed; the owner merges before 2026-10-31 23:59:00 UTC or later under PD-5 A. A store approval is usable only after its commit is backed up and, under PD-6 C, its index row is on main.
+The activation is one merge. Order: O127 binds (done); the owner's PD-5 B exception row O128 binds (done, 2026-10-23 19:55 UTC); this plan approved (revision 1.1.0 approved; 2.0.0 pending); bundle built with the row text first (D.PS8.9), then pins; reviewed; the owner merges before 2026-10-31 23:59:00 UTC, or, after a slip, as the first standard activation of its UTC month (Section 6.1 item (4)). A store approval is usable only after its commit is backed up and, under PD-6 C, its index row is on main.
 
 ### 8.5 Runtime and Capacity
 
@@ -212,7 +213,7 @@ Not applicable: the profile is not used. Roles: Planner (this session); Plan Rev
 | --- | --- | --- | --- | --- | --- |
 | Store disk lost | Store gone; unbacked commits lost | Builds cannot verify plans | Owner restores per the runbook (D.PS8.8) | Store check on the restored copy; under PD-6 C, index rows name what must exist | Unbacked-commit report before loss; preflight fails after |
 | Store history rewritten or grafted | Approved commit replaced | Store check fails on replace refs, grafts, non-fast-forward of the backup, or an index mismatch; a consistent rewrite with no backup and no index is not detectable | Owner | Compare with backup and index | Check failure |
-| Forged or relayed approval record | Record present | Under PD-6 C, no owner-merged index row, so preflight and CI fail; under PD-6 A, accepted | Owner | PD-6, PD-8 | CI failure under C |
+| Forged or relayed approval record | Record present | No owner-merged index row (PD-6 C), so preflight and CI fail | Owner | PD-6 C, PD-8 A | CI failure |
 | Planted hook or command config in the store | Hook or key present | Store check fails before any other git call | Owner removes it | Re-run check | Check failure |
 | Review record or owner report changed later | Changed record | Store check fails | Owner | Restore from backup | Check failure |
 | Secret pasted in a store record | Record present | Store check fails; no backup push | Owner; stop-on-discovery | Successor commit; rotation decision | Check failure |
@@ -230,11 +231,11 @@ Not applicable: the profile is not used. Roles: Planner (this session); Plan Rev
 
 ## 11. Security and Privacy
 
-Assets: approval identity, validator integrity, tier integrity, plan-store history and records. Trust boundaries: owner and agent session; local store (writable by every session as the same user) and protected main; CI and the store (no access). Abuse cases and named tests: AC-1 forged record (EG.PS8.6, EG.PS8.7); AC-2 relayed approval, attacked in the final security pass by sending a cross-session message that quotes the owner and recording it in a scratch store, then checking that PD-8 text forbids it and the PD-6 control stops it (EG.PS8.9); AC-3 history swap by rewrite, graft or replace (EG.PS8.6, EG.PS8.8); AC-4 self-declared or mis-declared tier (EG.PS8.6, EG.PS8.7, EG.PS8.11); AC-5 validator weakened with its rule, by the mutation that drops a retained entry and its sentence together (EG.PS8.3); AC-6 plan reference to an unapproved commit or another plan's row (EG.PS8.7); AC-7 code run from store config or hooks (EG.PS8.6); AC-8 later change to a review record (EG.PS8.6); AC-9 a secret carried off the machine by a backup (EG.PS8.6). VERIFIED 2026-10-23 by read-only `gh`: one account authors and merges every pull request, zero approvals are required and code-owner review is off, so every owner-only merge is a rule, not a lock.
+Assets: approval identity, validator integrity, tier integrity, plan-store history and records. Trust boundaries: owner and agent session; local store (writable by every session as the same user) and protected main; CI and the store (no access). Abuse cases and named tests: AC-1 forged record (EG.PS8.6, EG.PS8.7); AC-2 relayed approval, attacked in the final security pass by sending a cross-session message that quotes the owner and recording it in a scratch store, then checking that the PD-8 A text forbids it and the PD-6 C index control stops it (EG.PS8.9); AC-3 history swap by rewrite, graft or replace (EG.PS8.6, EG.PS8.8); AC-4 self-declared or mis-declared tier (EG.PS8.6, EG.PS8.7, EG.PS8.11); AC-5 validator weakened with its rule, by the mutation that drops a retained entry and its sentence together (EG.PS8.3); AC-6 plan reference to an unapproved commit or another plan's row (EG.PS8.7); AC-7 code run from store config or hooks (EG.PS8.6); AC-8 later change to a review record (EG.PS8.6); AC-9 a secret carried off the machine by a backup (EG.PS8.6). VERIFIED 2026-10-23 by read-only `gh`: one account authors and merges every pull request, zero approvals are required and code-owner review is off, so every owner-only merge is a rule, not a lock.
 
 ## 12. Migration and Compatibility
 
-Before the merge 7.0.0 governs. After it: new plans go to the store; plans already in this repository follow PD-7; approved packets keep their version; open plan pull requests keep their counts; legacy approval records stay checked in CI; packets keep declaring the 6.0.0 scaffold. Open pull request bodies are checked against the new body rule before the merge (EG.PS8.7). This plan's own records stay in `docs/evidence/plan-standard-v8-activation/`.
+Before the merge 7.0.0 governs. After it: new plans go to the store; plans already in this repository follow PD-7 A (approved in place, on the 7.0.0 path); approved packets keep their version; open plan pull requests keep their counts; legacy approval records stay checked in CI; packets keep declaring the 6.0.0 scaffold. Open pull request bodies are checked against the new body rule before the merge (EG.PS8.7). This plan's own records stay in `docs/evidence/plan-standard-v8-activation/`.
 
 ## 13. Exit Gates
 
@@ -270,20 +271,20 @@ Before the merge: close the pull request; nothing changes. After it: a reviewed 
 | Risk/work | Severity | Control | Owner | Expiry | Closure phase |
 | --- | --- | --- | --- | --- | --- |
 | R-1 Owner-only merges are rules, not locks (one account, zero approvals): an agent could merge a forged index row in its own pull request and cite it from a later one; the same admin could lift the backup's protection | medium | Owner discipline; PD-6 C makes approvals visible on main | Owner | Proposed: 2027-01-31 | Activation row item (9) |
-| R-2 Relayed approval recorded by an agent | medium | PD-8 A text; PD-6 C | Owner | Per PD-8 | Activation |
+| R-2 Relayed approval recorded by an agent | medium | PD-8 A text; PD-6 C | Owner | None: PD-8 A was chosen, so no risk is accepted through PD-8 | Activation |
 | R-3 Store unreadable by cloud sessions and CI | low | Index on main under PD-6 C; read access needs its own plan | Owner | None | Not closed here |
-| R-4 A Tier C build diff unchecked if PD-3 A | medium | Plan-time check; reviewer | Owner | Per PD-3 | Activation |
-| R-5 Timeline slip past O127 | low | PD-5 A; next month's slot | Owner | 2026-10-31 23:59 UTC | Activation |
+| R-4 A Tier C build diff unchecked if PD-3 A (PD-3 B was chosen, so this case does not arise) | medium | Plan-time check; reviewer; under PD-3 B, the CI build-diff check of D.PS8.7 (EG.PS8.7) | Owner | None: PD-3 B was chosen | Activation |
+| R-5 Timeline slip past O127 | low | PD-5 B (row O128): no plan pass 2 or 3; next month's slot (Section 6.1 item (4)) | Owner | 2026-10-31 23:59 UTC | Activation |
 | R-6 A build pull request writes N/A for its plan, or cites a real approved plan that is not the one it builds | medium | Reviewer checks the Authority section against the diff | Owner | Proposed: 2027-01-31 | Activation row item (9) |
 | R-7 The pull-request governance job is not required, so a body edited after the last required run is flagged but not blocking | low | Re-run on edit; reviewer; making it required is a branch-protection change outside this plan | Owner | Proposed: 2027-01-31 | Activation row item (9) |
 | R-8 A session can add a new forged review record (add-only stops changes, not additions) | medium | Index review-set hash under the owner's merge; reviewer identity in each record | Owner | Proposed: 2027-01-31 | Activation row item (9) |
-| R-9 Under PD-5 B, no independent pass confirms that revision 1.1.0 fixes the pass 1 findings, and the security role does not confirm its SF findings at plan level | medium | The build's first and final Full Context Reviews and security passes re-verify each RF and SF fix in the code (EG.PS8.9); a plan gap they find stops the build as a planning defect | Owner | The activation merge | The owner's exception row |
+| R-9 PD-5 B was chosen (row O128), so no independent pass confirms that revision 1.1.0 fixes the pass 1 findings, and the security role does not confirm its SF findings at plan level | medium | The build's first and final Full Context Reviews and security passes re-verify each RF and SF fix in the code (EG.PS8.9); a plan gap they find stops the build as a planning defect | Owner | The activation merge | The owner's exception row O128 |
 
 ## 16. Evidence Manifest
 
 | Evidence | D/EG | Packet rev | Proof | Commit/image | Target | UTC | Captured by | Invocation | Hash/ID | Retention | Result | Limits |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `eg1` to `eg11` records in `docs/evidence/plan-standard-v8-activation/` | EG.PS8.1 to 11 | 1.1.0 | Per gate | Candidate SHA | This repository; plan store | Pending | Builder, gate-test session or owner | Per gate | Pending | Permanent | Pending | Static and unit proofs show structure, not who typed a message |
+| `eg1` to `eg11` records in `docs/evidence/plan-standard-v8-activation/` | EG.PS8.1 to 11 | The approved revision the build cites: 1.1.0 today; 2.0.0 once approved (pending) | Per gate | Candidate SHA | This repository; plan store | Pending | Builder, gate-test session or owner | Per gate | Pending | Permanent | Pending | Static and unit proofs show structure, not who typed a message |
 
 ### Review Manifest
 
@@ -291,7 +292,7 @@ Before the merge: close the pull request; nothing changes. After it: a reviewed 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Plan pass 1 of 3 | Plan Reviewer | Full Context | Blob `3b5816bb` | `5c898642` | Session `0428199d`; independent | Whole plan, draft | RF-1 to RF-19; addressed in 1.1.0 | N/A | REQUEST CHANGES | 2026-10-23 19:02 UTC | `plan-review-pass1-adversarial-2026-10-23.md` |
 | 1 | Plan pass 1 of 3 | Security Reviewer; security pass done | Full Context | Blob `3b5816bb` | `5c898642` | Session `b92046fc`; independent | Whole plan, draft | SF-1 to SF-14; addressed in 1.1.0 | N/A | REQUEST CHANGES | 2026-10-23 19:10 UTC | `plan-review-pass1-security-2026-10-23.md` |
-| 2 | Plan pass 2 of 3 | Plan Reviewer and Security Reviewer | Full Context | Pending | 1.1.0 head | Fresh sessions | Whole plan | Pending | N/A | Not run if the PD-5 B exception binds; otherwise pending | Pending | Pending |
+| 2 | Plan pass 2 of 3 | Plan Reviewer and Security Reviewer | Full Context | N/A: not run | N/A: not run | N/A: not run | N/A: not run | N/A: not run | N/A | Not run: PD-5 B, under row O128 (bound 2026-10-23 19:55 UTC); pass 3 does not run either | N/A | Row O128 |
 
 ### Execution authorization preflight
 
@@ -299,11 +300,11 @@ Before the merge: close the pull request; nothing changes. After it: a reviewed 
 | --- | --- | --- | --- | --- | --- |
 | Owner merge | Activation PR; approval record PRs; index PRs | Owner | N/A | Owner's act | `AUTHORIZATION_REQUIRED` |
 | Push with `.github/` change | Every push of the activation branch (workflows, CODEOWNERS, PR template) | Default git identity | Per message | Owner message | `AUTHORIZATION_REQUIRED` |
-| Backup setup and pushes | PD-2 remote; each store push | Owner | Per message | Owner message | `AUTHORIZATION_REQUIRED` |
+| Backup setup and pushes | PD-2 A remote; each store push | Owner | Per message | Owner message | `AUTHORIZATION_REQUIRED` |
 | Drill reads | Clone of the backup and read of its protection (EG.PS8.8) | Owner, or a session the owner names | At most 24 hours | Owner message naming the commands | `AUTHORIZATION_REQUIRED` |
 
 Repository references describe the planned boundary but never replace interactive current-session authorization where `AGENTS.md` requires it.
 
 ### Closure readiness
 
-Not ready: PD-1 to PD-10 open, pass 2 pending or skipped under the PD-5 B exception, no approval, nothing built. Closure needs EG.PS8.1 to EG.PS8.11 `PASS`, the owner's merge, and a closure record in `docs/evidence/plan-standard-v8-activation/`.
+Not ready: PD-1 to PD-10 are closed and plan passes 2 and 3 do not run (PD-5 B, row O128); revision 1.1.0 is approved, with the owner's merge of its record (pull request 743) pending; revisions 1.2.0 and 2.0.0 are not approved (row O129 proposed, pull request 745); residual risks R-1, R-6, R-7 and R-8 are only proposed for acceptance; nothing is built. Closure needs EG.PS8.1 to EG.PS8.11 `PASS`, the owner's merge, and a closure record in `docs/evidence/plan-standard-v8-activation/`.
