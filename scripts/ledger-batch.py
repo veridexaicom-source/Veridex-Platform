@@ -40,12 +40,12 @@ class BatchError(Exception):
     pass
 
 
-def read(path: Path) -> str:
+def read(path: Path, limit: int | None = MAX_BYTES) -> str:
     if path.is_symlink() or not path.is_file():
         raise BatchError(f"{path.name}: missing or not a regular file")
     data = path.read_bytes()
-    if len(data) > MAX_BYTES:
-        raise BatchError(f"{path.name}: larger than {MAX_BYTES} bytes")
+    if limit is not None and len(data) > limit:
+        raise BatchError(f"{path.name}: larger than {limit} bytes")
     try:
         return data.decode("utf-8").replace("\r\n", "\n")
     except UnicodeDecodeError as exc:
@@ -129,7 +129,7 @@ def apply(pr_url: str) -> list[str]:
         return []
     parsed = [(path, parse(path)) for path in files]
     ledger_path = ROOT / LEDGER
-    lines = read(ledger_path).split("\n")
+    lines = read(ledger_path, limit=None).split("\n")  # the size limit is for pending files only
     at, highest = table_end(lines)
     rows = []
     for offset, (_, fields) in enumerate(parsed, 1):

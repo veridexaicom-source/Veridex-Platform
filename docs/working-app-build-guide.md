@@ -791,8 +791,11 @@ From [`build-workflow.md`](build-workflow.md), Preflight:
 
 - [ ] You are acting in the Builder role and the unit is the next
       dependency-eligible work.
-- [ ] The packet uses the full sixteen-section scaffold, has an approved
-      revision, and defines cumulative deliverable and Exit Gate identifiers.
+- [ ] The packet uses the full sixteen-section scaffold and Decisions
+      section, has an approved revision, and defines cumulative deliverable
+      and Exit Gate identifiers.
+- [ ] No open decision blocks the unit, and each closed decision it relies
+      on has a binding record that exists and binds.
 - [ ] You recorded the exact packet revision and current repository revision.
 - [ ] You inspected the worktree and preserved unrelated changes.
 - [ ] Authorization boundaries are clear: planning text authorizes nothing.

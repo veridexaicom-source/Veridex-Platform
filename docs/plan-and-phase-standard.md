@@ -5,21 +5,23 @@
 | Field | Value |
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
-| Version | `5.0.0` |
+| Version | `6.0.0` |
 | Status | `ACTIVE` upon the repository owner's merge of this activation pull request; scoped exceptions are recorded only in the binding ledger rows |
 | Owner | Platform Engineering |
 | Approver | Repository owner, by merging the activation pull request under Section 12 |
-| Created | 2026-10-19 |
+| Created / revised | 2026-10-22 15:02 UTC / 2026-10-23 00:30 UTC |
 | Effective date | UTC committer time of the owner-merged activation pull request |
-| Supersedes | 4.0.0, preserved at [`archive/plan-and-phase-standard-4.0.0.md`](archive/plan-and-phase-standard-4.0.0.md); from activation the archive's own Status line is historical and 4.0.0 has no authority |
-| Prior standard | [`archive/plan-and-phase-standard-4.0.0.md`](archive/plan-and-phase-standard-4.0.0.md) |
-| Packet templates | [`templates/plan-and-closure-template-v5.md`](templates/plan-and-closure-template-v5.md) |
-| Optional profile | [`governance/agent-team-execution-profile-v5.md`](governance/agent-team-execution-profile-v5.md) |
+| Supersedes | 5.0.0, preserved at [`archive/plan-and-phase-standard-5.0.0.md`](archive/plan-and-phase-standard-5.0.0.md) with its template and profile files ending `-v5.md`; from activation their Status lines are historical and 5.0.0 has no authority |
+| Prior standard | [`archive/plan-and-phase-standard-5.0.0.md`](archive/plan-and-phase-standard-5.0.0.md) |
+| Packet templates | [`templates/plan-and-closure-template-v6.md`](templates/plan-and-closure-template-v6.md) |
+| Optional profile | [`governance/agent-team-execution-profile-v6.md`](governance/agent-team-execution-profile-v6.md) |
 
-Version 5.0.0 makes the standard easier to use without lowering its controls.
-The main document contains the rules that every plan uses. Detailed forms live
-in the template file. Multi-agent orchestration rules apply only when a packet
-opts into the optional Agent-Team profile.
+Version 6.0.0 keeps every 5.0.0 control and adds three packet rules: created
+and revised times in UTC, a Decisions section split into open and closed
+decisions, and a fixed planner model. The main document contains the rules
+that every plan uses. Detailed forms live in the template file. Multi-agent
+orchestration rules apply only when a packet opts into the optional
+Agent-Team profile.
 
 `MUST`, `MUST NOT`, `REQUIRED`, `SHOULD`, and `MAY` have their ordinary
 normative meanings. Repository authorization rules remain in `AGENTS.md`; a
@@ -46,6 +48,43 @@ This standard governs new and materially revised plans, phases, and units.
 
 Use the templates linked in Document control. A required field may say `Not
 applicable` only with a reason and the alternative control or proof.
+
+Every packet's Document control records:
+
+- **Created / revised** — the UTC date and time the packet was created and
+  last revised, each written `YYYY-MM-DD HH:MM UTC`. Every revision updates
+  the revised time, which is never earlier than the created time.
+- **Planner / model** — the planner's identity and model. The Planner role
+  MUST run on Claude Opus 5.5, model ID `claude-opus-5-5`. A packet planned
+  on another model cannot be approved. If that model is unavailable,
+  planning stops until it returns or the owner records an expiring
+  exception in the decision ledger. This rule names the planner only: other
+  roles' models stay optional provenance, and a plan reviewer may use the
+  same model in a separate session.
+
+Every packet has a `## Decisions` section with two parts:
+
+- **Open Decisions** — decisions still to be made. Each has a `PD-<n>` ID, the
+  question, its decider (the owner for anything `AGENTS.md` reserves to the
+  owner), the deliverable, Exit Gate or UTC date it blocks, at least two
+  options, the ramifications of each option (benefits, costs, risks, and
+  how hard it is to reverse), and the recommended option with its reason.
+  A recommendation is advice: it never decides, binds, or authorizes.
+  Write `None open.` when there are none.
+- **Closed Decisions** — decisions already made. Each records its `PD-<n>`
+  ID, the question, the chosen option, who decided with the binding record
+  (the decision-ledger row or its pull request where `AGENTS.md` requires
+  one, otherwise the record of the choice), and the UTC date and time it
+  closed. The binding record controls; the packet only points to it.
+  Write `None closed.` when there are none.
+
+A `PD-<n>` ID is unique within its packet and never reused. When a decision
+is made it moves from Open to Closed with the same ID; it is never deleted.
+Work that an open decision blocks does not start until that decision closes.
+Write Document control and Decisions in plain Markdown with the template's
+exact field names, headings and list markers: no HTML comments, raw HTML,
+block quotes, link reference definitions, code fences, character entities,
+backslash escapes or unusual spaces.
 
 ## 2. One-unit lifecycle
 
@@ -255,6 +294,12 @@ or explicitly accepted. Acknowledgement and acceptance are separate binding
 decision-ledger rows; acceptance names finding, scope, owner, expiry,
 compensating control, and closure condition.
 
+The plan review confirms from session provenance that the Planner ran on
+`claude-opus-5-5`, that every open decision gives real options, their
+ramifications, and a recommendation, and that every closed decision cites a
+binding record that exists and binds (an owner-merged ledger row where
+`AGENTS.md` requires one).
+
 Tier A and security-controlling paths require an independent security review.
 The optional Agent-Team profile defines stricter roles, tier caps, budgets,
 model classes, review routing, and stop codes without weakening this section.
@@ -272,11 +317,16 @@ Validators prove structure and binding, not semantic truth:
 - review counts, pass type, stale-verdict detection, and applicable caps;
 - declared risk enums, protected-gate ownership fields, distinct declared
   reviewer identities, resolvable immutable evidence/authorization references,
-  required stage records, and mutation-test results; and
-- compatibility pointers that contain no independent policy.
+  required stage records, and mutation-test results;
+- compatibility pointers that contain no independent policy; and
+- the Section 1 packet fields: UTC created and revised times, the declared
+  planner model, and the structure of open and closed decisions; and,
+  against the plan's previous revision, that no decision ID is deleted or
+  reused, no closed decision reopens, and the revised time moves forward.
 
 Independent review or live evidence proves production equivalence, actual
-independence, valid current-session authorization, and recovery behavior.
+independence, the planner's actual model, valid current-session
+authorization, and recovery behavior.
 
 Every validator change includes a passing baseline and a mutation that proves
 the new rule fails closed. Validators are deterministic, offline unless the
@@ -335,17 +385,18 @@ auth/secrets, and the controls enumerated by `AGENTS.md` Section 14.
 
 ## 11. Required artifacts
 
-Use [`templates/plan-and-closure-template-v5.md`](templates/plan-and-closure-template-v5.md)
+Use [`templates/plan-and-closure-template-v6.md`](templates/plan-and-closure-template-v6.md)
 for:
 
-- document control;
+- document control, including created and revised times and the planner model;
+- the Decisions section, split into open and closed decisions;
 - the sixteen-section plan, phase, or unit packet;
 - the capability-maturity table;
 - deliverable and Exit Gate tables;
 - the Evidence Manifest; and
 - the separate closure record.
 
-Use [`governance/agent-team-execution-profile-v5.md`](governance/agent-team-execution-profile-v5.md)
+Use [`governance/agent-team-execution-profile-v6.md`](governance/agent-team-execution-profile-v6.md)
 only when the packet explicitly opts into that profile. Otherwise Sections
 1–10 and 12 govern without orchestration, model-routing, or economic-budget
 requirements.
@@ -374,12 +425,12 @@ A later version becomes active only when one activation pull request:
    and
 6. is independently reviewed and merged by the repository owner.
 
-Before that merge, this file has no authority and 4.0.0 remains active. The
+Before that merge, this file has no authority and 5.0.0 remains active. The
 owner's merge is the activation event; an agent MUST NOT merge this activation
 pull request.
 Packets use the version in force at their latest approval. An unchanged
 candidate review finishes under the version in force at its first pass. A
-material packet or candidate revision after activation moves to 5.0.0 unless a
+material packet or candidate revision after activation moves to 6.0.0 unless a
 recorded transition exception says otherwise; counts and finding history carry
 forward rather than reset. Historical identifiers and
 evidence remain valid through registered aliases and explicit provenance.

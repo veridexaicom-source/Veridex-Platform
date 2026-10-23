@@ -239,7 +239,7 @@ def test_agents_md_is_pinned(contract, capsys, mutation: str) -> None:
 
 def test_standard_states_are_checked_in_place(contract, capsys) -> None:
     # This checker catches any edit through the whole-file pin; the word-for-word comparison of the
-    # six definitions with AGENTS.md is tested in tests/test_validate_plan_standard_v5.py.
+    # six definitions with AGENTS.md is tested in tests/test_validate_plan_standard_v6.py.
     checker, root = contract
     original = "| Running | Desired workloads are available and Services have ready EndpointSlices |"
     altered = "| Running | Workloads exist |"
