@@ -2,6 +2,7 @@ schema: 1
 plan: VERIDEX-PLAN-STANDARD-8-ACTIVATION
 # Revision 1.0.0 used D.PS8.1 to D.PS8.9 and EG.PS8.1 to EG.PS8.9.
 # Revision 1.1.0 adds D.PS8.10, EG.PS8.10 and EG.PS8.11.
+# Revision 3.0.0 withdraws D.PS8.8 and EG.PS8.8 (owner decision PD-11); they stay registered and are never reused.
 scopes: [PS8]
 entries:
   - id: D.PS8.1
@@ -43,7 +44,7 @@ entries:
     title: Plan-store backup and restore drill
     scope: PS8
     claimed_by: docs/plans/veridex-plan-standard-8-activation.md
-    status: active
+    status: withdrawn
   - id: D.PS8.9
     title: Binding activation ledger row
     scope: PS8
@@ -88,7 +89,7 @@ entries:
     title: Restore drill reproduces the plan store and the backup refuses a force-push
     scope: PS8
     claimed_by: docs/plans/veridex-plan-standard-8-activation.md
-    status: active
+    status: withdrawn
   - id: EG.PS8.9
     title: Activation row, final reviews and the owner's merge
     scope: PS8
