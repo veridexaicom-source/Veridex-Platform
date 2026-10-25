@@ -35,7 +35,9 @@ For Tier B and Tier C work only, this section replaces:
 - the plan approval record in Governing Decisions;
 - the Specified evidence and checkpoint 1 in the Maturity Register (the short plan and its review
   are the Specified evidence);
-- the build procedure in Universal Build Phase and `docs/build-workflow.md`; and
+- the build procedure in Universal Build Phase and `docs/build-workflow.md`;
+- the Tier B adversarial plan review before Specified and the Planner-model rule in Agent Roles (the
+  review in step 3 replaces the first, and a short plan has no Planner role); and
 - the review rounds of the Section 14 hardening loop.
 
 It keeps the Section 11 validation order, including adversarial tests for Tier B.
@@ -61,7 +63,8 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
    not the builder, decides whether a Tier B change is security-relevant; when unsure it is. The
    Specified cell of the maturity register is dated at the plan confirmation, and the Coded and later
    cells are filled only after it. The verdict goes in a pull request comment or in the evidence file and
-   names the reviewer session, the tier and the head commit. The builder fixes the findings once and the
+   names the reviewer session, the tier, whether the change is security-relevant and whether a security
+   review ran, and the head commit. The builder fixes the findings once and the
    reviewer confirms the fixes on the head commit; the merge happens at that commit. If a material finding is still open after that,
    the builder stops and asks the owner in the pull request. An owner acceptance of an open material
    finding is an accepted risk and needs a row (Section 4). No cap-raising ledger row is needed.
@@ -79,7 +82,7 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
 ## 3. What does not change
 
 - Every rule in `AGENTS.md` Sections 0 to 13, 15 and 16 (except where Section 2 of this guide replaces a
-  named rule), the Agent Roles, Maturity Register states and order, and Agent Merges sections, and the
+  named rule), the other Agent Roles duties, Maturity Register states and order, and Agent Merges sections, and the
   parts of Section 14 that this guide does not replace. That includes
   owner authorization for Section 12 work, credentialed and tenant-data reads, emergency and test
   mutations, break-glass use and stop-on-discovery.
@@ -114,6 +117,9 @@ Three exceptions apply:
   typed in the current session; and
 - a change the owner asks for by name, in a message typed in the current session that names the
   file. A relayed or paraphrased request does not count.
+
+The freeze ends 2026-12-31. The exception and the accepted residual in row O132 run to 2027-01-31, so
+from 2027-01-01 the only protection for this guide's text is the owner-only merge rule above.
 
 Write process friction down as a GitHub issue with the `process` label instead. The next
 activation collects those issues.
