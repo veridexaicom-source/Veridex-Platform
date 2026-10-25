@@ -1,8 +1,8 @@
 # Lean Operating Guide
 
 **Version:** 1.0 · **Created:** 2026-10-25 · **Binding record:** ledger row O132 (`docs/evidence/gate-ledger.md`)
-**In force:** from the owner's merge of the pull request that adds row O132, until a later standard
-activation replaces it or 2027-01-31 23:59 UTC, whichever comes first.
+**In force:** from the owner's merge of the pull request that adds row O132, until the activation of a
+standard version that replaces this guide or 2027-01-31 23:59 UTC, whichever comes first.
 
 This guide is how everyday work gets done. It is an owner-approved exception under
 `docs/plan-and-phase-standard.md` Section 8. It lightens planning, review and record-keeping for
@@ -16,11 +16,11 @@ Use `docs/plan-and-phase-standard.md` Section 10. When unsure, take the higher t
 - **Tier A:** any `AGENTS.md` Section 12 trigger, any security-controlling path (`AGENTS.md`
   Section 14 list), or anything else Section 10 puts in Tier A. **Follow the standard and
   `docs/build-workflow.md` exactly as before. This guide does not apply.**
-- **Tier B:** core services, APIs, business logic, non-destructive GitOps changes, process documents.
+- **Tier B:** core services, APIs, business logic, established non-destructive GitOps boundaries, process documents.
   A process document stays Tier A when the change touches `AGENTS.md` Section 0, 4, 8, 12, 14 or 16,
   Governing Decisions or Agent Merges; Section 7, 10 or 12 of the standard; any file under `scripts/` or
   `.github/`; the agent-contract manifest; any pin; or any live security control. Changes that together
-  alter one control are one change, so splitting it cannot lower its tier.
+  alter one control or one `AGENTS.md` Section 12 trigger are one change, so splitting it cannot lower its tier.
 - **Tier C:** documentation, mechanical changes, low-risk tests, metadata.
 
 The reviewer checks the tier first and may raise it, never lower it. Lowering a tier still needs
@@ -57,9 +57,12 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
    the evidence and may read the rest of the repository; a security reviewer must. The same agent or
    model may do it. The reviewer first confirms the tier and that the short plan covers the change;
    that confirmation is the Specified evidence, and Specified is not claimed before it. A Tier C review
-   is never the author's own text, and a material finding in it moves the work to Tier B. The builder
-   fixes the findings once and the reviewer confirms the fixes on the head commit; the verdict names
-   that commit, and the merge happens at it. If a material finding is still open after that,
+   is never the author's own text, and a material finding in it moves the work to Tier B. The reviewer,
+   not the builder, decides whether a Tier B change is security-relevant; when unsure it is. The
+   Specified cell of the maturity register is dated at the plan confirmation, and the Coded and later
+   cells are filled only after it. The verdict goes in a pull request comment or in the evidence file and
+   names the reviewer session, the tier and the head commit. The builder fixes the findings once and the
+   reviewer confirms the fixes on the head commit; the merge happens at that commit. If a material finding is still open after that,
    the builder stops and asks the owner in the pull request. An owner acceptance of an open material
    finding is an accepted risk and needs a row (Section 4). No cap-raising ledger row is needed.
 4. **Merge.** Required checks pass and the review is done at the head commit. Agents may merge only as
@@ -75,8 +78,9 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
 
 ## 3. What does not change
 
-- Every rule in `AGENTS.md` Sections 0, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 15 and 16, and the parts of
-  Section 14 that this guide does not replace. That includes
+- Every rule in `AGENTS.md` Sections 0 to 13, 15 and 16 (except where Section 2 of this guide replaces a
+  named rule), the Agent Roles, Maturity Register states and order, and Agent Merges sections, and the
+  parts of Section 14 that this guide does not replace. That includes
   owner authorization for Section 12 work, credentialed and tenant-data reads, emergency and test
   mutations, break-glass use and stop-on-discovery.
 - Tier A planning, review, build and closure under the standard and `docs/build-workflow.md`.
@@ -88,7 +92,7 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
 
 ## 4. Ledger rows
 
-Add a row only for: a rule change, an accepted risk or exception, a lowered tier, an ordering
+Add a row only for: a rule change, an accepted risk or exception, an expiry, a lowered tier, an ordering
 decision, or a branch-protection or credential-custody decision. Do not add rows for review
 passes, review caps, plan approvals, progress or closures. Those live in the pull request or the
 evidence file.
@@ -106,7 +110,8 @@ Three exceptions apply:
 
 - an urgent safety or security fix that the owner classifies as such in a message typed in the
   current session;
-- the one lean standard activation that replaces this guide; and
+- the one lean standard activation that replaces this guide, when the owner asks for it in a message
+  typed in the current session; and
 - a change the owner asks for by name, in a message typed in the current session that names the
   file. A relayed or paraphrased request does not count.
 
