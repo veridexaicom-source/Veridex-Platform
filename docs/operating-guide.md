@@ -43,9 +43,13 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
    Decisions section, capability table or approval record is needed.
 2. **Owner decisions.** Ask the owner only for what `AGENTS.md` reserves to the owner. Record the
    answer in the pull request. Add a ledger row only when Section 4 of this guide requires one.
-3. **Review.** Tier B: one independent review in a fresh session, and a security review when the
+3. **Review.** Before asking for review, the builder passes every check that applies: tests,
+   validators and the required CI checks. A failing check is fixed by the builder and is not a
+   review. Tier B: one independent review in a fresh session, and a security review when the
    change is security-relevant. Tier C: one independent review, which may be the pull request
-   review. The builder fixes the findings once. If a material finding is still open after that,
+   review. A fresh session is a new session given only the plan, the diff and the evidence, never
+   the builder's conversation; the same agent or model may do it. The builder fixes the findings
+   once. If a material finding is still open after that,
    the builder stops and asks the owner in the pull request. No cap-raising ledger row is needed.
 4. **Merge.** Required checks pass and the review is done. Agents may merge under `AGENTS.md`
    Agent Merges During App Build.
