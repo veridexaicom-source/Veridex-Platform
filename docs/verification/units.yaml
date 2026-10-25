@@ -1,0 +1,2204 @@
+# Hand-edited verification registry (VR-1). The dashboard README.md is generated from this file.
+# Governing plan: docs/Engineering Documents/verification-registry-vr1-plan.md
+schema: veridex-verification-registry/1
+sequence_authority:
+  repository_revision: 261c621f753cb6ddad51d8594ad7628d4bac6e0d
+  path: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+  blob: 10106525124a98d40547f22371b0a692dc2b55ab
+  last_commit: 7a7eabe90968ec3f04be0da9ed3e0e1cc613267b
+units:
+- id: 1
+  position: 1
+  name: Baseline capture and target-context lock
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D1
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U001-C1
+      name: Baseline capture and target-context lock
+      owner: 1
+  anchors:
+  - U001-CLOSED-1
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 2
+  position: 2
+  name: Architecture reconciliation decision
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D1
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U002-C1
+      name: Architecture reconciliation decision
+      owner: 2
+  anchors:
+  - U002-CLOSED-1
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 3
+  position: 6
+  name: Argo CD control plane
+  disposition: ACTIVE
+  state: IN_PROGRESS
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: PARTIAL_PACKET
+    unavailable_note: The two approved packets (AR-1 and the controller-down alert plan) and the draft closure packet each cover part of the unit; the draft is not authority for build or closure.
+    packets:
+    - docs/Engineering Documents/unit-3-argocd-controller-recovery-drill-plan.md
+    - docs/Engineering Documents/unit-3-argocd-controller-down-alert-plan.md
+    - docs/Engineering Documents/unit-3-argocd-control-plane-closure-plan.md
+    components: []
+  anchors:
+  - U003-IN_PROGRESS-1
+  limitations:
+  - As of the status record of 2026-10-08, AR-1 covered the controller-recovery drill only, the live drill was not yet authorized, and repository authentication, retry policy and sync windows were open. Later records are not anchored here, so check the current drill evidence before relying on this.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 4
+  position: 7
+  name: Root app-of-apps alignment
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U004-C1
+      name: Root app-of-apps alignment
+      owner: 4
+  anchors:
+  - U004-CLOSED-1
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 5
+  position: 8
+  name: Namespaces and security labels
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U005-C1
+      name: Namespaces and security labels
+      owner: 5
+  anchors:
+  - U005-CLOSED-1
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 6
+  position: 9
+  name: RBAC and service accounts
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U006-C1
+      name: RBAC and service accounts
+      owner: 6
+  anchors:
+  - U006-CLOSED-1
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 7
+  position: 4
+  name: Cilium core
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U007-C1
+      name: Cilium core
+      owner: 7
+  anchors:
+  - U007-CLOSED-1
+  limitations:
+  - The closure records Reconciled as exempt because the unit is Ansible-owned; the reason is in prose, not in a maturity table.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 8
+  position: 10
+  name: Cilium Envoy and Hubble Peer
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U008-C1
+      name: Cilium Envoy and Hubble Peer
+      owner: 8
+  anchors:
+  - U008-CLOSED-1
+  limitations:
+  - The closure records Reconciled as exempt because the unit is Ansible-owned; the reason is in prose, not in a maturity table.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 9
+  position: 11
+  name: Hubble Relay repair
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U009-C1
+      name: Hubble Relay repair
+      owner: 9
+  anchors:
+  - U009-CLOSED-1
+  limitations:
+  - The closure records Reconciled as exempt because the unit is Ansible-owned; the reason is in prose, not in a maturity table.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 10
+  position: 5
+  name: CoreDNS
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U010-C1
+      name: CoreDNS
+      owner: 10
+  anchors:
+  - U010-CLOSED-1
+  limitations:
+  - The closure records Reconciled as exempt because the unit is Ansible-owned; the reason is in prose, not in a maturity table.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 11
+  position: 3
+  name: Node identity and addressing (no cloud controller)
+  disposition: ACTIVE
+  state: IN_PROGRESS
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_MACHINE_READABLE
+    complete: true
+    authority: docs/Engineering Documents/unit-11-node-identity-plan.md
+    components:
+    - id: U011-C1
+      name: C1 No-CCM node initialization (no uninitialized taint)
+      owner: 11
+    - id: U011-C2
+      name: C2 Node names and addresses only from the register
+      owner: 11
+    - id: U011-C3
+      name: C3 kube-vip API VIP and failover
+      owner: 11
+  anchors:
+  - U011-IN_PROGRESS-1
+  limitations:
+  - The status record (2026-10-08) says unit 11 is not closed and its plan was a draft awaiting approval; the packet is now APPROVED (revision 4). The addendum unit register lists PLANNED with effective maturity Coded. VR-1 records IN_PROGRESS; reconcile the wording in VR-2.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 12
+  position: 12
+  name: Longhorn and storage classes
+  disposition: ACTIVE
+  state: CLOSED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D2
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U012-C1
+      name: Longhorn and storage classes
+      owner: 12
+  anchors:
+  - U012-CLOSED-1
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 13
+  position: 14
+  name: cert-manager CRDs/controller
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D3
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U013-C1
+      name: cert-manager CRDs/controller
+      owner: 13
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 14
+  position: 15
+  name: Route 53 DNS-01 and the `letsencrypt-dns` issuer
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D3
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U014-C1
+      name: Route 53 DNS-01 and the `letsencrypt-dns` issuer
+      owner: 14
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 15
+  position: 13
+  name: 'Canonical secret mechanism: SOPS + age'
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D3
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: UNAPPROVED_PACKET
+    unavailable_note: The packet is PROPOSED, not approved.
+    packets:
+    - docs/Engineering Documents/unit-15-sops-age-plan.md
+    components: []
+  anchors: []
+  limitations:
+  - A packet exists but VR-1 anchors no progress state for this unit; VR-2 anchors it.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 16
+  position: null
+  name: Reflector
+  disposition: WITHDRAWN
+  state: WITHDRAWN
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U016-C1
+      name: Reflector
+      owner: 16
+  anchors:
+  - U016-WITHDRAWN-1
+  limitations:
+  - The reasons, revisit points and interpretation of 'defer' in ledger O44 are labelled builder-proposed and are not owner-approved.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 17
+  position: null
+  name: Vault
+  disposition: WITHDRAWN
+  state: WITHDRAWN
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U017-C1
+      name: Vault
+      owner: 17
+  anchors:
+  - U017-WITHDRAWN-1
+  limitations:
+  - The reasoning in ledger O43 (the single secret mechanism; Vaultwarden is not a platform component) is labelled builder-proposed and is not owner-approved.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 18
+  position: null
+  name: Vaultwarden
+  disposition: WITHDRAWN
+  state: WITHDRAWN
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U018-C1
+      name: Vaultwarden
+      owner: 18
+  anchors:
+  - U018-WITHDRAWN-1
+  limitations:
+  - The reasoning in ledger O43 (the single secret mechanism; Vaultwarden is not a platform component) is labelled builder-proposed and is not owner-approved.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 19
+  position: 16
+  name: Traefik data plane
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D3
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U019-C1
+      name: Traefik data plane
+      owner: 19
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 20
+  position: 17
+  name: Traefik configuration
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D3
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U020-C1
+      name: Traefik configuration
+      owner: 20
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 21
+  position: null
+  name: CrowdSec
+  disposition: DEFERRED
+  state: DEFERRED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U021-C1
+      name: CrowdSec
+      owner: 21
+  anchors:
+  - U021-DEFERRED-1
+  limitations:
+  - The reasons, revisit points and interpretation of 'defer' in ledger O44 are labelled builder-proposed and are not owner-approved.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 22
+  position: null
+  name: KEDA control plane
+  disposition: DEFERRED
+  state: DEFERRED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U022-C1
+      name: KEDA control plane
+      owner: 22
+  anchors:
+  - U022-DEFERRED-1
+  limitations:
+  - The reasons, revisit points and interpretation of 'defer' in ledger O44 are labelled builder-proposed and are not owner-approved.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 23
+  position: null
+  name: Headlamp
+  disposition: WITHDRAWN
+  state: WITHDRAWN
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U023-C1
+      name: Headlamp
+      owner: 23
+  anchors:
+  - U023-WITHDRAWN-1
+  limitations:
+  - The reasons, revisit points and interpretation of 'defer' in ledger O44 are labelled builder-proposed and are not owner-approved.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 24
+  position: 25
+  name: Audit policy
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U024-C1
+      name: Audit policy
+      owner: 24
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 25
+  position: 19
+  name: Loki
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U025-C1
+      name: Loki
+      owner: 25
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 26
+  position: 26
+  name: Fluent Bit audit pipeline and WORM transport foundation
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U026-C1
+      name: Fluent Bit audit pipeline and WORM transport foundation
+      owner: 26
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 27
+  position: 20
+  name: VictoriaMetrics/VMSingle
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U027-C1
+      name: VictoriaMetrics/VMSingle
+      owner: 27
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 28
+  position: 23
+  name: VMAgent
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U028-C1
+      name: VMAgent
+      owner: 28
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 29
+  position: 28
+  name: VMAlert
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U029-C1
+      name: VMAlert
+      owner: 29
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 30
+  position: 27
+  name: Alertmanager and Alert Sink
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U030-C1
+      name: Alertmanager and Alert Sink
+      owner: 30
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 31
+  position: 29
+  name: Grafana
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U031-C1
+      name: Grafana
+      owner: 31
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 32
+  position: 21
+  name: kube-state-metrics
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U032-C1
+      name: kube-state-metrics
+      owner: 32
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 33
+  position: 24
+  name: metrics-server
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U033-C1
+      name: metrics-server
+      owner: 33
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 34
+  position: 22
+  name: node-exporter
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D4
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U034-C1
+      name: node-exporter
+      owner: 34
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 35
+  position: null
+  name: Velero CRDs
+  disposition: WITHDRAWN
+  state: WITHDRAWN
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U035-C1
+      name: Velero CRDs
+      owner: 35
+  anchors:
+  - U035-WITHDRAWN-1
+  limitations:
+  - 'Ledger O5 was a delegated decision: the owner asked for best-practice advice and adopted the resolution proposed there (the text is advisor-proposed, owner-adopted). It names Velero, not unit numbers; the mapping to units 35-37 comes from the addendum names.'
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 36
+  position: null
+  name: Velero controller
+  disposition: WITHDRAWN
+  state: WITHDRAWN
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U036-C1
+      name: Velero controller
+      owner: 36
+  anchors:
+  - U036-WITHDRAWN-1
+  limitations:
+  - 'Ledger O5 was a delegated decision: the owner asked for best-practice advice and adopted the resolution proposed there (the text is advisor-proposed, owner-adopted). It names Velero, not unit numbers; the mapping to units 35-37 comes from the addendum names.'
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 37
+  position: null
+  name: Velero resources and schedules
+  disposition: WITHDRAWN
+  state: WITHDRAWN
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: null
+  required_maturity: null
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U037-C1
+      name: Velero resources and schedules
+      owner: 37
+  anchors:
+  - U037-WITHDRAWN-1
+  limitations:
+  - 'Ledger O5 was a delegated decision: the owner asked for best-practice advice and adopted the resolution proposed there (the text is advisor-proposed, owner-adopted). It names Velero, not unit numbers; the mapping to units 35-37 comes from the addendum names.'
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 38
+  position: 30
+  name: CloudNativePG operator
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U038-C1
+      name: CloudNativePG operator
+      owner: 38
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 39
+  position: 31
+  name: PostgreSQL CNPG cluster
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U039-C1
+      name: PostgreSQL CNPG cluster
+      owner: 39
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 40
+  position: 32
+  name: PostgreSQL backup/PITR
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U040-C1
+      name: PostgreSQL backup/PITR
+      owner: 40
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 41
+  position: 33
+  name: Migration Runner
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U041-C1
+      name: Migration Runner
+      owner: 41
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 42
+  position: 18
+  name: MinIO
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U042-C1
+      name: MinIO
+      owner: 42
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 43
+  position: 34
+  name: NATS chart/service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U043-C1
+      name: NATS chart/service
+      owner: 43
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 44
+  position: 35
+  name: NATS supplemental manifests
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U044-C1
+      name: NATS supplemental manifests
+      owner: 44
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 45
+  position: 36
+  name: Redis
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U045-C1
+      name: Redis
+      owner: 45
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 46
+  position: 37
+  name: Temporal Server
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U046-C1
+      name: Temporal Server
+      owner: 46
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 47
+  position: 38
+  name: Qdrant
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U047-C1
+      name: Qdrant
+      owner: 47
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 48
+  position: 39
+  name: Meilisearch
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U048-C1
+      name: Meilisearch
+      owner: 48
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 49
+  position: 40
+  name: Memgraph
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U049-C1
+      name: Memgraph
+      owner: 49
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 50
+  position: 41
+  name: Ollama
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D5
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U050-C1
+      name: Ollama
+      owner: 50
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 51
+  position: 42
+  name: Auth Service
+  disposition: ACTIVE
+  state: BLOCKED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D6
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: PARTIAL_PACKET
+    unavailable_note: The packet is the items 9 and 10 test plan only; unit 51 has no whole-unit packet.
+    packets:
+    - docs/Engineering Documents/unit-51-items-9-10-test-plan.md
+    components: []
+  anchors:
+  - U051-BLOCKED-1
+  limitations:
+  - The status file claims unit 51 CLOSED on the owner's instruction of 2026-10-05 but states it is a status record, not a closure. No separate closure record exists, so VR-1 records BLOCKED until one does.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 52
+  position: 43
+  name: Traefik ForwardAuth activation
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D6
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: UNAPPROVED_PACKET
+    unavailable_note: The packet is DRAFT, not approved.
+    packets:
+    - docs/Engineering Documents/unit-52-forwardauth-plan.md
+    components: []
+  anchors: []
+  limitations:
+  - A packet exists but VR-1 anchors no progress state for this unit; VR-2 anchors it.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 53
+  position: 44
+  name: Transactional Outbox contract
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D6
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: UNAPPROVED_PACKET
+    unavailable_note: The shared packet for units 53 and 54 is DRAFT, not approved.
+    packets:
+    - docs/Engineering Documents/unit-53-54-outbox-relay-plan.md
+    components: []
+  anchors: []
+  limitations:
+  - A packet exists but VR-1 anchors no progress state for this unit; VR-2 anchors it.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 54
+  position: 45
+  name: Outbox Relay ownership decision and implementation
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D6
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: UNAPPROVED_PACKET
+    unavailable_note: The shared packet for units 53 and 54 is DRAFT, not approved.
+    packets:
+    - docs/Engineering Documents/unit-53-54-outbox-relay-plan.md
+    components: []
+  anchors: []
+  limitations:
+  - A packet exists but VR-1 anchors no progress state for this unit; VR-2 anchors it.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 55
+  position: 54
+  name: Ingestion Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: UNAPPROVED_PACKET
+    unavailable_note: The ingestion service plan (named for unit 55 in the temporal auth readiness note of 2026-10-07) is PROPOSED, not approved.
+    packets:
+    - docs/Engineering Documents/enterprise-ingestion-service-plan.md
+    components: []
+  anchors: []
+  limitations:
+  - A packet exists but VR-1 anchors no progress state for this unit; VR-2 anchors it.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 56
+  position: 46
+  name: ClamAV ingestion capability
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U056-C1
+      name: ClamAV ingestion capability
+      owner: 56
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 57
+  position: 55
+  name: File Manager
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U057-C1
+      name: File Manager
+      owner: 57
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 58
+  position: 56
+  name: Preview Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U058-C1
+      name: Preview Service
+      owner: 58
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 59
+  position: 57
+  name: Client Sync Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U059-C1
+      name: Client Sync Service
+      owner: 59
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 60
+  position: 58
+  name: Notification Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U060-C1
+      name: Notification Service
+      owner: 60
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 61
+  position: 59
+  name: OCR Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U061-C1
+      name: OCR Service
+      owner: 61
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 62
+  position: 60
+  name: NLP Preprocessing Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U062-C1
+      name: NLP Preprocessing Service
+      owner: 62
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 63
+  position: 61
+  name: Embedding Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U063-C1
+      name: Embedding Service
+      owner: 63
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 64
+  position: 62
+  name: Cross-Encoder Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U064-C1
+      name: Cross-Encoder Service
+      owner: 64
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 65
+  position: 63
+  name: Enrichment compatibility boundary
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U065-C1
+      name: Enrichment compatibility boundary
+      owner: 65
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 66
+  position: 67
+  name: Temporal Workers
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: EXPANDED_UNAVAILABLE
+    complete: false
+    unavailable_reason: NO_TABLE
+    unavailable_note: Neither the service plan nor the scope document has a canonical Capability Maturity table.
+    packets:
+    - docs/Engineering Documents/temporal-worker-service-plan.md
+    - docs/Engineering Documents/temporal-nats-worker-scope.md
+    components: []
+  anchors: []
+  limitations:
+  - A packet exists but VR-1 anchors no progress state for this unit; VR-2 anchors it.
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 67
+  position: 68
+  name: Data Consistency Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U067-C1
+      name: Data Consistency Service
+      owner: 67
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 68
+  position: 69
+  name: Marker Worker disposition gate
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D7
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U068-C1
+      name: Marker Worker disposition gate
+      owner: 68
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 69
+  position: 47
+  name: Processing Authorization Mode Contracts
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U069-C1
+      name: Processing Authorization Mode Contracts
+      owner: 69
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 70
+  position: 51
+  name: Processing Authorization Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U070-C1
+      name: Processing Authorization Service
+      owner: 70
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 71
+  position: 64
+  name: Processing Authorization Reconciler
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U071-C1
+      name: Processing Authorization Reconciler
+      owner: 71
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 72
+  position: 65
+  name: Processing Authorization Mode Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U072-C1
+      name: Processing Authorization Mode Service
+      owner: 72
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 73
+  position: 66
+  name: Processing Authorization Mode Health
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U073-C1
+      name: Processing Authorization Mode Health
+      owner: 73
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 74
+  position: 48
+  name: Governance Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U074-C1
+      name: Governance Service
+      owner: 74
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 75
+  position: 49
+  name: Metadata Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U075-C1
+      name: Metadata Service
+      owner: 75
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 76
+  position: 50
+  name: Policy Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U076-C1
+      name: Policy Service
+      owner: 76
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 77
+  position: 52
+  name: Rule Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U077-C1
+      name: Rule Service
+      owner: 77
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 78
+  position: 53
+  name: HITL Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D8
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U078-C1
+      name: HITL Service
+      owner: 78
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 79
+  position: 70
+  name: Search Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U079-C1
+      name: Search Service
+      owner: 79
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 80
+  position: 71
+  name: Search Gateway
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U080-C1
+      name: Search Gateway
+      owner: 80
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 81
+  position: 72
+  name: LiteLLM Gateway
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U081-C1
+      name: LiteLLM Gateway
+      owner: 81
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 82
+  position: 73
+  name: RAG Retriever
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U082-C1
+      name: RAG Retriever
+      owner: 82
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 83
+  position: 74
+  name: RAG Re-Ranker
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U083-C1
+      name: RAG Re-Ranker
+      owner: 83
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 84
+  position: 77
+  name: RAG Context Builder
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U084-C1
+      name: RAG Context Builder
+      owner: 84
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 85
+  position: 79
+  name: RAG Orchestrator
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U085-C1
+      name: RAG Orchestrator
+      owner: 85
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 86
+  position: 80
+  name: WORM Audit Shipping completion
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U086-C1
+      name: WORM Audit Shipping completion
+      owner: 86
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 87
+  position: 81
+  name: Webhook Delivery Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U087-C1
+      name: Webhook Delivery Service
+      owner: 87
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 88
+  position: 82
+  name: Billing Service
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U088-C1
+      name: Billing Service
+      owner: 88
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 89
+  position: 83
+  name: RLHF Pipeline
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U089-C1
+      name: RLHF Pipeline
+      owner: 89
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 90
+  position: 84
+  name: Model and Embedding Drift Monitor
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U090-C1
+      name: Model and Embedding Drift Monitor
+      owner: 90
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 91
+  position: 85
+  name: Backup Orchestrator
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U091-C1
+      name: Backup Orchestrator
+      owner: 91
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 92
+  position: 86
+  name: Automated Restore Validation
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U092-C1
+      name: Automated Restore Validation
+      owner: 92
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 93
+  position: 87
+  name: GDPR Deletion Orchestrator
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D10
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U093-C1
+      name: GDPR Deletion Orchestrator
+      owner: 93
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 94
+  position: 75
+  name: Prompt-Injection Detection
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U094-C1
+      name: Prompt-Injection Detection
+      owner: 94
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 95
+  position: 78
+  name: LLM Output Moderation
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U095-C1
+      name: LLM Output Moderation
+      owner: 95
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 96
+  position: 76
+  name: LLM Input/Output PII Redaction
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D9
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U096-C1
+      name: LLM Input/Output PII Redaction
+      owner: 96
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 97
+  position: 88
+  name: Workload scaling policies
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D11
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U097-C1
+      name: Workload scaling policies
+      owner: 97
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 98
+  position: 89
+  name: External-route activation
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D11
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U098-C1
+      name: External-route activation
+      owner: 98
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 99
+  position: 90
+  name: End-to-end document workflow
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D11
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U099-C1
+      name: End-to-end document workflow
+      owner: 99
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 100
+  position: 91
+  name: 'Orphan cleanup decision: ingress-nginx'
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D11
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U100-C1
+      name: 'Orphan cleanup decision: ingress-nginx'
+      owner: 100
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 101
+  position: 92
+  name: 'Orphan cleanup decision: kube-prometheus-stack'
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D11
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U101-C1
+      name: 'Orphan cleanup decision: kube-prometheus-stack'
+      owner: 101
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.
+- id: 102
+  position: 93
+  name: Production sign-off
+  disposition: ACTIVE
+  state: NOT_STARTED
+  governing_plan: docs/Engineering Documents/sequential-service-build-plan-v2.md
+  governing_deliverable: D12
+  required_maturity: Verified
+  component_inventory:
+    classification: UNEXPANDED_PROVISIONAL
+    complete: true
+    authority: docs/Engineering Documents/sequential-build-unit-sequence-addendum.md
+    components:
+    - id: U102-C1
+      name: Production sign-off
+      owner: 102
+  anchors: []
+  limitations: []
+  revalidation_triggers:
+  - A cited source record changes.
+  - The sequence addendum changes.

@@ -57,8 +57,16 @@ class Wave6DeferralTests(unittest.TestCase):
         # row, which O10 forbids) to represent the O10-active ledger. The
         # machinery must keep working: reverting Gate 33's closure makes O10
         # active again. test_real_ledger_has_ended_o10 covers the real state.
+        # A later decision row may quote the phrase "closes O10" in prose (row
+        # O86 does); the lint reads any such row as closing O10, so the
+        # O10-era copy drops those rows too (never O10's own row). No real
+        # row has closed O10.
         ledger = (ROOT / "docs" / "evidence" / "gate-ledger.md").read_text(encoding="utf-8")
-        kept = [line for line in ledger.split("\n") if not re.match(r"^\| (33|15) \|", line)]
+        kept = [
+            line for line in ledger.split("\n")
+            if not re.match(r"^\| (33|15) \|", line)
+            and not (re.match(r"^\| O(?!10 )\d+ \|", line) and "closes O10" in line)
+        ]
         (self.root / "docs" / "evidence" / "gate-ledger.md").write_text("\n".join(kept), encoding="utf-8")
         # O19 (2026-09-28) removed the O10 guard from the repository. The
         # O10-era tree these tests model had it at its original path, rendered

@@ -110,7 +110,9 @@ can load the repository instructions and return the required artifact. A
 tool-specific adapter may map a persona to its own command, mode, or subagent
 mechanism, but it must not change the role's responsibilities or weaken
 repository policy. Record the acting role in the output; recording the harness
-or model is optional provenance.
+or model is optional provenance, except that the planner runs on Claude Opus
+5.5 (`claude-opus-5-5`) and records it, as `docs/plan-and-phase-standard.md`
+Section 1 requires.
 
 ### Claude Code
 

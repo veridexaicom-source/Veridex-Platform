@@ -1,0 +1,26 @@
+schema: veridex-verification-anchor/1
+anchor_id: U018-WITHDRAWN-1
+unit_id: 18
+state: WITHDRAWN
+authority_kind: owner_decision
+source:
+  path: docs/evidence/gate-ledger.md
+  hash_scope: ledger_row
+  sha256: ee5e5eb674dbc13da2cb59922a2d22e7880a9eb4ec04ad8361458c7bfda96c5c
+locator:
+  kind: owner_decision
+  decision_id: O43
+  owner_instruction: drop these from documentation and architecture do not build these
+  decision_terms:
+  - units 17 and 18 are dropped
+  builder_proposed:
+  - The reasoning after 'Builder-proposed reasoning' in the ledger row (SOPS + age is the single secret mechanism; Vaultwarden is not a platform component) is not stated by the owner.
+  unit_binding: number
+historical: true
+historical_reason: Recorded owner decision in the append-only gate ledger; historical for VR-1.
+decision: Record the unit as WITHDRAWN per ledger decision O43. Only the owner instruction is approved; builder-proposed text is not.
+approval_ref: 'docs/evidence/gate-ledger.md O43: owner instruction in the ledger row'
+approved_by: repository owner (as recorded in the ledger row)
+ratified: false
+ratification: null
+supersedes: null

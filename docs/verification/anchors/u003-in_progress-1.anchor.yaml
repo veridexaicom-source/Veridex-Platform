@@ -1,0 +1,22 @@
+schema: veridex-verification-anchor/1
+anchor_id: U003-IN_PROGRESS-1
+unit_id: 3
+state: IN_PROGRESS
+authority_kind: status_record
+source:
+  path: docs/evidence/sequential-build/units-3-12-closure-2026-10-08.md
+  hash_scope: file
+  sha256: e4912fe7c13475bac93fb431e59c229f7504737fc811ef15818a68eac20ae563
+locator:
+  kind: status_record
+  path: docs/evidence/sequential-build/units-3-12-closure-2026-10-08.md
+  heading: 'Unit 3 (Argo CD control plane): not closed'
+  state_quote: 'Unit 3 (Argo CD control plane): not closed'
+historical: true
+historical_reason: VR-1 treats all existing evidence as historical; a status record supports an open or blocked state only.
+decision: Record the unit as IN_PROGRESS from a status record. A status record never establishes closure.
+approval_ref: 'none: asserted by the build agent in VR-1'
+approved_by: 'pending: repository-owner ratification'
+ratified: false
+ratification: null
+supersedes: null

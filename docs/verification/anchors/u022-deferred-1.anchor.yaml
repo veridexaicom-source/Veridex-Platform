@@ -1,0 +1,26 @@
+schema: veridex-verification-anchor/1
+anchor_id: U022-DEFERRED-1
+unit_id: 22
+state: DEFERRED
+authority_kind: owner_decision
+source:
+  path: docs/evidence/gate-ledger.md
+  hash_scope: ledger_row
+  sha256: 8b4880fc3292b189efb029fe7225f2360592636dd0c01965ca21d6bd3984fba7
+locator:
+  kind: owner_decision
+  decision_id: O44
+  owner_instruction: drop 16 and 23, defer 21 and 22
+  decision_terms:
+  - units 21 and 22 are deferred
+  builder_proposed:
+  - The reasons and revisit points in the ledger row, and the interpretation of 'defer', are builder-proposed and not separately confirmed by the owner.
+  unit_binding: number
+historical: true
+historical_reason: Recorded owner decision in the append-only gate ledger; historical for VR-1.
+decision: Record the unit as DEFERRED per ledger decision O44. Only the owner instruction is approved; builder-proposed text is not.
+approval_ref: 'docs/evidence/gate-ledger.md O44: owner instruction in the ledger row'
+approved_by: repository owner (as recorded in the ledger row)
+ratified: false
+ratification: null
+supersedes: null

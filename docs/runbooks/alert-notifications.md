@@ -47,9 +47,11 @@ been run and recorded yet (`docs/operations/alert-notification-implementation-st
 "Durable IRM maintenance-window restart proof: Live evidence required"). The
 first real run is that proof; record it as evidence.
 
-Deleting every pod of a stateful set is a high-risk operation (CLAUDE.md
-Section 12). Get explicit authorization from the owner before step 2, and
-record who gave it with the change.
+Deleting every pod of a stateful set is a high-risk operation (`AGENTS.md`
+Section 12). The owner performs it, or an agent performs it only as an
+owner-authorized test mutation under `AGENTS.md` Section 4 rule (2) (the owner's
+own typed message naming the commands, namespace, resource kinds, identity and
+expiry). Record who gave the authorization with the change.
 
 1. Before deleting any pod, open an IRM maintenance window on the
    `veridex-alertmanager` integration. Keep it short (30 minutes at most) and

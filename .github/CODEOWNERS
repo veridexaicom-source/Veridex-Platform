@@ -6,8 +6,20 @@
 /docs/governance/ @veridexaicom-source
 /docs/plan-and-phase-standard.md @veridexaicom-source
 /docs/planning-standard.md @veridexaicom-source
+/docs/archive/ @veridexaicom-source
 /docs/templates/ @veridexaicom-source
 /scripts/lint-plan-*.py @veridexaicom-source
+/tests/test_lint_plan_*.py @veridexaicom-source
+/tests/test_lint_pr_governance.py @veridexaicom-source
+/scripts/requirements-plan-tests.txt @veridexaicom-source
+/scripts/requirements-lint.txt @veridexaicom-source
+/scripts/lint-wave6-network-deferral.py @veridexaicom-source
+/tests/test_wave6_network_deferral.py @veridexaicom-source
+/scripts/validate-plan-standard-v6.py @veridexaicom-source
+/tests/test_validate_plan_standard_v6.py @veridexaicom-source
+/scripts/check-plan-approval.py @veridexaicom-source
+/tests/test_check_plan_approval.py @veridexaicom-source
+/docs/templates/plan-approval-record.md @veridexaicom-source
 /scripts/lint-pr-governance.py @veridexaicom-source
 # Unit 11: the node identity checker, the address-register lint, its allowlist, their tests and
 # the mutation runner decide what CI accepts as a node address (Tier 2 finding T2-12).
@@ -29,7 +41,22 @@
 /docs/build-workflow.md @veridexaicom-source
 /scripts/check-build-phase-adapters.py @veridexaicom-source
 /tests/test_build_phase_adapters.py @veridexaicom-source
+/scripts/check-agent-contract.py @veridexaicom-source
+/tests/test_check_agent_contract.py @veridexaicom-source
 **/.claude/ @veridexaicom-source
 **/.codex/ @veridexaicom-source
 **/.kilo/ @veridexaicom-source
 **/.kilocode/ @veridexaicom-source
+/docs/verification/ @veridexaicom-source
+/scripts/generate-verification-dashboard.py @veridexaicom-source
+/scripts/validate-verification-registry.py @veridexaicom-source
+/tests/test_verification_registry.py @veridexaicom-source
+/docs/evidence/verification-registry-vr1/ @veridexaicom-source
+/docs/evidence/gate-ledger.md @veridexaicom-source
+/docs/evidence/agent-contract-ac-1/lf-wording*.md @veridexaicom-source
+/scripts/lint-provider-drift.py @veridexaicom-source
+/tests/test_lint_provider_drift_pins.py @veridexaicom-source
+**/.provider-drift-historical @veridexaicom-source
+/agent-lessons/ @veridexaicom-source
+/scripts/lint-agent-lessons.py @veridexaicom-source
+/tests/test_lint_agent_lessons.py @veridexaicom-source

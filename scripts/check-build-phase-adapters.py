@@ -23,6 +23,7 @@ import unicodedata
 ROOT = Path(__file__).resolve().parents[1]
 STANDARD = "docs/plan-and-phase-standard.md"
 WORKFLOW = "docs/build-workflow.md"
+GUIDE = "docs/operating-guide.md"
 AGENTS = "AGENTS.md"
 CODEX_ADAPTER = ".codex/skills/build-phase/SKILL.md"
 CLAUDE_ADAPTER = ".claude/commands/build-phase.md"
@@ -30,7 +31,9 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "8103283b746e434407e2df728aed922e32494c265dd44b06c480bd2f1a5dfd7a"
+WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
+# The lean operating guide (ledger rows O132 and O133) is pinned so that an edit to it is an owner-merged change to this checker.
+GUIDE_SHA256 = "6d35c9402d22464b9b70761700db0b1b4d603ffcfe696d14b25a93215d90fa17"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -41,9 +44,13 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "af5da072ff8aa652b6d3624b6fbd07c4e75088b9dbb0e71b1c4d833f6af30c05"
-AGENTS_SHA256 = "086c990bf8f59f540810da328115a607695e0f1b473b3a39a7fa196e6943188f"
+STANDARD_SHA256 = "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd"
+AGENTS_SHA256 = "f6e6716a4fa5f0699ec3c7850306a64fe9e959b24af447810cd173f4a80b0005"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
+# The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
+# those pins (and so to an activation row) an owner-merged change to this checker.
+BUNDLE_VALIDATOR = "scripts/validate-plan-standard-v6.py"
+BUNDLE_VALIDATOR_SHA256 = "78a4ce511af753b6c6faf797865a619d222fcd698cc028baddc2d86715760fb1"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
 SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
@@ -54,10 +61,6 @@ STRICT = False  # --strict (used by CI): a failed git ls-files is an error, not 
 REPARSE_POINT = 0x400  # Windows junctions and other reparse points
 BUILD_PHASE = re.compile(r"build[-_ ]?phase", re.IGNORECASE)
 MAX_SCANNED_BYTES = 1_000_000  # larger files are an error, never skipped
-STATE_SECTIONS = (
-    ("lifecycle section 5", "## 5. Mandatory capability maturity", "## 6. Numbering, dependency, and register rules"),
-    ("scaffold section 7", "## 7. Capability Maturity", "## 8. Technical Detail"),
-)
 
 TEMPLATES = {
     ".codex/skills/build-phase/SKILL.md": """---
@@ -196,20 +199,35 @@ def is_link(path: Path) -> bool:
         return False
 
 
-def tracked_files() -> set[str]:
-    """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+def git_listing(*args: str) -> set[str]:
+    """Paths from `git ls-files`, so Git, not directory names, decides what is committed or ignored."""
     if not (ROOT / ".git").exists():
         return set()  # an export has no tracked files to miss
     try:
         out = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True, timeout=60
+            ["git", "-C", str(ROOT), "ls-files", "-z", *args], capture_output=True, check=True, timeout=60
         ).stdout
     except (OSError, subprocess.SubprocessError) as exc:
         if STRICT:
             raise ContractError(f"git ls-files failed ({exc.__class__.__name__}); cannot list tracked files") from exc
-        print("warning: git ls-files failed; committed files in skipped directories were not scanned", file=sys.stderr)
+        print("warning: git ls-files failed; tracked and ignored paths were not consulted", file=sys.stderr)
         return set()
     return {entry for entry in out.decode("utf-8", errors="ignore").split(chr(0)) if entry}
+
+
+def tracked_files() -> set[str]:
+    """Git-tracked paths, so committed files inside skipped directories are still scanned."""
+    return git_listing()
+
+
+def ignored_directories() -> set[str]:
+    """Wholly untracked, Git-ignored directories (trailing slash). A directory holding a tracked file is never listed.
+
+    Git also applies .git/info/exclude and the user's global excludes, so a local run may skip more than CI,
+    which has neither and stays the authoritative, stricter scan.
+    """
+    # The listing also names ignored untracked files (no trailing slash); only directories may hide a subtree.
+    return {entry for entry in git_listing("--others", "--ignored", "--exclude-standard", "--directory") if entry.endswith("/")}
 
 
 def check_shadow_adapters(errors: list[str]) -> None:
@@ -218,6 +236,7 @@ def check_shadow_adapters(errors: list[str]) -> None:
     harness = {h.casefold() for h in HARNESS_DIRECTORIES}
     pinned_dirs = {parent for a in ADAPTERS for parent in (ROOT / a).resolve().parents}
     tracked = tracked_files()
+    ignored = ignored_directories()
     for dirpath, dirnames, filenames in os.walk(ROOT):
         current = Path(dirpath)
         parts = current.relative_to(ROOT).parts
@@ -235,6 +254,14 @@ def check_shadow_adapters(errors: list[str]) -> None:
                 continue  # never follow links
             if name in SKIPPED_DIRECTORIES and not under_harness and not any(
                 t.startswith(relative + "/") for t in tracked
+            ):
+                continue
+            # Ignored and untracked, so CI never sees it: a nested checkout (own .git, e.g. an agent worktree)
+            # anywhere, or any such directory outside the harness directories (e.g. .tmp scratch copies).
+            if (
+                any((relative + "/").startswith(i) for i in ignored)
+                and not any(t.startswith(relative + "/") for t in tracked)  # redundant with Git's listing, on purpose
+                and (not under_harness or (directory / ".git").exists())
             ):
                 continue
             if directory.resolve() not in pinned_dirs and under_harness and mentions_build_phase(relative):
@@ -277,36 +304,18 @@ def check_pinned(path: str, expected: str, errors: list[str]) -> None:
         errors.append(f"{path}: differs from the pinned revision (update its SHA-256 in {CHECKER_NAME} in the same reviewed change)")
 
 
-def section(text: str, start: str, end: str) -> str | None:
-    """Return the text from the single line equal to start up to the single line equal to end."""
-    lines = text.split("\n")
-    if lines.count(start) != 1 or lines.count(end) != 1:
-        return None
-    first, last = lines.index(start), lines.index(end)
-    return "\n".join(lines[first:last]) + "\n" if first < last else None
-
-
 def check_standard(errors: list[str]) -> None:
     text = read(STANDARD)
     if "<!--" in text:
         errors.append(f"{STANDARD}: HTML comments are not allowed (they can hide or disable definitions)")
-    block = "\n".join(STATES) + "\n"
-    for label, start, end in STATE_SECTIONS:
-        body = section(text, start, end)
-        if body is None:
-            errors.append(f"{STANDARD}: {label} must have exactly one '{start}' and one '{end}' heading, in order")
-        elif body.count(block) != 1:
-            errors.append(f"{STANDARD}: {label} must contain the six maturity-state definitions exactly once")
-    for line in STATES:
-        prefix = line.split(":**")[0] + ":**"
-        if len(re.findall("^" + re.escape(prefix), text, re.MULTILINE)) != len(STATE_SECTIONS):
-            errors.append(f"{STANDARD}: '{prefix}' must be defined exactly {len(STATE_SECTIONS)} times, found elsewhere or missing")
 
 
 CHECKS = (
     lambda errors: check_pinned(WORKFLOW, WORKFLOW_SHA256, errors),
+    lambda errors: check_pinned(GUIDE, GUIDE_SHA256, errors),
     lambda errors: check_pinned(AGENTS, AGENTS_SHA256, errors),
     lambda errors: check_pinned(STANDARD, STANDARD_SHA256, errors),
+    lambda errors: check_pinned(BUNDLE_VALIDATOR, BUNDLE_VALIDATOR_SHA256, errors),
     check_standard,
     check_codex_directory,
     check_shadow_adapters,
@@ -323,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     STRICT = args == ["--strict"]
     errors: list[str] = []
 
-    for required in (AGENTS, STANDARD, WORKFLOW, *ADAPTERS):
+    for required in (AGENTS, STANDARD, WORKFLOW, GUIDE, *ADAPTERS):
         if not (ROOT / required).is_file():
             errors.append(f"missing required file: {required}")
 

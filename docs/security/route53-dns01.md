@@ -33,7 +33,7 @@ remain there. No live mutation is authorized by this document.
 
 **Added 2026-09-18.** The section above requires SOPS + age before the
 credential Secret may be created. That requirement cannot be met today, and
-stating the conflict is required by `.claude/CLAUDE.md` §0.
+stating the conflict is required by `AGENTS.md` §0 (before the contract merge, `.claude/CLAUDE.md` v1.5 §0).
 
 `VERIFIED` 2026-09-18, by inspection of the repository and the live cluster:
 

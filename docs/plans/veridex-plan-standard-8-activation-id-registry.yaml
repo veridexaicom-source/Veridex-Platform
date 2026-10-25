@@ -1,0 +1,113 @@
+schema: 1
+plan: VERIDEX-PLAN-STANDARD-8-ACTIVATION
+# Revision 1.0.0 used D.PS8.1 to D.PS8.9 and EG.PS8.1 to EG.PS8.9.
+# Revision 1.1.0 adds D.PS8.10, EG.PS8.10 and EG.PS8.11.
+# Revision 3.0.0 withdraws D.PS8.8 and EG.PS8.8 (owner decision PD-11); they stay registered and are never reused.
+scopes: [PS8]
+entries:
+  - id: D.PS8.1
+    title: Standard 8.0.0 text with Status ACTIVE and the 7.0.0 archive copy
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: D.PS8.2
+    title: AGENTS.md, build workflow, template, profile and other restating documents aligned with 8.0.0
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: D.PS8.3
+    title: Bundle validator and adapter pins for the 8.0.0 bundle
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: D.PS8.4
+    title: Plan template lint accepts any declared planner model and skips the 7.0.0 archive
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: D.PS8.5
+    title: Agent-contract manifest for the changed AGENTS.md parts
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: D.PS8.6
+    title: Plan-store approval check, with in-repo records still checked
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: D.PS8.7
+    title: Build pull-request plan-reference and Tier C path checks
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: D.PS8.8
+    title: Plan-store backup and restore drill
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: withdrawn
+  - id: D.PS8.9
+    title: Binding activation ledger row
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.1
+    title: Archive equals 7.0.0; standard reads 8.0.0 ACTIVE with no draft wording; closed decisions reflected
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.2
+    title: Restatement audit finds no retired rule and no missing new rule
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.3
+    title: Bundle validator baseline passes and every listed mutation fails
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.4
+    title: Plan lint model-cell cases and archive exclusion
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.5
+    title: Contract check passes, declared_by names the activation row, mutations fail
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.6
+    title: Plan-store check baseline and mutations; in-repo record tests stay green
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.7
+    title: Build pull-request checks fail mis-tiered and unindexed pull requests
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.8
+    title: Restore drill reproduces the plan store and the backup refuses a force-push
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: withdrawn
+  - id: EG.PS8.9
+    title: Activation row, final reviews and the owner's merge
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  # Entries from here on were appended by revision 1.1.0.
+  - id: D.PS8.10
+    title: Tier path file with a fail-closed Tier C allowlist and the Tier A and Tier B lists
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.10
+    title: Rollback rehearsal of the successor change passes the bundle checks and keeps store-approved packets buildable
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
+  - id: EG.PS8.11
+    title: Tier path file denies every CODEOWNERS pattern, pin-set file and listed path, and fails when weakened
+    scope: PS8
+    claimed_by: docs/plans/veridex-plan-standard-8-activation.md
+    status: active
