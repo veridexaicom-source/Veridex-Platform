@@ -17,6 +17,10 @@ Use `docs/plan-and-phase-standard.md` Section 10. When unsure, take the higher t
   Section 14 list), or anything else Section 10 puts in Tier A. **Follow the standard and
   `docs/build-workflow.md` exactly as before. This guide does not apply.**
 - **Tier B:** core services, APIs, business logic, non-destructive GitOps changes, process documents.
+  A process document stays Tier A when the change touches `AGENTS.md` Section 0, 4, 8, 12, 14 or 16,
+  Governing Decisions or Agent Merges; Section 7, 10 or 12 of the standard; any file under `scripts/` or
+  `.github/`; the agent-contract manifest; any pin; or any live security control. Changes that together
+  alter one control are one change, so splitting it cannot lower its tier.
 - **Tier C:** documentation, mechanical changes, low-risk tests, metadata.
 
 The reviewer checks the tier first and may raise it, never lower it. Lowering a tier still needs
@@ -37,22 +41,32 @@ For Tier B and Tier C work only, this section replaces:
 It keeps the Section 11 validation order, including adversarial tests for Tier B.
 
 1. **Short plan.** Write it in the pull request description. For a unit that spans several pull
-   requests, put it in one file of at most about one page in `docs/plans/`. It says: what changes
+   requests, put it in one file of at most about one page at `docs/evidence/<unit>/plan.md`, never in
+   `docs/plans/` (the plan-template check treats every file there as a full plan). It says: what changes
    and why, the tier, what is left out, how it is tested, how to roll it back, and any decision
    that `AGENTS.md` reserves to the owner. No sixteen-section scaffold, identifier registry,
    Decisions section, capability table or approval record is needed.
 2. **Owner decisions.** Ask the owner only for what `AGENTS.md` reserves to the owner. Record the
-   answer in the pull request. Add a ledger row only when Section 4 of this guide requires one.
+   answer in the pull request by quoting the owner's typed message in full; a paraphrase is not an
+   answer. Add a ledger row only in the cases Section 4 of this guide lists.
 3. **Review.** Before asking for review, the builder passes every check that applies: tests,
    validators and the required CI checks. A failing check is fixed by the builder and is not a
    review. Tier B: one independent review in a fresh session, and a security review when the
    change is security-relevant. Tier C: one independent review, which may be the pull request
-   review. A fresh session is a new session given only the plan, the diff and the evidence, never
-   the builder's conversation; the same agent or model may do it. The builder fixes the findings
-   once. If a material finding is still open after that,
-   the builder stops and asks the owner in the pull request. No cap-raising ledger row is needed.
-4. **Merge.** Required checks pass and the review is done. Agents may merge under `AGENTS.md`
-   Agent Merges During App Build.
+   review. A fresh session is a new session without the builder's conversation. It gets the plan, the diff and
+   the evidence and may read the rest of the repository; a security reviewer must. The same agent or
+   model may do it. The reviewer first confirms the tier and that the short plan covers the change;
+   that confirmation is the Specified evidence, and Specified is not claimed before it. A Tier C review
+   is never the author's own text, and a material finding in it moves the work to Tier B. The builder
+   fixes the findings once and the reviewer confirms the fixes on the head commit; the verdict names
+   that commit, and the merge happens at it. If a material finding is still open after that,
+   the builder stops and asks the owner in the pull request. An owner acceptance of an open material
+   finding is an accepted risk and needs a row (Section 4). No cap-raising ledger row is needed.
+4. **Merge.** Required checks pass and the review is done at the head commit. Agents may merge only as
+   `AGENTS.md` Agent Merges During App Build and ledger rows O89 and O121 allow. The owner alone merges
+   a pull request that changes `.github/`, `scripts/lint-*`, `scripts/check-*`, the agent-contract
+   manifest, CODEOWNERS or branch protection, and any pull request that changes this guide or its
+   ledger row.
 5. **Evidence and closure.** A unit closes with one evidence file in `docs/evidence/<unit>/`. It
    holds what was tested, the results and dated live outputs, plus the reviewer's one-line
    verdict on that file. The closure also updates the unit's row in
@@ -61,7 +75,8 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
 
 ## 3. What does not change
 
-- Every rule in `AGENTS.md` Sections 0, 2, 4, 6, 7, 8, 9, 12, 13, 15 and 16. That includes
+- Every rule in `AGENTS.md` Sections 0, 1, 2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 15 and 16, and the parts of
+  Section 14 that this guide does not replace. That includes
   owner authorization for Section 12 work, credentialed and tenant-data reads, emergency and test
   mutations, break-glass use and stop-on-discovery.
 - Tier A planning, review, build and closure under the standard and `docs/build-workflow.md`.
@@ -81,16 +96,19 @@ evidence file.
 ## 5. Rule-change freeze
 
 Until 2026-12-31 23:59 UTC, no pull request changes `AGENTS.md`, the standard,
-`docs/build-workflow.md`, the plan templates, the execution profiles, or the governance validators
+`docs/build-workflow.md`, `docs/operating-guide.md`, `docs/governance/`, `.github/CODEOWNERS`, the plan
+templates, the execution profiles, or the governance validators
 and their pins (`scripts/lint-plan-*.py`, `scripts/validate-plan-standard-*.py`,
 `scripts/check-plan-approval.py`, `scripts/check-agent-contract.py` and its manifest,
 `scripts/check-build-phase-adapters.py`, `scripts/lint-agent-lessons.py`, `scripts/ledger-batch.py`).
 Validators for application or platform code are not frozen.
 Three exceptions apply:
 
-- an urgent safety or security fix;
+- an urgent safety or security fix that the owner classifies as such in a message typed in the
+  current session;
 - the one lean standard activation that replaces this guide; and
-- a change the owner asks for by name.
+- a change the owner asks for by name, in a message typed in the current session that names the
+  file. A relayed or paraphrased request does not count.
 
 Write process friction down as a GitHub issue with the `process` label instead. The next
 activation collects those issues.
