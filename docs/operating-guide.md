@@ -1,13 +1,13 @@
 # Lean Operating Guide
 
-**Version:** 1.1 · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0) and O133 (Tier A and no freeze, version 1.1) (`docs/evidence/gate-ledger.md`)
-**In force:** from the owner's merge of the pull request that adds row O132, and for Section 2A and the
-removal of the freeze from the owner's merge of the pull request that adds row O133, until the activation of a
-standard version that replaces this guide or 2027-01-31 23:59 UTC, whichever comes first.
+**Version:** 1.1 · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0) and O133 (ratifies O132; Tier A and no freeze, version 1.1) (`docs/evidence/gate-ledger.md`)
+**In force:** from the owner's merge of the pull request that adds row O133, which ratifies row O132, until the
+activation of a standard version that replaces this guide or 2027-01-31 23:59 UTC, whichever comes first.
 
 This guide is how everyday work gets done. It is an owner-approved exception under
 `docs/plan-and-phase-standard.md` Section 8. It lightens planning, review and record-keeping for
-Tier A, Tier B and Tier C work. It changes no security, authorization, recovery or evidence rule.
+Tier A, Tier B and Tier C work. It keeps every authorization, security-control, recovery and evidence
+rule listed in Sections 2A.8 and 3.
 
 ## 1. Pick the tier
 
@@ -71,7 +71,7 @@ It keeps the Section 11 validation order, including adversarial tests for Tier B
    `AGENTS.md` Agent Merges During App Build and ledger rows O89 and O121 allow. The owner alone merges
    a pull request that changes `.github/`, `scripts/lint-*`, `scripts/check-*`, the agent-contract
    manifest, CODEOWNERS or branch protection, and any pull request that changes this guide or its
-   ledger row.
+   ledger rows.
 5. **Evidence and closure.** A unit closes with one evidence file in `docs/evidence/<unit>/`. It
    holds what was tested, the results and dated live outputs, plus the reviewer's one-line
    verdict on that file. The closure also updates the unit's row in
@@ -90,56 +90,76 @@ what it keeps.
 
 1. **Short plan.** As in Section 2.1, plus: the assets and trust boundaries touched; the abuse cases and
    the named bypass tests; for a Section 12 trigger, the current state, blast radius, failure modes and
-   validation plan; the recovery test for stateful work; the rollback; and each owner authorization
+   validation plan; the recovery test for a stateful component or a Section 12 trigger; the rollback;
+   the protected gates it touches, each with its assertion and threshold; and each owner authorization
    the work needs. At most about two pages. No sixteen-section scaffold, identifier registry or
    approval record file.
-2. **Owner approval.** Before building, the owner approves the plan with a message typed in an
-   interactive turn of the current session that names the plan (the pull request or the plan file)
-   and its head commit. Quote it in full in the pull request or plan file. "Yes", "go ahead" and
-   relayed text never qualify (`AGENTS.md` Section 16). The approval authorizes no Section 12 action.
-3. **Plan review (the Specified evidence).** Two fresh sessions, started together on the same plan
+2. **Plan review (the Specified evidence).** Two fresh sessions, started together on the same plan
    commit, one pass each. The Reviewer attacks the plan: missing failure modes, untestable gates,
    unsafe rollback, wrong owning layer, wrong tier. The Security Reviewer attempts the bypasses of the
    security-controlling paths the plan touches. Neither is the author, and the Security Reviewer is
    separate from the Reviewer and the builder. The author fixes every material finding once and
    each reviewer confirms the fix on the new head commit. That is at most two passes per role.
-   The confirmation dates the Specified cell.
+   The Specified cell of the maturity register is dated at the later of the last plan review pass and
+   the confirm.
+3. **Owner approval.** After the plan review, the owner approves the plan with a message typed in an
+   interactive turn of the current session. The message names the plan (the pull request or the plan
+   file) and the full 40-character SHA of the plan commit that the plan review confirmed, and says it
+   is approved. Quote it in full in the pull request or plan file with its UTC date and time and the
+   session. "Yes", "approve", "go ahead" and relayed text never qualify (`AGENTS.md` Section 16). A plan
+   that changes after the approval needs a new confirm and a new approval. The approval authorizes no
+   Section 12 action.
 4. **Build.** The builder passes tests, validators and the required CI checks before asking for
-   review. A failing check is the builder's fix and is not a review. Protected gate tests (auth,
-   tenancy, RLS, data loss, migration, retry and idempotency, backup and recovery, rollback,
-   governance, evidence) are written by an implementer independent of the builder; the builder never
-   writes or edits them. A reviewer gets the plan, the diff, the protected tests and the evidence,
-   with one brief per pass that names the exact head commit.
+   review. A failing check is the builder's fix and is not a review. Protected gates (auth, tenancy,
+   RLS, data loss, migration, retry and idempotency, backup and recovery, rollback, governance,
+   evidence) need three independent roles (standard Section 8): a specification owner who is not the
+   builder (the owner, through the approval in 2A.3, or a session other than the builder), a gate-test
+   implementer independent of the builder and the specification owner, and an approver independent of
+   the builder and the implementer. The builder never writes or edits a protected gate test, and a fix to
+   one comes from the independent implementer. The specification owner and the implementer take
+   neither the Reviewer nor the Security Reviewer role for this change. A reviewer gets the frozen plan,
+   the diff, the protected tests, the evidence and the finding history (every finding raised so far,
+   with its status), with one brief per pass that names the exact head commit.
 5. **Build review.** The Reviewer and the Security Reviewer each make a full-context first pass in a
    fresh session. The builder fixes every material finding once. Then each role makes a final
-   full-context pass on the head commit in a session that took no earlier pass on this change. At
-   most three passes per role: the first, the final, and, only when the final pass found a
-   material finding, one confirm of its fix by that session. A further pass needs the owner's reason,
-   typed in an interactive turn before the pass and quoted in the pull request. The merge happens at
-   the commit the last pass reviewed.
+   full-context pass on the head commit in a fresh session. Fresh means a new session that took no
+   earlier pass on this change and authored none of the packet, implementation, reviewed tests or
+   fixes. When a fix is made after a role's final pass, or that final pass found a material finding, the
+   fix goes into the head commit and that role makes one more full-context pass on the new head in a
+   fresh session; a fix to a protected gate or a security control always forces it. At most three
+   passes per role: the first, the final, and that further full pass. A pass beyond that needs the
+   owner's reason, typed in an interactive turn of the current session before the pass and quoted with
+   its UTC date and time in the pull request; relayed text never qualifies. The merge happens at a head
+   commit that the last full-context pass of each role reviewed.
 6. **Findings.** A reviewer reports every finding in one pass, each with one severity (high, medium,
    low, info) as in standard Section 7. Only a material finding (high or medium, with a reproducible
    failure scenario) blocks. Low and info findings are listed and never block or cause another pass.
-   A finding about security, authorization, tenancy, secrets, data loss or a Section 12 trigger is at
-   least medium. If a material finding is still open after the last pass, the builder stops and
-   asks the owner in the pull request. An owner acceptance of an open material finding is an accepted
-   risk and needs a row (Section 4), added in the same pull request.
+   A finding that cannot be reproduced is kept as an UNCONFIRMED risk with an owner and an expiry, and
+   an UNCONFIRMED finding rated high blocks until the owner accepts it. A finding about security,
+   authorization, tenancy, secrets, data loss or a Section 12 trigger is at least medium. If a material
+   finding is still open after the last pass, the builder stops and asks the owner in the pull request.
+   An owner acceptance of an open material finding is an accepted risk and needs a row (Section 4),
+   added in the same pull request.
 7. **Evidence and closure.** One evidence file in `docs/evidence/<unit>/` as in Section 2.5, plus
-   the adversarial, bypass and recovery test results the plan names and the one-line verdicts of the
-   Reviewer and the Security Reviewer. The unit's row in `docs/evidence/maturity-register.md` is
-   updated. Nothing is Reconciled, Running or Verified without dated live evidence.
+   the adversarial, bypass and recovery test results the plan names. Each reviewer's verdict is a
+   pull request comment or an evidence-file line that gives the role, the session identifier, the tier,
+   whether the change is security-relevant, the full 40-character head SHA, and the finding IDs with
+   their status. The unit's row in `docs/evidence/maturity-register.md` is updated. Nothing is
+   Reconciled, Running or Verified without dated live evidence.
 8. **Kept for Tier A.** Every independent Security Reviewer pass and a Security Reviewer separate from
    the Reviewer and the builder; a fresh final pass; protected-gate independence; adversarial tests
    and, where required, recovery tests; owner authorizations (`AGENTS.md` Sections 4, 8, 9, 12 and
    16), credentialed and tenant-data read rules and stop-on-discovery; evidence labels and the
    status ladder; the Section 11 validation order; the six maturity states and their order; GitOps;
-   the required CI checks; branch protection; and the owner-only merges of Section 2.4.
+   the required CI checks; branch protection; and the owner-only merges of Section 2.4. The owner alone
+   merges every Tier A pull request, and the owner's merge confirms the quoted approval and the
+   verdict comments.
 
 ## 3. What does not change
 
-- Every rule in `AGENTS.md` Sections 0 to 13, 15 and 16 (except where Section 2 of this guide replaces a
-  named rule), the other Agent Roles duties, Maturity Register states and order, and Agent Merges sections, and the
-  parts of Section 14 that this guide does not replace. That includes
+- Every rule in `AGENTS.md` Sections 0 to 13, 15 and 16 (except where Section 2 or 2A of this guide
+  replaces a named rule), the other Agent Roles duties, Maturity Register states and order, and Agent
+  Merges sections, and the parts of Section 14 that this guide does not replace. That includes
   owner authorization for Section 12 work, credentialed and tenant-data reads, emergency and test
   mutations, break-glass use and stop-on-discovery.
 - The Tier A controls kept by Section 2A.8.
@@ -147,7 +167,7 @@ what it keeps.
   the owner-only merges listed in `AGENTS.md`.
 - The six maturity states and their order.
 - Plans approved before this guide keep their approval. A plan that is already in review may
-  continue under this guide instead.
+  continue under this guide instead, and passes already used count against the limits of Section 2A.
 
 ## 4. Ledger rows
 
@@ -159,8 +179,9 @@ evidence file.
 ## 5. No rule-change freeze
 
 The rule-change freeze of version 1.0 is withdrawn by row O133. Rule changes follow the tier of the
-change (Section 1). A pull request that changes this guide or its ledger rows is still merged by the
-owner alone (Section 2.4), and its text is protected only by that rule.
+change (Section 1). This guide is pinned by SHA-256 in `scripts/check-build-phase-adapters.py`, so an
+edit to it also edits a `scripts/check-*` file, which only the owner merges (rows O89 and O121), and
+rows O132 and O133 are append-only under row O89.
 
 Write process friction down as a GitHub issue with the `process` label. The next activation
 collects those issues.
@@ -172,5 +193,6 @@ collects those issues.
   which is never set up, so they have nothing left to cover.
 - **Governance-only plans** stay as they are and get no new work unless the owner names them.
   These are the doc-grounding plan, AL-1 revision 3 and CS-1b. The `VERIDEX-TEST-EFFICIENCY` plan is
-  shelved: this guide replaces its review-pass and Tier A goals.
+  shelved: this guide replaces its review-pass goals, and its Phase 1 test work is not covered and
+  stays shelved with it.
 - **Priority** returns to the units of `docs/Engineering Documents/sequential-service-build-plan-v2.md`.

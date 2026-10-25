@@ -23,6 +23,7 @@ import unicodedata
 ROOT = Path(__file__).resolve().parents[1]
 STANDARD = "docs/plan-and-phase-standard.md"
 WORKFLOW = "docs/build-workflow.md"
+GUIDE = "docs/operating-guide.md"
 AGENTS = "AGENTS.md"
 CODEX_ADAPTER = ".codex/skills/build-phase/SKILL.md"
 CLAUDE_ADAPTER = ".claude/commands/build-phase.md"
@@ -31,6 +32,8 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 CODEX_SKILL_FILES = ("SKILL.md",)
 
 WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
+# The lean operating guide (ledger rows O132 and O133) is pinned so that an edit to it is an owner-merged change to this checker.
+GUIDE_SHA256 = "6d35c9402d22464b9b70761700db0b1b4d603ffcfe696d14b25a93215d90fa17"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -42,7 +45,7 @@ STATES = (
 )
 
 STANDARD_SHA256 = "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd"
-AGENTS_SHA256 = "6da8327bde12c8560b769ffe47a713a79631063fcaa1474ee4d9a482d000eb87"
+AGENTS_SHA256 = "f6e6716a4fa5f0699ec3c7850306a64fe9e959b24af447810cd173f4a80b0005"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.
@@ -309,6 +312,7 @@ def check_standard(errors: list[str]) -> None:
 
 CHECKS = (
     lambda errors: check_pinned(WORKFLOW, WORKFLOW_SHA256, errors),
+    lambda errors: check_pinned(GUIDE, GUIDE_SHA256, errors),
     lambda errors: check_pinned(AGENTS, AGENTS_SHA256, errors),
     lambda errors: check_pinned(STANDARD, STANDARD_SHA256, errors),
     lambda errors: check_pinned(BUNDLE_VALIDATOR, BUNDLE_VALIDATOR_SHA256, errors),
@@ -328,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     STRICT = args == ["--strict"]
     errors: list[str] = []
 
-    for required in (AGENTS, STANDARD, WORKFLOW, *ADAPTERS):
+    for required in (AGENTS, STANDARD, WORKFLOW, GUIDE, *ADAPTERS):
         if not (ROOT / required).is_file():
             errors.append(f"missing required file: {required}")
 
