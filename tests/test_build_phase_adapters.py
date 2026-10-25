@@ -31,7 +31,7 @@ ADAPTERS = load_checker().ADAPTERS
 def contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A scratch copy of the contract files with the checker pointed at it."""
     checker = load_checker()
-    for relative in (checker.AGENTS, checker.STANDARD, checker.WORKFLOW, checker.BUNDLE_VALIDATOR, *checker.ADAPTERS):
+    for relative in (checker.AGENTS, checker.STANDARD, checker.WORKFLOW, checker.GUIDE, checker.BUNDLE_VALIDATOR, *checker.ADAPTERS):
         destination = tmp_path / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, destination)
@@ -810,3 +810,18 @@ def test_bundle_validator_is_pinned_by_hash(contract, capsys, mutate) -> None:
     checker, root = contract
     edit(root, checker.BUNDLE_VALIDATOR, mutate)
     fails(checker, capsys, f"{checker.BUNDLE_VALIDATOR}: differs from the pinned revision")
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda t: t.replace("## 2A. Tier A work", "## 2A. Tier A work (edited)", 1),
+        lambda t: t.replace("Tier A pull request, and the owner's merge", "Tier A pull request, and the agent's merge", 1),
+        lambda t: t + chr(10),
+    ],
+)
+def test_operating_guide_is_pinned_by_hash(contract, capsys, mutate) -> None:
+    # PR 751 reviews (F4, SF-6): an edit to the guide is an edit to this checker, which only the owner merges.
+    checker, root = contract
+    edit(root, checker.GUIDE, mutate)
+    fails(checker, capsys, f"{checker.GUIDE}: differs from the pinned revision")
