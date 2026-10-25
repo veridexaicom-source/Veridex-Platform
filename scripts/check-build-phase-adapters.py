@@ -42,7 +42,7 @@ STATES = (
 )
 
 STANDARD_SHA256 = "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd"
-AGENTS_SHA256 = "6da8327bde12c8560b769ffe47a713a79631063fcaa1474ee4d9a482d000eb87"
+AGENTS_SHA256 = "08b52fcf1d6bc74201bd696520daa76ca45a31978f52b96f613aa702b6741ce8"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.

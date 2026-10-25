@@ -13,6 +13,8 @@ Every material capability must use the standard's six exact cumulative maturity 
 
 Do not reformat immutable historical evidence merely to adopt the template. When a historical plan is superseded or materially revised, create the new version with the canonical scaffold and link to the prior record.
 
+**Lean operating guide.** For Tier B and Tier C work, `docs/operating-guide.md` (ledger row O132) replaces the plan scaffold rule above, the plan approval record in Governing Decisions, the Specified evidence and checkpoint 1 in the Maturity Register, the build procedure in Universal Build Phase, the Tier B adversarial plan review and Planner-model rule in Agent Roles, and the review rounds of the Section 14 hardening loop, until the exception ends (at the latest 2027-01-31 23:59 UTC). Tier A work, every Section 12 trigger and every security-controlling path keep the standard and `docs/build-workflow.md` unchanged. Read the guide before planning or building Tier B or Tier C work, and take the higher tier when unsure.
+
 ## Agent Roles Are Tool-Neutral
 
 Planning, building, review and security review are repository roles, not assignments to a particular vendor, model, subscription, or chat product. A compatible agent running in Codex, Claude Code, Kilo Code, Cursor, Copilot, or another approved harness may perform any agent role when it can read the required repository context and produce the required artifact, except that the planner runs on Claude Opus 5.5 (the plan standard, Section 1). The owner role is human only.
