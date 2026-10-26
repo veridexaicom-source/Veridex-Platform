@@ -101,6 +101,19 @@ Records: `build-review-reviewer-final-2026-10-25.md` (APPROVE WITH NON-MATERIAL 
 
 `UNKNOWN`: how the Auth Service records a delegated token's subject and actor. BS10's fix states the rule; the D98 claims contract must carry both principals before D107 is built.
 
+## Fix round 3 (after the third passes, on the owner's typed reason)
+
+Records: `build-review-reviewer-pass3-2026-10-25.md` (APPROVE WITH NON-MATERIAL FINDINGS, BR15 to BR17 low) and `build-review-security-pass3-2026-10-25.md` (FAIL, BS15 medium). The owner's reason for one more fix and one more Security Reviewer pass is quoted in the PR 754 comment of 2026-10-26 00:30 UTC.
+
+| Finding | Fix |
+| --- | --- |
+| BS15, BR15 (engine-change guard) | The guard covers all four changes: engine off, a ruleset removed, a ruleset replaced or narrowed, and a D111 value looser than its pinned baseline. The rules and settings live in this repository. Before any engine is enabled, D108 puts their paths on the owner-only merge list (a CODEOWNERS entry and a ledger row, both owner-merged). The CI check is a backstop to lean guide 2A.8 and accepts only a ledger row already on the base branch from an earlier pull request. Applied in D108, plan Section 11, sandbox 4b and threat C18. EG75 tests all four changes, including a row that arrives in the same pull request |
+| BR16, BS17 (row 22 and D107 terms) | Access-model row 22 now says current all-match verdict, at or above the ruleset floor, and the delegation chain. D107 says the holder is not in the upload's delegation chain |
+| BS16 (delegation chain carried) | D107: the upload record keeps the full delegation chain from the claims. That needs an addition to the D98 contract before D107 is built; D98 itself is not changed, so IS-0 is untouched. EG74 gains the holder-as-actor and two-agent cases |
+| BR17 (EG75 method) | EG75 names the CI mutation test (static) as the method for the change guard |
+
+**Protected-gate specification (all rounds).** Fix rounds 1 to 3 changed the protected gates EG37, EG69, EG74, EG75 and EG76 at the reviewers' request. The text is a proposal until the owner approves the amended records (lean guide 2A.4).
+
 ## Reviews
 
 Lean guide 2A.5: one Reviewer and one separate Security Reviewer, each a full-context first pass in a fresh session, then a final pass in a fresh session on the head commit. Verdicts are recorded in the pull request and in this folder.

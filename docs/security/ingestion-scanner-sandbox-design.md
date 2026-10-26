@@ -109,10 +109,13 @@ lacks these fields, with `failurePolicy: Fail`. The policy ships with D77.
   internal mirror and verified at load. Zero rules loaded is an error. No YARA
   modules by default; any module is named in an allowlist. Per-rule limits
   apply. Every verdict records every engine and every ruleset digest. The
-  switch that turns the runner off is Git-only. A change to that switch, to the
-  rulesets or to the ClamAV settings below is a Tier A security-control change
-  that only the owner merges, and CI refuses an engine-off or ruleset-removal
-  change unless a ledger row names it (D108).
+  switch that turns the runner off is Git-only. Turning an engine off,
+  removing, replacing or narrowing a ruleset, or setting any ClamAV value below
+  looser than its pinned baseline is a Tier A security-control change that only
+  the owner merges. The rules and settings live in this repository, and their
+  paths go on the owner-only merge list before any engine is enabled. A CI
+  check backs this up: it refuses such a change unless a ledger row naming it is
+  already on the base branch, merged in an earlier pull request (D108).
 - ClamAV settings are pinned in Git: the exceeds-maximum heuristic on,
   `alert-encrypted` on, `clamd` limits no looser than the Go inspection limits,
   `StreamMaxLength` at least the 100 MiB maximum file size, the `Scan*`
