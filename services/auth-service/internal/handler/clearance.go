@@ -103,8 +103,8 @@ func (h *ClearanceHandler) audit(r *http.Request, tenantID uuid.UUID, actor uuid
 }
 
 // SetTenantClearance is PUT /v1/tenant/users/{id}/clearance. A tenant admin
-// sets a user of their own tenant, never above the admin's own
-// max_assignable_level (C1, PS29).
+// sets a user of their own tenant who is not a tenant admin, never above the
+// admin's own max_assignable_level (C1, PS29).
 func (h *ClearanceHandler) SetTenantClearance(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := tenantIDFromClaims(r)
 	if !ok {
@@ -117,6 +117,18 @@ func (h *ClearanceHandler) SetTenantClearance(w http.ResponseWriter, r *http.Req
 	}
 	target, ok := h.userInTenant(w, r, tenantID)
 	if !ok {
+		return
+	}
+	// A tenant admin's levels are set only on the platform path, which
+	// alerts the owner (C1); one tenant admin never sets another's, or their
+	// own (AUTH-D98 build review R1).
+	targetIsAdmin, err := h.clearances.HoldsSystemRole(r.Context(), target.ID, "tenant-admin")
+	if err != nil {
+		middleware.WriteRFC7807(w, http.StatusInternalServerError, "clearance-failed", "could not check the target's roles")
+		return
+	}
+	if targetIsAdmin {
+		middleware.WriteRFC7807(w, http.StatusForbidden, "target-is-tenant-admin", "a tenant admin's clearance is set on the platform path")
 		return
 	}
 	req, cr, _, ok := decodeLevels(w, r)

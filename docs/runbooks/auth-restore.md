@@ -51,6 +51,8 @@ O139). Plan AUTH-D98-B replaces this runbook with an automatic check.
 
 ## Proof
 
-The recovery test `restore_new_columns` (plan annex section 2) shows that
-the new columns, RLS and the epoch rule survive a restore, and that exchange
-stays off until step 4 or 5 is recorded.
+The recovery test `restore_new_columns` (plan annex section 2) is meant to
+show that the new columns, RLS and the epoch rule survive a restore, and that
+exchange stays off until step 4 or 5 is recorded. It has not run yet (AD-G6,
+`docs/evidence/auth-d98-claims/restore-test-plan.md`); until it has, this
+runbook is unproven.

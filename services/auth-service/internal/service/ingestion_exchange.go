@@ -107,6 +107,11 @@ func (s *IngestionExchangeService) Exchange(ctx context.Context, subject *auth.U
 	if err != nil {
 		return nil, ErrExchangeSubjectType
 	}
+	// The system tenant holds platform operators, not tenant content, so
+	// ingestion never sees it as a tenant (AUTH-D98 build review S4).
+	if tenantID == uuid.Nil {
+		return nil, ErrExchangeSubjectInactive
+	}
 
 	user, err := s.userStore.Get(ctx, userID)
 	if err != nil {

@@ -121,15 +121,26 @@ func NormalizeRoleName(name string) string {
 // roles; a count of 0 from a scope that cannot see the rows would be wrong,
 // which is why the caller always runs it in the subject's tenant scope.
 func (s *ClearanceStore) ReservedNameRoleCount(ctx context.Context, tenantID uuid.UUID) (int, error) {
-	names := make([]string, 0, len(reservedRoleNames))
-	for n := range reservedRoleNames {
-		names = append(names, n)
+	// The names are compared in Go, with the same NormalizeRoleName that
+	// Create and Update use: SQL btrim trims spaces only, so a name ending in
+	// a tab would otherwise escape the count (AUTH-D98 build review S2, R6).
+	rows, err := db(ctx, s.pool).Query(ctx,
+		`SELECT name FROM roles WHERE tenant_id = $1 AND tenant_id <> $2`, tenantID, systemTenantID)
+	if err != nil {
+		return 0, fmt.Errorf("count reserved-name roles: %w", err)
 	}
-	var count int
-	if err := db(ctx, s.pool).QueryRow(ctx,
-		`SELECT count(*) FROM roles WHERE tenant_id = $1 AND tenant_id <> $2 AND lower(btrim(name)) = ANY($3::text[])`,
-		tenantID, systemTenantID, names,
-	).Scan(&count); err != nil {
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return 0, fmt.Errorf("count reserved-name roles: %w", err)
+		}
+		if IsReservedRoleName(name) {
+			count++
+		}
+	}
+	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("count reserved-name roles: %w", err)
 	}
 	return count, nil

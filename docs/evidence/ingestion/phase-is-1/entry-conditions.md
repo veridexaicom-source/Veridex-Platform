@@ -46,6 +46,11 @@ still stands.
   60 seconds of clock skew or less. 240 s plus 60 s is the approved 5-minute
   revocation lag. The D98 rule that a revocation applies "on the next read"
   is not met until plan AUTH-D98-B, so IS-1 must not claim it.
+- **Requirement on IS-1 (D16): audience and token ID.** The amended D98 v1
+  schema leaves `aud` and `jti` optional, because the v1 compatibility guard
+  forbids adding a required field. The schema alone therefore does not bind a
+  token to ingestion. Ingestion's verifier must check the signature, require
+  `aud` to be `ingestion`, and require a non-empty `jti`.
 - **Not issued yet.** The approver roles, agent principals and any clearance
   above `internal` wait for plan AUTH-D98-C (OD-7).
 

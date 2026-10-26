@@ -73,3 +73,46 @@ Local checks: `go build`, `go vet` (with and without `-tags integration`) and `g
 ## Builder fix after the RLS guard fixture (2026-10-26)
 
 An independent gate-test implementer added `user_clearances` rows to the RLS guard's `seedTenantGraph` (1e9ef8ea). The guard then showed that the tenant-check trigger, which fires before RLS, refused a cross-tenant insert with its own error instead of the policy's 42501. The trigger now leaves a row outside the writer's scope to RLS and checks only rows that RLS would admit. Locally on a fresh database: `internal/store` passes (RLS guard included), all 20 AUTH-D98 gate tests pass, and a probe in tenant A's scope that labels a tenant-B user as tenant A is still refused by the trigger.
+
+## Build review round 1: fixes (2026-10-26)
+
+First passes on `040adc72`: Reviewer CHANGES REQUIRED (`build-review-reviewer-pass1-2026-10-26.md`), Security Reviewer APPROVE WITH FIXES (`build-review-security-pass1-2026-10-26.md`). One fix round:
+
+| Finding | Fix or record |
+| --- | --- |
+| R1 | `SetTenantClearance` refuses a target that holds the system `tenant-admin` role, self included (403 `target-is-tenant-admin`). Open for the planner or owner: a tenant admin can still set a plain user's levels (up to their own limit), and a superadmin can later promote that user. Closing that changes C1, so it is not done here. |
+| R2 | Gate-test implementer provenance, below. |
+| R3 | Recorded as a hard precondition of deployment, below. The audit entry stays best-effort like the other admin paths; the alert signal is the in-process counter, which is incremented before the audit write. |
+| R4, S5 | The IS-1 entry conditions now require ingestion's verifier to check the signature, `aud = ingestion` and a non-empty `jti`. No owner record accepts the change of C7's "required" to optional; the owner decides it (2A.3). |
+| R5 | For the gate-test implementer (an AD-G1 case that reaches the count). |
+| R6, S2 | `ReservedNameRoleCount` now compares in Go with `NormalizeRoleName`, the same rule as Create and Update. Open: zero-width and lookalike names are not refused; tokens are unaffected because they use system rows by exact name. |
+| R7 | Rollback note corrected below. |
+| R8 | The runbook now says the restore test has not run and the runbook is unproven. |
+| R9 | Open, low: the granter's limit is read outside the write transaction, and exchange reads are separate statements. |
+| R10 | No change. |
+| S1 | Login and impersonation tokens now take a reserved role name (`superadmin`, `tenant-admin`, the D98 names) only from the system tenant's own `is_system` row (`store.IssuableInToken`), so `admin:*` and `TenantAdminGuard` no longer trust a tenant-owned row with that name. Open: whether such a row exists in production needs an owner-authorized tenant-data read; after this fix it would grant nothing. |
+| S3 | Config refuses to start if `AUDIENCE`, `TEMPORAL_TOKEN_AUDIENCE` or `WORKLOAD_IDENTITY_AUDIENCE` is `ingestion`. The deployed values are `auth.veridexeai.com`, `temporal-frontend` and `veridex-auth`. |
+| S4 | Exchange refuses a system-tenant subject. |
+| S6 | Every migration 042 function sets `search_path = pg_catalog, public`. |
+| S7, S8 | Recorded; S8: only the owner merges (the PR changes `.github/`). |
+
+Local checks after the fixes: `go build`, `go vet` (both tag sets) and unit tests pass; on a fresh database the integration suites of `internal/store`, `internal/service`, `internal/handler`, `internal/middleware` and `internal/router` pass, including every AUTH-D98 gate test and the RLS guard.
+
+### Gate-test implementer provenance (R2)
+
+Both gate-test commits were made by subagents spawned by the builder session (`97954d89-50f7-489e-b094-a30ebf436a60`). Each was a fresh general-purpose agent, not a fork, so it started without the builder's conversation, and each ran on `claude-opus-5-5` (model IDs counted in its transcript):
+
+| Commit | Content | Subagent |
+| --- | --- | --- |
+| `42377f9e` | AD-G1 to AD-G5, the EG4 fixtures, the restore test plan | `agent-ad5b56bdacff43971` |
+| `1e9ef8ea` | `user_clearances` rows in the RLS guard | `agent-a3a5d47a2fb56a495` |
+
+Neither is the builder, the Reviewer (`agent-a663b6d45a8b11cdb`) or the Security Reviewer (`agent-afa63a90c42a9849a`). All share the same model and the same parent session; whether that is independent enough for 2A.4 is the owner's call.
+
+### Deployment precondition (R3)
+
+The clearance and `department-admin` endpoints are not behind the exchange flag, so they go live with the image. The vmalert rule on `auth_platform_clearance_set_total` must ship in the same sync as the image. Authorization 2 must name both; deploying the image without the rule leaves row O138's compensating control absent.
+
+### Rollback note (R7)
+
+Reverting the image does not stop migration 042's epoch triggers: they keep writing `user_clearances`. Every write is tenant-matched under RLS, and the old image never reads the table, so no failure is known. The plan's "a reverted image ignores the new columns" is true only of the application.

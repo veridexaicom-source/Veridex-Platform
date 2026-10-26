@@ -26,7 +26,8 @@
 -- triggers and the extra system role.
 
 CREATE FUNCTION auth_level_rank(p_level text) RETURNS integer
-    LANGUAGE sql IMMUTABLE STRICT AS $$
+    LANGUAGE sql IMMUTABLE STRICT
+    SET search_path = pg_catalog, public AS $$
     SELECT array_position(ARRAY['public', 'internal', 'confidential', 'restricted', 'executive_only'], p_level) - 1
 $$;
 
@@ -53,7 +54,8 @@ CREATE INDEX idx_user_clearances_tenant ON user_clearances (tenant_id);
 -- this BEFORE trigger and refuses it with the policy's own error; the check
 -- here covers rows that RLS would admit.
 CREATE FUNCTION auth_user_clearances_tenant_check() RETURNS trigger
-    LANGUAGE plpgsql AS $$
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog, public AS $$
 BEGIN
     IF current_setting('app.platform_scope', true) IS DISTINCT FROM 'all'
        AND NEW.tenant_id IS DISTINCT FROM NULLIF(current_setting('app.current_tenant_id', true), '')::uuid THEN
@@ -83,7 +85,8 @@ CREATE POLICY platform_scope ON user_clearances
 -- auth_bump_revocation_epoch raises one user's epoch, creating the row (at the
 -- public defaults) if the user has none yet.
 CREATE FUNCTION auth_bump_revocation_epoch(p_user_id uuid, p_tenant_id uuid) RETURNS void
-    LANGUAGE sql AS $$
+    LANGUAGE sql
+    SET search_path = pg_catalog, public AS $$
     INSERT INTO user_clearances (user_id, tenant_id, revocation_epoch)
     VALUES (p_user_id, p_tenant_id, 1)
     ON CONFLICT (user_id) DO UPDATE
@@ -91,7 +94,8 @@ CREATE FUNCTION auth_bump_revocation_epoch(p_user_id uuid, p_tenant_id uuid) RET
 $$;
 
 CREATE FUNCTION auth_users_epoch_trigger() RETURNS trigger
-    LANGUAGE plpgsql AS $$
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog, public AS $$
 BEGIN
     PERFORM auth_bump_revocation_epoch(NEW.id, NEW.tenant_id);
     RETURN NULL;
@@ -107,7 +111,8 @@ CREATE TRIGGER trg_users_revocation_epoch
     EXECUTE FUNCTION auth_users_epoch_trigger();
 
 CREATE FUNCTION auth_user_roles_epoch_trigger() RETURNS trigger
-    LANGUAGE plpgsql AS $$
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog, public AS $$
 DECLARE
     v_tenant uuid;
 BEGIN
@@ -127,7 +132,8 @@ CREATE TRIGGER trg_user_roles_revocation_epoch
     EXECUTE FUNCTION auth_user_roles_epoch_trigger();
 
 CREATE FUNCTION auth_tenants_epoch_trigger() RETURNS trigger
-    LANGUAGE plpgsql AS $$
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog, public AS $$
 BEGIN
     INSERT INTO user_clearances (user_id, tenant_id, revocation_epoch)
     SELECT u.id, u.tenant_id, 1 FROM users u WHERE u.tenant_id = NEW.id

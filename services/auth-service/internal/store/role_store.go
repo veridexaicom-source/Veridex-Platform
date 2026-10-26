@@ -72,6 +72,15 @@ func IsReservedRoleName(name string) bool {
 	return reservedRoleNames[NormalizeRoleName(name)]
 }
 
+// IssuableInToken reports whether role r may put its name in a token. A
+// reserved name (superadmin, tenant-admin and the D98 names) counts only on
+// the system tenant's own is_system row, so a tenant-owned row carrying one,
+// for example a role renamed before Update refused it, grants nothing
+// (AUTH-D98 build review S1).
+func IssuableInToken(r model.Role) bool {
+	return !IsReservedRoleName(r.Name) || (r.TenantID == systemTenantID && r.IsSystem)
+}
+
 // isD98RoleName reports whether name, normalized, is an ingestion D98 role
 // name. No API path may create one in any tenant, the system tenant
 // included: migration 042 seeds the one system department-admin row, and
