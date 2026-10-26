@@ -56,3 +56,19 @@ First passes on `45274159`: Reviewer APPROVE WITH FIXES (`build-review-rev9-revi
 | R9-5, R9-6, R9-7 | Recorded; R9-7 is decided by row O141 (PR 762), binding when the owner merges it. |
 
 Local checks after the fixes: build, vet (both tag sets) pass; on a fresh database the store, service, handler, middleware and router integration suites pass, including all 28 AUTH-D98 gate tests.
+
+## Final review passes (2026-10-26)
+
+Final full-context passes on `9ca4bc11` (CI green), each in a fresh session: Reviewer APPROVE (`build-review-rev9-reviewer-final-2026-10-26.md`), Security Reviewer APPROVE (`build-review-rev9-security-final-2026-10-26.md`). Two passes per role, within 2A.5. No code changed after `9ca4bc11`, so the merge head's code is the code both final passes reviewed; later commits add review records only.
+
+| Finding | Decision |
+| --- | --- |
+| F9-1 | Fixed: the PR description now states the gate-test results and the fix round. |
+| T9-1 | Open, low: `SetForTarget` should refuse an unknown rule value (a `default:` case). No caller passes one. Next Auth Service change. |
+| T9-2 | Open, info: align migration 042's functions to `pg_temp` last in a later migration. |
+| T9-3, F9-2 | Open, info, for the gate-test implementer: a case pinning `Set`'s strict default, and the two stale mutation comments. |
+| T9-4 | Open, info: renaming or deleting the system `tenant-admin` role makes every `user_roles` write fail (with R9-4); block rename and delete of system roles in the T1/F1 role-authority fix. |
+| F9-3 | Open, info: map a foreign-key violation on role assignment to 404. |
+| F9-4 | The owner merges PR 762 (row O141) before or with this PR. |
+
+Follow-ups gathered for the next Auth Service change: R9-1, T9-1, T9-2, T9-3, T9-4, F9-2, F9-3, together with T1, F1 and `seed-admin.sh` (role authority by row, not by name).
