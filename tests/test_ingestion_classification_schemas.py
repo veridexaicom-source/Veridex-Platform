@@ -231,11 +231,43 @@ def test_claims_reject_unknown_values_and_extras() -> None:
     assert not valid("claims", claims(is_admin=True))
 
 
-@pytest.mark.parametrize("role", ["classification-approver", "break-glass-approver"])
+@pytest.mark.parametrize("role", ["classification-approver", "break-glass-approver", "scan-exception-approver"])
 def test_an_agent_can_never_hold_an_approver_role(role: str) -> None:
     assert not valid("claims", claims(actor_type="agent", roles=[role]))
     assert valid("claims", claims(actor_type="agent", roles=["department-admin"]))
     assert valid("claims", claims(actor_type="user", roles=[role]))
+
+
+# --- AUTH-D98 amendment (plan AUTH-D98 rev 8, C7; IS-0 EG4 re-run) --------
+# Written by the AUTH-D98 independent gate-test implementer (lean operating
+# guide 2A.4), not by the builder.
+
+def test_auth_d98_ingestion_token_shape_is_valid() -> None:
+    issued = claims(aud="ingestion", jti="j-1", max_assignable_level="public", roles=["department-admin"], iat=1000, exp=1240)
+    assert valid("claims", issued)
+    assert valid("claims", {**issued, "aud": ["ingestion"]})
+    assert valid("claims", claims(roles=["scan-exception-approver"]))
+
+
+@pytest.mark.parametrize("aud", ["other", "Ingestion", "", ["other"], ["ingestion", "other"], [], ["ingestion", "ingestion"], 7, None])
+def test_auth_d98_aud_other_than_ingestion_is_rejected(aud) -> None:
+    assert not valid("claims", claims(aud=aud, jti="j-1"))
+
+
+@pytest.mark.parametrize("jti", ["", 7, None, ["j-1"]])
+def test_auth_d98_jti_must_be_a_non_empty_string(jti) -> None:
+    assert not valid("claims", claims(aud="ingestion", jti=jti))
+
+
+@pytest.mark.parametrize("roles", [["scan-exception-approver"], ["department-admin", "scan-exception-approver"]])
+def test_auth_d98_scan_exception_approver_is_rejected_for_an_agent(roles) -> None:
+    assert not valid("claims", claims(actor_type="agent", aud="ingestion", jti="j-1", roles=roles))
+    assert valid("claims", claims(actor_type="user", aud="ingestion", jti="j-1", roles=roles))
+
+
+def test_auth_d98_role_names_stay_closed() -> None:
+    for role in ("superadmin", "tenant-admin", "Department-Admin", "scan_exception_approver"):
+        assert not valid("claims", claims(roles=[role]))
 
 
 def test_external_model_agent_is_capped_at_internal() -> None:

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -415,6 +416,12 @@ func (h *TenantAdminHandler) UpdateRole(w http.ResponseWriter, r *http.Request) 
 	}
 	updated, err := h.roleStore.Update(r.Context(), role.ID, &req)
 	if err != nil {
+		if errors.Is(err, store.ErrReservedRoleName) {
+			// A rename to a reserved name (superadmin, tenant-admin or a D98
+			// role): refused since AUTH-D98 C6, see reservedRoleNames.
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "reserved-role-name", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "update-failed", err.Error())
 		return
 	}

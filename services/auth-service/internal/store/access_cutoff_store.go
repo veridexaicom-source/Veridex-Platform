@@ -52,6 +52,24 @@ func (s *TokenStore) RecordAccessCutoff(ctx context.Context, userID uuid.UUID, c
 	return nil
 }
 
+// AccessCutoffFor returns userID's cutoff, read from the durable record
+// itself rather than Redis's copy, and whether one exists. Ingestion token
+// exchange (plan AUTH-D98, C5) refuses a subject token issued at or before
+// it. A read error is returned, never treated as "no cutoff".
+func (s *TokenStore) AccessCutoffFor(ctx context.Context, userID uuid.UUID) (time.Time, bool, error) {
+	var cutoff time.Time
+	err := db(ctx, s.pool).QueryRow(ctx,
+		`SELECT cutoff_at FROM access_token_cutoffs WHERE user_id = $1`, userID,
+	).Scan(&cutoff)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("read access-token cutoff: %w", err)
+	}
+	return cutoff, true, nil
+}
+
 // ActiveAccessCutoffs lists every cutoff that still covers an unexpired
 // token. Called under platform scope, to rebuild Redis.
 func (s *TokenStore) ActiveAccessCutoffs(ctx context.Context, now time.Time) ([]AccessCutoff, error) {

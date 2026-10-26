@@ -50,7 +50,7 @@ jobs:
     name: Test (unit + integration, -race)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea # 16-alpine
@@ -113,7 +113,7 @@ jobs:
       # -p 1: integration tests share one database and one audit chain.
       # The TLS Redis variables are set only here, after the TLS server
       # exists; earlier steps skip that test.
-      - run: go test -race -tags integration -count=1 -p 1 -timeout 25m ./...
+      - run: go test -race -tags integration -count=1 -p 1 -timeout 40m ./...
         env:
           TEST_REDIS_TLS_ADDR: localhost:16380
           TEST_REDIS_TLS_CA: /tmp/redistls/ca.crt

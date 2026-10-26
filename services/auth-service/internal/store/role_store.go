@@ -46,17 +46,69 @@ var systemTenantID = uuid.MustParse("00000000-0000-0000-0000-000000000000")
 // self-assigned (role-to-user assignment is a SEPARATE, AdminGuard-gated
 // platform action), but any downstream consumer trusting the bare name
 // string would misclassify a holder of it as platform-domain authority.
+//
+// The ingestion D98 role names are reserved the same way (plan AUTH-D98,
+// C6), and every name is compared case-folded and trimmed
+// (NormalizeRoleName). The check runs on Update as well as Create: before
+// AUTH-D98 a rename skipped it, so a tenant admin could rename a held
+// custom role to "superadmin" and its holders got admin:* at their next
+// login (found by the AUTH-D98 plan review, PS2).
 var reservedRoleNames = map[string]bool{
-	"superadmin":   true,
-	"tenant-admin": true,
+	"superadmin":              true,
+	"tenant-admin":            true,
+	"classification-approver": true,
+	"break-glass-approver":    true,
+	"scan-exception-approver": true,
+	"department-admin":        true,
 }
 
 // ErrReservedRoleName is returned when a caller outside the system tenant
-// attempts to create a role using one of reservedRoleNames.
+// attempts to create a role using one of reservedRoleNames, or any caller
+// attempts to rename a role to one.
 var ErrReservedRoleName = errors.New("role name is reserved for system-tenant roles")
 
+// IsReservedRoleName reports whether name, normalized, is reserved.
+func IsReservedRoleName(name string) bool {
+	return reservedRoleNames[NormalizeRoleName(name)]
+}
+
+// IssuableInToken reports whether role r may put its name in a token. A
+// reserved name (superadmin, tenant-admin and the D98 names) counts only on
+// the system tenant's own is_system row, so a tenant-owned row carrying one,
+// for example a role renamed before Update refused it, grants nothing
+// (AUTH-D98 build review S1).
+func IssuableInToken(r model.Role) bool {
+	return !IsReservedRoleName(r.Name) || (r.TenantID == systemTenantID && r.IsSystem)
+}
+
+// isD98RoleName reports whether name, normalized, is an ingestion D98 role
+// name. No API path may create one in any tenant, the system tenant
+// included: migration 042 seeds the one system department-admin row, and
+// the approver roles wait for plan AUTH-D98-C (C6, OD-7). Found by the
+// AUTH-D98 gate tests (AD-G1): a superadmin, whose own tenant is the system
+// tenant, could otherwise create and grant them.
+func isD98RoleName(name string) bool {
+	n := NormalizeRoleName(name)
+	for _, d := range D98RoleNames {
+		if n == d {
+			return true
+		}
+	}
+	return false
+}
+
+// approverRoleNames are the D98 approver roles: never grantable in this plan.
+var approverRoleNames = map[string]bool{
+	"classification-approver": true,
+	"break-glass-approver":    true,
+	"scan-exception-approver": true,
+}
+
+// ErrRoleNotGrantable refuses assigning an approver role (AUTH-D98 C6).
+var ErrRoleNotGrantable = errors.New("role cannot be granted until plan AUTH-D98-C")
+
 func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateRoleRequest) (*model.Role, error) {
-	if reservedRoleNames[req.Name] && tenantID != systemTenantID {
+	if isD98RoleName(req.Name) || (IsReservedRoleName(req.Name) && tenantID != systemTenantID) {
 		return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, req.Name)
 	}
 
@@ -143,6 +195,9 @@ func (s *RoleStore) Update(ctx context.Context, id uuid.UUID, req *model.UpdateR
 	}
 
 	if req.Name != nil {
+		if IsReservedRoleName(*req.Name) {
+			return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, *req.Name)
+		}
 		role.Name = *req.Name
 	}
 	if req.Description != nil {
@@ -220,6 +275,18 @@ func (s *RoleStore) RemovePermission(ctx context.Context, roleID, permissionID u
 }
 
 func (s *RoleStore) AssignToUser(ctx context.Context, userID, roleID uuid.UUID) error {
+	// An approver role is never granted, whatever row carries the name
+	// (AUTH-D98 C6). An unreadable role is refused too.
+	var name string
+	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT name FROM roles WHERE id = $1`, roleID).Scan(&name); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("role not found")
+		}
+		return fmt.Errorf("failed to read role: %w", err)
+	}
+	if approverRoleNames[NormalizeRoleName(name)] {
+		return fmt.Errorf("%w: %q", ErrRoleNotGrantable, name)
+	}
 	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO user_roles (user_id, role_id)
 		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,

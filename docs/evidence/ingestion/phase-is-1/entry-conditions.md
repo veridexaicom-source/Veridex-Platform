@@ -31,6 +31,29 @@ decided by this update: ledger row O32 records that the unit 51 evidence exists 
 leaves that decision open. Ingestion adds no real tenant content before Phase IS-8,
 so that question does not block it.
 
+## Update 2026-10-26
+
+Recorded by the AUTH-D98 build. It does not change the record above. Plan
+AUTH-D98 (`docs/evidence/auth-d98-claims/plan.md`, revision 8, approved
+2026-10-26 in PR 757) adds the D98 claims to the Auth Service. The build is in
+progress and not yet merged. Until it is merged and deployed, section 2 below
+still stands.
+
+- **Token lifetime: decided (OD-3).** Ingestion gets its own tokens through
+  `POST /v1/token/exchange`, with audience `ingestion` and at most 240 seconds
+  between `iat` and `exp`. Other audiences keep the 15-minute token.
+- **Requirement on IS-1 (D16).** Ingestion verifies these tokens with
+  60 seconds of clock skew or less. 240 s plus 60 s is the approved 5-minute
+  revocation lag. The D98 rule that a revocation applies "on the next read"
+  is not met until plan AUTH-D98-B, so IS-1 must not claim it.
+- **Requirement on IS-1 (D16): audience and token ID.** The amended D98 v1
+  schema leaves `aud` and `jti` optional, because the v1 compatibility guard
+  forbids adding a required field. The schema alone therefore does not bind a
+  token to ingestion. Ingestion's verifier must check the signature, require
+  `aud` to be `ingestion`, and require a non-empty `jti`.
+- **Not issued yet.** The approver roles, agent principals and any clearance
+  above `internal` wait for plan AUTH-D98-C (OD-7).
+
 ## 1. Auth Service maturity
 
 The plan's Section 2 requires the Auth Service and its tenant and user identity

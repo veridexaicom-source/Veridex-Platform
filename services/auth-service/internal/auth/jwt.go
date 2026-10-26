@@ -42,6 +42,11 @@ type UserClaims struct {
 	// record both, never just the target (see middleware.ImpersonationAudit).
 	ActorUserID            string `json:"actor_user_id,omitempty"`
 	ImpersonationSessionID string `json:"impersonation_session_id,omitempty"`
+
+	// TokenType is "internal_service" on a MintServiceToken token and empty
+	// on a user token. Ingestion token exchange refuses a service token as
+	// its subject (plan AUTH-D98, C5).
+	TokenType string `json:"token_type,omitempty"`
 }
 
 func (s *JWTService) ValidateToken(ctx context.Context, tokenStr string) (*UserClaims, error) {
@@ -101,7 +106,10 @@ func (s *JWTService) ValidateToken(ctx context.Context, tokenStr string) (*UserC
 		tenantID = v
 	}
 
-	var actorUserID, impersonationSessionID string
+	var actorUserID, impersonationSessionID, tokenType string
+	if v, ok := privateClaims["token_type"].(string); ok {
+		tokenType = v
+	}
 	if v, ok := privateClaims["actor_user_id"].(string); ok {
 		actorUserID = v
 	}
@@ -123,6 +131,7 @@ func (s *JWTService) ValidateToken(ctx context.Context, tokenStr string) (*UserC
 		Audience:               token.Audience(),
 		ActorUserID:            actorUserID,
 		ImpersonationSessionID: impersonationSessionID,
+		TokenType:              tokenType,
 	}
 
 	return claims, nil

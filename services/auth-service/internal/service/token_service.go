@@ -437,10 +437,13 @@ func (s *TokenService) GenerateTokenPair(ctx context.Context, userID uuid.UUID, 
 		roles = []model.Role{}
 	}
 
-	roleNames := make([]string, len(roles))
+	roleNames := make([]string, 0, len(roles))
 	scopes := make([]string, 0, len(roles))
-	for i, r := range roles {
-		roleNames[i] = r.Name
+	for _, r := range roles {
+		if !store.IssuableInToken(r) {
+			continue
+		}
+		roleNames = append(roleNames, r.Name)
 		switch r.Name {
 		// The seeded platform-admin role is "superadmin" (004_seed_data), not
 		// "admin" — the old case "admin" branch was unreachable, which left
@@ -543,10 +546,13 @@ func (s *TokenService) GenerateImpersonationTokenPair(ctx context.Context, actor
 	if err != nil {
 		roles = []model.Role{}
 	}
-	roleNames := make([]string, len(roles))
+	roleNames := make([]string, 0, len(roles))
 	scopes := make([]string, 0, len(roles))
-	for i, r := range roles {
-		roleNames[i] = r.Name
+	for _, r := range roles {
+		if !store.IssuableInToken(r) {
+			continue
+		}
+		roleNames = append(roleNames, r.Name)
 		switch r.Name {
 		case "superadmin":
 			scopes = append(scopes, "admin:*")

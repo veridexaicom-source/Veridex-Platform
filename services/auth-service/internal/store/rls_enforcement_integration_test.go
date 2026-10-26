@@ -111,6 +111,8 @@ func seedTenantGraph(ctx context.Context, t *testing.T, owner *pgxpool.Pool, lic
 		{`INSERT INTO tenant_impersonation_sessions (tenant_id, actor_user_id, target_user_id, reason, expires_at, audit_ref)
 		  VALUES ($1, $2, $2, 'rls test', now() + interval '1 hour', $3)`, []any{g.tenant, g.user, uuid.New()}},
 		{`INSERT INTO tenant_state_transitions (tenant_id, from_state, to_state, transitioned_by) VALUES ($1, 'active', 'suspended', $2)`, []any{g.tenant, g.user}},
+		// Non-default levels, so a leaked row is visible (AUTH-D98 AD-G5).
+		{`INSERT INTO user_clearances (user_id, tenant_id, clearance_level, max_assignable_level, revocation_epoch) VALUES ($1, $2, 'internal', 'public', 1)`, []any{g.user, g.tenant}},
 	}
 	for _, s := range stmts {
 		if _, err := owner.Exec(ctx, s.sql, s.args...); err != nil {

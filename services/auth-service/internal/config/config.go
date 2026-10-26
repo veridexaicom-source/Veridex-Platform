@@ -31,6 +31,13 @@ type Config struct {
 	TokenTTL        time.Duration `envconfig:"TOKEN_TTL" default:"15m"`
 	RefreshTokenTTL time.Duration `envconfig:"REFRESH_TOKEN_TTL" default:"720h"`
 
+	// IngestionTokenExchangeEnabled serves POST /v1/token/exchange, which mints
+	// 240-second ingestion-audience tokens carrying the D98 claims (plan
+	// AUTH-D98, C5). A Git-only flag, off by default; turning it off is the
+	// rollback, and the auth restore runbook turns it off before restored pods
+	// start (docs/runbooks/auth-restore.md).
+	IngestionTokenExchangeEnabled bool `envconfig:"INGESTION_TOKEN_EXCHANGE_ENABLED" default:"false"`
+
 	RBACCacheTTL time.Duration `envconfig:"RBAC_CACHE_TTL" default:"5m"`
 
 	AuditHMACKey string `envconfig:"AUDIT_HMAC_KEY" required:"true"`
@@ -282,6 +289,18 @@ func Load() (*Config, error) {
 	if cfg.ReauthAttemptWindow < time.Second {
 		return nil, fmt.Errorf("REAUTH_ATTEMPT_WINDOW must be at least 1s, got %s", cfg.ReauthAttemptWindow)
 	}
+	// "ingestion" is the audience only the token exchange mints (plan
+	// AUTH-D98). If any other audience were set to it, ValidateToken would
+	// accept ingestion tokens on every route (AUTH-D98 build review S3).
+	for name, aud := range map[string]string{
+		"AUDIENCE":                   cfg.Audience,
+		"TEMPORAL_TOKEN_AUDIENCE":    cfg.TemporalTokenAudience,
+		"WORKLOAD_IDENTITY_AUDIENCE": cfg.WorkloadIdentityAudience,
+	} {
+		if strings.TrimSpace(aud) == ingestionAudience {
+			return nil, fmt.Errorf("%s must not be %q: that audience is reserved for the ingestion token exchange", name, ingestionAudience)
+		}
+	}
 	if cfg.WorkloadIdentityEnabled() {
 		if !strings.HasPrefix(cfg.WorkloadIdentityJWKSURL, "https://") {
 			return nil, fmt.Errorf("WORKLOAD_IDENTITY_JWKS_URL must be https")
@@ -303,6 +322,10 @@ func Load() (*Config, error) {
 	}
 	return &cfg, nil
 }
+
+// ingestionAudience mirrors service.IngestionAudience (config cannot import
+// service).
+const ingestionAudience = "ingestion"
 
 // validateTemporalClient fails the boot on a half-configured Temporal
 // client: with TEMPORAL_HOST set, every call needs TLS and a token the
