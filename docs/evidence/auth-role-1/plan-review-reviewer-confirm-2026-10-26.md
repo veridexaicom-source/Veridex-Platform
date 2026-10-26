@@ -14,4 +14,4 @@
 | AR-C3 | Low | System-tenant custom roles can still be assigned across tenants and match ACL role principals by name. | Allow cross-tenant assignment only for system-tenant `is_system` rows; S1 counts existing cross-tenant rows. |
 | AR-C4 | Info | One normalization function for every name check. | NFKC, case folding and Unicode trimming for all predicates. |
 
-The checkout was blocked by a git index lock held by another process, so the reviewer read the plan with `git show 6d97f0ff:docs/plans/auth-role-1.md`.
+The checkout was blocked by a git index lock held by another process, so the reviewer read the plan with `git show 6d97f0ff:docs/evidence/auth-role-1/plan.md`.

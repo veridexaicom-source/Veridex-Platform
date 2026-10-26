@@ -26,3 +26,7 @@ The build must meet each item; the build review checks them.
 | AR-C8 | Info | The rewritten AD-G4 case seeds the cross-tenant non-system role with raw SQL, since R3 refuses it through the API. |
 | AR-Q10 | Info | Contract recorded: a backend splits an `X-Roles` element at the first `:` (seeded `gate:1:approve` needs it). |
 | AR-Q16 | Info | Temporal reads its own `permissions` claim under a separate audience; that it ignores `X-Roles` and auth-audience tokens is ASSUMED (configured outside this repository). |
+
+## Plan file location
+
+The plan moved from `docs/plans/auth-role-1.md` to `docs/evidence/auth-role-1/plan.md` after the confirm, because `scripts/lint-plan-template.py` holds `docs/plans/` to the standard's full scaffold, which lean guide 2A plans do not use (the AUTH-D98 plan lives in its evidence folder for the same reason). The content is unchanged: the file's git blob is `f928dcd7b508e3912878d66f1aefac3b28446f9a` at `943fb9c5` and after the move.
