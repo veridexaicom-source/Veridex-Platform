@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (the rows marked v0.15) waits for the owner's typed approval. The rest was partially approved as provisional |
+| Status | `PARTIALLY APPROVED` as provisional: the v0.15 amendment was approved by Daniel Gessel (`gesseld`) on 2026-10-26, by typed message naming pull request 754 and `bb287248906aae71042456d79eec42fb5d1c53fc` (https://github.com/veridexaicom-source/Veridex-Platform/pull/754#issuecomment-6406046552) (the rows marked v0.15, as provisional values) |
 | Deliverable | D6 of the Enterprise Ingestion Service plan |
 | Approver | Daniel Gessel (`gesseld`), 2026-10-02, under the sole-operator exception in `ingestion-access-model.md` |
 | Rule | Values are provisional and re-baselined from measurements at EG43 and confirmed at EG59 |

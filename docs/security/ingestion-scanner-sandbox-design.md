@@ -5,7 +5,7 @@
 | Threat | C10 in `ingestion-threat-model.md`: a hostile file exploits the scanner or the inspection code and reaches data or the cluster |
 | Deliverables | Informs D37 (scanner worker), D38 (quarantine isolation), D69 (network policies), D77 (manifests), D108 (second engine), D111 (ClamAV settings) |
 | Gate | EG72 (containment test) |
-| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (section 4b, YARA runner and pinned ClamAV settings) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve C10 and G3". Design only; nothing is built or tested. |
+| Status | `APPROVED`: the v0.15 amendment was approved by Daniel Gessel (`gesseld`) on 2026-10-26, by typed message naming pull request 754 and `bb287248906aae71042456d79eec42fb5d1c53fc` (https://github.com/veridexaicom-source/Veridex-Platform/pull/754#issuecomment-6406046552) (section 4b, YARA runner and pinned ClamAV settings). The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve C10 and G3". Design only; nothing is built or tested. |
 | Evidence label | Design. Nothing here has been built or tested. |
 
 ## Goal

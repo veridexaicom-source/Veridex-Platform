@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (release rule and appeal) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". The advisory review in Review history is evidence, not the approval. |
+| Status | `APPROVED`: the v0.15 amendment was approved by Daniel Gessel (`gesseld`) on 2026-10-26, by typed message naming pull request 754 and `bb287248906aae71042456d79eec42fb5d1c53fc` (https://github.com/veridexaicom-source/Veridex-Platform/pull/754#issuecomment-6406046552) (release rule and appeal). The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". The advisory review in Review history is evidence, not the approval. |
 | Deliverable | D1 of the Enterprise Ingestion Service plan |
 | Source | Originally moved from plan Sections 8.1 and 8.2; maintained here |
 
