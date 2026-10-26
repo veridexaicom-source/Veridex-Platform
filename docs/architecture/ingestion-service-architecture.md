@@ -104,11 +104,15 @@ names `RETRY_WAIT` and `RECONCILIATION_REQUIRED` in other documents mean the
   older), (b) cites every detection in that verdict, each with the reason
   "false positive", and (c) is made by a holder of the `scan-exception-approver`
   role, issued by the Auth Service, who is not an agent and not the uploader, with
-  the level's clearance from Confidential up. It is refused if any detection is a
+  the level's clearance from Confidential up. The verdict must have been made
+  with all-match scanning on (D111). It is refused if any detection is a
   `Heuristics.*` name, a Go inspection rejection, or not a named signature. At
-  Public and Internal an unexpired, unrevoked allowlist entry for the same
-  tenant, level and hash may serve as that disposition by reference (OD-4b);
-  above Internal every document needs its own disposition.
+  Public and Internal only, allowlist entries may serve as that disposition by
+  reference (OD-4b), and only when every detection of the current verdict is
+  matched by name by an unexpired, unrevoked entry for the same tenant, level
+  and hash, at or above the entry's ruleset floor, and no matching entry was
+  created by the uploader of this document (checked at the time of use). Above
+  Internal every document needs its own disposition.
 - **Appeal (D107).** The uploader may file one appeal per document. It carries
   state only and suspends the retention move from `QUARANTINED` to
   `QUARANTINED_FINAL` until a disposition, for at most 90 days. At that limit the

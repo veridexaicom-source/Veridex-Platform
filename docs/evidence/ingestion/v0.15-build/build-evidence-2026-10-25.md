@@ -56,7 +56,7 @@ Command, from the repository root on the build branch with the working tree hold
 - EG8: PASS
 - Phase IS-0 audit: FAIL
 
-**Reading.** The failures are expected. The amended records are `PROPOSED` until the owner approves them. The audit script also hard-codes the v0.14 counts (86 threats, 22 boundaries, 58 rows). Under lean guide 2A.4 the builder does not edit a gate test, so updating those counts to 90, 24 and 62 is work for an independent gate-test implementer, after the owner approves the amended records. Until then, IS-0 EG2, EG3 and EG6 do not pass on the amended text. IS-0 stays closed on its retained 2026-10-03 evidence for v0.14, which this change does not rewrite.
+**Reading.** EG5 and EG63 also pass only because the script does not check the status of D6 and D96, which are now `PROPOSED` too; by their own wording they do not hold until the owner re-approves those records (finding BR4). The listed failures are expected. The amended records are `PROPOSED` until the owner approves them. The audit script also hard-codes the v0.14 counts (86 threats, 22 boundaries, 58 rows). Under lean guide 2A.4 the builder does not edit a gate test, so updating those counts to 90, 24 and 62 is work for an independent gate-test implementer, after the owner approves the amended records. Until then, IS-0 EG2, EG3 and EG6 do not pass on the amended text. IS-0 stays closed on its retained 2026-10-03 evidence for v0.14, which this change does not rewrite.
 
 ## Validators run on this change
 
@@ -65,6 +65,25 @@ Command, from the repository root on the build branch with the working tree hold
 ## Later Section 12 triggers (not authorized here)
 
 The journal bucket and its credentials; the YARA runner and any second engine (network and admission policy on scanner pods); the allowlist tables in CloudNativePG (persistence, recovery test); the `scan-exception-approver` role (auth); per-level hook-server instances (network policy). Each needs the owner's authorization when it is built.
+
+## Fix round 1 (after the first full-context passes)
+
+Records: `build-review-reviewer-pass1-2026-10-25.md` (CHANGE_REQUEST, BR1 to BR3 medium) and `build-review-security-pass1-2026-10-25.md` (FAIL, BS1 to BS6 medium). Every material finding is fixed once, as follows:
+
+| Finding | Fix |
+| --- | --- |
+| BR1, BS1 (tenant admins and the role) | The role is granted only by the platform owner, never to an agent or a tenant admin, and a tenant admin cannot grant it. Tenant admins cannot read or create entries, with or without the role. A delegated token never carries the role. Applied in the access model, plan Section 11 and threat C17. EG74 gains self-grant and delegated-token cases |
+| BR2, BS2 (OD-4b match rule) | Entries serve as the disposition only at Public and Internal, only when unexpired, unrevoked entries match every detection of a current verdict by name at or above their floor, and only if no matching entry's creator uploaded the document (checked at use). Applied in the architecture, access-model row 22, invariant 4, D107 and EG69. EG74 gains four cases |
+| BR3, BS4 (custody chain) | D107 depends on D105 (IS-3, hash-chained audit) and states hash-chained custody, the alert and the journal. EG74 gains a tamper case |
+| BS3 (revoke fails open) | F-68 and D107: a create takes effect only after its journal write, and a revoke suspends the entry in the database at once. EG74 gains a "journal down during revoke" case. This also settles S37 |
+| BS5 (all-match, YARA network) | D111 and sandbox 4b: all-match scanning on, with heuristic precedence set so a heuristic alert is never hidden. Release needs an all-match verdict (invariant 4, architecture, EG69). The YARA runner text now says it shares the pod network and reaches only the pod's egress list, and its test row matches |
+| BS6 (EG76 and hooks) | Usage totals count Public, Internal and Confidential only (D109, EG76, G9, Section 15). EG76 states that status events are partitioned and the usage event carries no level. D112 and A10 restore "own instance, staging prefix, credential and key; no shared staging bucket". EG37 gains the `session_url_authz` and `staging_per_level` cases, which also covers R44 |
+
+Lows fixed in the same round: BR5 (Approvers and maturity notes), BR6 (`ASSUMED` labels on D107, D110, D113, EG78), BR7 (holder versus uploader wording), BR8 (D95 dependencies, closure manifest row, EG27 and EG62 exclude reserved and deferred rows), BR9 (sandbox deliverables row and result order; F-68's gate now has its case), BS7 (invariant 18 names the status-event fields), BS8 ("every engine" means the engines enabled in Git at verdict time), BS9 (IS-3 closure excludes EG73). BR4 is answered in the IS-0 reading above. BR10: writing releases to the journal is kept, because it is stricter than annex section 1, and the access model says so.
+
+**Protected-gate specification.** EG27, EG37, EG62, EG69, EG74 and EG76 changed in this round at the reviewers' request. The builder wrote the text, but it is a proposal: under lean guide 2A.4 the owner becomes their specification owner by approving the amended records. Executable gate tests are still for an independent implementer.
+
+**For the owner.** BS6 left a choice: usage totals now leave out Restricted and Executive Only, so that EG76 can pass honestly. The cost is that billing for those levels needs another source (Section 15 row). The other option is to count them and drop the "one Restricted upload" threshold from EG76. That would weaken a protected gate, so this round did not take it.
 
 ## Reviews
 

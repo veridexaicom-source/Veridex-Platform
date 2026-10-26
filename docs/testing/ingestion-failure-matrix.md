@@ -169,7 +169,7 @@ trusted registration, and every non-terminal record back on a bounded path.
 | F-54 | TX7 | Legal hold set during a deletion | Hold wins; deletion checks it in the same transaction | None | Operator | EG71 |
 | F-55 | all | Rollout during in-flight work | Compatible mixed-version state | Status preserved | Rollback operator | EG53 |
 | F-63 | W13 | Database restored while allowlist entries and revocations exist | Entries and every revocation rebuilt from the journal; every entry suspended until its creator re-confirms it; journal unreadable: no entry honoured | None | Reconciler; `scan-exception-approver` | EG71 |
-| F-68 | W15 | Journal write fails or times out on an allowlist create or revoke | Not acknowledged; the create or revoke is retried and takes effect only after the journal write | Retryable failure | Service | EG74 |
+| F-68 | W15 | Journal write fails or times out on an allowlist create or revoke | Create: not acknowledged and not in effect until the journal write succeeds; revoke: the entry is suspended in the database at once (fail closed), and the revoke is acknowledged after the journal write | Retryable failure | Service | EG74 |
 
 ## Coverage
 

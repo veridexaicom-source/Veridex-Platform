@@ -70,7 +70,7 @@ Boundaries that matter:
 | A7 | A worker acts on a document without tenant context (confused deputy) | Workers take the tenant from the work item and open tenant-scoped transactions | EG9, EG64 | `SPECIFIED` |
 | A8 | An event reaches another tenant's consumer | Tenant in the envelope; consumers verify it and are idempotent | EG31, EG67 | `SPECIFIED` |
 | A9 | One tenant starves the others | Per-tenant concurrency and byte-rate limits (D23) | EG17, EG43 | `SPECIFIED` |
-| A10 | Upload-session URL abuse through a hook-based upload server: another tenant's session URL addressed, a forged or lost hook, or another level's uploads read from a shared staging area | Every request authorized against the session row; tenant and label from verified claims only; one instance and staging prefix per level; lost hooks recovered by the reconciler (D112) | EG35 to EG38, EG65 | `SPECIFIED` |
+| A10 | Upload-session URL abuse through a hook-based upload server: another tenant's session URL addressed, a forged or lost hook, or another level's uploads read from a shared staging area | Every request authorized against the session row; tenant and label from verified claims only; each level its own instance, staging prefix, credential and key, with no shared staging bucket; lost hooks recovered by the reconciler (D112) | EG35 to EG38, EG65 | `SPECIFIED` |
 
 ### B. Access-control abuse
 
@@ -110,7 +110,7 @@ Boundaries that matter:
 | C13 | Scan bypassed through the bulk, resumable, or internal path | One inspection library wired into every path (D30) | EG21 on each path | `SPECIFIED` |
 | C14 | Deceptive filename: right-to-left override, double extension, control characters | Normalization and escaping on display; double-extension check | D41 | `SPECIFIED` |
 | C15 | Poisoned signature mirror or scanner image | Pinned, verified source; images pinned by digest; YARA rules in Git, compiled in CI, pinned by digest and verified at load (D108) | EG56, EG58, EG75 | `SPECIFIED` |
-| C17 | Allowlist poisoning or revival: an entry forged, broadened, replayed, made by an agent, uploader, ordinary user or tenant admin, or revived by a restore after revocation; a false-positive release citing only some detections or an old verdict | `scan-exception-approver` role only, named signatures only, per tenant and level, hash-pinned, expiring; append-only journal outside the database; restore suspends entries; unreadable journal honours none (D107) | EG74, EG71 | `SPECIFIED` |
+| C17 | Allowlist poisoning or revival: an entry forged, broadened, replayed, made by an agent, uploader, ordinary user or tenant admin, or revived by a restore after revocation; a false-positive release citing only some detections or an old verdict | `scan-exception-approver` role only, granted by the platform owner and never to an agent or a tenant admin; named signatures only, per tenant and level, hash-pinned, expiring; append-only journal outside the database; restore suspends entries; unreadable journal honours none (D107) | EG74, EG71 | `SPECIFIED` |
 | C18 | Rule tampering or an empty ruleset makes the second engine pass a file | Rules pinned by digest and verified at load; zero rules is an error; clean only when every engine returns OK (invariant 22, D108) | EG75, EG24 | `SPECIFIED` |
 
 ### S. Spoofing and service identity
@@ -162,7 +162,7 @@ Boundaries that matter:
 | G6 | Quarantine bytes readable through ordinary paths | Separate credentials, deny by default (D38) | EG26 | `SPECIFIED` |
 | G7 | Error messages leak internals | Sanitized RFC 7807 responses (D17) | EG13 | `SPECIFIED` |
 | G8 | Evidence files carry secrets or content | Residue scan before closure (Phase IS-8) | EG58 | `SPECIFIED` |
-| G9 | Status or usage events leak names, owners, existence or size | Fixed field lists, level partitioning, usage rounding and a 5-document floor (D109); the remaining hint at the floor is accepted by ledger row O136 | EG76, EG67 | `SPECIFIED` |
+| G9 | Status or usage events leak names, owners, existence or size | Fixed field lists, level partitioning of status events, usage rounding, a 5-document floor, and Restricted and Executive Only left out of usage totals (D109); the remaining hint at the floor is accepted by ledger row O136 | EG76, EG67 | `SPECIFIED` |
 
 ### H. Recovery and rollback
 

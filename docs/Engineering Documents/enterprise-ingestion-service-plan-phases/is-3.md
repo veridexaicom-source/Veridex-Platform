@@ -69,7 +69,7 @@ Replace K3s-HA metadata-only quarantine/rescan behavior; do not preserve its fal
 
 ## 13. Exit Gates
 
-EG21-EG27, EG66, EG69, EG72, EG73 (reserved placeholder, never counted as passed), EG74, EG75. EG22 to EG24, EG69, EG72, EG74 and EG75 are protected gates (plan Section 13).
+EG21-EG27, EG66, EG69, EG72, EG73 (reserved placeholder, never counted as passed and excluded from IS-3 closure), EG74, EG75. EG22 to EG24, EG69, EG72, EG74 and EG75 are protected gates (plan Section 13).
 
 ## 14. Rollback
 

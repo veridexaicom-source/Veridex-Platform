@@ -85,15 +85,18 @@ credentials are scoped per level. Operators see state and metadata only.
 Reading content needs the D105 break-glass step: approved, time-boxed, logged.
 
 **Scan exceptions (v0.15, D107).** The Auth Service issues the
-`scan-exception-approver` role to named humans only, never to an agent. Only a
-holder may create or revoke an allowlist entry or make a false-positive
-release, and never for a document they uploaded or a hash they uploaded. From
+`scan-exception-approver` role only on the platform owner's grant, and only to
+named humans: never to an agent and never to a tenant admin, and a tenant admin
+cannot grant it. A token that a holder delegates to an agent or a service never
+carries the role. Only a holder may create or revoke an allowlist entry or make
+a false-positive release, and never for a document or hash they uploaded. From
 Confidential up the holder also needs that level's clearance. Tenant admins
-without the role cannot read or create entries, and an ordinary tenant member
-cannot release. While the sole-operator exception lasts, the holder is Daniel
-Gessel, recorded under threat J1. Every create, revoke and release is an
-append-only, hash-chained custody record, also written to the journal, with an
-alert.
+cannot read or create entries, with or without the role, and an ordinary tenant
+member cannot release. While the sole-operator exception lasts, the holder is
+Daniel Gessel, recorded under threat J1. Every create, revoke and release is an
+append-only, hash-chained custody record (D105), also written to the journal,
+with an alert. Writing releases to the journal is stricter than annex section 1,
+which names creates and revokes only.
 
 **Lifecycle and edge cases.** Approved on 2026-10-02 as recorded below; built in
 the deliverables named here.
@@ -169,7 +172,7 @@ as an approver or second approver.
 | 19 | Daniel Gessel stated on 2026-10-03 (reply "yes") that a real person other than the holder of "Executive Only reviewer #1" will hold "Executive Only reviewer #2". The holder's name is kept in a private record outside the repository. Executive Only stays not admittable until the onboarding conditions below are met |
 | 20 | The top level is for executives only: C-level officers and board directors named on the document's eyes-only list (2026-10-03, reply "instead of top secret we mean C-level or Board of Directors only eyes"). It does not mean government-classified information, and no government accreditation applies |
 | 21 | The fifth level, called Top Secret until now, is renamed Executive Only (schema value `executive_only`, was `top_secret`) on 2026-10-03 (reply "you can rename top secret but we rather implement it now rather than later"). The v1 schemas were unreleased, so the value is renamed in place. The reviewer slots become "Executive Only reviewer #1" and "Executive Only reviewer #2". Executive Only stays not admittable under the same conditions |
-| 22 | Proposed in v0.15 (owner decisions OD-4a and OD-4b of 2026-10-25, pull request 752): a named-signature false positive may be released by a `scan-exception-approver` disposition that cites every detection of a current verdict; at Public and Internal an unexpired allowlist entry may serve as that disposition; never above Internal. Binding when the owner approves this amendment |
+| 22 | Proposed in v0.15 (owner decisions OD-4a and OD-4b of 2026-10-25, pull request 752): a named-signature false positive may be released by a `scan-exception-approver` disposition that cites every detection of a current verdict; at Public and Internal only, unexpired, unrevoked allowlist entries may serve as that disposition when they match every detection of a current verdict by name and none was created by the document's uploader; never above Internal. Binding when the owner approves this amendment |
 
 **Still open (EG63 cannot pass yet).**
 - The control mapping is written, and its IDs and titles were checked against public
