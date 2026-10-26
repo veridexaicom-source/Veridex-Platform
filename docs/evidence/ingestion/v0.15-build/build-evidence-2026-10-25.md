@@ -81,9 +81,25 @@ Records: `build-review-reviewer-pass1-2026-10-25.md` (CHANGE_REQUEST, BR1 to BR3
 
 Lows fixed in the same round: BR5 (Approvers and maturity notes), BR6 (`ASSUMED` labels on D107, D110, D113, EG78), BR7 (holder versus uploader wording), BR8 (D95 dependencies, closure manifest row, EG27 and EG62 exclude reserved and deferred rows), BR9 (sandbox deliverables row and result order; F-68's gate now has its case), BS7 (invariant 18 names the status-event fields), BS8 ("every engine" means the engines enabled in Git at verdict time), BS9 (IS-3 closure excludes EG73). BR4 is answered in the IS-0 reading above. BR10: writing releases to the journal is kept, because it is stricter than annex section 1, and the access model says so.
 
-**Protected-gate specification.** EG27, EG37, EG62, EG69, EG74 and EG76 changed in this round at the reviewers' request. The builder wrote the text, but it is a proposal: under lean guide 2A.4 the owner becomes their specification owner by approving the amended records. Executable gate tests are still for an independent implementer.
+**Protected-gate specification.** The protected gates EG37, EG69, EG74 and EG76 (and the unprotected EG27 and EG62) changed in this round at the reviewers' request. The builder wrote the text, but it is a proposal: under lean guide 2A.4 the owner becomes their specification owner by approving the amended records. Executable gate tests are still for an independent implementer.
 
 **For the owner.** BS6 left a choice: usage totals now leave out Restricted and Executive Only, so that EG76 can pass honestly. The cost is that billing for those levels needs another source (Section 15 row). The other option is to count them and drop the "one Restricted upload" threshold from EG76. That would weaken a protected gate, so this round did not take it.
+
+## Fix round 2 (after the final passes)
+
+Records: `build-review-reviewer-final-2026-10-25.md` (APPROVE WITH NON-MATERIAL FINDINGS, BR11 to BR14 low) and `build-review-security-final-2026-10-25.md` (FAIL, BS10 and BS11 medium). A material finding at a final pass means one fix and one more fresh full-context pass per role (lean guide 2A.5). This is the third and last pass each role may take without the owner's typed reason.
+
+| Finding | Fix |
+| --- | --- |
+| BS10 (self-release through an agent) | For the release and allowlist rules, the uploader is every principal in the upload's delegation chain (the subject and any actor). Applied in the access model, the architecture, invariant 4 and plan Section 11. EG74 gains the delegated-upload case |
+| BS11 (engine off by agent merge) | Turning an engine off, removing or replacing a ruleset, or loosening a D111 setting is a Tier A security-control change that only the owner merges (lean guide 2A.8). A CI check (part of D108) refuses an engine-off or ruleset-removal change unless a ledger row names it. Applied in D108, sandbox 4b, plan Section 11, threat C18 and the RA-1 row. EG75 gains the CI case |
+| BS12, BR13 (ruleset floor) | Invariant 4 states the floor and the creator check; EG74 gains a below-floor case |
+| BS13, BR11 (YARA network wording) | Plan Section 11 now matches sandbox 4b |
+| BS14, BS7 remainder (invariant 18) | The status event may carry only the overlay flags of the D1 table, plus the D49 envelope fields |
+| BR12 (which chain D114 anchors) | D114 and its risk row name both chains (D52 and D105) |
+| BR14 (create while the journal is down) | EG74 gains the case |
+
+`UNKNOWN`: how the Auth Service records a delegated token's subject and actor. BS10's fix states the rule; the D98 claims contract must carry both principals before D107 is built.
 
 ## Reviews
 

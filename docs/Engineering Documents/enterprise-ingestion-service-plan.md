@@ -135,7 +135,9 @@ synchronous in-request scan-and-forward saga.
    document, citing every detection of a current verdict made with all-match
    scanning on, each with the false-positive reason; or, at Public and Internal
    only, unexpired and unrevoked allowlist entries that match every such
-   detection by name (OD-4b). A `Heuristics.*` name, a Go inspection rejection,
+   detection by name at or above their ruleset floor, none of them created by
+   the uploader (OD-4b). Here the uploader is every principal in the upload's
+   delegation chain. A `Heuristics.*` name, a Go inspection rejection,
    or any detection that is not a named signature is never released this way.
 5. A scan verdict identifies every scan engine and every ruleset or signature
    digest, the object version, checksum, time, result, and reason.
@@ -176,8 +178,9 @@ synchronous in-request scan-and-forward saga.
 18. Events carry the level, `department_id`, and document ID at most. Logs,
     metrics, and traces carry the level and document ID at most. None of them
     carries `owner_id`, eyes-only list members, or content. The one addition:
-    the D109 status event also carries the tenant, the state and the overlay-flag
-    names, and nothing more.
+    the D109 status event also carries the tenant, the state and the names of
+    the overlay flags in the D1 table, plus the D49 envelope fields, and nothing
+    more.
 19. Derived artifacts (thumbnails, extracted text, embeddings, index entries)
     inherit the source label. A document is never dispatched to a consumer that
     does not enforce its level.
@@ -302,13 +305,13 @@ synchronous in-request scan-and-forward saga.
 | D105 | Break-glass operator access (two approvers at Executive Only, maximum duration, mandatory alert), scanner access custody, and hash-chained access audit trail | code/runbook | Security + Operations | service + docs | D38, D102 |
 | D106 | Reserved for the retro-rescan plan (`plan-v0.16-retro-rescan.md`, pull request 753); no work and no maturity claim until that plan is approved | reserved | Plan owner | None | None |
 | D107 | False-positive handling (rules: plan v0.15 annex sections 1 and 2, as stated here): one state-only appeal per document that suspends retention expiry for at most 90 days (`ASSUMED`, OD-2); the OD-4a release by a `scan-exception-approver` who did not upload the document, citing every detection of a current all-match verdict; a per-tenant, per-level, hash-pinned allowlist for named signatures only, each entry expiring within 30 days (`ASSUMED`, OD-2); at Public and Internal only, entries serve as the disposition when unexpired, unrevoked entries match every detection of a current verdict by name at or above their ruleset floor and no matching entry's creator uploaded the document (OD-4b); every create, revoke and release is a hash-chained custody record (D105) with an alert, written to an append-only journal in a separate versioned bucket; a create takes effect only after its journal write, and a revoke suspends the entry at once | code/test | Security + Ingestion team | ingestion service/store, journal bucket | D38, D39, D98, D105 |
-| D108 | Multi-engine verdict: ClamAV plus a standalone YARA runner in the same sandbox pod, the fixed result order, rules in Git compiled in CI and pinned by digest, zero rules is an error, and the engine interface for a later second engine (OD-1); "every engine" means every engine enabled in Git when the verdict is made, recorded in the verdict (annex section 3) | code/test | Security | scanner service, rules repository | D35-D37 |
+| D108 | Multi-engine verdict: ClamAV plus a standalone YARA runner in the same sandbox pod, the fixed result order, rules in Git compiled in CI and pinned by digest, zero rules is an error, and the engine interface for a later second engine (OD-1); "every engine" means every engine enabled in Git when the verdict is made, recorded in the verdict; turning an engine off, removing or replacing a ruleset, or loosening a D111 setting is a Tier A security-control change that only the owner merges (lean guide 2A.8), and a CI check refuses an engine-off or ruleset-removal change unless a ledger row names it (annex section 3) | code/test | Security | scanner service, rules repository | D35-D37 |
 | D109 | `document.status.changed.v1` and `ingestion.usage.v1` through the outbox, with the fixed field lists, level partitioning, rounding and 5-document floor of annex section 6; the usage totals count Public, Internal and Confidential documents only | contract/code | Data + Ingestion team | schemas/outbox | D49, D103 |
 | D110 | Quarantine review age alert: alert at 24 hours, page at 72 hours (`ASSUMED`, OD-2) | observability | Platform | monitoring rules | D38, D66 |
 | D111 | ClamAV settings pinned in Git: exceeds-maximum heuristic and `alert-encrypted` on, `clamd` limits no looser than the Go inspection limits, `StreamMaxLength` at least the 100 MiB maximum file size, the `Scan*` options named, and all-match scanning on so every signature and heuristic match is reported (`AllMatchScan`, with heuristic precedence set so a heuristic alert is never hidden by a signature match; setting names `DOCUMENTED` from the ClamAV configuration reference and checked by fixture) (annex section 3) | manifest/test | Security | scanner manifests | D35, D37 |
 | D112 | Upload-hook rules for a hook-based upload server: every request authorized against the session row, tenant and label from verified claims, each level its own instance, staging prefix, credential and key, with no shared staging bucket, lost hooks recovered by the reconciler (annex section 7) | code/test | Client Sync | client-sync/ingestion | D55-D58 |
 | D113 | Public API deprecation policy: at least 90 days notice (`ASSUMED`, OD-2) and the `Sunset` header (RFC 8594) | contract | API owners | `docs/architecture/` | D5 |
-| D114 | Anchor the custody chain head in audit WORM storage (deferred until unit 86 exists) | code/runbook | Governance | audit storage | D52 |
+| D114 | Anchor the heads of both custody chains (D52 custody records and the D105 access and allowlist audit trail) in audit WORM storage (deferred until unit 86 exists) | code/runbook | Governance | audit storage | D52, D105 |
 
 ## 7. Capability Maturity
 
@@ -498,11 +501,13 @@ recorded and does not silently relax a passed gate.
 - Access-control rules in Section 8.6 apply to every API, worker, event, and
   operator path. No path is exempt.
 - A verdict is clean only when every engine returns OK (invariant 22, D108).
-  Scan rules come from Git, are pinned by digest and verified at load; the
-  YARA runner has no network and no credentials, and its off switch is
-  Git-only.
+  Scan rules come from Git, are pinned by digest and verified at load. The
+  YARA runner holds no credentials and reaches only the scanner pod's egress
+  list. Its off switch, the rulesets and the D111 settings change only in Git,
+  and only the owner merges such a change.
 - A false-positive release and every allowlist entry need the
-  `scan-exception-approver` role. The Auth Service issues it only on the
+  `scan-exception-approver` role (the uploader in these rules is every
+  principal in the upload's delegation chain). The Auth Service issues it only on the
   platform owner's grant, never to an agent and never to a tenant admin, and a
   tenant admin cannot grant it. No holder acts on a document or hash they
   uploaded, and from Confidential up the holder also needs the level's
@@ -602,8 +607,8 @@ recorded and does not silently relax a passed gate.
 | EG71 | Retention, erasure, and legal hold survive a restore; the orphan deleter stays disabled until reconciliation; no deletion removes the only copy; allowlist entries and revocations are rebuilt from the journal and suspended until re-confirmed | Restore drill | isolated_runtime | Zero acknowledged documents lost; held data not deleted; erased data stays erased; 0 revoked entries honoured; with the journal unreadable, no entry honoured | D26, D71, D72, D107 |
 | EG72 | A hostile file cannot make the scanner, including the YARA runner, reach the cluster API, other tenants' data, or any network except the signature mirror; the quarantine move leaves no readable raw copy | Containment test | isolated_runtime | All probes denied | D37, D38, D41, D108 |
 | EG73 | Reserved for the retro-rescan plan; not a gate, and never counted as passed, until that plan defines it | None | static | Not applicable while reserved | D106 |
-| EG74 | Only a named-signature entry made by a `scan-exception-approver` is honoured; scope is per tenant and level; revoked and expired entries are never honoured; a false-positive release must cite every detection of a current verdict; entries serve as a disposition only at Public and Internal and only when they match every detection; allowlist custody records are hash-chained | Adversarial (`allowlist_bypass`) | isolated_runtime | 0 incorrect honours or releases across agent, uploader, ordinary tenant user, tenant admin with or without the role, cross-tenant, heuristic-class, expired and revoked cases, and these: a tenant admin granting the role to self or another, an agent on a holder's delegated token, a holder without the level's clearance, an entry used as a disposition at Confidential or above, entries covering only some detections, an entry whose creator uploaded the document, and a revoke while the journal is down (entry suspended at once); a release that omits any detection, cites an old verdict, or covers a `Heuristics.*` or Go rejection is refused (100%); a tampered allowlist custody record is detected (100%) | D107 |
-| EG75 | Any engine FOUND gives quarantine; any error, outage, over-limit, encrypted, unmapped heuristic or zero-rules case never ends clean; the ruleset digest is in every verdict | Corpus and failure injection | isolated_runtime | 100% not clean on the corpus; 0 clean on a skipped file; digest present in 100% of verdicts | D108, D111 |
+| EG74 | Only a named-signature entry made by a `scan-exception-approver` is honoured; scope is per tenant and level; revoked and expired entries are never honoured; a false-positive release must cite every detection of a current verdict; entries serve as a disposition only at Public and Internal and only when they match every detection; allowlist custody records are hash-chained | Adversarial (`allowlist_bypass`) | isolated_runtime | 0 incorrect honours or releases across agent, uploader, ordinary tenant user, tenant admin with or without the role, cross-tenant, heuristic-class, expired and revoked cases, and these: a tenant admin granting the role to self or another, an agent on a holder's delegated token, a holder without the level's clearance, an entry used as a disposition at Confidential or above, entries covering only some detections, an entry whose creator uploaded the document, a holder whose agent or service uploaded the document on a delegated token, an entry used for a verdict below its ruleset floor, a create while the journal is down (never honoured), and a revoke while the journal is down (entry suspended at once); a release that omits any detection, cites an old verdict, or covers a `Heuristics.*` or Go rejection is refused (100%); a tampered allowlist custody record is detected (100%) | D107 |
+| EG75 | Any engine FOUND gives quarantine; any error, outage, over-limit, encrypted, unmapped heuristic or zero-rules case never ends clean; the ruleset digest is in every verdict | Corpus and failure injection | isolated_runtime | 100% not clean on the corpus; 0 clean on a skipped file; digest present in 100% of verdicts; a change that turns an engine off or removes a ruleset without a ledger row naming it fails CI (100%) | D108, D111 |
 | EG76 | Status and usage events carry only the allowed fields; status events are partitioned by level; the usage event carries no level and counts only Public, Internal and Confidential documents; neither reveals anything by size, timing or a single upload | Contract, residue and side-channel test | integration | 0 prohibited fields; identical responses and sizes for an existing and a missing Executive Only document; the usage event for a day with one Restricted upload equals the event for a day with none | D109 |
 | EG77 | An alert fires when a document waits for review beyond the age threshold | Alert delivery test | isolated_runtime | Alert delivered within the D66 bound at 24 h and the page at 72 h | D110 |
 | EG78 | The API deprecation policy states a minimum notice (90 days, `ASSUMED`) and the `Sunset` header (RFC 8594) | Static review | static | Policy present and approved | D113 |
@@ -674,10 +679,10 @@ rollback leaves no unauthorized drift.
 | Workload mTLS mechanism may require a platform decision | High | Deny-first policies and TLS; no production data | Security | Before IS-7 | IS-6/IS-7 |
 | Production-scale corpus is not yet available | Medium | Synthetic/adversarial corpus plus staged limits | Security/performance | Before IS-8 | IS-8 |
 | General connector/CDC ingestion is excluded | Low | Separate architecture plan | Product | Unscheduled | Future plan |
-| RA-1: no retro rescan of earlier clean verdicts, and documents scanned while the YARA runner was off stay unrescanned | Medium | Synthetic content only until IS-8; the YARA off switch is Git-only, so every off period is listed in Git; quarantine rescan (D39) unchanged | Daniel Gessel | First of 2027-01-31, the start of IS-8 or real-tenant admission, or the retro-rescan plan reaching Verified (ledger row O137) | Retro-rescan plan |
+| RA-1: no retro rescan of earlier clean verdicts, and documents scanned while the YARA runner was off stay unrescanned | Medium | Synthetic content only until IS-8; the YARA off switch is Git-only and only the owner merges a change to it (D108), so every off period is listed in Git; quarantine rescan (D39) unchanged | Daniel Gessel | First of 2027-01-31, the start of IS-8 or real-tenant admission, or the retro-rescan plan reaching Verified (ledger row O137) | Retro-rescan plan |
 | Billing readers of `ingestion.usage.v1` see rounded daily tenant volume, which hints at one hidden upload at the 5-document floor | Low | Rounding, floor, no level breakdown, and Restricted and Executive Only left out of the totals (D109); EG76 | Daniel Gessel | 2027-01-31 (ledger row O136) | IS-4 |
 | Usage totals leave out Restricted and Executive Only documents, so billing for those levels needs another source | Low | Nothing is billed from those levels until billing units 87 and 88 decide the source | Daniel Gessel | Before unit 87 is planned | Future plan |
-| Custody chain head is not anchored in audit WORM storage (D114) | Medium | Hash-chained custody records (D52) | Governance | When unit 86 exists | Future plan |
+| Custody chain heads (D52 and D105) are not anchored in audit WORM storage (D114) | Medium | Hash-chained records (D52, D105) | Governance | When unit 86 exists | Future plan |
 | Journal object lock support, tusd HEAD and PATCH authorization, and whether the ClamAV exceeds-maximum heuristic covers the scan-time limit are `UNCONFIRMED` | Medium | Each blocks its deliverable until settled: object lock before D101, tusd before D55 is designed, the scan-time fixture before D111 | Platform; Client Sync; plan author | Before D101, D55 and D111 respectively | IS-2, IS-3, IS-5 |
 
 ## 16. Evidence Manifest

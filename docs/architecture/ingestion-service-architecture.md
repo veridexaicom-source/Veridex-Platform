@@ -112,7 +112,10 @@ names `RETRY_WAIT` and `RECONCILIATION_REQUIRED` in other documents mean the
   matched by name by an unexpired, unrevoked entry for the same tenant, level
   and hash, at or above the entry's ruleset floor, and no matching entry was
   created by the uploader of this document (checked at the time of use). Above
-  Internal every document needs its own disposition.
+  Internal every document needs its own disposition. In these rules the
+  uploader is every principal in the upload's delegation chain (the subject
+  and any actor), so a file an agent or service uploaded for a holder counts as
+  the holder's upload.
 - **Appeal (D107).** The uploader may file one appeal per document. It carries
   state only and suspends the retention move from `QUARANTINED` to
   `QUARANTINED_FINAL` until a disposition, for at most 90 days. At that limit the

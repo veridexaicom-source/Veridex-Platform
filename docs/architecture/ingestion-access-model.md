@@ -89,7 +89,10 @@ Reading content needs the D105 break-glass step: approved, time-boxed, logged.
 named humans: never to an agent and never to a tenant admin, and a tenant admin
 cannot grant it. A token that a holder delegates to an agent or a service never
 carries the role. Only a holder may create or revoke an allowlist entry or make
-a false-positive release, and never for a document or hash they uploaded. From
+a false-positive release, and never for a document or hash they uploaded. For
+this check the uploader is every principal in the upload's delegation chain
+(the subject and any actor), so a document that an agent or a service uploaded
+for a holder counts as the holder's upload. From
 Confidential up the holder also needs that level's clearance. Tenant admins
 cannot read or create entries, with or without the role, and an ordinary tenant
 member cannot release. While the sole-operator exception lasts, the holder is

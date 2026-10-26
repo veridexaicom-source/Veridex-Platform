@@ -111,7 +111,7 @@ Boundaries that matter:
 | C14 | Deceptive filename: right-to-left override, double extension, control characters | Normalization and escaping on display; double-extension check | D41 | `SPECIFIED` |
 | C15 | Poisoned signature mirror or scanner image | Pinned, verified source; images pinned by digest; YARA rules in Git, compiled in CI, pinned by digest and verified at load (D108) | EG56, EG58, EG75 | `SPECIFIED` |
 | C17 | Allowlist poisoning or revival: an entry forged, broadened, replayed, made by an agent, uploader, ordinary user or tenant admin, or revived by a restore after revocation; a false-positive release citing only some detections or an old verdict | `scan-exception-approver` role only, granted by the platform owner and never to an agent or a tenant admin; named signatures only, per tenant and level, hash-pinned, expiring; append-only journal outside the database; restore suspends entries; unreadable journal honours none (D107) | EG74, EG71 | `SPECIFIED` |
-| C18 | Rule tampering or an empty ruleset makes the second engine pass a file | Rules pinned by digest and verified at load; zero rules is an error; clean only when every engine returns OK (invariant 22, D108) | EG75, EG24 | `SPECIFIED` |
+| C18 | Rule tampering, an empty ruleset, or an engine switched off makes a file pass | Rules pinned by digest and verified at load; zero rules is an error; clean only when every engine returns OK (invariant 22, D108); only the owner merges a change that turns an engine off or changes a ruleset or the ClamAV settings, and CI refuses an engine-off change without a ledger row | EG75, EG24 | `SPECIFIED` |
 
 ### S. Spoofing and service identity
 
