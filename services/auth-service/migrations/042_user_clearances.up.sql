@@ -49,9 +49,16 @@ CREATE INDEX idx_user_clearances_tenant ON user_clearances (tenant_id);
 -- so without this a writer could label a user of tenant B with tenant A
 -- (found by the AUTH-D98 gate tests, AD-G5). The lookup runs under the
 -- writer's RLS scope; a user it cannot see reads as NULL and is refused.
+-- A row outside the writer's own scope is left to RLS, which runs after
+-- this BEFORE trigger and refuses it with the policy's own error; the check
+-- here covers rows that RLS would admit.
 CREATE FUNCTION auth_user_clearances_tenant_check() RETURNS trigger
     LANGUAGE plpgsql AS $$
 BEGIN
+    IF current_setting('app.platform_scope', true) IS DISTINCT FROM 'all'
+       AND NEW.tenant_id IS DISTINCT FROM NULLIF(current_setting('app.current_tenant_id', true), '')::uuid THEN
+        RETURN NEW;
+    END IF;
     IF NEW.tenant_id IS DISTINCT FROM (SELECT tenant_id FROM users WHERE id = NEW.user_id) THEN
         RAISE EXCEPTION 'user_clearances.tenant_id must be the user''s own tenant';
     END IF;

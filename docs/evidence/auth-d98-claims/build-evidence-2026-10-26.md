@@ -69,3 +69,7 @@ The independent gate-test implementer's tests (head 42377f9e) found three defect
 3. Nothing tied `user_clearances.tenant_id` to the user's own tenant (AD-G5). A BEFORE INSERT/UPDATE trigger now refuses a row whose tenant differs from the user's.
 
 Local checks: `go build`, `go vet` (with and without `-tags integration`) and `go test ./...` pass; `TestVerifyPasswordConstantTime` failed once from timing and then passed 3/3. Integration gate tests run in CI.
+
+## Builder fix after the RLS guard fixture (2026-10-26)
+
+An independent gate-test implementer added `user_clearances` rows to the RLS guard's `seedTenantGraph` (1e9ef8ea). The guard then showed that the tenant-check trigger, which fires before RLS, refused a cross-tenant insert with its own error instead of the policy's 42501. The trigger now leaves a row outside the writer's scope to RLS and checks only rows that RLS would admit. Locally on a fresh database: `internal/store` passes (RLS guard included), all 20 AUTH-D98 gate tests pass, and a probe in tenant A's scope that labels a tenant-B user as tenant A is still refused by the trigger.
