@@ -77,8 +77,9 @@ def eg3() -> list[str]:
         if not approved(p):
             errs.append(f"{p.name} is not approved")
     rows = re.findall(r"(?m)^\| [A-KS]\d+ \|.*\| `([A-Z]+)`[^|]*\|$", t)
-    if len(rows) != 86 or set(rows) - {"SPECIFIED", "ACCEPTED"}:
-        errs.append(f"threat register has {len(rows)} rows with statuses {sorted(set(rows))}; expected 86 and no OPEN")
+    # 90 threats is the v0.15 value from PR 754 (v0.14 had 86).
+    if len(rows) != 90 or set(rows) - {"SPECIFIED", "ACCEPTED"}:
+        errs.append(f"threat register has {len(rows)} rows with statuses {sorted(set(rows))}; expected 90 and no OPEN")
     if len(re.findall(r"(?m)^\| X\d \|", t)) != 5:
         errs.append("expected 5 rejected threats X1 to X5")
     return errs
@@ -120,8 +121,9 @@ def eg6() -> list[str]:
     for b in declared:
         if not any(re.search(rf"\b{b}\b", c[1]) for c in rows.values() if len(c) > 1):
             errs.append(f"boundary {b} has no failure row")
-    if len(declared) != 22 or len(rows) != 58:
-        errs.append(f"expected 22 boundaries and 58 rows, found {len(declared)} and {len(rows)}")
+    # 24 boundaries and 62 rows are the v0.15 values from PR 754 (v0.14 had 22 and 58).
+    if len(declared) != 24 or len(rows) != 62:
+        errs.append(f"expected 24 boundaries and 62 rows, found {len(declared)} and {len(rows)}")
     return errs
 
 
