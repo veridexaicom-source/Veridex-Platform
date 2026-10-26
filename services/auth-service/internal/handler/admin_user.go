@@ -185,6 +185,10 @@ func (h *AdminUserHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "role-not-grantable", err.Error())
 			return
 		}
+		if errors.Is(err, store.ErrCrossTenantRole) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "cross-tenant-role", err.Error())
+			return
+		}
 		if errors.Is(err, store.ErrUserNotFound) {
 			middleware.WriteRFC7807(w, http.StatusNotFound, "not-found", "user not found")
 			return

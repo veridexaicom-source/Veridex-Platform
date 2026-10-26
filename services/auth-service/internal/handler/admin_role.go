@@ -109,6 +109,10 @@ func (h *AdminRoleHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.roleStore.Delete(r.Context(), roleID); err != nil {
+		if errors.Is(err, store.ErrSystemRole) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "system-role", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "delete-failed", err.Error())
 		return
 	}

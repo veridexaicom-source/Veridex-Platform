@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
@@ -107,9 +108,23 @@ var approverRoleNames = map[string]bool{
 // ErrRoleNotGrantable refuses assigning an approver role (AUTH-D98 C6).
 var ErrRoleNotGrantable = errors.New("role cannot be granted until plan AUTH-D98-C")
 
+// ErrCrossTenantRole refuses assigning a role owned by another tenant. Only
+// the system tenant's is_system rows are assignable across tenants
+// (AUTH-ROLE-1, R3).
+var ErrCrossTenantRole = errors.New("role belongs to another tenant")
+
+// assignableAcrossTenants reports whether a role owned by roleTenant may be
+// assigned to a user or group of ownerTenant.
+func assignableAcrossTenants(roleTenant uuid.UUID, isSystem bool, ownerTenant uuid.UUID) bool {
+	return roleTenant == ownerTenant || (roleTenant == systemTenantID && isSystem)
+}
+
 func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateRoleRequest) (*model.Role, error) {
 	if isD98RoleName(req.Name) || (IsReservedRoleName(req.Name) && tenantID != systemTenantID) {
 		return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, req.Name)
+	}
+	if err := checkNewRoleName(req.Name); err != nil {
+		return nil, fmt.Errorf("%w: %q", err, req.Name)
 	}
 
 	id := uuid.New()
@@ -188,15 +203,30 @@ func (s *RoleStore) List(ctx context.Context, tenantID uuid.UUID) ([]model.Role,
 	return roles, nil
 }
 
+// ErrSystemRole refuses renaming, editing or deleting an is_system role:
+// deleting the system superadmin row would cascade every assignment and lock
+// out every platform admin, and renaming a system row would change what its
+// holders' names mean (AUTH-ROLE-1, R5). Recovery from a missing system row
+// is a forward migration.
+var ErrSystemRole = errors.New("system roles cannot be changed or deleted")
+
 func (s *RoleStore) Update(ctx context.Context, id uuid.UUID, req *model.UpdateRoleRequest) (*model.Role, error) {
 	role, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	if role.IsSystem {
+		return nil, ErrSystemRole
+	}
 
-	if req.Name != nil {
+	// Only a name that changes is checked, so a description-only update
+	// that resends an existing name keeps working (AUTH-ROLE-1, R2).
+	if req.Name != nil && *req.Name != role.Name {
 		if IsReservedRoleName(*req.Name) {
 			return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, *req.Name)
+		}
+		if err := checkNewRoleName(*req.Name); err != nil {
+			return nil, fmt.Errorf("%w: %q", err, *req.Name)
 		}
 		role.Name = *req.Name
 	}
@@ -221,8 +251,8 @@ func (s *RoleStore) Delete(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	if role.IsSystem && role.Version > 1 {
-		return fmt.Errorf("cannot delete system role with version %d", role.Version)
+	if role.IsSystem {
+		return ErrSystemRole
 	}
 
 	_, err = db(ctx, s.pool).Exec(ctx,
@@ -312,6 +342,19 @@ func (s *RoleStore) AssignToUserAuditingReset(ctx context.Context, userID, roleI
 		return nil, fmt.Errorf("%w: %q", ErrRoleNotGrantable, name)
 	}
 
+	// The user's tenant decides which roles it may hold, and an unknown user
+	// is a 404 for every role (AUTH-ROLE-1, R3 and R9).
+	var userTenant uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT tenant_id FROM users WHERE id = $1`, userID).Scan(&userTenant); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUserNotFound
+		}
+		return nil, fmt.Errorf("read user for role assignment: %w", err)
+	}
+	if !assignableAcrossTenants(roleTenant, isSystem, userTenant) {
+		return nil, fmt.Errorf("%w: %q", ErrCrossTenantRole, name)
+	}
+
 	var before *ClearanceReset
 	if roleTenant == systemTenantID && isSystem && name == "tenant-admin" {
 		// The users row first, then user_clearances: the order every
@@ -338,6 +381,10 @@ func (s *RoleStore) AssignToUserAuditingReset(ctx context.Context, userID, roleI
 		userID, roleID,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "user_roles_user_id_fkey" {
+			return nil, ErrUserNotFound
+		}
 		return nil, fmt.Errorf("failed to assign role to user: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -398,15 +445,19 @@ func (s *RoleStore) GetByUser(ctx context.Context, userID uuid.UUID) ([]model.Ro
 // row.
 // Deleted or non-active users are excluded, matching GetActivatableByEmailGlobal's
 // existing filter in user_store.go.
-func (s *RoleStore) GetUserIDsByRoleName(ctx context.Context, tenantID uuid.UUID, roleName string) ([]uuid.UUID, error) {
+// GetUserIDsBySystemRole returns tenantID's active users who hold the
+// system tenant's is_system role roleName through a direct row. A
+// tenant-owned role with the same name does not count (AUTH-ROLE-1, R3).
+func (s *RoleStore) GetUserIDsBySystemRole(ctx context.Context, tenantID uuid.UUID, roleName string) ([]uuid.UUID, error) {
 	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT u.id
 		 FROM users u
 		 INNER JOIN user_roles ur ON ur.user_id = u.id
 		 INNER JOIN roles r ON r.id = ur.role_id
 		 WHERE u.tenant_id = $1 AND r.name = $2
+		   AND r.tenant_id = $3 AND r.is_system
 		   AND u.deleted_at IS NULL AND u.status = 'active'
-		 ORDER BY u.id`, tenantID, roleName,
+		 ORDER BY u.id`, tenantID, roleName, systemTenantID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user ids by role name: %w", err)

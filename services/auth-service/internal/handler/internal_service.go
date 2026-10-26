@@ -129,7 +129,7 @@ func (h *InternalServiceHandler) ListTenantAdminUserIDs(w http.ResponseWriter, r
 		return
 	}
 
-	ids, err := h.roleStore.GetUserIDsByRoleName(r.Context(), tenantID, "tenant-admin")
+	ids, err := h.roleStore.GetUserIDsBySystemRole(r.Context(), tenantID, "tenant-admin")
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusServiceUnavailable, "role-directory-unavailable", "role directory unavailable")
 		return
@@ -197,9 +197,14 @@ func (h *InternalServiceHandler) GetUserPrincipal(w http.ResponseWriter, r *http
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "roles-unavailable", "roles could not be read")
 		return
 	}
+	// Only names the token mint would issue: a tenant-owned row named like a
+	// reserved role, or a platform scope name, is not reported, because the
+	// hitl service classifies authority by name (AUTH-ROLE-1, R3).
 	roleNames := make([]string, 0, len(roles))
 	for _, role := range roles {
-		roleNames = append(roleNames, role.Name)
+		if store.IssuableInToken(role) && !store.IsPlatformScopeName(role.Name) {
+			roleNames = append(roleNames, role.Name)
+		}
 	}
 
 	// department_ids: 0 or 1 entries, per the header comment above -- never

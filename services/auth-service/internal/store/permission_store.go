@@ -21,6 +21,9 @@ func NewPermissionStore(pool *pgxpool.Pool) *PermissionStore {
 }
 
 func (s *PermissionStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreatePermissionRequest) (*model.Permission, error) {
+	if !ValidPermissionFields(req.ResourceType, req.Action) {
+		return nil, ErrInvalidPermission
+	}
 	id := uuid.New()
 
 	p := &model.Permission{

@@ -111,15 +111,17 @@ func insertTx(ctx context.Context, tx queryRower, t *model.TenantStateTransition
 // access some other way; TransitionAtomic (below) is the safe default for
 // concurrent callers.
 func (s *TenantStateStore) Insert(ctx context.Context, t *model.TenantStateTransition) error {
-	tx, err := db(ctx, s.pool).Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin transition tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-	if err := insertTx(ctx, tx, t, s.accessTTL); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return retryOnDeadlock(ctx, func() error {
+		tx, err := db(ctx, s.pool).Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin transition tx: %w", err)
+		}
+		defer tx.Rollback(ctx)
+		if err := insertTx(ctx, tx, t, s.accessTTL); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	})
 }
 
 // TransitionAtomic serializes concurrent Transition calls for the SAME
@@ -136,7 +138,21 @@ func (s *TenantStateStore) Insert(ctx context.Context, t *model.TenantStateTrans
 // without writing (e.g. the computed transition is invalid), or (nil, nil)
 // to write nothing because the tenant is already in the requested state
 // (an idempotent retry, T1a plan section 8.4); then latest is returned.
+//
+// A deadlock retries the whole transaction, advisory lock, latest-state read
+// and decide included, so decide must have no side effects beyond its
+// return value (AUTH-ROLE-1, R8).
 func (s *TenantStateStore) TransitionAtomic(ctx context.Context, tenantID uuid.UUID, decide func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error)) (*model.TenantStateTransition, error) {
+	var out *model.TenantStateTransition
+	err := retryOnDeadlock(ctx, func() error {
+		var err error
+		out, err = s.transitionOnce(ctx, tenantID, decide)
+		return err
+	})
+	return out, err
+}
+
+func (s *TenantStateStore) transitionOnce(ctx context.Context, tenantID uuid.UUID, decide func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error)) (*model.TenantStateTransition, error) {
 	tx, err := db(ctx, s.pool).Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin transition tx: %w", err)

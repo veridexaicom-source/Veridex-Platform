@@ -126,13 +126,22 @@ BEGIN;
 INSERT INTO users (id, tenant_id, email, password_hash, display_name, status, created_at, updated_at)
 VALUES (gen_random_uuid(), :'tenant_id', :'admin_email', :'admin_hash', :'admin_name', 'active', NOW(), NOW())
 ON CONFLICT (tenant_id, email) DO NOTHING;
--- Unlike seed-admin.sh, the roles are pinned to the System tenant: a tenant
--- may create its own role named 'superadmin', which must never be granted.
+-- The roles are the System tenant's own is_system rows, matched literally
+-- rather than through a psql variable: a tenant may create its own role named
+-- 'superadmin', which must never be granted (plan AUTH-ROLE-1, R4).
 INSERT INTO user_roles (user_id, role_id)
-SELECT u.id, r.id FROM users u JOIN roles r ON r.tenant_id = u.tenant_id
+SELECT u.id, r.id FROM users u CROSS JOIN roles r
 WHERE u.tenant_id = :'tenant_id' AND u.email = :'admin_email' AND u.password_hash = :'admin_hash'
+  AND r.tenant_id = '00000000-0000-0000-0000-000000000000' AND r.is_system
   AND r.name IN ('superadmin', 'tenant-admin')
 ON CONFLICT (user_id, role_id) DO NOTHING;
+-- Fail closed: the new account must hold both system roles. Otherwise this
+-- divides by zero, ON_ERROR_STOP stops psql and the transaction rolls back.
+SELECT 1 / (count(*) = 2)::int FROM users u
+JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+WHERE u.tenant_id = :'tenant_id' AND u.email = :'admin_email' AND u.password_hash = :'admin_hash'
+  AND r.tenant_id = '00000000-0000-0000-0000-000000000000' AND r.is_system
+  AND r.name IN ('superadmin', 'tenant-admin');
 COMMIT;
 
 "@

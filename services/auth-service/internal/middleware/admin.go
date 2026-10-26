@@ -2,8 +2,8 @@ package middleware
 
 import (
 	"net/http"
-	"strings"
 
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
@@ -16,9 +16,12 @@ func AdminGuard(next http.Handler) http.Handler {
 			return
 		}
 
+		// Only the exact admin:* scope, which a token carries only from the
+		// system superadmin row, is platform authority. A prefix match let a
+		// role named "admin" (scope "admin:read") pass (AUTH-ROLE-1, R1).
 		hasAdmin := false
 		for _, scope := range claims.Scopes {
-			if strings.HasPrefix(scope, "admin:") {
+			if scope == model.ScopeAdminAll {
 				hasAdmin = true
 				break
 			}

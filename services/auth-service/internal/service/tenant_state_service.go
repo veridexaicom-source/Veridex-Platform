@@ -83,6 +83,9 @@ func (s *TenantStateService) EnsureState(ctx context.Context, tenantID uuid.UUID
 	now := s.nowFunc()
 	changed := false
 	t, err := s.store.TransitionAtomic(ctx, tenantID, func(latest *model.TenantStateTransition) (*model.TenantStateTransition, error) {
+		// TransitionAtomic may run decide again after a deadlock retry, so
+		// changed reflects only the attempt that committed (AUTH-ROLE-1, R8).
+		changed = false
 		if currentState(latest) == req.ToState {
 			return nil, nil
 		}

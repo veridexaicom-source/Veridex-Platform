@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -99,11 +98,18 @@ func (s *ClearanceStore) SetForTarget(ctx context.Context, userID uuid.UUID, cle
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case rule == TargetNotTenantAdmin && isAdmin:
-		return nil, ErrTargetIsTenantAdmin
-	case rule == TargetTenantAdmin && !isAdmin:
-		return nil, ErrTargetNotTenantAdmin
+	switch rule {
+	case TargetNotTenantAdmin:
+		if isAdmin {
+			return nil, ErrTargetIsTenantAdmin
+		}
+	case TargetTenantAdmin:
+		if !isAdmin {
+			return nil, ErrTargetNotTenantAdmin
+		}
+	default:
+		// An unknown rule checks nothing, so it is refused (AUTH-ROLE-1, R6).
+		return nil, fmt.Errorf("unknown clearance target rule %d", rule)
 	}
 
 	oldClearance, oldMax := model.LevelPublic, model.LevelPublic
@@ -147,12 +153,6 @@ var D98RoleNames = []string{"classification-approver", "break-glass-approver", "
 // IssuableD98RoleNames are the D98 roles this plan may put in a token. The
 // approver roles wait for plan AUTH-D98-C and are never issued (C6, OD-7).
 var IssuableD98RoleNames = []string{"department-admin"}
-
-// NormalizeRoleName is how reserved names are compared: case-folded and
-// trimmed, so "Department-Admin " is the same name.
-func NormalizeRoleName(name string) string {
-	return strings.ToLower(strings.TrimSpace(name))
-}
 
 // ReservedNameRoleCount counts tenantID's own roles whose normalized name is
 // reserved. Run under the tenant's scope, so RLS shows it that tenant's

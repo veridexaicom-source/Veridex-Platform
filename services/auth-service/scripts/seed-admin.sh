@@ -83,13 +83,31 @@ WHERE users.deleted_at IS NOT NULL
 
 -- Idempotent role assignment. user_roles is (user_id, role_id) with no
 -- tenant_id column -- membership is resolved through the user's own tenant.
+-- Only the System tenant's own is_system rows are assigned: a tenant may own
+-- a role with the same name, which must never be granted (plan AUTH-ROLE-1,
+-- R4). The role match is literal, not a psql variable.
 INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id
 FROM users u, roles r
 WHERE u.tenant_id = :'tenant_id'
   AND u.email = :'admin_email'
+  AND r.tenant_id = '00000000-0000-0000-0000-000000000000'
+  AND r.is_system
   AND r.name IN ('superadmin', 'tenant-admin')
 ON CONFLICT (user_id, role_id) DO NOTHING;
+
+-- Fail closed: the admin must now hold both system roles. A missing system
+-- row (or a missing user) makes this a division by zero, which
+-- ON_ERROR_STOP turns into a failed script instead of a silent no-op.
+SELECT 1 / (count(*) = 2)::int AS both_system_roles_assigned
+FROM users u
+JOIN user_roles ur ON ur.user_id = u.id
+JOIN roles r ON r.id = ur.role_id
+WHERE u.tenant_id = :'tenant_id'
+  AND u.email = :'admin_email'
+  AND r.tenant_id = '00000000-0000-0000-0000-000000000000'
+  AND r.is_system
+  AND r.name IN ('superadmin', 'tenant-admin');
 SQL
 
 echo "Seed admin reconciliation complete."

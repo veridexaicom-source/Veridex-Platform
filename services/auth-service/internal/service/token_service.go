@@ -444,14 +444,17 @@ func (s *TokenService) GenerateTokenPair(ctx context.Context, userID uuid.UUID, 
 			continue
 		}
 		roleNames = append(roleNames, r.Name)
-		switch r.Name {
+		switch {
 		// The seeded platform-admin role is "superadmin" (004_seed_data), not
 		// "admin" — the old case "admin" branch was unreachable, which left
 		// AdminGuard's admin: prefix check unsatisfiable by any real token.
-		case "superadmin":
-			scopes = append(scopes, "admin:*")
-		case "user":
-			scopes = append(scopes, "user:*")
+		case r.Name == "superadmin":
+			scopes = append(scopes, model.ScopeAdminAll)
+		case r.Name == "user":
+			scopes = append(scopes, model.ScopeUserAll)
+		case store.IsPlatformScopeName(r.Name):
+			// No derived scope may look like an issued one: a role named
+			// "admin" would otherwise yield "admin:read" (AUTH-ROLE-1, R1).
 		default:
 			scopes = append(scopes, r.Name+":read")
 		}
@@ -553,11 +556,13 @@ func (s *TokenService) GenerateImpersonationTokenPair(ctx context.Context, actor
 			continue
 		}
 		roleNames = append(roleNames, r.Name)
-		switch r.Name {
-		case "superadmin":
-			scopes = append(scopes, "admin:*")
-		case "user":
-			scopes = append(scopes, "user:*")
+		switch {
+		case r.Name == "superadmin":
+			scopes = append(scopes, model.ScopeAdminAll)
+		case r.Name == "user":
+			scopes = append(scopes, model.ScopeUserAll)
+		case store.IsPlatformScopeName(r.Name):
+			// As in GenerateTokenPair (AUTH-ROLE-1, R1).
 		default:
 			scopes = append(scopes, r.Name+":read")
 		}
@@ -637,7 +642,7 @@ func ServiceAccountID(serviceName string) uuid.UUID {
 // mode endpoint; processing-authorization-service enforces that boundary on
 // its own side, this map only controls who can even ask for the scope).
 var allowedElevatedScopes = map[string]string{
-	"hitl-service": "processing-authorization:halt",
+	"hitl-service": model.ScopeProcessingAuthorizationHalt,
 }
 
 // MintServiceToken issues a short-lived, tenant-scoped JWT for an in-cluster

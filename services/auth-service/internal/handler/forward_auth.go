@@ -18,6 +18,7 @@ import (
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 )
 
@@ -259,6 +260,12 @@ func (h *ForwardAuthHandler) Handle(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			roleSet := make(map[string]struct{})
 			for _, p := range permissions {
+				// A legacy permission that breaks the field rules is
+				// dropped, so every X-Roles element is one resource and one
+				// action (AUTH-ROLE-1 plan review AR-Q13).
+				if !store.ValidPermissionFields(p.ResourceType, p.Action) {
+					continue
+				}
 				roleSet[p.ResourceType+":"+p.Action] = struct{}{}
 			}
 			for role := range roleSet {

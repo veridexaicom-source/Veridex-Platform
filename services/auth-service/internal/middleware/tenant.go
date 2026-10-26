@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"net/http"
+
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
 )
 
 func TenantGuard(next http.Handler) http.Handler {
@@ -18,9 +20,9 @@ func TenantGuard(next http.Handler) http.Handler {
 		if claims != nil && claims.TenantID != "" && claims.TenantID != tenantHeader {
 			hasAdmin := false
 			for _, scope := range claims.Scopes {
-				// "admin:*" is what GenerateTokenPair actually issues for
-				// superadmin; "admin:tenants" kept for narrower future scopes.
-				if scope == "admin:tenants" || scope == "admin:*" {
+				// Only the exact admin:* scope, issued from the system
+				// superadmin row (AUTH-ROLE-1, R1).
+				if scope == model.ScopeAdminAll {
 					hasAdmin = true
 					break
 				}
