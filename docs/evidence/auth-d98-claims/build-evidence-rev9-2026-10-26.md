@@ -32,3 +32,11 @@ Owner approval and Authorization 3, typed in an interactive turn of this session
 - Gate tests from an independent gate-test implementer: `tenant_clearance_target_tenant_admin_refused`, `tenant_clearance_promotion_race` (both orders, the `UPDATE` case, and the platform mirror with the N3 result), `tenant_admin_promotion_resets_levels` (every case in annex section 2, including a control that the trigger, not RLS, refuses an unreadable user) and `migration_043_resets_existing_tenant_admins` (as the migration role, at least one fixture row reset).
 - Tier A build review (2A.5).
 - Deployment: Authorization 2, with 042 and 043 together, and OD-8.
+
+## Gate tests (2026-10-26)
+
+Commit `5901b219` (one file, `internal/service/auth_d98_rev9_integration_test.go`) by subagent `agent-a9ac93a62185e3525`, a fresh general-purpose agent spawned by the builder session (not a fork), on `claude-opus-5-5` (model IDs counted in its transcript). Whether a subagent of the builder session is independent enough for 2A.4 is the owner's decision (build review R2 on PR 758, still open).
+
+- Tests: the promotion race (insert and `UPDATE ... SET role_id`, both orders, ordered by `pg_blocking_pids`), the platform demotion race (N3 result), 11 promotion-reset cases as `auth_app`, and the migration 043 one-time reset on a scratch database as the non-superuser owner. 28 of 28 `TestAuthD98*` pass; the new tests also pass under `-race` (Linux container).
+- Mutations caught: the check before the user lock; the reset removed; the N1 lock removed (update path); the demotion lock removed; 043's `set_config` removed; the audit fields removed; the N4 epoch rise removed; the unreadable-user raise removed. Not caught by design: removing the N1 lock on the insert path, where the foreign-key check takes it.
+- No production defect. Noted, outside this unit: `services/auth-service/scripts/seed-admin.sh` matches role names in every tenant (`r.name IN (...)` with no tenant filter), so with platform scope or as the superuser it could attach a tenant-owned role named `superadmin` or `tenant-admin`. It belongs with the T1/F1 role-authority fix.
