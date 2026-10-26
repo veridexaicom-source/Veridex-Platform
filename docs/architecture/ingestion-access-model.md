@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (the `scan-exception-approver` role and decision 22) waits for the owner's typed approval. The earlier decisions were approved 2026-10-02 to 2026-10-03; one open item, the per-level key mechanism (D101), is deferred |
+| Status | `DECISIONS APPROVED`: the v0.15 amendment was approved by Daniel Gessel (`gesseld`) on 2026-10-26, by typed message naming pull request 754 and `bb287248906aae71042456d79eec42fb5d1c53fc` (https://github.com/veridexaicom-source/Veridex-Platform/pull/754#issuecomment-6406046552) (the `scan-exception-approver` role and decision 22). The earlier decisions were approved 2026-10-02 to 2026-10-03; one open item, the per-level key mechanism (D101), is deferred |
 | Approver | Daniel Gessel (`gesseld`), sole approver under the sole-operator exception |
 | Deliverable | D96 of the Enterprise Ingestion Service plan |
 | Source | Originally moved from plan Section 8.6; maintained here |
@@ -175,7 +175,7 @@ as an approver or second approver.
 | 19 | Daniel Gessel stated on 2026-10-03 (reply "yes") that a real person other than the holder of "Executive Only reviewer #1" will hold "Executive Only reviewer #2". The holder's name is kept in a private record outside the repository. Executive Only stays not admittable until the onboarding conditions below are met |
 | 20 | The top level is for executives only: C-level officers and board directors named on the document's eyes-only list (2026-10-03, reply "instead of top secret we mean C-level or Board of Directors only eyes"). It does not mean government-classified information, and no government accreditation applies |
 | 21 | The fifth level, called Top Secret until now, is renamed Executive Only (schema value `executive_only`, was `top_secret`) on 2026-10-03 (reply "you can rename top secret but we rather implement it now rather than later"). The v1 schemas were unreleased, so the value is renamed in place. The reviewer slots become "Executive Only reviewer #1" and "Executive Only reviewer #2". Executive Only stays not admittable under the same conditions |
-| 22 | Proposed in v0.15 (owner decisions OD-4a and OD-4b of 2026-10-25, pull request 752): a named-signature false positive may be released by a `scan-exception-approver` disposition that cites every detection of a current verdict; at Public and Internal only, unexpired, unrevoked allowlist entries may serve as that disposition when they match every detection of a current all-match verdict by name at or above their ruleset floor and none was created by anyone in the upload's delegation chain; never above Internal. Binding when the owner approves this amendment |
+| 22 | Approved 2026-10-26 with the v0.15 amendment (owner decisions OD-4a and OD-4b of 2026-10-25, pull request 752; approval in pull request 754): a named-signature false positive may be released by a `scan-exception-approver` disposition that cites every detection of a current verdict; at Public and Internal only, unexpired, unrevoked allowlist entries may serve as that disposition when they match every detection of a current all-match verdict by name at or above their ruleset floor and none was created by anyone in the upload's delegation chain; never above Internal. Binding since that approval |
 
 **Still open (EG63 cannot pass yet).**
 - The control mapping is written, and its IDs and titles were checked against public

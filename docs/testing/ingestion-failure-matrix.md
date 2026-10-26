@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D7 of the Enterprise Ingestion Service plan; evidence for EG6 |
 | Proof class | static (review) |
-| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (W14, W15, F-63 to F-65, F-68) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Convergence bounds are the D6 state-age thresholds, confirmed as provisional on 2026-10-03. |
+| Status | `APPROVED`: the v0.15 amendment was approved by Daniel Gessel (`gesseld`) on 2026-10-26, by typed message naming pull request 754 and `bb287248906aae71042456d79eec42fb5d1c53fc` (https://github.com/veridexaicom-source/Veridex-Platform/pull/754#issuecomment-6406046552) (W14, W15, F-63 to F-65, F-68). The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Convergence bounds are the D6 state-age thresholds, confirmed as provisional on 2026-10-03. |
 | Depends on | D1 architecture, D4 threat model |
 | Used by | D72 chaos and failure-injection harness; the gates named in each row |
 | Evidence label | Design analysis. No injection has run; every row is a test to be built. |

@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D4 of the Enterprise Ingestion Service plan; evidence for EG3 |
 | Proof class | static (adversarial review) |
-| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (A10, C17, C18, G9) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8"; EG3 was met as a design review: the C10 and G3 designs were approved on 2026-10-03 and no threat is `OPEN`. No control has run. |
+| Status | `APPROVED`: the v0.15 amendment was approved by Daniel Gessel (`gesseld`) on 2026-10-26, by typed message naming pull request 754 and `bb287248906aae71042456d79eec42fb5d1c53fc` (https://github.com/veridexaicom-source/Veridex-Platform/pull/754#issuecomment-6406046552) (A10, C17, C18, G9). The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8"; EG3 was met as a design review: the C10 and G3 designs were approved on 2026-10-03 and no threat is `OPEN`. No control has run. |
 | Depends on | D1 architecture, D96 access model |
 | Evidence label | Analysis of the plan plus the D2 and D3 source findings. Statuses are `SPECIFIED`, not `VERIFIED`: nothing here has run. |
 
