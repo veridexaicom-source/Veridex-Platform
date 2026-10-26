@@ -106,6 +106,7 @@ Both gate-test commits were made by subagents spawned by the builder session (`9
 | --- | --- | --- |
 | `42377f9e` | AD-G1 to AD-G5, the EG4 fixtures, the restore test plan | `agent-ad5b56bdacff43971` |
 | `1e9ef8ea` | `user_clearances` rows in the RLS guard | `agent-a3a5d47a2fb56a495` |
+| `087458ef` | Gate cases for the first build review (R1, S1, S3, S4, R5), each proven by a mutation that reverts its fix | `agent-a52975504d3b748b6` |
 
 Neither is the builder, the Reviewer (`agent-a663b6d45a8b11cdb`) or the Security Reviewer (`agent-afa63a90c42a9849a`). All share the same model and the same parent session; whether that is independent enough for 2A.4 is the owner's call.
 
