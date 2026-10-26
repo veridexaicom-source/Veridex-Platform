@@ -108,7 +108,7 @@ Both gate-test commits were made by subagents spawned by the builder session (`9
 | `1e9ef8ea` | `user_clearances` rows in the RLS guard | `agent-a3a5d47a2fb56a495` |
 | `087458ef` | Gate cases for the first build review (R1, S1, S3, S4, R5), each proven by a mutation that reverts its fix | `agent-a52975504d3b748b6` |
 
-Neither is the builder, the Reviewer (`agent-a663b6d45a8b11cdb`) or the Security Reviewer (`agent-afa63a90c42a9849a`). All share the same model and the same parent session; whether that is independent enough for 2A.4 is the owner's call.
+None is the builder, the Reviewer (`agent-a663b6d45a8b11cdb`) or the Security Reviewer (`agent-afa63a90c42a9849a`). All share the same model and the same parent session; whether that is independent enough for 2A.4 is the owner's call.
 
 ### Deployment precondition (R3)
 
@@ -117,3 +117,16 @@ The clearance and `department-admin` endpoints are not behind the exchange flag,
 ### Rollback note (R7)
 
 Reverting the image does not stop migration 042's epoch triggers: they keep writing `user_clearances`. Every write is tenant-matched under RLS, and the old image never reads the table, so no failure is known. The plan's "a reverted image ignores the new columns" is true only of the application.
+
+## Final review passes (2026-10-26)
+
+Final full-context passes on `2eedd003` (CI green): Reviewer APPROVE WITH FIXES (`build-review-reviewer-final-2026-10-26.md`), Security Reviewer APPROVE (`build-review-security-final-2026-10-26.md`). That is two passes per role, within 2A.5.
+
+| Finding | Decision |
+| --- | --- |
+| F2 | Fixed: the provenance paragraph now says "None". |
+| F1 | Open, for a separate change. `GetUserPrincipal` (`internal/handler/internal_service.go`) returns role names unfiltered to hitl-service's break-glass revalidation, so a pre-existing tenant row named `superadmin` or `tenant-admin` would be reported as that role. |
+| T1 | Open, for the same separate change. Any role name becomes a `<name>:read` scope, and `AdminGuard` admits any `admin:` prefix, so a tenant role named `admin`, once a superadmin assigns it, passes `AdminGuard`. Older than this PR. |
+| T2, T3 | Recorded (T3 is a notification leak only). |
+
+F1 and T1 are left out of this PR on purpose: both predate it and lie outside plan AUTH-D98, and fixing them here would put an unreviewed code head in front of the owner's merge. They are one fix ("role authority by row, not by name"), a security-controlling path that needs the owner's authorization as its own change.
