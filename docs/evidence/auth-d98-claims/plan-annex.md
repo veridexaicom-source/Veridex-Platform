@@ -1,4 +1,4 @@
-# AUTH-D98 annex (part of the plan, revision 5)
+# AUTH-D98 annex (part of the plan, revision 6)
 
 ## 1. Write paths that raise the epoch
 
@@ -13,6 +13,8 @@ Each of these raises `revocation_epoch` in the same transaction:
 The role-write paths gated by C6 are:
 
 - tenant-admin user update;
+- the tenant-admin `department-admin` grant endpoint;
+- the platform admin endpoint that sets a tenant admin's levels;
 - tenant-admin role create and rename;
 - admin user role add;
 - admin role create and rename;
@@ -27,9 +29,9 @@ Every test needs 0 accepted, unless a rate is named.
 | Area | Tests |
 | --- | --- |
 | Self-service | `clearance_self_set`; `admin_update_new_fields` |
-| Role escalation | `role_rename_to_reserved` (including `superadmin`); `role_create_reserved_name`; `approver_role_grant` (by a tenant admin and by a plain superadmin, on every role-write path); `approver_via_group_membership`; `no_approver_role_in_any_token` |
-| Clearance | `clearance_above_granter`; `executive_only_grant_blocked`; `max_assignable_above_clearance` |
-| Exchange | `exchange_after_lowering` (the new token carries the lowered value); `exchange_after_logout`; `exchange_impersonation`; `exchange_service_token`; `reexchange_refused`; `exchange_with_actor_token_refused`; `exchange_cross_tenant`; `exchange_cutoffs_not_loaded`; `ingestion_ttl_cap`; `ingestion_exp_not_after_subject`; `actor_type_spoof` |
+| Role escalation | `role_rename_to_reserved` (including `superadmin`); `role_create_reserved_name`; `approver_role_grant` (by a tenant admin and by a plain superadmin, on every role-write path); `approver_via_group_membership`; `no_approver_role_in_any_token`; `preexisting_reserved_row_not_issued` (a tenant role named `department-admin` or an approver name created before the deploy is never issued, and the check keeps exchange off); `department_admin_cross_tenant_grant` |
+| Clearance | `clearance_above_granter` (limited by the granter's `max_assignable_level`); `executive_only_grant_blocked`; `max_assignable_above_clearance`; `platform_clearance_set_limited` (no more than `restricted`, audited) |
+| Exchange | `exchange_after_lowering` (the new token carries the lowered value); `exchange_after_logout`; `exchange_impersonation`; `exchange_service_token`; `reexchange_refused`; `exchange_with_actor_token_refused`; `exchange_cross_tenant`; `exchange_cutoffs_not_loaded`; `ingestion_ttl_cap` (240 s); `ingestion_exp_not_after_subject`; `actor_type_spoof` |
 | Revocation | `epoch_monotonic` (one case per path in section 1) |
 | Tenancy | `rls_new_columns` (0 cross-tenant rows) |
 | Recovery | `restore_new_columns` |
@@ -41,6 +43,6 @@ Every test needs 0 accepted, unless a rate is named.
 
 **To AUTH-D98-C** (owner roles and identity, signing key, agents, delegation, grant MFA): PR4, PR17, PR20, PR22, PR26, PR28, PR30, PS1, PS3, PS8 (allow-list part), PS12, PS13, PS18, PS20, PS21, PS22 and PS25.
 
-**Kept and resolved in this revision:** PR2, PR3, PR5, PR6, PR7, PR14, PR15, PR16, PR29, PR31, PS2, PS5, PS6, PS8 (services get `public`), PS9, PS10 and PS19.
+**Kept and resolved (revisions 5 and 6):** PR32 to PR36, PS27 to PS30, and PR2, PR3, PR5, PR6, PR7, PR14, PR15, PR16, PR29, PR31, PS2, PS5, PS6, PS8 (services get `public`), PS9, PS10 and PS19.
 
 **Low and info findings left open:** PR8 and PR23 (moved with NATS), PR9 and PR18 (length, now shorter).

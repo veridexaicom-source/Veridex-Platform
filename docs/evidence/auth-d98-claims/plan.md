@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Plan | `AUTH-D98`, revision 5, `DRAFT`. This plan authorizes nothing. The write paths and bypass tests are in `plan-annex.md`, which is part of this plan |
+| Plan | `AUTH-D98`, revision 6, `DRAFT`. This plan authorizes nothing. The write paths and bypass tests are in `plan-annex.md`, which is part of this plan |
 | Tier | A (lean operating guide Section 2A): authentication, role issuance, token lifetime, and an `AGENTS.md` Section 12 trigger (auth) |
 | Author | Planner session `97954d89-50f7-489e-b094-a30ebf436a60`, Claude Opus 5.5, 2026-10-26, on `origin/main` `802d1866` |
 | Unit | An additive change to unit 51 (Auth Service, `services/auth-service`). It unblocks ingestion phase IS-1 (D16, D100) |
 | Contract | `schemas/ingestion/auth-claims/v1/claims.schema.json` (ingestion D98) |
-| Revisions | Revisions 1 to 4 drew 19, 9, 7 and 10 material findings (the records are in this folder). Revision 5 narrows the scope on the owner's typed decision of 2026-10-26 (option A2, PR 757 comment). The revocation event feed and the restore and failover check move to plan `AUTH-D98-B`. Owner-granted roles, the owner identity and signing key, agent principals, delegation and grant-bound MFA move to plan `AUTH-D98-C`. The findings tied to those parts move with them (annex section 3) |
+| Revisions | Revisions 1 to 4 drew 19, 9, 7 and 10 material findings (the records are in this folder). Revision 5 narrows the scope on the owner's typed decision of 2026-10-26 (option A2, PR 757 comment). The revocation event feed and the restore and failover check move to plan `AUTH-D98-B`. Owner-granted roles, the owner identity and signing key, agent principals, delegation and grant-bound MFA move to plan `AUTH-D98-C`. The findings tied to those parts move with them (annex section 3). Revision 6 fixes PR32 to PR36 and PS27 to PS30, on the owner's typed reason of 2026-10-26 (PR 757 comment) |
 
 ## What changes and why
 
@@ -15,12 +15,12 @@ Ingestion trusts only the D98 claims. Today's access tokens carry `sub`, `tenant
 
 | Item | Change |
 | --- | --- |
-| C1 Clearance | Per-user `clearance_level` and `max_assignable_level`, kept apart from `pii_clearance`. `max_assignable_level` is always at or below `clearance_level`. Both are set only through a dedicated tenant-admin endpoint, never through `UpdateUser` or the user profile. Both default to `public` (OD-1). A tenant admin never grants a level above their own. `executive_only` stays ungrantable until the second human approver is onboarded |
+| C1 Clearance | Per-user `clearance_level` and `max_assignable_level`, kept apart from `pii_clearance`. `max_assignable_level` is always at or below `clearance_level`. Both are set only through a dedicated tenant-admin endpoint, never through `UpdateUser` or the user profile. Both default to `public` (OD-1). A tenant admin never grants a level above their own `max_assignable_level`. A tenant admin's own levels are set only through a platform admin endpoint, by a superadmin, never above `restricted`, with an audit entry (`platform_clearance_set_limited`) (PS29). `executive_only` stays ungrantable until the second human approver is onboarded |
 | C2 Departments | `department_ids` (0 or 1 entries) in the ingestion token |
 | C3 Actor type | `actor_type` is `user` for user tokens and `service` for `MintServiceToken`, and it never changes. Services get `public` and no departments. No agent principal can be created in this plan (AUTH-D98-C) |
-| C4 Revocation | A per-subject `revocation_epoch` in Postgres. It rises in the same transaction as every write that lowers access (annex section 1), and the token carries it. There is no event feed in this plan. Revocation works through C5: every ingestion token lives at most 300 seconds and is built from a fresh Postgres read, so a lowering reaches every new token within the approved 5-minute lag. A faster push to ingestion is AUTH-D98-B |
-| C5 Exchange | An RFC 8693 endpoint mints tokens for the audience `ingestion` only. Each exchange reads clearance, departments, roles, epoch and status fresh from Postgres, never from Redis or from the subject token. The only accepted subject is a user access token. It refuses impersonation, service and ingestion tokens, and refuses any `actor_token` (no delegation in this plan). It also refuses a subject cut off under migration 041 (fail closed if the cutoffs are not loaded), and an inactive user or tenant. The new `exp` is at most `iat + 300` and never later than the subject token's `exp`. A Git-only flag turns the endpoint off |
-| C6 Roles | Create and Update both reserve every D98 role name, `superadmin` and `tenant-admin`. This also closes the `superadmin` rename hole on main; if its separate fix lands first, C6 extends it. D98 roles come only from direct `user_roles` rows, never from groups. No approver role (`classification-approver`, `break-glass-approver`, `scan-exception-approver`) can be granted or issued in this plan, so no token carries one (fail closed) until AUTH-D98-C. Downgrades are prohibited anyway until a second human exists (access-model decision 2). A tenant admin grants `department-admin` |
+| C4 Revocation | A per-subject `revocation_epoch` in Postgres. It rises in the same transaction as every write that lowers access (annex section 1), and the token carries it. There is no event feed in this plan. Revocation works through C5: every ingestion token lives at most 240 seconds and is built from a fresh Postgres read, so a lowering reaches every token within the approved 5-minute lag, with room for verifier clock skew (C5). D98's rule that a revocation applies "on the next read" is not met until AUTH-D98-B, and IS-1 must not claim it (OD-3) |
+| C5 Exchange | An RFC 8693 endpoint mints tokens for the audience `ingestion` only. Each exchange reads clearance, departments, roles, epoch and status fresh from Postgres, never from Redis or from the subject token. The only accepted subject is a user access token. It refuses impersonation, service and ingestion tokens, and refuses any `actor_token` (no delegation in this plan). It also refuses a subject cut off under migration 041 (fail closed if the cutoffs are not loaded), and an inactive user or tenant. The new `exp` is at most `iat + 240`, which leaves 60 seconds for verifier clock skew inside the 5-minute lag, and never later than the subject token's `exp` (PR35, PS27). A Git-only flag turns the endpoint off |
+| C6 Roles | Create and Update both reserve every D98 role name, `superadmin` and `tenant-admin`. This also closes the `superadmin` rename hole on main; if its separate fix lands first, C6 extends it. A D98 role is issued only from a direct `user_roles` row that points at a role row owned by the system tenant, matched by role ID, never by name and never through a group. A migration seeds the system `department-admin` row. An expand-only check counts tenant-owned roles that already carry a reserved name. If the count is above 0, it reports the count only (no names) and keeps exchange off until an admin renames them. Issuance also filters out every approver role (PR32, PS28). No approver role (`classification-approver`, `break-glass-approver`, `scan-exception-approver`) can be granted or issued in this plan, so no token carries one (fail closed) until AUTH-D98-C. Downgrades are prohibited anyway until a second human exists (access-model decision 2). A tenant admin grants `department-admin` to users of their own tenant only, through a gated endpoint (PS29) |
 | C7 Contract | An additive v1 amendment to the D98 claims schema, which has no consumer yet. It adds `aud` (required, const `ingestion`) and `jti` (required), adds `scan-exception-approver` to `roles`, and extends the agent exclusion to every approver role. It adds negative fixtures, and re-runs IS-0 EG4. The ingestion token carries exactly `iss`, `sub`, `tenant_id`, `aud`, `jti`, `iat`, `exp`, `actor_type`, `clearance_level`, `max_assignable_level`, `department_ids`, `roles` (D98 names only, so at most `department-admin`) and `revocation_epoch` |
 
 ## Left out
@@ -53,7 +53,7 @@ The named tests are in annex section 2, and every case must be refused (0 accept
 - any approver role in a token;
 - clearance limits;
 - every exchange refusal;
-- the 300-second cap;
+- the 240-second cap;
 - an epoch rise on every write path;
 - tenancy.
 
@@ -77,9 +77,9 @@ Test `restore_new_columns` runs in an isolated runtime:
 1. PITR-restore an `auth` backup taken after the migration.
 2. Check that the new columns, RLS and the epoch rule all work.
 3. Check that exchange issues tokens from the restored values.
-4. Check that ingestion tokens issued before the restore expire within 300 seconds.
+4. Check that tokens captured before the restore carry an `exp` at most 240 seconds after their `iat` (PR36).
 
-Known effect, accepted under OD-6: a restore brings back any access change made after the restore point. That is the normal recovery-point effect of any restore. Until AUTH-D98-B is built, the `auth` restore procedure gains one step: after a restore, tenant admins and the owner re-check every access change made after the restore point. `auth` keeps one restore mechanism (CNPG PITR).
+Known effect, accepted under OD-6: a restore brings back any access change made after the restore point. No record of those changes is known to survive the restore (`UNKNOWN`). The audit log (`audit_intake`, `audit_logs`) is in the same database, and WORM holds only checkpoints (migration 038), which show that rows were lost but not which ones (PR33, PS30). The loss is bounded by how far the chosen restore point is behind the last archived WAL segment. A base backup runs daily at 04:30 UTC (`kubernetes/platform/databases/auth/11-objectstore.yaml`), and WAL is archived continuously. The real bound is unmeasured. Until AUTH-D98-B is built, the build adds a new runbook, `docs/runbooks/auth-restore.md`, based on `docs/evidence/unit-51/auth-restore-method.md`. After a restore, the owner compares the WORM checkpoints, and when rows were lost, every tenant admin reviews every user's clearance, departments and roles. `auth` keeps one restore mechanism (CNPG PITR).
 
 ## Rollback
 
@@ -91,8 +91,8 @@ Known effect, accepted under OD-6: a restore brings back any access change made 
 
 | Gate | Assertion | Threshold |
 | --- | --- | --- |
-| AD-G1 | Roles and clearance follow C1, C3 and C6 on every write path, and no token carries an approver role | 0 wrong grants; 0 approver roles in any token |
-| AD-G2 | Ingestion tokens carry exactly the C7 claims, are valid against the amended D98 v1, and live 300 seconds at most | 100% schema-valid; 0 over 300 s; 0 `actor_type` spoofs |
+| AD-G1 | Roles and clearance follow C1, C3 and C6 on every write path; no token carries an approver role or a role that came from a tenant-owned row | 0 wrong grants; 0 approver roles and 0 tenant-row roles in any token |
+| AD-G2 | Ingestion tokens carry exactly the C7 claims, are valid against the amended D98 v1, and live 240 seconds at most | 100% schema-valid; 0 over 240 s; 0 `actor_type` spoofs |
 | AD-G3 | Exchange refuses every C5 case | 0 tokens across the exchange tests |
 | AD-G4 | Every lowering path raises the epoch in the same transaction | 100% of the annex section 1 paths |
 | AD-G5 | Tenant isolation on the new data | 0 cross-tenant rows |
@@ -109,8 +109,8 @@ The builder never writes these gate tests.
 ## Owner decisions and authorizations
 
 - **OD-1:** the default clearance for existing users. Recommended: `public`.
-- **OD-3:** 300-second ingestion tokens through exchange (recommended), or cut `TOKEN_TTL` for everyone.
-- **OD-6:** accept that, until AUTH-D98-B is built, an `auth` restore brings back access changes made after the restore point, with the re-check step above. It needs a ledger row at approval. Recommended: accept, because it is the normal recovery-point effect, bounded by the backup schedule.
-- **OD-7:** accept that no approver role and no agent principal exist until AUTH-D98-C. The ingestion features that need them (the IS-3 false-positive release, break-glass, downgrades) wait. Recommended: accept.
+- **OD-3:** 240-second ingestion tokens through exchange (recommended), or cut `TOKEN_TTL` for everyone. Either way, D98's "applied on the next read" waits for AUTH-D98-B, and IS-1 must not claim it.
+- **OD-6:** accept that, until AUTH-D98-B is built, an `auth` restore brings back access changes made after the restore point. Those changes cannot be listed afterwards, and the mitigation is the full review above. It needs a ledger row at approval. Recommended: accept, because it is the normal recovery-point effect, and the review makes it visible.
+- **OD-7:** accept that no approver role and no agent principal exist until AUTH-D98-C. The ingestion features that need them (the IS-3 false-positive release, break-glass, downgrades) wait, and so do service callers of ingestion, because exchange refuses service tokens (PR34). Recommended: accept.
 - **Authorization 1 (Section 12, before authoring):** write and test C1 to C7 in `services/auth-service`, its migrations, the D98 claims schema and the tests, locally and in CI only. No cluster write and no secret read.
 - **Authorization 2 (later):** deploy, meaning the Argo CD sync of the new image and migrations to the live `auth` database. It needs its own message, naming the commands, the identity and an expiry.
