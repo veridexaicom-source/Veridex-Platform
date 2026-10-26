@@ -179,7 +179,8 @@ func (h *AdminUserHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.roleStore.AssignToUser(r.Context(), userID, req.RoleID); err != nil {
+	reset, err := h.roleStore.AssignToUserAuditingReset(r.Context(), userID, req.RoleID)
+	if err != nil {
 		if errors.Is(err, store.ErrRoleNotGrantable) {
 			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "role-not-grantable", err.Error())
 			return
@@ -188,11 +189,21 @@ func (h *AdminUserHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.auditService.Log(r.Context(), model.AuditEntry{
+	entry := model.AuditEntry{
 		ResourceType: "user",
 		ResourceID:   userID.String(),
 		Action:       "admin.user.role_assigned",
-	})
+	}
+	if reset != nil {
+		// Assigning tenant-admin reset the user's levels to public
+		// (migration 043); record what it lowered (plan AUTH-D98 revision 9).
+		entry.Metadata = map[string]interface{}{
+			"role_id":                   req.RoleID.String(),
+			"clearance_reset_from":      reset.ClearanceLevel,
+			"max_assignable_reset_from": reset.MaxAssignableLevel,
+		}
+	}
+	h.auditService.Log(r.Context(), entry)
 
 	w.WriteHeader(http.StatusNoContent)
 }

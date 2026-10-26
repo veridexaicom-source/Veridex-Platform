@@ -37,12 +37,41 @@ func (s *ClearanceStore) Get(ctx context.Context, userID uuid.UUID) (*model.Clea
 	return &c, nil
 }
 
-// Set writes userID's two levels in one transaction. It locks the row, and
-// raises revocation_epoch when either level goes down (plan annex section
-// 1). The user's tenant comes from the user's own row, read under ctx's
-// scope, so a caller cannot write a clearance for a user it cannot see.
-// The table's CHECK rejects max_assignable_level above clearance_level.
+// Set is SetForTarget with no tenant-admin condition. The clearance
+// endpoints use SetForTarget.
 func (s *ClearanceStore) Set(ctx context.Context, userID uuid.UUID, clearance, maxAssignable string, actor *uuid.UUID) (*model.Clearance, error) {
+	return s.SetForTarget(ctx, userID, clearance, maxAssignable, actor, TargetAny)
+}
+
+// TargetRule is the tenant-admin condition SetForTarget checks on its target.
+type TargetRule int
+
+const (
+	// TargetNotTenantAdmin is the tenant endpoint's rule: a tenant admin's
+	// levels are set only on the platform path (C1).
+	TargetNotTenantAdmin TargetRule = iota
+	// TargetTenantAdmin is the platform endpoint's rule: the target must
+	// hold the system tenant-admin role.
+	TargetTenantAdmin
+	// TargetAny checks no tenant-admin condition.
+	TargetAny
+)
+
+var (
+	ErrTargetIsTenantAdmin  = errors.New("target holds tenant-admin")
+	ErrTargetNotTenantAdmin = errors.New("target does not hold tenant-admin")
+)
+
+// SetForTarget writes userID's two levels in one transaction. It locks the user row,
+// then checks rule, then locks the clearance row, and raises
+// revocation_epoch when either level goes down (plan annex section 1).
+// Checking rule after the user lock serializes it with any tenant-admin
+// grant or removal, which locks the same row (migration 043; plan AUTH-D98
+// revision 9, C1), so the check sees every change that committed first. The
+// user's tenant comes from the user's own row, read under ctx's scope, so a
+// caller cannot write a clearance for a user it cannot see. The table's
+// CHECK rejects max_assignable_level above clearance_level.
+func (s *ClearanceStore) SetForTarget(ctx context.Context, userID uuid.UUID, clearance, maxAssignable string, actor *uuid.UUID, rule TargetRule) (*model.Clearance, error) {
 	newRank, ok1 := model.LevelRank(clearance)
 	newMaxRank, ok2 := model.LevelRank(maxAssignable)
 	if !ok1 || !ok2 {
@@ -66,6 +95,17 @@ func (s *ClearanceStore) Set(ctx context.Context, userID uuid.UUID, clearance, m
 			return nil, ErrUserNotFound
 		}
 		return nil, fmt.Errorf("lock user for clearance: %w", err)
+	}
+
+	isAdmin, err := holdsSystemRole(ctx, tx, userID, "tenant-admin")
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case rule == TargetNotTenantAdmin && isAdmin:
+		return nil, ErrTargetIsTenantAdmin
+	case rule == TargetTenantAdmin && !isAdmin:
+		return nil, ErrTargetNotTenantAdmin
 	}
 
 	oldClearance, oldMax := model.LevelPublic, model.LevelPublic
@@ -176,8 +216,12 @@ func (s *ClearanceStore) IssuedD98Roles(ctx context.Context, userID uuid.UUID) (
 // HoldsSystemRole reports whether userID holds the system-tenant role name
 // through a direct user_roles row.
 func (s *ClearanceStore) HoldsSystemRole(ctx context.Context, userID uuid.UUID, name string) (bool, error) {
+	return holdsSystemRole(ctx, db(ctx, s.pool), userID, name)
+}
+
+func holdsSystemRole(ctx context.Context, q DBTX, userID uuid.UUID, name string) (bool, error) {
 	var held bool
-	if err := db(ctx, s.pool).QueryRow(ctx,
+	if err := q.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
 		                WHERE ur.user_id = $1 AND r.tenant_id = $2 AND r.is_system AND r.name = $3)`,
 		userID, systemTenantID, name,

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -119,18 +120,6 @@ func (h *ClearanceHandler) SetTenantClearance(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	// A tenant admin's levels are set only on the platform path, which
-	// alerts the owner (C1); one tenant admin never sets another's, or their
-	// own (AUTH-D98 build review R1).
-	targetIsAdmin, err := h.clearances.HoldsSystemRole(r.Context(), target.ID, "tenant-admin")
-	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusInternalServerError, "clearance-failed", "could not check the target's roles")
-		return
-	}
-	if targetIsAdmin {
-		middleware.WriteRFC7807(w, http.StatusForbidden, "target-is-tenant-admin", "a tenant admin's clearance is set on the platform path")
-		return
-	}
 	req, cr, _, ok := decodeLevels(w, r)
 	if !ok {
 		return
@@ -150,7 +139,15 @@ func (h *ClearanceHandler) SetTenantClearance(w http.ResponseWriter, r *http.Req
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "clearance-failed", "could not read the current clearance")
 		return
 	}
-	after, err := h.clearances.Set(r.Context(), target.ID, req.ClearanceLevel, req.MaxAssignableLevel, &actor)
+	// A tenant admin's levels are set only on the platform path, which
+	// alerts the owner (C1); one tenant admin never sets another's, or their
+	// own. SetForTarget checks this under the user lock, so a promotion cannot slip
+	// between the check and the write (plan AUTH-D98 revision 9).
+	after, err := h.clearances.SetForTarget(r.Context(), target.ID, req.ClearanceLevel, req.MaxAssignableLevel, &actor, store.TargetNotTenantAdmin)
+	if errors.Is(err, store.ErrTargetIsTenantAdmin) {
+		middleware.WriteRFC7807(w, http.StatusForbidden, "target-is-tenant-admin", "a tenant admin's clearance is set on the platform path")
+		return
+	}
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "clearance-failed", "could not set the clearance")
 		return
@@ -204,21 +201,18 @@ func (h *ClearanceHandler) SetPlatformClearance(w http.ResponseWriter, r *http.R
 		middleware.WriteRFC7807(w, http.StatusForbidden, "target-refused", "the target must be an active user of a customer tenant")
 		return
 	}
-	isAdmin, err := h.clearances.HoldsSystemRole(r.Context(), target.ID, "tenant-admin")
-	if err != nil {
-		middleware.WriteRFC7807(w, http.StatusInternalServerError, "clearance-failed", "could not check the target's roles")
-		return
-	}
-	if !isAdmin {
-		middleware.WriteRFC7807(w, http.StatusForbidden, "target-refused", "the target must hold tenant-admin")
-		return
-	}
 	before, err := h.clearances.Get(r.Context(), target.ID)
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "clearance-failed", "could not read the current clearance")
 		return
 	}
-	after, err := h.clearances.Set(r.Context(), target.ID, req.ClearanceLevel, req.MaxAssignableLevel, &actor)
+	// SetForTarget requires tenant-admin under the user lock, so a demotion cannot
+	// slip between the check and the write (plan AUTH-D98 revision 9).
+	after, err := h.clearances.SetForTarget(r.Context(), target.ID, req.ClearanceLevel, req.MaxAssignableLevel, &actor, store.TargetTenantAdmin)
+	if errors.Is(err, store.ErrTargetNotTenantAdmin) {
+		middleware.WriteRFC7807(w, http.StatusForbidden, "target-refused", "the target must hold tenant-admin")
+		return
+	}
 	if err != nil {
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "clearance-failed", "could not set the clearance")
 		return
