@@ -275,27 +275,78 @@ func (s *RoleStore) RemovePermission(ctx context.Context, roleID, permissionID u
 }
 
 func (s *RoleStore) AssignToUser(ctx context.Context, userID, roleID uuid.UUID) error {
+	_, err := s.AssignToUserAuditingReset(ctx, userID, roleID)
+	return err
+}
+
+// ClearanceReset holds the levels a tenant-admin assignment lowered:
+// migration 043's trigger resets them to public in the same transaction
+// (plan AUTH-D98 revision 9, C1).
+type ClearanceReset struct {
+	ClearanceLevel     string
+	MaxAssignableLevel string
+}
+
+// AssignToUserAuditingReset assigns roleID to userID. When roleID is the
+// system tenant-admin role and the row is new, it returns the user's levels
+// from before the reset, for the audit entry; otherwise nil.
+func (s *RoleStore) AssignToUserAuditingReset(ctx context.Context, userID, roleID uuid.UUID) (*ClearanceReset, error) {
+	tx, err := db(ctx, s.pool).Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin role assignment: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after Commit
+
 	// An approver role is never granted, whatever row carries the name
 	// (AUTH-D98 C6). An unreadable role is refused too.
 	var name string
-	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT name FROM roles WHERE id = $1`, roleID).Scan(&name); err != nil {
+	var roleTenant uuid.UUID
+	var isSystem bool
+	if err := tx.QueryRow(ctx, `SELECT name, tenant_id, is_system FROM roles WHERE id = $1`, roleID).Scan(&name, &roleTenant, &isSystem); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("role not found")
+			return nil, fmt.Errorf("role not found")
 		}
-		return fmt.Errorf("failed to read role: %w", err)
+		return nil, fmt.Errorf("failed to read role: %w", err)
 	}
 	if approverRoleNames[NormalizeRoleName(name)] {
-		return fmt.Errorf("%w: %q", ErrRoleNotGrantable, name)
+		return nil, fmt.Errorf("%w: %q", ErrRoleNotGrantable, name)
 	}
-	_, err := db(ctx, s.pool).Exec(ctx,
+
+	var before *ClearanceReset
+	if roleTenant == systemTenantID && isSystem && name == "tenant-admin" {
+		// The users row first, then user_clearances: the order every
+		// clearance write uses (migration 043), so this read sees the levels
+		// the reset is about to lower.
+		var locked uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id = $1 FOR KEY SHARE`, userID).Scan(&locked); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, ErrUserNotFound
+			}
+			return nil, fmt.Errorf("lock user for role assignment: %w", err)
+		}
+		before = &ClearanceReset{ClearanceLevel: model.LevelPublic, MaxAssignableLevel: model.LevelPublic}
+		if err := tx.QueryRow(ctx,
+			`SELECT clearance_level, max_assignable_level FROM user_clearances WHERE user_id = $1`, userID,
+		).Scan(&before.ClearanceLevel, &before.MaxAssignableLevel); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("read clearance before assignment: %w", err)
+		}
+	}
+
+	tag, err := tx.Exec(ctx,
 		`INSERT INTO user_roles (user_id, role_id)
 		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 		userID, roleID,
 	)
 	if err != nil {
-		return fmt.Errorf("failed to assign role to user: %w", err)
+		return nil, fmt.Errorf("failed to assign role to user: %w", err)
 	}
-	return nil
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit role assignment: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, nil
+	}
+	return before, nil
 }
 
 func (s *RoleStore) RemoveFromUser(ctx context.Context, userID, roleID uuid.UUID) error {
