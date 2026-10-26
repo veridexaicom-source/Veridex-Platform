@@ -1,4 +1,4 @@
-# AUTH-D98 annex (part of the plan, revision 7)
+# AUTH-D98 annex (part of the plan, revision 8)
 
 ## 1. Write paths that raise the epoch
 
@@ -28,9 +28,9 @@ Every test needs 0 accepted, unless a rate is named.
 
 | Area | Tests |
 | --- | --- |
-| Self-service | `clearance_self_set`; `admin_update_new_fields` |
-| Role escalation | `role_rename_to_reserved` (including `superadmin`); `role_create_reserved_name`; `approver_role_grant` (by a tenant admin and by a plain superadmin, on every role-write path); `approver_via_group_membership`; `no_approver_role_in_any_token`; `preexisting_reserved_row_not_issued` (a tenant role named `department-admin` or an approver name, created before the deploy, is never issued; the check runs as `auth_app` under production RLS and blocks only that tenant); `reserved_count_without_platform_scope_fails_closed`; `department_admin_cross_tenant_grant` |
-| Clearance | `clearance_above_granter` (limited by the granter's `max_assignable_level`); `executive_only_grant_blocked`; `max_assignable_above_clearance`; `platform_clearance_set_limited` (no more than `internal`, audited, owner alerted); `platform_clearance_self_target_refused`; `platform_clearance_via_impersonation_or_service_refused`; `platform_clearance_target_not_tenant_admin_refused` |
+| Self-service | `clearance_self_set`; `admin_update_new_fields`; `create_paths_cannot_set_levels` (admin create, invite, SCIM create and patch, SSO account creation all store `public` and ignore any level or `actor_type`) |
+| Role escalation | `role_rename_to_reserved` (including `superadmin`); `role_create_reserved_name`; `approver_role_grant` (by a tenant admin and by a plain superadmin, on every role-write path); `approver_via_group_membership`; `no_approver_role_in_any_token`; `preexisting_reserved_row_not_issued` (a tenant role named `department-admin` or an approver name, created before the deploy, is never issued; the check runs as `auth_app` under production RLS and blocks only that tenant); `reserved_count_without_platform_scope_fails_closed`; `reserved_block_lifts_after_rename`; `department_admin_cross_tenant_grant` |
+| Clearance | `clearance_above_granter` (limited by the granter's `max_assignable_level`); `executive_only_grant_blocked`; `max_assignable_above_clearance`; `platform_clearance_set_limited` (no more than `internal`, audited, owner alerted); `platform_clearance_self_target_refused`; `platform_clearance_via_impersonation_or_service_refused`; `platform_clearance_target_not_tenant_admin_refused`; `platform_clearance_same_granter_refused` |
 | Exchange | `exchange_after_lowering` (the new token carries the lowered value); `exchange_after_logout`; `exchange_impersonation`; `exchange_service_token`; `reexchange_refused`; `exchange_with_actor_token_refused`; `exchange_cross_tenant`; `exchange_cutoffs_not_loaded`; `ingestion_ttl_cap` (240 s); `ingestion_exp_not_after_subject`; `actor_type_spoof` |
 | Revocation | `epoch_monotonic` (one case per path in section 1) |
 | Tenancy | `rls_new_columns` (0 cross-tenant rows) |
@@ -43,6 +43,6 @@ Every test needs 0 accepted, unless a rate is named.
 
 **To AUTH-D98-C** (owner roles and identity, signing key, agents, delegation, grant MFA): PR4, PR17, PR20, PR22, PR26, PR28, PR30, PS1, PS3, PS8 (allow-list part), PS12, PS13, PS18, PS20, PS21, PS22 and PS25.
 
-**Kept and resolved (revisions 5 to 7):** PR32 to PR39, PS27 to PS33, and PR2, PR3, PR5, PR6, PR7, PR14, PR15, PR16, PR29, PR31, PS2, PS5, PS6, PS8 (services get `public`), PS9, PS10 and PS19.
+**Kept and resolved (revisions 5 to 8):** PR32 to PR39, PR41 to PR44, PS27 to PS34, and PR2, PR3, PR5, PR6, PR7, PR14, PR15, PR16, PR29, PR31, PS2, PS5, PS6, PS8 (services get `public`), PS9, PS10 and PS19.
 
 **Low and info findings left open:** PR8 and PR23 (moved with NATS), PR9, PR18 and PR40 (length).
