@@ -12,7 +12,7 @@ IS-2 Verified; approved scanner images/signature update path available.
 
 ## 3. Scope
 
-In: D30-D41, D105. Out: OCR/content extraction. Prohibited: treating scanner errors as
+In: D30-D41, D105, D106, D107, D108, D111. Out: OCR/content extraction. Prohibited: treating scanner errors as
 malware, state-only rescans, or storing quarantine bytes in trusted storage.
 
 ## 4. Processes Activated
@@ -22,11 +22,12 @@ Content risk evaluation, malware scanning, quarantine, and rescan.
 ## 5. Invariants
 
 Every verdict binds to immutable bytes and scanner evidence; only clean accepted
-objects may proceed.
+objects may proceed, except a named-signature false positive released under
+OD-4a (plan invariant 4). Clean only when every engine returns OK (invariant 22).
 
 ## 6. Deliverables
 
-D30-D41, D105.
+D30-D41, D105; D106 (reserved placeholder for the retro-rescan plan, no work); D107 (false-positive appeal, release and allowlist), D108 (second engine), D111 (pinned ClamAV settings), all v0.15.
 
 ## 7. Capability Maturity
 
@@ -68,7 +69,7 @@ Replace K3s-HA metadata-only quarantine/rescan behavior; do not preserve its fal
 
 ## 13. Exit Gates
 
-EG21-EG27, EG66, EG69, EG72.
+EG21-EG27, EG66, EG69, EG72, EG73 (reserved placeholder, never counted as passed), EG74, EG75. EG22 to EG24, EG69, EG72, EG74 and EG75 are protected gates (plan Section 13).
 
 ## 14. Rollback
 

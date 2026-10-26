@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `PARTIALLY APPROVED` as provisional |
+| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (the rows marked v0.15) waits for the owner's typed approval. The rest was partially approved as provisional |
 | Deliverable | D6 of the Enterprise Ingestion Service plan |
 | Approver | Daniel Gessel (`gesseld`), 2026-10-02, under the sole-operator exception in `ingestion-access-model.md` |
 | Rule | Values are provisional and re-baselined from measurements at EG43 and confirmed at EG59 |
@@ -16,6 +16,7 @@
 | Retention per level and per data class | Tables below | `DOCUMENTED` common practice; not checked against any jurisdiction |
 | SLO targets | Table below | `ASSUMED`; from the plan, not measured |
 | Capacity model | Table below | Measured inputs; limits `ASSUMED` |
+| v0.15 values: quarantine review age (alert 24 hours, page 72 hours), open appeal cap 90 days, allowlist entry expiry 30 days at most, API deprecation notice 90 days, usage bytes rounded up to 100 MiB, usage floor 5 documents | Owner decision OD-2, 2026-10-25 (pull request 752) | `ASSUMED`; not yet measured |
 
 ## Retention
 
@@ -84,6 +85,7 @@ EG43 and confirmed at EG59.
 | Dispatch latency | p95 <= 30s after promotion |
 | Stuck non-terminal records | Zero older than the state threshold |
 | Cross-tenant and access-control violations | Zero |
+| Quarantine review age (v0.15, D110) | No document waits longer than 24 h for review; alert at 24 h, page at 72 h |
 
 ## Capacity model (provisional)
 

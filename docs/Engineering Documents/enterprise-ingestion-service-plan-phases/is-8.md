@@ -13,7 +13,7 @@ IS-7 Verified; independent reviewer and authorized test window available.
 
 ## 3. Scope
 
-In: D89-D95. Out: unrelated downstream feature validation. Prohibited: closure
+In: D89-D95, D114. Out: unrelated downstream feature validation. Prohibited: closure
 from stale, partial, mocked, or lower-proof evidence.
 
 ## 4. Processes Activated
@@ -26,7 +26,7 @@ All plan-wide invariants remain true during adversarial, recovery, and rollback 
 
 ## 6. Deliverables
 
-D89-D95.
+D89-D95, D114 (custody anchoring, v0.15; deferred until unit 86 exists and tracked by EG61 until then).
 
 ## 7. Capability Maturity
 

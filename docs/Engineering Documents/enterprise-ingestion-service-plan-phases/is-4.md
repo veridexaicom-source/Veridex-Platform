@@ -12,7 +12,7 @@ IS-3 Verified; File Manager contract and outbox relay ownership approved.
 
 ## 3. Scope
 
-In: D42-D54, D103. Out: OCR/NLP implementation. Prohibited: premature uploaded events
+In: D42-D54, D103, D109. Out: OCR/NLP implementation. Prohibited: premature uploaded events
 or NATS-triggered workflow starts when the owning service can start directly.
 
 ## 4. Processes Activated
@@ -25,7 +25,7 @@ Uploaded means trusted registration; event and workflow effects are replay-safe.
 
 ## 6. Deliverables
 
-D42-D54, D103.
+D42-D54, D103, D109 (status and usage events, v0.15).
 
 ## 7. Capability Maturity
 
@@ -64,7 +64,7 @@ Version event names; provide compatibility fixtures for every migrated consumer.
 
 ## 13. Exit Gates
 
-EG28-EG34, EG67, EG68, EG70.
+EG28-EG34, EG67, EG68, EG70, EG76. EG67 and EG76 are protected gates (plan Section 13).
 
 ## 14. Rollback
 

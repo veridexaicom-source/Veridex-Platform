@@ -5,7 +5,7 @@
 | Threat | C10 in `ingestion-threat-model.md`: a hostile file exploits the scanner or the inspection code and reaches data or the cluster |
 | Deliverables | Informs D37 (scanner worker), D38 (quarantine isolation), D69 (network policies), D77 (manifests) |
 | Gate | EG72 (containment test) |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve C10 and G3". Design only; nothing is built or tested. |
+| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (section 4b, YARA runner and pinned ClamAV settings) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-03, by explicit reply "approve C10 and G3". Design only; nothing is built or tested. |
 | Evidence label | Design. Nothing here has been built or tested. |
 
 ## Goal
@@ -89,6 +89,33 @@ lacks these fields, with `failurePolicy: Fail`. The policy ships with D77.
   numbers are `UNKNOWN` until measured. Hitting a limit is a rejection, never a
   clean verdict.
 
+### 4b. Engines, rules and ClamAV settings (v0.15: D108, D111)
+
+- A standalone YARA runner runs beside `clamd` in the same scanner pod, under the
+  same hardening, with no network and no credentials of its own. A second
+  commercial engine may be added later behind the same interface (owner
+  decision OD-1); it must run offline, with no cloud lookups and no sample
+  submission.
+- Result order: any named-signature FOUND from any engine gives `QUARANTINED`;
+  otherwise every `Heuristics.*` name (and any name with no explicit mapping,
+  which also alerts) and every Go inspection rejection gives `REJECTED`;
+  otherwise any engine error, timeout, outage or zero loaded rules gives
+  `retry_wait`. Clean only when every engine returns OK (invariant 22).
+- YARA rules live in Git, are compiled in CI, pinned by digest, loaded from the
+  internal mirror and verified at load. Zero rules loaded is an error. No YARA
+  modules by default; any module is named in an allowlist. Per-rule limits
+  apply. Every verdict records every engine and every ruleset digest. The
+  switch that turns the runner off is Git-only.
+- ClamAV settings are pinned in Git: the exceeds-maximum heuristic on,
+  `alert-encrypted` on, `clamd` limits no looser than the Go inspection limits,
+  `StreamMaxLength` at least the 100 MiB maximum file size, and the `Scan*`
+  options named. Whether the exceeds-maximum heuristic covers the scan-time
+  limit is `UNCONFIRMED` until a scan-time fixture settles it, before D111 is
+  built.
+- No sample leaves the cluster for Confidential and above; Public and Internal
+  samples are not sent to a vendor either until a tenant policy allows it
+  (owner decision OD-3).
+
 ### 5. Untrusted output
 
 - The `clamd` reply and any name that came from inside a file are untrusted. The
@@ -137,6 +164,7 @@ and malformed containers.
 | Quarantine move | After the transition commits, the raw copy is gone and the raw credential cannot read the quarantine copy |
 | Admission policy | A scanner pod missing any required field is rejected |
 | Recycle | A pod that trips a limit is replaced, not reused |
+| YARA runner (v0.15) | The runner reaches no network, holds no credential, refuses a ruleset whose digest does not verify, and never yields clean with zero rules |
 
 ## Open items
 

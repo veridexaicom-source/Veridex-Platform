@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D4 of the Enterprise Ingestion Service plan; evidence for EG3 |
 | Proof class | static (adversarial review) |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". EG3 is met as a design review: the C10 and G3 designs were approved on 2026-10-03 and no threat is `OPEN`. No control has run. |
+| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (A10, C17, C18, G9) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8"; EG3 was met as a design review: the C10 and G3 designs were approved on 2026-10-03 and no threat is `OPEN`. No control has run. |
 | Depends on | D1 architecture, D96 access model |
 | Evidence label | Analysis of the plan plus the D2 and D3 source findings. Statuses are `SPECIFIED`, not `VERIFIED`: nothing here has run. |
 
@@ -70,6 +70,7 @@ Boundaries that matter:
 | A7 | A worker acts on a document without tenant context (confused deputy) | Workers take the tenant from the work item and open tenant-scoped transactions | EG9, EG64 | `SPECIFIED` |
 | A8 | An event reaches another tenant's consumer | Tenant in the envelope; consumers verify it and are idempotent | EG31, EG67 | `SPECIFIED` |
 | A9 | One tenant starves the others | Per-tenant concurrency and byte-rate limits (D23) | EG17, EG43 | `SPECIFIED` |
+| A10 | Upload-session URL abuse through a hook-based upload server: another tenant's session URL addressed, a forged or lost hook, or another level's uploads read from a shared staging area | Every request authorized against the session row; tenant and label from verified claims only; one instance and staging prefix per level; lost hooks recovered by the reconciler (D112) | EG35 to EG38, EG65 | `SPECIFIED` |
 
 ### B. Access-control abuse
 
@@ -108,7 +109,9 @@ Boundaries that matter:
 | C12 | Verdict spoofed, or a rescan recorded without scanning | Rescan reads retained bytes, scans, and records after the outcome (invariant 11) | EG25 | `SPECIFIED` |
 | C13 | Scan bypassed through the bulk, resumable, or internal path | One inspection library wired into every path (D30) | EG21 on each path | `SPECIFIED` |
 | C14 | Deceptive filename: right-to-left override, double extension, control characters | Normalization and escaping on display; double-extension check | D41 | `SPECIFIED` |
-| C15 | Poisoned signature mirror or scanner image | Pinned, verified source; images pinned by digest | EG56, EG58 | `SPECIFIED` |
+| C15 | Poisoned signature mirror or scanner image | Pinned, verified source; images pinned by digest; YARA rules in Git, compiled in CI, pinned by digest and verified at load (D108) | EG56, EG58, EG75 | `SPECIFIED` |
+| C17 | Allowlist poisoning or revival: an entry forged, broadened, replayed, made by an agent, uploader, ordinary user or tenant admin, or revived by a restore after revocation; a false-positive release citing only some detections or an old verdict | `scan-exception-approver` role only, named signatures only, per tenant and level, hash-pinned, expiring; append-only journal outside the database; restore suspends entries; unreadable journal honours none (D107) | EG74, EG71 | `SPECIFIED` |
+| C18 | Rule tampering or an empty ruleset makes the second engine pass a file | Rules pinned by digest and verified at load; zero rules is an error; clean only when every engine returns OK (invariant 22, D108) | EG75, EG24 | `SPECIFIED` |
 
 ### S. Spoofing and service identity
 
@@ -159,6 +162,7 @@ Boundaries that matter:
 | G6 | Quarantine bytes readable through ordinary paths | Separate credentials, deny by default (D38) | EG26 | `SPECIFIED` |
 | G7 | Error messages leak internals | Sanitized RFC 7807 responses (D17) | EG13 | `SPECIFIED` |
 | G8 | Evidence files carry secrets or content | Residue scan before closure (Phase IS-8) | EG58 | `SPECIFIED` |
+| G9 | Status or usage events leak names, owners, existence or size | Fixed field lists, level partitioning, usage rounding and a 5-document floor (D109); the remaining hint at the floor is accepted by ledger row O136 | EG76, EG67 | `SPECIFIED` |
 
 ### H. Recovery and rollback
 
@@ -212,8 +216,8 @@ Boundaries that matter:
 
 | EG3 topic | Threats |
 | --- | --- |
-| Tenant escape | A1 to A9 |
-| Malware | C7 to C13 |
+| Tenant escape | A1 to A10 |
+| Malware | C7 to C13, C17, C18 |
 | Archive bombs | C4 to C6, F5 |
 | Polyglots | C2, C14 |
 | Spoofing | S1 to S6, B1, B2 |
@@ -223,7 +227,7 @@ Boundaries that matter:
 
 ## Counts
 
-86 threats in the register: 82 `SPECIFIED`, 4 `ACCEPTED`, 0 `OPEN`. 5 further threats are `REJECTED` as out of scope (X1 to X5).
+90 threats in the register: 86 `SPECIFIED`, 4 `ACCEPTED`, 0 `OPEN`. IDs C16 and C19 are reserved for the retro-rescan plan. 5 further threats are `REJECTED` as out of scope (X1 to X5).
 
 ## Accepted risks
 
@@ -232,6 +236,7 @@ Boundaries that matter:
 | B14: department ID visible in events | Daniel Gessel | 2027-04-02 (proposed, six months) |
 | S4: mTLS mechanism undecided | Daniel Gessel | Before Phase IS-7 |
 | J1, J3: sole operator | Daniel Gessel | Before any real Confidential-or-above admission |
+| RA-1: no retro rescan (outside the register; plan v0.15, ledger row O137) | Daniel Gessel | First of 2027-01-31, IS-8 or real-tenant admission, or the retro-rescan plan Verified |
 
 ## Open items
 
@@ -250,3 +255,6 @@ Boundaries that matter:
   against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
   same day. This revision applies them. The document stays `PROPOSED` until
   Daniel Gessel approves it.
+- 2026-10-25: v0.15 build step adds A10, C17, C18 and G9 and extends C15, as
+  approved in plan v0.15 (pull request 752). Back to `PROPOSED` until the owner
+  approves this amendment.

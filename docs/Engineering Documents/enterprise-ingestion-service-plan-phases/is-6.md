@@ -12,7 +12,7 @@ IS-2 through IS-5 Verified in isolated runtime.
 
 ## 3. Scope
 
-In: D65-D75. Out: production traffic. Prohibited: CPU-only scaling or untested recovery claims.
+In: D65-D75, D110. Out: production traffic. Prohibited: CPU-only scaling or untested recovery claims.
 
 ## 4. Processes Activated
 
@@ -24,7 +24,7 @@ Scaling preserves fairness and limits; recovery is idempotent and does not dupli
 
 ## 6. Deliverables
 
-D65-D75.
+D65-D75, D110 (quarantine review age alert, v0.15).
 
 ## 7. Capability Maturity
 
@@ -62,7 +62,7 @@ Operations support both versions through the rollout/rollback window.
 
 ## 13. Exit Gates
 
-EG42-EG48, EG71.
+EG42-EG48, EG71, EG77. EG71 is a protected gate (plan Section 13) and gains the journal rebuild and allowlist suspension cases.
 
 ## 14. Rollback
 
