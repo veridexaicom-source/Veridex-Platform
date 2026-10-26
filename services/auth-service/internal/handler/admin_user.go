@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/auth"
@@ -179,6 +180,10 @@ func (h *AdminUserHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.roleStore.AssignToUser(r.Context(), userID, req.RoleID); err != nil {
+		if errors.Is(err, store.ErrRoleNotGrantable) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "role-not-grantable", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "assign-role-failed", err.Error())
 		return
 	}

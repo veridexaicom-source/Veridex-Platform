@@ -72,8 +72,34 @@ func IsReservedRoleName(name string) bool {
 	return reservedRoleNames[NormalizeRoleName(name)]
 }
 
+// isD98RoleName reports whether name, normalized, is an ingestion D98 role
+// name. No API path may create one in any tenant, the system tenant
+// included: migration 042 seeds the one system department-admin row, and
+// the approver roles wait for plan AUTH-D98-C (C6, OD-7). Found by the
+// AUTH-D98 gate tests (AD-G1): a superadmin, whose own tenant is the system
+// tenant, could otherwise create and grant them.
+func isD98RoleName(name string) bool {
+	n := NormalizeRoleName(name)
+	for _, d := range D98RoleNames {
+		if n == d {
+			return true
+		}
+	}
+	return false
+}
+
+// approverRoleNames are the D98 approver roles: never grantable in this plan.
+var approverRoleNames = map[string]bool{
+	"classification-approver": true,
+	"break-glass-approver":    true,
+	"scan-exception-approver": true,
+}
+
+// ErrRoleNotGrantable refuses assigning an approver role (AUTH-D98 C6).
+var ErrRoleNotGrantable = errors.New("role cannot be granted until plan AUTH-D98-C")
+
 func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateRoleRequest) (*model.Role, error) {
-	if IsReservedRoleName(req.Name) && tenantID != systemTenantID {
+	if isD98RoleName(req.Name) || (IsReservedRoleName(req.Name) && tenantID != systemTenantID) {
 		return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, req.Name)
 	}
 
@@ -240,6 +266,18 @@ func (s *RoleStore) RemovePermission(ctx context.Context, roleID, permissionID u
 }
 
 func (s *RoleStore) AssignToUser(ctx context.Context, userID, roleID uuid.UUID) error {
+	// An approver role is never granted, whatever row carries the name
+	// (AUTH-D98 C6). An unreadable role is refused too.
+	var name string
+	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT name FROM roles WHERE id = $1`, roleID).Scan(&name); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("role not found")
+		}
+		return fmt.Errorf("failed to read role: %w", err)
+	}
+	if approverRoleNames[NormalizeRoleName(name)] {
+		return fmt.Errorf("%w: %q", ErrRoleNotGrantable, name)
+	}
 	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO user_roles (user_id, role_id)
 		 VALUES ($1, $2) ON CONFLICT DO NOTHING`,

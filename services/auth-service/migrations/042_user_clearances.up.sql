@@ -45,6 +45,25 @@ CREATE TABLE user_clearances (
 
 CREATE INDEX idx_user_clearances_tenant ON user_clearances (tenant_id);
 
+-- A row's tenant must be its user's own tenant: nothing else ties the two,
+-- so without this a writer could label a user of tenant B with tenant A
+-- (found by the AUTH-D98 gate tests, AD-G5). The lookup runs under the
+-- writer's RLS scope; a user it cannot see reads as NULL and is refused.
+CREATE FUNCTION auth_user_clearances_tenant_check() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.tenant_id IS DISTINCT FROM (SELECT tenant_id FROM users WHERE id = NEW.user_id) THEN
+        RAISE EXCEPTION 'user_clearances.tenant_id must be the user''s own tenant';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_user_clearances_tenant_check
+    BEFORE INSERT OR UPDATE OF user_id, tenant_id ON user_clearances
+    FOR EACH ROW
+    EXECUTE FUNCTION auth_user_clearances_tenant_check();
+
 ALTER TABLE user_clearances ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY tenant_isolation ON user_clearances
@@ -117,6 +136,10 @@ CREATE TRIGGER trg_tenants_revocation_epoch
     WHEN ((OLD.status = 'active' AND NEW.status IS DISTINCT FROM 'active')
           OR (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL))
     EXECUTE FUNCTION auth_tenants_epoch_trigger();
+
+-- The owner runs this under FORCE, so the seed below needs platform scope
+-- (as migration 038 does); without it the insert into roles is refused.
+SELECT set_config('app.platform_scope', 'all', true);
 
 -- The one system department-admin role (C6): a D98 role is issued only from a
 -- system-tenant role row, so a tenant-owned role that happens to carry this

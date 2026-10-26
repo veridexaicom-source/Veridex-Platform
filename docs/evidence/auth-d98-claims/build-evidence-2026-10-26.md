@@ -59,3 +59,13 @@ The builder wrote no protected gate test. AD-G1 to AD-G6 and the IS-0 EG4 negati
 - The owner-alert rule.
 - The lows PS35 (granter record) and PR46 (one-superadmin note), which are covered by O138 and OD-7.
 - The follow-up plans AUTH-D98-B and AUTH-D98-C.
+
+## Builder fixes after the gate tests (2026-10-26)
+
+The independent gate-test implementer's tests (head 42377f9e) found three defects. The builder fixed them without editing any gate test:
+
+1. Migration 042's seed of the system `department-admin` role ran without platform scope, so FORCE RLS refused it when the migration ran as the owner. The seed (and the down migration's delete) now set `app.platform_scope` first, as migration 038 does.
+2. A superadmin, whose own tenant is the system tenant, could create approver-named roles there and grant them (AD-G1). `RoleStore.Create` now refuses every D98 role name in every tenant (the one `department-admin` row comes only from migration 042), and `RoleStore.AssignToUser` refuses any role named as an approver role (`ErrRoleNotGrantable`, 422 `role-not-grantable` on the admin assign route).
+3. Nothing tied `user_clearances.tenant_id` to the user's own tenant (AD-G5). A BEFORE INSERT/UPDATE trigger now refuses a row whose tenant differs from the user's.
+
+Local checks: `go build`, `go vet` (with and without `-tags integration`) and `go test ./...` pass; `TestVerifyPasswordConstantTime` failed once from timing and then passed 3/3. Integration gate tests run in CI.
