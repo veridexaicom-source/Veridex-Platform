@@ -13,7 +13,7 @@ IS-1 Verified; raw storage and recovery design approved.
 
 ## 3. Scope
 
-In: D18-D29, D101-D102. Out: clean promotion and document processing. Prohibited: full-file
+In: D18-D29, D101-D102, D113. Out: clean promotion and document processing. Prohibited: full-file
 memory buffering or acknowledgement before durable raw storage.
 
 ## 4. Processes Activated
@@ -26,7 +26,7 @@ Acknowledged means durable raw bytes plus stable identity; overload remains boun
 
 ## 6. Deliverables
 
-D18-D29, D101-D102.
+D18-D29, D101-D102, D113 (API deprecation policy, v0.15).
 
 ## 7. Capability Maturity
 
@@ -64,7 +64,7 @@ Expose versioned asynchronous status while preserving accepted legacy identifier
 
 ## 13. Exit Gates
 
-EG15-EG20, EG65.
+EG15-EG20, EG65, EG78.
 
 ## 14. Rollback
 

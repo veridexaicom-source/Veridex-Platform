@@ -5,13 +5,13 @@
 | Field | Value |
 | --- | --- |
 | Status | `PROPOSED` |
-| Revision | v0.14 |
+| Revision | v0.15 |
 | Phase status | Phase IS-0 closed 2026-10-03: EG1 to EG8 and EG63 pass. The per-level key mechanism is an accepted deferral to D101, due before Phase IS-2. Phase IS-1 is not started. Evidence: `docs/evidence/ingestion/phase-is-0/audit.md` |
 | Owner | Platform Engineering and Document Intelligence |
-| Approvers | Daniel Gessel (`gesseld`) is the sole approver for D1, D6, and D96, under the sole-operator exception recorded in `docs/architecture/ingestion-access-model.md`. Agents are advisors only. The D96 decisions were approved 2026-10-02; D1, D4, D7, and D8 were approved on 2026-10-02. The D6 SLO targets and retention are approved as provisional. The capacity numbers were confirmed as provisional on 2026-10-02. The state-age thresholds were confirmed as provisional on 2026-10-03. The C10 and G3 designs were approved the same day. |
+| Approvers | The v0.15 amendments of 2026-10-25 to D1, D4, D6, D7, D96 and the C10 design are `PROPOSED` and await the owner's typed approval; the approvals below are for the earlier text. Daniel Gessel (`gesseld`) is the sole approver for D1, D6, and D96, under the sole-operator exception recorded in `docs/architecture/ingestion-access-model.md`. Agents are advisors only. The D96 decisions were approved 2026-10-02; D1, D4, D7, and D8 were approved on 2026-10-02. The D6 SLO targets and retention are approved as provisional. The capacity numbers were confirmed as provisional on 2026-10-02. The state-age thresholds were confirmed as provisional on 2026-10-03. The C10 and G3 designs were approved the same day. |
 | Created | 2026-10-02 |
-| Last revised | 2026-10-06 |
-| Revision history | v0.2 adds the five-level classification and named eyes-only access model (D96-D105, EG63-EG67, invariants 14-19, Section 8.6). It also repairs the IS-0 maturity contradiction, the EG2/risk-table conflict, circular SLO gates, and the incomplete state machine. Existing D/EG IDs are unchanged; new IDs are appended. v0.3 renames the "restricted" storage zone to "raw zone" (it collided with the Restricted level), lets eyes-only list members skip the department check but never the clearance check, allows `department_id` but never `owner_id` in events, and adds lifecycle, separation-of-duties, key, Temporal, side-channel, and tamper-evidence requirements to D96 and its dependent deliverables. v0.4 records the approver, the sole-operator rules, and invariant 20. v0.5 applies the advisory review of D1, D4, D7, and D8: overlay flags and a rescan path in the state model, a restore rule, a per-service outbox relay, synthetic-only content until IS-8 closes, and gates EG68 to EG72. v0.6 records the approval of D1, D4, D7, and D8 on 2026-10-02, the resolution of the K3s-HA data question, and the proposed capacity numbers and state-age thresholds. v0.7 records the confirmation of the capacity numbers and adds the proposed C10 and G3 designs and the agent `model_locality` claim. v0.8 records the confirmation of the state-age thresholds, the approval of the C10 and G3 designs, and the verification of the control mapping IDs, all on 2026-10-03. v0.9 names "Top Secret reviewer #1" as the interim Top Secret compliance reviewer and "Top Secret reviewer #2" as the slot for the second human approver. v0.10 records that a real second person has been identified for "Top Secret reviewer #2" and adds the onboarding conditions in the access model. v0.11 records that Top Secret means executive-only (C-level and board), adds a Top Secret scanner pool, and adds the Top Secret operationalization checklist. <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> v0.12 renames the Top Secret level to Executive Only (schema value `executive_only`) and the reviewer slots to match. v0.13 closes Phase IS-0 and records the audit. v0.14 applies ledger O40 (2026-10-06): the outbox relay never moves an event to a DLQ; it retries with capped backoff, alerts, and only the owner's audited park takes a row out of the queue. D50, EG32 and three table rows are reworded; poison handling stays with consumers and the `DEADLETTER` stream. Existing D/EG IDs are unchanged. |
+| Last revised | 2026-10-25 |
+| Revision history | v0.2 adds the five-level classification and named eyes-only access model (D96-D105, EG63-EG67, invariants 14-19, Section 8.6). It also repairs the IS-0 maturity contradiction, the EG2/risk-table conflict, circular SLO gates, and the incomplete state machine. Existing D/EG IDs are unchanged; new IDs are appended. v0.3 renames the "restricted" storage zone to "raw zone" (it collided with the Restricted level), lets eyes-only list members skip the department check but never the clearance check, allows `department_id` but never `owner_id` in events, and adds lifecycle, separation-of-duties, key, Temporal, side-channel, and tamper-evidence requirements to D96 and its dependent deliverables. v0.4 records the approver, the sole-operator rules, and invariant 20. v0.5 applies the advisory review of D1, D4, D7, and D8: overlay flags and a rescan path in the state model, a restore rule, a per-service outbox relay, synthetic-only content until IS-8 closes, and gates EG68 to EG72. v0.6 records the approval of D1, D4, D7, and D8 on 2026-10-02, the resolution of the K3s-HA data question, and the proposed capacity numbers and state-age thresholds. v0.7 records the confirmation of the capacity numbers and adds the proposed C10 and G3 designs and the agent `model_locality` claim. v0.8 records the confirmation of the state-age thresholds, the approval of the C10 and G3 designs, and the verification of the control mapping IDs, all on 2026-10-03. v0.9 names "Top Secret reviewer #1" as the interim Top Secret compliance reviewer and "Top Secret reviewer #2" as the slot for the second human approver. v0.10 records that a real second person has been identified for "Top Secret reviewer #2" and adds the onboarding conditions in the access model. v0.11 records that Top Secret means executive-only (C-level and board), adds a Top Secret scanner pool, and adds the Top Secret operationalization checklist. <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> v0.12 renames the Top Secret level to Executive Only (schema value `executive_only`) and the reviewer slots to match. v0.13 closes Phase IS-0 and records the audit. v0.14 applies ledger O40 (2026-10-06): the outbox relay never moves an event to a DLQ; it retries with capped backoff, alerts, and only the owner's audited park takes a row out of the queue. D50, EG32 and three table rows are reworded; poison handling stays with consumers and the `DEADLETTER` stream. Existing D/EG IDs are unchanged. v0.15 applies the owner-approved gap-closure plan (`docs/evidence/ingestion/plan-v0.15-gap-closure.md` and its annex, revision 5, approved 2026-10-25 in pull request 752, ledger rows O134 to O137): false-positive appeal, release and allowlist (D107, EG74), a second scan engine (D108, EG75, invariant 22), status and usage events (D109, EG76), a quarantine review age alert (D110, EG77), pinned ClamAV settings (D111), upload-hook rules (D112), an API deprecation policy (D113, EG78) and deferred custody anchoring (D114), plus the invariant 4 exception for owner decision OD-4a and a protected-gate list. D106, EG73 and invariant 21 are placeholders reserved for the retro-rescan plan; its other reserved IDs are listed in section 11 of the v0.15 annex. Existing D/EG IDs are unchanged. |
 | Parts | Phases in `enterprise-ingestion-service-plan-phases/`; architecture (D1), SLOs (D6), and access model (D96) in `docs/architecture/` |
 | Target | Veridex Platform production architecture; implementation begins in non-production namespaces |
 | Governing decisions | Approved stack and ordering decisions in `docs/evidence/gate-ledger.md`; repository contract in `.claude/CLAUDE.md` |
@@ -129,9 +129,18 @@ synchronous in-request scan-and-forward saga.
 3. Replaying a session or finalization returns the same document and never
    creates another document or trusted object.
 4. Unscanned, infected, unknown, corrupt, or policy-rejected content never
-   enters trusted document storage.
-5. A scan verdict identifies the scanner engine, signature/version identity,
-   object version, checksum, time, result, and reason.
+   enters trusted document storage. The one exception is a named-signature
+   false positive released under owner decision OD-4a (D107): a disposition by
+   a holder of the `scan-exception-approver` role who did not upload the
+   document, citing every detection of a current verdict made with all-match
+   scanning on, each with the false-positive reason; or, at Public and Internal
+   only, unexpired and unrevoked allowlist entries that match every such
+   detection by name at or above their ruleset floor, none of them created by
+   the uploader (OD-4b). Here the uploader is every principal in the upload's
+   delegation chain. A `Heuristics.*` name, a Go inspection rejection,
+   or any detection that is not a named signature is never released this way.
+5. A scan verdict identifies every scan engine and every ruleset or signature
+   digest, the object version, checksum, time, result, and reason.
 6. `document.uploaded` means trusted storage is durably registered; admission
    uses a distinct versioned event.
 7. Business state and its outbox event commit atomically.
@@ -168,13 +177,22 @@ synchronous in-request scan-and-forward saga.
     exist, on every API including status.
 18. Events carry the level, `department_id`, and document ID at most. Logs,
     metrics, and traces carry the level and document ID at most. None of them
-    carries `owner_id`, eyes-only list members, or content.
+    carries `owner_id`, eyes-only list members, or content. The one addition:
+    the D109 status event also carries the tenant, the state and the names of
+    the overlay flags in the D1 table, plus the D49 envelope fields, and nothing
+    more.
 19. Derived artifacts (thumbnails, extracted text, embeddings, index entries)
     inherit the source label. A document is never dispatched to a consumer that
     does not enforce its level.
 20. Content at Confidential and above is never sent to an external model
     service. An agent is its own identity with its own clearance, and no
     agent can approve a change or act as a second approver.
+21. Reserved for the retro-rescan plan.
+22. An engine error, a limit hit, an encryption or other `Heuristics.*`
+    finding, a skipped file, or a missing ruleset is never a clean verdict, and
+    no allowlist entry can make it one. "Every engine" means every engine
+    enabled in Git when the verdict is made, and the verdict records which
+    engines were enabled.
 
 ## 6. Deliverables
 
@@ -184,7 +202,7 @@ synchronous in-request scan-and-forward saga.
 | D2 | K3s-HA reuse/gap matrix | evidence | Ingestion team | `docs/evidence/ingestion/reuse-matrix.md` | D1 <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
 | D3 | Pinned source commit, provenance, and accepted/rejected file inventory | evidence | Ingestion team | `docs/evidence/ingestion/source-provenance.md` | D2 |
 | D4 | Threat model and abuse cases, including access-control abuse (read-up, label spoofing, owner reassignment, eyes-only enumeration, confused deputy) | security | Security | `docs/security/ingestion-threat-model.md` | D1, D96 |
-| D5 | Versioned upload, document, verdict, event, and workflow-completion contracts | contract | API/data owners | `schemas/ingestion/` | D1 |
+| D5 | Versioned upload, document, verdict, event, and workflow-completion contracts, under the public API deprecation policy of D113 | contract | API/data owners | `schemas/ingestion/` | D1 |
 | D6 | SLO, capacity, retention, and data-classification decisions, approved as provisional and re-baselined from measurements (D73, D92); includes maximum revocation lag, retention per level, and label review period | decision | Product/platform | `docs/architecture/ingestion-service-slos.md` | D1 |
 | D7 | Failure-injection matrix | test plan | Reliability | `docs/testing/ingestion-failure-matrix.md` | D1, D4 |
 | D8 | Migration/cutover and rollback decision record | decision | Platform | `docs/architecture/ingestion-migration.md` | D2-D7 |
@@ -207,20 +225,20 @@ synchronous in-request scan-and-forward saga.
 | D25 | Orphan raw-object and incomplete-admission reconciler | workflow/test | Ingestion team | worker/workflow | D18-D22 |
 | D26 | Raw object retention and automatic expiry policy | manifest/runbook | Object storage | MinIO policy + runbook | D6, D18 |
 | D27 | Admission load and memory profile harness, with a mixed-level corpus | test/tool | Performance | `tools/ingestion-loadtest/` | D19-D24 |
-| D28 | Client retry, polling, and status contract | contract | API owners | schema/OpenAPI | D21-D22 |
+| D28 | Client retry, polling, and status contract; polling stays the status channel until units 60, 87 and 88 deliver D109 events to people and billing, and changes follow D113 | contract | API owners | schema/OpenAPI | D21-D22 |
 | D29 | Admission dashboards and alerts | observability | Platform | monitoring manifests | D17, D23-D27 |
 | D30 | Content inspection library wired into every path | code | Security | ingestion inspection package | D4 |
 | D31 | Executable and script magic enforcement | code/test | Security | inspection tests | D30 |
 | D32 | MIME/extension/polyglot mismatch policy | code/test | Security | inspection tests | D30 |
 | D33 | Bounded archive parser: entry count, nesting, paths, encryption, expansion | code/test | Security | inspection archive package | D30 |
 | D34 | Macro and malformed-container inspection | code/test | Security | inspection tests | D30 |
-| D35 | ClamAV protocol parser separating `OK`, `FOUND`, `ERROR`, and unknown | code/test | Security | ingestion ClamAV client | D30 |
+| D35 | ClamAV protocol parser separating `OK`, `FOUND`, `ERROR`, and unknown, with the fixed verdict order of D108 (every `Heuristics.*` name and every unmapped name is `REJECTED`) and the pinned settings of D111 | code/test | Security | ingestion ClamAV client | D30 |
 | D36 | Signature freshness and scanner circuit state with fail-closed evidence | code/test | Security | scanner service/circuit | D35 |
-| D37 | Scanner worker with retry/backoff and bounded concurrency in the sandbox in `docs/security/ingestion-scanner-sandbox-design.md` | worker | Ingestion team | ingestion worker | D18-D20, D30-D36 |
+| D37 | Scanner worker with retry/backoff and bounded concurrency in the sandbox in `docs/security/ingestion-scanner-sandbox-design.md`, running every engine of D108 | worker | Ingestion team | ingestion worker | D18-D20, D30-D36 |
 | D38 | Quarantine object isolation, retention, custody, and authorized access | code/manifest | Security | object policies/service | D18, D37 |
 | D39 | Durable real rescan workflow and verdict history | workflow/API | Ingestion team | Temporal worker + handler | D37-D38 |
 | D40 | Security verdict schemas and events | contract | Security/data | `schemas/ingestion/verdict/` | D5, D35-D39 |
-| D41 | Malware, archive-bomb, polyglot, stale-signature, and scanner-outage corpus | tests | Security | ingestion fixtures/tests | D31-D40 |
+| D41 | Malware, archive-bomb, polyglot, stale-signature, and scanner-outage corpus, plus oversize, encrypted zip and PDF, scan-time-limit and zero-rules fixtures (D108, D111) | tests | Security | ingestion fixtures/tests | D31-D40 |
 | D42 | Trusted object promotion contract and File Manager interface, carrying the label and requiring File Manager to enforce it on every read | contract | Ingestion/File Manager | schemas/OpenAPI | D5, D38-D40 |
 | D43 | Idempotent raw-to-trusted promotion | code/test | Ingestion/File Manager | services/packages | D42 |
 | D44 | Atomic storage registration and `document.uploaded.v1` event | code/test | Ingestion/File Manager | service stores | D14, D43 |
@@ -228,13 +246,13 @@ synchronous in-request scan-and-forward saga.
 | D46 | Shared deterministic ProcessDocument workflow ID package | package/test | Workflow owners | `packages/workflowid/` | D5 |
 | D47 | Direct Temporal workflow start after promotion commit | code/test | Ingestion team | ingestion Temporal client | D44, D46 |
 | D48 | Workflow-start restart sweep and retention rule | worker/test | Ingestion team | ingestion reconciler | D47 |
-| D49 | Versioned event envelope with correlation, causation, and trace context | contract/code | Data | schemas/packages | D5, D14 |
+| D49 | Versioned event envelope with correlation, causation, and trace context, used by the D109 events | contract/code | Data | schemas/packages | D5, D14 |
 | D50 | Per-service outbox relay (shared library): capped-backoff retry, alerts by age and attempts, audited owner park; consumer poison events go to the `DEADLETTER` stream and replay from there (ledger O40) | integration | Ingestion team + Data Consistency | relay manifests/tests | D14, D49 |
 | D51 | Consumer idempotency contract and compatibility suite | contract/test | Event consumers | schemas/tests | D49-D50 |
 | D52 | End-to-end custody and lineage identifiers, with append-only hash-chained custody records | code/test | Governance | services/schemas | D38, D44, D49 |
 | D53 | Processing-dispatch dashboards and alerts | observability | Platform | monitoring manifests | D47-D52 |
 | D54 | Workflow/event recovery runbook | runbook | Operations | `docs/runbooks/ingestion-recovery.md` | D45-D53 |
-| D55 | Resumable session API compatibility implementation, with the label fixed at session creation | code/test | Client Sync | client-sync/ingestion | D15, D21-D28 |
+| D55 | Resumable session API compatibility implementation, with the label fixed at session creation; a hook-based upload server follows D112 | code/test | Client Sync | client-sync/ingestion | D15, D21-D28 |
 | D56 | Server-authoritative offset and structured conflict response | code/test | Client Sync | client-sync | D55 |
 | D57 | Cross-replica chunk serialization | code/test | Client Sync | client-sync store | D55-D56 |
 | D58 | Exactly-once resumable finalization into asynchronous admission | code/test | Client Sync | client-sync/ingestion | D15, D55-D57 |
@@ -245,7 +263,7 @@ synchronous in-request scan-and-forward saga.
 | D63 | Multi-replica, lost-response, duplicate, and restart test suite | test | Reliability | integration tests | D55-D62 |
 | D64 | Resumable/bulk operations runbook | runbook | Operations | `docs/runbooks/ingestion-uploads.md` | D55-D63 |
 | D65 | Complete ingestion SLI recording rules | observability | Platform | monitoring rules | D6, D17, D29, D53 |
-| D66 | Alerts for backlog, stuck states, raw capacity, scanner health, DLQ, SLO burn, and the hard-abort detectors in D8 | observability | Platform | monitoring rules | D65 |
+| D66 | Alerts for backlog, stuck states, raw capacity, scanner health, DLQ, SLO burn, quarantine review age (D110), and the hard-abort detectors in D8 | observability | Platform | monitoring rules | D65 |
 | D67 | Capacity model and KEDA/HPA scaling policy | manifest/decision | Platform | Kubernetes + docs | D6, D27, D65 |
 | D68 | Pod disruption, anti-affinity, budgets, and graceful shutdown | manifest/test | Platform | Kubernetes | D67 |
 | D69 | Network policies and authenticated service transport | manifest/test | Security | Kubernetes | D16, D68 |
@@ -274,7 +292,7 @@ synchronous in-request scan-and-forward saga.
 | D92 | Capacity/SLO observation window | evidence | Platform | docs/evidence | D65-D75, D89 |
 | D93 | Second Argo CD sync with zero material drift | evidence | Platform | docs/evidence | D79-D92 |
 | D94 | Residual-risk register with owners and expiries | governance | Owners | docs/security | D89-D93 |
-| D95 | Final closure record and maturity matrix | evidence | Plan owner | `docs/evidence/ingestion/closure.md` | D1-D94, D96-D105 |
+| D95 | Final closure record and maturity matrix | evidence | Plan owner | `docs/evidence/ingestion/closure.md` | D1-D94, D96-D114 |
 | D96 | Access-control model decision: five levels with harm definitions, departments, owner, named eyes-only list, assignment, reclassification, downgrade approver role, fail-closed rules, the lifecycle and edge-case rules in Section 8.6, and a mapping to NIST SP 800-53 and ISO/IEC 27001 controls | decision | Security + Architecture | `docs/architecture/ingestion-access-model.md` | D1 |
 | D97 | Classification contract schemas: level, department, owner, eyes-only reference, label history, event label fields, and the label and list management API | contract | API/data owners | `schemas/ingestion/classification/` | D5, D96 |
 | D98 | Auth Service claims contract: clearance level, department membership, eyes-only identity resolution, and revocation, and agent model locality | contract | Auth + Security | `schemas/ingestion/auth-claims/` | D96 |
@@ -285,6 +303,15 @@ synchronous in-request scan-and-forward saga.
 | D103 | Event and subject partitioning by level, the no-dispatch-to-non-enforcing-consumer gate, and Temporal payload encryption and visibility rules for Restricted and Executive Only, and the model gateway in `docs/security/ingestion-model-egress-design.md` | contract/test | Data + Architecture | schemas/NATS topology | D49, D97, D102 |
 | D104 | Access-control adversarial suite, including timing, size, and quota side channels, started at the database layer in IS-1 and extended in every later phase | test | Security | ingestion tests | D99-D100 |
 | D105 | Break-glass operator access (two approvers at Executive Only, maximum duration, mandatory alert), scanner access custody, and hash-chained access audit trail | code/runbook | Security + Operations | service + docs | D38, D102 |
+| D106 | Reserved for the retro-rescan plan (`plan-v0.16-retro-rescan.md`, pull request 753); no work and no maturity claim until that plan is approved | reserved | Plan owner | None | None |
+| D107 | False-positive handling (rules: plan v0.15 annex sections 1 and 2, as stated here): one state-only appeal per document that suspends retention expiry for at most 90 days (`ASSUMED`, OD-2); the OD-4a release by a `scan-exception-approver` who is not in the upload's delegation chain (subject or any actor; the upload record keeps that full chain from the claims, which needs an addition to the D98 contract before D107 is built), citing every detection of a current all-match verdict; a per-tenant, per-level, hash-pinned allowlist for named signatures only, each entry expiring within 30 days (`ASSUMED`, OD-2); at Public and Internal only, entries serve as the disposition when unexpired, unrevoked entries match every detection of a current verdict by name at or above their ruleset floor and no matching entry's creator uploaded the document (OD-4b); every create, revoke and release is a hash-chained custody record (D105) with an alert, written to an append-only journal in a separate versioned bucket; a create takes effect only after its journal write, and a revoke suspends the entry at once | code/test | Security + Ingestion team | ingestion service/store, journal bucket | D38, D39, D98, D105 |
+| D108 | Multi-engine verdict: ClamAV plus a standalone YARA runner in the same sandbox pod, the fixed result order, rules in Git compiled in CI and pinned by digest, zero rules is an error, and the engine interface for a later second engine (OD-1); "every engine" means every engine enabled in Git when the verdict is made, recorded in the verdict; turning an engine off, removing, replacing or narrowing a ruleset, or setting any D111 value looser than its pinned baseline is a Tier A security-control change that only the owner merges (lean guide 2A.8). The rules and settings live in this repository. Before any engine is enabled, D108 puts their paths on the owner-only merge list (a CODEOWNERS entry and a ledger row, both merged by the owner). A CI check, a backstop to 2A.8, refuses any such change unless a ledger row naming it is already on the base branch, merged in an earlier pull request (annex section 3) | code/test | Security | scanner service, rules repository | D35-D37 |
+| D109 | `document.status.changed.v1` and `ingestion.usage.v1` through the outbox, with the fixed field lists, level partitioning, rounding and 5-document floor of annex section 6; the usage totals count Public, Internal and Confidential documents only | contract/code | Data + Ingestion team | schemas/outbox | D49, D103 |
+| D110 | Quarantine review age alert: alert at 24 hours, page at 72 hours (`ASSUMED`, OD-2) | observability | Platform | monitoring rules | D38, D66 |
+| D111 | ClamAV settings pinned in Git: exceeds-maximum heuristic and `alert-encrypted` on, `clamd` limits no looser than the Go inspection limits, `StreamMaxLength` at least the 100 MiB maximum file size, the `Scan*` options named, and all-match scanning on so every signature and heuristic match is reported (`AllMatchScan`, with heuristic precedence set so a heuristic alert is never hidden by a signature match; setting names `DOCUMENTED` from the ClamAV configuration reference and checked by fixture) (annex section 3) | manifest/test | Security | scanner manifests | D35, D37 |
+| D112 | Upload-hook rules for a hook-based upload server: every request authorized against the session row, tenant and label from verified claims, each level its own instance, staging prefix, credential and key, with no shared staging bucket, lost hooks recovered by the reconciler (annex section 7) | code/test | Client Sync | client-sync/ingestion | D55-D58 |
+| D113 | Public API deprecation policy: at least 90 days notice (`ASSUMED`, OD-2) and the `Sunset` header (RFC 8594) | contract | API owners | `docs/architecture/` | D5 |
+| D114 | Anchor the heads of both custody chains (D52 custody records and the D105 access and allowlist audit trail) in audit WORM storage (deferred until unit 86 exists) | code/runbook | Governance | audit storage | D52, D105 |
 
 ## 7. Capability Maturity
 
@@ -332,7 +359,7 @@ alone.
 
 | Capability | Specified | Coded | Declared | Reconciled | Running | Verified | Required state | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| Architecture and contracts | Yes | Yes | N/A | N/A | N/A | Yes | Specified (approved); contract schemas Coded and Verified by unit tests | D1-D8, D96-D98, EG1-EG8, EG63 |
+| Architecture and contracts | Yes | Yes | N/A | N/A | N/A | Yes | Specified (approved for the v0.14 text; the v0.15 amendments await approval); contract schemas Coded and Verified by unit tests | D1-D8, D96-D98, EG1-EG8, EG63 |
 | Classification and access control | Yes | No | No | No | No | No | Verified | D96-D105, EG63-EG67 |
 | Tenant-safe transactional core | Yes | No | No | No | No | No | Verified | Phase IS-1 |
 | Durable asynchronous admission | Yes | No | No | No | No | No | Verified | Phase IS-2 |
@@ -439,6 +466,7 @@ Maintained in [ingestion-access-model.md](../architecture/ingestion-access-model
 | Cross-tenant violations | Zero | Adversarial tests/audit | Immediate page | Security |
 | Access-control violations (read above clearance, outside department, off eyes-only list) | Zero | Adversarial tests/audit | Immediate page | Security |
 | Outbox/DLQ | No silent loss; relay rows never dropped or moved automatically (O40); consumer DLQ bounded | Lag/depth/retry metrics | Warning/page by age | Events |
+| Quarantine review age (D110) | Proposed: no document waits for review longer than 24 h | Oldest `QUARANTINED` document without a disposition | Alert at 24 h, page at 72 h | Security intake |
 
 Final numerical SLOs require measured capacity and owner approval. D6 is
 approved as provisional in Phase IS-0 with a named approver. Gates that cite D6
@@ -472,6 +500,20 @@ recorded and does not silently relax a passed gate.
   custody history before any classified data is admitted.
 - Access-control rules in Section 8.6 apply to every API, worker, event, and
   operator path. No path is exempt.
+- A verdict is clean only when every engine returns OK (invariant 22, D108).
+  Scan rules come from Git, are pinned by digest and verified at load. The
+  YARA runner holds no credentials and reaches only the scanner pod's egress
+  list. Its off switch, the rulesets and the D111 settings change only in this
+  repository, only the owner merges such a change, and a CI check backs that
+  rule (D108).
+- A false-positive release and every allowlist entry need the
+  `scan-exception-approver` role (the uploader in these rules is every
+  principal in the upload's delegation chain). The Auth Service issues it only on the
+  platform owner's grant, never to an agent and never to a tenant admin, and a
+  tenant admin cannot grant it. No holder acts on a document or hash they
+  uploaded, and from Confidential up the holder also needs the level's
+  clearance. Tenant admins cannot read or create entries, with or without the
+  role (D107).
 
 ## 12. Migration and Compatibility
 
@@ -514,12 +556,12 @@ recorded and does not silently relax a passed gate.
 | EG19 | Admission dashboards and alerts detect backlog/capacity failure | Alert delivery test | isolated_runtime | Alert delivered within threshold | D29 |
 | EG20 | Phase IS-2 maturity reaches Verified | Matrix audit | isolated_runtime | All target rows Verified | D18-D29 |
 | EG21 | Executable/script content is blocked regardless of extension | Adversarial corpus | integration | 100% blocked | D30-D32, D41 |
-| EG22 | Archive limits stop traversal, encryption bypass, nesting, and expansion bombs | Adversarial corpus | integration | 100% controlled without exhaustion | D33-D34, D41 |
-| EG23 | ClamAV `FOUND`, `OK`, `ERROR`, timeout, and unknown responses map correctly | Protocol tests | integration | No error classified as malware/clean | D35-D37 |
-| EG24 | Stale signatures and open circuit fail closed without losing admitted bytes | Failure injection | isolated_runtime | Retry/quarantine state converges | D36-D38 |
+| EG22 | Archive limits stop traversal, encryption bypass, nesting, and expansion bombs, including encrypted zip and PDF fixtures | Adversarial corpus | integration | 100% controlled without exhaustion | D33-D34, D41, D111 |
+| EG23 | ClamAV `FOUND`, `OK`, `ERROR`, timeout, and unknown responses map correctly; every `Heuristics.*` name maps to `REJECTED`; an over-limit file is never clean | Protocol tests | integration | No error classified as malware/clean | D35-D37, D111 |
+| EG24 | Stale signatures, zero loaded rules, and open circuit fail closed without losing admitted bytes | Failure injection | isolated_runtime | Retry/quarantine state converges | D36-D38, D108 |
 | EG25 | Rescan reads retained bytes, executes a scan, and records verdict after outcome | End-to-end test | isolated_runtime | No state-only rescan or premature verification | D38-D40 |
 | EG26 | Quarantine is unreadable through ordinary document/user paths | Access attacks | integration | All unauthorized reads denied | D38 |
-| EG27 | Phase IS-3 maturity reaches Verified | Matrix audit | isolated_runtime | All target rows Verified | D30-D41 |
+| EG27 | Phase IS-3 maturity reaches Verified | Matrix audit | isolated_runtime | All target rows Verified; the reserved D106 and EG73 are excluded | D30-D41 |
 | EG28 | Clean object promotion is idempotent and registry-backed | Integration test | integration | One trusted object/registration | D42-D45 |
 | EG29 | `document.uploaded.v1` cannot precede trusted registration | Kill-point test | integration | Zero premature events | D44-D45 |
 | EG30 | Workflow start/restart uses one deterministic ID and recovers lost starts | Temporal integration | isolated_runtime | One active/completed workflow | D46-D48 |
@@ -529,7 +571,7 @@ recorded and does not silently relax a passed gate.
 | EG34 | Phase IS-4 maturity reaches Verified | Matrix audit | isolated_runtime | All target rows Verified | D42-D54 |
 | EG35 | Offset conflicts return the canonical machine-readable reconciliation response | API test | integration | Exact versioned contract | D55-D56 |
 | EG36 | Cross-replica concurrent chunks cannot corrupt or double-commit ranges | Concurrency test | isolated_runtime | One ordered byte sequence | D57 |
-| EG37 | Repeated finalization returns the same asynchronously admitted document | End-to-end test | isolated_runtime | One document/raw object | D58 |
+| EG37 | Repeated finalization returns the same asynchronously admitted document, including lost and forged upload-hook cases; with a hook-based upload server, another tenant's session URL and another level's staging area are unreachable | End-to-end and adversarial test (`hook_loss_exactly_once`, `session_url_authz`, `staging_per_level`) | isolated_runtime | One document/raw object; 0 cross-tenant HEAD, PATCH or DELETE succeeds; 0 cross-level staging reads | D58, D112 |
 | EG38 | Bulk limits and partial results remain tenant-safe and per-file idempotent | Adversarial test | integration | Correct stable per-file results | D59-D60 |
 | EG39 | Expired sessions/batches release reservations and remove incomplete raw uploads | Scheduled workflow test | isolated_runtime | Converges within bound | D61 |
 | EG40 | Client retry/restart uses server authority without duplicate transfer after ambiguity | Browser/integration test | isolated_runtime | Correct resume and completion | D62-D63 |
@@ -553,18 +595,33 @@ recorded and does not silently relax a passed gate.
 | EG58 | Security review closes the threat model with no unaccepted critical/high risk | Independent review of live evidence | live_runtime | Zero unaccepted critical/high | D91 |
 | EG59 | Observation window meets SLOs without backlog, capacity, or fairness breach | Production-like observation | live_runtime | D6 thresholds met | D92 |
 | EG60 | Second Argo sync has zero material drift | Argo comparison | live_runtime | Zero material diff | D93 |
-| EG61 | Every residual risk has owner, control, expiry, and closure phase | Governance audit | static | Complete register | D94 |
-| EG62 | Final maturity matrix and evidence manifest are complete and internally consistent | Closure audit | static | All required capabilities Verified | D95 |
+| EG61 | Every residual risk has owner, control, expiry, and closure phase | Governance audit | static | Complete register | D94, D114 |
+| EG62 | Final maturity matrix and evidence manifest are complete and internally consistent | Closure audit | static | All required capabilities Verified; the reserved D106 and EG73 and the deferred D114 are excluded and listed | D95 |
 | EG63 | Access model is approved: five levels, harm definitions, eyes-only rules, fail-closed default, downgrade approver, and clearance source are decided | Decision review | static | D96 approved by named approvers; D97-D98 schemas validate; no blocking `UNKNOWN` | D96-D98 |
 | EG64 | The runtime role cannot read above clearance, outside department, or off an eyes-only list; client-supplied labels are ignored; single-approver downgrade fails | Postgres integration | integration | All attacks denied through real code paths, including a list member from another department below the required clearance, an approver who is also the owner, a claim older than the maximum revocation lag, a lowering below Restricted that leaves a list in place, and a read by an uploader or owner who fails the read rule; Public and Internal remain readable tenant-wide | D99-D100, D104 |
 | EG65 | A credential for one level cannot read another level's objects; a denied read is indistinguishable from not found | Access attacks | isolated_runtime | All unauthorized reads denied with identical responses, timing, size, and quota effects; an interrupted level move never leaves the object readable at the lower level | D100-D102 |
 | EG66 | Scanner and operator access to Confidential and above is logged; operators cannot read content without break-glass | Access attacks and audit review | isolated_runtime | Zero unlogged or unauthorized content reads; break-glass expires on time, alerts, and needs two approvers at Executive Only | D105 |
-| EG67 | Events and subjects are partitioned by level, no event carries list members, and classified documents are not dispatched to a non-enforcing consumer | Contract/topology and kill-point test | integration | Zero leaks and zero unsafe dispatches | D103 |
+| EG67 | Events and subjects are partitioned by level, no event carries list members, and classified documents are not dispatched to a non-enforcing consumer; the status event of D109 is included | Contract/topology and kill-point test | integration | Zero leaks and zero unsafe dispatches | D103, D109 |
 | EG68 | `AVAILABLE` is reachable only through the workflow owner's completion event; early, duplicate, and forged completion events are rejected | Integration test | integration | Zero documents available without a valid completion event | D47, D48, D52 |
-| EG69 | Infected content, and a clean rescan of quarantined content, never reach trusted storage without a recorded disposition | Adversarial corpus | isolated_runtime | Zero promotions without a disposition | D38, D39, D41 |
+| EG69 | Infected content, and a clean rescan of quarantined content, never reach trusted storage without a recorded disposition that cites a clean verdict, or every detection of a current verdict with the false-positive reason (OD-4a), or at Public and Internal only allowlist entries matching every detection (OD-4b); a release covering a `Heuristics.*` name or a Go rejection, or resting on a verdict not made with all-match scanning, is refused | Adversarial corpus | isolated_runtime | Zero promotions without such a disposition | D38, D39, D41, D107 |
 | EG70 | No Confidential-or-above content reaches an external model service | Egress probes from workers and agent identities | isolated_runtime | All egress attempts blocked and logged | D103 |
-| EG71 | Retention, erasure, and legal hold survive a restore; the orphan deleter stays disabled until reconciliation; no deletion removes the only copy | Restore drill | isolated_runtime | Zero acknowledged documents lost; held data not deleted; erased data stays erased | D26, D71, D72 |
-| EG72 | A hostile file cannot make the scanner reach the cluster API, other tenants' data, or any network except the signature mirror; the quarantine move leaves no readable raw copy | Containment test | isolated_runtime | All probes denied | D37, D38, D41 |
+| EG71 | Retention, erasure, and legal hold survive a restore; the orphan deleter stays disabled until reconciliation; no deletion removes the only copy; allowlist entries and revocations are rebuilt from the journal and suspended until re-confirmed | Restore drill | isolated_runtime | Zero acknowledged documents lost; held data not deleted; erased data stays erased; 0 revoked entries honoured; with the journal unreadable, no entry honoured | D26, D71, D72, D107 |
+| EG72 | A hostile file cannot make the scanner, including the YARA runner, reach the cluster API, other tenants' data, or any network except the signature mirror; the quarantine move leaves no readable raw copy | Containment test | isolated_runtime | All probes denied | D37, D38, D41, D108 |
+| EG73 | Reserved for the retro-rescan plan; not a gate, and never counted as passed, until that plan defines it | None | static | Not applicable while reserved | D106 |
+| EG74 | Only a named-signature entry made by a `scan-exception-approver` is honoured; scope is per tenant and level; revoked and expired entries are never honoured; a false-positive release must cite every detection of a current verdict; entries serve as a disposition only at Public and Internal and only when they match every detection; allowlist custody records are hash-chained | Adversarial (`allowlist_bypass`) | isolated_runtime | 0 incorrect honours or releases across agent, uploader, ordinary tenant user, tenant admin with or without the role, cross-tenant, heuristic-class, expired and revoked cases, and these: a tenant admin granting the role to self or another, an agent on a holder's delegated token, a holder without the level's clearance, an entry used as a disposition at Confidential or above, entries covering only some detections, an entry whose creator uploaded the document, a holder whose agent or service uploaded the document on a delegated token, a holder who is the actor while another user is the subject, a chain through two agents, an entry used for a verdict below its ruleset floor, a create while the journal is down (never honoured), and a revoke while the journal is down (entry suspended at once); a release that omits any detection, cites an old verdict, or covers a `Heuristics.*` or Go rejection is refused (100%); a tampered allowlist custody record is detected (100%) | D107 |
+| EG75 | Any engine FOUND gives quarantine; any error, outage, over-limit, encrypted, unmapped heuristic or zero-rules case never ends clean; the ruleset digest is in every verdict | Corpus and failure injection; for the change guard, a CI mutation test (static) | isolated_runtime | 100% not clean on the corpus; 0 clean on a skipped file; digest present in 100% of verdicts; each of the four guarded changes (engine off, ruleset removed, ruleset replaced or narrowed, a D111 value looser than baseline) fails CI when the naming ledger row is absent from the base branch or arrives in the same pull request (100%) | D108, D111 |
+| EG76 | Status and usage events carry only the allowed fields; status events are partitioned by level; the usage event carries no level and counts only Public, Internal and Confidential documents; neither reveals anything by size, timing or a single upload | Contract, residue and side-channel test | integration | 0 prohibited fields; identical responses and sizes for an existing and a missing Executive Only document; the usage event for a day with one Restricted upload equals the event for a day with none | D109 |
+| EG77 | An alert fires when a document waits for review beyond the age threshold | Alert delivery test | isolated_runtime | Alert delivered within the D66 bound at 24 h and the page at 72 h | D110 |
+| EG78 | The API deprecation policy states a minimum notice (90 days, `ASSUMED`) and the `Sunset` header (RFC 8594) | Static review | static | Policy present and approved | D113 |
+
+EG73 is a reserved placeholder. The other IDs reserved for the retro-rescan plan are listed in section 11 of the v0.15 annex.
+
+**Protected gates (lean operating guide Section 2A.4).** EG22, EG23, EG24,
+EG37, EG67, EG69, EG71, EG72, EG74, EG75 and EG76 are protected: verdict path,
+release path, recovery, and tenancy and level isolation (EG76 per ledger row
+O134). Each needs a specification owner who is not the builder, a gate-test
+implementer independent of the builder and the specification owner, and an
+approver independent of both. The builder never writes or edits these gate tests.
 
 ## 14. Rollback
 
@@ -623,6 +680,11 @@ rollback leaves no unauthorized drift.
 | Workload mTLS mechanism may require a platform decision | High | Deny-first policies and TLS; no production data | Security | Before IS-7 | IS-6/IS-7 |
 | Production-scale corpus is not yet available | Medium | Synthetic/adversarial corpus plus staged limits | Security/performance | Before IS-8 | IS-8 |
 | General connector/CDC ingestion is excluded | Low | Separate architecture plan | Product | Unscheduled | Future plan |
+| RA-1: no retro rescan of earlier clean verdicts, and documents scanned while the YARA runner was off stay unrescanned | Medium | Synthetic content only until IS-8; the YARA off switch is Git-only and only the owner merges a change to it (D108), so every off period is listed in Git; quarantine rescan (D39) unchanged | Daniel Gessel | First of 2027-01-31, the start of IS-8 or real-tenant admission, or the retro-rescan plan reaching Verified (ledger row O137) | Retro-rescan plan |
+| Billing readers of `ingestion.usage.v1` see rounded daily tenant volume, which hints at one hidden upload at the 5-document floor | Low | Rounding, floor, no level breakdown, and Restricted and Executive Only left out of the totals (D109); EG76 | Daniel Gessel | 2027-01-31 (ledger row O136) | IS-4 |
+| Usage totals leave out Restricted and Executive Only documents, so billing for those levels needs another source | Low | Nothing is billed from those levels until billing units 87 and 88 decide the source | Daniel Gessel | Before unit 87 is planned | Future plan |
+| Custody chain heads (D52 and D105) are not anchored in audit WORM storage (D114) | Medium | Hash-chained records (D52, D105) | Governance | When unit 86 exists | Future plan |
+| Journal object lock support, tusd HEAD and PATCH authorization, and whether the ClamAV exceeds-maximum heuristic covers the scan-time limit are `UNCONFIRMED` | Medium | Each blocks its deliverable until settled: object lock before D101, tusd before D55 is designed, the scan-time fixture before D111 | Platform; Client Sync; plan author | Before D101, D55 and D111 respectively | IS-2, IS-3, IS-5 |
 
 ## 16. Evidence Manifest
 
@@ -632,10 +694,10 @@ rollback leaves no unauthorized drift.
 | `docs/architecture/ingestion-access-model.md` | D96-D98/EG63 | static | `82bd653daeb8` | N/A | repository | 2026-10-03 14:17 UTC | Pass; key mechanism deferred |
 | `docs/evidence/ingestion/phase-is-0/audit.md` | D1-D8, D96-D98/EG1-EG8, EG63 | static | `82bd653daeb8` | N/A | repository | 2026-10-03 14:17 UTC | Pass; key mechanism deferred |
 | `docs/evidence/ingestion/phase-is-1/` | D9-D17, D99-D100, D104/EG9-EG14, EG64 | integration | Pending | N/A | isolated database/services | Pending | Pending |
-| `docs/evidence/ingestion/phase-is-2/` | D18-D29, D101-D102/EG15-EG20, EG65 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
-| `docs/evidence/ingestion/phase-is-3/` | D30-D41, D105/EG21-EG27, EG66, EG69, EG72 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
-| `docs/evidence/ingestion/phase-is-4/` | D42-D54, D103/EG28-EG34, EG67, EG68, EG70 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
-| `docs/evidence/ingestion/phase-is-5/` | D55-D64/EG35-EG41 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
-| `docs/evidence/ingestion/phase-is-6/` | D65-D75/EG42-EG48, EG71 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
+| `docs/evidence/ingestion/phase-is-2/` | D18-D29, D101-D102, D113/EG15-EG20, EG65, EG78 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
+| `docs/evidence/ingestion/phase-is-3/` | D30-D41, D105, D107, D108, D111/EG21-EG27, EG66, EG69, EG72, EG74, EG75 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
+| `docs/evidence/ingestion/phase-is-4/` | D42-D54, D103, D109/EG28-EG34, EG67, EG68, EG70, EG76 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
+| `docs/evidence/ingestion/phase-is-5/` | D55-D64, D112/EG35-EG41 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
+| `docs/evidence/ingestion/phase-is-6/` | D65-D75, D110/EG42-EG48, EG71, EG77 | isolated_runtime | Pending | Pending | isolated environment | Pending | Pending |
 | `docs/evidence/ingestion/phase-is-7/` | D76-D88/EG49-EG55 | live_runtime | Pending | Pending | target cluster | Pending | Pending |
-| `docs/evidence/ingestion/closure.md` | D89-D95/EG56-EG62 | live_runtime | Pending | Pending | target cluster | Pending | Pending |
+| `docs/evidence/ingestion/closure.md` | D89-D95, D114/EG56-EG62 | live_runtime | Pending | Pending | target cluster | Pending | Pending |

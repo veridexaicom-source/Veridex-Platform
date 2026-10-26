@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". The advisory review in Review history is evidence, not the approval. |
+| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (release rule and appeal) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". The advisory review in Review history is evidence, not the approval. |
 | Deliverable | D1 of the Enterprise Ingestion Service plan |
 | Source | Originally moved from plan Sections 8.1 and 8.2; maintained here |
 
@@ -97,6 +97,30 @@ names `RETRY_WAIT` and `RECONCILIATION_REQUIRED` in other documents mean the
   needs a recorded disposition that cites the clean verdict and is made by an
   approver who is not the uploader. While the sole-operator exception lasts that
   approver is Daniel Gessel, with an alert.
+- **False-positive release (owner decision OD-4a, D107).** A named-signature
+  false positive can never produce a clean verdict, so it may instead be
+  released by a disposition that (a) cites a verdict made at the current engine
+  and ruleset versions (the D39 rescan runs first if the latest verdict is
+  older), (b) cites every detection in that verdict, each with the reason
+  "false positive", and (c) is made by a holder of the `scan-exception-approver`
+  role, issued by the Auth Service, who is not an agent and not the uploader, with
+  the level's clearance from Confidential up. The verdict must have been made
+  with all-match scanning on (D111). It is refused if any detection is a
+  `Heuristics.*` name, a Go inspection rejection, or not a named signature. At
+  Public and Internal only, allowlist entries may serve as that disposition by
+  reference (OD-4b), and only when every detection of the current verdict is
+  matched by name by an unexpired, unrevoked entry for the same tenant, level
+  and hash, at or above the entry's ruleset floor, and no matching entry was
+  created by the uploader of this document (checked at the time of use). Above
+  Internal every document needs its own disposition. In these rules the
+  uploader is every principal in the upload's delegation chain (the subject
+  and any actor), so a file an agent or service uploaded for a holder counts as
+  the holder's upload.
+- **Appeal (D107).** The uploader may file one appeal per document. It carries
+  state only and suspends the retention move from `QUARANTINED` to
+  `QUARANTINED_FINAL` until a disposition, for at most 90 days. At that limit the
+  operator is paged and decides; the bytes are never deleted automatically while
+  the appeal is open.
 - `QUARANTINED_FINAL` means a disposition was recorded and no further rescan
   occurs without a recorded operator override.
 - `PROCESSING` means the workflow start is confirmed. `AVAILABLE` is set only on
@@ -130,3 +154,6 @@ immutable object versions and SHA-256 checksums.
   against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
   same day. This revision applies them. The document stays `PROPOSED` until
   Daniel Gessel approves it.
+- 2026-10-25: v0.15 build step adds the false-positive release and the appeal,
+  as approved in plan v0.15 (pull request 752; owner decisions OD-4a and OD-4b).
+  Back to `PROPOSED` until the owner approves this amendment.

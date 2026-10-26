@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D7 of the Enterprise Ingestion Service plan; evidence for EG6 |
 | Proof class | static (review) |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Convergence bounds are the D6 state-age thresholds, confirmed as provisional on 2026-10-03. |
+| Status | `PROPOSED`: the v0.15 amendment of 2026-10-25 (W14, W15, F-63 to F-65, F-68) waits for the owner's typed approval. The earlier text was approved by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D1, D4, D7 and D8". Convergence bounds are the D6 state-age thresholds, confirmed as provisional on 2026-10-03. |
 | Depends on | D1 architecture, D4 threat model |
 | Used by | D72 chaos and failure-injection harness; the gates named in each row |
 | Evidence label | Design analysis. No injection has run; every row is a test to be built. |
@@ -30,7 +30,7 @@ what must converge; D6 says how fast.
 | W1 | Client to admission API (upload stream) |
 | W2 | Admission API to the object store (raw write) |
 | W3 | Scanner worker to the object store (read retained bytes) |
-| W4 | Scanner worker to ClamAV |
+| W4 | Scanner worker to the scan engines (ClamAV and the YARA runner, D108) |
 | W5 | Promotion worker to File Manager |
 | W6 | Service to the Auth Service (claims, token mint, revocation feed) |
 | W7 | Service to Temporal (workflow start) |
@@ -40,6 +40,8 @@ what must converge; D6 says how fast.
 | W11 | Scanner to the signature mirror |
 | W12 | Operator or agent to the service (break-glass, rescan) |
 | W13 | Backup and restore (database, object store) |
+| W14 | Hook-based upload server to the service (hook delivery, D112) |
+| W15 | Service to the allowlist journal bucket (journal write, D107) |
 | TX1 | Admission: document row, label history, custody, and outbox event |
 | TX2 | State transition with its outbox and custody records |
 | TX3 | Promotion: trusted registration with the `document.uploaded.v1` event |
@@ -111,6 +113,7 @@ trusted registration, and every non-terminal record back on a bounded path.
 | F-23 | W4, W12 | Scanner down during a rescan | `RESCAN_PENDING` with `retry_wait`; the document stays quarantined | Unchanged | Scanner worker | EG25 |
 | F-24 | W12 | Unauthorized read of quarantined bytes | Denied; access logged | Same as not found | Security | EG26 |
 | F-58 | W4, TX9 | Crash after the object is copied to the quarantine zone, before the transition commits (K12) | Object present in the quarantine zone; state unchanged; reconciler completes the transition | Pending | Reconciler | EG26, EG72 |
+| F-65 | W4, W11 | An engine loads zero rules or a ruleset whose digest does not verify | `retry_wait`, then `reconciliation_required`; never clean; alert | Pending | Scanner worker; operator | EG24, EG75 |
 
 ### Promotion, events, and workflow
 
@@ -150,6 +153,7 @@ trusted registration, and every non-terminal record back on a bounded path.
 | F-44 | TX5 | Stale client offset | Server offset wins | Machine-readable conflict | API | EG35 |
 | F-45 | TX5, TX6 | Expiry races a late finalization | `FINALIZING` cannot expire; one compare-and-set on the session row lets finalize or expire win | Consistent outcome | Expiry workflow | EG39 |
 | F-46 | TX5 | Bulk batch fails partway | Per-file results; no hidden partial failure | Per-file status | API | EG38 |
+| F-64 | W14, TX5 | The upload server's `post-finish` hook is lost or forged | Lost: the reconciler finalizes from the session row, exactly once; forged: rejected, since the hook is a trigger only and every request is authorized against the session row | One document | Reconciler | EG37 |
 
 ### Platform and recovery
 
@@ -164,6 +168,8 @@ trusted registration, and every non-terminal record back on a bounded path.
 | F-53 | TX7 | Crash mid-deletion (K11) | `deleting` flag set; deletion resumes; never removes the only copy | None | Reconciler | EG71 |
 | F-54 | TX7 | Legal hold set during a deletion | Hold wins; deletion checks it in the same transaction | None | Operator | EG71 |
 | F-55 | all | Rollout during in-flight work | Compatible mixed-version state | Status preserved | Rollback operator | EG53 |
+| F-63 | W13 | Database restored while allowlist entries and revocations exist | Entries and every revocation rebuilt from the journal; every entry suspended until its creator re-confirms it; journal unreadable: no entry honoured | None | Reconciler; `scan-exception-approver` | EG71 |
+| F-68 | W15 | Journal write fails or times out on an allowlist create or revoke | Create: not acknowledged and not in effect until the journal write succeeds; revoke: the entry is suspended in the database at once (fail closed), and the revoke is acknowledged after the journal write | Retryable failure | Service | EG74 |
 
 ## Coverage
 
@@ -174,21 +180,23 @@ trusted registration, and every non-terminal record back on a bounded path.
 | W1 | F-01, F-07 |
 | W2 | F-02, F-03, F-10, F-49 |
 | W3 | F-22, F-49 |
-| W4 | F-12 to F-14, F-16 to F-21, F-23, F-58 |
+| W4 | F-12 to F-14, F-16 to F-21, F-23, F-58, F-65 |
 | W5 | F-25 to F-27, F-29 |
 | W6 | F-08, F-09, F-37 |
 | W7 | F-30, F-31, F-56, F-57 |
 | W8 | F-28, F-33, F-36 |
 | W9 | F-32, F-34, F-35 |
 | W10 | F-11 |
-| W11 | F-15 |
+| W11 | F-15, F-65 |
 | W12 | F-22 to F-24, F-41 |
-| W13 | F-50 to F-52 |
+| W13 | F-50 to F-52, F-63 |
+| W14 | F-64 |
+| W15 | F-68 |
 | TX1 | F-03 to F-06, F-48 |
 | TX2 | F-17, F-48 |
 | TX3 | F-27, F-28 |
 | TX4 | F-38 to F-40 |
-| TX5 | F-42 to F-46 |
+| TX5 | F-42 to F-46, F-64 |
 | TX6 | F-39, F-45 |
 | TX7 | F-50, F-53, F-54 |
 | TX8 | F-36 |
@@ -222,7 +230,8 @@ A1 to A3 and A7 are covered by the database and tenant tests (EG9), which are
 not failure injections. These D4 threats have injection rows: C8 (F-13, F-14),
 C9 (F-15), C11 (F-17, F-27), C12 (F-22, F-23), S2 (F-09), E3 (F-31, F-35),
 F1 to F3 (F-02, F-10), F6 (F-45), F9 (F-11), H1 to H4 (F-50, F-51), H5 and H6
-(F-55), H8 (F-54), B8 (F-37), and B11 (F-38).
+(F-55), H8 (F-54), B8 (F-37), B11 (F-38), C17 (F-63, F-68), C18 (F-65), and
+A10 (F-64).
 
 ## Owners
 
@@ -241,6 +250,8 @@ deny access, and page the operator. Never delete and never promote.
   need an alert (D66) and a runbook (D54, D64, D71) before Phase IS-6.
 - Timing and size side-channel injection belongs to the D104 access suite, not
   this matrix.
+- Rows F-59 to F-62, F-66 and F-67, kill points K14 and K15, and boundary TX10 are
+  reserved for the retro-rescan plan.
 
 ## Review history
 
@@ -249,3 +260,6 @@ deny access, and page the operator. Never delete and never promote.
   against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
   same day. This revision applies them. The document stays `PROPOSED` until
   Daniel Gessel approves it.
+- 2026-10-25: v0.15 build step adds boundaries W14 and W15 and rows F-63 to
+  F-65, as approved in plan v0.15 (pull request 752), and F-68 for the journal
+  write boundary. Back to `PROPOSED` until the owner approves this amendment.

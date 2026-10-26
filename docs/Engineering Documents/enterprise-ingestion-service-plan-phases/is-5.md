@@ -12,7 +12,7 @@ IS-2 and IS-4 Verified; Client Sync contract approved.
 
 ## 3. Scope
 
-In: D55-D64. Out: native clients. Prohibited: client-authoritative tenant,
+In: D55-D64, D112. Out: native clients. Prohibited: client-authoritative tenant,
 offset, completion, or identity decisions.
 
 ## 4. Processes Activated
@@ -25,7 +25,7 @@ Server state wins; concurrent requests serialize; one session yields one documen
 
 ## 6. Deliverables
 
-D55-D64.
+D55-D64, D112 (upload-hook rules, v0.15).
 
 ## 7. Capability Maturity
 
@@ -65,7 +65,7 @@ Maintain structured conflict semantics and migrate browser state with versioned 
 
 ## 13. Exit Gates
 
-EG35-EG41.
+EG35-EG41. EG37 is a protected gate (plan Section 13) and gains the lost and forged hook cases.
 
 ## 14. Rollback
 
