@@ -31,6 +31,13 @@ type Config struct {
 	TokenTTL        time.Duration `envconfig:"TOKEN_TTL" default:"15m"`
 	RefreshTokenTTL time.Duration `envconfig:"REFRESH_TOKEN_TTL" default:"720h"`
 
+	// IngestionTokenExchangeEnabled serves POST /v1/token/exchange, which mints
+	// 240-second ingestion-audience tokens carrying the D98 claims (plan
+	// AUTH-D98, C5). A Git-only flag, off by default; turning it off is the
+	// rollback, and the auth restore runbook turns it off before restored pods
+	// start (docs/runbooks/auth-restore.md).
+	IngestionTokenExchangeEnabled bool `envconfig:"INGESTION_TOKEN_EXCHANGE_ENABLED" default:"false"`
+
 	RBACCacheTTL time.Duration `envconfig:"RBAC_CACHE_TTL" default:"5m"`
 
 	AuditHMACKey string `envconfig:"AUDIT_HMAC_KEY" required:"true"`

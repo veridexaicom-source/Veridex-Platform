@@ -280,6 +280,12 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 	)
 	forwardAuthHandler := handler.NewForwardAuthHandler(jwtSvc, rbacCache, auditSvc, revocationChecker)
 	tokenHandler := handler.NewTokenHandler(tokenSvc).WithIntrospection(jwtSvc, revocationChecker)
+	clearanceStore := store.NewClearanceStore(pool)
+	var ingestionExchangeHandler *handler.IngestionExchangeHandler
+	if cfg.IngestionTokenExchangeEnabled {
+		ingestionExchangeHandler = handler.NewIngestionExchangeHandler(jwtSvc,
+			service.NewIngestionExchangeService(userStore, clearanceStore, tokenStore, privKey, cfg.Issuer))
+	}
 	userHandler := handler.NewUserHandler(userSvc, sessionStore, tokenStore)
 	rbacHandler := handler.NewRBACHandler(rbacSvc, userStore)
 	tenantEntitlementHandler := handler.NewTenantEntitlementHandler(quotaStore)
@@ -400,6 +406,8 @@ func initializeDependencies(ctx context.Context, cfg *config.Config) (*router.De
 		InternalGate:              internalGateHandler,
 		ServiceToken:              serviceTokenHandler,
 		WorkloadTemporalToken:     workloadTemporalTokenHandler,
+		IngestionExchange:         ingestionExchangeHandler,
+		Clearance:                 handler.NewClearanceHandler(userSvc, clearanceStore, roleStore, auditSvc),
 		WorkloadVerifier:          workloadVerifier,
 		TenantAdmin:               tenantAdminHandler,
 		InternalTenantOffboarding: internalTenantOffboardingHandler,

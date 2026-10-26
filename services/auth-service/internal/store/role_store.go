@@ -46,17 +46,34 @@ var systemTenantID = uuid.MustParse("00000000-0000-0000-0000-000000000000")
 // self-assigned (role-to-user assignment is a SEPARATE, AdminGuard-gated
 // platform action), but any downstream consumer trusting the bare name
 // string would misclassify a holder of it as platform-domain authority.
+//
+// The ingestion D98 role names are reserved the same way (plan AUTH-D98,
+// C6), and every name is compared case-folded and trimmed
+// (NormalizeRoleName). The check runs on Update as well as Create: before
+// AUTH-D98 a rename skipped it, so a tenant admin could rename a held
+// custom role to "superadmin" and its holders got admin:* at their next
+// login (found by the AUTH-D98 plan review, PS2).
 var reservedRoleNames = map[string]bool{
-	"superadmin":   true,
-	"tenant-admin": true,
+	"superadmin":              true,
+	"tenant-admin":            true,
+	"classification-approver": true,
+	"break-glass-approver":    true,
+	"scan-exception-approver": true,
+	"department-admin":        true,
 }
 
 // ErrReservedRoleName is returned when a caller outside the system tenant
-// attempts to create a role using one of reservedRoleNames.
+// attempts to create a role using one of reservedRoleNames, or any caller
+// attempts to rename a role to one.
 var ErrReservedRoleName = errors.New("role name is reserved for system-tenant roles")
 
+// IsReservedRoleName reports whether name, normalized, is reserved.
+func IsReservedRoleName(name string) bool {
+	return reservedRoleNames[NormalizeRoleName(name)]
+}
+
 func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateRoleRequest) (*model.Role, error) {
-	if reservedRoleNames[req.Name] && tenantID != systemTenantID {
+	if IsReservedRoleName(req.Name) && tenantID != systemTenantID {
 		return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, req.Name)
 	}
 
@@ -143,6 +160,9 @@ func (s *RoleStore) Update(ctx context.Context, id uuid.UUID, req *model.UpdateR
 	}
 
 	if req.Name != nil {
+		if IsReservedRoleName(*req.Name) {
+			return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, *req.Name)
+		}
 		role.Name = *req.Name
 	}
 	if req.Description != nil {

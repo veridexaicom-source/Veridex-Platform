@@ -52,6 +52,8 @@ type Dependencies struct {
 	InternalGate          *handler.InternalGateHandler
 	ServiceToken          *handler.ServiceTokenHandler
 	WorkloadTemporalToken *handler.WorkloadTemporalTokenHandler // nil: workload identity off, route not served
+	IngestionExchange     *handler.IngestionExchangeHandler     // nil: exchange flag off, route not served
+	Clearance             *handler.ClearanceHandler
 	// WorkloadVerifier checks projected ServiceAccount tokens on the tenant
 	// lifecycle routes. nil (workload identity off): those routes answer 503.
 	WorkloadVerifier             middleware.WorkloadVerifier
@@ -211,6 +213,16 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 		r.Post("/token/revoke", deps.Token.Revoke)
 		r.Post("/token/enrich", deps.Token.Enrich)
 
+		// Ingestion token exchange (plan AUTH-D98, C5): served only when
+		// INGESTION_TOKEN_EXCHANGE_ENABLED is set. The subject token in the
+		// body is the only credential, verified by the handler.
+		if deps.IngestionExchange != nil {
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.SharedRateLimiter(deps.Redis, "ingestion-token-exchange", 8, 50))
+				r.Post("/token/exchange", deps.IngestionExchange.Exchange)
+			})
+		}
+
 		// Temporal tokens for in-cluster workloads (Temporal client-auth plan
 		// TA-2, D8). The caller's projected ServiceAccount token is the only
 		// credential, so this sits outside /internal/v1 (no shared API key).
@@ -346,6 +358,12 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 				r.Post("/tenant/groups/{id}/members", deps.TenantAdmin.AddGroupMember)
 				r.Delete("/tenant/groups/{id}/members/{user_id}", deps.TenantAdmin.RemoveGroupMember)
 
+				// Ingestion D98 clearance and the department-admin role (plan
+				// AUTH-D98, C1 and C6).
+				r.Put("/tenant/users/{id}/clearance", deps.Clearance.SetTenantClearance)
+				r.Post("/tenant/users/{id}/department-admin", deps.Clearance.GrantDepartmentAdmin)
+				r.Delete("/tenant/users/{id}/department-admin", deps.Clearance.RevokeDepartmentAdmin)
+
 				r.Get("/tenant/permissions", deps.TenantAdmin.ListPermissions)
 				r.Post("/tenant/permissions", deps.TenantAdmin.CreatePermission)
 
@@ -446,6 +464,9 @@ func New(cfg *config.Config, deps *Dependencies) *chi.Mux {
 				r.Post("/admin/users/{id}/tokens/revoke", deps.AdminSession.RevokeTokens)
 
 				r.Post("/admin/users/clearance", deps.AdminDSAR.SetClearance)
+				// Ingestion D98 clearance of a tenant admin, capped at internal
+				// until AUTH-D98-C (C1).
+				r.Put("/admin/users/{id}/ingestion-clearance", deps.Clearance.SetPlatformClearance)
 				r.Post("/admin/dsar/access", deps.AdminDSAR.AccessExport)
 				r.Post("/admin/dsar/erase", deps.AdminDSAR.Erase)
 				r.Get("/admin/audit", deps.AdminAudit.Query)
