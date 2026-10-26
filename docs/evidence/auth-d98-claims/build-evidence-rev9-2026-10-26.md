@@ -40,3 +40,19 @@ Commit `5901b219` (one file, `internal/service/auth_d98_rev9_integration_test.go
 - Tests: the promotion race (insert and `UPDATE ... SET role_id`, both orders, ordered by `pg_blocking_pids`), the platform demotion race (N3 result), 11 promotion-reset cases as `auth_app`, and the migration 043 one-time reset on a scratch database as the non-superuser owner. 28 of 28 `TestAuthD98*` pass; the new tests also pass under `-race` (Linux container).
 - Mutations caught: the check before the user lock; the reset removed; the N1 lock removed (update path); the demotion lock removed; 043's `set_config` removed; the audit fields removed; the N4 epoch rise removed; the unreadable-user raise removed. Not caught by design: removing the N1 lock on the insert path, where the foreign-key check takes it.
 - No production defect. Noted, outside this unit: `services/auth-service/scripts/seed-admin.sh` matches role names in every tenant (`r.name IN (...)` with no tenant filter), so with platform scope or as the superuser it could attach a tenant-owned role named `superadmin` or `tenant-admin`. It belongs with the T1/F1 role-authority fix.
+
+## Build review round 1: fixes (2026-10-26)
+
+First passes on `45274159`: Reviewer APPROVE WITH FIXES (`build-review-rev9-reviewer-pass1-2026-10-26.md`), Security Reviewer APPROVE WITH FIXES (`build-review-rev9-security-pass1-2026-10-26.md`). No high or medium finding. One fix round:
+
+| Finding | Fix or record |
+| --- | --- |
+| S9-1, R9-8 | Every function migration 043 creates or replaces sets `search_path = pg_catalog, public, pg_temp`, as migration 033 does. Migration 042's own functions are released and keep their setting; a later migration may align them. |
+| S9-2, R9-3 | `ClearanceStore.Set` now applies the strict rule `TargetNotTenantAdmin`; `TargetAny` is removed. It stays exported because gate tests call it. |
+| R9-2 | `HoldsSystemRole` removed (no callers); the check lives in `SetForTarget`. The two revision 8 gate-test comments that name it are for the gate-test implementer; the builder does not edit gate tests. |
+| Info | `AssignRole` returns 404 `not-found` for an unknown user. |
+| R9-1 | Follow-up, older than this unit: the 042 tenants trigger's lock order against the suspension path can deadlock with a clearance set. Planned with the next Auth Service change. |
+| R9-4 | Recorded as a deliberate fail-closed choice in the 043 header. |
+| R9-5, R9-6, R9-7 | Recorded; R9-7 is decided by row O141 (PR 762), binding when the owner merges it. |
+
+Local checks after the fixes: build, vet (both tag sets) pass; on a fresh database the store, service, handler, middleware and router integration suites pass, including all 28 AUTH-D98 gate tests.

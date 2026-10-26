@@ -37,10 +37,10 @@ func (s *ClearanceStore) Get(ctx context.Context, userID uuid.UUID) (*model.Clea
 	return &c, nil
 }
 
-// Set is SetForTarget with no tenant-admin condition. The clearance
-// endpoints use SetForTarget.
+// Set is SetForTarget with the strict default rule, TargetNotTenantAdmin, so
+// a caller that names no rule can never set a tenant admin's levels (C1).
 func (s *ClearanceStore) Set(ctx context.Context, userID uuid.UUID, clearance, maxAssignable string, actor *uuid.UUID) (*model.Clearance, error) {
-	return s.SetForTarget(ctx, userID, clearance, maxAssignable, actor, TargetAny)
+	return s.SetForTarget(ctx, userID, clearance, maxAssignable, actor, TargetNotTenantAdmin)
 }
 
 // TargetRule is the tenant-admin condition SetForTarget checks on its target.
@@ -53,8 +53,6 @@ const (
 	// TargetTenantAdmin is the platform endpoint's rule: the target must
 	// hold the system tenant-admin role.
 	TargetTenantAdmin
-	// TargetAny checks no tenant-admin condition.
-	TargetAny
 )
 
 var (
@@ -213,12 +211,8 @@ func (s *ClearanceStore) IssuedD98Roles(ctx context.Context, userID uuid.UUID) (
 	return out, rows.Err()
 }
 
-// HoldsSystemRole reports whether userID holds the system-tenant role name
+// holdsSystemRole reports whether userID holds the system-tenant role name
 // through a direct user_roles row.
-func (s *ClearanceStore) HoldsSystemRole(ctx context.Context, userID uuid.UUID, name string) (bool, error) {
-	return holdsSystemRole(ctx, db(ctx, s.pool), userID, name)
-}
-
 func holdsSystemRole(ctx context.Context, q DBTX, userID uuid.UUID, name string) (bool, error) {
 	var held bool
 	if err := q.QueryRow(ctx,

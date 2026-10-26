@@ -16,13 +16,17 @@
 --
 -- The system role is matched by its ID, never by name, so a tenant-owned row
 -- named tenant-admin is not a promotion. The functions run as the invoker
--- under the writer's RLS scope, like migration 042's.
+-- under the writer's RLS scope, like migration 042's, with pg_temp last in
+-- search_path (as migration 033 does), so a session's own temporary table
+-- cannot stand in for roles or users. If the system tenant-admin role is
+-- missing, every user_roles write fails: a deliberate fail-closed choice
+-- (build review R9-4).
 --
 -- Expand-only: the previous image never reads user_clearances.
 
 CREATE FUNCTION auth_system_tenant_admin_role_id() RETURNS uuid
     LANGUAGE sql STABLE
-    SET search_path = pg_catalog, public AS $$
+    SET search_path = pg_catalog, public, pg_temp AS $$
     SELECT id FROM roles
     WHERE tenant_id = '00000000-0000-0000-0000-000000000000' AND is_system AND name = 'tenant-admin'
 $$;
@@ -31,7 +35,7 @@ $$;
 -- tenant. A user it cannot read raises, so the write that fired it fails.
 CREATE FUNCTION auth_lock_user_tenant(p_user_id uuid) RETURNS uuid
     LANGUAGE plpgsql
-    SET search_path = pg_catalog, public AS $$
+    SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_tenant uuid;
 BEGIN
@@ -45,7 +49,7 @@ $$;
 
 CREATE FUNCTION auth_user_roles_tenant_admin_trigger() RETURNS trigger
     LANGUAGE plpgsql
-    SET search_path = pg_catalog, public AS $$
+    SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_role uuid;
     v_tenant uuid;
@@ -99,7 +103,7 @@ CREATE TRIGGER trg_user_roles_tenant_admin_reset
 -- clearance row goes with it.
 CREATE OR REPLACE FUNCTION auth_user_roles_epoch_trigger() RETURNS trigger
     LANGUAGE plpgsql
-    SET search_path = pg_catalog, public AS $$
+    SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     v_tenant uuid;
 BEGIN
