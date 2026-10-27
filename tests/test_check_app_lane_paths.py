@@ -85,6 +85,17 @@ def test_lane_paths_pass(tmp_path: Path) -> None:
         "schemas/ingestion/auth-claims/v1/claims.schema.json",
         "services/auth-service/conftest.py",
         "services/auth-service/pyproject.toml",
+        "services/auth-service/internal/wormjob/job.go",
+        "services/nats-jetstream/internal/declarations/load.go",
+        "apps/frontend/vite.config.ts",
+        "apps/frontend/vitest.config.mts",
+        "apps/frontend/playwright.config.ts",
+        "apps/frontend/tsconfig.app.json",
+        "services/auth-service/.golangci.yml",
+        "apps/frontend/.env.production",
+        "apps/frontend/bun.lockb",
+        "services/ingestion/poetry.lock",
+        "services/ingestion/requirements-dev.txt",
     ],
 )
 def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
@@ -103,6 +114,11 @@ def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -
         "App​ lane (operating guide 2B)",
         "<!-- App lane (operating guide 2B) -->",
         "APP-LANE (Operating Guide 2b)",
+        "<!--\nApp lane (operating guide 2B)\n",
+        "> App lane (operating guide 2B)",
+        "- App lane (operating guide 2B)",
+        "```\nApp lane (operating guide 2B)\n```",
+        "App lane [operating guide 2B]",
     ],
 )
 def test_a_marker_lookalike_fails_closed(tmp_path: Path, body: str) -> None:
@@ -110,10 +126,30 @@ def test_a_marker_lookalike_fails_closed(tmp_path: Path, body: str) -> None:
     assert result.returncode == 1 and "looks like an app lane marker" in result.stdout
 
 
-def test_unmarked_pull_request_is_not_checked(tmp_path: Path) -> None:
-    body = "## Outcome and scope\n\nAdds the app lane (lean operating guide 1.2, Section 2B).\n"
+@pytest.mark.parametrize(
+    "body",
+    [
+        "## Outcome and scope\n\nAdds the app lane (lean operating guide 1.2, Section 2B).\n",
+        "Follows the app lane (operating guide 2B.9) for the deploy note.\n",
+        "App lane (operating guide 2B.9) covers the deploy note.\n",
+    ],
+)
+def test_unmarked_pull_request_is_not_checked(tmp_path: Path, body: str) -> None:
     result = run(tmp_path, body, ["kubernetes/x.yaml"])
     assert result.returncode == 0 and "not an app lane" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Tier A change.\n",
+        "This is App lane (operating guide 2B) work.\n",
+        "<!--\nApp lane (operating guide 2B)",
+    ],
+)
+def test_require_lane_fails_without_a_visible_marker_line(tmp_path: Path, body: str) -> None:
+    result = run(tmp_path, body, [GOOD], "--require-lane")
+    assert result.returncode == 1
 
 
 def test_require_lane_fails_without_the_marker(tmp_path: Path) -> None:
@@ -155,6 +191,37 @@ def test_git_mode_reads_the_real_diff(tmp_path: Path) -> None:
     subprocess.run(git + ["commit", "-qm", "digest"], check=True)
     result = run_git_mode(tmp_path, repo, base)
     assert result.returncode == 1 and "kubernetes/deploy.yaml" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'os.Setenv("X", os.Getenv("GITHUB_ENV"))',
+        "echo x >> $GITHUB_PATH",
+        "//go:debug tlsrsakex=1",
+        "//go:linkname fastrand runtime.fastrand",
+    ],
+)
+def test_git_mode_fails_an_added_line_that_can_reach_ci_or_crypto(tmp_path: Path, line: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "main.go").write_text(f"package main\n{line}\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "ci"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/main.go: adds a line naming" in result.stdout
+
+
+def test_git_mode_passes_clean_lane_code(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "main.go").write_text("package main\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "clean"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
 
 
 def test_git_mode_quotes_non_ascii_paths_and_fails_closed(tmp_path: Path) -> None:

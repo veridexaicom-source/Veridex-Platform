@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Fail when a pull request marked for the app lane changes a path outside it.
 
-Lean operating guide Section 2B (row O142). A pull request whose visible body
-carries the exact marker is in the app lane, and every changed file must sit
-under a lane path and outside every excluded path. A body that looks like an
-attempt at the marker (any case, spacing, emphasis, hidden in a comment, or with
-format characters) but is not the exact visible marker fails closed. With
---require-lane, used by the merging session from the main copy of this script, a
-body without the exact visible marker also fails.
+Lean operating guide Section 2B (row O142). A pull request whose body carries
+the exact marker on a line of its own, outside HTML comments, quotes and code
+blocks, is in the app lane. Every changed file must sit under a lane path and
+outside every excluded path, and no added line may name a CI runner file or a
+//go:debug or //go:linkname directive. A body line that starts like the marker
+(any case, spacing, emphasis or format characters) but is not the exact marker
+fails closed. With --require-lane, used for the readiness run from the main copy
+of this script, a body without the exact marker also fails.
 
 Usage: check-app-lane-paths.py BODY_FILE (--base SHA | --files FILE) [--require-lane]
 Reads the repository only; standard library only.
@@ -41,10 +42,19 @@ EXCLUDED = (
     "*/package-lock.json",
     "*/npm-shrinkwrap.json",
     "*/pnpm-lock.yaml",
-    "*/yarn.lock",
+    "*.lock",
+    "*.lockb",
+    "*requirements*.txt",
     "*.npmrc",
     "*.yarnrc*",
     "*nginx*.conf",
+    # Build, test and lint configuration that CI runs, and environment files.
+    "*vite.config.*",
+    "*vitest.config.*",
+    "*playwright.config.*",
+    "*.golangci*",
+    "*tsconfig*.json",
+    "*/.env*",
     # Agent instruction files and harness directories at any depth.
     "*/agents.md",
     "*/agents.override.md",
@@ -57,13 +67,15 @@ EXCLUDED = (
     "*/.kilocode/*",
     "*/.cursor/*",
     "*/.github/*",
-    # Operator-run tools, privileged runners and other controls outside application code.
+    # Operator-run tools, the packages only they use, and other controls outside application code.
     "services/*/scripts/*",
     "services/*/cmd/hashpw/*",
     "services/*/cmd/generate-users/*",
     "services/*/cmd/migrate/*",
     "services/*/cmd/auditworm/*",
+    "services/*/internal/wormjob/*",
     "services/nats-jetstream/declarations/*",
+    "services/nats-jetstream/internal/declarations/*",
     "schemas/ingestion/auth-claims/*",
     # Python test configuration that could reach governance tests.
     "*conftest.py",
@@ -72,24 +84,39 @@ EXCLUDED = (
     "*tox.ini",
     "*pyproject.toml",
 )
-COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-# What a marker attempt looks like once case, width, format characters, emphasis and spacing are removed.
-ATTEMPT = re.compile(r"app\s*-?\s*lane\s*\(\s*(?:operating\s*)?guide\s*2b")
+# Added lines that can change another CI step's result or lower run-time or crypto behaviour.
+FORBIDDEN_CONTENT = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "//go:debug", "//go:linkname")
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+FENCE = re.compile(r"^\s*(```|~~~)")
+# A line that starts like the marker once case, width, format characters, emphasis and spacing are removed.
+ATTEMPT = re.compile(r"^[\s<!>#*+\-]*app\s*-?\s*lane\s*[(\[]?\s*(?:operating\s*)?guide\s*2b\W*$")
 
 
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).casefold()
     text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     text = re.sub(r"&nbsp;|&#160;|[*_`~\\]", " ", text)
-    return re.sub(r"\s+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def visible_lines(body: str) -> list[str]:
+    """Lines outside HTML comments (an unclosed one runs to the end) and fenced code blocks."""
+    lines, fenced = [], False
+    for line in COMMENT.sub("", body).splitlines():
+        if FENCE.match(line):
+            fenced = not fenced
+            continue
+        if not fenced:
+            lines.append(line)
+    return lines
 
 
 def exact_marker(body: str) -> bool:
-    return MARKER in COMMENT.sub("", body)
+    return any(line.strip() == MARKER for line in visible_lines(body))
 
 
 def marker_attempt(body: str) -> bool:
-    return bool(ATTEMPT.search(normalize(body)))
+    return any(ATTEMPT.search(normalize(line)) for line in body.splitlines())
 
 
 def problems(paths: list[str]) -> list[str]:
@@ -105,12 +132,27 @@ def problems(paths: list[str]) -> list[str]:
     return found
 
 
-def changed_files(base: str) -> list[str]:
-    out = subprocess.run(
-        ["git", "-c", "core.quotePath=true", "diff", "--name-only", "--no-renames", base, "HEAD"],
-        check=True, capture_output=True, text=True,
+def git(*args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "core.quotePath=true", *args], check=True, capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
     ).stdout
-    return [line for line in out.splitlines() if line]
+
+
+def changed_files(base: str) -> list[str]:
+    return [line for line in git("diff", "--name-only", "--no-renames", base, "HEAD").splitlines() if line]
+
+
+def content_problems(base: str) -> list[str]:
+    found, path = [], ""
+    for line in git("diff", "-U0", "--no-renames", "--no-color", base, "HEAD").splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else line[4:]
+        elif line.startswith("+"):
+            hit = next((token for token in FORBIDDEN_CONTENT if token in line), None)
+            if hit:
+                found.append(f"{path}: adds a line naming {hit}")
+    return found
 
 
 def main() -> int:
@@ -134,14 +176,15 @@ def main() -> int:
         return 0
     try:
         paths = args.files.read_text(encoding="utf-8").splitlines() if args.files else changed_files(args.base)
+        content = [] if args.files else content_problems(args.base)
     except (OSError, subprocess.CalledProcessError) as exc:
-        print(f"App lane path check failed: cannot list changed files: {exc}")
+        print(f"App lane path check failed: cannot read the change: {exc}")
         return 1
     paths = [path for path in paths if path]
     if not paths:
         print("App lane path check failed: no changed files found")
         return 1
-    errors = problems(paths)
+    errors = problems(paths) + content
     if errors:
         print("App lane path check failed:")
         for error in errors:
