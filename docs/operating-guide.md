@@ -193,8 +193,9 @@ Section 12 owner authorization for authoring and merging (never for deploying).
    as `AGENTS.md` Agent Merges During App Build and rows O89 and O121 allow. Merging builds and pushes
    an image only; it does not deploy.
 6. **Deploy.** Changing the image digest or any manifest under `kubernetes/` or `gitops/` is a
-   separate pull request outside this section, at its own tier, with the owner's authorization where
-   `AGENTS.md` Section 12 applies.
+   separate pull request outside this section, at its own tier. Every deploy needs the owner's
+   authorization, typed in an interactive turn of the current session (`AGENTS.md` Section 16),
+   whether or not `AGENTS.md` Section 12 applies.
 7. **Deploy note and maturity register.** After the deploy, one small pull request adds a deploy note
    at `docs/evidence/<unit>/deploy-<UTC date>.md` and updates the unit's row in
    `docs/evidence/maturity-register.md`. The note is a few lines, not a report: the commit and image
