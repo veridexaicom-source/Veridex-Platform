@@ -115,6 +115,19 @@ def test_lane_paths_pass(tmp_path: Path) -> None:
         "apps/site/.pnpmfile.cjs",
         "apps/site/.nvmrc",
         "services/auth-service/.go-version",
+        "services/auth-service/internal/x/a.cxx",
+        "services/auth-service/internal/x/a.hpp",
+        "services/auth-service/internal/x/a.hh",
+        "services/auth-service/internal/x/a.m",
+        "services/auth-service/internal/x/a.sx",
+        "services/auth-service/internal/x/wrap.swig",
+        "services/auth-service/internal/x/wrap.swigcxx",
+        "services/auth-service/internal/x/a.f",
+        "apps/site/src/blob.wasm",
+        "apps/site/src/addon.node",
+        "services/auth-service/internal/x/a.hxx",
+        "services/auth-service/internal/x/a.for",
+        "services/auth-service/internal/x/a.f90",
     ],
 )
 def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
@@ -283,6 +296,320 @@ def test_git_mode_reads_lines_that_gitattributes_marks_binary(tmp_path: Path) ->
     assert result.returncode == 1 and "services/svc/b.go: adds a line naming //go:linkname" in result.stdout
 
 
+def commit_bytes(repo: Path, git: list[str], rel: str, data: bytes) -> None:
+    target = repo / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", rel], check=True)
+
+
+def commit_mode(repo: Path, git: list[str], rel: str, mode: str, target: str) -> None:
+    """Commits an index entry with a given mode, so the test needs no symlink support from the OS."""
+    if mode == "160000":
+        oid = target
+    else:
+        oid = subprocess.run(
+            git + ["hash-object", "-w", "--stdin"], input=target, check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    subprocess.run(git + ["update-index", "--add", "--cacheinfo", f"{mode},{oid},{rel}"], check=True)
+    subprocess.run(git + ["commit", "-qm", rel], check=True)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"package main\n\r//go:debug tlsrsakex=1\n",
+        b"package main\nx := 1\r//go:linkname foo bar\n",
+        b"package main\nvar s = 1 \r os.Getenv(\"GITHUB_ENV\")\n",
+    ],
+)
+def test_git_mode_reads_a_token_after_a_lone_cr(tmp_path: Path, data: bytes) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/debug.go", data)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/debug.go: adds a line naming" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "GRANT SELECT ON widgets TO app_user;",
+        "revoke all on widgets from public;",
+        "ALTER ROLE app_user BYPASSRLS;",
+        "CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY  DEFINER AS 'select 1';",
+        "ALTER TABLE widgets DISABLE ROW LEVEL SECURITY;",
+        "ALTER TABLE widgets NO FORCE ROW LEVEL SECURITY;",
+        "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO app_user;",
+        "CREATE ROLE helper;",
+        "SET ROLE postgres;",
+        "ALTER TABLE widgets OWNER TO postgres;",
+    ],
+)
+def test_git_mode_fails_an_added_sql_line_that_changes_access(tmp_path: Path, line: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", f"{line}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/migrations/050_x.up.sql: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "sql"),
+    [
+        ("services/svc/migrations/050_x.up.sql", "CREATE USER evil SUPERUSER;"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER USER auth_app WITH SUPERUSER;"),
+        ("services/svc/migrations/050_x.up.sql", "SET LOCAL ROLE postgres;"),
+        ("services/svc/migrations/050_x.up.sql", "SET SESSION AUTHORIZATION postgres;"),
+        ("services/svc/migrations/050_x.up.sql", "REASSIGN OWNED BY auth_app TO evil;"),
+        ("services/svc/migrations/050_x.up.sql", "DROP POLICY tenant_isolation ON users;"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER POLICY p ON users USING (tenant_id IS NOT NULL);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY open ON users USING ( true );"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY w ON users FOR INSERT WITH CHECK (TRUE);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE FUNCTION f() RETURNS int SECURITY\nDEFINER AS 'select 1';"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER TABLE users OWNER/**/TO evil;"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER TABLE users NO FORCE ROW LEVEL\n-- note\nSECURITY;"),
+        ("services/svc/migrations/050_x.up.pgsql", "GRANT ALL ON users TO PUBLIC;"),
+        ("services/svc/migrations/050_x.up.txt", "ALTER TABLE users NO FORCE ROW LEVEL SECURITY;"),
+        ("services/svc/migrations/050_a b.up.sql", "GRANT ALL ON t TO x;"),
+        ("services/svc/migrations/050_x.down.sql", "GRANT ALL ON users TO PUBLIC;"),
+        ("services/svc/migrations/050_x.down.sql", "CREATE POLICY open ON users USING (true);"),
+    ],
+)
+def test_git_mode_fails_added_sql_in_any_form_that_changes_access(tmp_path: Path, rel: str, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, rel, f"{sql}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "-- Lets a tenant admin grant the viewer role.\nALTER TABLE users ADD COLUMN note text;\n",
+        "/* Revoke is handled by the API. */\nALTER TABLE users ADD COLUMN revoked_at timestamptz;\n",
+        "ALTER TABLE permissions ADD COLUMN granted boolean NOT NULL DEFAULT false;\n",
+    ],
+)
+def test_git_mode_passes_sql_words_in_comments_and_identifiers(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "sql"),
+    [
+        # Comment markers inside quotes are not comments (R2-1, S2-1).
+        ("services/svc/migrations/050_x.up.sql", "SELECT '--'; GRANT ALL ON t TO x;"),
+        ("services/svc/migrations/050_x.up.sql", "SELECT '/*';\nALTER TABLE t DISABLE ROW LEVEL SECURITY;\nSELECT '*/';"),
+        ("services/svc/migrations/050_x.up.sql", 'CREATE TABLE "a--b"(id int); GRANT ALL ON t TO x;'),
+        ("services/svc/migrations/050_x.up.sql", "DO $q$ SELECT '/*' $q$;\nGRANT ALL ON t TO x;\nDO $q$ SELECT '*/' $q$;"),
+        ("services/svc/migrations/050_x.up.sql", "SELECT E'it\\'s --';\nGRANT ALL ON t TO x;"),
+        # The last direction in the name wins, as in golang-migrate (R2-2, S2-2).
+        ("services/svc/migrations/104_x.down.up.sql", "ALTER TABLE t DISABLE ROW LEVEL SECURITY;\nDROP POLICY p ON t;"),
+        # Equivalent forms (R2-4).
+        ("services/svc/migrations/050_x.up.sql", "SELECT set_config('role', 'postgres', false);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY p ON t USING ((true));"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY p ON t USING (1 = 1);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY p ON t TO PUBLIC USING (tenant_id IS NOT NULL);"),
+        # SQL files outside a migrations folder (R2-6).
+        ("services/svc/internal/db/a.pgsql", "GRANT ALL ON t TO x;"),
+        ("services/svc/internal/db/query.sql.tmpl", "GRANT ALL ON t TO x;"),
+    ],
+)
+def test_git_mode_fails_sql_that_hides_or_renames_an_access_change(tmp_path: Path, rel: str, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, rel, f"{sql}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize("sql", ["SELECT 'unterminated;\n", "/* never closed\nSELECT 1;\n", "DO $q$ SELECT 1;\n"])
+def test_git_mode_fails_sql_with_an_unterminated_quote_or_comment(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "unterminated quote or comment" in result.stdout
+
+
+def test_git_mode_reads_the_whole_file_so_an_unchanged_line_cannot_close_a_comment(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/internal/db/b.sql"
+    commit_bytes(repo, git, rel, b"CREATE TABLE u(id int);\nSELECT 1; -- note */\n")
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    commit_bytes(repo, git, rel, b"CREATE TABLE u(id int);\n/*\nSELECT 1; -- note */\nGRANT ALL ON u TO x;\n/* tail */\n")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with GRANT" in result.stdout
+
+
+def test_git_mode_counts_against_the_base_so_an_existing_grant_does_not_fail_an_edit(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/internal/db/schema.sql"
+    commit_bytes(repo, git, rel, b"GRANT SELECT ON t TO app;\n")
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    commit_bytes(repo, git, rel, b"GRANT SELECT ON t TO app;\nCREATE INDEX i ON t(id);\n")
+    assert run_git_mode(tmp_path, repo, base).returncode == 0
+    commit_bytes(repo, git, rel, b"GRANT SELECT ON t TO app;\nCREATE INDEX i ON t(id);\nGRANT INSERT ON t TO app;\n")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with GRANT" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "UPDATE users SET \"role\" = 'admin' WHERE \"role\" IS NULL;\n",
+        "SELECT '-- not a comment', $$ /* nor this */ $$;\n",
+        "ALTER TABLE t ADD COLUMN note text DEFAULT E'line\\nbreak';\n",
+        "SELECT $1::int;\n",
+    ],
+)
+def test_git_mode_passes_ordinary_sql_with_quotes_and_a_role_column(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_git_mode_fails_inline_cgo(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/internal/x/c.go", b'package x\n\n// #cgo LDFLAGS: -lfoo\nimport "C"\n')
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/internal/x/c.go: adds a line that imports cgo" in result.stdout
+
+
+@pytest.mark.parametrize("source", [b'package x\n\nimport\t"C"\n', b'package x\n\nimport (\n\t// #include <stdio.h>\n\t"C"\n)\n'])
+def test_git_mode_fails_other_cgo_import_forms(tmp_path: Path, source: bytes) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/internal/x/c.go", source)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "adds a line that imports cgo" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # A lone CR ends a line comment in PostgreSQL (S3-1).
+        "CREATE TABLE t(a int);\n-- note\rGRANT ALL ON t TO app;",
+        # Non-ASCII dollar-quote tags and identifiers (R3-2, S3-2).
+        "SELECT $é$ -- $é$; GRANT ALL ON t TO app;",
+        "SELECT $é$ /* $é$; GRANT ALL ON t TO app; SELECT $é$ */ $é$;",
+        "SELECT 1 €$$, ' $$ -- '; GRANT SELECT ON t TO app;",
+        # The = forms of SET role and session_authorization (R3-1, S3-4).
+        "SET role = app;",
+        "SET LOCAL role = app;",
+        "SET SESSION role = app;",
+        "ALTER DATABASE d SET role = app;",
+        "SET session_authorization = app;",
+        "SELECT set_config('session_authorization', 'app', false);",
+        # String parsing and schema ownership (S3-5, S3-7).
+        "SET standard_conforming_strings = off;",
+        "SET backslash_quote = on;",
+        "CREATE SCHEMA s AUTHORIZATION app_rt;",
+    ],
+)
+def test_git_mode_fails_pass_3_sql_bypasses(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/migrations/104_a.up.sql"
+    commit_bytes(repo, git, rel, f"{sql}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (b"GRANT SELECT ON public_info TO app_ro;\n", b"GRANT ALL ON users TO app_ro;\n"),
+        (b"COMMENT ON TABLE t IS 'we revoke later';\n", b"COMMENT ON TABLE t IS 'later'; REVOKE ALL ON audit FROM auditor;\n"),
+    ],
+)
+def test_git_mode_fails_a_rewritten_or_swapped_statement(tmp_path: Path, old: bytes, new: bytes) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/internal/db/schema.sql"
+    commit_bytes(repo, git, rel, old)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    commit_bytes(repo, git, rel, new)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_git_mode_fails_a_change_to_an_existing_migration(tmp_path: Path, delete: bool) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/migrations/050_a.up.sql"
+    commit_bytes(repo, git, rel, b"CREATE TABLE t(a int);\n")
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    if delete:
+        (repo / rel).unlink()
+        subprocess.run(git + ["add", "-A"], check=True)
+        subprocess.run(git + ["commit", "-qm", "delete"], check=True)
+    else:
+        commit_bytes(repo, git, rel, b"CREATE TABLE t(a int, b int);\n")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: changes or deletes an existing migration" in result.stdout
+
+
+def test_git_mode_lets_a_down_migration_undo_its_own_rls(tmp_path: Path) -> None:
+    sql = (
+        "DROP POLICY IF EXISTS tenant_isolation ON widgets;\n"
+        "ALTER TABLE widgets NO FORCE ROW LEVEL SECURITY;\n"
+        "ALTER TABLE widgets DISABLE ROW LEVEL SECURITY;\n"
+        "DROP TABLE widgets;\n"
+    )
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_widgets.down.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_git_mode_passes_an_ordinary_migration_with_a_policy(tmp_path: Path) -> None:
+    sql = (
+        "CREATE TABLE widgets (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);\n"
+        "ALTER TABLE widgets ENABLE ROW LEVEL SECURITY;\n"
+        "ALTER TABLE widgets FORCE ROW LEVEL SECURITY;\n"
+        "CREATE POLICY tenant_isolation ON widgets USING (tenant_id = current_setting('app.tenant_id')::uuid);\n"
+    )
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_widgets.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_sql_tokens_outside_sql_files_are_left_to_review(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "apps/site/src/copy.ts", b'export const help = "Grant access from the admin page";\n')
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("rel", "mode", "target", "message"),
+    [
+        ("services/svc/internal/link.go", "120000", "../../../.github/workflows/ci.yml", "adds or changes a symlink"),
+        ("services/svc/internal/sub", "160000", "1" * 40, "adds or changes a submodule (gitlink)"),
+    ],
+)
+def test_git_mode_fails_symlinks_and_submodules(tmp_path: Path, rel: str, mode: str, target: str, message: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_mode(repo, git, rel, mode, target)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: {message}" in result.stdout
+
+
+def test_git_mode_fails_a_binary_that_is_not_an_image_or_font(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/internal/blob.bin", b"\x00\x01\x02GITHUB\x00")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/internal/blob.bin: adds or changes a binary file" in result.stdout
+
+
+def test_git_mode_passes_an_image(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "apps/site/public/logo.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
 def test_git_mode_passes_clean_lane_code(tmp_path: Path) -> None:
     repo, git, base = git_repo(tmp_path)
     target = repo / "services" / "svc"
@@ -302,7 +629,7 @@ def test_git_mode_quotes_non_ascii_paths_and_fails_closed(tmp_path: Path) -> Non
     subprocess.run(git + ["add", "-A"], check=True)
     subprocess.run(git + ["commit", "-qm", "unicode"], check=True)
     result = run_git_mode(tmp_path, repo, base)
-    assert result.returncode == 1 and "outside the app lane paths" in result.stdout
+    assert result.returncode == 1 and "git quotes this path" in result.stdout
 
 
 def test_ci_runs_the_base_copy_of_the_check_in_the_governance_job() -> None:
