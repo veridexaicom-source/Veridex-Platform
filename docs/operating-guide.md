@@ -8,7 +8,8 @@ This guide is how everyday work gets done. It is an owner-approved exception und
 `docs/plan-and-phase-standard.md` Section 8. It lightens planning, review and record-keeping for
 Tier A, Tier B and Tier C work. It keeps every authorization, security-control, recovery and evidence
 rule listed in Sections 2A.8 and 3, except the authoring and merging authorization and the owner-only
-merge that `AGENTS.md` Section 12 removes for the app lane of Section 2B.
+merge that `AGENTS.md` (Section 12 and the lean-guide pointer in Plans and Phases) removes for the app
+lane of Section 2B.
 
 ## 1. Pick the tier
 
@@ -182,16 +183,21 @@ Section 10). Two things make it up, and row O142 records both:
    `.codex/`, `.kilo/`, `.kilocode/`, `.cursor/`, `.github/`); `services/*/scripts/`;
    `services/*/cmd/hashpw/`, `services/*/cmd/generate-users/`, `services/*/cmd/migrate/`,
    `services/*/cmd/auditworm/`, `services/*/internal/wormjob/`, `services/*/internal/livecheck/`,
-   `services/*/internal/testutil/` and any other code that a script under `scripts/` or a runbook runs
-   on the operator's machine; `services/nats-jetstream/declarations/` and
+   `services/*/internal/testutil/` and any other tool that a script under `scripts/` or a runbook runs
+   on the operator's machine with live credentials or against a live system; `services/nats-jetstream/declarations/` and
    `services/nats-jetstream/internal/declarations/`; `schemas/ingestion/auth-claims/`; build, test and
-   lint configuration that CI runs (`vite`, `vitest`, `playwright`, `eslint` and `postcss` config
-   files, `.golangci*`, `tsconfig*.json`), `.gitattributes`, `.gitmodules`, `.env` files and any other
-   lockfile or requirements file; and Python test
+   lint configuration (any `*.config.*` or `*.workspace.*` file, `eslint`, `prettier` and other
+   dot-`rc` files, `.golangci*`, `tsconfig*.json`, `.pnpmfile*`, `.nvmrc`, `.node-version`,
+   `.go-version`, `.tool-versions`), `.gitattributes`, `.gitmodules`, `.env` files, any `*.conf` file,
+   `Pipfile` and any other lockfile or requirements file; native code and objects (`*.c`, `*.h`,
+   `*.cc`, `*.cpp`, `*.s`, `*.syso`, `*.o`, `*.a`, `*.so`, `*.dll`, `*.dylib`); and Python test
    configuration (`conftest.py`, `pytest.ini`, `setup.cfg`, `tox.ini`, `pyproject.toml`). Other
    application code (for example `packages/` and `tools/`) keeps its normal
-   tier. `scripts/check-app-lane-paths.py` enforces the paths named in this list; code that an
-   operator-run tool reaches through a lane package is a review duty (item 5). The check fails a lane
+   tier. `scripts/check-app-lane-paths.py` enforces the file patterns named in this list; code that an
+   operator-run tool reaches through a lane package is a review duty (item 5). Local test harnesses
+   under `scripts/tests/` (for example `Test-AuthSuperadminE2E.ps1`, which builds and runs
+   `cmd/server`) run lane code on the operator's machine just as `go test` does; they are not
+   operator-run tools, and item 5 covers them. The check fails a lane
    pull request that changes any other path; a body line that starts like the marker but is not the exact marker; and an
    added line that names a CI runner file (`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT`,
    `GITHUB_STEP_SUMMARY`) or a `//go:debug` or `//go:linkname` directive. The pull request governance
@@ -217,7 +223,8 @@ Section 10). Two things make it up, and row O142 records both:
      fallback, or workload-identity verification;
    - deletes or purges data at run time, or changes a retention period or the scope of a purge;
    - reads or writes CI runner files or variables, changes what a test or build step runs, or adds a
-     `//go:debug`, `//go:linkname` or similar directive that changes run-time or crypto behaviour;
+     `//go:debug`, `//go:linkname`, cgo or similar directive that changes run-time or crypto behaviour;
+   - adds native code, assembly or a prebuilt object;
    - deletes, skips or loosens an existing test, assertion, test helper or fixture in a protected-gate
      category of standard Section 8 (auth, tenancy, RLS, data loss, migration, retry and idempotency,
      backup and recovery, rollback, governance, evidence) or an admission test;
@@ -257,7 +264,8 @@ Section 10). Two things make it up, and row O142 records both:
    full before it approves. When the change touches a package that an operator-run tool or script of
    item 1 imports, directly or not (today `internal/auth` for `cmd/hashpw`, and `internal/worm` and
    `internal/model` for `cmd/auditworm`), the Security Reviewer also checks the tool's behaviour and
-   says so in its verdict. Both roles look for code that
+   says so in its verdict. Both roles treat lane code that a local test harness under `scripts/tests/`
+   builds and runs as code that will run on the operator's machine. Both roles look for code that
    runs in CI and could change the result of another step. At most two passes per role; a third needs the owner's reason as in Section
    2A.5. A started review session that posts no verdict uses up that role's pass and blocks an agent
    merge. Each verdict quotes the brief its session was given, word for word.
@@ -274,9 +282,10 @@ Section 10). Two things make it up, and row O142 records both:
      `python -I <main copy> <body file> --base $(git merge-base origin/main HEAD) --require-lane`, and
      quotes its line "App lane path check passed: N file(s)" in the merge commit body;
    - the governance job's app lane check passed on the head commit;
-   - every check that ran on the head commit succeeded, including the service's own test workflow, and
-     the merging session lists them; for a lane pull request, a required check that the path classifier
-     skipped does not block;
+   - every check that ran on the head commit succeeded, and the test workflow of each changed service
+     ran on the head commit and succeeded; the merging session lists them; for a lane pull request, a
+     required check that the path classifier skipped does not block, and the merging session quotes
+     the classifier's outputs for the head commit to show it;
    - each role's last verdict names that head commit and gives a session or agent ID; and
    - no material finding is open.
 
@@ -341,7 +350,7 @@ evidence file.
 The rule-change freeze of version 1.0 is withdrawn by row O133. Rule changes follow the tier of the
 change (Section 1). This guide is pinned by SHA-256 in `scripts/check-build-phase-adapters.py`, so an
 edit to it also edits a `scripts/check-*` file, which only the owner merges (rows O89 and O121), and
-rows O132 and O133 are append-only under row O89.
+rows O132, O133 and O142 are append-only under row O89.
 
 Write process friction down as a GitHub issue with the `process` label. The next activation
 collects those issues.

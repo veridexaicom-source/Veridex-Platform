@@ -44,21 +44,42 @@ EXCLUDED = (
     "*/pnpm-lock.yaml",
     "*.lock",
     "*.lockb",
-    "*requirements*.txt",
+    "*requirements*",
+    "*pipfile*",
     "*.npmrc",
     "*.yarnrc*",
-    "*nginx*.conf",
+    "*nginx*",
+    "*.conf",
+    "*.conf.*",
     # Build, test and lint configuration that CI runs, and environment files.
-    "*vite.config.*",
-    "*vitest.config.*",
-    "*playwright.config.*",
+    "*.config.*",
+    "*.workspace.*",
     "*eslint*",
-    "*postcss.config.*",
+    "*prettier*",
+    "*/.*rc",
+    "*/.*rc.*",
+    "*/.pnpmfile*",
+    "*/.nvmrc",
+    "*/.node-version",
+    "*/.go-version",
+    "*/.tool-versions",
     "*.golangci*",
     "*tsconfig*.json",
     "*.gitattributes",
     "*.gitmodules",
     "*/.env*",
+    # Native code, assembly and prebuilt objects: go build links them and a binary cannot be reviewed.
+    "*.c",
+    "*.h",
+    "*.cc",
+    "*.cpp",
+    "*.s",
+    "*.syso",
+    "*.o",
+    "*.a",
+    "*.so",
+    "*.dll",
+    "*.dylib",
     # Agent instruction files and harness directories at any depth.
     "*/agents.md",
     "*/agents.override.md",
@@ -93,7 +114,17 @@ EXCLUDED = (
 # Added lines that can change another CI step's result or lower run-time or crypto behaviour.
 FORBIDDEN_CONTENT = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "//go:debug", "//go:linkname")
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
-FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+# CommonMark: a fence opens with at most three spaces of indent and closes only on a bare fence line.
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+# CommonMark HTML blocks of types 1 to 5, which run to their end marker and can hide text.
+HTML_BLOCKS = (
+    (re.compile(r"^ {0,3}<(?:script|pre|style|textarea)(?:[\s>]|$)", re.I), re.compile(r"</(?:script|pre|style|textarea)>", re.I)),
+    (re.compile(r"^ {0,3}<!--"), re.compile(r"-->")),
+    (re.compile(r"^ {0,3}<\?"), re.compile(r"\?>")),
+    (re.compile(r"^ {0,3}<![A-Za-z]"), re.compile(r">")),
+    (re.compile(r"^ {0,3}<!\[CDATA\["), re.compile(r"\]\]>")),
+)
 # A line that starts like the marker once case, width, format characters, emphasis and spacing are removed.
 ATTEMPT = re.compile(r"^[\s<!>#*+\-]*app\s*-?\s*lane\s*[(\[]?\s*(?:operating\s*)?guide\s*2b\W*$")
 
@@ -106,25 +137,33 @@ def normalize(text: str) -> str:
 
 
 def body_lines(body: str) -> list[str]:
-    # Markdown breaks lines only at LF (CR LF); str.splitlines would also break at U+2028 and others.
-    return [line.rstrip("\r") for line in body.split("\n")]
+    # Markdown breaks lines at LF, CR LF and a lone CR only; str.splitlines would also break at U+2028.
+    return re.split(r"\r\n|\r|\n", body)
 
 
 def visible_lines(body: str) -> list[str]:
-    """Lines outside HTML comments (an unclosed one runs to the end) and fenced code blocks."""
-    lines, fence = [], ""
+    """Lines outside HTML comments (an unclosed one runs to the end), fenced code and hiding HTML blocks."""
+    lines, fence, html_end = [], "", None
     for line in body_lines(COMMENT.sub("", body)):
-        match = FENCE.match(line)
-        if match:
-            mark = match.group(1)
-            if not fence:
-                fence = mark
-                continue
-            if mark[0] == fence[0] and len(mark) >= len(fence):
+        if fence:
+            match = FENCE_CLOSE.match(line)
+            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
                 fence = ""
-                continue
-        if not fence:
-            lines.append(line)
+            continue
+        if html_end:
+            if html_end.search(line):
+                html_end = None
+            continue
+        match = FENCE_OPEN.match(line)
+        if match:
+            fence = match.group(1)
+            continue
+        block = next((end for start, end in HTML_BLOCKS if start.match(line)), None)
+        if block:
+            if not block.search(line):
+                html_end = block
+            continue
+        lines.append(line)
     return lines
 
 

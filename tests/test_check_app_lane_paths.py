@@ -102,6 +102,19 @@ def test_lane_paths_pass(tmp_path: Path) -> None:
         "apps/site/postcss.config.cjs",
         "services/auth-service/.gitattributes",
         "services/auth-service/.gitmodules",
+        "services/auth-service/internal/auth/zz_linux_amd64.syso",
+        "services/auth-service/internal/auth/f_amd64.s",
+        "services/auth-service/internal/auth/x.c",
+        "services/ingestion/Pipfile",
+        "services/ingestion/requirements.in",
+        "apps/site/nginx.conf.template",
+        "apps/site/default.conf",
+        "apps/site/vitest.workspace.ts",
+        "apps/site/tailwind.config.js",
+        "apps/site/.prettierrc.js",
+        "apps/site/.pnpmfile.cjs",
+        "apps/site/.nvmrc",
+        "services/auth-service/.go-version",
     ],
 )
 def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
@@ -154,11 +167,33 @@ def test_unmarked_pull_request_is_not_checked(tmp_path: Path, body: str) -> None
         "Body\n\n    App lane (operating guide 2B)\n",
         "```\nApp lane (operating guide 2B)\n~~~\n",
         "Body App lane (operating guide 2B)\n",
+        "```\n```x\nApp lane (operating guide 2B)\n```\n",
+        "```\n        ```\nApp lane (operating guide 2B)\n```\n",
+        "<style>\nApp lane (operating guide 2B)\n</style>\n",
+        "<script>\nApp lane (operating guide 2B)\n</script>\n",
+        "<textarea>\nApp lane (operating guide 2B)\n</textarea>\n",
+        "<?x\nApp lane (operating guide 2B)\n?>\n",
+        "<!X\nApp lane (operating guide 2B)\n>\n",
+        "<![CDATA[\nApp lane (operating guide 2B)\n]]>\n",
     ],
 )
 def test_require_lane_fails_without_a_visible_marker_line(tmp_path: Path, body: str) -> None:
     result = run(tmp_path, body, [GOOD], "--require-lane")
     assert result.returncode == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "x\rApp lane (operating guide 2B)",
+        "x\r\nApp lane (operating guide 2B)\r\n",
+        "```\ncode\n```\nApp lane (operating guide 2B)\n",
+        "<style>a{}</style>\nApp lane (operating guide 2B)\n",
+    ],
+)
+def test_a_visible_marker_line_counts(tmp_path: Path, body: str) -> None:
+    result = run(tmp_path, body, [GOOD], "--require-lane")
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
 
 
 def test_require_lane_fails_without_the_marker(tmp_path: Path) -> None:
