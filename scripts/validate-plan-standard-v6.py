@@ -153,10 +153,10 @@ PRIOR_ACTIVATION_ROWS = {
 # append-only, so later rows follow it, and the row takes whichever ID is next
 # when the owner merges. Its other cells are pinned, so an edit after review
 # needs a reviewed change to this validator.
-ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 9.0.0 through pull request #PRNUM."
-ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/PRNUM"
+ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 9.0.0 through pull request #767."
+ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/767"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
-ACTIVATION_ROW_SHA256 = "880103f965eb64c3a5b64413647465a7b0ce5df6f3aeeab61003c63520ce25bf"
+ACTIVATION_ROW_SHA256 = "e4963a88bf9eb59a07ae76177e6213ba64e0540ef85c9cb33b914df8b157eb5a"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
 
 

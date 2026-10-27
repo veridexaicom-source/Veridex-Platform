@@ -44,13 +44,13 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd"
+STANDARD_SHA256 = "a042fcd4879d037904538a69266257e54cc574f9fe65b4dca01995db1ce10b5d"
 AGENTS_SHA256 = "f6e6716a4fa5f0699ec3c7850306a64fe9e959b24af447810cd173f4a80b0005"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.
 BUNDLE_VALIDATOR = "scripts/validate-plan-standard-v6.py"
-BUNDLE_VALIDATOR_SHA256 = "78a4ce511af753b6c6faf797865a619d222fcd698cc028baddc2d86715760fb1"
+BUNDLE_VALIDATOR_SHA256 = "8d765c35533dfe37694a83a1652b2039beb00fae94cf7cb3ed8d6f00bbfbdb82"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
 SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
