@@ -42,10 +42,18 @@ jobs:
           python3 scripts/lint-pr-governance.py "$RUNNER_TEMP/pr-body.md"
 
       # Lean operating guide 2B (row O142): a pull request marked for the app lane may change only lane paths.
+      # The base branch's copy of the check runs, so a pull request cannot weaken the check that judges it.
+      # The checkout is the merge commit, so its first parent is the base the pull request is diffed against.
       - name: Check app lane paths
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
-          python3 -I scripts/check-app-lane-paths.py "$RUNNER_TEMP/pr-body.md" --base "$BASE_SHA"
+          if git cat-file -e "$BASE_SHA:scripts/check-app-lane-paths.py" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/check-app-lane-paths.py" > "$RUNNER_TEMP/check-app-lane-paths.py"
+          else
+            # Only until the pull request that adds the check merges; afterwards the base copy always exists.
+            cp scripts/check-app-lane-paths.py "$RUNNER_TEMP/check-app-lane-paths.py"
+          fi
+          python3 -I "$RUNNER_TEMP/check-app-lane-paths.py" "$RUNNER_TEMP/pr-body.md" --base "$(git rev-parse HEAD^1)"

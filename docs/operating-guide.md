@@ -173,16 +173,21 @@ Section 10). Two things make it up, and row O142 records both:
   of Section 2A.6. It keeps everything else in Sections 2A.6, 2A.8 and 3, and it uses the
   fresh-session rule of Section 2.3.
 
-1. **Covered paths.** Every changed file is under `apps/`, `services/` or `schemas/ingestion/`, or is
-   a `test_*.py` file under `tests/` that exercises only those paths. These are never in the lane:
-   any `Dockerfile`; any `go.mod`, `go.sum`, `package.json` or lockfile; `services/*/scripts/`;
-   `services/*/cmd/hashpw/`, `services/*/cmd/generate-users/` and any other code that a script under
-   `scripts/` or a runbook runs on the operator's machine; `services/nats-jetstream/declarations/`;
-   `schemas/ingestion/auth-claims/`; `schemas/` outside `schemas/ingestion/`; `conftest.py`, pytest,
-   unittest and tox configuration; `__init__.py` under `tests/`; `tests/fixtures/`; and
-   `tests/test_ingestion_classification_schemas.py`. Other application code (for example `packages/`
-   and `tools/`) keeps its normal tier. The pull request governance check runs
-   `scripts/check-app-lane-paths.py`, which fails a lane pull request that changes any other path.
+1. **Covered paths.** Every changed file is under `apps/`, `services/` or `schemas/ingestion/`. Files
+   under `tests/` are never in the lane; application tests live next to the code. These are never in
+   the lane, at any depth and in any letter case: any `Dockerfile`, `Containerfile`, `.dockerignore` or
+   `Makefile`; any `go.mod`, `go.sum`, `go.work`, `go.work.sum`, `vendor/`, `package.json`, lockfile,
+   `.npmrc` or `.yarnrc`; any `nginx` configuration; any agent instruction file (`AGENTS.md`,
+   `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md`) or harness directory (`.claude/`,
+   `.codex/`, `.kilo/`, `.kilocode/`, `.cursor/`, `.github/`); `services/*/scripts/`;
+   `services/*/cmd/hashpw/`, `services/*/cmd/generate-users/`, `services/*/cmd/migrate/`,
+   `services/*/cmd/auditworm/` and any other code that a script under `scripts/` or a runbook runs on
+   the operator's machine; `services/nats-jetstream/declarations/`; `schemas/ingestion/auth-claims/`;
+   and Python test configuration (`conftest.py`, `pytest.ini`, `setup.cfg`, `tox.ini`,
+   `pyproject.toml`). Other application code (for example `packages/` and `tools/`) keeps its normal
+   tier. `scripts/check-app-lane-paths.py` enforces this list. The pull request governance job runs the
+   base branch's copy of it, and it fails a lane pull request that changes any other path, and any
+   body that looks like the marker but is not the exact visible marker line.
 2. **Not in the lane (full Section 2A).** A change that does any of these, wherever it is:
    - widens who can read, write or act on any row, object, endpoint or message subject, including a
      new permissive RLS policy;
@@ -198,9 +203,12 @@ Section 10). Two things make it up, and row O142 records both:
      limits, trusted-proxy or client-IP handling, CORS, CSRF or cookie flags, redirect and return-URL
      allowlists, audit events, quota and entitlement checks, a default that fails open, writing
      tenant data to logs, or fetching a URL a user supplies;
+   - changes TLS versions, trust roots, server names, certificate verification or a plaintext
+     fallback, or workload-identity verification;
+   - deletes or purges data at run time, or changes a retention period or the scope of a purge;
    - deletes, skips or loosens an existing test, assertion, test helper or fixture in a protected-gate
      category of standard Section 8 (auth, tenancy, RLS, data loss, migration, retry and idempotency,
-     backup and recovery, rollback);
+     backup and recovery, rollback, governance, evidence) or an admission test;
    - adds a migration that drops, truncates, renames or rewrites existing data, or that cannot be
      reversed without data loss;
    - edits a released migration (never allowed, `AGENTS.md` Section 4), or reads or changes secret
@@ -211,9 +219,10 @@ Section 10). Two things make it up, and row O142 records both:
 3. **Pull request description.** In the sections the pull request template requires, with the
    explicit None row for maturity claims: what changes and why; the current state, blast radius and
    failure modes (`AGENTS.md` Section 12); how it is tested; how to roll it back; the changed-path
-   list; the protected-gate record of item 4; and the line "App lane (operating guide 2B)". A
-   migration is tested up, down and up again in CI, which is the lane's recovery test. No plan file,
-   plan review, approval record or evidence file.
+   list; the protected-gate record of item 4; and the line "App lane (operating guide 2B)" exactly,
+   on its own line. For a migration, the gate-test implementer adds an integration test that runs the
+   migrations up, down and up again against the real schema; that test is the lane's recovery test. No
+   plan file, plan review, approval record or evidence file.
 4. **Build and protected tests.** The builder writes the code and its ordinary tests. Protected-gate
    tests keep the three roles of standard Section 8:
    - the Reviewer is the specification owner: in its first pass it posts on the pull request the
@@ -235,7 +244,7 @@ Section 10). Two things make it up, and row O142 records both:
    names `git diff <first-pass head>..<new head>`. The Security Reviewer reviews every protected test in
    full before it approves. At most two passes per role; a third needs the owner's reason as in Section
    2A.5. A started review session that posts no verdict uses up that role's pass and blocks an agent
-   merge.
+   merge. Each verdict quotes the brief its session was given, word for word.
 6. **Verdicts.** Every review session started for the pull request posts its verdict on the pull
    request: the role, the harness session or agent ID, the full head SHA, the finding IDs with severity
    and status, the bypass attempts and their results, and the changed-path list it checked. A material
@@ -244,17 +253,26 @@ Section 10). Two things make it up, and row O142 records both:
    pull request. An owner acceptance goes in its own row pull request, which the owner merges, and then
    the owner merges the lane pull request; an agent never merges it.
 7. **Merge.** A fresh session that is not the builder may merge, under `AGENTS.md` Agent Merges During
-   App Build and rows O89 and O121 as amended by row O142, when: the app lane path check passed; every
-   check that ran on the head commit succeeded, including the service's own test workflow, and the
-   merging session lists them (for a lane pull request, a required check that the path classifier
-   skipped does not block, which row O142 adds to row O89); each role's last verdict names that head
-   commit and gives a session or agent ID; and no material finding is open. Merging publishes an image
-   (the auth-service package is public and cannot be made private again); it does not deploy.
-8. **Deploy.** A deploy pull request changes only image digest references under `kubernetes/`. Its base
-   is the commit in the `org.opencontainers.image.revision` label of the digest currently pinned in Git.
-   A Security Reviewer in a fresh session reviews the combined source change
-   (`git diff <base>..<new commit> -- services/<service>`), lists every migration in it, confirms the
-   new digest comes from the main publish run for that commit, reviews the deploy pull request's own
+   App Build and rows O89 and O121 as row O142 amends them, when all of these hold:
+   - it runs the `origin/main` copy of the check on the head commit,
+     `python -I <main copy> <body file> --base $(git merge-base origin/main HEAD) --require-lane`, and
+     quotes its line "App lane path check passed: N file(s)" in the merge commit body;
+   - the governance job's app lane check passed on the head commit;
+   - every check that ran on the head commit succeeded, including the service's own test workflow, and
+     the merging session lists them; for a lane pull request, a required check that the path classifier
+     skipped does not block;
+   - each role's last verdict names that head commit and gives a session or agent ID; and
+   - no material finding is open.
+
+   Merging publishes an image (the auth-service package is public and cannot be made private again); it
+   does not deploy.
+8. **Deploy.** For a deploy pull request this item replaces Section 2A. It applies to a service whose main
+   publish job publishes that service's image with the `org.opencontainers.image.revision` label; any
+   other deploy follows Section 2A. The deploy pull request changes only image digest references under
+   `kubernetes/`. The diff base is the commit in the revision label of the digest currently pinned in
+   Git. A Security Reviewer in a fresh session reviews the combined source change
+   (`git diff <diff base>..<new commit> -- services/<service>`), lists every migration in it, confirms
+   the new digest comes from the main publish run for that commit, reviews the deploy pull request's own
    diff, and posts its verdict. The owner merges the deploy pull request; that merge is the deploy and
    the owner's own act, and an agent never merges it. Any other manifest change is a separate pull
    request at its own tier.

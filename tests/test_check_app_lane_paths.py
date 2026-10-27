@@ -13,29 +13,30 @@ lane = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(lane)
 
 BODY = "## Outcome and scope\n\nApp lane (operating guide 2B)\n"
+GOOD = "services/auth-service/internal/handler/users.go"
 
 
-def run(tmp_path: Path, body: str, files: list[str]) -> subprocess.CompletedProcess:
+def run(tmp_path: Path, body: str, files: list[str], *extra: str) -> subprocess.CompletedProcess:
     body_file = tmp_path / "body.md"
     body_file.write_text(body, encoding="utf-8")
     list_file = tmp_path / "files.txt"
     list_file.write_text("\n".join(files), encoding="utf-8")
     return subprocess.run(
-        [sys.executable, "-I", str(SCRIPT), str(body_file), "--files", str(list_file)],
+        [sys.executable, "-I", str(SCRIPT), str(body_file), "--files", str(list_file), *extra],
         capture_output=True, text=True,
     )
 
 
 def test_lane_paths_pass(tmp_path: Path) -> None:
     files = [
-        "services/auth-service/internal/handler/users.go",
+        GOOD,
+        "services/auth-service/internal/handler/users_test.go",
         "services/auth-service/migrations/044_add_column.up.sql",
         "schemas/ingestion/classification/v1/x.schema.json",
         "apps/site/src/page.tsx",
-        "tests/test_ingestion_widget.py",
     ]
-    result = run(tmp_path, BODY, files)
-    assert result.returncode == 0, result.stdout
+    result = run(tmp_path, BODY, files, "--require-lane")
+    assert result.returncode == 0 and "App lane path check passed: 5 file(s)." in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -49,40 +50,75 @@ def test_lane_paths_pass(tmp_path: Path) -> None:
         "AGENTS.md",
         "schemas/inventory.schema.json",
         "packages/outbox/outbox.go",
+        "tests/test_ingestion_widget.py",
+        "tests/test_check_agent_contract.py",
         "services/auth-service/Dockerfile",
+        "services/auth-service/dockerfile",
+        "services/auth-service/Containerfile",
+        "services/auth-service/.dockerignore",
+        "services/auth-service/Makefile",
         "apps/site/Dockerfile",
+        "apps/site/nginx.conf",
         "services/auth-service/go.mod",
         "services/auth-service/go.sum",
+        "services/auth-service/go.work",
+        "services/auth-service/go.work.sum",
+        "services/auth-service/vendor/modules.txt",
         "apps/site/package.json",
         "apps/site/package-lock.json",
+        "apps/site/.npmrc",
+        "apps/site/.yarnrc.yml",
+        "services/auth-service/AGENTS.md",
+        "services/auth-service/CLAUDE.md",
+        "services/auth-service/claude.local.md",
+        "apps/site/GEMINI.md",
+        "services/auth-service/.claude/settings.json",
+        "services/auth-service/.codex/config.toml",
+        "apps/site/.cursor/rules.md",
+        "services/auth-service/.github/workflows/x.yml",
         "services/auth-service/scripts/seed-admin.sh",
         "services/auth-service/cmd/hashpw/main.go",
+        "services/auth-service/cmd/migrate/main.go",
+        "services/auth-service/cmd/auditworm/main.go",
         "services/nats-jetstream/cmd/generate-users/main.go",
         "services/nats-jetstream/declarations/users/deadletter-mover.json",
         "schemas/ingestion/auth-claims/v1/claims.schema.json",
-        "tests/conftest.py",
-        "tests/sub/conftest.py",
-        "tests/__init__.py",
-        "tests/fixtures/data.json",
-        "tests/test_ingestion_classification_schemas.py",
-        "tests/helpers.py",
-        "pytest.ini",
+        "services/auth-service/conftest.py",
         "services/auth-service/pyproject.toml",
     ],
 )
 def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
-    result = run(tmp_path, BODY, ["services/auth-service/internal/handler/users.go", path])
+    result = run(tmp_path, BODY, [GOOD, path])
     assert result.returncode == 1 and path in result.stdout
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "app lane (operating guide 2B)",
+        "App lane (operating guide 2B.)",
+        "App lane (guide 2B)",
+        "App lane (operating guide **2B**)",
+        "App&nbsp;lane (operating guide 2B)",
+        "App​ lane (operating guide 2B)",
+        "<!-- App lane (operating guide 2B) -->",
+        "APP-LANE (Operating Guide 2b)",
+    ],
+)
+def test_a_marker_lookalike_fails_closed(tmp_path: Path, body: str) -> None:
+    result = run(tmp_path, body, ["kubernetes/x.yaml"])
+    assert result.returncode == 1 and "looks like an app lane marker" in result.stdout
+
+
 def test_unmarked_pull_request_is_not_checked(tmp_path: Path) -> None:
-    result = run(tmp_path, "## Outcome and scope\n\nTier A change.\n", ["kubernetes/x.yaml"])
+    body = "## Outcome and scope\n\nAdds the app lane (lean operating guide 1.2, Section 2B).\n"
+    result = run(tmp_path, body, ["kubernetes/x.yaml"])
     assert result.returncode == 0 and "not an app lane" in result.stdout
 
 
-def test_marker_hidden_in_a_comment_does_not_count(tmp_path: Path) -> None:
-    assert not lane.in_lane("<!-- App lane (operating guide 2B) -->")
-    assert lane.in_lane(BODY)
+def test_require_lane_fails_without_the_marker(tmp_path: Path) -> None:
+    result = run(tmp_path, "## Outcome and scope\n\nTier A change.\n", [GOOD], "--require-lane")
+    assert result.returncode == 1 and "does not carry the visible marker" in result.stdout
 
 
 def test_an_empty_change_list_fails_closed(tmp_path: Path) -> None:
@@ -90,7 +126,7 @@ def test_an_empty_change_list_fails_closed(tmp_path: Path) -> None:
     assert result.returncode == 1 and "no changed files" in result.stdout
 
 
-def test_git_mode_reads_the_real_diff(tmp_path: Path) -> None:
+def git_repo(tmp_path: Path) -> tuple[Path, list[str], str]:
     repo = tmp_path / "repo"
     repo.mkdir()
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
@@ -99,20 +135,41 @@ def test_git_mode_reads_the_real_diff(tmp_path: Path) -> None:
     subprocess.run(git + ["add", "-A"], check=True)
     subprocess.run(git + ["commit", "-qm", "base"], check=True)
     base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    return repo, git, base
+
+
+def run_git_mode(tmp_path: Path, repo: Path, base: str) -> subprocess.CompletedProcess:
+    body_file = tmp_path / "body.md"
+    body_file.write_text(BODY, encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT.resolve()), str(body_file), "--base", base],
+        capture_output=True, text=True, cwd=repo,
+    )
+
+
+def test_git_mode_reads_the_real_diff(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
     (repo / "kubernetes").mkdir()
     (repo / "kubernetes" / "deploy.yaml").write_text("x", encoding="utf-8")
     subprocess.run(git + ["add", "-A"], check=True)
     subprocess.run(git + ["commit", "-qm", "digest"], check=True)
-    body_file = tmp_path / "body.md"
-    body_file.write_text(BODY, encoding="utf-8")
-    result = subprocess.run(
-        [sys.executable, "-I", str(SCRIPT.resolve()), str(body_file), "--base", base],
-        capture_output=True, text=True, cwd=repo,
-    )
+    result = run_git_mode(tmp_path, repo, base)
     assert result.returncode == 1 and "kubernetes/deploy.yaml" in result.stdout
 
 
-def test_ci_runs_the_check_in_the_required_governance_job() -> None:
+def test_git_mode_quotes_non_ascii_paths_and_fails_closed(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "naïve.go").write_text("x", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "unicode"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "outside the app lane paths" in result.stdout
+
+
+def test_ci_runs_the_base_copy_of_the_check_in_the_governance_job() -> None:
     workflow = Path(".github/workflows/pr-governance.yml").read_text(encoding="utf-8")
-    assert "scripts/check-app-lane-paths.py" in workflow
     assert "fetch-depth: 0" in workflow
+    assert 'git show "$BASE_SHA:scripts/check-app-lane-paths.py"' in workflow
+    assert '--base "$(git rev-parse HEAD^1)"' in workflow
