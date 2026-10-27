@@ -33,7 +33,7 @@ CODEX_SKILL_FILES = ("SKILL.md",)
 
 WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
 # The lean operating guide (ledger rows O132, O133 and O142) is pinned so that an edit to it is an owner-merged change to this checker.
-GUIDE_SHA256 = "0a1c575c4b573bda0b1181dd08e8e4d4057901bcb1546fc6c3e50e6a9189b38b"
+GUIDE_SHA256 = "b2b17d04dacd8cd4ef095d5ec1d8f5c7ef0f9241c2d1b080b4e71f0af16e4a41"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -45,7 +45,7 @@ STATES = (
 )
 
 STANDARD_SHA256 = "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd"
-AGENTS_SHA256 = "f6e6716a4fa5f0699ec3c7850306a64fe9e959b24af447810cd173f4a80b0005"
+AGENTS_SHA256 = "d71f37015cd99d1d5e37731b750b310dfe82015412738bf8466ad926dcc42d25"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.
