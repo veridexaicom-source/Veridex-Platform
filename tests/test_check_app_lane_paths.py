@@ -397,6 +397,87 @@ def test_git_mode_passes_sql_words_in_comments_and_identifiers(tmp_path: Path, s
     assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
 
 
+@pytest.mark.parametrize(
+    ("rel", "sql"),
+    [
+        # Comment markers inside quotes are not comments (R2-1, S2-1).
+        ("services/svc/migrations/050_x.up.sql", "SELECT '--'; GRANT ALL ON t TO x;"),
+        ("services/svc/migrations/050_x.up.sql", "SELECT '/*';\nALTER TABLE t DISABLE ROW LEVEL SECURITY;\nSELECT '*/';"),
+        ("services/svc/migrations/050_x.up.sql", 'CREATE TABLE "a--b"(id int); GRANT ALL ON t TO x;'),
+        ("services/svc/migrations/050_x.up.sql", "DO $q$ SELECT '/*' $q$;\nGRANT ALL ON t TO x;\nDO $q$ SELECT '*/' $q$;"),
+        ("services/svc/migrations/050_x.up.sql", "SELECT E'it\\'s --';\nGRANT ALL ON t TO x;"),
+        # The last direction in the name wins, as in golang-migrate (R2-2, S2-2).
+        ("services/svc/migrations/104_x.down.up.sql", "ALTER TABLE t DISABLE ROW LEVEL SECURITY;\nDROP POLICY p ON t;"),
+        # Equivalent forms (R2-4).
+        ("services/svc/migrations/050_x.up.sql", "SELECT set_config('role', 'postgres', false);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY p ON t USING ((true));"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY p ON t USING (1 = 1);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY p ON t TO PUBLIC USING (tenant_id IS NOT NULL);"),
+        # SQL files outside a migrations folder (R2-6).
+        ("services/svc/internal/db/a.pgsql", "GRANT ALL ON t TO x;"),
+        ("services/svc/internal/db/query.sql.tmpl", "GRANT ALL ON t TO x;"),
+    ],
+)
+def test_git_mode_fails_sql_that_hides_or_renames_an_access_change(tmp_path: Path, rel: str, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, rel, f"{sql}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize("sql", ["SELECT 'unterminated;\n", "/* never closed\nSELECT 1;\n", "DO $q$ SELECT 1;\n"])
+def test_git_mode_fails_sql_with_an_unterminated_quote_or_comment(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "unterminated quote or comment" in result.stdout
+
+
+def test_git_mode_reads_the_whole_file_so_an_unchanged_line_cannot_close_a_comment(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/migrations/002_b.up.sql"
+    commit_bytes(repo, git, rel, b"CREATE TABLE u(id int);\nSELECT 1; -- note */\n")
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    commit_bytes(repo, git, rel, b"CREATE TABLE u(id int);\n/*\nSELECT 1; -- note */\nGRANT ALL ON u TO x;\n/* tail */\n")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with GRANT" in result.stdout
+
+
+def test_git_mode_counts_against_the_base_so_an_existing_grant_does_not_fail_an_edit(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/internal/db/schema.sql"
+    commit_bytes(repo, git, rel, b"GRANT SELECT ON t TO app;\n")
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    commit_bytes(repo, git, rel, b"GRANT SELECT ON t TO app;\nCREATE INDEX i ON t(id);\n")
+    assert run_git_mode(tmp_path, repo, base).returncode == 0
+    commit_bytes(repo, git, rel, b"GRANT SELECT ON t TO app;\nCREATE INDEX i ON t(id);\nGRANT INSERT ON t TO app;\n")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with GRANT" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "UPDATE users SET role = 'admin' WHERE role IS NULL;\n",
+        "SELECT '-- not a comment', $$ /* nor this */ $$;\n",
+        "ALTER TABLE t ADD COLUMN note text DEFAULT E'line\\nbreak';\n",
+        "SELECT $1::int;\n",
+    ],
+)
+def test_git_mode_passes_ordinary_sql_with_quotes_and_a_role_column(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_git_mode_fails_inline_cgo(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/internal/x/c.go", b'package x\n\n// #cgo LDFLAGS: -lfoo\nimport "C"\n')
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and 'services/svc/internal/x/c.go: adds a line naming import "C"' in result.stdout
+
+
 def test_git_mode_lets_a_down_migration_undo_its_own_rls(tmp_path: Path) -> None:
     sql = (
         "DROP POLICY IF EXISTS tenant_isolation ON widgets;\n"
@@ -477,7 +558,7 @@ def test_git_mode_quotes_non_ascii_paths_and_fails_closed(tmp_path: Path) -> Non
     subprocess.run(git + ["add", "-A"], check=True)
     subprocess.run(git + ["commit", "-qm", "unicode"], check=True)
     result = run_git_mode(tmp_path, repo, base)
-    assert result.returncode == 1 and "outside the app lane paths" in result.stdout
+    assert result.returncode == 1 and "git quotes this path" in result.stdout
 
 
 def test_ci_runs_the_base_copy_of_the_check_in_the_governance_job() -> None:

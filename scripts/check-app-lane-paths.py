@@ -5,9 +5,9 @@ Lean operating guide Section 2B (row O142). A pull request whose body carries
 the exact marker on a line of its own, outside HTML comments, quotes and code
 blocks, is in the app lane. Every changed file must sit under a lane path and
 outside every excluded path. No added line may name a CI runner file or a
-//go:debug or //go:linkname directive, no added SQL (a .sql file or any file in
-a migrations folder, comments removed) may change grants, roles, ownership or
-RLS, and the change may add no symlink, submodule or binary
+//go:debug, //go:linkname or import "C" line, no changed SQL file (whole text,
+comments removed, quotes kept, compared with its base version) may add a grant,
+role, ownership or RLS change, and the change may add no symlink, submodule or binary
 file other than an image or font. A body line that starts like the marker
 (any case, spacing, emphasis or format characters) but is not the exact marker
 fails closed. With --require-lane, used for the readiness run from the main copy
@@ -128,18 +128,26 @@ EXCLUDED = (
     "*pyproject.toml",
 )
 # Added lines that can change another CI step's result or lower run-time or crypto behaviour.
-FORBIDDEN_CONTENT = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "//go:debug", "//go:linkname")
-# Added SQL that changes grants, roles, ownership or RLS, all out of the lane under guide 2B.2.
+FORBIDDEN_CONTENT = (
+    "GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "//go:debug", "//go:linkname", 'import "C"',
+)
+# SQL that changes grants, roles, ownership or RLS, all out of the lane under guide 2B.2.
 SQL_ACCESS = (
     r"grant|revoke|bypassrls|superuser|security\s+definer|alter\s+default\s+privileges"
-    r"|(?:create|alter|drop)\s+(?:role|user|group)|alter\s+policy"
-    r"|set\s+(?:(?:local|session)\s+)?role|session\s+authorization|reassign\s+owned|owner\s+to"
+    r"|(?:create|alter|drop)\s+(?:role|user|group)|alter\s+policy|to\s+public"
+    r"|set\s+(?:(?:local|session)\s+)?role(?!\s*=)|session\s+authorization|reassign\s+owned|owner\s+to"
 )
-# A down migration may undo the RLS that its own up migration added to a new table.
+# A down migration may undo RLS; an up migration may not.
 SQL_RLS_REMOVAL = r"drop\s+policy|disable\s+row\s+level\s+security|no\s+force\s+row\s+level\s+security"
-SQL_OPEN_POLICY = r"|\b(?:using|with\s+check)\s*\(\s*true\s*\)"
-FORBIDDEN_SQL = re.compile(rf"\b(?:{SQL_ACCESS}|{SQL_RLS_REMOVAL})\b{SQL_OPEN_POLICY}", re.I)
-FORBIDDEN_SQL_DOWN = re.compile(rf"\b(?:{SQL_ACCESS})\b{SQL_OPEN_POLICY}", re.I)
+SQL_OPEN = (
+    r"|\bset_config\s*\(\s*'role'"
+    r"|\b(?:using|with\s+check)\s*\(+\s*(?:true|1\s*=\s*1)\s*\)+"
+)
+FORBIDDEN_SQL = re.compile(rf"\b(?:{SQL_ACCESS}|{SQL_RLS_REMOVAL})\b{SQL_OPEN}", re.I)
+FORBIDDEN_SQL_DOWN = re.compile(rf"\b(?:{SQL_ACCESS})\b{SQL_OPEN}", re.I)
+# golang-migrate's file name rule (source/parse.go); the title is greedy, so the last direction wins.
+MIGRATION_NAME = re.compile(r"^[0-9]+_.*\.(down|up)\..*$")
+DOLLAR_TAG = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
 # git file modes that point outside the change: a symlink can name an excluded path, a gitlink another repository.
 LINK_MODES = {"120000": "symlink", "160000": "submodule (gitlink)"}
 # Binary files a reviewer can judge by eye; any other binary fails.
@@ -211,6 +219,9 @@ def problems(paths: list[str]) -> list[str]:
     found = []
     for path in paths:
         lower = path.lower()
+        if path.startswith('"'):
+            found.append(f"{path}: git quotes this path (non-ASCII, quote or control character); rename it")
+            continue
         if not path.startswith(ALLOWED_PREFIXES):
             found.append(f"{path}: outside the app lane paths")
             continue
@@ -257,7 +268,6 @@ def content_problems(base: str) -> list[str]:
     )
     # File headers sit between "diff --git" and the first "@@"; every "+" line inside a hunk is content.
     found, path, in_header = [], "", False
-    sql: dict[str, list[str]] = {}
     for line in out.split("\n"):
         if line.startswith("diff --git "):
             in_header = True
@@ -271,27 +281,111 @@ def content_problems(base: str) -> list[str]:
             hit = next((token for token in FORBIDDEN_CONTENT if token in line), None)
             if hit:
                 found.append(f"{path}: adds a line naming {hit}")
-            if is_sql(path):
-                sql.setdefault(path, []).append(line[1:])
-    for sql_path, lines in sql.items():
-        # All added lines of a file together, comments removed, so a token split over lines still matches.
-        pattern = FORBIDDEN_SQL_DOWN if ".down." in sql_path.lower().rsplit("/", 1)[-1] else FORBIDDEN_SQL
-        match = pattern.search(strip_sql_comments("\n".join(lines)))
-        if match:
-            found.append(f"{sql_path}: adds SQL with {' '.join(match.group(0).split()).upper()}")
     return found
 
 
 def is_sql(path: str) -> bool:
     # golang-migrate loads any extension from a migrations folder, so every file there counts as SQL.
     lower = path.lower()
-    return lower.endswith(".sql") or "/migrations/" in lower
+    name = lower.rsplit("/", 1)[-1]
+    return lower.endswith((".sql", ".pgsql", ".psql")) or ".sql." in name or "/migrations/" in lower
 
 
-def strip_sql_comments(text: str) -> str:
-    """Removes -- and /* */ comments; string literals stay, so a word inside one still trips the check."""
-    text = re.sub(r"/\*.*?(?:\*/|\Z)", " ", text, flags=re.S)
-    return re.sub(r"--[^\n]*", " ", text)
+def is_down_migration(path: str) -> bool:
+    match = MIGRATION_NAME.match(path.rsplit("/", 1)[-1])
+    return "/migrations/" in path.lower() and bool(match) and match.group(1) == "down"
+
+
+def sql_code(text: str) -> str | None:
+    """PostgreSQL text with comments blanked and string, identifier and dollar quotes kept as they are.
+
+    Words inside quotes still count, so a quote cannot hide a comment marker or the reverse. Returns
+    None for an unterminated quote or comment, which the caller treats as a failure.
+    """
+    out, i, n = [], 0, len(text)
+    while i < n:
+        ch, two = text[i], text[i:i + 2]
+        word_before = i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_$")
+        if two == "--":
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+            out.append(" ")
+        elif two == "/*":
+            depth, i = 1, i + 2
+            while i < n and depth:
+                if text[i:i + 2] == "/*":
+                    depth, i = depth + 1, i + 2
+                elif text[i:i + 2] == "*/":
+                    depth, i = depth - 1, i + 2
+                else:
+                    i += 1
+            if depth:
+                return None
+            out.append(" ")
+        elif ch in "'\"":
+            escapes = ch == "'" and i > 0 and text[i - 1] in "eE" and not (i > 1 and (text[i - 2].isalnum() or text[i - 2] == "_"))
+            j = i + 1
+            while True:
+                if j >= n:
+                    return None
+                if escapes and text[j] == "\\":
+                    j += 2
+                elif text[j] == ch:
+                    if text[j + 1:j + 2] == ch:
+                        j += 2
+                    else:
+                        break
+                else:
+                    j += 1
+            out.append(text[i:j + 1])
+            i = j + 1
+        elif ch == "$" and not word_before and (tag := DOLLAR_TAG.match(text, i)):
+            end = text.find(tag.group(0), tag.end())
+            if end < 0:
+                return None
+            out.append(text[i:end + len(tag.group(0))])
+            i = end + len(tag.group(0))
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def sql_counts(path: str, text: str) -> dict[str, int] | None:
+    code = sql_code(text)
+    if code is None:
+        return None
+    pattern = FORBIDDEN_SQL_DOWN if is_down_migration(path) else FORBIDDEN_SQL
+    counts: dict[str, int] = {}
+    for match in pattern.finditer(code):
+        key = " ".join(match.group(0).split()).upper()
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def show(rev: str, path: str) -> str | None:
+    result = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True)
+    return result.stdout.decode("utf-8", "replace") if result.returncode == 0 else None
+
+
+def sql_problems(base: str, paths: list[str]) -> list[str]:
+    """Compares each changed SQL file whole, at HEAD and at the base, so context lines count too."""
+    found = []
+    for path in paths:
+        if path.startswith('"') or not is_sql(path):
+            continue
+        new = show("HEAD", path)
+        if new is None:
+            continue
+        new_counts = sql_counts(path, new)
+        old_counts = sql_counts(path, show(base, path) or "") or {}
+        if new_counts is None:
+            found.append(f"{path}: SQL has an unterminated quote or comment")
+            continue
+        for key, count in new_counts.items():
+            if count > old_counts.get(key, 0):
+                found.append(f"{path}: adds SQL with {key}")
+    return found
 
 
 def main() -> int:
@@ -315,7 +409,9 @@ def main() -> int:
         return 0
     try:
         paths = args.files.read_text(encoding="utf-8").splitlines() if args.files else changed_files(args.base)
-        content = [] if args.files else content_problems(args.base) + object_problems(args.base)
+        content = [] if args.files else (
+            content_problems(args.base) + object_problems(args.base) + sql_problems(args.base, paths)
+        )
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f"App lane path check failed: cannot read the change: {exc}")
         return 1

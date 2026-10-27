@@ -202,13 +202,20 @@ Section 10). Two things make it up, and row O142 records both:
    operator-run tools, and item 5 covers them. The check fails a lane
    pull request that changes any other path; a body line that starts like the marker but is not the exact marker; and an
    added line that names a CI runner file (`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT`,
-   `GITHUB_STEP_SUMMARY`) or a `//go:debug` or `//go:linkname` directive; added SQL (in a `.sql` file
-   or any file in a `migrations` folder, with comments removed and lines joined) with `GRANT`,
-   `REVOKE`, `BYPASSRLS`, `SUPERUSER`, `SECURITY DEFINER`, `ALTER DEFAULT PRIVILEGES`, `CREATE`,
-   `ALTER` or `DROP` `ROLE`, `USER` or `GROUP`, `ALTER POLICY`, `SET [LOCAL | SESSION] ROLE`,
-   `SESSION AUTHORIZATION`, `REASSIGN OWNED`, `OWNER TO`, `USING (true)` or `WITH CHECK (true)`, or,
-   outside a down migration, `DROP POLICY`, `DISABLE` or `NO FORCE ROW LEVEL SECURITY` (a word inside
-   a string literal, such as a `COMMENT ON` text, also counts: reword it); and an added or changed
+   `GITHUB_STEP_SUMMARY`), a `//go:debug` or `//go:linkname` directive, or inline cgo (`import "C"`);
+   a path that git quotes (non-ASCII, quote or control characters); a changed SQL file (`.sql`,
+   `.pgsql`, `.psql`, a `.sql.` template, or any file in a `migrations` folder) whose whole text, with
+   comments removed and quotes kept, has more of these than its base version: `GRANT`, `REVOKE`,
+   `BYPASSRLS`, `SUPERUSER`, `SECURITY DEFINER`, `ALTER DEFAULT PRIVILEGES`, `CREATE`, `ALTER` or
+   `DROP` `ROLE`, `USER` or `GROUP`, `ALTER POLICY`, `TO PUBLIC`, `SET [LOCAL | SESSION] ROLE`,
+   `set_config('role', ...)`, `SESSION AUTHORIZATION`, `REASSIGN OWNED`, `OWNER TO`, `USING` or
+   `WITH CHECK` with `(true)` or `(1 = 1)`, or, outside a down migration, `DROP POLICY`, `DISABLE` or
+   `NO FORCE ROW LEVEL SECURITY`; a SQL file with an unterminated quote or comment also fails. A down
+   migration is a file in a `migrations` folder whose name golang-migrate reads as down (the last
+   `.down.` or `.up.` wins). A word inside a string literal, such as a `COMMENT ON` text, also counts:
+   reword it; quote a column named `role`, `user` or `group` in a `DROP` or `SET`. A down migration can
+   still drop policies or turn RLS off on any table, so review checks it undoes only its own up
+   migration. An added or changed
    symlink, submodule, or binary file other than an image or font (git's binary test, so a binary
    named as an image passes). The pull request governance
    job runs the base branch's copy of it. That job is not a required check, and the content check
