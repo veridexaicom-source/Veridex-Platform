@@ -32,8 +32,8 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 CODEX_SKILL_FILES = ("SKILL.md",)
 
 WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
-# The lean operating guide (ledger rows O132 and O133) is pinned so that an edit to it is an owner-merged change to this checker.
-GUIDE_SHA256 = "6d35c9402d22464b9b70761700db0b1b4d603ffcfe696d14b25a93215d90fa17"
+# The lean operating guide (ledger rows O132, O133 and O142) is pinned so that an edit to it is an owner-merged change to this checker.
+GUIDE_SHA256 = "5068d3700b0c3d0dd5f3f26f06cbb2d53c8e4947b94c1e1918e7f3356994795f"
 
 STATES = (
     "- **Specified:** present in the architecture.",

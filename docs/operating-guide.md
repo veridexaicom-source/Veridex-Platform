@@ -1,6 +1,6 @@
 # Lean Operating Guide
 
-**Version:** 1.1 · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0) and O133 (ratifies O132; Tier A and no freeze, version 1.1) (`docs/evidence/gate-ledger.md`)
+**Version:** 1.2 · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0), O133 (ratifies O132; Tier A and no freeze, version 1.1) and O142 (app build mode, version 1.2) (`docs/evidence/gate-ledger.md`)
 **In force:** from the owner's merge of the pull request that adds row O133, which ratifies row O132, until the
 activation of a standard version that replaces this guide or 2027-01-31 23:59 UTC, whichever comes first.
 
@@ -25,6 +25,9 @@ Use `docs/plan-and-phase-standard.md` Section 10. When unsure, take the higher t
 The reviewer checks the tier first and may raise it, never lower it. Lowering a tier still needs
 an owner decision row (standard Section 10). Work that is wrongly tiered is not done: redo it at
 the right tier.
+
+Application code that Section 2B covers is Tier B under row O142, even where it touches auth,
+tenancy, RLS or migrations. Section 2B says what it covers and what stays Tier A.
 
 ## 2. Tier B and Tier C work
 
@@ -155,9 +158,61 @@ what it keeps.
    merges every Tier A pull request, and the owner's merge confirms the quoted approval and the
    verdict comments.
 
+## 2B. App build mode
+
+Applies to a pull request that changes only application code and its tests: files under `apps/`,
+`services/` and `schemas/`, and test files under `tests/` that exercise only those paths. For that work only, row O142 lowers the tier to Tier B, and this section
+replaces Sections 2 and 2A, the protected-gate roles of standard Section 8, and the `AGENTS.md`
+Section 12 owner authorization for authoring and merging (never for deploying).
+
+1. **Not covered (stays Tier A, Section 2A).** A pull request that also changes any other path
+   (`kubernetes/`, `gitops/`, `ansible/`, `scripts/`, `.github/`, `docs/`, the root files), or that:
+   deletes, skips or loosens an existing test or assertion about auth, tenancy, RLS or migrations
+   (adding cases is fine); removes or loosens an existing RLS policy, grant, role check, auth check or
+   tenant filter; adds `BYPASSRLS`, `SECURITY DEFINER` or a superuser connection; edits a released
+   migration (never allowed, `AGENTS.md` Section 4); or reads or changes secret material. Split the
+   pull request instead when the extra part can stand on its own. The reviewer decides; when unsure
+   it is Tier A.
+2. **Pull request description.** What changes and why, how it is tested, how to roll it back, and the
+   line "App build mode (operating guide 2B)", in the sections the pull request template requires,
+   with the explicit None row for maturity claims. No plan file, no approval record, no evidence file.
+3. **Build.** The builder writes the code and its tests, including the auth, tenancy and RLS tests. A
+   change to auth, authorization, tenancy or data access includes at least one test that attempts a
+   cross-tenant or privilege bypass against the real schema and policies (`AGENTS.md` Section 8). A
+   schema change is a new forward migration with its down migration. The builder passes every
+   required CI check before asking for review.
+4. **Review.** One independent review in a fresh session (Section 2.3) on the head commit. The
+   reviewer first confirms that this section applies. When the change touches auth, authorization,
+   tenancy or data access, the reviewer also tries at least one cross-tenant or privilege bypass of
+   its own, by reading the code paths and running or writing a test, and reports the attempt and its
+   result. Findings use the severities of Section 2A.6. The builder fixes the findings once and the
+   reviewer confirms the fixes on the new head commit. If a material finding is still open, the builder
+   stops and asks the owner in the pull request; an owner acceptance goes in a file in
+   `docs/evidence/ledger-pending/` (Section 4).
+5. **Merge.** Required checks pass and the review is confirmed at the head commit. An agent may merge
+   as `AGENTS.md` Agent Merges During App Build and rows O89 and O121 allow. Merging builds and pushes
+   an image only; it does not deploy.
+6. **Deploy.** Changing the image digest or any manifest under `kubernetes/` or `gitops/` is a
+   separate pull request outside this section, at its own tier, with the owner's authorization where
+   `AGENTS.md` Section 12 applies.
+7. **Deploy note and maturity register.** After the deploy, one small pull request adds a deploy note
+   at `docs/evidence/<unit>/deploy-<UTC date>.md` and updates the unit's row in
+   `docs/evidence/maturity-register.md`. The note is a few lines, not a report: the commit and image
+   digest, the target identity (cluster, namespace, Argo CD application), the UTC date and time, the
+   result (the application's sync and health status, ready pods, ready EndpointSlices, and one real
+   request that exercises the change), and any limitation. It satisfies the evidence fields that
+   `scripts/lint-pr-governance.py` requires. In the register row, Specified links the app pull request
+   and its review, Coded the merge commit, Declared the manifest path, and Reconciled and Running the
+   note. Verified is filled only when the note also shows a failure case behaving correctly. The note
+   gets no separate review. Cells filled before row O142 stay as they are.
+8. **Ledger.** No row for building, merging or deploying. A row only when the owner accepts a risk or
+   an exception, through `docs/evidence/ledger-pending/`.
+
+Everything in Section 3 still applies, except where this section replaces a named rule.
+
 ## 3. What does not change
 
-- Every rule in `AGENTS.md` Sections 0 to 13, 15 and 16 (except where Section 2 or 2A of this guide
+- Every rule in `AGENTS.md` Sections 0 to 13, 15 and 16 (except where Section 2, 2A or 2B of this guide
   replaces a named rule), the other Agent Roles duties, Maturity Register states and order, and Agent
   Merges sections, and the parts of Section 14 that this guide does not replace. That includes
   owner authorization for Section 12 work, credentialed and tenant-data reads, emergency and test
