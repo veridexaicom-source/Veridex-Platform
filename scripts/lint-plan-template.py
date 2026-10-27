@@ -55,7 +55,7 @@ COMPATIBILITY_POINTERS = {"planning-standard.md"}
 # cannot change without failing CI. Match the whole path under this repository,
 # never a directory, a name pattern or a path tail, so this hides no other plan.
 ARCHIVED_STANDARDS = {
-    (REPO_ROOT / f"docs/archive/plan-and-phase-standard-{version}.md").resolve() for version in ("4.0.0", "5.0.0", "6.0.0")
+    (REPO_ROOT / f"docs/archive/plan-and-phase-standard-{version}.md").resolve() for version in ("4.0.0", "5.0.0", "6.0.0", "7.0.0")
 }
 CANONICAL_MARKERS = (
     "| Plan ID and revision |",

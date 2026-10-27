@@ -352,12 +352,12 @@ def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
 def test_command_line_exit_codes(tmp_path: Path, monkeypatch, capsys) -> None:
     good = fixture(tmp_path / "good")
     code, out = run_main(monkeypatch, capsys, good)
-    assert (code, out) == (0, "Standard 7.0.0 activation bundle passed.\n")
+    assert (code, out) == (0, "Standard 9.0.0 activation bundle passed.\n")
 
     bad = fixture(tmp_path / "bad")
     edit(bad, "archive", lambda text: text + "\nmutation\n")
     code, out = run_main(monkeypatch, capsys, bad)
-    assert code == 1 and out.startswith("Standard 7.0.0 validation failed:") and "archive hash changed" in out
+    assert code == 1 and out.startswith("Standard 9.0.0 validation failed:") and "archive hash changed" in out
 
 
 def code_owned(path: str) -> bool:
@@ -437,3 +437,23 @@ def test_an_earlier_activation_row_renumbered_or_moved_fails_closed(tmp_path: Pa
     root = fixture(tmp_path / "moved")
     edit_ledger(root, lambda ledger: ledger.replace(row + "\n", "", 1) + "\nA paragraph.\n\n" + row + "\n")
     assert errors_for(root, "must follow the previous table row directly")
+
+
+@pytest.mark.parametrize(
+    "restored",
+    [
+        "Changes to this standard are batched into at most one activation per UTC\ncalendar month.",
+        "At most one activation per UTC calendar month is allowed.",
+    ],
+)
+def test_restoring_the_monthly_activation_limit_fails_closed(tmp_path: Path, restored: str) -> None:
+    # Standard 9.0.0 Section 12 removed the monthly limit; writing it back, even rewrapped, must fail.
+    root = fixture(tmp_path)
+    edit(root, "standard", lambda t: t.replace("Rollback of an activated standard", restored + "\n\nRollback of an activated standard", 1))
+    assert errors_for(root, "removed rule restored")
+
+
+def test_the_seven_zero_zero_archive_is_immutable(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "archive_7", lambda t: t + "\n")
+    assert errors_for(root, "immutable historical archive_7 hash changed")

@@ -5,22 +5,22 @@
 | Field | Value |
 | --- | --- |
 | Standard ID | `VERIDEX-PLAN-STANDARD` |
-| Version | `7.0.0` |
+| Version | `9.0.0` |
 | Status | `ACTIVE` upon the repository owner's merge of this activation pull request; scoped exceptions are recorded only in the binding ledger rows |
 | Owner | Platform Engineering |
 | Approver | Repository owner, by merging the activation pull request under Section 12 |
-| Created / revised | 2026-10-23 12:40 UTC / 2026-10-23 14:10 UTC |
+| Created / revised | 2026-10-27 10:29 UTC / 2026-10-27 10:29 UTC |
 | Effective date | UTC committer time of the owner-merged activation pull request |
-| Supersedes | 6.0.0, preserved at [`archive/plan-and-phase-standard-6.0.0.md`](archive/plan-and-phase-standard-6.0.0.md); 7.0.0 keeps the template and profile files ending `-v6.md` unchanged; from activation 6.0.0 has no authority |
-| Prior standard | [`archive/plan-and-phase-standard-6.0.0.md`](archive/plan-and-phase-standard-6.0.0.md) |
+| Supersedes | 7.0.0, preserved at [`archive/plan-and-phase-standard-7.0.0.md`](archive/plan-and-phase-standard-7.0.0.md); 9.0.0 keeps the template and profile files ending `-v6.md` unchanged; from activation 7.0.0 has no authority. The number 8.0.0 is not used: it belongs to the withdrawn `VERIDEX-PLAN-STANDARD-8-ACTIVATION` plan |
+| Prior standard | [`archive/plan-and-phase-standard-7.0.0.md`](archive/plan-and-phase-standard-7.0.0.md) |
 | Packet templates | [`templates/plan-and-closure-template-v6.md`](templates/plan-and-closure-template-v6.md) |
 | Optional profile | [`governance/agent-team-execution-profile-v6.md`](governance/agent-team-execution-profile-v6.md) |
 
-Version 7.0.0 keeps every 6.0.0 packet rule and makes plan approval lighter:
-separate, smaller plan-review caps, finding severities, one owner report in the
-plan's pull request, approval by a recorded owner message, Tier B plan review
-for process-document plans, short plans, and monthly batching of standard
-changes. The main document contains the rules
+Version 9.0.0 keeps every 7.0.0 rule except one: it removes the limit of one
+standard activation per calendar month. Version 7.0.0 kept every 6.0.0 packet
+rule and made plan approval lighter: separate, smaller plan-review caps, finding
+severities, one owner report in the plan's pull request, approval by a recorded
+owner message, Tier B plan review for process-document plans, and short plans. The main document contains the rules
 that every plan uses. Detailed forms live in the template file. Multi-agent
 orchestration rules apply only when a packet opts into the optional
 Agent-Team profile.
@@ -500,20 +500,19 @@ A later version becomes active only when one activation pull request:
    and
 6. is independently reviewed and merged by the repository owner.
 
-Before that merge, this file has no authority and 6.0.0 remains active. The
+Before that merge, this file has no authority and 7.0.0 remains active. The
 owner's merge is the activation event; an agent MUST NOT merge this activation
 pull request.
 Packets use the version in force at their latest approval. An unchanged
 candidate review finishes under the version in force at its first pass. A
-material packet or candidate revision after activation moves to 7.0.0 unless a
+material packet or candidate revision after activation moves to 9.0.0 unless a
 recorded transition exception says otherwise; counts and finding history carry
 forward rather than reset. Historical identifiers and
 evidence remain valid through registered aliases and explicit provenance.
 
-Changes to this standard are batched into at most one activation per UTC
-calendar month, counting major, minor, and patch activations alike, except an
-urgent safety or security fix, which the owner may activate at any time and
-classifies as urgent in its activation row. An approved packet that is being built, not revised, keeps the
+A version may be activated at any time; there is no limit on how many
+activations happen in a month. Each activation still meets every step above.
+An approved packet that is being built, not revised, keeps the
 version it was approved under through build and closure.
 
 Rollback of an activated standard is a reviewed successor decision and change;
