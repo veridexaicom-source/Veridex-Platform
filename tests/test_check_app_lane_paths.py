@@ -1,0 +1,312 @@
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+SCRIPT = Path("scripts/check-app-lane-paths.py")
+SPEC = importlib.util.spec_from_file_location("check_app_lane_paths", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+lane = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(lane)
+
+BODY = "## Outcome and scope\n\nApp lane (operating guide 2B)\n"
+GOOD = "services/auth-service/internal/handler/users.go"
+
+
+def run(tmp_path: Path, body: str, files: list[str], *extra: str) -> subprocess.CompletedProcess:
+    body_file = tmp_path / "body.md"
+    body_file.write_text(body, encoding="utf-8")
+    list_file = tmp_path / "files.txt"
+    list_file.write_text("\n".join(files), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), str(body_file), "--files", str(list_file), *extra],
+        capture_output=True, text=True,
+    )
+
+
+def test_lane_paths_pass(tmp_path: Path) -> None:
+    files = [
+        GOOD,
+        "services/auth-service/internal/handler/users_test.go",
+        "services/auth-service/migrations/044_add_column.up.sql",
+        "schemas/ingestion/classification/v1/x.schema.json",
+        "apps/site/src/page.tsx",
+    ]
+    result = run(tmp_path, BODY, files, "--require-lane")
+    assert result.returncode == 0 and "App lane path check passed: 5 file(s)." in result.stdout
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "kubernetes/applications/auth-service/deployment.yaml",
+        "gitops/applications/auth-service.yaml",
+        "docs/evidence/gate-ledger.md",
+        "scripts/check-app-lane-paths.py",
+        ".github/workflows/ci.yml",
+        "AGENTS.md",
+        "schemas/inventory.schema.json",
+        "packages/outbox/outbox.go",
+        "tests/test_ingestion_widget.py",
+        "tests/test_check_agent_contract.py",
+        "services/auth-service/Dockerfile",
+        "services/auth-service/dockerfile",
+        "services/auth-service/Containerfile",
+        "services/auth-service/.dockerignore",
+        "services/auth-service/Makefile",
+        "apps/site/Dockerfile",
+        "apps/site/nginx.conf",
+        "services/auth-service/go.mod",
+        "services/auth-service/go.sum",
+        "services/auth-service/go.work",
+        "services/auth-service/go.work.sum",
+        "services/auth-service/vendor/modules.txt",
+        "apps/site/package.json",
+        "apps/site/package-lock.json",
+        "apps/site/.npmrc",
+        "apps/site/.yarnrc.yml",
+        "services/auth-service/AGENTS.md",
+        "services/auth-service/CLAUDE.md",
+        "services/auth-service/claude.local.md",
+        "apps/site/GEMINI.md",
+        "services/auth-service/.claude/settings.json",
+        "services/auth-service/.codex/config.toml",
+        "apps/site/.cursor/rules.md",
+        "services/auth-service/.github/workflows/x.yml",
+        "services/auth-service/scripts/seed-admin.sh",
+        "services/auth-service/cmd/hashpw/main.go",
+        "services/auth-service/cmd/migrate/main.go",
+        "services/auth-service/cmd/auditworm/main.go",
+        "services/nats-jetstream/cmd/generate-users/main.go",
+        "services/nats-jetstream/declarations/users/deadletter-mover.json",
+        "schemas/ingestion/auth-claims/v1/claims.schema.json",
+        "services/auth-service/conftest.py",
+        "services/auth-service/pyproject.toml",
+        "services/auth-service/internal/wormjob/job.go",
+        "services/nats-jetstream/internal/declarations/load.go",
+        "apps/frontend/vite.config.ts",
+        "apps/frontend/vitest.config.mts",
+        "apps/frontend/playwright.config.ts",
+        "apps/frontend/tsconfig.app.json",
+        "services/auth-service/.golangci.yml",
+        "apps/frontend/.env.production",
+        "apps/frontend/bun.lockb",
+        "services/ingestion/poetry.lock",
+        "services/ingestion/requirements-dev.txt",
+        "services/auth-service/internal/livecheck/webauthn_live_test.go",
+        "services/auth-service/internal/testutil/softauth/softauth.go",
+        "apps/site/eslint.config.js",
+        "apps/site/postcss.config.cjs",
+        "services/auth-service/.gitattributes",
+        "services/auth-service/.gitmodules",
+        "services/auth-service/internal/auth/zz_linux_amd64.syso",
+        "services/auth-service/internal/auth/f_amd64.s",
+        "services/auth-service/internal/auth/x.c",
+        "services/ingestion/Pipfile",
+        "services/ingestion/requirements.in",
+        "apps/site/nginx.conf.template",
+        "apps/site/default.conf",
+        "apps/site/vitest.workspace.ts",
+        "apps/site/tailwind.config.js",
+        "apps/site/.prettierrc.js",
+        "apps/site/.pnpmfile.cjs",
+        "apps/site/.nvmrc",
+        "services/auth-service/.go-version",
+    ],
+)
+def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
+    result = run(tmp_path, BODY, [GOOD, path])
+    assert result.returncode == 1 and path in result.stdout
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "app lane (operating guide 2B)",
+        "App lane (operating guide 2B.)",
+        "App lane (guide 2B)",
+        "App lane (operating guide **2B**)",
+        "App&nbsp;lane (operating guide 2B)",
+        "App​ lane (operating guide 2B)",
+        "<!-- App lane (operating guide 2B) -->",
+        "APP-LANE (Operating Guide 2b)",
+        "<!--\nApp lane (operating guide 2B)\n",
+        "> App lane (operating guide 2B)",
+        "- App lane (operating guide 2B)",
+        "```\nApp lane (operating guide 2B)\n```",
+        "App lane [operating guide 2B]",
+    ],
+)
+def test_a_marker_lookalike_fails_closed(tmp_path: Path, body: str) -> None:
+    result = run(tmp_path, body, ["kubernetes/x.yaml"])
+    assert result.returncode == 1 and "looks like an app lane marker" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "## Outcome and scope\n\nAdds the app lane (lean operating guide 1.2, Section 2B).\n",
+        "Follows the app lane (operating guide 2B.9) for the deploy note.\n",
+        "App lane (operating guide 2B.9) covers the deploy note.\n",
+    ],
+)
+def test_unmarked_pull_request_is_not_checked(tmp_path: Path, body: str) -> None:
+    result = run(tmp_path, body, ["kubernetes/x.yaml"])
+    assert result.returncode == 0 and "not an app lane" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Tier A change.\n",
+        "This is App lane (operating guide 2B) work.\n",
+        "<!--\nApp lane (operating guide 2B)",
+        "Body\n\n    App lane (operating guide 2B)\n",
+        "```\nApp lane (operating guide 2B)\n~~~\n",
+        "Body App lane (operating guide 2B)\n",
+        "```\n```x\nApp lane (operating guide 2B)\n```\n",
+        "```\n        ```\nApp lane (operating guide 2B)\n```\n",
+        "<style>\nApp lane (operating guide 2B)\n</style>\n",
+        "<script>\nApp lane (operating guide 2B)\n</script>\n",
+        "<textarea>\nApp lane (operating guide 2B)\n</textarea>\n",
+        "<?x\nApp lane (operating guide 2B)\n?>\n",
+        "<!X\nApp lane (operating guide 2B)\n>\n",
+        "<![CDATA[\nApp lane (operating guide 2B)\n]]>\n",
+    ],
+)
+def test_require_lane_fails_without_a_visible_marker_line(tmp_path: Path, body: str) -> None:
+    result = run(tmp_path, body, [GOOD], "--require-lane")
+    assert result.returncode == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "x\rApp lane (operating guide 2B)",
+        "x\r\nApp lane (operating guide 2B)\r\n",
+        "```\ncode\n```\nApp lane (operating guide 2B)\n",
+        "<style>a{}</style>\nApp lane (operating guide 2B)\n",
+    ],
+)
+def test_a_visible_marker_line_counts(tmp_path: Path, body: str) -> None:
+    result = run(tmp_path, body, [GOOD], "--require-lane")
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_require_lane_fails_without_the_marker(tmp_path: Path) -> None:
+    result = run(tmp_path, "## Outcome and scope\n\nTier A change.\n", [GOOD], "--require-lane")
+    assert result.returncode == 1 and "does not carry the visible marker" in result.stdout
+
+
+def test_an_empty_change_list_fails_closed(tmp_path: Path) -> None:
+    result = run(tmp_path, BODY, [])
+    assert result.returncode == 1 and "no changed files" in result.stdout
+
+
+def git_repo(tmp_path: Path) -> tuple[Path, list[str], str]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(git + ["init", "-q"], check=True)
+    (repo / "README").write_text("x", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "base"], check=True)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    return repo, git, base
+
+
+def run_git_mode(tmp_path: Path, repo: Path, base: str) -> subprocess.CompletedProcess:
+    body_file = tmp_path / "body.md"
+    body_file.write_text(BODY, encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT.resolve()), str(body_file), "--base", base],
+        capture_output=True, text=True, cwd=repo,
+    )
+
+
+def test_git_mode_reads_the_real_diff(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    (repo / "kubernetes").mkdir()
+    (repo / "kubernetes" / "deploy.yaml").write_text("x", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "digest"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "kubernetes/deploy.yaml" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'os.Setenv("X", os.Getenv("GITHUB_ENV"))',
+        "echo x >> $GITHUB_PATH",
+        "//go:debug tlsrsakex=1",
+        "//go:linkname fastrand runtime.fastrand",
+    ],
+)
+def test_git_mode_fails_an_added_line_that_can_reach_ci_or_crypto(tmp_path: Path, line: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "main.go").write_text(f"package main\n{line}\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "ci"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/main.go: adds a line naming" in result.stdout
+
+
+def test_git_mode_checks_an_added_line_that_looks_like_a_file_header(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "apps" / "web"
+    target.mkdir(parents=True)
+    (target / "a.test.ts").write_text("let i = 0;\n++ i; f(process.env.GITHUB_PATH);\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "header"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "apps/web/a.test.ts: adds a line naming GITHUB_PATH" in result.stdout
+
+
+def test_git_mode_reads_lines_that_gitattributes_marks_binary(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    (repo / ".gitattributes").write_text("*.go -diff\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "attributes"], check=True)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "b.go").write_text("package main\n//go:linkname x y\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "hidden"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/b.go: adds a line naming //go:linkname" in result.stdout
+
+
+def test_git_mode_passes_clean_lane_code(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "main.go").write_text("package main\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "clean"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_git_mode_quotes_non_ascii_paths_and_fails_closed(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "naïve.go").write_text("x", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "unicode"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "outside the app lane paths" in result.stdout
+
+
+def test_ci_runs_the_base_copy_of_the_check_in_the_governance_job() -> None:
+    workflow = Path(".github/workflows/pr-governance.yml").read_text(encoding="utf-8")
+    assert "fetch-depth: 0" in workflow
+    assert 'git show "$BASE_SHA:scripts/check-app-lane-paths.py"' in workflow
+    assert '--base "$(git rev-parse HEAD^1)"' in workflow
