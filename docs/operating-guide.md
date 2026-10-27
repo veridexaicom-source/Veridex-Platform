@@ -190,8 +190,9 @@ Section 10). Two things make it up, and row O142 records both:
    dot-`rc` files, `.golangci*`, `tsconfig*.json`, `.pnpmfile*`, `.nvmrc`, `.node-version`,
    `.go-version`, `.tool-versions`), `.gitattributes`, `.gitmodules`, `.env` files, any `*.conf` file,
    `Pipfile` and any other lockfile or requirements file; native code and objects (`*.c`, `*.h`,
-   `*.cc`, `*.cxx`, `*.cpp`, `*.hh`, `*.hpp`, `*.m`, `*.s`, `*.sx`, `*.f`, `*.swig`, `*.swigcxx`,
-   `*.syso`, `*.o`, `*.a`, `*.so`, `*.dll`, `*.dylib`, `*.wasm`, `*.node`); and Python test
+   `*.cc`, `*.cxx`, `*.cpp`, `*.hh`, `*.hpp`, `*.hxx`, `*.m`, `*.s`, `*.sx`, `*.f`, `*.for`, `*.f90`,
+   `*.swig`, `*.swigcxx`, `*.syso`, `*.o`, `*.a`, `*.so`, `*.dll`, `*.dylib`, `*.wasm`, `*.node`); and
+   Python test
    configuration (`conftest.py`, `pytest.ini`, `setup.cfg`, `tox.ini`, `pyproject.toml`). Other
    application code (for example `packages/` and `tools/`) keeps its normal
    tier. `scripts/check-app-lane-paths.py` enforces the file patterns named in this list; code that an
@@ -201,10 +202,15 @@ Section 10). Two things make it up, and row O142 records both:
    operator-run tools, and item 5 covers them. The check fails a lane
    pull request that changes any other path; a body line that starts like the marker but is not the exact marker; and an
    added line that names a CI runner file (`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT`,
-   `GITHUB_STEP_SUMMARY`) or a `//go:debug` or `//go:linkname` directive; an added line in a `.sql` file
-   with `GRANT`, `REVOKE`, `BYPASSRLS`, `SECURITY DEFINER`, `DISABLE` or `NO FORCE ROW LEVEL SECURITY`,
-   `ALTER DEFAULT PRIVILEGES`, `CREATE ROLE`, `ALTER ROLE`, `SET ROLE` or `OWNER TO`; and an added
-   symlink, submodule, or binary file other than an image or font. The pull request governance
+   `GITHUB_STEP_SUMMARY`) or a `//go:debug` or `//go:linkname` directive; added SQL (in a `.sql` file
+   or any file in a `migrations` folder, with comments removed and lines joined) with `GRANT`,
+   `REVOKE`, `BYPASSRLS`, `SUPERUSER`, `SECURITY DEFINER`, `ALTER DEFAULT PRIVILEGES`, `CREATE`,
+   `ALTER` or `DROP` `ROLE`, `USER` or `GROUP`, `ALTER POLICY`, `SET [LOCAL | SESSION] ROLE`,
+   `SESSION AUTHORIZATION`, `REASSIGN OWNED`, `OWNER TO`, `USING (true)` or `WITH CHECK (true)`, or,
+   outside a down migration, `DROP POLICY`, `DISABLE` or `NO FORCE ROW LEVEL SECURITY` (a word inside
+   a string literal, such as a `COMMENT ON` text, also counts: reword it); and an added or changed
+   symlink, submodule, or binary file other than an image or font (git's binary test, so a binary
+   named as an image passes). The pull request governance
    job runs the base branch's copy of it. That job is not a required check, and the content check
    matches literal strings only, so both are tripwires. The path control is the merging session's run
    of item 7; the control against code that tampers with CI is review (item 5).
@@ -300,8 +306,9 @@ Section 10). Two things make it up, and row O142 records both:
      - `schemas/ingestion/`: workflow `CI`, job "Fast validations", step "Unit-test the plan linters and
        ingestion contracts".
 
-     A pull request that changes a lane folder not listed here is not merged by an agent until this
-     list names that folder's test job;
+     Where a step is named, the merging session quotes that step's own conclusion, which must be
+     success, not skipped. A pull request that changes a lane folder not listed here is not merged by
+     an agent until this list names that folder's test job;
    - each role's last verdict names that head commit and gives a session or agent ID;
    - no material finding is open; and
    - it merges with `gh pr merge --match-head-commit <head SHA>`, so a push after its checks stops the

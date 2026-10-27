@@ -125,6 +125,9 @@ def test_lane_paths_pass(tmp_path: Path) -> None:
         "services/auth-service/internal/x/a.f",
         "apps/site/src/blob.wasm",
         "apps/site/src/addon.node",
+        "services/auth-service/internal/x/a.hxx",
+        "services/auth-service/internal/x/a.for",
+        "services/auth-service/internal/x/a.f90",
     ],
 )
 def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
@@ -347,7 +350,64 @@ def test_git_mode_fails_an_added_sql_line_that_changes_access(tmp_path: Path, li
     repo, git, base = git_repo(tmp_path)
     commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", f"{line}\n".encode())
     result = run_git_mode(tmp_path, repo, base)
-    assert result.returncode == 1 and "services/svc/migrations/050_x.up.sql: adds a line with" in result.stdout
+    assert result.returncode == 1 and "services/svc/migrations/050_x.up.sql: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "sql"),
+    [
+        ("services/svc/migrations/050_x.up.sql", "CREATE USER evil SUPERUSER;"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER USER auth_app WITH SUPERUSER;"),
+        ("services/svc/migrations/050_x.up.sql", "SET LOCAL ROLE postgres;"),
+        ("services/svc/migrations/050_x.up.sql", "SET SESSION AUTHORIZATION postgres;"),
+        ("services/svc/migrations/050_x.up.sql", "REASSIGN OWNED BY auth_app TO evil;"),
+        ("services/svc/migrations/050_x.up.sql", "DROP POLICY tenant_isolation ON users;"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER POLICY p ON users USING (tenant_id IS NOT NULL);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY open ON users USING ( true );"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE POLICY w ON users FOR INSERT WITH CHECK (TRUE);"),
+        ("services/svc/migrations/050_x.up.sql", "CREATE FUNCTION f() RETURNS int SECURITY\nDEFINER AS 'select 1';"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER TABLE users OWNER/**/TO evil;"),
+        ("services/svc/migrations/050_x.up.sql", "ALTER TABLE users NO FORCE ROW LEVEL\n-- note\nSECURITY;"),
+        ("services/svc/migrations/050_x.up.pgsql", "GRANT ALL ON users TO PUBLIC;"),
+        ("services/svc/migrations/050_x.up.txt", "ALTER TABLE users NO FORCE ROW LEVEL SECURITY;"),
+        ("services/svc/migrations/050_a b.up.sql", "GRANT ALL ON t TO x;"),
+        ("services/svc/migrations/050_x.down.sql", "GRANT ALL ON users TO PUBLIC;"),
+        ("services/svc/migrations/050_x.down.sql", "CREATE POLICY open ON users USING (true);"),
+    ],
+)
+def test_git_mode_fails_added_sql_in_any_form_that_changes_access(tmp_path: Path, rel: str, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, rel, f"{sql}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "-- Lets a tenant admin grant the viewer role.\nALTER TABLE users ADD COLUMN note text;\n",
+        "/* Revoke is handled by the API. */\nALTER TABLE users ADD COLUMN revoked_at timestamptz;\n",
+        "ALTER TABLE permissions ADD COLUMN granted boolean NOT NULL DEFAULT false;\n",
+    ],
+)
+def test_git_mode_passes_sql_words_in_comments_and_identifiers(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_git_mode_lets_a_down_migration_undo_its_own_rls(tmp_path: Path) -> None:
+    sql = (
+        "DROP POLICY IF EXISTS tenant_isolation ON widgets;\n"
+        "ALTER TABLE widgets NO FORCE ROW LEVEL SECURITY;\n"
+        "ALTER TABLE widgets DISABLE ROW LEVEL SECURITY;\n"
+        "DROP TABLE widgets;\n"
+    )
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_widgets.down.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
 
 
 def test_git_mode_passes_an_ordinary_migration_with_a_policy(tmp_path: Path) -> None:
@@ -373,8 +433,8 @@ def test_sql_tokens_outside_sql_files_are_left_to_review(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("rel", "mode", "target", "message"),
     [
-        ("services/svc/internal/link.go", "120000", "../../../.github/workflows/ci.yml", "adds a symlink"),
-        ("services/svc/internal/sub", "160000", "1" * 40, "adds a submodule (gitlink)"),
+        ("services/svc/internal/link.go", "120000", "../../../.github/workflows/ci.yml", "adds or changes a symlink"),
+        ("services/svc/internal/sub", "160000", "1" * 40, "adds or changes a submodule (gitlink)"),
     ],
 )
 def test_git_mode_fails_symlinks_and_submodules(tmp_path: Path, rel: str, mode: str, target: str, message: str) -> None:
@@ -388,7 +448,7 @@ def test_git_mode_fails_a_binary_that_is_not_an_image_or_font(tmp_path: Path) ->
     repo, git, base = git_repo(tmp_path)
     commit_bytes(repo, git, "services/svc/internal/blob.bin", b"\x00\x01\x02GITHUB\x00")
     result = run_git_mode(tmp_path, repo, base)
-    assert result.returncode == 1 and "services/svc/internal/blob.bin: adds a binary file" in result.stdout
+    assert result.returncode == 1 and "services/svc/internal/blob.bin: adds or changes a binary file" in result.stdout
 
 
 def test_git_mode_passes_an_image(tmp_path: Path) -> None:

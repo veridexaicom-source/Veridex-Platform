@@ -5,8 +5,9 @@ Lean operating guide Section 2B (row O142). A pull request whose body carries
 the exact marker on a line of its own, outside HTML comments, quotes and code
 blocks, is in the app lane. Every changed file must sit under a lane path and
 outside every excluded path. No added line may name a CI runner file or a
-//go:debug or //go:linkname directive, no added SQL line may change grants,
-roles, ownership or RLS, and the change may add no symlink, submodule or binary
+//go:debug or //go:linkname directive, no added SQL (a .sql file or any file in
+a migrations folder, comments removed) may change grants, roles, ownership or
+RLS, and the change may add no symlink, submodule or binary
 file other than an image or font. A body line that starts like the marker
 (any case, spacing, emphasis or format characters) but is not the exact marker
 fails closed. With --require-lane, used for the readiness run from the main copy
@@ -83,6 +84,9 @@ EXCLUDED = (
     "*.dll",
     "*.dylib",
     "*.cxx",
+    "*.hxx",
+    "*.for",
+    "*.f90",
     "*.hpp",
     "*.hh",
     "*.m",
@@ -125,13 +129,17 @@ EXCLUDED = (
 )
 # Added lines that can change another CI step's result or lower run-time or crypto behaviour.
 FORBIDDEN_CONTENT = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "//go:debug", "//go:linkname")
-# Added SQL lines that change grants, roles, ownership or RLS, all out of the lane under guide 2B.2.
-FORBIDDEN_SQL = re.compile(
-    r"\b(?:grant|revoke|bypassrls|security\s+definer|disable\s+row\s+level\s+security"
-    r"|no\s+force\s+row\s+level\s+security|alter\s+default\s+privileges|create\s+role|alter\s+role"
-    r"|set\s+role|owner\s+to)\b",
-    re.I,
+# Added SQL that changes grants, roles, ownership or RLS, all out of the lane under guide 2B.2.
+SQL_ACCESS = (
+    r"grant|revoke|bypassrls|superuser|security\s+definer|alter\s+default\s+privileges"
+    r"|(?:create|alter|drop)\s+(?:role|user|group)|alter\s+policy"
+    r"|set\s+(?:(?:local|session)\s+)?role|session\s+authorization|reassign\s+owned|owner\s+to"
 )
+# A down migration may undo the RLS that its own up migration added to a new table.
+SQL_RLS_REMOVAL = r"drop\s+policy|disable\s+row\s+level\s+security|no\s+force\s+row\s+level\s+security"
+SQL_OPEN_POLICY = r"|\b(?:using|with\s+check)\s*\(\s*true\s*\)"
+FORBIDDEN_SQL = re.compile(rf"\b(?:{SQL_ACCESS}|{SQL_RLS_REMOVAL})\b{SQL_OPEN_POLICY}", re.I)
+FORBIDDEN_SQL_DOWN = re.compile(rf"\b(?:{SQL_ACCESS})\b{SQL_OPEN_POLICY}", re.I)
 # git file modes that point outside the change: a symlink can name an excluded path, a gitlink another repository.
 LINK_MODES = {"120000": "symlink", "160000": "submodule (gitlink)"}
 # Binary files a reviewer can judge by eye; any other binary fails.
@@ -232,12 +240,12 @@ def object_problems(base: str) -> list[str]:
         meta, _, path = line.partition("\t")
         new_mode = meta.split()[1]
         if new_mode in LINK_MODES:
-            found.append(f"{path}: adds a {LINK_MODES[new_mode]}")
+            found.append(f"{path}: adds or changes a {LINK_MODES[new_mode]}")
     for line in git("diff", "--numstat", "--no-renames", "--no-textconv", base, "HEAD").split("\n"):
         added, _, rest = line.partition("\t")
         removed, _, path = rest.partition("\t")
         if added == "-" and removed == "-" and not path.lower().endswith(BINARY_ALLOWED):
-            found.append(f"{path}: adds a binary file")
+            found.append(f"{path}: adds or changes a binary file")
     return found
 
 
@@ -249,6 +257,7 @@ def content_problems(base: str) -> list[str]:
     )
     # File headers sit between "diff --git" and the first "@@"; every "+" line inside a hunk is content.
     found, path, in_header = [], "", False
+    sql: dict[str, list[str]] = {}
     for line in out.split("\n"):
         if line.startswith("diff --git "):
             in_header = True
@@ -256,14 +265,33 @@ def content_problems(base: str) -> list[str]:
             in_header = False
         elif in_header:
             if line.startswith("+++ "):
-                path = line[6:] if line.startswith("+++ b/") else line[4:]
+                # git ends the header with a TAB when the path holds a space.
+                path = (line[6:] if line.startswith("+++ b/") else line[4:]).rstrip("\t")
         elif line.startswith("+"):
             hit = next((token for token in FORBIDDEN_CONTENT if token in line), None)
             if hit:
                 found.append(f"{path}: adds a line naming {hit}")
-            elif path.lower().endswith(".sql") and (match := FORBIDDEN_SQL.search(line)):
-                found.append(f"{path}: adds a line with {match.group(0).upper()}")
+            if is_sql(path):
+                sql.setdefault(path, []).append(line[1:])
+    for sql_path, lines in sql.items():
+        # All added lines of a file together, comments removed, so a token split over lines still matches.
+        pattern = FORBIDDEN_SQL_DOWN if ".down." in sql_path.lower().rsplit("/", 1)[-1] else FORBIDDEN_SQL
+        match = pattern.search(strip_sql_comments("\n".join(lines)))
+        if match:
+            found.append(f"{sql_path}: adds SQL with {' '.join(match.group(0).split()).upper()}")
     return found
+
+
+def is_sql(path: str) -> bool:
+    # golang-migrate loads any extension from a migrations folder, so every file there counts as SQL.
+    lower = path.lower()
+    return lower.endswith(".sql") or "/migrations/" in lower
+
+
+def strip_sql_comments(text: str) -> str:
+    """Removes -- and /* */ comments; string literals stay, so a word inside one still trips the check."""
+    text = re.sub(r"/\*.*?(?:\*/|\Z)", " ", text, flags=re.S)
+    return re.sub(r"--[^\n]*", " ", text)
 
 
 def main() -> int:
