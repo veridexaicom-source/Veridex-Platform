@@ -9,8 +9,8 @@
     },
     {
       "heading": "## Plans and Phases",
-      "declared_by": "O133",
-      "sha256": "9564589477165a5991e56ba5a972459f86de59abb3f55391c893f57a316f62f5"
+      "declared_by": "O142",
+      "sha256": "27a4c66cc4a17d0dc79e577112e46f866cd27dec56ac222d6f7c99ac8990cc20"
     },
     {
       "heading": "## Agent Roles Are Tool-Neutral",
@@ -104,8 +104,8 @@
     },
     {
       "heading": "## 12. High-Risk Operations",
-      "declared_by": "AGENT-CONTRACT-AC-1",
-      "sha256": "d71a16d5c927aa31d5d63d436780fe94f2083dcc6af81b6c21ed0aad0ecc5b2f"
+      "declared_by": "O142",
+      "sha256": "6d70f2c3c40b1a3a855e44dfd83294802d369edfc76e1a4ae6c3c88b53ef212d"
     },
     {
       "heading": "## 13. Kubernetes Governance",

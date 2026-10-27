@@ -7,7 +7,8 @@ activation of a standard version that replaces this guide or 2027-01-31 23:59 UT
 This guide is how everyday work gets done. It is an owner-approved exception under
 `docs/plan-and-phase-standard.md` Section 8. It lightens planning, review and record-keeping for
 Tier A, Tier B and Tier C work. It keeps every authorization, security-control, recovery and evidence
-rule listed in Sections 2A.8 and 3.
+rule listed in Sections 2A.8 and 3, except the authoring and merging authorization that `AGENTS.md`
+Section 12 removes for the app lane of Section 2B.
 
 ## 1. Pick the tier
 
@@ -160,92 +161,122 @@ what it keeps.
 
 ## 2B. App lane
 
-Row O142 is an owner-approved exception under standard Section 8. It gives application code a lighter
-Tier A process. The work stays Tier A (standard Section 10); this section only changes how Tier A is
-run for it. For work in the lane it replaces Section 2A items 1 to 5 and 7, the owner-only merge
-of Section 2A.8, and the `AGENTS.md` Section 12 owner authorization for authoring and merging (never
-for deploying). It keeps everything else in Section 2A.8 and Section 3, and it uses the fresh-session
-rule of Section 2.3 and the finding severities of Section 2A.6.
+The app lane gives application code a lighter Tier A process. The work stays Tier A (standard
+Section 10). Two things make it up, and row O142 records both:
 
-1. **Covered paths.** A pull request is in the lane only when every changed file is under `apps/`,
-   `services/` or `schemas/ingestion/`, or is a test file under `tests/` that exercises only those
-   paths. These are never in the lane: `services/*/Dockerfile`, `services/*/scripts/`,
-   `services/nats-jetstream/declarations/`, `schemas/ingestion/auth-claims/`, `schemas/` outside
-   `schemas/ingestion/`, `tests/conftest.py`, any pytest or unittest configuration, `__init__.py`
-   files under `tests/`, `tests/fixtures/`, and `tests/test_ingestion_classification_schemas.py`.
-   Other application code (for example `packages/` and `tools/`) keeps its normal tier.
+- **A contract amendment.** `AGENTS.md` Section 12 ("App lane") removes the owner authorization for
+  authoring and merging a lane pull request while row O142 is in force. This is a rule change in
+  `AGENTS.md`, where the standard keeps authorization rules; it is not an exception that bypasses
+  an authorization.
+- **A process exception under standard Section 8.** For lane work this section replaces Section 2A
+  items 1 to 5 and 7, the owner-only merge of Section 2A.8, and the same-pull-request acceptance row
+  of Section 2A.6. It keeps everything else in Sections 2A.6, 2A.8 and 3, and it uses the
+  fresh-session rule of Section 2.3.
+
+1. **Covered paths.** Every changed file is under `apps/`, `services/` or `schemas/ingestion/`, or is
+   a `test_*.py` file under `tests/` that exercises only those paths. These are never in the lane:
+   any `Dockerfile`; any `go.mod`, `go.sum`, `package.json` or lockfile; `services/*/scripts/`;
+   `services/*/cmd/hashpw/`, `services/*/cmd/generate-users/` and any other code that a script under
+   `scripts/` or a runbook runs on the operator's machine; `services/nats-jetstream/declarations/`;
+   `schemas/ingestion/auth-claims/`; `schemas/` outside `schemas/ingestion/`; `conftest.py`, pytest,
+   unittest and tox configuration; `__init__.py` under `tests/`; `tests/fixtures/`; and
+   `tests/test_ingestion_classification_schemas.py`. Other application code (for example `packages/`
+   and `tools/`) keeps its normal tier. The pull request governance check runs
+   `scripts/check-app-lane-paths.py`, which fails a lane pull request that changes any other path.
 2. **Not in the lane (full Section 2A).** A change that does any of these, wherever it is:
    - widens who can read, write or act on any row, object, endpoint or message subject, including a
      new permissive RLS policy;
-   - adds or changes a `GRANT`, role, default privilege, ownership, schema or view, or adds an
-     `rls-exempt` or `rls-platform-only` marker, `BYPASSRLS`, `SECURITY DEFINER` or a superuser
+   - adds or changes a `GRANT`, role, default privilege, ownership, PostgreSQL schema or view, or adds
+     an `rls-exempt` or `rls-platform-only` marker, `BYPASSRLS`, `SECURITY DEFINER` or a superuser
      connection;
    - registers a route or handler outside the auth middleware;
    - weakens token issue or validation, key handling, password hashing or a comparison: a longer
      lifetime, a wider clock skew, a changed issuer, audience or algorithm, a lower cost, a
      non-constant-time compare, or logging of a token or secret;
-   - deletes, skips or loosens an existing test or assertion in a protected-gate category of standard
-     Section 8 (auth, tenancy, RLS, data loss, migration, retry and idempotency, backup and recovery,
-     rollback);
-   - adds or upgrades a dependency used on an auth, token or crypto path;
+   - weakens or removes any other authentication, authorization, session, audit, rate-limit,
+     input-validation or tenant-isolation control, for example: MFA or step-up checks, lockout, rate
+     limits, trusted-proxy or client-IP handling, CORS, CSRF or cookie flags, redirect and return-URL
+     allowlists, audit events, quota and entitlement checks, a default that fails open, writing
+     tenant data to logs, or fetching a URL a user supplies;
+   - deletes, skips or loosens an existing test, assertion, test helper or fixture in a protected-gate
+     category of standard Section 8 (auth, tenancy, RLS, data loss, migration, retry and idempotency,
+     backup and recovery, rollback);
+   - adds a migration that drops, truncates, renames or rewrites existing data, or that cannot be
+     reversed without data loss;
    - edits a released migration (never allowed, `AGENTS.md` Section 4), or reads or changes secret
      material.
 
    Split the pull request when the other part can stand alone. The reviewers decide; when unsure, it
    is out of the lane.
-3. **Pull request description.** What changes and why, how it is tested, how to roll it back, the
-   changed-path list from `git diff --name-only origin/main...HEAD`, and the line "App lane (operating
-   guide 2B)", in the sections the pull request template requires, with the explicit None row for
-   maturity claims. No plan file, plan review, approval record or evidence file.
+3. **Pull request description.** In the sections the pull request template requires, with the
+   explicit None row for maturity claims: what changes and why; the current state, blast radius and
+   failure modes (`AGENTS.md` Section 12); how it is tested; how to roll it back; the changed-path
+   list; the protected-gate record of item 4; and the line "App lane (operating guide 2B)". A
+   migration is tested up, down and up again in CI, which is the lane's recovery test. No plan file,
+   plan review, approval record or evidence file.
 4. **Build and protected tests.** The builder writes the code and its ordinary tests. Protected-gate
-   tests keep the three roles of standard Section 8: the Reviewer is the specification owner and, in
-   its first pass, lists the protected assertions the change needs, including at least one
-   cross-tenant or privilege bypass case when auth, tenancy or data access changes; a gate-test
-   implementer that meets every condition of row O141 writes those tests against the real schema and
-   policies; the Security Reviewer is the approver. The builder never writes or edits a protected test.
-   A schema change is a new forward migration with its down migration.
+   tests keep the three roles of standard Section 8:
+   - the Reviewer is the specification owner: in its first pass it posts on the pull request the
+     protected assertions the change needs, including at least one cross-tenant or privilege bypass
+     case when auth, tenancy or data access changes;
+   - a gate-test implementer that meets every condition of row O141 writes those tests against the
+     real schema and policies. Its brief links the Reviewer's posted list and quotes it unchanged.
+     Each of its commits carries the trailer `Gate-Test-Implementer: <agent ID>`;
+   - the Security Reviewer is the approver.
+
+   The builder never writes or edits a protected test, or a helper or fixture a protected test uses.
+   The pull request description is the O141 build evidence: the implementer's agent ID, model and
+   commits. A schema change is a new forward migration with its down migration.
 5. **Review.** The builder starts a Reviewer and a Security Reviewer together, each a fresh agent that
-   is never a fork, works from the repository and reads the diff itself. Each makes one full pass on
-   the head commit, and the Security Reviewer tries at least one bypass of its own. The builder fixes
-   the material findings once, and each role confirms on the new head commit in a fresh session. A
-   fix to a protected test or a security control gets that role's full pass, not a confirm. At most
-   two passes per role; a further pass needs the owner's reason as in Section 2A.5.
+   is never a fork. A reviewer's brief holds only the pull request number, the head SHA and the role;
+   the reviewer reads the description, the diff, the code and the finding history itself. Each role
+   makes a full-context first pass. After the builder's fixes and the protected tests land, each role
+   makes a second full-context pass in a fresh session on the new head. It covers the whole change and
+   names `git diff <first-pass head>..<new head>`. The Security Reviewer reviews every protected test in
+   full before it approves. At most two passes per role; a third needs the owner's reason as in Section
+   2A.5. A started review session that posts no verdict uses up that role's pass and blocks an agent
+   merge.
 6. **Verdicts.** Every review session started for the pull request posts its verdict on the pull
-   request: the role, the session identifier, the full head SHA, the finding IDs with severity and
-   status, the bypass attempts and their results, and the changed-path list it checked. A material
-   finding closes only by a fix and a confirm, never by a newer review. If a material finding is still
-   open, the builder stops and asks the owner in the pull request. An owner acceptance needs a ledger
-   row that is already bound (owner-merged) before an agent merges; otherwise the owner merges the
-   pull request.
-7. **Merge.** An agent may merge, under `AGENTS.md` Agent Merges During App Build and rows O89 and
-   O121, only when: every check that ran on the head commit succeeded, including the service's own
-   workflow (a required check reported as skipped is not enough), and the merging agent lists them;
-   both confirm verdicts name that head commit; and the changed paths still meet item 1. Merging
-   publishes an image (the auth-service package is public and cannot be made private again); it does
-   not deploy.
-8. **Deploy.** Changing an image digest or any manifest under `kubernetes/` or `gitops/` is a separate
-   pull request outside the lane. Before it merges: a Security Reviewer in a fresh session reviews the
-   combined source change since the deployed commit (`git diff <deployed commit>..<new commit> --
-   services/<service>`) and confirms the digest comes from the main publish run for that commit; and
-   the owner authorizes the deploy in a typed message in an interactive turn of the current session
-   (`AGENTS.md` Section 16) that names the digest and the source commit, whether or not `AGENTS.md`
-   Section 12 applies. An agent may then merge it. Merging it deploys, because the applications sync
-   automatically.
+   request: the role, the harness session or agent ID, the full head SHA, the finding IDs with severity
+   and status, the bypass attempts and their results, and the changed-path list it checked. A material
+   finding closes only by a fix and a later pass, never by a newer review session of the same pass. If
+   a material finding is still open after the second pass, the builder stops and asks the owner in the
+   pull request. An owner acceptance goes in its own row pull request, which the owner merges, and then
+   the owner merges the lane pull request; an agent never merges it.
+7. **Merge.** A fresh session that is not the builder may merge, under `AGENTS.md` Agent Merges During
+   App Build and rows O89 and O121 as amended by row O142, when: the app lane path check passed; every
+   check that ran on the head commit succeeded, including the service's own test workflow, and the
+   merging session lists them (for a lane pull request, a required check that the path classifier
+   skipped does not block, which row O142 adds to row O89); each role's last verdict names that head
+   commit and gives a session or agent ID; and no material finding is open. Merging publishes an image
+   (the auth-service package is public and cannot be made private again); it does not deploy.
+8. **Deploy.** A deploy pull request changes only image digest references under `kubernetes/`. Its base
+   is the commit in the `org.opencontainers.image.revision` label of the digest currently pinned in Git.
+   A Security Reviewer in a fresh session reviews the combined source change
+   (`git diff <base>..<new commit> -- services/<service>`), lists every migration in it, confirms the
+   new digest comes from the main publish run for that commit, reviews the deploy pull request's own
+   diff, and posts its verdict. The owner merges the deploy pull request; that merge is the deploy and
+   the owner's own act, and an agent never merges it. Any other manifest change is a separate pull
+   request at its own tier.
 9. **Deploy note and maturity register.** After the deploy, one Tier C pull request adds
-   `docs/evidence/<unit>/deploy-<UTC date>.md` and updates the unit's row in
-   `docs/evidence/maturity-register.md`. The note uses these labels, which
-   `scripts/lint-pr-governance.py` checks: `Commit:` (source commit and image digest), `Target
-   identity:` (cluster, namespace, Argo CD application), `UTC:`, `Result:` (the application's sync and
-   health status, ready pods, ready EndpointSlices, and one real request that exercises the change),
-   `Limitation:`, and, for Verified, `Failure:` (the unit's failure tests and their results). A live
-   request that needs a credential or reads tenant data needs the owner's authorization
-   (`AGENTS.md` Section 12). In the register row, Specified links the app pull request and its
-   verdicts, Coded the merge commit, Declared the manifest path, and Reconciled and Running the note.
-   Verified is filled only when a reviewer who is not the builder confirms the failure tests
-   (checkpoint 2) in that pull request's review. Cells filled before row O142 stay as they are.
+   `docs/evidence/<unit>/deploy-<UTC date>.md`, updates the unit's row in
+   `docs/evidence/maturity-register.md`, and claims the new states in its maturity table with the
+   note's path, so `scripts/lint-pr-governance.py` checks the note. The note uses these labels:
+   `Commit:` (source commit and image digest), `Target identity:` (cluster, namespace, Argo CD
+   application), `UTC:`, `Result:` (the application's sync and health status, ready pods, ready
+   EndpointSlices, and one real request that exercises the change), `Limitation:`, and, for Verified,
+   `Failure:` (the unit's failure tests and their results). A live request that needs a credential or
+   reads tenant data needs the owner's authorization (`AGENTS.md` Section 12). In the register row,
+   Specified links the app pull request and its verdicts, Coded the merge commit, Declared the manifest
+   path, and Reconciled and Running the note. Verified is filled only when a reviewer who is not the
+   builder confirms the failure tests (checkpoint 2) in that pull request's review. Cells filled before
+   row O142 stay as they are.
 10. **Ledger.** No row for building, merging or deploying. A row only for an owner-accepted risk or
-    exception, through `docs/evidence/ledger-pending/` in its own pull request, or its own row pull
-    request when it must bind before a merge (item 6).
+    exception, through `docs/evidence/ledger-pending/` or its own row pull request.
+
+**Accepted residual (row O142).** The owner and the agents use one GitHub account, so GitHub cannot
+show who posted a verdict or merged a pull request. The session and agent IDs in verdicts, the
+implementer trailers and the rules above limit this; they do not remove it.
 
 Where this section and row O142 differ, the stricter reading controls.
 
