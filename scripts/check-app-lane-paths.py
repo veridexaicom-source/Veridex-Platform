@@ -4,8 +4,10 @@
 Lean operating guide Section 2B (row O142). A pull request whose body carries
 the exact marker on a line of its own, outside HTML comments, quotes and code
 blocks, is in the app lane. Every changed file must sit under a lane path and
-outside every excluded path, and no added line may name a CI runner file or a
-//go:debug or //go:linkname directive. A body line that starts like the marker
+outside every excluded path. No added line may name a CI runner file or a
+//go:debug or //go:linkname directive, no added SQL line may change grants,
+roles, ownership or RLS, and the change may add no symlink, submodule or binary
+file other than an image or font. A body line that starts like the marker
 (any case, spacing, emphasis or format characters) but is not the exact marker
 fails closed. With --require-lane, used for the readiness run from the main copy
 of this script, a body without the exact marker also fails.
@@ -80,6 +82,16 @@ EXCLUDED = (
     "*.so",
     "*.dll",
     "*.dylib",
+    "*.cxx",
+    "*.hpp",
+    "*.hh",
+    "*.m",
+    "*.sx",
+    "*.swig",
+    "*.swigcxx",
+    "*.f",
+    "*.wasm",
+    "*.node",
     # Agent instruction files and harness directories at any depth.
     "*/agents.md",
     "*/agents.override.md",
@@ -113,6 +125,17 @@ EXCLUDED = (
 )
 # Added lines that can change another CI step's result or lower run-time or crypto behaviour.
 FORBIDDEN_CONTENT = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "//go:debug", "//go:linkname")
+# Added SQL lines that change grants, roles, ownership or RLS, all out of the lane under guide 2B.2.
+FORBIDDEN_SQL = re.compile(
+    r"\b(?:grant|revoke|bypassrls|security\s+definer|disable\s+row\s+level\s+security"
+    r"|no\s+force\s+row\s+level\s+security|alter\s+default\s+privileges|create\s+role|alter\s+role"
+    r"|set\s+role|owner\s+to)\b",
+    re.I,
+)
+# git file modes that point outside the change: a symlink can name an excluded path, a gitlink another repository.
+LINK_MODES = {"120000": "symlink", "160000": "submodule (gitlink)"}
+# Binary files a reviewer can judge by eye; any other binary fails.
+BINARY_ALLOWED = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico", ".woff", ".woff2", ".ttf", ".otf")
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 # CommonMark: a fence opens with at most three spaces of indent and closes only on a bare fence line.
 FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -190,14 +213,32 @@ def problems(paths: list[str]) -> list[str]:
 
 
 def git(*args: str) -> str:
+    # Bytes, decoded here: text mode would turn a lone CR into a line break and hide what follows it.
     return subprocess.run(
-        ["git", "-c", "core.quotePath=true", *args], check=True, capture_output=True, text=True,
-        encoding="utf-8", errors="replace",
-    ).stdout
+        ["git", "-c", "core.quotePath=true", *args], check=True, capture_output=True,
+    ).stdout.decode("utf-8", "replace")
 
 
 def changed_files(base: str) -> list[str]:
-    return [line for line in git("diff", "--name-only", "--no-renames", base, "HEAD").splitlines() if line]
+    return [line for line in git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n") if line]
+
+
+def object_problems(base: str) -> list[str]:
+    """Symlinks, submodules and binary files other than images and fonts."""
+    found = []
+    for line in git("diff", "--raw", "--no-renames", "--no-abbrev", base, "HEAD").split("\n"):
+        if not line.startswith(":"):
+            continue
+        meta, _, path = line.partition("\t")
+        new_mode = meta.split()[1]
+        if new_mode in LINK_MODES:
+            found.append(f"{path}: adds a {LINK_MODES[new_mode]}")
+    for line in git("diff", "--numstat", "--no-renames", "--no-textconv", base, "HEAD").split("\n"):
+        added, _, rest = line.partition("\t")
+        removed, _, path = rest.partition("\t")
+        if added == "-" and removed == "-" and not path.lower().endswith(BINARY_ALLOWED):
+            found.append(f"{path}: adds a binary file")
+    return found
 
 
 def content_problems(base: str) -> list[str]:
@@ -220,6 +261,8 @@ def content_problems(base: str) -> list[str]:
             hit = next((token for token in FORBIDDEN_CONTENT if token in line), None)
             if hit:
                 found.append(f"{path}: adds a line naming {hit}")
+            elif path.lower().endswith(".sql") and (match := FORBIDDEN_SQL.search(line)):
+                found.append(f"{path}: adds a line with {match.group(0).upper()}")
     return found
 
 
@@ -244,7 +287,7 @@ def main() -> int:
         return 0
     try:
         paths = args.files.read_text(encoding="utf-8").splitlines() if args.files else changed_files(args.base)
-        content = [] if args.files else content_problems(args.base)
+        content = [] if args.files else content_problems(args.base) + object_problems(args.base)
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f"App lane path check failed: cannot read the change: {exc}")
         return 1

@@ -190,7 +190,8 @@ Section 10). Two things make it up, and row O142 records both:
    dot-`rc` files, `.golangci*`, `tsconfig*.json`, `.pnpmfile*`, `.nvmrc`, `.node-version`,
    `.go-version`, `.tool-versions`), `.gitattributes`, `.gitmodules`, `.env` files, any `*.conf` file,
    `Pipfile` and any other lockfile or requirements file; native code and objects (`*.c`, `*.h`,
-   `*.cc`, `*.cpp`, `*.s`, `*.syso`, `*.o`, `*.a`, `*.so`, `*.dll`, `*.dylib`); and Python test
+   `*.cc`, `*.cxx`, `*.cpp`, `*.hh`, `*.hpp`, `*.m`, `*.s`, `*.sx`, `*.f`, `*.swig`, `*.swigcxx`,
+   `*.syso`, `*.o`, `*.a`, `*.so`, `*.dll`, `*.dylib`, `*.wasm`, `*.node`); and Python test
    configuration (`conftest.py`, `pytest.ini`, `setup.cfg`, `tox.ini`, `pyproject.toml`). Other
    application code (for example `packages/` and `tools/`) keeps its normal
    tier. `scripts/check-app-lane-paths.py` enforces the file patterns named in this list; code that an
@@ -200,7 +201,10 @@ Section 10). Two things make it up, and row O142 records both:
    operator-run tools, and item 5 covers them. The check fails a lane
    pull request that changes any other path; a body line that starts like the marker but is not the exact marker; and an
    added line that names a CI runner file (`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT`,
-   `GITHUB_STEP_SUMMARY`) or a `//go:debug` or `//go:linkname` directive. The pull request governance
+   `GITHUB_STEP_SUMMARY`) or a `//go:debug` or `//go:linkname` directive; an added line in a `.sql` file
+   with `GRANT`, `REVOKE`, `BYPASSRLS`, `SECURITY DEFINER`, `DISABLE` or `NO FORCE ROW LEVEL SECURITY`,
+   `ALTER DEFAULT PRIVILEGES`, `CREATE ROLE`, `ALTER ROLE`, `SET ROLE` or `OWNER TO`; and an added
+   symlink, submodule, or binary file other than an image or font. The pull request governance
    job runs the base branch's copy of it. That job is not a required check, and the content check
    matches literal strings only, so both are tripwires. The path control is the merging session's run
    of item 7; the control against code that tampers with CI is review (item 5).
@@ -224,7 +228,8 @@ Section 10). Two things make it up, and row O142 records both:
    - deletes or purges data at run time, or changes a retention period or the scope of a purge;
    - reads or writes CI runner files or variables, changes what a test or build step runs, or adds a
      `//go:debug`, `//go:linkname`, cgo or similar directive that changes run-time or crypto behaviour;
-   - adds native code, assembly or a prebuilt object;
+   - adds native code, assembly or a prebuilt object, inline cgo (`import "C"`), a symlink or a
+     submodule;
    - deletes, skips or loosens an existing test, assertion, test helper or fixture in a protected-gate
      category of standard Section 8 (auth, tenancy, RLS, data loss, migration, retry and idempotency,
      backup and recovery, rollback, governance, evidence) or an admission test;
@@ -282,12 +287,25 @@ Section 10). Two things make it up, and row O142 records both:
      `python -I <main copy> <body file> --base $(git merge-base origin/main HEAD) --require-lane`, and
      quotes its line "App lane path check passed: N file(s)" in the merge commit body;
    - the governance job's app lane check passed on the head commit;
-   - every check that ran on the head commit succeeded, and the test workflow of each changed service
+   - every check that ran on the head commit succeeded, and the test job for each changed lane folder
      ran on the head commit and succeeded; the merging session lists them; for a lane pull request, a
      required check that the path classifier skipped does not block, and the merging session quotes
-     the classifier's outputs for the head commit to show it;
-   - each role's last verdict names that head commit and gives a session or agent ID; and
-   - no material finding is open.
+     the classifier's outputs for the head commit to show it. The test jobs are:
+     - `services/auth-service/`: workflow `auth-service`, job "Test (unit + integration, -race)";
+     - `services/nats-jetstream/`: workflow `nats-jetstream`, job "Test (fmt, vet, unit +
+       embedded-NATS integration)";
+     - `services/temporal-worker/`: workflow `temporal-worker`, job "Test worker (unit, replay,
+       dev-server integration)";
+     - `apps/site/`: workflow `CI`, job "Fast validations", step "Verify public site";
+     - `schemas/ingestion/`: workflow `CI`, job "Fast validations", step "Unit-test the plan linters and
+       ingestion contracts".
+
+     A pull request that changes a lane folder not listed here is not merged by an agent until this
+     list names that folder's test job;
+   - each role's last verdict names that head commit and gives a session or agent ID;
+   - no material finding is open; and
+   - it merges with `gh pr merge --match-head-commit <head SHA>`, so a push after its checks stops the
+     merge (row O89).
 
    The owner may also merge it. Merging publishes an image (the auth-service package is public and
    cannot be made private again); it does not deploy.

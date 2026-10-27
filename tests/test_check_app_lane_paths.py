@@ -115,6 +115,16 @@ def test_lane_paths_pass(tmp_path: Path) -> None:
         "apps/site/.pnpmfile.cjs",
         "apps/site/.nvmrc",
         "services/auth-service/.go-version",
+        "services/auth-service/internal/x/a.cxx",
+        "services/auth-service/internal/x/a.hpp",
+        "services/auth-service/internal/x/a.hh",
+        "services/auth-service/internal/x/a.m",
+        "services/auth-service/internal/x/a.sx",
+        "services/auth-service/internal/x/wrap.swig",
+        "services/auth-service/internal/x/wrap.swigcxx",
+        "services/auth-service/internal/x/a.f",
+        "apps/site/src/blob.wasm",
+        "apps/site/src/addon.node",
     ],
 )
 def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
@@ -281,6 +291,111 @@ def test_git_mode_reads_lines_that_gitattributes_marks_binary(tmp_path: Path) ->
     subprocess.run(git + ["commit", "-qm", "hidden"], check=True)
     result = run_git_mode(tmp_path, repo, base)
     assert result.returncode == 1 and "services/svc/b.go: adds a line naming //go:linkname" in result.stdout
+
+
+def commit_bytes(repo: Path, git: list[str], rel: str, data: bytes) -> None:
+    target = repo / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", rel], check=True)
+
+
+def commit_mode(repo: Path, git: list[str], rel: str, mode: str, target: str) -> None:
+    """Commits an index entry with a given mode, so the test needs no symlink support from the OS."""
+    if mode == "160000":
+        oid = target
+    else:
+        oid = subprocess.run(
+            git + ["hash-object", "-w", "--stdin"], input=target, check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    subprocess.run(git + ["update-index", "--add", "--cacheinfo", f"{mode},{oid},{rel}"], check=True)
+    subprocess.run(git + ["commit", "-qm", rel], check=True)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"package main\n\r//go:debug tlsrsakex=1\n",
+        b"package main\nx := 1\r//go:linkname foo bar\n",
+        b"package main\nvar s = 1 \r os.Getenv(\"GITHUB_ENV\")\n",
+    ],
+)
+def test_git_mode_reads_a_token_after_a_lone_cr(tmp_path: Path, data: bytes) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/debug.go", data)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/debug.go: adds a line naming" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "GRANT SELECT ON widgets TO app_user;",
+        "revoke all on widgets from public;",
+        "ALTER ROLE app_user BYPASSRLS;",
+        "CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY  DEFINER AS 'select 1';",
+        "ALTER TABLE widgets DISABLE ROW LEVEL SECURITY;",
+        "ALTER TABLE widgets NO FORCE ROW LEVEL SECURITY;",
+        "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO app_user;",
+        "CREATE ROLE helper;",
+        "SET ROLE postgres;",
+        "ALTER TABLE widgets OWNER TO postgres;",
+    ],
+)
+def test_git_mode_fails_an_added_sql_line_that_changes_access(tmp_path: Path, line: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_x.up.sql", f"{line}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/migrations/050_x.up.sql: adds a line with" in result.stdout
+
+
+def test_git_mode_passes_an_ordinary_migration_with_a_policy(tmp_path: Path) -> None:
+    sql = (
+        "CREATE TABLE widgets (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);\n"
+        "ALTER TABLE widgets ENABLE ROW LEVEL SECURITY;\n"
+        "ALTER TABLE widgets FORCE ROW LEVEL SECURITY;\n"
+        "CREATE POLICY tenant_isolation ON widgets USING (tenant_id = current_setting('app.tenant_id')::uuid);\n"
+    )
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/migrations/050_widgets.up.sql", sql.encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
+
+
+def test_sql_tokens_outside_sql_files_are_left_to_review(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "apps/site/src/copy.ts", b'export const help = "Grant access from the admin page";\n')
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("rel", "mode", "target", "message"),
+    [
+        ("services/svc/internal/link.go", "120000", "../../../.github/workflows/ci.yml", "adds a symlink"),
+        ("services/svc/internal/sub", "160000", "1" * 40, "adds a submodule (gitlink)"),
+    ],
+)
+def test_git_mode_fails_symlinks_and_submodules(tmp_path: Path, rel: str, mode: str, target: str, message: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_mode(repo, git, rel, mode, target)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: {message}" in result.stdout
+
+
+def test_git_mode_fails_a_binary_that_is_not_an_image_or_font(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/internal/blob.bin", b"\x00\x01\x02GITHUB\x00")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/internal/blob.bin: adds a binary file" in result.stdout
+
+
+def test_git_mode_passes_an_image(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "apps/site/public/logo.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 0 and "passed: 1 file(s)" in result.stdout
 
 
 def test_git_mode_passes_clean_lane_code(tmp_path: Path) -> None:
