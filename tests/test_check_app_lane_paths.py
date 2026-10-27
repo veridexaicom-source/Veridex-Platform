@@ -96,6 +96,12 @@ def test_lane_paths_pass(tmp_path: Path) -> None:
         "apps/frontend/bun.lockb",
         "services/ingestion/poetry.lock",
         "services/ingestion/requirements-dev.txt",
+        "services/auth-service/internal/livecheck/webauthn_live_test.go",
+        "services/auth-service/internal/testutil/softauth/softauth.go",
+        "apps/site/eslint.config.js",
+        "apps/site/postcss.config.cjs",
+        "services/auth-service/.gitattributes",
+        "services/auth-service/.gitmodules",
     ],
 )
 def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -> None:
@@ -145,6 +151,9 @@ def test_unmarked_pull_request_is_not_checked(tmp_path: Path, body: str) -> None
         "Tier A change.\n",
         "This is App lane (operating guide 2B) work.\n",
         "<!--\nApp lane (operating guide 2B)",
+        "Body\n\n    App lane (operating guide 2B)\n",
+        "```\nApp lane (operating guide 2B)\n~~~\n",
+        "Body App lane (operating guide 2B)\n",
     ],
 )
 def test_require_lane_fails_without_a_visible_marker_line(tmp_path: Path, body: str) -> None:
@@ -211,6 +220,32 @@ def test_git_mode_fails_an_added_line_that_can_reach_ci_or_crypto(tmp_path: Path
     subprocess.run(git + ["commit", "-qm", "ci"], check=True)
     result = run_git_mode(tmp_path, repo, base)
     assert result.returncode == 1 and "services/svc/main.go: adds a line naming" in result.stdout
+
+
+def test_git_mode_checks_an_added_line_that_looks_like_a_file_header(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    target = repo / "apps" / "web"
+    target.mkdir(parents=True)
+    (target / "a.test.ts").write_text("let i = 0;\n++ i; f(process.env.GITHUB_PATH);\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "header"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "apps/web/a.test.ts: adds a line naming GITHUB_PATH" in result.stdout
+
+
+def test_git_mode_reads_lines_that_gitattributes_marks_binary(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    (repo / ".gitattributes").write_text("*.go -diff\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "attributes"], check=True)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    target = repo / "services" / "svc"
+    target.mkdir(parents=True)
+    (target / "b.go").write_text("package main\n//go:linkname x y\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "hidden"], check=True)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "services/svc/b.go: adds a line naming //go:linkname" in result.stdout
 
 
 def test_git_mode_passes_clean_lane_code(tmp_path: Path) -> None:

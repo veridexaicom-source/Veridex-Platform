@@ -52,8 +52,12 @@ EXCLUDED = (
     "*vite.config.*",
     "*vitest.config.*",
     "*playwright.config.*",
+    "*eslint*",
+    "*postcss.config.*",
     "*.golangci*",
     "*tsconfig*.json",
+    "*.gitattributes",
+    "*.gitmodules",
     "*/.env*",
     # Agent instruction files and harness directories at any depth.
     "*/agents.md",
@@ -74,6 +78,8 @@ EXCLUDED = (
     "services/*/cmd/migrate/*",
     "services/*/cmd/auditworm/*",
     "services/*/internal/wormjob/*",
+    "services/*/internal/livecheck/*",
+    "services/*/internal/testutil/*",
     "services/nats-jetstream/declarations/*",
     "services/nats-jetstream/internal/declarations/*",
     "schemas/ingestion/auth-claims/*",
@@ -87,7 +93,7 @@ EXCLUDED = (
 # Added lines that can change another CI step's result or lower run-time or crypto behaviour.
 FORBIDDEN_CONTENT = ("GITHUB_ENV", "GITHUB_PATH", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "//go:debug", "//go:linkname")
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
-FENCE = re.compile(r"^\s*(```|~~~)")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 # A line that starts like the marker once case, width, format characters, emphasis and spacing are removed.
 ATTEMPT = re.compile(r"^[\s<!>#*+\-]*app\s*-?\s*lane\s*[(\[]?\s*(?:operating\s*)?guide\s*2b\W*$")
 
@@ -99,24 +105,36 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def body_lines(body: str) -> list[str]:
+    # Markdown breaks lines only at LF (CR LF); str.splitlines would also break at U+2028 and others.
+    return [line.rstrip("\r") for line in body.split("\n")]
+
+
 def visible_lines(body: str) -> list[str]:
     """Lines outside HTML comments (an unclosed one runs to the end) and fenced code blocks."""
-    lines, fenced = [], False
-    for line in COMMENT.sub("", body).splitlines():
-        if FENCE.match(line):
-            fenced = not fenced
-            continue
-        if not fenced:
+    lines, fence = [], ""
+    for line in body_lines(COMMENT.sub("", body)):
+        match = FENCE.match(line)
+        if match:
+            mark = match.group(1)
+            if not fence:
+                fence = mark
+                continue
+            if mark[0] == fence[0] and len(mark) >= len(fence):
+                fence = ""
+                continue
+        if not fence:
             lines.append(line)
     return lines
 
 
 def exact_marker(body: str) -> bool:
-    return any(line.strip() == MARKER for line in visible_lines(body))
+    # No leading whitespace, so an indented code block never counts.
+    return any(line.rstrip() == MARKER for line in visible_lines(body))
 
 
 def marker_attempt(body: str) -> bool:
-    return any(ATTEMPT.search(normalize(line)) for line in body.splitlines())
+    return any(ATTEMPT.search(normalize(line)) for line in body_lines(body))
 
 
 def problems(paths: list[str]) -> list[str]:
@@ -144,10 +162,21 @@ def changed_files(base: str) -> list[str]:
 
 
 def content_problems(base: str) -> list[str]:
-    found, path = [], ""
-    for line in git("diff", "-U0", "--no-renames", "--no-color", base, "HEAD").splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else line[4:]
+    # --text, --no-textconv and --no-ext-diff stop a .gitattributes "-diff", a diff driver or a binary
+    # file from hiding added lines.
+    out = git(
+        "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "--text", base, "HEAD",
+    )
+    # File headers sit between "diff --git" and the first "@@"; every "+" line inside a hunk is content.
+    found, path, in_header = [], "", False
+    for line in out.split("\n"):
+        if line.startswith("diff --git "):
+            in_header = True
+        elif line.startswith("@@"):
+            in_header = False
+        elif in_header:
+            if line.startswith("+++ "):
+                path = line[6:] if line.startswith("+++ b/") else line[4:]
         elif line.startswith("+"):
             hit = next((token for token in FORBIDDEN_CONTENT if token in line), None)
             if hit:

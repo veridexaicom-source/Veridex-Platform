@@ -7,8 +7,8 @@ activation of a standard version that replaces this guide or 2027-01-31 23:59 UT
 This guide is how everyday work gets done. It is an owner-approved exception under
 `docs/plan-and-phase-standard.md` Section 8. It lightens planning, review and record-keeping for
 Tier A, Tier B and Tier C work. It keeps every authorization, security-control, recovery and evidence
-rule listed in Sections 2A.8 and 3, except the authoring authorization that `AGENTS.md` Section 12
-removes for the app lane of Section 2B.
+rule listed in Sections 2A.8 and 3, except the authoring and merging authorization and the owner-only
+merge that `AGENTS.md` Section 12 removes for the app lane of Section 2B.
 
 ## 1. Pick the tier
 
@@ -162,17 +162,16 @@ what it keeps.
 ## 2B. App lane
 
 The app lane gives application code a lighter Tier A process. The work stays Tier A (standard
-Section 10), and the owner merges every lane pull request. Two things make it up, and row O142
-records both:
+Section 10). Two things make it up, and row O142 records both:
 
 - **A contract amendment.** `AGENTS.md` Section 12 ("App lane") removes the owner authorization for
-  authoring a lane pull request while row O142 is in force. The owner's merge is the merge
-  authorization. This is a rule change in `AGENTS.md`, where the standard keeps authorization rules;
-  it is not an exception that bypasses an authorization.
+  authoring and merging a lane pull request while row O142 is in force, and lets an agent merge it
+  under item 7. This is a rule change in `AGENTS.md`, where the standard keeps authorization rules; it
+  is not an exception that bypasses an authorization.
 - **A process exception under standard Section 8.** For lane work this section replaces Section 2A
-  items 1 to 5 and 7, and the same-pull-request acceptance row of Section 2A.6. It keeps everything
-  else in Sections 2A.6, 2A.8 and 3, including the owner-only merge of every Tier A pull request, and
-  it uses the fresh-session rule of Section 2.3.
+  items 1 to 5 and 7, the owner-only merge of Section 2A.8, and the same-pull-request acceptance row
+  of Section 2A.6. It keeps everything else in Sections 2A.6, 2A.8 and 3, and it uses the
+  fresh-session rule of Section 2.3.
 
 1. **Covered paths.** Every changed file is under `apps/`, `services/` or `schemas/ingestion/`. Files
    under `tests/` are never in the lane; application tests live next to the code. These are never in
@@ -182,19 +181,23 @@ records both:
    `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md`) or harness directory (`.claude/`,
    `.codex/`, `.kilo/`, `.kilocode/`, `.cursor/`, `.github/`); `services/*/scripts/`;
    `services/*/cmd/hashpw/`, `services/*/cmd/generate-users/`, `services/*/cmd/migrate/`,
-   `services/*/cmd/auditworm/`, `services/*/internal/wormjob/` and any other code that a script under
-   `scripts/` or a runbook runs on the operator's machine; `services/nats-jetstream/declarations/` and
+   `services/*/cmd/auditworm/`, `services/*/internal/wormjob/`, `services/*/internal/livecheck/`,
+   `services/*/internal/testutil/` and any other code that a script under `scripts/` or a runbook runs
+   on the operator's machine; `services/nats-jetstream/declarations/` and
    `services/nats-jetstream/internal/declarations/`; `schemas/ingestion/auth-claims/`; build, test and
-   lint configuration that CI runs (`vite`, `vitest` and `playwright` config files, `.golangci*`,
-   `tsconfig*.json`), `.env` files and any other lockfile or requirements file; and Python test
+   lint configuration that CI runs (`vite`, `vitest`, `playwright`, `eslint` and `postcss` config
+   files, `.golangci*`, `tsconfig*.json`), `.gitattributes`, `.gitmodules`, `.env` files and any other
+   lockfile or requirements file; and Python test
    configuration (`conftest.py`, `pytest.ini`, `setup.cfg`, `tox.ini`, `pyproject.toml`). Other
    application code (for example `packages/` and `tools/`) keeps its normal
-   tier. `scripts/check-app-lane-paths.py` enforces this list. It fails a lane pull request that
-   changes any other path; a body line that starts like the marker but is not the exact marker; and an
+   tier. `scripts/check-app-lane-paths.py` enforces the paths named in this list; code that an
+   operator-run tool reaches through a lane package is a review duty (item 5). The check fails a lane
+   pull request that changes any other path; a body line that starts like the marker but is not the exact marker; and an
    added line that names a CI runner file (`GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT`,
    `GITHUB_STEP_SUMMARY`) or a `//go:debug` or `//go:linkname` directive. The pull request governance
-   job runs the base branch's copy of it. That job is not a required check and runs the workflow of the
-   pull request itself, so it is a tripwire; the control is the readiness run of item 7.
+   job runs the base branch's copy of it. That job is not a required check, and the content check
+   matches literal strings only, so both are tripwires. The path control is the merging session's run
+   of item 7; the control against code that tampers with CI is review (item 5).
 2. **Not in the lane (full Section 2A).** A change that does any of these, wherever it is:
    - widens who can read, write or act on any row, object, endpoint or message subject, including a
      new permissive RLS policy;
@@ -251,33 +254,34 @@ records both:
    makes a full-context first pass. After the builder's fixes and the protected tests land, each role
    makes a second full-context pass in a fresh session on the new head. It covers the whole change and
    names `git diff <first-pass head>..<new head>`. The Security Reviewer reviews every protected test in
-   full before it approves. When the change touches a package that an operator-run tool of item 1
-   imports (today `services/auth-service/internal/auth`, which `cmd/hashpw` imports), the Security
-   Reviewer also checks the tool's behaviour and says so in its verdict. Both roles look for code that
+   full before it approves. When the change touches a package that an operator-run tool or script of
+   item 1 imports, directly or not (today `internal/auth` for `cmd/hashpw`, and `internal/worm` and
+   `internal/model` for `cmd/auditworm`), the Security Reviewer also checks the tool's behaviour and
+   says so in its verdict. Both roles look for code that
    runs in CI and could change the result of another step. At most two passes per role; a third needs the owner's reason as in Section
-   2A.5. A started review session that posts no verdict uses up that role's pass, and the pull request
-   is not ready until that role passes. Each verdict quotes the brief its session was given, word for word.
+   2A.5. A started review session that posts no verdict uses up that role's pass and blocks an agent
+   merge. Each verdict quotes the brief its session was given, word for word.
 6. **Verdicts.** Every review session started for the pull request posts its verdict on the pull
    request: the role, the harness session or agent ID, the full head SHA, the finding IDs with severity
    and status, the bypass attempts and their results, and the changed-path list it checked. A material
    finding closes only by a fix and a later pass, never by a newer review session of the same pass. If
    a material finding is still open after the second pass, the builder stops and asks the owner in the
-   pull request. An owner acceptance goes in its own row pull request, which the owner merges before
-   merging the lane pull request.
-7. **Merge.** The owner merges every lane pull request; an agent never merges one. Before the owner is
-   asked, a fresh session that is not the builder posts a readiness comment on the pull request that:
-   - quotes the line "App lane path check passed: N file(s)" from the `origin/main` copy of the check,
-     run on the head commit as
-     `python -I <main copy> <body file> --base $(git merge-base origin/main HEAD) --require-lane`;
-   - lists every check that ran on the head commit and its result; each must have succeeded, including
-     the service's own test workflow, and a required check that the path classifier skipped does not
-     count against a lane pull request;
-   - names each role's last verdict, which must name that head commit and give a session or agent ID;
-     and
-   - states that no material finding is open.
+   pull request. An owner acceptance goes in its own row pull request, which the owner merges, and then
+   the owner merges the lane pull request; an agent never merges it.
+7. **Merge.** A fresh session that is not the builder may merge, under `AGENTS.md` Agent Merges During
+   App Build and rows O89 and O121 as row O142 amends them, when all of these hold:
+   - it runs the `origin/main` copy of the check on the head commit,
+     `python -I <main copy> <body file> --base $(git merge-base origin/main HEAD) --require-lane`, and
+     quotes its line "App lane path check passed: N file(s)" in the merge commit body;
+   - the governance job's app lane check passed on the head commit;
+   - every check that ran on the head commit succeeded, including the service's own test workflow, and
+     the merging session lists them; for a lane pull request, a required check that the path classifier
+     skipped does not block;
+   - each role's last verdict names that head commit and gives a session or agent ID; and
+   - no material finding is open.
 
-   Merging publishes an image (the auth-service package is public and cannot be made private again); it
-   does not deploy.
+   The owner may also merge it. Merging publishes an image (the auth-service package is public and
+   cannot be made private again); it does not deploy.
 8. **Deploy.** For a deploy pull request this item replaces Section 2A. It applies to a service whose main
    publish job publishes that service's image with the `org.opencontainers.image.revision` label, and
    only when the digest currently pinned in Git also carries that label; any other deploy follows
@@ -306,8 +310,8 @@ records both:
     exception, through `docs/evidence/ledger-pending/` or its own row pull request.
 
 **Accepted residual (row O142).** The owner and the agents use one GitHub account, so GitHub cannot
-show who posted a verdict or a readiness comment. The session and agent IDs in verdicts, the
-implementer trailers, the owner's own merge and the rules above limit this; they do not remove it.
+show who posted a verdict or merged a pull request. The session and agent IDs in verdicts, the
+implementer trailers and the rules above limit this; they do not remove it.
 
 Where this section and row O142 differ, the stricter reading controls.
 
