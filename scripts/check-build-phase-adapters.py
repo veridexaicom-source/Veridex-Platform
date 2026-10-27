@@ -32,8 +32,8 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 CODEX_SKILL_FILES = ("SKILL.md",)
 
 WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
-# The lean operating guide (ledger rows O132 and O133) is pinned so that an edit to it is an owner-merged change to this checker.
-GUIDE_SHA256 = "6d35c9402d22464b9b70761700db0b1b4d603ffcfe696d14b25a93215d90fa17"
+# The lean operating guide (ledger rows O132, O133 and O142) is pinned so that an edit to it is an owner-merged change to this checker.
+GUIDE_SHA256 = "8ebaf774c96fcc3285222372933443b518303a2553cc403b91a13446aaadfbb7"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -45,7 +45,7 @@ STATES = (
 )
 
 STANDARD_SHA256 = "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd"
-AGENTS_SHA256 = "f6e6716a4fa5f0699ec3c7850306a64fe9e959b24af447810cd173f4a80b0005"
+AGENTS_SHA256 = "4786291ec9677b71265aec34e6b999bc0ce37441ad9ffde05119a9f83d8c97d4"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.

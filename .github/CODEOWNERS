@@ -46,3 +46,5 @@
 /agent-lessons/ @veridexaicom-source
 /scripts/lint-agent-lessons.py @veridexaicom-source
 /tests/test_lint_agent_lessons.py @veridexaicom-source
+/scripts/check-app-lane-paths.py @veridexaicom-source
+/tests/test_check_app_lane_paths.py @veridexaicom-source
