@@ -435,7 +435,7 @@ def test_git_mode_fails_sql_with_an_unterminated_quote_or_comment(tmp_path: Path
 
 def test_git_mode_reads_the_whole_file_so_an_unchanged_line_cannot_close_a_comment(tmp_path: Path) -> None:
     repo, git, base = git_repo(tmp_path)
-    rel = "services/svc/migrations/002_b.up.sql"
+    rel = "services/svc/internal/db/b.sql"
     commit_bytes(repo, git, rel, b"CREATE TABLE u(id int);\nSELECT 1; -- note */\n")
     base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     commit_bytes(repo, git, rel, b"CREATE TABLE u(id int);\n/*\nSELECT 1; -- note */\nGRANT ALL ON u TO x;\n/* tail */\n")
@@ -458,7 +458,7 @@ def test_git_mode_counts_against_the_base_so_an_existing_grant_does_not_fail_an_
 @pytest.mark.parametrize(
     "sql",
     [
-        "UPDATE users SET role = 'admin' WHERE role IS NULL;\n",
+        "UPDATE users SET \"role\" = 'admin' WHERE \"role\" IS NULL;\n",
         "SELECT '-- not a comment', $$ /* nor this */ $$;\n",
         "ALTER TABLE t ADD COLUMN note text DEFAULT E'line\\nbreak';\n",
         "SELECT $1::int;\n",
@@ -475,7 +475,78 @@ def test_git_mode_fails_inline_cgo(tmp_path: Path) -> None:
     repo, git, base = git_repo(tmp_path)
     commit_bytes(repo, git, "services/svc/internal/x/c.go", b'package x\n\n// #cgo LDFLAGS: -lfoo\nimport "C"\n')
     result = run_git_mode(tmp_path, repo, base)
-    assert result.returncode == 1 and 'services/svc/internal/x/c.go: adds a line naming import "C"' in result.stdout
+    assert result.returncode == 1 and "services/svc/internal/x/c.go: adds a line that imports cgo" in result.stdout
+
+
+@pytest.mark.parametrize("source", [b'package x\n\nimport\t"C"\n', b'package x\n\nimport (\n\t// #include <stdio.h>\n\t"C"\n)\n'])
+def test_git_mode_fails_other_cgo_import_forms(tmp_path: Path, source: bytes) -> None:
+    repo, git, base = git_repo(tmp_path)
+    commit_bytes(repo, git, "services/svc/internal/x/c.go", source)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and "adds a line that imports cgo" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # A lone CR ends a line comment in PostgreSQL (S3-1).
+        "CREATE TABLE t(a int);\n-- note\rGRANT ALL ON t TO app;",
+        # Non-ASCII dollar-quote tags and identifiers (R3-2, S3-2).
+        "SELECT $é$ -- $é$; GRANT ALL ON t TO app;",
+        "SELECT $é$ /* $é$; GRANT ALL ON t TO app; SELECT $é$ */ $é$;",
+        "SELECT 1 €$$, ' $$ -- '; GRANT SELECT ON t TO app;",
+        # The = forms of SET role and session_authorization (R3-1, S3-4).
+        "SET role = app;",
+        "SET LOCAL role = app;",
+        "SET SESSION role = app;",
+        "ALTER DATABASE d SET role = app;",
+        "SET session_authorization = app;",
+        "SELECT set_config('session_authorization', 'app', false);",
+        # String parsing and schema ownership (S3-5, S3-7).
+        "SET standard_conforming_strings = off;",
+        "SET backslash_quote = on;",
+        "CREATE SCHEMA s AUTHORIZATION app_rt;",
+    ],
+)
+def test_git_mode_fails_pass_3_sql_bypasses(tmp_path: Path, sql: str) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/migrations/104_a.up.sql"
+    commit_bytes(repo, git, rel, f"{sql}\n".encode())
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (b"GRANT SELECT ON public_info TO app_ro;\n", b"GRANT ALL ON users TO app_ro;\n"),
+        (b"COMMENT ON TABLE t IS 'we revoke later';\n", b"COMMENT ON TABLE t IS 'later'; REVOKE ALL ON audit FROM auditor;\n"),
+    ],
+)
+def test_git_mode_fails_a_rewritten_or_swapped_statement(tmp_path: Path, old: bytes, new: bytes) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/internal/db/schema.sql"
+    commit_bytes(repo, git, rel, old)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    commit_bytes(repo, git, rel, new)
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: adds SQL with" in result.stdout
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_git_mode_fails_a_change_to_an_existing_migration(tmp_path: Path, delete: bool) -> None:
+    repo, git, base = git_repo(tmp_path)
+    rel = "services/svc/migrations/050_a.up.sql"
+    commit_bytes(repo, git, rel, b"CREATE TABLE t(a int);\n")
+    base = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    if delete:
+        (repo / rel).unlink()
+        subprocess.run(git + ["add", "-A"], check=True)
+        subprocess.run(git + ["commit", "-qm", "delete"], check=True)
+    else:
+        commit_bytes(repo, git, rel, b"CREATE TABLE t(a int, b int);\n")
+    result = run_git_mode(tmp_path, repo, base)
+    assert result.returncode == 1 and f"{rel}: changes or deletes an existing migration" in result.stdout
 
 
 def test_git_mode_lets_a_down_migration_undo_its_own_rls(tmp_path: Path) -> None:
