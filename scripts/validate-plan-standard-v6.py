@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail closed when the Standard 7.0.0 activation bundle drifts.
+"""Fail closed when the Standard 9.0.0 activation bundle drifts.
 
 The file name keeps -v6 from the 6.0.0 bundle so CI and CODEOWNERS paths stay unchanged.
 
@@ -19,6 +19,7 @@ from pathlib import Path
 
 FILES = {
     "standard": Path("docs/plan-and-phase-standard.md"),
+    "archive_7": Path("docs/archive/plan-and-phase-standard-7.0.0.md"),
     "archive": Path("docs/archive/plan-and-phase-standard-6.0.0.md"),
     "archive_5": Path("docs/archive/plan-and-phase-standard-5.0.0.md"),
     "archive_4": Path("docs/archive/plan-and-phase-standard-4.0.0.md"),
@@ -32,7 +33,8 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd",
+    "standard": "a042fcd4879d037904538a69266257e54cc574f9fe65b4dca01995db1ce10b5d",
+    "archive_7": "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd",
     "archive": "e1c2f98777fe67e6977213b3763e4ac5a8638c87026f676ffb57252264a9b360",
     "archive_5": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
     "archive_4": "a79aa368ac6f55ae9318d26a672d9626b551f5e92555e93e0a4ba0f73d91f3f3",
@@ -41,10 +43,10 @@ PINS = {
     "template": "863ad9a468679cb1a21a54f16b3913c748a5529fe9b2a7b1ec327f3c10c5d20b",
     "profile": "8d6874b5123797dc027e295a40f7140a465d1c7b78c7207caa172cbeda96653f",
 }
-# The 6.0.0 archive is the exact 6.0.0 standard, so its pin is the old standard pin.
+# The 7.0.0 and 6.0.0 archives are the exact standards they name, so their pins are the old standard pins.
 # The 5.0.0 archive, its template and profile, and the 4.0.0 archive are historical and never change.
-# 7.0.0 keeps the -v6 template and profile unchanged.
-HISTORICAL = {"archive", "archive_5", "archive_4", "template_5", "profile_5"}
+# 7.0.0 and 9.0.0 keep the -v6 template and profile unchanged.
+HISTORICAL = {"archive_7", "archive", "archive_5", "archive_4", "template_5", "profile_5"}
 PACKET_HEADINGS = (
     "Objective", "Preconditions and Dependencies", "Scope", "Processes Activated",
     "Invariants", "Deliverables", "Capability Maturity", "Technical Detail",
@@ -55,15 +57,15 @@ PACKET_HEADINGS = (
 STATES = ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified")
 REQUIRED = {
     "standard": (
-        "| Version | `7.0.0` |",
+        "| Version | `9.0.0` |",
         "| Status | `ACTIVE` upon the repository owner's merge",
         "UTC committer time of the owner-merged activation pull request",
-        "archive/plan-and-phase-standard-6.0.0.md",
+        "archive/plan-and-phase-standard-7.0.0.md",
         "States cannot be skipped.",
         "Every validator change includes a passing baseline and a mutation",
         "an agent MUST NOT merge this activation",
         "Tier B pass 4 or 5 needs a recorded owner-approved reason.",
-        "Before that merge, this file has no authority and 6.0.0 remains active.",
+        "Before that merge, this file has no authority and 7.0.0 remains active.",
         "each written `YYYY-MM-DD HH:MM UTC`.",
         "The Planner role MUST run on Claude Opus 5.5, model ID `claude-opus-5-5`.",
         "A packet planned on another model cannot be approved.",
@@ -86,7 +88,7 @@ REQUIRED = {
         "A plan that moves a pin never qualifies.",
         "Plans that together change one control are tiered as one plan,",
         "A plan with a Section 12 trigger never qualifies.",
-        "Changes to this standard are batched into at most one activation per UTC calendar month,",
+        "A version may be activated at any time; there is no limit on how many activations happen in a month.",
         "keeps declaring `VERIDEX-PLAN-STANDARD` 6.0.0 there until a later version changes the template;",
     ),
     "template": (
@@ -134,19 +136,25 @@ REQUIRED = {
         "The plan file is not edited at approval:",
     ),
 }
+# 9.0.0 removed the monthly activation limit; text that restores it fails closed.
+FORBIDDEN_STANDARD = (
+    "batched into at most one activation",
+    "one activation per UTC calendar month",
+)
 # Earlier activation rows that still hold live terms (O90: exceptions B, C and D, which
 # rows O107 and O126 carry forward; O107 activated 6.0.0). Each is pinned by its text and the hash of every cell,
 # its ID included, and must stay a table row, so an edit, renumbering or move fails CI.
 PRIOR_ACTIVATION_ROWS = {
     "Activate `VERIDEX-PLAN-STANDARD` 5.0.0 through pull request #694.": "5efbf7aa6941f948202fd987db8916ed16ca79f1bc79334f688a35ccf513a43f",
     "Activate `VERIDEX-PLAN-STANDARD` 6.0.0 through pull request #728.": "976543e1680a28fe6143cd2881a82bd2b8c02198bdf36a5efbfc6337a3a7d197",
+    "Activate `VERIDEX-PLAN-STANDARD` 7.0.0 through pull request #740.": "5647c0319d35e25eb07d0e96580bc793e6826d512622e41ae857b54929f46999",
 }
 # The activation row is found by what it says, never by its ID: the ledger is
 # append-only, so later rows follow it, and the row takes whichever ID is next
 # when the owner merges. Its other cells are pinned, so an edit after review
 # needs a reviewed change to this validator.
-ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 7.0.0 through pull request #740."
-ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/740"
+ACTIVATION_ROW_TEXT = "Activate `VERIDEX-PLAN-STANDARD` 9.0.0 through pull request #PRNUM."
+ACTIVATION_ROW_PR = "https://github.com/veridexaicom-source/Veridex-Platform/pull/PRNUM"
 ACTIVATION_ROW_END = "This is an owner-only activation decision; an agent must not merge it."
 ACTIVATION_ROW_SHA256 = "880103f965eb64c3a5b64413647465a7b0ce5df6f3aeeab61003c63520ce25bf"
 DECISION_ROW = re.compile(r"^ {0,3}\| (O\d+) \|")  # GFM allows up to three leading spaces before a table row
@@ -242,7 +250,7 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
 
     found = [(number, line) for number, line in rows if ACTIVATION_ROW_TEXT in line]
     if len(found) != 1:
-        errors.append(f"{ledger}: exactly one decision row must activate Standard 7.0.0, found {len(found)}")
+        errors.append(f"{ledger}: exactly one decision row must activate Standard 9.0.0, found {len(found)}")
         return
     number, row = found[0]
     if "<!--" in row:
@@ -257,7 +265,7 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
     if ACTIVATION_ROW_TEXT not in decision:
         errors.append(f"{ledger}: the activation sentence must be in the Decision cell")
     if not re.search(re.escape(ACTIVATION_ROW_PR) + r"(?!\d)", decided_by):
-        errors.append(f"{ledger}: the activation row's Decided by cell must link pull request #740")
+        errors.append(f"{ledger}: the activation row's Decided by cell must link {ACTIVATION_ROW_PR}")
     if not decided_by.endswith(ACTIVATION_ROW_END):
         errors.append(f"{ledger}: the activation row must state that it is owner-only")
     roles = profile_roles(text["profile"])
@@ -320,6 +328,11 @@ def check(root: Path) -> list[str]:
             if re.sub(r"\s+", " ", snippet) not in squashed:
                 errors.append(f"{FILES[name]}: missing required text: {snippet}")
 
+    standard_squashed = re.sub(r"\s+", " ", text["standard"])
+    for phrase in FORBIDDEN_STANDARD:
+        if phrase in standard_squashed:
+            errors.append(f"{FILES['standard']}: removed rule restored: {phrase}")
+
     core = tuple(re.findall(r"(?m)^## (\d+)\.", text["standard"]))
     if core != tuple(str(n) for n in range(1, 13)):
         errors.append(f"{FILES['standard']}: core sections must be exactly 1 through 12")
@@ -351,11 +364,11 @@ def main() -> int:
     args = parser.parse_args()
     errors = check(args.root.resolve())
     if errors:
-        print("Standard 7.0.0 validation failed:")
+        print("Standard 9.0.0 validation failed:")
         for error in errors:
             print(f"- {error}")
         return 1
-    print("Standard 7.0.0 activation bundle passed.")
+    print("Standard 9.0.0 activation bundle passed.")
     return 0
 
 
