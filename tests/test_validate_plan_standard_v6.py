@@ -352,7 +352,7 @@ def run_main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
 def test_command_line_exit_codes(tmp_path: Path, monkeypatch, capsys) -> None:
     good = fixture(tmp_path / "good")
     code, out = run_main(monkeypatch, capsys, good)
-    assert (code, out) == (0, "Standard 7.0.0 activation bundle passed.\n")
+    assert (code, out) == (0, "Standard 9.0.0 activation bundle passed.\n")
 
     bad = fixture(tmp_path / "bad")
     edit(bad, "archive", lambda text: text + "\nmutation\n")
