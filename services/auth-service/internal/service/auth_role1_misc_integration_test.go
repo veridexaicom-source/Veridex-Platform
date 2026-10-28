@@ -7,6 +7,7 @@
 //   - set_for_target_unknown_rule_refused (R6, T9-1)
 //   - T9-3: ClearanceStore.Set keeps its strict default
 //   - assign_role_unknown_user_404 (R9, F9-3)
+//   - assign_role_unknown_role_or_group_404 (R9; build review B2-R3)
 //   - AR-C7: the shared normalization widens AUTH-D98's ingestion block
 //
 // Written by the independent gate-test implementer (see
@@ -15,8 +16,10 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -133,6 +136,58 @@ func TestAuthRole1_AssignRoleUnknownUser404(t *testing.T) {
 	u := a.newUser(tenant)
 	if rec := a.req(http.MethodPost, "/v1/admin/users/"+u.String()+"/roles", superTok, map[string]any{"role_id": roles["tenant role"]}); rec.Code != http.StatusNoContent {
 		t.Errorf("control: assign to a real user: status %d body %s", rec.Code, rec.Body.String())
+	}
+}
+
+// assign_role_unknown_role_or_group_404 (R9; build review B2-R3, the B1-S4
+// mapping). Next to assign_role_unknown_user_404: admin user AssignRole with
+// a real user and an unknown role answers 404 with detail "role not found";
+// admin group AddRole with an unknown group answers 404 "group not found",
+// and with a real group and an unknown role 404 "role not found". No body
+// carries database error text (SQLSTATE, pgx) and no row is written.
+// Positive control: the same group request with a real tenant role is 204.
+//
+// Mutations (run for B2-R3, each fails its case):
+//   - Y3: in AdminGroupHandler.AddRole remove the
+//     `errors.Is(err, store.ErrGroupNotFound) || errors.Is(err,
+//     store.ErrRoleNotFound)` 404 branch: both group cases answer 500.
+//   - Y4: in AdminUserHandler.AssignRole remove the
+//     `errors.Is(err, store.ErrRoleNotFound)` 404 branch: the user case
+//     answers 500.
+func TestAuthRole1_AssignRoleUnknownRoleOrGroup404(t *testing.T) {
+	a := newAREnv(t)
+	_, superTok := a.superadmin()
+	tenant := a.newTenant()
+	u := a.newUser(tenant)
+	group := a.newGroup(tenant)
+	ghostRole, ghostGroup := uuid.New(), uuid.New()
+	tenantRole := a.legacyRole(tenant, "ar-404-grp-"+uuid.NewString()[:6], false)
+	for _, c := range []struct {
+		name, path string
+		role       uuid.UUID
+		detail     string
+	}{
+		{"user_assign_unknown_role", "/v1/admin/users/" + u.String() + "/roles", ghostRole, "role not found"},
+		{"group_add_role_unknown_group", "/v1/admin/groups/" + ghostGroup.String() + "/roles", tenantRole, "group not found"},
+		{"group_add_role_unknown_role", "/v1/admin/groups/" + group.String() + "/roles", ghostRole, "role not found"},
+	} {
+		rec := a.req(http.MethodPost, c.path, superTok, map[string]any{"role_id": c.role})
+		var p struct {
+			Detail string `json:"detail"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &p)
+		if rec.Code != http.StatusNotFound || p.Detail != c.detail {
+			t.Errorf("R9/B2-R3 %s: status %d detail %q (body %s), want 404 %q", c.name, rec.Code, p.Detail, rec.Body.String(), c.detail)
+		}
+		if body := strings.ToLower(rec.Body.String()); strings.Contains(body, "sqlstate") || strings.Contains(body, "pgx") {
+			t.Errorf("R9/B2-R3 %s: body carries database error text: %s", c.name, rec.Body.String())
+		}
+	}
+	if a.holds(u, ghostRole) || a.groupHolds(ghostGroup, tenantRole) || a.groupHolds(group, ghostRole) {
+		t.Errorf("R9/B2-R3: a row was written for an unknown role or group")
+	}
+	if rec := a.req(http.MethodPost, "/v1/admin/groups/"+group.String()+"/roles", superTok, map[string]any{"role_id": tenantRole}); rec.Code != http.StatusNoContent {
+		t.Errorf("control: add a real role to a real group: status %d body %s", rec.Code, rec.Body.String())
 	}
 }
 

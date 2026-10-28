@@ -22,6 +22,7 @@ package service_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -35,11 +36,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/cache"
 	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/handler"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/middleware"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/model"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/service"
+	"github.com/veridexaicom-source/veridex-platform/services/auth-service/internal/store"
 )
 
 // --- admin_named_tenant_role_not_platform_admin -----------------------------
@@ -677,6 +683,21 @@ func TestAuthRole1_ARG1_SeedScriptsSystemRowsOnly(t *testing.T) {
 // fixture is checked to be the real hazard: the superuser sees the user
 // holding tenant B's row.
 //
+// Build review B2-R2 adds a second legacy row: the same user holds, by raw
+// SQL, a system-tenant role with is_system = false ("ar-sys-plain-<id>"),
+// which tenant scope can read (shared_catalogue, migration 034), so it also
+// reaches the login read. It too is left out of roles and of
+// "<name>:read" on both mint paths, and off the principal endpoint.
+//
+// Mutations (run for B2-R2, both fail this test):
+//   - Y1: GrantsInTenant admits any system-tenant row (return
+//     `IssuableInToken(r) && (r.TenantID == userTenant || r.TenantID ==
+//     systemTenantID)`, dropping is_system): login, impersonation and the
+//     principal all carry "ar-sys-plain-<id>".
+//   - Y2: in GenerateTokenPair replace `store.GrantsInTenant(r, user.TenantID)`
+//     with `store.IssuableInToken(r)`: the login token carries
+//     "ar-sys-plain-<id>" and "ar-sys-plain-<id>:read".
+//
 // Mutations (run for B1-S2, both fail this test):
 //   - in GenerateImpersonationTokenPair replace
 //     `store.GrantsInTenant(r, target.TenantID)` with `store.IssuableInToken(r)`:
@@ -693,13 +714,23 @@ func TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNothing(t *testing.T) {
 	ownName := "ar-own-editor-" + uuid.NewString()[:8]
 	own := a.legacyRole(ta, ownName, false)
 
+	// B2-R2: a system-tenant row with is_system = false, which tenant scope
+	// can read (shared_catalogue, migration 034).
+	sysPlainName := "ar-sys-plain-" + uuid.NewString()[:8]
+	sysPlain := a.legacyRole(systemTenantID, sysPlainName, false)
+
 	u := a.newUser(ta)
-	a.grantDirect(u, foreign) // the legacy cross-tenant row R3 now refuses
+	a.grantDirect(u, foreign) // the legacy cross-tenant rows R3 now refuses
+	a.grantDirect(u, sysPlain)
 	a.grantDirect(u, own)
 	a.grantDirect(u, a.systemRoleID("tenant-admin"))
 	if !a.holds(u, foreign) {
 		t.Fatalf("fixture: the tenant-A user does not hold tenant B's %q row", foreignName)
 	}
+	if !a.holds(u, sysPlain) {
+		t.Fatalf("fixture: the tenant-A user does not hold the system-tenant non-is_system %q row", sysPlainName)
+	}
+	legacy := []string{foreignName, sysPlainName}
 
 	contains := func(list []string, s string) bool {
 		for _, x := range list {
@@ -718,13 +749,15 @@ func TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNothing(t *testing.T) {
 		{"GenerateImpersonationTokenPair", func() string { return a.impersonate(super, u) }},
 	} {
 		scopes, roles := a.claimsOf(m.tok())
-		if contains(roles, foreignName) {
-			accepted++
-			t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing %s: roles %q carry another tenant's %q", m.name, roles, foreignName)
-		}
-		if contains(scopes, foreignName+":read") {
-			accepted++
-			t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing %s: scopes %q carry another tenant's %q", m.name, scopes, foreignName+":read")
+		for _, name := range legacy {
+			if contains(roles, name) {
+				accepted++
+				t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing %s: roles %q carry the cross-tenant %q", m.name, roles, name)
+			}
+			if contains(scopes, name+":read") {
+				accepted++
+				t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing %s: scopes %q carry the cross-tenant %q", m.name, scopes, name+":read")
+			}
 		}
 		for _, want := range []string{ownName, "tenant-admin"} {
 			if !contains(roles, want) || !contains(scopes, want+":read") {
@@ -734,9 +767,11 @@ func TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNothing(t *testing.T) {
 	}
 
 	got := a.principalRoles(u)
-	if contains(got, foreignName) {
-		accepted++
-		t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing principal: roles %q list another tenant's %q", got, foreignName)
+	for _, name := range legacy {
+		if contains(got, name) {
+			accepted++
+			t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing principal: roles %q list the cross-tenant %q", got, name)
+		}
 	}
 	for _, want := range []string{ownName, "tenant-admin"} {
 		if !contains(got, want) {
@@ -746,5 +781,144 @@ func TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNothing(t *testing.T) {
 
 	if accepted != 0 {
 		t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing: %d accepted, threshold 0", accepted)
+	}
+}
+
+// --- legacy_cross_tenant_row_grants_no_permission (build review B2-R1) -------
+
+// legacy_cross_tenant_row_grants_no_permission (R3; build reviews B2-R1,
+// B2-S1). Under tenant scope the shared_catalogue policies (migration 034)
+// let a tenant read every system-tenant role, its role_permissions and its
+// permissions, is_system or not. A tenant-A user holds, by legacy raw-SQL
+// rows that R3 now refuses, two system-tenant roles with is_system = false:
+// one directly (user_roles), carrying the system-tenant permission
+// "zzsysdirect-<id>:read", and one through a tenant-A group (group_roles),
+// carrying "zzsysgroup-<id>:read". Neither permission reaches ForwardAuth's
+// X-Roles, and /v1/rbac/check (the user checking itself, through
+// JWTValidation, TenantGuard and TenantScope) denies each; the direct and
+// the group case are each checked on its own. Positive controls on the same
+// user: a tenant-A role held directly ("zzowndirect-<id>:read") and one held
+// through the same group ("zzowngroup-<id>:read") appear in X-Roles and are
+// allowed, and the seeded system is_system tenant-admin row, held directly,
+// still grants its "user:manage". The fixture is checked to be the real
+// hazard: the superuser sees both legacy rows. Every fixture row is written
+// before the first read and nothing changes after it, and the user is new,
+// so the RBAC cache (keyed by user, scope and rbac_generation) cannot serve
+// an older answer.
+//
+// Mutations (run for B2-R1):
+//   - (a) drop `AND (r.tenant_id = u.tenant_id OR (r.tenant_id = $2 AND
+//     r.is_system))` from the user_roles branch of
+//     PermissionStore.GetUserPermissions: the direct case fails (X-Roles
+//     carries zzsysdirect, rbac/check allows it); the group case still
+//     passes.
+//   - (b) drop it from the group_roles branch: the group case fails; the
+//     direct case still passes.
+//   - (c) change `OR (r.tenant_id = $2 AND r.is_system)` to
+//     `OR r.tenant_id = $2` in both branches: both cases fail.
+func TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNoPermission(t *testing.T) {
+	a := newAREnv(t)
+	ctx := context.Background()
+	redis := newTestRedis(t)
+	ta := a.newTenant()
+	sfx := uuid.NewString()[:8]
+
+	// sysPerm makes a system-tenant permission on role and removes the
+	// permission row when the test ends (legacyRole removes the role).
+	sysPerm := func(role uuid.UUID, resource string) {
+		id := a.legacyPermission(systemTenantID, role, resource, "read")
+		t.Cleanup(func() { _, _ = a.seed.Exec(context.Background(), `DELETE FROM permissions WHERE id = $1`, id) })
+	}
+	sysDirect := a.legacyRole(systemTenantID, "ar-sys-direct-"+sfx, false)
+	sysPerm(sysDirect, "zzsysdirect-"+sfx)
+	sysGroup := a.legacyRole(systemTenantID, "ar-sys-group-"+sfx, false)
+	sysPerm(sysGroup, "zzsysgroup-"+sfx)
+	ownDirect := a.legacyRole(ta, "ar-own-direct-"+sfx, false)
+	a.legacyPermission(ta, ownDirect, "zzowndirect-"+sfx, "read")
+	ownGroup := a.legacyRole(ta, "ar-own-group-"+sfx, false)
+	a.legacyPermission(ta, ownGroup, "zzowngroup-"+sfx, "read")
+
+	u := a.newUser(ta)
+	group := a.newGroup(ta)
+	a.exec(`INSERT INTO group_members (group_id, user_id, tenant_id) VALUES ($1, $2, $3)`, group, u, ta)
+	a.grantDirect(u, sysDirect) // legacy rows R3 now refuses
+	a.exec(`INSERT INTO group_roles (group_id, role_id) VALUES ($1, $2)`, group, sysGroup)
+	a.grantDirect(u, ownDirect)
+	a.exec(`INSERT INTO group_roles (group_id, role_id) VALUES ($1, $2)`, group, ownGroup)
+	a.grantDirect(u, a.systemRoleID("tenant-admin"))
+	if !a.holds(u, sysDirect) || !a.groupHolds(group, sysGroup) {
+		t.Fatalf("fixture: the legacy system-tenant non-is_system rows are not in place")
+	}
+	tok := a.login(ta, u).AccessToken
+
+	markRevocationLoaded(t, redis)
+	rbacCache := cache.NewRBACCache(redis, time.Minute, a.perms)
+	fa := handler.NewForwardAuthHandler(a.jwtSvc, rbacCache, a.audit, handler.NewRedisRevocationChecker(redis))
+	freq, _ := http.NewRequestWithContext(ctx, http.MethodGet, "/auth/forward", nil)
+	freq.Header.Set("Authorization", "Bearer "+tok)
+	frec := httptest.NewRecorder()
+	fa.Handle(frec, freq)
+	if frec.Code != http.StatusOK {
+		t.Fatalf("ForwardAuth: status %d body %s", frec.Code, frec.Body.String())
+	}
+	xroles := map[string]bool{}
+	if h := frec.Header().Get("X-Roles"); h != "" {
+		for _, el := range strings.Split(h, ",") {
+			xroles[el] = true
+		}
+	}
+
+	rbacH := handler.NewRBACHandler(service.NewRBACService(rbacCache, a.perms, a.roles), a.users)
+	rr := chi.NewRouter()
+	rr.Use(middleware.JWTValidation(a.jwtSvc))
+	rr.Use(middleware.TenantGuard)
+	rr.Use(middleware.TenantScope(store.WithTenant))
+	rr.Post("/v1/rbac/check", rbacH.Check)
+	allowed := func(resource, action string) bool {
+		body, _ := json.Marshal(model.RBACCheckRequest{UserID: u, ResourceType: resource, Action: action})
+		req := httptest.NewRequest(http.MethodPost, "/v1/rbac/check", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("X-Tenant-ID", ta.String())
+		rec := httptest.NewRecorder()
+		rr.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("rbac/check %s:%s: status %d body %s", resource, action, rec.Code, rec.Body.String())
+		}
+		var out model.RBACCheckResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("decode rbac/check: %v", err)
+		}
+		return out.Allowed
+	}
+
+	accepted := 0
+	for _, c := range []struct{ name, resource string }{
+		{"direct", "zzsysdirect-" + sfx},
+		{"group", "zzsysgroup-" + sfx},
+	} {
+		if xroles[c.resource+":read"] {
+			accepted++
+			t.Errorf("AR-G1 legacy_cross_tenant_row_grants_no_permission %s: X-Roles carries %q from a system-tenant non-is_system role", c.name, c.resource+":read")
+		}
+		if allowed(c.resource, "read") {
+			accepted++
+			t.Errorf("AR-G1 legacy_cross_tenant_row_grants_no_permission %s: rbac/check allows %q from a system-tenant non-is_system role", c.name, c.resource+":read")
+		}
+	}
+	for _, c := range []struct{ name, resource, action string }{
+		{"own tenant role, direct", "zzowndirect-" + sfx, "read"},
+		{"own tenant role, group", "zzowngroup-" + sfx, "read"},
+		{"system is_system tenant-admin, direct", "user", "manage"},
+	} {
+		if !xroles[c.resource+":"+c.action] {
+			t.Errorf("control %s: X-Roles %q lacks %q", c.name, frec.Header().Get("X-Roles"), c.resource+":"+c.action)
+		}
+		if !allowed(c.resource, c.action) {
+			t.Errorf("control %s: rbac/check denies %q", c.name, c.resource+":"+c.action)
+		}
+	}
+	if accepted != 0 {
+		t.Errorf("AR-G1 legacy_cross_tenant_row_grants_no_permission: %d accepted, threshold 0", accepted)
 	}
 }
