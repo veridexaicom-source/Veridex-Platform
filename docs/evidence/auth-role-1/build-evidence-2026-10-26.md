@@ -31,8 +31,44 @@ Owner approval and Authorization A, typed in an interactive turn of this session
 - `go build`, `go vet` (with and without `-tags integration`) and unit tests pass, except `TestVerifyPasswordConstantTime_NoTimingOracle`, the known timing-flaky test of untouched code.
 - On a fresh Postgres 16 with the CI roles: the `internal/store`, `internal/service`, `internal/handler`, `internal/middleware`, `internal/router` and `cmd` integration suites pass, except one case, as the plan predicted (AR-P1): AUTH-D98 gate AD-G4's `system_role_deletion` deletes an `is_system` role and now gets 422. The builder does not edit gate tests; the gate-test implementer rewrites it.
 
+## Pass 1 fixes (2026-10-28)
+
+Builder session `44b92f67-8281-46d2-a29c-77e9a4bbb245` (Claude Opus 5.5), started by the owner, under Authorization A. It took no part in the earlier build, gate tests or reviews. It fixed production code only, in `b7fd58059210af06181dc2846eb6db89c39d2950`.
+
+| Finding | Status | What changed |
+| --- | --- | --- |
+| B1-S2 (medium) | Fixed in `b7fd5805`, gated in `590f8650` | New `store.GrantsInTenant`: `IssuableInToken` and `assignableAcrossTenants`, the R3 rule. Both mint loops and `GetUserPrincipal` use it, so a legacy cross-tenant `user_roles` row counts only if it is a system-tenant `is_system` row. |
+| B1-S4 / B1-R8 (low) | Fixed in `b7fd5805` | Admin group `AddRole` and admin user `AssignRole` answer 404 for an unknown group or role (`ErrGroupNotFound`, `ErrRoleNotFound`) and log other errors through `WriteProblemLogged`, so no internal text reaches the client. `ErrCrossTenantRole` still names the role; these routes are superadmin-only. |
+| B1-S6 (info), nearby | Fixed in `b7fd5805` | The `AssignRole` doc comment no longer says any tenant's role may be assigned. |
+| B1-S3 (low) | Not changed | R1 asks only to drop the derived scope, and R3 filters only the principal endpoint. Filtering the `roles` claim too would add behaviour the plan does not ask for. No consumer in this repository gives a platform name in `roles` any authority. This stays the owner's call for a later plan. |
+| B1-R2 (low) | Gated in `590f8650` | `TestAuthRole1_ARG3_ForcedVictimSoftDeleteAndInsert`: a `forced_victim` case for each of `TenantStore.SoftDelete` and `TenantStateStore.Insert`, 3 runs each. |
+| B1-R3 (low) | Gated in `590f8650` | `names_refused`: a create refusal other than 422 now fails the test, on both create paths. |
+| B1-R5 (low) | Already corrected | `d36b9f3c` corrected the CI-time line in the gate-test record. |
+| B1-R1, B1-S1 (medium, independence) | Open, owner | The owner starts the next Reviewer and Security Reviewer sessions directly. This session started no reviewer. |
+| B1-R4, B1-R6, B1-R7, B1-R9 to B1-R11, B1-S5 | Not changed | Info items; none was asked in this round. |
+
+**Gate-test implementer (row O141):** subagent `a8150002db1da6084` of this builder session. Model: Claude Opus 5.5. It is a fresh agent, not a fork, and worked from a written brief and the repository in its own worktree. Commit: `590f86506f8e46fff7e47edbd94b47ada1af4b43`, which touches only the three `auth_role1_g*_integration_test.go` files. The builder fast-forwarded to it unchanged and never edited it. Its mutation proofs:
+
+| # | Mutation | Case | Result |
+| --- | --- | --- | --- |
+| M7 | `IssuableInToken` in place of `GrantsInTenant` in `GenerateImpersonationTokenPair` | `TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNothing` | FAIL (`foreign-editor` in roles and `foreign-editor:read` in scopes) |
+| M8 | The same change in `GetUserPrincipal` | the same case | FAIL (the principal lists `foreign-editor`) |
+| M9 | No retry in `TenantStore.SoftDelete` | `ForcedVictimSoftDeleteAndInsert/TenantStore.SoftDelete` | FAIL (3 of 3 runs, 40P01) |
+| M10 | No retry in `TenantStateStore.Insert` | `ForcedVictimSoftDeleteAndInsert/TenantStateStore.Insert` | FAIL (3 of 3 runs, 40P01) |
+| M11 | Admin create answers 500 for `ErrInvalidRoleName` (the reviewer's X4) | `NamesRefused/create/admin_handler` | FAIL (19 names) |
+
+Locally the new cases add about 7.5 s without `-race`.
+
+**Runs** (builder's own containers on ports 17432, 17379, 17025 and 17825, at the CI image digests, with the CI roles and migrations run as `authuser`):
+
+- At `b7fd5805`: `go vet` with both tag sets passes, unit tests pass, and `go test -tags integration -count=1 -p 1 ./...` gives EXIT=0 (`internal/service` 342 s).
+- At `590f8650`, on a freshly migrated database:
+  - `go vet` with both tag sets passes.
+  - `go test -tags integration -count=1 -p 1 ./...` gives EXIT=0 (`internal/service` 408 s).
+  - Unit tests pass, except the known timing-flaky `TestVerifyPasswordConstantTime_NoTimingOracle`. That test is in `internal/auth`, which this branch does not change. It fails only when packages run in parallel, and passed 3 of 3 runs on its own.
+
 ## Owed
 
-- Gate tests from an independent gate-test implementer (row O141): AR-G1 to AR-G3, every case in the plan's abuse list, the AD-G4 rewrite, T9-3, F9-2, and the carried items AR-Q13, AR-Q14/AR-C6, AR-Q15/AR-C5 and AR-C7.
-- Tier A build review (2A.5).
+- Gate tests: delivered (`gate-tests-2026-10-28.md`, and `590f8650` above).
+- Tier A build review (2A.5): the next Reviewer and Security Reviewer passes on the new head, in sessions the owner starts directly (B1-R1, B1-S1).
 - Before deploy: the S1 count (OD-2, its own authorization); deployment under Authorization 2 with AUTH-D98 (042, 043 and 044 together).
