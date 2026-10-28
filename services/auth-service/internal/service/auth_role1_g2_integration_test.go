@@ -84,6 +84,9 @@ var arRefusedPermissions = [][2]string{
 //   - drop NFKC: the fullwidth names are created.
 //   - drop ValidPermissionFields from PermissionStore.Create: every refused
 //     permission pair is created on both paths.
+//   - AdminRoleHandler.Create answering 500 for ErrInvalidRoleName (defect
+//     D2, build review mutation X4): every admin create refusal is a
+//     non-422 status, which fails the test (B1-R3).
 func TestAuthRole1_ARG2_NamesRefused(t *testing.T) {
 	a := newAREnv(t)
 	ctx := context.Background()
@@ -123,7 +126,10 @@ func TestAuthRole1_ARG2_NamesRefused(t *testing.T) {
 					accepted++
 					t.Errorf("AR-G2 names_refused %s create %q: status %d, want refused", p.name, n, rec.Code)
 				} else if rec.Code != http.StatusUnprocessableEntity {
-					t.Logf("%s create %q: refused with status %d %q (no row written)", p.name, n, rec.Code, problemTitle(rec))
+					// A refused name is a client error on both paths (D2,
+					// build review B1-R3): a 500 here is the internal error
+					// text leaking, not a refusal.
+					t.Errorf("%s create %q: refused with status %d %q, want 422 (no row written)", p.name, n, rec.Code, problemTitle(rec))
 				}
 			}
 			for _, n := range arAllowedRoleNames() {

@@ -420,6 +420,125 @@ func TestAuthRole1_ARG3_SuspensionDeadlock(t *testing.T) {
 	}
 }
 
+// arForcedVictimRunsR8 is the forced_victim run count for the two R8 paths
+// below. Kept small: each run waits out one default deadlock_timeout, and the
+// package's CI time under -race is already long (build review B1-R2).
+const arForcedVictimRunsR8 = 3
+
+// suspension_deadlock, forced_victim for the other two R8 paths (build
+// review B1-R2): TenantStore.SoftDelete and TenantStateStore.Insert. As in
+// TestAuthRole1_ARG3_SuspensionDeadlock's forced_victim, a superuser
+// transaction holds a clearance row the tenants epoch trigger needs, waits
+// on the tenants row the operation updated, and has a long deadlock_timeout,
+// so Postgres aborts the operation's first attempt. The barrier's UPDATE can
+// only return once that attempt is aborted (the attempt waits on the
+// barrier, so it cannot commit), so every run makes the operation the
+// victim. The operation must still succeed through R8's retry, applied once:
+// SoftDelete leaves deleted_at set and every user's epoch exactly one higher;
+// Insert leaves the tenant suspended, exactly its one transition row, and
+// every epoch exactly one higher.
+//
+// Mutations (run for B1-R2): call SoftDelete's transaction body once
+// instead of through retryOnDeadlock: the SoftDelete runs fail with 40P01.
+// The same in TenantStateStore.Insert: the Insert runs fail with 40P01.
+func TestAuthRole1_ARG3_ForcedVictimSoftDeleteAndInsert(t *testing.T) {
+	a := newAREnv(t)
+	ctx := context.Background()
+	actor, _ := a.superadmin()
+	platform := store.WithPlatformScope(ctx)
+	states := store.NewTenantStateStore(a.app)
+	deadlocksBefore := a.deadlockCount()
+
+	type op struct {
+		name string
+		run  func(f arSuspFixture) (check func(what string), err error)
+	}
+	ops := []op{
+		{"TenantStore.SoftDelete", func(f arSuspFixture) (func(string), error) {
+			err := a.tenants.SoftDelete(platform, f.tenant)
+			return func(what string) {
+				var deleted bool
+				if err := a.seed.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM tenants WHERE id = $1`, f.tenant).Scan(&deleted); err != nil || !deleted {
+					t.Errorf("AR-G3 suspension_deadlock %s: tenant deleted_at set %v (err %v), want set", what, deleted, err)
+				}
+			}, err
+		}},
+		{"TenantStateStore.Insert", func(f arSuspFixture) (func(string), error) {
+			grace := time.Now().Add(30 * 24 * time.Hour)
+			tr := &model.TenantStateTransition{ID: uuid.New(), TenantID: f.tenant, FromState: "active", ToState: "suspended",
+				GracePeriodEndsAt: &grace, TransitionedBy: actor, Reason: "AR-G3 B1-R2"}
+			err := states.Insert(platform, tr)
+			return func(what string) {
+				if s := a.tenantStatus(f.tenant); s != "suspended" {
+					t.Errorf("AR-G3 suspension_deadlock %s: tenant status %q, want suspended", what, s)
+				}
+				if ids := a.transitions(f.tenant); len(ids) != 1 || ids[0] != tr.ID {
+					t.Errorf("AR-G3 suspension_deadlock %s: transitions %v, want exactly [%s]", what, ids, tr.ID)
+				}
+			}, err
+		}},
+	}
+
+	failed := map[string]int{}
+	for _, o := range ops {
+		o := o
+		t.Run(o.name+"/forced_victim", func(t *testing.T) {
+			a := a.sub(t)
+			for run := 0; run < arForcedVictimRunsR8; run++ {
+				f := a.suspensionFixture()
+				what := fmt.Sprintf("%s/forced_victim run %d", o.name, run)
+				x := a.beginOn(a.seed, ctx)
+				if _, err := x.tx.Exec(ctx, `SET LOCAL deadlock_timeout = '60s'`); err != nil {
+					t.Fatalf("deadlock_timeout: %v", err)
+				}
+				var one int
+				if err := x.tx.QueryRow(ctx, `SELECT 1 FROM user_clearances WHERE user_id = $1 FOR UPDATE`, f.u[1]).Scan(&one); err != nil {
+					t.Fatalf("barrier: %v", err)
+				}
+				var check func(string)
+				oDone, oErr := goRun(func() error {
+					var err error
+					check, err = o.run(f)
+					return err
+				})
+				if !a.waitBlockedBy(x.pid, oDone) {
+					t.Fatalf("%s: the operation did not wait on the barrier (err %v)", what, *oErr)
+				}
+				// Close the cycle; returns only once the operation's first
+				// attempt is aborted as the deadlock victim.
+				xDone, xErr := goExec(x, `UPDATE tenants SET name = name WHERE id = $1`, f.tenant)
+				waitDone(t, what+" barrier update (returns once the operation's first attempt is aborted)", xDone)
+				if *xErr != nil {
+					t.Fatalf("%s: barrier update: %v", what, *xErr)
+				}
+				if err := x.end(true); err != nil {
+					t.Fatalf("%s: commit barrier: %v", what, err)
+				}
+				waitDone(t, what+" operation", oDone)
+				if *oErr != nil {
+					failed[o.name]++
+					t.Errorf("AR-G3 suspension_deadlock %s: the operation ended rolled back: %v", what, *oErr)
+					continue
+				}
+				check(what)
+				for i, u := range f.u {
+					if ep := a.epoch(u); ep != f.epochs[i]+1 {
+						failed[o.name]++
+						t.Errorf("AR-G3 suspension_deadlock %s: user %d epoch %d -> %d, want exactly one rise", what, i, f.epochs[i], ep)
+					}
+				}
+			}
+		})
+	}
+
+	t.Logf("deadlocks recorded by Postgres during the test: %d", a.deadlockCount()-deadlocksBefore)
+	for _, o := range ops {
+		if n := failed[o.name]; n != 0 {
+			t.Errorf("AR-G3 suspension_deadlock forced_victim: %d failures on %s, threshold 0", n, o.name)
+		}
+	}
+}
+
 // ensure_state_changed_after_retry (R8, AR-Q15/AR-C5). EnsureState's first
 // attempt is made the deadlock victim while another writer is about to move
 // the tenant to the requested state: a superuser transaction holds a

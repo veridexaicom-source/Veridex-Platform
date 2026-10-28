@@ -659,3 +659,92 @@ func TestAuthRole1_ARG1_SeedScriptsSystemRowsOnly(t *testing.T) {
 		t.Errorf("AR-G1 seed_scripts_system_rows_only: %d accepted, threshold 0", accepted)
 	}
 }
+
+// --- legacy_cross_tenant_row_grants_nothing (build review B1-S2) -------------
+
+// legacy_cross_tenant_row_grants_nothing (R3; build review B1-S2). R3 refuses
+// a new cross-tenant assignment, but a user_roles row written before it (here
+// by raw SQL) can still give a tenant-A user tenant B's non-system role
+// "foreign-editor". That row grants nothing anywhere: GenerateTokenPair,
+// GenerateImpersonationTokenPair (whose role read runs under platform scope,
+// so it sees the foreign row) and the principal endpoint (also platform
+// scope) all leave "foreign-editor" out of roles, and the two mint paths
+// leave "foreign-editor:read" out of scopes. The login case is a regression
+// check: tenant-scope RLS already hides the row there. Positive controls: the
+// same user's own tenant-A plain role and the system tenant's is_system
+// tenant-admin row still appear, by name in roles and as "<name>:read" in
+// scopes on both mint paths, and by name on the principal endpoint. The
+// fixture is checked to be the real hazard: the superuser sees the user
+// holding tenant B's row.
+//
+// Mutations (run for B1-S2, both fail this test):
+//   - in GenerateImpersonationTokenPair replace
+//     `store.GrantsInTenant(r, target.TenantID)` with `store.IssuableInToken(r)`:
+//     the impersonation token carries roles "foreign-editor" and scope
+//     "foreign-editor:read".
+//   - in GetUserPrincipal replace `store.GrantsInTenant(role, user.TenantID)`
+//     with `store.IssuableInToken(role)`: the principal lists "foreign-editor".
+func TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNothing(t *testing.T) {
+	a := newAREnv(t)
+	super, _ := a.superadmin()
+	ta, tb := a.newTenant(), a.newTenant()
+	const foreignName = "foreign-editor"
+	foreign := a.legacyRole(tb, foreignName, false)
+	ownName := "ar-own-editor-" + uuid.NewString()[:8]
+	own := a.legacyRole(ta, ownName, false)
+
+	u := a.newUser(ta)
+	a.grantDirect(u, foreign) // the legacy cross-tenant row R3 now refuses
+	a.grantDirect(u, own)
+	a.grantDirect(u, a.systemRoleID("tenant-admin"))
+	if !a.holds(u, foreign) {
+		t.Fatalf("fixture: the tenant-A user does not hold tenant B's %q row", foreignName)
+	}
+
+	contains := func(list []string, s string) bool {
+		for _, x := range list {
+			if x == s {
+				return true
+			}
+		}
+		return false
+	}
+	accepted := 0
+	for _, m := range []struct {
+		name string
+		tok  func() string
+	}{
+		{"GenerateTokenPair", func() string { return a.login(ta, u).AccessToken }},
+		{"GenerateImpersonationTokenPair", func() string { return a.impersonate(super, u) }},
+	} {
+		scopes, roles := a.claimsOf(m.tok())
+		if contains(roles, foreignName) {
+			accepted++
+			t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing %s: roles %q carry another tenant's %q", m.name, roles, foreignName)
+		}
+		if contains(scopes, foreignName+":read") {
+			accepted++
+			t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing %s: scopes %q carry another tenant's %q", m.name, scopes, foreignName+":read")
+		}
+		for _, want := range []string{ownName, "tenant-admin"} {
+			if !contains(roles, want) || !contains(scopes, want+":read") {
+				t.Errorf("control %s: roles %q scopes %q, want %q in roles and %q in scopes", m.name, roles, scopes, want, want+":read")
+			}
+		}
+	}
+
+	got := a.principalRoles(u)
+	if contains(got, foreignName) {
+		accepted++
+		t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing principal: roles %q list another tenant's %q", got, foreignName)
+	}
+	for _, want := range []string{ownName, "tenant-admin"} {
+		if !contains(got, want) {
+			t.Errorf("control principal: roles %q, want %q", got, want)
+		}
+	}
+
+	if accepted != 0 {
+		t.Errorf("AR-G1 legacy_cross_tenant_row_grants_nothing: %d accepted, threshold 0", accepted)
+	}
+}
