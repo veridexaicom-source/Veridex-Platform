@@ -5,7 +5,7 @@
 
 ## Plans and Phases
 
-Every new plan and every materially revised plan or phase must follow `docs/plan-and-phase-standard.md`, including its canonical scaffold and build lifecycle.
+Every new plan and every materially revised plan or phase must follow `docs/plan-and-phase-standard.md`, including its canonical scaffold and build lifecycle. Building a phase, unit, component or process that a plan covers follows the same standard: the build starts only from an approved plan, runs as Universal Build Phase describes, and closes with the standard's evidence and maturity states.
 
 Store every new plan in `docs/plans/` (see its README). Plans written before that folder existed stay where they are.
 
