@@ -49,7 +49,8 @@ Security Reviewer: also attempt a bypass of each security-controlling path the p
 5. Recompute any pin or hash the diff touches, and recheck the tier ([guide 1][guide-1]).
 6. Check the rollback is viable.
 7. Security Reviewer: attempt a bypass of each security-controlling path the diff touches (list in
-   [`AGENTS.md` Section 14][resp]), read every protected test in full, and report each attack and its result.
+   [`AGENTS.md` Section 14][resp]), read in full every protected test the diff adds or touches, and report
+   each attack and its result.
 
 ## 4. Verdict
 
@@ -58,9 +59,11 @@ One pull request comment per pass:
 - **Header:** role, session ID, tier, security-relevant (yes or no), full head SHA, the brief verbatim.
 - **Findings,** most severe first. Each has: an ID never reused (`R1-03`: role, pass, number); a severity of
   high, medium, low or info ([standard 7][std-7], [guide 2A.6][guide-2a]); a reproducible failure scenario
-  (required for high and medium; if you cannot reproduce it, mark it UNCONFIRMED); file and line; and how to confirm the fix (the scenario to re-run, or a
-  named test).
+  (required for high and medium; if you cannot reproduce it, mark it UNCONFIRMED); file and line; and how
+  to confirm the fix (the scenario to re-run, or a named test).
 - **Attacks tried** and their results, **what was checked and found clean,** and counts per severity.
+- **Not reviewed:** anything you could not read in full, such as a diff too large for one session. Say so
+  and list it; never substitute a summary for reading it.
 
 ## 5. Confirming a fix
 
@@ -68,14 +71,18 @@ A later pass is a new session with the same brief. Close a finding with its own 
 scenario on the new head and show the safe result, or show a named test that failed before the fix and passes
 on this head. "The author did what I asked" is not a closure. Then read `git diff <earlier head>..<head>` for
 weaknesses the fix added, and the whole change where the guide requires a full pass ([guide 2A.5][guide-2a]).
+If a material finding is still open after the last pass, the builder stops and asks the owner
+([2.3][guide-2], [2A.6][guide-2a], [2B.6][guide-2b]).
 
 ## 6. Efficiency
 
-- The builder passes every check before review; a failing check is not a review ([2.3][guide-2], [2A.4][guide-2a]).
+- The builder (for a plan, its author) passes every check before review; a failing check is not a review
+  ([2.3][guide-2], [2A.4][guide-2a]).
 - Reviewer and Security Reviewer start together on one head commit ([2A.2][guide-2a], [2B.5][guide-2b]).
   No push while they run: a push makes their verdicts stale ([standard 7][std-7]).
 - One batch per pass: every finding in the one verdict ([2A.6][guide-2a]).
-- No reviewer writes the fix. The builder does ([2A.4][guide-2a]).
+- No reviewer writes the fix. The builder (or plan author) does, and reads the verdict on the pull request
+  ([2A.4][guide-2a]).
 
 [guide]: ../operating-guide.md
 [guide-1]: ../operating-guide.md#1-pick-the-tier
