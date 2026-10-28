@@ -228,7 +228,11 @@ func (h *AdminGroupHandler) AddRole(w http.ResponseWriter, r *http.Request) {
 			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "cross-tenant-role", err.Error())
 			return
 		}
-		middleware.WriteRFC7807(w, http.StatusInternalServerError, "add-role-failed", err.Error())
+		if errors.Is(err, store.ErrGroupNotFound) || errors.Is(err, store.ErrRoleNotFound) {
+			middleware.WriteRFC7807(w, http.StatusNotFound, "not-found", err.Error())
+			return
+		}
+		middleware.WriteProblemLogged(w, r, http.StatusInternalServerError, "add-role-failed", "role could not be added to group", err)
 		return
 	}
 

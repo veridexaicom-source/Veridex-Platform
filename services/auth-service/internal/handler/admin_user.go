@@ -160,12 +160,11 @@ func (h *AdminUserHandler) Update(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(user)
 }
 
-// AssignRole grants a role to a user, regardless of which tenant owns the
-// role (superadmin and tenant-admin are system roles owned by the reserved
-// System tenant — see migrations/004_seed_data.up.sql — and are looked up
-// and assigned the same way any other role is). AdminGuard already restricts
-// this route to platform-admin callers; no further per-role restriction is
-// applied here, matching AdminGroupHandler.AddRole's existing trust model.
+// AssignRole grants a role to a user. The role must belong to the user's
+// tenant or be one of the system tenant's is_system rows (superadmin and
+// tenant-admin; see migrations/004_seed_data.up.sql); the store refuses any
+// other tenant's role (AUTH-ROLE-1, R3), as AdminGroupHandler.AddRole does.
+// AdminGuard restricts this route to platform-admin callers.
 func (h *AdminUserHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 	userID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -193,7 +192,11 @@ func (h *AdminUserHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
 			middleware.WriteRFC7807(w, http.StatusNotFound, "not-found", "user not found")
 			return
 		}
-		middleware.WriteRFC7807(w, http.StatusInternalServerError, "assign-role-failed", err.Error())
+		if errors.Is(err, store.ErrRoleNotFound) {
+			middleware.WriteRFC7807(w, http.StatusNotFound, "not-found", "role not found")
+			return
+		}
+		middleware.WriteProblemLogged(w, r, http.StatusInternalServerError, "assign-role-failed", "role could not be assigned", err)
 		return
 	}
 

@@ -177,13 +177,13 @@ func (s *GroupStore) AddRole(ctx context.Context, groupID, roleID uuid.UUID) err
 	var roleName string
 	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT tenant_id FROM groups WHERE id = $1`, groupID).Scan(&groupTenant); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("group not found")
+			return ErrGroupNotFound
 		}
 		return fmt.Errorf("read group: %w", err)
 	}
 	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT tenant_id, is_system, name FROM roles WHERE id = $1`, roleID).Scan(&roleTenant, &isSystem, &roleName); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("role not found")
+			return ErrRoleNotFound
 		}
 		return fmt.Errorf("read role: %w", err)
 	}

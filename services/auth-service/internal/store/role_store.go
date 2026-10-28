@@ -120,6 +120,22 @@ func assignableAcrossTenants(roleTenant uuid.UUID, isSystem bool, ownerTenant uu
 	return roleTenant == ownerTenant || (roleTenant == systemTenantID && isSystem)
 }
 
+// GrantsInTenant reports whether role r, held by a user of userTenant, may
+// put its name in that user's token or principal: IssuableInToken admits it,
+// and assignableAcrossTenants does too. A legacy cross-tenant user_roles row
+// from before R3 grants nothing, even where a platform-scope read sees it
+// (impersonation, the principal endpoint; AUTH-ROLE-1 build review B1-S2).
+func GrantsInTenant(r model.Role, userTenant uuid.UUID) bool {
+	return IssuableInToken(r) && assignableAcrossTenants(r.TenantID, r.IsSystem, userTenant)
+}
+
+// ErrRoleNotFound and ErrGroupNotFound let the admin assignment handlers
+// answer 404 for an unknown ID (AUTH-ROLE-1 build review B1-S4).
+var (
+	ErrRoleNotFound  = errors.New("role not found")
+	ErrGroupNotFound = errors.New("group not found")
+)
+
 func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateRoleRequest) (*model.Role, error) {
 	if isD98RoleName(req.Name) || IsReservedRoleName(req.Name) {
 		return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, req.Name)
@@ -335,7 +351,7 @@ func (s *RoleStore) AssignToUserAuditingReset(ctx context.Context, userID, roleI
 	var isSystem bool
 	if err := tx.QueryRow(ctx, `SELECT name, tenant_id, is_system FROM roles WHERE id = $1`, roleID).Scan(&name, &roleTenant, &isSystem); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("role not found")
+			return nil, ErrRoleNotFound
 		}
 		return nil, fmt.Errorf("failed to read role: %w", err)
 	}

@@ -440,7 +440,7 @@ func (s *TokenService) GenerateTokenPair(ctx context.Context, userID uuid.UUID, 
 	roleNames := make([]string, 0, len(roles))
 	scopes := make([]string, 0, len(roles))
 	for _, r := range roles {
-		if !store.IssuableInToken(r) {
+		if !store.GrantsInTenant(r, user.TenantID) {
 			continue
 		}
 		roleNames = append(roleNames, r.Name)
@@ -552,7 +552,9 @@ func (s *TokenService) GenerateImpersonationTokenPair(ctx context.Context, actor
 	roleNames := make([]string, 0, len(roles))
 	scopes := make([]string, 0, len(roles))
 	for _, r := range roles {
-		if !store.IssuableInToken(r) {
+		// This read runs under platform scope, so it also sees a legacy
+		// cross-tenant row; GrantsInTenant drops it (B1-S2).
+		if !store.GrantsInTenant(r, target.TenantID) {
 			continue
 		}
 		roleNames = append(roleNames, r.Name)

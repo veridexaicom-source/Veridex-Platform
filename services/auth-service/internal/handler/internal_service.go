@@ -198,11 +198,12 @@ func (h *InternalServiceHandler) GetUserPrincipal(w http.ResponseWriter, r *http
 		return
 	}
 	// Only names the token mint would issue: a tenant-owned row named like a
-	// reserved role, or a platform scope name, is not reported, because the
-	// hitl service classifies authority by name (AUTH-ROLE-1, R3).
+	// reserved role, a platform scope name, or another tenant's role held
+	// through a legacy cross-tenant row, is not reported, because the hitl
+	// service classifies authority by name (AUTH-ROLE-1, R3; B1-S2).
 	roleNames := make([]string, 0, len(roles))
 	for _, role := range roles {
-		if store.IssuableInToken(role) && !store.IsPlatformScopeName(role.Name) {
+		if store.GrantsInTenant(role, user.TenantID) && !store.IsPlatformScopeName(role.Name) {
 			roleNames = append(roleNames, role.Name)
 		}
 	}
