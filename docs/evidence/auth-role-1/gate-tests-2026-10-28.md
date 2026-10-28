@@ -9,9 +9,13 @@
 | Agent | Model | Started by | Work |
 | --- | --- | --- | --- |
 | Subagent `a909a96278561d793` of builder session `97954d89-50f7-489e-b094-a30ebf436a60` | Claude Opus 5.5 | The builder session, as a fresh agent (not a fork) with a written brief, 2026-10-26 | Wrote the tests below in the builder's worktree. It stopped at a usage limit before its full run, mutation proofs and commit. Nothing was pushed. |
-| Session `b6362862-8c75-4d1a-8ccb-ca3e4b6bfa02` | Claude Opus 5.5 | The owner, 2026-10-28 | A fresh session that never acted as builder. It took the first agent's files unchanged, ran the full suite and the mutation proofs, and committed them. |
+| Session `b6362862-8c75-4d1a-8ccb-ca3e4b6bfa02` | Claude Opus 5.5 | The owner, 2026-10-28 | A fresh session that had not built AUTH-ROLE-1. It took the first agent's files unchanged, ran the full suite and the mutation proofs, and committed them. It later briefed and started the builder subagent for the D1/D2 fix, and the Reviewer and Security Reviewer pass-1 subagents; both reviewers found that this breaks role independence (B1-R1, B1-S1, open for the owner). |
 
 The builder never edited these tests. Gate-test commit: `9cb52c68fd03569cc04c65018a43aaba220d6c29` (`test(auth): gate tests for AUTH-ROLE-1`).
+
+## Hand-off check (B1-R11)
+
+Each of the ten files in `9cb52c68` has the same git blob hash as the first agent's uncommitted file in the builder worktree (`git hash-object`, checked 2026-10-28), and those files were last modified on 2026-10-26 at 19:24 local time, before this session started. The files were committed unchanged.
 
 ## Files
 
@@ -30,7 +34,7 @@ Local Postgres 16, Redis 7 and Mailpit at the CI image digests; `auth_app` is `N
 
 - `go vet ./...` and `go vet -tags integration ./...`: clean.
 - Full `go test -tags integration -count=1 -p 1 ./...` at `9cb52c68`: one failure, AR-G2 `names_refused` on the admin create path (defect D1 below). Every other test passed, including the rewritten AD-G4.
-- The new tests with `-race` (golang:1.26.0 container): no data races; they add about 170 s to `internal/service`, so CI's package time rises from about 20 to about 23 of its 25 minutes.
+- The new tests with `-race` (golang:1.26.0 container): no data races; they add about 170 s locally. Corrected after review (B1-R5): on CI at `d3e55764` the `internal/service` package took 28.4 of its 40 minutes under `-race`, and the job 32m45s.
 
 ## Mutation proofs
 
