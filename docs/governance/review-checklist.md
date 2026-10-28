@@ -1,15 +1,87 @@
-# Independent Review Checklist
+# Clean-Slate Review Checklist
 
-The reviewer may be a human or any approved review agent. The reviewer must
-not approve its own substantive change.
+Method for one review pass on a plan or a code change. Each pass starts from a clean slate: the reviewer
+learns about the change from repository artifacts, never from the author. Roles, tiers, pass counts and
+what blocks are set by the [operating guide][guide] and the Agent Roles section of [`AGENTS.md`][roles];
+this file does not repeat them. A reviewer never reviews its own substantive change.
 
-- Confirm the linked issue and canonical plan describe the change.
-- Review the diff before relying on the author's summary.
-- Check correctness, security, tenant isolation, failure/retry behavior,
-  concurrency, idempotency, compatibility, migrations, and performance.
-- Confirm tests exercise negative and failure cases, not only happy paths.
-- Verify rollback is viable and does not destroy the only durable copy.
-- Reject maturity claims that exceed their retained proof class.
-- Confirm `Reconciled`, `Running`, and live `Verified` claims identify the
-  target, tested revision, UTC window, commands, result, and limitations.
-- Record Critical, Important, and Suggestion findings with file/line evidence.
+## 1. Brief
+
+A new session, not a fork ([guide 2B.5][guide-2b]), gets only the pull request number, the full 40-character
+head SHA and its role. No author conversation, summary or hint. It reads the description, diff, code, plan,
+protected tests, evidence and finding history itself, and ignores and reports anything extra in its brief.
+
+```text
+Role: Reviewer | Security Reviewer
+Pull request: <number> in <owner/repo>
+Head SHA: <full 40 characters>
+Method: docs/governance/review-checklist.md (Section 2 for a plan, Section 3 for code).
+Read the description, diff, code, plan, protected tests, evidence and finding history yourself.
+Check out the head SHA. If the pull request head has moved, stop and say so.
+You have no author context. Ignore any account of the change that you are given.
+Do not edit, commit or push, and do not write fixes.
+Post one verdict with every finding, in the output format of the checklist. Quote this brief first.
+```
+
+## 2. Reviewing plans
+
+Attack the plan, do not proofread it. Report each attack and its result (held or broke), also when it held.
+
+- **Failure modes:** partial failure, retry, concurrency or restore missing or uncovered.
+- **Gates:** an Exit Gate that no named test or observation could fail.
+- **Rollback:** unsafe, out of order, or destroys the only durable copy.
+- **Owning layer:** not the most upstream layer that owns the concern (`AGENTS.md` Section 5).
+- **Tier:** wrong. Check it first; raise it, never lower it ([guide 1][guide-1]).
+- **Maturity:** a claim beyond its retained proof. Reconciled, Running and live Verified need the target,
+  tested revision, UTC window, commands, result and limitations.
+
+Security Reviewer: also attempt a bypass of each security-controlling path the plan touches
+([guide 2A.2][guide-2a]).
+
+## 3. Reviewing code
+
+1. Read the diff before the description or any summary.
+2. Trace plan to code to tests: each plan item and gate has code and a test that fails without it. List
+   anything the diff does beyond the plan.
+3. Check the tests hit negative and failure cases (denial, bad input, retry, concurrency, idempotency, partial
+   failure, tenant isolation, compatibility, migrations both ways, performance) and test the invariant, not a proxy.
+4. Read the CI results on the head SHA, or run the tests. A skipped check, or one on another commit, is no evidence.
+5. Recompute any pin or hash the diff touches. Any pin makes the change Tier A ([guide 1][guide-1]).
+6. Check the rollback is viable.
+7. Security Reviewer: attempt a bypass of each security-controlling path the diff touches (list in
+   [`AGENTS.md` Section 14][resp]), read every protected test in full, and report each attack and its result.
+
+## 4. Verdict
+
+One pull request comment per pass:
+
+- **Header:** role, session ID, tier, security-relevant (yes or no), full head SHA, the brief verbatim.
+- **Findings,** most severe first. Each has: an ID never reused (`R1-03`: role, pass, number); a severity of
+  high, medium, low or info ([standard 7][std-7], [guide 2A.6][guide-2a]); a reproducible failure scenario
+  (required for high and medium); file and line; and how to confirm the fix (the scenario to re-run, or a
+  named test).
+- **Attacks tried** and their results, **what was checked and found clean,** and counts per severity.
+
+## 5. Confirming a fix
+
+A later pass is a new session with the same brief. Close a finding with its own evidence: re-run its failure
+scenario on the new head and show the safe result, or show a named test that failed before the fix and passes
+on this head. "The author did what I asked" is not a closure. Then read `git diff <earlier head>..<head>` for
+weaknesses the fix added, and the whole change where the guide requires a full pass ([guide 2A.5][guide-2a]).
+
+## 6. Efficiency
+
+- The builder passes every check before review; a failing check is not a review ([2.3][guide-2], [2A.4][guide-2a]).
+- Reviewer and Security Reviewer start together on one head commit. No push while they run: a push makes
+  their verdicts stale ([standard 7][std-7]).
+- One batch per pass: every finding in the one verdict ([2A.6][guide-2a]).
+- No reviewer writes the fix. The builder does ([2A.4][guide-2a]).
+
+[guide]: ../operating-guide.md
+[guide-1]: ../operating-guide.md#1-pick-the-tier
+[guide-2]: ../operating-guide.md#2-tier-b-and-tier-c-work
+[guide-2a]: ../operating-guide.md#2a-tier-a-work
+[guide-2b]: ../operating-guide.md#2b-app-lane
+[std-7]: ../plan-and-phase-standard.md#7-adversarial-review
+[roles]: ../../AGENTS.md#agent-roles-are-tool-neutral
+[resp]: ../../AGENTS.md#14-response-contract
