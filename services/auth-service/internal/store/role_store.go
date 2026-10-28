@@ -63,9 +63,10 @@ var reservedRoleNames = map[string]bool{
 	"department-admin":        true,
 }
 
-// ErrReservedRoleName is returned when a caller outside the system tenant
-// attempts to create a role using one of reservedRoleNames, or any caller
-// attempts to rename a role to one.
+// ErrReservedRoleName is returned when any caller, in any tenant including
+// the system tenant, attempts to create a role using one of
+// reservedRoleNames, or to rename a role to one. The system rows that carry
+// these names come only from migrations and seed SQL (AUTH-ROLE-1, R2).
 var ErrReservedRoleName = errors.New("role name is reserved for system-tenant roles")
 
 // IsReservedRoleName reports whether name, normalized, is reserved.
@@ -120,7 +121,7 @@ func assignableAcrossTenants(roleTenant uuid.UUID, isSystem bool, ownerTenant uu
 }
 
 func (s *RoleStore) Create(ctx context.Context, tenantID uuid.UUID, req *model.CreateRoleRequest) (*model.Role, error) {
-	if isD98RoleName(req.Name) || (IsReservedRoleName(req.Name) && tenantID != systemTenantID) {
+	if isD98RoleName(req.Name) || IsReservedRoleName(req.Name) {
 		return nil, fmt.Errorf("%w: %q", ErrReservedRoleName, req.Name)
 	}
 	if err := checkNewRoleName(req.Name); err != nil {
@@ -436,8 +437,9 @@ func (s *RoleStore) GetByUser(ctx context.Context, userID uuid.UUID) ([]model.Ro
 // GetUserIDsByRoleName returns the active users, WITHIN tenantID, holding
 // roleName -- e.g. every tenant-admin, for Gate 1's manual-escalation
 // notification (services/hitl-service). Scoped by the USER's tenant_id, not
-// the role's: reservedRoleNames ("tenant-admin", "superadmin") can only be
-// created under systemTenantID (RoleStore.Create's own guard), so exactly
+// the role's: reservedRoleNames ("tenant-admin", "superadmin") exist only as
+// systemTenantID rows seeded by migrations (RoleStore.Create refuses them
+// in every tenant), so exactly
 // one "tenant-admin" role row exists platform-wide, held by users across
 // every tenant -- filtering on the role's own tenant_id would match no one
 // outside the system tenant. "Tenant-admin of tenant X" is therefore
