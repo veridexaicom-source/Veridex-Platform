@@ -67,8 +67,43 @@ Locally the new cases add about 7.5 s without `-race`.
   - `go test -tags integration -count=1 -p 1 ./...` gives EXIT=0 (`internal/service` 408 s).
   - Unit tests pass, except the known timing-flaky `TestVerifyPasswordConstantTime_NoTimingOracle`. That test is in `internal/auth`, which this branch does not change. It fails only when packages run in parallel, and passed 3 of 3 runs on its own.
 
+## Pass 2 fixes (2026-10-28)
+
+Same builder session (`44b92f67`), under Authorization A. The request came as a message relayed by session `b6362862` (`veridex-platform-01`), which said the owner had asked it to pass it on. That is the session that committed the original gate tests (see B2-R5). A relay carries no owner authorization (AGENTS.md Section 16). This work needed none beyond Authorization A: production code within R3, local and CI only.
+
+Pass 2 records: `build-review-reviewer-pass2-2026-10-28.md` and `build-review-security-pass2-2026-10-28.md`. They were copied unchanged from that session's scratchpad (checked with `cmp`). The implementer briefs for both passes are kept as `gate-impl-brief-pass1-2026-10-28.md` and `gate-impl-brief-pass2-2026-10-28.md` (B2-R6).
+
+| Finding | Status | What changed |
+| --- | --- | --- |
+| B2-R1 = B2-S1 (medium) | Fixed in `373f0f37f57062413d5a61194662ef5b6bb0f6ae`, gated in `d7aad62c` | `PermissionStore.GetUserPermissions` (ForwardAuth `X-Roles`, `/v1/rbac/check`, `/v1/rbac/permissions`) keeps a role-derived permission only when the role belongs to the user's tenant or is a system-tenant `is_system` row, on both the `user_roles` and the `group_roles` branch. This is the R3 rule of `assignableAcrossTenants`. The direct `user_permissions` branch is unchanged. The RBAC cache key (`rbac_generation`) is not bumped by writes to `roles` or `users`. No API path changes a role's `tenant_id` or `is_system`, or a user's `tenant_id`, so the key stays sound; a raw-SQL change to those columns would wait for the next generation bump. |
+| B2-R2 (low) | Gated in `d7aad62c` | `LegacyCrossTenantRowGrantsNothing` also holds a system-tenant non-`is_system` row and checks login, impersonation and the principal. |
+| B2-R3 (low) | Gated in `d7aad62c` | `TestAuthRole1_AssignRoleUnknownRoleOrGroup404`: unknown role (user and group) and unknown group give 404, with no SQLSTATE or `pgx` text. |
+| B2-R4 (info) | Noted, owner | The S1 count (OD-2) already counts these rows. |
+| B2-R5, B2-S4 (info, process) and B1-R1, B1-S1 | Open, owner | This builder started no reviewer. |
+| B2-R6 (info) | Done | The briefs are kept (above). |
+| B2-S2, B2-S3 (info) | Not changed | Comment drift and the CI flakes in the isolated-k3s jobs. Neither was asked in this round. |
+
+**Gate-test implementer (row O141):** subagent `a47a2ea8c8a4e3bc7` of this builder session. Model: Claude Opus 5.5. It is a fresh agent, not a fork, and worked from the written brief `gate-impl-brief-pass2-2026-10-28.md` in its own worktree. Commit: `d7aad62cf53cf86c05de1a2dead125cdd9688ea6`, which touches only `auth_role1_g1_integration_test.go` and `auth_role1_misc_integration_test.go`. The builder fast-forwarded to it unchanged. New and changed cases: `TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNoPermission`, `TestAuthRole1_ARG1_LegacyCrossTenantRowGrantsNothing` (extended) and `TestAuthRole1_AssignRoleUnknownRoleOrGroup404`. Its mutation proofs:
+
+| # | Mutation | Result |
+| --- | --- | --- |
+| M12 | Owner condition dropped from the `user_roles` branch of `GetUserPermissions` | The direct case fails (`X-Roles` carries it, rbac/check allows it); the group case still passes |
+| M13 | Owner condition dropped from the `group_roles` branch | The group case fails; the direct case still passes |
+| M14 | `OR (r.tenant_id = $2 AND r.is_system)` changed to `OR r.tenant_id = $2` | Both cases fail |
+| M15 (Y1) | `GrantsInTenant` admits any system-tenant row | `LegacyCrossTenantRowGrantsNothing` fails on login, impersonation and the principal |
+| M16 (Y2) | `GenerateTokenPair` back to `IssuableInToken` | The login assertion fails |
+| M17 (Y3) | Group `AddRole` 404 branch removed | Both group cases fail (500) |
+| M18 (Y4) | User `AssignRole` unknown-role 404 branch removed | The user case fails (500) |
+
+Locally the new cases add about 1 s without `-race`.
+
+**Runs** (builder's own containers, as in pass 1):
+
+- At `373f0f37`: `go test -tags integration -count=1 -p 1 ./...` gives EXIT=0 (`internal/service` 303 s).
+- At `d7aad62c`, on a freshly migrated database: `go vet` with both tag sets passes, `go test -count=1 ./...` passes (every package), and `go test -tags integration -count=1 -p 1 ./...` gives EXIT=0 (`internal/service` 302 s).
+
 ## Owed
 
 - Gate tests: delivered (`gate-tests-2026-10-28.md`, and `590f8650` above).
-- Tier A build review (2A.5): the next Reviewer and Security Reviewer passes on the new head, in sessions the owner starts directly (B1-R1, B1-S1).
+- Tier A build review (2A.5): the pass 3 Reviewer and Security Reviewer passes on the pass 2 head, in sessions the owner starts directly (B1-R1, B1-S1).
 - Before deploy: the S1 count (OD-2, its own authorization); deployment under Authorization 2 with AUTH-D98 (042, 043 and 044 together).
