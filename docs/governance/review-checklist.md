@@ -46,7 +46,7 @@ Security Reviewer: also attempt a bypass of each security-controlling path the p
 3. Check the tests hit negative and failure cases (denial, bad input, retry, concurrency, idempotency, partial
    failure, tenant isolation, compatibility, migrations both ways, performance) and test the invariant, not a proxy.
 4. Read the CI results on the head SHA, or run the tests. A skipped check, or one on another commit, is no evidence.
-5. Recompute any pin or hash the diff touches. Any pin makes the change Tier A ([guide 1][guide-1]).
+5. Recompute any pin or hash the diff touches, and recheck the tier ([guide 1][guide-1]).
 6. Check the rollback is viable.
 7. Security Reviewer: attempt a bypass of each security-controlling path the diff touches (list in
    [`AGENTS.md` Section 14][resp]), read every protected test in full, and report each attack and its result.
@@ -58,7 +58,7 @@ One pull request comment per pass:
 - **Header:** role, session ID, tier, security-relevant (yes or no), full head SHA, the brief verbatim.
 - **Findings,** most severe first. Each has: an ID never reused (`R1-03`: role, pass, number); a severity of
   high, medium, low or info ([standard 7][std-7], [guide 2A.6][guide-2a]); a reproducible failure scenario
-  (required for high and medium); file and line; and how to confirm the fix (the scenario to re-run, or a
+  (required for high and medium; if you cannot reproduce it, mark it UNCONFIRMED); file and line; and how to confirm the fix (the scenario to re-run, or a
   named test).
 - **Attacks tried** and their results, **what was checked and found clean,** and counts per severity.
 
@@ -72,8 +72,8 @@ weaknesses the fix added, and the whole change where the guide requires a full p
 ## 6. Efficiency
 
 - The builder passes every check before review; a failing check is not a review ([2.3][guide-2], [2A.4][guide-2a]).
-- Reviewer and Security Reviewer start together on one head commit. No push while they run: a push makes
-  their verdicts stale ([standard 7][std-7]).
+- Reviewer and Security Reviewer start together on one head commit ([2A.2][guide-2a], [2B.5][guide-2b]).
+  No push while they run: a push makes their verdicts stale ([standard 7][std-7]).
 - One batch per pass: every finding in the one verdict ([2A.6][guide-2a]).
 - No reviewer writes the fix. The builder does ([2A.4][guide-2a]).
 
