@@ -130,6 +130,13 @@ func (s *PermissionStore) RBACGeneration(ctx context.Context) (int64, error) {
 	return gen, nil
 }
 
+// GetUserPermissions resolves the user's direct, role and group permissions.
+// A role counts only if it belongs to the user's tenant or is a system-tenant
+// is_system row, the rule of assignableAcrossTenants: a legacy cross-tenant
+// user_roles or group_roles row grants nothing, as it grants nothing in a
+// token (AUTH-ROLE-1, R3; build review B2-R1). No API path changes a role's
+// tenant or is_system, or a user's tenant, so the RBAC cache's generation
+// key, which those tables do not bump, stays sound.
 func (s *PermissionStore) GetUserPermissions(ctx context.Context, userID uuid.UUID) ([]model.Permission, error) {
 	rows, err := db(ctx, s.pool).Query(ctx,
 		`SELECT p.id, p.tenant_id, p.resource_type, p.action, p.name, p.description, p.granted, p.created_at
@@ -141,7 +148,10 @@ func (s *PermissionStore) GetUserPermissions(ctx context.Context, userID uuid.UU
 		 FROM permissions p
 		 INNER JOIN role_permissions rp ON rp.permission_id = p.id
 		 INNER JOIN user_roles ur ON ur.role_id = rp.role_id
+		 INNER JOIN roles r ON r.id = ur.role_id
+		 INNER JOIN users u ON u.id = ur.user_id
 		 WHERE ur.user_id = $1
+		   AND (r.tenant_id = u.tenant_id OR (r.tenant_id = $2 AND r.is_system))
 		 UNION
 		 -- Group-based ACLs (T-04.4): roles granted to a group are inherited by
 		 -- every member, resolved here alongside direct/role permissions rather
@@ -151,8 +161,11 @@ func (s *PermissionStore) GetUserPermissions(ctx context.Context, userID uuid.UU
 		 INNER JOIN role_permissions rp ON rp.permission_id = p.id
 		 INNER JOIN group_roles gr ON gr.role_id = rp.role_id
 		 INNER JOIN group_members gm ON gm.group_id = gr.group_id
+		 INNER JOIN roles r ON r.id = gr.role_id
+		 INNER JOIN users u ON u.id = gm.user_id
 		 WHERE gm.user_id = $1
-		 ORDER BY resource_type, action`, userID,
+		   AND (r.tenant_id = u.tenant_id OR (r.tenant_id = $2 AND r.is_system))
+		 ORDER BY resource_type, action`, userID, systemTenantID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user permissions: %w", err)
