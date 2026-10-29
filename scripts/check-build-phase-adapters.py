@@ -33,7 +33,7 @@ CODEX_SKILL_FILES = ("SKILL.md",)
 
 WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
 # The lean operating guide (ledger rows O132, O133 and O142) is pinned so that an edit to it is an owner-merged change to this checker.
-GUIDE_SHA256 = "14ce2dda9c613697211a74c696563f1844fb073cd41ccece5faf78114d85f7e8"
+GUIDE_SHA256 = "55f9582d6d1845634f46e2a1c01d93f78f50ce6b88ffc49b227e2091152f06ae"
 
 STATES = (
     "- **Specified:** present in the architecture.",
