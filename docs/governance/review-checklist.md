@@ -63,8 +63,8 @@ One pull request comment per pass:
 
 - **Header:** role, session ID (labelled "from the Start note" or "from the worktree or agent name" when the
   reviewer cannot see its own), tier (confirmed, and that the short plan covers the change: the Specified
-  evidence of [guide 2.3][guide-2], or [2A.2][guide-2a] for Tier A), security-relevant (yes or no; when unsure, yes), whether a security
-  review ran, the full head SHA, the changed-path list checked, the brief verbatim.
+  evidence of [guide 2.3][guide-2], or [2A.2][guide-2a] for Tier A), security-relevant (yes or no; when unsure, yes), the full head SHA,
+  the changed-path list checked, the brief verbatim.
 - **Findings,** most severe first. Each has: an ID never reused (`R1-03` or `S1-03`: R for Reviewer or S for
   Security Reviewer, the pass number, then a number); a severity of high, medium, low or info
   ([standard 7][std-7], [guide 2A.6][guide-2a]); a reproducible failure scenario (required for high and
@@ -100,13 +100,14 @@ If a material finding is still open after the last pass, the builder stops and a
 Work moves from plan to review to fix and back to review through the pull request, never through anyone's
 account of it. The orchestrator is the function of [guide 1A][guide-1a], not the Agent-Team profile of
 `docs/build-workflow.md`: it is a role under row O144 ([`AGENTS.md` Agent Roles][roles]) and adds no authority
-and no review duty. One session may hold the planner, coder and documenter functions for Tier B and C, set the
-tier and start the reviewers. Ready, Collect, Return, the pass-cap check of Repeat and Close are run by a
+and no review duty. One session may hold the planner, coder and documenter functions for Tier B and C. The coder's session may
+set the tier and start the reviewers in every tier, including Tier A outside the app lane, and posts the Start
+note. Ready, Collect, Return, the pass-cap check of Repeat and Close are run by a
 session that is not the author of the change under review (the planner for a plan pass, the coder for code)
 and held no other function on it (Reviewer, Security Reviewer, gate-test implementer, documenter, planner,
 coder), so the party under review never decides which verdicts count. For a Tier C change reviewed on the pull
-request, the merging session does this; the owner's own merge of a Tier C pull request needs no separate
-session. A session ID the session cannot see is given as "from the worktree or agent name" and labelled so;
+request, the merging session does this unless it wrote that review, in which case only the owner merges it.
+A session ID the session cannot see is given as "from the worktree or agent name" and labelled so;
 when none exists the report says so. One GitHub account posts for everyone ([guide 2B][guide-2b]), so the notes
 below are self-attestation: they make a gap or mismatch visible to the owner at merge. They do not prove
 independence, and they do not detect selective starting by omission, or relay or alteration of a verdict by the
@@ -125,7 +126,8 @@ starter (accepted in row O146).
    is), and on yes start a Security Reviewer on the same head before Close ([guide 2.3][guide-2]). The
    orchestrator never decides that a change is not security-relevant. Only the pull request number, the head
    SHA and the role cross. Whoever starts review sessions posts a **Start note** on the pull request before
-   the verdicts: the author's session ID and each session started (ID, role, head SHA).
+   the verdicts: the author's session ID and each session started (ID, role, head SHA). A late start adds a
+   Start note that names the late session before that session's verdict.
 3. **Collect.** Wait for one verdict per role. If the head moved, mark the verdicts stale and tell the owner.
    If a verdict lacks a header item of Section 4 (the head SHA, session ID or verbatim brief, and the
    changed-path list), tell the owner. A reviewer session ID the reviewer could not see comes from the Start
@@ -138,7 +140,8 @@ starter (accepted in row O146).
    is due (step 2 or step 6), Return waits for its verdict. At the two-hour stalled stop, tell the owner; the
    findings already received may then go to the builder, but Close still needs the missing verdict. If the
    builder pushes after that stop, the late verdict names an old head and is stale, that role's pass is used
-   up, and the owner decides whether the push waits.
+   up, and the owner decides whether the push waits. Findings in that stale verdict stay open until closed
+   under step 6.
 5. **Repeat.** After the builder pushes, record the new head and go back to step 1, unless the next pass
    would pass the cap: Tier B and C, one review and one confirmation of the fixes ([2.3][guide-2]); Tier A,
    up to three passes per role for code and two for a plan ([2A.2][guide-2a], [2A.5][guide-2a]); app lane,
@@ -148,8 +151,9 @@ starter (accepted in row O146).
    Reviewer says security-relevant yes or leaves it unclear. When each role's last verdict names the current
    head and no material finding is open, post a **Close report** on the pull request and report to the owner
    or the merging session. The report names the collecting session's ID, states that this session held no
-   other function on the change and was not a fork of the author, lists every session in the Start note, and
-   links every verdict posted unchanged on the pull request for that head. A started session with no posted
+   other function on the change and was not a fork of the author, states the security-relevant answer and
+   whether a Security Reviewer verdict exists, lists every session in every Start note on the pull request, and
+   links every verdict posted unchanged on the pull request. A started session with no posted
    verdict makes the report incomplete (it still counts as a pass). A material finding closes only by a fix
    and a later pass of the role that raised it, never by a session of the same pass; a replacement for a
    stalled session may close findings of earlier passes, not of its own pass ([2B.6][guide-2b]). When a

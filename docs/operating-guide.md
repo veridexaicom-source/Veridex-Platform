@@ -56,18 +56,19 @@ authorizes, and no function grants, carries or relays an owner authorization (`A
 
 | Function | Does | `AGENTS.md` role | Must not |
 |---|---|---|---|
-| Orchestrator | Sets the tier (Section 1), splits the work, starts the other functions' sessions with their briefs, runs Ready, Collect, Return, the pass-cap check and Close of the review loop as a session that is not the author of the change, tracks passes, findings and verdicts, and merges as the Merging bullet below allows | none (coordination) | Review or approve its own change; collect, rate or relay the verdicts of a change it authored; summarize, rate or rewrite a finding; start a pass beyond the caps; treat a merge as an approval |
+| Orchestrator | Sets the tier (Section 1), splits the work, starts the other functions' sessions with their briefs (the coder's session may also set the tier and start the reviewers), runs Ready, Collect, Return, the pass-cap check and Close of the review loop as a session that is not the author of the change, tracks passes, findings and verdicts, and merges as the Merging bullet below allows | none (coordination) | Code, review or approve its own change; collect, rate or relay the verdicts of a change it authored; summarize, rate or rewrite a finding; start a pass beyond the caps; treat a merge as an approval |
 | Planner | Writes the short plan (Section 2.1 or 2A.1) and revises it for findings | Planner | Build the change; confirm its own plan |
 | Coder | Writes the code, ordinary tests and fixes for findings; passes tests, validators and CI before review | Builder | Write or edit a protected gate test (Section 2A.4, 2B.4); review its own work |
 | Documenter | Writes the pull request description, evidence file, maturity register row, pending ledger file and lessons, from the code, the test results and dated live outputs | Builder (documents) | Edit code or tests; fill a maturity state without dated evidence; write a ledger row that decides anything |
 | Reviewer | Confirms the tier and the plan, attacks the diff and the evidence, and posts a verdict. The Security Reviewer is this function in the security pass | Reviewer, Security Reviewer | Be a session that held any other function on the same change |
 
 - **Sessions.** For Tier B and Tier C work one session may hold the planner, coder and documenter
-  functions, set the tier and start the reviewers, posting the Start note of the review checklist (Section 7).
+  functions. The coder's session may set the tier and start the reviewers in every tier, including Tier A
+  outside the app lane, posting the Start note of the review checklist (Section 7).
   Ready, Collect, Return, the pass-cap check and Close are held by a session that is not the author of the
   change under review (the planner for a plan pass, the coder for code) and held no other function on it, in
-  every tier; for a Tier C change reviewed on the pull request the merging session does this, and the owner's
-  own merge needs no separate session. For Tier A work the protected-gate roles of Section 2A.4 stay separate
+  every tier; for a Tier C change reviewed on the pull request the merging session does this unless it wrote
+  that review, in which case only the owner merges it. For Tier A work the protected-gate roles of Section 2A.4 stay separate
   from the coder. In every tier, the reviewer function runs in a fresh session (Section 2.3) and the Security
   Reviewer stays separate from the Reviewer and the coder (Section 2A.2). The Start note, the Close report and
   the session IDs are self-attestation (the accepted residual of Section 2B): they make a gap visible to the
@@ -79,8 +80,8 @@ authorizes, and no function grants, carries or relays an owner authorization (`A
   merge is not an approval.
 - **Review loop.** `docs/governance/review-checklist.md` Section 7 is the orchestrator's loop and lists
   where it must stop and tell the owner: a stalled session, a moved head, an incomplete verdict, an open
-  material finding after the last pass, and a pass beyond the caps. In every tier the coder may start the
-  reviewers and post the Start note (Section 2B.5 for the app lane) but does not collect, rate or relay their
+  material finding after the last pass, and a pass beyond the caps. In every tier the coder's session may
+  start the reviewers and post the Start note (Section 2B.5 for the app lane) but does not collect, rate or relay their
   findings; a session that is not the author of the change under review and held no other function on it does
   that and posts the Close report.
 - **Stalled reviewer.** A review session that has posted no verdict two hours after it started, or that
