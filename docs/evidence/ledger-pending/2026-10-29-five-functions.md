@@ -1,0 +1,7 @@
+# Five agent functions: orchestrator, planner, coder, documenter, reviewer
+
+Status: PENDING. A proposal; it binds only when the owner merges the batch pull request that appends it.
+Date: 2026-10-29
+Conflict: AGENTS.md Agent Roles lists Owner, Planner, Builder, Reviewer and Security Reviewer, and adds a role only by a binding ledger decision; the operating guide and the review checklist (pull request 770) need an orchestrator and a documenter to say who runs the review loop and who writes the records.
+Decision: Adds the Orchestrator and Documenter roles and names the Builder the coder, as set out in operating guide Section 1A and AGENTS.md Agent Roles; the orchestrator may merge only where Agent Merges During App Build and guide Section 2B.7 allow and never a Tier A pull request outside the app lane or a deploy pull request; adds the document tier table and the comment-only rebuttal to guide Section 1 and the stalled-reviewer rule (two hours, owner may mark it failed) to guide Section 1A. Scope: the operating guide, AGENTS.md Agent Roles and Plans and Phases, the agent-contract manifest and the guide and AGENTS.md pins in scripts/check-build-phase-adapters.py. No role gains an owner authorization. Rollback: revert the pull request that adds the text and the row; the pins and the manifest revert with it.
+Source: Pull request 769 (the contract and guide text) and pull request 770 (the review checklist).
