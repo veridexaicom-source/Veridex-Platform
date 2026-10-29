@@ -7,8 +7,12 @@ Reads reference definitions (`[label]: path#anchor`) and inline links
 (`](path#anchor)`), resolves each path against the file that holds it, and
 checks that the target file exists and that the anchor matches a heading in
 it, using GitHub's heading slug rules (lower case, backticks and punctuation
-removed, spaces to hyphens). External links (http, https, mailto) are skipped.
-Exit 0 when every link resolves, 1 otherwise.
+removed, spaces to hyphens). It also fails on a reference label that is used
+but never defined. External links (http, https, mailto) are skipped. It does
+not check item-number citations such as "2A.6" in prose, a duplicate heading
+(GitHub adds a -1 suffix), or anything that is not a link.
+Exit 0 when every link resolves, 1 otherwise. It is a read-only helper, not a
+protected gate: it is not pinned and not run in CI.
 """
 
 from pathlib import Path
@@ -46,7 +50,11 @@ def main(files: list[str]) -> int:
     errors: list[str] = []
     for name in files:
         source = Path(name)
-        for target in targets(source.read_text(encoding="utf-8")):
+        text = source.read_text(encoding="utf-8")
+        defined = set(re.findall(r"^\[([^\]]+)\]:", text, re.M))
+        for label in sorted(set(re.findall(r"\]\[([^\]]+)\]", text)) - defined):
+            errors.append(f"{name}: [{label}]: reference used but never defined")
+        for target in targets(text):
             if re.match(r"(https?|mailto):", target):
                 continue
             file_part, _, anchor = target.partition("#")
