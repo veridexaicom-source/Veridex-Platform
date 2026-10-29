@@ -1,6 +1,6 @@
 # Lean Operating Guide
 
-**Version:** 1.2 · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0), O133 (ratifies O132; Tier A and no freeze, version 1.1) and O142 (app lane, version 1.2) (`docs/evidence/gate-ledger.md`)
+**Version:** 1.2 (Section 1A five functions is a draft until its ledger row is merged) · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0), O133 (ratifies O132; Tier A and no freeze, version 1.1) and O142 (app lane, version 1.2) (`docs/evidence/gate-ledger.md`)
 **In force:** from the owner's merge of the pull request that adds row O133, which ratifies row O132, until the
 activation of a standard version that replaces this guide or 2027-01-31 23:59 UTC, whichever comes first.
 
@@ -31,6 +31,62 @@ the right tier.
 Application code that touches auth, tenancy, RLS or migrations stays Tier A. When Section 2B
 covers it, it follows the lighter app lane of Section 2B instead of Section 2A.
 
+**Documents.** A document is tiered by what it controls, not by being a document.
+
+| Document | Tier |
+|---|---|
+| Ordinary documentation (READMEs, explanations, notes) | C |
+| Plans and evidence files | The tier of the unit they cover; always at least B when they claim Reconciled, Running or Verified |
+| `agent-lessons/` entries | B (they steer agents; a lesson never lowers a control) |
+| Agent-instruction and review-procedure documents (`docs/build-workflow.md`, `docs/governance/review-checklist.md`, skills, harness adapters) | B with a security review; A when the change touches an item of the process-document rule above |
+| Ledger rows and pending decision files | A (they bind rules) |
+| This guide, `AGENTS.md`, the standard | A |
+
+**Comment-only edits.** A change that is Tier A only because of its path (`scripts/`, `.github/`) and
+changes only comments, whitespace or documentation strings may use the rebuttal in standard Section 10:
+Tier B with a security review, never Tier C. The reviewer shows by diff that no executable line, value,
+permission or pin changed (for example by comparing the file with its comments stripped). If it cannot show
+that, the change stays Tier A. A pin's own hash, this guide and `AGENTS.md` never qualify.
+
+## 1A. The five functions
+
+All work in this guide is done by five functions. A function is a duty, not a vendor, model or
+session. They map onto the roles of `AGENTS.md` Agent Roles and add no authority: only the owner
+authorizes, and no function grants, carries or relays an owner authorization (`AGENTS.md` Section 16).
+
+| Function | Does | `AGENTS.md` role | Must not |
+|---|---|---|---|
+| Orchestrator | Sets the tier (Section 1), splits the work, starts the other functions' sessions with their briefs, tracks passes, findings and verdicts, and merges as the Merging bullet below allows | none (coordination) | Code, review or approve its own change; summarize, rate or rewrite a finding; start a pass beyond the caps; treat a merge as an approval |
+| Planner | Writes the short plan (Section 2.1 or 2A.1) and revises it for findings | Planner | Build the change; confirm its own plan |
+| Coder | Writes the code, ordinary tests and fixes for findings; passes tests, validators and CI before review | Builder | Write or edit a protected gate test (Section 2A.4, 2B.4); review its own work |
+| Documenter | Writes the pull request description, evidence file, maturity register row, pending ledger file and lessons, from the code, the test results and dated live outputs | Builder (documents) | Edit code or tests; fill a maturity state without dated evidence; write a ledger row that decides anything |
+| Reviewer | Confirms the tier and the plan, attacks the diff and the evidence, and posts a verdict. The Security Reviewer is this function in the security pass | Reviewer, Security Reviewer | Be a session that held any other function on the same change |
+
+- **Sessions.** For Tier B and Tier C work one session may hold the orchestrator, planner, coder and
+  documenter functions. For Tier A work the protected-gate roles of Section 2A.4 stay separate from the
+  coder. In every tier, the reviewer function runs in a fresh session (Section 2.3) and the Security
+  Reviewer stays separate from the Reviewer and the coder (Section 2A.2).
+- **Merging.** The orchestrator may merge a Tier B or Tier C pull request when `AGENTS.md` Agent Merges
+  During App Build and rows O89 and O121 allow (Section 2.4), and an app lane pull request under Section
+  2B.7. It is a fresh session that is not the coder of that change. It never merges what the owner alone
+  merges, which includes every Tier A pull request outside the app lane and every deploy pull request. A
+  merge is not an approval.
+- **Review loop.** `docs/governance/review-checklist.md` Section 7 is the orchestrator's loop and lists
+  where it must stop and tell the owner: a stalled session, a moved head, an incomplete verdict, an open
+  material finding after the last pass, and a pass beyond the caps. In the app lane the coder may start the
+  reviewers (Section 2B.5) but still does not collect, rate or relay their findings; a session that is not
+  the coder does that.
+- **Stalled reviewer.** A review session that has posted no verdict two hours after it started, or that
+  ended without one, is stalled. The orchestrator tells the owner and starts no replacement. The owner may
+  mark it failed by a typed message quoted in the pull request; the replacement then takes the same pass and
+  the evidence lists the stalled session. Otherwise it uses up that role's pass (Section 2B.5).
+- **Terms.** Where this guide or `AGENTS.md` says "builder", it means the coder, and where it says
+  "author" of a document, it means the documenter or planner that wrote it. The pass counts, caps and
+  verdict rules of Sections 2, 2A and 2B apply unchanged.
+- **Adding roles.** `AGENTS.md` Agent Roles adds a role only by a binding ledger decision. The
+  orchestrator and documenter functions bind only when the owner merges a ledger row for this change
+  (Section 4, a rule change).
+
 ## 2. Tier B and Tier C work
 
 For Tier B and Tier C work only, this section replaces:
@@ -41,7 +97,8 @@ For Tier B and Tier C work only, this section replaces:
   are the Specified evidence);
 - the build procedure in Universal Build Phase and `docs/build-workflow.md`;
 - the Tier B adversarial plan review before Specified and the Planner-model rule in Agent Roles (the
-  review in step 3 replaces the first, and a short plan has no Planner role); and
+  review in step 3 replaces the first, and the planner function of Section 1A writes the short plan
+  on any approved model); and
 - the review rounds of the Section 14 hardening loop.
 
 It keeps the Section 11 validation order, including adversarial tests for Tier B.
