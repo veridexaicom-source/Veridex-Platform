@@ -1,6 +1,6 @@
 # Lean Operating Guide
 
-**Version:** 1.2 (Section 1A five functions is a draft until its ledger row is merged) · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0), O133 (ratifies O132; Tier A and no freeze, version 1.1) and O142 (app lane, version 1.2) (`docs/evidence/gate-ledger.md`)
+**Version:** 1.3 · **Created:** 2026-10-25 · **Binding records:** ledger rows O132 (Tier B and C, version 1.0), O133 (ratifies O132; Tier A and no freeze, version 1.1), O142 (app lane, version 1.2), O144 and O145 (five functions, document tiers and the checklist tier) and O146 (Sessions, Start note and Close report, version 1.3) (`docs/evidence/gate-ledger.md`)
 **In force:** from the owner's merge of the pull request that adds row O133, which ratifies row O132, until the
 activation of a standard version that replaces this guide or 2027-01-31 23:59 UTC, whichever comes first.
 
@@ -56,16 +56,23 @@ authorizes, and no function grants, carries or relays an owner authorization (`A
 
 | Function | Does | `AGENTS.md` role | Must not |
 |---|---|---|---|
-| Orchestrator | Sets the tier (Section 1), splits the work, starts the other functions' sessions with their briefs, tracks passes, findings and verdicts, and merges as the Merging bullet below allows | none (coordination) | Code, review or approve its own change; summarize, rate or rewrite a finding; start a pass beyond the caps; treat a merge as an approval |
+| Orchestrator | Sets the tier (Section 1), splits the work, starts the other functions' sessions with their briefs (the coder's session may also set the tier and start the reviewers), runs Ready, Collect, Return, the pass-cap check and Close of the review loop as a session that is not the author of the change, tracks passes, findings and verdicts, and merges as the Merging bullet below allows | none (coordination) | Code, review or approve its own change; collect, rate or relay the verdicts of a change it authored; summarize, rate or rewrite a finding; start a pass beyond the caps; treat a merge as an approval |
 | Planner | Writes the short plan (Section 2.1 or 2A.1) and revises it for findings | Planner | Build the change; confirm its own plan |
 | Coder | Writes the code, ordinary tests and fixes for findings; passes tests, validators and CI before review | Builder | Write or edit a protected gate test (Section 2A.4, 2B.4); review its own work |
 | Documenter | Writes the pull request description, evidence file, maturity register row, pending ledger file and lessons, from the code, the test results and dated live outputs | Builder (documents) | Edit code or tests; fill a maturity state without dated evidence; write a ledger row that decides anything |
 | Reviewer | Confirms the tier and the plan, attacks the diff and the evidence, and posts a verdict. The Security Reviewer is this function in the security pass | Reviewer, Security Reviewer | Be a session that held any other function on the same change |
 
-- **Sessions.** For Tier B and Tier C work one session may hold the orchestrator, planner, coder and
-  documenter functions. For Tier A work the protected-gate roles of Section 2A.4 stay separate from the
-  coder. In every tier, the reviewer function runs in a fresh session (Section 2.3) and the Security
-  Reviewer stays separate from the Reviewer and the coder (Section 2A.2).
+- **Sessions.** For Tier B and Tier C work one session may hold the planner, coder and documenter
+  functions. The coder's session may set the tier and start the reviewers in every tier, including Tier A
+  outside the app lane, posting the Start note of the review checklist (Section 7).
+  Ready, Collect, Return, the pass-cap check and Close are held by a session that is not the author of the
+  change under review (the planner for a plan pass, the coder for code) and held no other function on it, in
+  every tier; for a Tier C change reviewed on the pull request the merging session does this unless it wrote
+  that review, in which case only the owner merges it. For Tier A work the protected-gate roles of Section 2A.4 stay separate
+  from the coder. In every tier, the reviewer function runs in a fresh session (Section 2.3) and the Security
+  Reviewer stays separate from the Reviewer and the coder (Section 2A.2). The Start note, the Close report and
+  the session IDs are self-attestation (the accepted residual of Section 2B): they make a gap visible to the
+  owner at merge and do not prove independence.
 - **Merging.** The orchestrator may merge a Tier B or Tier C pull request when `AGENTS.md` Agent Merges
   During App Build and rows O89 and O121 allow (Section 2.4), and an app lane pull request under Section
   2B.7. It is a fresh session that is not the coder of that change. It never merges what the owner alone
@@ -73,9 +80,10 @@ authorizes, and no function grants, carries or relays an owner authorization (`A
   merge is not an approval.
 - **Review loop.** `docs/governance/review-checklist.md` Section 7 is the orchestrator's loop and lists
   where it must stop and tell the owner: a stalled session, a moved head, an incomplete verdict, an open
-  material finding after the last pass, and a pass beyond the caps. In the app lane the coder may start the
-  reviewers (Section 2B.5) but still does not collect, rate or relay their findings; a session that is not
-  the coder does that.
+  material finding after the last pass, and a pass beyond the caps. In every tier the coder's session may
+  start the reviewers and post the Start note (Section 2B.5 for the app lane) but does not collect, rate or relay their
+  findings; a session that is not the author of the change under review and held no other function on it does
+  that and posts the Close report.
 - **Stalled reviewer.** A review session that has posted no verdict two hours after it started, or that
   ended without one, is stalled. The orchestrator tells the owner and starts no replacement. The owner may
   mark it failed by a typed message quoted in the pull request; the replacement then takes the same pass and
@@ -84,8 +92,8 @@ authorizes, and no function grants, carries or relays an owner authorization (`A
   "author" of a document, it means the documenter or planner that wrote it. The pass counts, caps and
   verdict rules of Sections 2, 2A and 2B apply unchanged.
 - **Adding roles.** `AGENTS.md` Agent Roles adds a role only by a binding ledger decision. The
-  orchestrator and documenter functions bind only when the owner merges a ledger row for this change
-  (Section 4, a rule change).
+  orchestrator and documenter roles are added by rows O144 and O145; the Sessions, Start note and Close
+  report rules by row O146.
 
 ## 2. Tier B and Tier C work
 
