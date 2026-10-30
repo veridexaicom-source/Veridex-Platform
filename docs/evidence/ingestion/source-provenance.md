@@ -4,7 +4,7 @@
 | --- | --- |
 | Deliverable | D3 of the Enterprise Ingestion Service plan; evidence for EG1 |
 | Proof class | static |
-| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D2 and D3"; no agent review recorded. Authorship of the source stays `ASSUMED` until confirmed in writing. |
+| Status | `APPROVED` by Daniel Gessel (`gesseld`) on 2026-10-02, by explicit reply "Approve D2 and D3"; no agent review recorded. Authorship of the source is owner-stated, by the owner's typed messages of 2026-10-30 recorded in ledger row O147; it binds when the owner merges pull request 773. |
 | Depends on | D2 (`reuse-matrix.md`) |
 
 ## Pinned source
@@ -35,7 +35,7 @@ The blob prefixes below are the first 12 characters of each blob SHA.
 | Finding | Label |
 | --- | --- |
 | Commits touching the service: 24 by `caribrefresh-source <caribrefresh@gmail.com>`, 10 by CI bots (`ci-bot@entrepeai.com`, `ci@entrepeai.com`) (`git shortlog -sne`). No other human author. | `VERIFIED` <!-- provider-drift-ok: read-only source platform reference, nothing deployed there --> |
-| The service code is therefore authored by the repository owner, who is also the Veridex owner. The commit email matches the owner's account, and many commits carry `Co-Authored-By: Claude` trailers (see `phase-is-1/entry-conditions.md`, section 4). | `ASSUMED`; the owner still has to confirm authorship and reuse rights in writing |
+| The service code is therefore authored by the repository owner, who is also the Veridex owner. The commit email matches the owner's account, and many commits carry `Co-Authored-By: Claude` trailers (see `phase-is-1/entry-conditions.md`, section 4). | Owner-stated: on 2026-10-30 the owner typed that the owner authored or wrote all code in the source repository and gave permission for all agents to reuse it (ledger row O147, pull request 773). Not a legal finding. |
 | The repository's `LICENSE.txt` is a Business Source License text naming Terraform as the Licensed Work. It does not describe a license for the service code. | `VERIFIED` (first 15 lines read) |
 | The service carries no license file of its own. | `VERIFIED` (tree listing) |
 | Third-party Go dependencies (17 direct, 48 indirect) are all under permissive licenses: Apache-2.0, MIT, BSD-3-Clause or ISC. None is copyleft or source-available. Audited 2026-10-26; see "Dependency license audit" below. | `VERIFIED` (license files read from module copies that match the pinned `go.sum`) |
@@ -164,7 +164,7 @@ These modules carry extra license files below their root. All are permissive:
 
 ### What this audit does not cover
 
-- Who wrote the service code and who may reuse it. That stays `ASSUMED` until the owner confirms it in writing (see "Ownership and license").
+- Who wrote the service code and who may reuse it. That is owner-stated in ledger row O147 (pull request 773); it is not a legal finding and does not cover third-party code (see "Ownership and license").
 - Any module or version that the new `go.mod` adds or changes. Those are checked when `go.sum` is regenerated (import precondition 5).
 
 ## Import preconditions (all must hold before any code is ported)
