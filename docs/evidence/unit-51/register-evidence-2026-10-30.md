@@ -39,7 +39,7 @@ read in this session (see Section 3).
 ### 2.2 Coded
 
 - Source: `services/auth-service/` (Go service, migrations, Dockerfile). First commit `538fac8b`
-  (2026-09-24, "port auth-service verbatim from k3s-ha 2f269e8a"), hardened in `107281e3` (2026-09-24).
+  (2026-09-24, the verbatim port of the service from the source platform), hardened in `107281e3` (2026-09-24).
 - CI: `.github/workflows/auth-service.yml` runs vet, unit and integration tests with `-race` against real
   PostgreSQL 16, Redis 7 (plain and TLS) and Mailpit, then publishes the image to GHCR by digest. Latest run on
   `main`: success, 2026-10-26, commit `ee6301c8` (PR #761),
