@@ -38,7 +38,7 @@ The blob prefixes below are the first 12 characters of each blob SHA.
 | The service code is therefore authored by the repository owner, who is also the Veridex owner. The commit email matches the owner's account, and many commits carry `Co-Authored-By: Claude` trailers (see `phase-is-1/entry-conditions.md`, section 4). | `ASSUMED`; the owner still has to confirm authorship and reuse rights in writing |
 | The repository's `LICENSE.txt` is a Business Source License text naming Terraform as the Licensed Work. It does not describe a license for the service code. | `VERIFIED` (first 15 lines read) |
 | The service carries no license file of its own. | `VERIFIED` (tree listing) |
-| Licenses of third-party Go dependencies (17 direct, listed below) have not been audited. | `UNKNOWN` |
+| Third-party Go dependencies (17 direct, 48 indirect) are all under permissive licenses: Apache-2.0, MIT, BSD-3-Clause or ISC. None is copyleft or source-available. Audited 2026-10-26; see "Dependency license audit" below. | `VERIFIED` (license files read from module copies that match the pinned `go.sum`) |
 | `internal/handler/swaggerui/` vendors a third-party bundle with no recorded license. | `VERIFIED` (listing); rejected below |
 
 ## Direct Go dependencies (`go.mod` at the pin)
@@ -51,10 +51,129 @@ The blob prefixes below are the first 12 characters of each blob SHA.
 `go.temporal.io/api v1.43.0`, `go.temporal.io/sdk v1.31.0`,
 `golang.org/x/sync v0.22.0`, `golang.org/x/time v0.3.0`.
 
+## Dependency license audit (2026-10-26)
+
+| Field | Value |
+| --- | --- |
+| Scope | Every module in `go.mod` at the pin: 17 direct and 48 indirect, 65 in all. The Go standard library, the container base image (D79) and the rejected `swaggerui/` bundle are not in scope |
+| Role | Builder, Claude Code (`claude-opus-5-5`), 2026-10-26. This is evidence, not an approval; the D2 and D3 approval of 2026-10-02 is unchanged |
+| Result | All 65 modules are under permissive licenses. No GPL, LGPL, AGPL, MPL, Business Source License, SSPL or Commons Clause text was found in any module |
+| Label | `VERIFIED` |
+
+### Method
+
+1. `go.mod` and `go.sum` were taken from the pin with `git show <pin>:services/ingestion-service/go.mod` (and `go.sum`).
+2. In an empty folder holding only those two files, `GOPROXY=off GOWORK=off go mod verify` printed `all modules verified`. Go 1.26.4 checked every module copy in the local module cache against the pinned `go.sum`, and nothing was downloaded.
+3. For each module, the license file at the module root was read and classified by its text. The first 12 characters of its SHA-256 are in the table.
+4. Each module was also searched for license files in subdirectories, and its license files and `.go` files were searched for copyleft and source-available license names.
+
+### Totals
+
+| License | Modules |
+| --- | ---: |
+| MIT | 26 |
+| Apache-2.0 (6 of them with a BSD-3-Clause section for code from the Go authors) | 21 |
+| BSD-3-Clause | 15 |
+| ISC | 2 |
+| MIT and Apache-2.0, split by file (`gopkg.in/yaml.v3`) | 1 |
+| Total | 65 |
+
+### Licenses in subdirectories
+
+These modules carry extra license files below their root. All are permissive:
+
+- `github.com/klauspost/compress`: BSD-3-Clause (`s2/`, `snappy/`, `internal/snapref/`, `internal/lz4ref/`), Apache-2.0 (`gzhttp/`), MIT (`snappy/xerial/`, `zstd/internal/xxhash/`, `s2/cmd/internal/`). Its root `LICENSE` lists the same split.
+- `github.com/prometheus/client_golang` (`internal/github.com/golang/gddo/`), `go.temporal.io/api` (`internal/protojson/`) and `github.com/grpc-ecosystem/grpc-gateway/v2` (`internal/casing/`): BSD-3-Clause.
+
+### What the licenses require
+
+- Every license requires that its copyright notice and license text go with any copy of the code or binary that leaves our hands.
+- Apache-2.0 also requires that a module's `NOTICE` file go with it. Seven modules have one: `prometheus/client_golang`, `redis/rueidis`, `prometheus/client_model`, `prometheus/common`, `prometheus/procfs`, `google.golang.org/grpc` and `gopkg.in/yaml.v3`.
+- No license requires releasing our own source code.
+- Follow-up for the image build (D79): put the dependency license and `NOTICE` texts into the image (for example `/licenses`), generated from the final `go.sum`. This is not needed to import the code.
+
+### Modules
+
+| Module | Version | Use | License | Root license file (SHA-256 prefix) | NOTICE |
+| --- | --- | --- | --- | --- | --- |
+| `github.com/go-chi/chi/v5` | `v5.2.1` | direct | MIT | `LICENSE` `a2d51b7515ac` |  |
+| `github.com/google/uuid` | `v1.6.0` | direct | BSD-3-Clause | `LICENSE` `0a8d61ed3cbf` |  |
+| `github.com/jackc/pgx/v5` | `v5.10.0` | direct | MIT | `LICENSE` `467f95e074fe` |  |
+| `github.com/kelseyhightower/envconfig` | `v1.4.0` | direct | MIT | `LICENSE` `5304237e73ac` |  |
+| `github.com/lestrrat-go/jwx/v2` | `v2.1.3` | direct | MIT | `LICENSE` `0c4868a07b1c` |  |
+| `github.com/prometheus/client_golang` | `v1.20.5` | direct | Apache-2.0 | `LICENSE` `c71d239df917` | `NOTICE` |
+| `github.com/redis/rueidis` | `v1.0.54` | direct | Apache-2.0 | `LICENSE` `283ea6cc2997` | `NOTICE` |
+| `github.com/sony/gobreaker` | `v1.0.0` | direct | MIT | `LICENSE` `bf90fa34643c` |  |
+| `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp` | `v0.58.0` | direct | Apache-2.0 | `LICENSE` `c71d239df917` |  |
+| `go.opentelemetry.io/otel` | `v1.44.0` | direct | Apache-2.0 (with a BSD-3-Clause section for Go-authored code) | `LICENSE` `1ae07514be1d` |  |
+| `go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc` | `v1.44.0` | direct | Apache-2.0 (with a BSD-3-Clause section for Go-authored code) | `LICENSE` `1ae07514be1d` |  |
+| `go.opentelemetry.io/otel/sdk` | `v1.44.0` | direct | Apache-2.0 (with a BSD-3-Clause section for Go-authored code) | `LICENSE` `1ae07514be1d` |  |
+| `go.opentelemetry.io/otel/trace` | `v1.44.0` | direct | Apache-2.0 (with a BSD-3-Clause section for Go-authored code) | `LICENSE` `1ae07514be1d` |  |
+| `go.temporal.io/api` | `v1.43.0` | direct | MIT | `LICENSE` `d7706f28d144` |  |
+| `go.temporal.io/sdk` | `v1.31.0` | direct | MIT | `LICENSE` `e54f1257fb65` |  |
+| `golang.org/x/sync` | `v0.22.0` | direct | BSD-3-Clause | `LICENSE` `911f8f578293` |  |
+| `golang.org/x/time` | `v0.3.0` | direct | BSD-3-Clause | `LICENSE` `2d36597f7117` |  |
+| `github.com/beorn7/perks` | `v1.0.1` | indirect | MIT | `LICENSE` `0db7c9ebb371` |  |
+| `github.com/cenkalti/backoff/v5` | `v5.0.3` | indirect | MIT | `LICENSE` `5c0476add4c3` |  |
+| `github.com/cespare/xxhash/v2` | `v2.3.0` | indirect | MIT | `LICENSE.txt` `f566a9f97bac` |  |
+| `github.com/davecgh/go-spew` | `v1.1.1` | indirect | ISC | `LICENSE` `1b93a317849e` |  |
+| `github.com/decred/dcrd/dcrec/secp256k1/v4` | `v4.3.0` | indirect | ISC | `LICENSE` `480be5fb1be0` |  |
+| `github.com/facebookgo/clock` | `v0.0.0-20150410010913-600d898af40a` | indirect | MIT | `LICENSE` `4a45268602cb` |  |
+| `github.com/felixge/httpsnoop` | `v1.0.4` | indirect | MIT | `LICENSE.txt` `8108e14b5cb2` |  |
+| `github.com/go-logr/logr` | `v1.4.3` | indirect | Apache-2.0 | `LICENSE` `b40930bbcf80` |  |
+| `github.com/go-logr/stdr` | `v1.2.2` | indirect | Apache-2.0 | `LICENSE` `c71d239df917` |  |
+| `github.com/goccy/go-json` | `v0.10.3` | indirect | MIT | `LICENSE` `a707cd425201` |  |
+| `github.com/gogo/protobuf` | `v1.3.2` | indirect | BSD-3-Clause | `LICENSE` `3f571768c0ba` |  |
+| `github.com/golang/mock` | `v1.6.0` | indirect | Apache-2.0 | `LICENSE` `cfc7749b96f6` |  |
+| `github.com/grpc-ecosystem/go-grpc-middleware` | `v1.4.0` | indirect | Apache-2.0 | `LICENSE` `332c4f0a1a65` |  |
+| `github.com/grpc-ecosystem/grpc-gateway/v2` | `v2.29.0` | indirect | BSD-3-Clause | `LICENSE` `a15b1d1b1689` |  |
+| `github.com/jackc/pgpassfile` | `v1.0.0` | indirect | MIT | `LICENSE` `adb1663fda03` |  |
+| `github.com/jackc/pgservicefile` | `v0.0.0-20240606120523-5a60cdf6a761` | indirect | MIT | `LICENSE` `fc505773403f` |  |
+| `github.com/jackc/puddle/v2` | `v2.2.2` | indirect | MIT | `LICENSE` `2d50e98a4900` |  |
+| `github.com/klauspost/compress` | `v1.17.9` | indirect | BSD-3-Clause (root); Apache-2.0 for `gzhttp/`; MIT for some subdirectories | `LICENSE` `0d9e582ee4bf` |  |
+| `github.com/lestrrat-go/blackmagic` | `v1.0.2` | indirect | MIT | `LICENSE` `b9b5b03485eb` |  |
+| `github.com/lestrrat-go/httpcc` | `v1.0.1` | indirect | MIT | `LICENSE` `d5c8d4935994` |  |
+| `github.com/lestrrat-go/httprc` | `v1.0.6` | indirect | MIT | `LICENSE` `4f4b72f6680d` |  |
+| `github.com/lestrrat-go/iter` | `v1.0.2` | indirect | MIT | `LICENSE` `d5c8d4935994` |  |
+| `github.com/lestrrat-go/option` | `v1.0.1` | indirect | MIT | `LICENSE` `b9b5b03485eb` |  |
+| `github.com/munnerz/goautoneg` | `v0.0.0-20191010083416-a7dc8b61c822` | indirect | BSD-3-Clause | `LICENSE` `aa1376b9bc5d` |  |
+| `github.com/nexus-rpc/sdk-go` | `v0.1.0` | indirect | MIT | `LICENSE` `77b9d9cba009` |  |
+| `github.com/pborman/uuid` | `v1.2.1` | indirect | BSD-3-Clause | `LICENSE` `0a8d61ed3cbf` |  |
+| `github.com/pmezard/go-difflib` | `v1.0.0` | indirect | BSD-3-Clause | `LICENSE` `2eb550be6801` |  |
+| `github.com/prometheus/client_model` | `v0.6.1` | indirect | Apache-2.0 | `LICENSE` `c71d239df917` | `NOTICE` |
+| `github.com/prometheus/common` | `v0.55.0` | indirect | Apache-2.0 | `LICENSE` `c71d239df917` | `NOTICE` |
+| `github.com/prometheus/procfs` | `v0.15.1` | indirect | Apache-2.0 | `LICENSE` `c71d239df917` | `NOTICE` |
+| `github.com/robfig/cron` | `v1.2.0` | indirect | MIT | `LICENSE` `8f6505814787` |  |
+| `github.com/segmentio/asm` | `v1.2.0` | indirect | MIT | `LICENSE` `e2a78de21d6d` |  |
+| `github.com/stretchr/objx` | `v0.5.2` | indirect | MIT | `LICENSE` `b2663894033a` |  |
+| `github.com/stretchr/testify` | `v1.11.1` | indirect | MIT | `LICENSE` `f8e536c1c7b6` |  |
+| `go.opentelemetry.io/auto/sdk` | `v1.2.1` | indirect | Apache-2.0 | `LICENSE` `c71d239df917` |  |
+| `go.opentelemetry.io/otel/exporters/otlp/otlptrace` | `v1.44.0` | indirect | Apache-2.0 (with a BSD-3-Clause section for Go-authored code) | `LICENSE` `1ae07514be1d` |  |
+| `go.opentelemetry.io/otel/metric` | `v1.44.0` | indirect | Apache-2.0 (with a BSD-3-Clause section for Go-authored code) | `LICENSE` `1ae07514be1d` |  |
+| `go.opentelemetry.io/proto/otlp` | `v1.10.0` | indirect | Apache-2.0 | `LICENSE` `c71d239df917` |  |
+| `golang.org/x/crypto` | `v0.54.0` | indirect | BSD-3-Clause | `LICENSE` `911f8f578293` |  |
+| `golang.org/x/exp` | `v0.0.0-20231127185646-65229373498e` | indirect | BSD-3-Clause | `LICENSE` `2d36597f7117` |  |
+| `golang.org/x/net` | `v0.56.0` | indirect | BSD-3-Clause | `LICENSE` `911f8f578293` |  |
+| `golang.org/x/sys` | `v0.47.0` | indirect | BSD-3-Clause | `LICENSE` `911f8f578293` |  |
+| `golang.org/x/text` | `v0.40.0` | indirect | BSD-3-Clause | `LICENSE` `911f8f578293` |  |
+| `google.golang.org/genproto/googleapis/api` | `v0.0.0-20260526163538-3dc84a4a5aaa` | indirect | Apache-2.0 | `LICENSE` `cfc7749b96f6` |  |
+| `google.golang.org/genproto/googleapis/rpc` | `v0.0.0-20260526163538-3dc84a4a5aaa` | indirect | Apache-2.0 | `LICENSE` `cfc7749b96f6` |  |
+| `google.golang.org/grpc` | `v1.81.1` | indirect | Apache-2.0 | `LICENSE` `cfc7749b96f6` | `NOTICE.txt` |
+| `google.golang.org/protobuf` | `v1.36.11` | indirect | BSD-3-Clause | `LICENSE` `4835612df009` |  |
+| `gopkg.in/yaml.v3` | `v3.0.1` | indirect | MIT and Apache-2.0 (split by file) | `LICENSE` `d18f6323b71b` | `NOTICE` |
+
+### What this audit does not cover
+
+- Who wrote the service code and who may reuse it. That stays `ASSUMED` until the owner confirms it in writing (see "Ownership and license").
+- Any module or version that the new `go.mod` adds or changes. Those are checked when `go.sum` is regenerated (import precondition 5).
+
 ## Import preconditions (all must hold before any code is ported)
 
 1. D2 and this document are approved by Daniel Gessel.
-2. Dependency licenses are audited and recorded (`UNKNOWN` above).
+2. Dependency licenses are audited and recorded. Met on 2026-10-26 for the
+   versions at the pin (see "Dependency license audit"). If the new `go.mod`
+   adds a module or changes a version, re-check that module's license before
+   the import.
 3. The Go module path is rewritten. Every import and `go.mod` carry the old
    `k3s-ha` module path, which the repository's required provider-drift lint <!-- provider-drift-ok: read-only source platform reference, nothing deployed there -->
    rejects.
