@@ -81,6 +81,8 @@ Each gate needs three roles: a specification owner (the owner, by approving this
 
 ## Owner decisions and authorizations
 
+**OD-2 to OD-9 decided 2026-10-31, recorded 12:11 UTC:** the owner typed "follow recommendations on OD-2 to OD-9" in an interactive turn of the planner session (quoted in the PR 781 comment). Each of those bullets below is decided as its recommendation. This is not a plan approval and authorizes nothing. Still owed, by the owner: the OD-2 key and its custody ledger row, the OD-7 lane-exclusion pull request, and the OD-9 acceptance row, which goes in a ledger pending file with the approval, not in this plan.
+
 - **OD-1 Grant authority. Decided 2026-10-31 12:09 UTC: offline signature.** The owner typed "Approve OD-1" in an interactive turn of the planner session, in reply to the question whether grants are made by an owner-signed key and not by a WebAuthn ceremony (quoted in the PR 781 comment). It decides this one option only and approves nothing else. Alternative not taken: a per-request WebAuthn ceremony on an API route, which needs a client that does not exist and brings PS12, PS20, PS25 and PR30 back in full (annex section 7).
 - **OD-2 Key custody.** The owner generates the hardware-held key and records its fingerprint in a credential-custody ledger row. The plan names no key material or custody place.
 - **OD-3 Roles.** Recommended: only `scan-exception-approver` now (D107 needs it). The other two wait for checklist item 14 and the second human.
