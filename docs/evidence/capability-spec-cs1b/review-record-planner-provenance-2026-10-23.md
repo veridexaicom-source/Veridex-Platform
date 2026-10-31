@@ -19,8 +19,12 @@
 | 2.5.0 | `004bdb3b` | Same session | `claude-opus-5-5` |
 | 3.0.0 | `5fc6549a` | Same session; CS-1b-A after the split of row O124; review pass Seq 7 verified the model from the session transcript (939 `claude-opus-5-5` entries, 2 harness `<synthetic>`, no other model) | `claude-opus-5-5` |
 | 3.1.0 | `f2328ee7` | Same session | `claude-opus-5-5` |
+| 3.2.0 | `3ee450c8` | Same session; review pass Seq 11 verified the model from the session transcript (1006 `claude-opus-5-5` entries, 2 harness `<synthetic>`, no other model; it names `3ee450c8`) | `claude-opus-5-5` |
+| 3.3.0 | The commit on PR #723 that adds this row | New planner session: Claude Code subagent `agent-a04a66c954eaa1d21`, Planner role, started at the owner's request by reviewer session `c9935f72-6a46-4549-b162-8609c64fd170` (which ran review pass Seq 11); not session `f83b1812-609e-4542-a50b-3d3113ee5c80` | `claude-opus-5-5` |
 
-The session identifier is the Claude Code session that ran the planning work; its transcript is held by the harness on the owner's workstation, not in the repository.
+Ruling 1 below was made for session `f83b1812-609e-4542-a50b-3d3113ee5c80`. Revision 3.3.0 is planned by a different session, so the ruling does not vouch for it; the next Full Context Review confirms that session's model from the subagent's transcript, held under the parent session's folder.
+
+Each session identifier is the Claude Code session that ran the planning work; each transcript is held by the harness on the owner's workstation, not in the repository.
 
 ## Ruling
 
