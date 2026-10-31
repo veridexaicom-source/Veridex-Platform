@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Plan | `AOG-1`, version 0.2, DRAFT. Authorizes nothing. |
+| Plan | `AOG-1`, version 0.3, DRAFT. Authorizes nothing. |
 | Tier | A. It replaces `AGENTS.md` and `docs/operating-guide.md`, changes authorization and merge rules, and adds a ledger row. Outside the app lane. |
-| Author | Documenter and coder, Claude Code (`claude-sonnet-5-5`, then `claude-opus-5-5`). |
+| Author | Planner function for the plan passes (lean guide 1A), Claude Code (`claude-sonnet-5-5`, then `claude-opus-5-5`). |
 | Owner decisions | `owner-decisions-2026-10-31.md` in this folder. |
 
 ## What changes and why
@@ -55,17 +55,20 @@ Stage 1 checks are reviewer re-runs of each scenario against the text. Stage 2 a
 3. CI (owner OK before push, draft 10.6): `.github/CODEOWNERS`, `.github/scripts/classify-ci-changes.sh`, `.github/workflows/ci.yml`, `.github/workflows/pr-governance.yml`.
 4. Entry points and adapters: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/commands/build-phase.md`, `.claude/skills/veridex-gate/SKILL.md`, `.codex/skills/build-phase/SKILL.md`, `.kilo/command/build-phase.md`, `.kilocode/workflows/build-phase.md`.
 5. Governance documents that cite them: `docs/governance/review-checklist.md`, `docs/governance/agent-entry-points.md`, `docs/governance/artifact-authority.md`, `docs/build-workflow.md` (retire or keep, B.25), `docs/plan-and-phase-standard.md`.
-6. `agent-skills/` is vendored and is a descendant file set (1.2.1). It is checked, not rewritten.
+6. Lessons, templates and profiles that cite the old texts: `scripts/lint-agent-lessons.py`, `agent-lessons/README.md`, `docs/evidence/ledger-pending/README.md` (cites `owner-approval-` records, which 5.8 retires), `docs/templates/plan-approval-record.md`, `docs/templates/plan-and-closure-template-v6.md`, `docs/governance/agent-team-execution-profile-v6.md`.
+7. `agent-skills/` is vendored and is a descendant file set (1.2.1). It is checked, not rewritten.
+8. Found with `git grep -liE 'operating guide|operating-guide|AGENTS\.md'`. Stage 2 re-runs it on its own base.
 
 ## Adoption gate (testable)
 
 1. A source table maps every rule of `AGENTS.md` 2.1 (Sections 0 to 16, Governing Decisions, Agent Merges) and of the lean guide 1.3 (Sections 1 to 5) to a guide point or to an Annex B removal. A reviewer checks that no rule is unmapped.
 2. Row O141 and `scripts/check-app-lane-paths.py` are in that table, compared line by line with Section 9.
-3. Every required CI check passes on the Stage 2 head, including the rewritten contract checks.
+3. The table also lists every binding ledger row that names `AGENTS.md`, the lean guide or `docs/governance/review-checklist.md`, and says whether the adoption row supersedes it. No row may outrank the guide and contradict it.
+4. Every required CI check passes on the Stage 2 head, including the rewritten contract checks.
 
 ## Owner authorizations needed
 
-1. Stage 1: plan approval, as one A-item naming this plan and its full SHA (guide 2A.3 today).
+1. Stage 1: plan approval under lean guide 2A.3, which is in force: the owner's own typed message names this plan and its full 40-character SHA and says it is approved. A bare "yes" does not count.
 2. Stage 2: the owner merges the PR (O89), and the owner merges the ledger row.
 3. The Annex A loop: the owner confirms its preconditions with an authorization naming the evidence (A.30).
 
