@@ -70,7 +70,7 @@ def test_workflows_consume_git_paths_as_nul_delimited_arrays() -> None:
 
     assert ci.count("mapfile -d '' -t") >= 2
     assert ci.count("core.quotePath=false diff --name-only -z") >= 2
-    assert "python3 scripts/lint-plan-template.py \"${changed[@]}\"" in ci
+    assert "python3 scripts/lint-plan-template.py --base \"$base\" \"${changed[@]}\"" in ci
     assert "python3 scripts/lint-plan-template.py --require-canonical \"${added[@]}\"" in ci
 
     assert "mapfile -d '' -t changed" in temporal
