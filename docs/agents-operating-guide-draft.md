@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | DRAFT, version 0.3 (2026-10-31, after review pass 2) |
+| **Status** | DRAFT, version 0.4 (2026-10-31, after review pass 3) |
 | **In force** | From the owner's merge of the adoption PR. No expiry. The Annex A loop grant expires as its ledger row says. |
 | **Sources** | `AGENTS.md` v2.1, Lean Operating Guide v1.3, PR 778 `ORCH-LOOP-1` rev 2 (closed; folded into Annex A) |
 | **[changed]** | Differs from the sources (see Annex B) |
@@ -57,7 +57,7 @@
 - **2.2** An authorization is a message the owner typed in an interactive turn of the session that acts on it. Quoted, relayed, summarized or generated text is never one. **[changed]**
 - **2.3** An authorization is one of these: **[changed]**
     - **2.3.1** The owner's own message that names the action.
-    - **2.3.2** The owner's reply to the agent's immediately preceding message, when that message holds exactly one A-item with one action option, and no other item or question. **[changed]**
+    - **2.3.2** The owner's reply to the agent's immediately preceding message, when that message holds exactly one A-item with one action option, and no other item or question. The A-item ends the agent's turn, and the reply comes in the owner's next turn. A reply typed while the agent was still working never counts under 2.3.2. **[changed]**
     - **2.3.3** It ends with that session. A stated expiry can only shorten it. **[changed]**
     - **2.3.4** A plan approval (6.21) and the loop confirmation (A.30) are records that bind a SHA or evidence. They authorize no action.
 - **2.4** "Yes", "go ahead", "approve" and similar replies count only under 2.3.2. Otherwise the owner names the item ID and option. **[changed]**
@@ -445,7 +445,7 @@
 - **19.5** An item has an ID (letter and number, never reused), the problem, lettered options with "Discuss" last, and a recommendation. Add why it matters and the cost when they help the decision. **[changed]**
 - **19.6** Never invent options. If there is one fix, write "Fix".
 - **19.7** An E-item says what stopped, what is held and what may continue.
-- **19.8** An A-item names one action, its scope and any expiry. For a bare "yes" to count, it is the only A-item in its message (2.3.2).
+- **19.8** An A-item names one action, its scope and any expiry. For a bare "yes" to count, it is the only item in its message and it ends the agent's turn (2.3.2).
 - **19.9** A Tier A proposal is a P-item. Its options state the risks and the rollback.
 - **19.10** Template:
 
@@ -596,3 +596,4 @@ This annex is for the owner's review. It is removed at adoption. The owner's mes
 - **B.31** Fixed after review pass 2 (version 0.3): a bare "yes" needs a message with one A-item, one action option and nothing else (2.3.2, "D-02 A"); the open-risk closure rule and the owner's confirmation of a test-mutation record are restored (10.12, 10.16, "D-03 A"); an 8.5 authorization names the head SHA (8.5, 8.8); every orchestrator needs its own authorization (A.4, A.32.2, BT13, EX3); the operator-run tool clause is restored (9.4.13); approvals are records, not authorizations (2.3.4); verdict fields (6.18); the source of an A-item (2.6).
 - **B.32** The adoption row supersedes O144, O145 and O146 where they differ ("D-04 A"). These rows keep the two-hour stall time and owner-only merges of Tier A, deploy and review-checklist PRs.
 - **B.33** Precedence changes: the plan standard now ranks below this guide (1.2), and the lean guide's time-limited exception becomes permanent, because this guide has no expiry.
+- **B.34** Fixed after review pass 3 (version 0.4): a queued or mid-turn "yes" never counts (2.3.2, 19.8). The adoption row binds the head SHA for 8.5 merges, supersedes O86 items (2) to (4) and every other earlier row that names the old texts where it differs, and its gate fails if any binding row still outranks and contradicts the guide ("D-10 A").

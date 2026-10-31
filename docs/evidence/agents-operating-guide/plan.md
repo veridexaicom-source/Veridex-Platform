@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Plan | `AOG-1`, version 0.3, DRAFT. Authorizes nothing. |
+| Plan | `AOG-1`, version 0.4, DRAFT. Authorizes nothing. |
 | Tier | A. It replaces `AGENTS.md` and `docs/operating-guide.md`, changes authorization and merge rules, and adds a ledger row. Outside the app lane. |
 | Author | Planner function for the plan passes (lean guide 1A), Claude Code (`claude-sonnet-5-5`, then `claude-opus-5-5`). |
 | Owner decisions | `owner-decisions-2026-10-31.md` in this folder. |
