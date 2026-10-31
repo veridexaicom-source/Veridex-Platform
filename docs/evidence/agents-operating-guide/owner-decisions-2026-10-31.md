@@ -21,3 +21,4 @@ Record only. These quotes are not authorizations (draft 2.2). They show what the
 | 2.3 rewrite | "D-05 A" |
 | 1.3, 6.22, 9.1.1, 10.3, 12.4.1, 19 (external review fixes) | "D-06 A" |
 | Annex A (PR 778 folded in and closed) | "we are going close 778 and it is totally composed in this document" |
+| 2.2, 1.3, 6.22 (a quoted or relayed "yes" never authorizes; reverses part of "remove thes") | "D-08 A" (answering D-08 after review pass 1) |

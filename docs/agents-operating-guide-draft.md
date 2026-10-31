@@ -563,7 +563,7 @@ This annex is for the owner's review. It is removed at adoption. The owner's mes
 - **B.2** Merged: seven roles into five functions; two precedence lists into one.
 - **B.3** Shortened: app-lane path and SQL keyword lists. The check script still enforces the exact patterns.
 - **B.4** After review pass 1, Sections 10, 11, 15 and 17 keep every source rule. Changed in them: 10.11 follows Section 2. Sections 16 and 18 are shortened in wording only.
-- **B.5** The owner removed three Section 2 points on 2026-10-31. Review pass 1 (R1-01, S1-01) showed this let a quoted authorization be reused across sessions. Version 0.2 puts the substance back in 2.2, 3.3.2 and 6.22. This needs the owner's decision (see the Response note on the PR).
+- **B.5** The owner removed three Section 2 points on 2026-10-31. Review pass 1 (R1-01, S1-01) showed this let a quoted authorization be reused across sessions. Version 0.2 puts the substance back in 2.2, 3.3.2 and 6.22. The owner decided to keep that fix ("D-08 A").
 - **B.6** Decided and relaxed: 2.3 accepts the owner's own message naming the action, or a "yes" to the agent's immediately preceding message when it holds one A-item. Every authorization ends with its session. A.4 and 10.11 follow Section 2; 10.11 keeps its own 24-hour revert deadline.
 - **B.7** Changed: the stall time in 3.15 is 45 minutes. The lean guide and PR 778 say two hours.
 - **B.8** Changed: 5.1 limits the short plan to Tier A and B. Tier C needs one line (5.1.1).
