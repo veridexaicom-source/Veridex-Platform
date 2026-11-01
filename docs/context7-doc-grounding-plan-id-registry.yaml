@@ -1,0 +1,122 @@
+schema: 1
+plan: DOC-GROUNDING-PLAN
+scopes: [DG]
+entries:
+  - id: D.DG.1
+    title: Insert-only 4.0.0 candidate and gating (withdrawn)
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: withdrawn
+    alias_of: D1
+  - id: D.DG.2
+    title: Event chain schema, validator and tests
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: D2
+  - id: D.DG.3
+    title: Workflow, pins, CI routing and ownership checks
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: D3
+  - id: D.DG.4
+    title: Grounding review procedure and fixtures
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: D4
+  - id: D.DG.5
+    title: Historical dry run
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: D5
+  - id: D.DG.6
+    title: One-Builder pilot
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: D6
+  - id: D.DG.7
+    title: Two-Builder pilot with handoff
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: D7
+  - id: D.DG.8
+    title: Orchestrator dry run
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: D8
+  - id: D.DG.9
+    title: Activation pull request of 0.8.4 (withdrawn)
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: withdrawn
+    alias_of: D9
+  - id: D.DG.10
+    title: Activation of the Researcher role and research obligation
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+  - id: EG.DG.1
+    title: Exit Gate of Insert-only 4.0.0 candidate and gating (withdrawn)
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: withdrawn
+    alias_of: EG1
+  - id: EG.DG.2
+    title: Exit Gate of Event chain schema, validator and tests
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: EG2
+  - id: EG.DG.3
+    title: Exit Gate of Workflow, pins, CI routing and ownership checks
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: EG3
+  - id: EG.DG.4
+    title: Exit Gate of Grounding review procedure and fixtures
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: EG4
+  - id: EG.DG.5
+    title: Exit Gate of Historical dry run
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: EG5
+  - id: EG.DG.6
+    title: Exit Gate of One-Builder pilot
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: EG6
+  - id: EG.DG.7
+    title: Exit Gate of Two-Builder pilot with handoff
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: EG7
+  - id: EG.DG.8
+    title: Exit Gate of Orchestrator dry run
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
+    alias_of: EG8
+  - id: EG.DG.9
+    title: Exit Gate of Activation pull request of 0.8.4 (withdrawn)
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: withdrawn
+    alias_of: EG9
+  - id: EG.DG.10
+    title: Exit Gate of Activation of the Researcher role and research obligation
+    scope: DG
+    claimed_by: docs/context7-doc-grounding-plan.md
+    status: active
