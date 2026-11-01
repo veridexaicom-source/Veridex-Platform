@@ -12,7 +12,84 @@ nothing and authorizes nothing. A Reviewer must re-check it, not trust it.
   (differs; the draft's Annex B item or the owner decision is named), **Removed** (not carried; the Annex B
   item is named), **Gap** (not carried and not listed in draft Annex B; see section 6, F-items).
   Annex B means the draft's Annex B; it is not in the installed guide. B.n is item n.
-- Point numbers are those of the installed `AGENTS.md`, which equal the draft's.
+- Point numbers in sections 1 to 8 are those of guide v0.4, the text installed by PR 785. The install PR puts v0.6 at
+  `AGENTS.md`; section 0 maps every v0.4 point number to its v0.6 number. Read the other sections through it.
+
+## 0. Guide v0.4 to v0.6 point numbers (install PR)
+
+Written by the Coder function of the install build. The install PR puts guide v0.6 (`guide-v0.6-draft.md`, with the
+`[changed]` tags, the banner and the 10.16 placeholder removed) at `AGENTS.md`. Sections 1 to 8 below still map the
+old texts to v0.4 point numbers. This section gives the v0.6 number of every v0.4 point whose number or place moved.
+A v0.4 point not named here keeps its number, and its rule is the v0.6 point of that number except where the line
+"Rule changed in v0.6" applies (the full list of reworded rules is `install-required-points.md`, section 2, and
+`change-log.md`, B.35 to B.62). I did not rewrite sections 1 to 8: a mapping table plus a check that every cited number
+exists was enough.
+
+| v0.4 point | v0.6 point | Note |
+|---|---|---|
+| 2.3.3 | 2.9 | Duration of an authorization |
+| 2.3.4 | 2.11, 6.22 | Plan approval is a record that authorizes no action; the loop confirmation half dropped with A.30 |
+| 2.7 | 2.7.2 | New 2.7 is the general recording rule |
+| 3.3.1 to 3.3.5 | `closed-plan-loop.md` A.3, A.4, A.6, A.8; 3.3 | Loop duties of the Orchestrator moved to the loop file |
+| 3.3.6, 3.3.7 | 3.3.1, 3.3.2 | |
+| 3.12 | 3.12, 3.12.1 | Tier A reviewers are started only by the Orchestrator or the owner |
+| 6.1 | 6.5, 7.11 | Rule changed in v0.6: Section 6 was rewritten |
+| 6.2, 6.3, 6.5 | 6.6, 6.7 and the Section 6 table | Tier C and Tier B reviews |
+| 6.4 | 6.7, 6.7.1 | Security relevance |
+| 6.6, 6.7 | 6.4, 6.8 | Tier A plan and build reviews |
+| 6.8 | removed; 6.9 | The automatic third pass is gone (B.36) |
+| 6.9 | 6.9 | |
+| 6.15 | 6.11.5 | |
+| 6.16 | 6.15 | |
+| 6.17 | 6.16 | |
+| 6.18 | 6.17 | |
+| 6.19 | 6.18 | |
+| 6.20 | 6.19 | New 6.20 is the plan version label |
+| 7.2 to 7.4, 7.6 | removed; 7.5 | Test roles are no longer separate (B.38, R-02, S-07) |
+| 7.5 | 7.5 | Rule changed in v0.6: the Coder may write protected tests |
+| 7.7 to 7.9 | 7.3, 7.6 | |
+| 7.10 | 7.8 | Validation order |
+| 7.11 | 7.3, 7.7.2 | Rule changed in v0.6: adversarial tests are required for Tier A only |
+| 7.12 | 7.13 | Released migrations are immutable |
+| 7.13 | 7.14 | Pin versions |
+| 9.4.1 to 9.4.13 | `app-lane-procedures.md` section 1 | Text carried verbatim (checked below) |
+| 9.11.2 to 9.11.4 | `app-lane-procedures.md` section 2 | Verbatim |
+| 9.12.4.1 to 9.12.4.5 | `app-lane-tests.md` | One table row per lane folder |
+| 9.16.4 to 9.16.6 | `app-lane-procedures.md` section 3 | Verbatim |
+| 9.17.1 to 9.17.7 | `app-lane-procedures.md` section 4 | Verbatim |
+| 10.12.6, 10.12.7 | 10.12 | Folded in |
+| 12.14.1 to 12.14.5 | 12.14 | One sentence |
+| 15.1 to 15.6, 15.9, 15.10 | 15.1 and `docs/platform-facts.md` | Platform facts moved to a Tier B file |
+| 15.7 | 15.3 | |
+| 15.8 | 15.4 | |
+| 15.11 | 15.5 | |
+| A.2, A.3, A.6 to A.18, A.31 to A.35 | A.1 and `closed-plan-loop.md` A.2 to A.9 | Loop rules shortened and moved (B.40, B.61) |
+| A.4, A.5 | A.1, 2.8 | |
+| A.19 to A.29 | `closed-plan-loop.md` A.10 | The bypass tests, exercises and checker script (A.20 to A.29) are no longer required; the checker is optional |
+| A.30 | removed | No standing grant of the loop: each use needs a scoped authorization (A.1, 2.8) |
+
+The rules new in v0.6 have no v0.4 number: 2.7.1, 2.8 to 2.8.4, 2.10, 3.12.1, 3.15.1, 3.15.2, 3.16, 4.12 to 4.12.3,
+5.3.1, 5.6.1, 6.1.1, 6.7.1, 6.11.1 to 6.11.5, 6.20, 7.7.1 to 7.7.4, 7.14, 8.11, 9.15.1, 13.9, 16.12, 18.10, 19.17.
+
+Reproducible checks (Python, repository root). Check 1: every `AGENTS.md` point cited in the "v0.6 point" column
+above exists. Check 2: the lane review duties and the other moved lines of the v0.4 text appear verbatim in
+`docs/governance/app-lane-procedures.md`. The Coder ran both on the install head; both passed.
+
+    import re
+    guide = open("AGENTS.md", encoding="utf-8").read()
+    ids = set(re.findall(r"^ *- \*\*([0-9A][0-9A-Za-z.]*)\*\*", guide, re.M))
+    me = open("docs/evidence/agents-operating-guide/adoption-source-table.md", encoding="utf-8").read()
+    section0 = me[me.index("## 0. "):me.index("\n## 1. ")]
+    cited = set()
+    for row in re.findall(r"^\| [^|]+ \| ([^|]+) \|", section0, re.M):
+        loop_file = "closed-plan-loop.md" in row  # its A.n numbers belong to that file, not to the guide
+        row = re.sub(r"`[^`]*`( (?:section [0-9]|A[.][0-9]+ to A[.][0-9]+)| A[.][0-9, A.]+)?", "", row)
+        for part in re.split(r",|;| and ", row):
+            part = part.strip()
+            if re.fullmatch(r"[0-9A][0-9A-Za-z.]*", part) and not (loop_file and part.startswith("A.") and part != "A.1"):
+                cited.add(part)
+    missing = sorted(c for c in cited if c not in ids)
+    assert not missing, missing
 
 ## 1. What the install changed in the draft text
 
