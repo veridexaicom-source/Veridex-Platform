@@ -122,7 +122,7 @@ Every difference, with its direction.
 
 | # | Step | Go | SQL | Direction and effect |
 | --- | --- | --- | --- | --- |
-| 1 | NFKC | `norm.NFKC` (`golang.org/x/text` v0.37.0) | `normalize(x, NFKC)` with PostgreSQL's own Unicode data | Same algorithm. Different Unicode data versions could differ for code points added or changed between versions. Checked equal on every assigned code point here (PG 16.15 against x/text v0.37.0). **The production PostgreSQL version is UNKNOWN**; `meta_server_version_num` prints it. A production Postgres older than Unicode 15.0 could miss a newer compatibility mapping into ASCII: an under-count, for code points assigned after that version. Not expected for role names; the reviewer should compare the printed version |
+| 1 | NFKC | `norm.NFKC` (`golang.org/x/text` v0.37.0) | `normalize(x, NFKC)` with PostgreSQL's own Unicode data | Same algorithm. Different Unicode data versions could differ for code points added or changed between versions. No result differed on any assigned code point tried here (PG 16.15 against x/text v0.37.0, section 6 check h). **The production PostgreSQL version is UNKNOWN**; `meta_server_version_num` prints it. A production Postgres older than Unicode 15.0 could miss a newer compatibility mapping into ASCII: an under-count, for code points assigned after that version. Not expected for role names; the reviewer should compare the printed version |
 | 2 | Remove default-ignorable code points | `Cf`, `Other_Default_Ignorable_Code_Point` and `Variation_Selector` from Go's `unicode` tables (Unicode 15.0.0, Go 1.26.4 here; the Dockerfile builds with go1.26.8, `ASSUMED` the same tables) | A regular-expression character class generated from the same tables | Exact for Unicode 15.0.0. Same Unicode-version caveat as step 1 for the Go side |
 | 3 | Case fold | `cases.Fold()` (full Unicode case folding) | ASCII `A`-`Z` by `translate()`, plus U+00DF and U+1E9E to `ss`. No other folding; `lower()` is not used, so the result does not depend on the database locale | SQL leaves non-ASCII capitals unfolded (for example U+00C0 stays, Go gives U+00E0): 98,217 of 1,412,462 test strings differ in normalized text. It cannot change any result, because every name compared is ASCII lowercase: no test string whose Go form is ASCII differs in SQL (0 of 1,412,462), and no predicate differs in either direction (section 6, check h). Direction: none found |
 | 4 | Trim | `strings.TrimSpace` (`unicode.IsSpace`) | Regular-expression class of the same 25 code points, anchored at both ends | Exact |
@@ -140,7 +140,7 @@ This is a guide for the owner's decision, not a decision.
 2. Blockers to settle first: any of `system_role_*_exists` is 0, or `system_superadmin_active_direct_holder_users` is 0.
 3. `roles_tenant_reserved_name` > 0 or `roles_tenant_platform_scope_name` > 0: the `*_direct_holder_users` values are the users OD-1 asks the owner to accept losing access. Naming the rows needs a separate authorization; S1 cannot.
 4. `permissions_refused_by_r2*_rows` > 0 and the cross-tenant counts > 0 size the grants that vanish at deploy.
-5. Zero in all the above and the three existence keys at 1 means S1 found nothing for the deploy to change.
+5. Zero in all the above and the three existence keys at 1 means S1 found nothing in the categories it counts for the deploy to change.
 
 ## 5. Evidence: test environment
 
