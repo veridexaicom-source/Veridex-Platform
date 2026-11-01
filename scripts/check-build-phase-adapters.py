@@ -42,13 +42,13 @@ STATES = (
 )
 
 STANDARD_SHA256 = "afe658f512d4489c0d77d655820fc54af0fe4bf2388fb0e6118f0ed046d1d2d5"
-# AGENTS.md is the agents operating guide (plan AOG-1); pinning it makes an edit to the guide an owner-merged change to this checker.
-AGENTS_SHA256 = "319c3307bfce099aa2d64e4ad2449e0ce351c53c61255f635991b2297a241b1f"
+# AGENTS.md is the agents operating guide (plan AOG-1, version 3.0); pinning it makes an edit to the guide an owner-merged change to this checker.
+AGENTS_SHA256 = "b7133548f925e530b54859ee2ec3c1a67ccde33c047941f0caa3c7ad7c498024"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.
 BUNDLE_VALIDATOR = "scripts/validate-plan-standard-v6.py"
-BUNDLE_VALIDATOR_SHA256 = "0a0315140e07ce7bfc1c81696aec31e9becc3f27c70537b861b8cc885e93ef66"
+BUNDLE_VALIDATOR_SHA256 = "0faaa34597f49c9189aa518193b9e85e53361b91b7ee44db85c9017fef9ef557"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
 SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
