@@ -39,7 +39,7 @@ Attack the plan, do not proofread it. Report each attack and its result (held or
   tested revision, UTC window, commands, result and limitations.
 
 Security Reviewer: also attempt a bypass of each security-controlling path the plan touches
-([guide 6.6][guide-2a]).
+([guide 3.8][guide-1a]).
 
 ## 3. Reviewing code
 
@@ -64,14 +64,15 @@ One pull request comment per pass:
 - **Header:** role, session ID (labelled "from the Start note" or "from the worktree or agent name" when the
   reviewer cannot see its own), tier (confirmed, and that the short plan covers the change: the Specified
   evidence of [guide 12.5][guide-12]), security-relevant (yes or no; when unsure, yes), the full head SHA,
-  the changed-path list checked, the brief verbatim.
+  the changed-path list checked, a statement that its session wrote no part of the change ([guide 6.17][guide-2]),
+  the brief verbatim.
 - **Findings,** most severe first. Each has: an ID never reused (`R1-03` or `S1-03`: R for Reviewer or S for
   Security Reviewer, the pass number, then a number); a severity of high, medium, low or info
   ([standard 7][std-7], [guide 6.11 and 6.12][guide-2a]); a reproducible failure scenario (required for high and
   medium; if you cannot reproduce it, mark it UNCONFIRMED); file and line; and how to confirm the fix (the
   scenario to re-run, or a named test). A finding about security, authorization, tenancy, secrets, data loss
   or a high-risk trigger (guide 10.1) is at least medium, and an UNCONFIRMED finding rated high blocks until the owner
-  accepts it ([guide 6.14 and 6.15][guide-2a]).
+  accepts it ([guide 6.11.5 and 6.12][guide-2a]).
 - **Attacks tried** and their results, **what was checked and found clean,** and counts per severity.
 - **Not reviewed:** anything you could not read in full, such as a diff too large for one session. Say so
   and list it; never substitute a summary for reading it.
@@ -81,15 +82,15 @@ One pull request comment per pass:
 A later pass is a new session with the same brief and the new head SHA. Close a finding with its own evidence: re-run its failure
 scenario on the new head and show the safe result, or show a named test that failed before the fix and passes
 on this head. "The author did what I asked" is not a closure. Then read `git diff <earlier head>..<head>` for
-weaknesses the fix added, and the whole change where the guide requires a full pass ([guide 6.7 and 9.11][guide-2a]).
+weaknesses the fix added, and the whole change where the guide requires a full pass ([guide 6.8 and 9.11][guide-2a]).
 If a material finding is still open after the last pass, the coder stops and tells the owner
-([guide 6.17][guide-2]).
+([guide 6.9 and 6.16][guide-2]).
 
 ## 6. Efficiency
 
 - The builder (for a plan, its author) passes every check before review; a failing check is not a review
-  ([guide 6.1][guide-2]).
-- Reviewer and Security Reviewer start together on one head commit ([guide 6.6 and 9.11][guide-2a]),
+  ([guide 6.5][guide-2]).
+- Reviewer and Security Reviewer start together on one head commit ([guide 6.8 and 9.11][guide-2a]),
   except the late start of Section 7 step 2. No push while they run: a push makes their verdicts stale ([standard 7][std-7]).
 - One batch per pass: every finding in the one verdict ([guide 6.11][guide-2a]).
 - No reviewer writes the fix. The builder (or plan author) does, and reads the verdict on the pull request
@@ -100,7 +101,8 @@ If a material finding is still open after the last pass, the coder stops and tel
 Work moves from plan to review to fix and back to review through the pull request, never through anyone's
 account of it. The orchestrator is the function of [guide 3][guide-1a], not the Agent-Team profile of
 `docs/build-workflow.md`: it adds no authority and no review duty. One session may hold the planner, coder and documenter functions for Tier B and C. The coder's session may
-set the tier and start the reviewers in every tier, including Tier A outside the app lane, and posts the Start
+set the tier and start the reviewers in Tier B and C ([guide 3.12.1][guide-1a]); in Tier A, including the app lane,
+only the orchestrator or the owner starts them ([guide 3.12][guide-1a]). Whoever starts them posts the Start
 note. Ready, Collect, Return, the pass-cap check of Repeat and Close are run by a
 session that is not the author of the change under review (the planner for a plan pass, the coder for code)
 and held no other function on it (Reviewer, Security Reviewer, gate-test implementer, documenter, planner,
@@ -113,16 +115,16 @@ independence, and they do not detect selective starting by omission, or relay or
 starter (accepted in row O146).
 
 1. **Ready.** Confirm the head SHA is the committed plan or code, a tier is stated, and every check that
-   applies has run and passed on that SHA ([guide 6.1][guide-2]). CI skips draft pull requests. If a check
+   applies has run and passed on that SHA ([guide 6.5][guide-2]). CI skips draft pull requests. If a check
    is missing or failing, hand that item back to the builder. A tier change after the first pass (a reviewer
-   may raise it, and a material finding in a Tier C review moves it to Tier B) returns here under the new
+   may raise it, and a material finding in a Tier C review that establishes higher-tier risk moves it to Tier B, [guide 6.6][guide-2]) returns here under the new
    tier: passes already used count against the new tier's cap for the same kind of pass (plan passes against
    plan passes, code passes against code passes), merge is held until the new tier's steps are met, and only
    an owner decision row lowers a tier ([guide 4.8][guide-1]).
 2. **Start.** Start the roles the tier needs together, each a new session with the Section 1 brief. Start
    both for Tier A, the app lane and any Tier B change to a process or governance document. For another
    Tier B change start the Reviewer; its verdict says whether the change is security-relevant (when unsure it
-   is), and on yes start a Security Reviewer on the same head before Close ([guide 6.3 and 6.4][guide-2]). The
+   is), and on yes start a Security Reviewer on the same head before Close ([guide 6.7 and 6.7.1][guide-2]). The
    orchestrator never decides that a change is not security-relevant. Only the pull request number, the head
    SHA and the role cross. Whoever starts review sessions posts a **Start note** on the pull request before
    the verdicts: the author's session ID and each session started (ID, role, head SHA). A late start adds a
@@ -143,9 +145,9 @@ starter (accepted in row O146).
    up, and the owner decides whether the push waits. Findings in that stale verdict stay open until closed
    under step 6.
 5. **Repeat.** After the builder pushes, record the new head and go back to step 1, unless the next pass
-   would pass the cap: Tier B and C, one review and one confirmation of the fixes ([guide 6.2 to 6.5][guide-2]); Tier A,
-   a first and a final pass per role for code, with a third on the triggers of guide 6.8, and two for a plan
-   ([guide 6.6 to 6.8][guide-2a]); app lane, the same first, final and third passes ([guide 9.11][guide-2b]).
+   would pass the cap: Tier B and C, one review and one confirmation of the fixes ([guide 6.6 and 6.7][guide-2]); Tier A,
+   an initial review and one confirmation per role, for a plan and for code, with no automatic third pass
+   ([guide 6.8 and 6.9][guide-2a]); app lane, the same initial review and confirmation ([guide 9.11][guide-2b]).
    A pass beyond the cap needs the owner's authorization ([guide 6.9][guide-2a]): stop and tell the owner.
 6. **Close.** Close needs a verdict from every role the tier needs, and from the Security Reviewer once the
    Reviewer says security-relevant yes or leaves it unclear. When each role's last verdict names the current
@@ -156,9 +158,9 @@ starter (accepted in row O146).
    links every verdict posted unchanged on the pull request. A started session with no posted
    verdict makes the report incomplete (it still counts as a pass). A material finding closes only by a fix
    and a later pass of the role that raised it, never by a session of the same pass; a replacement for a
-   stalled session may close findings of earlier passes, not of its own pass ([guide 6.16][guide-2b]). When a
+   stalled session may close findings of earlier passes, not of its own pass ([guide 6.15][guide-2]). When a
    material finding is still open after the last pass the tier allows, stop and tell the owner
-   ([guide 6.17][guide-2]).
+   ([guide 6.9 and 6.16][guide-2]).
 
 From plan to build (Tier A outside the app lane), check that the pull request or plan file records the
 owner's reply to the approval A-item in full, with the agent's message, their UTC times and the session,
@@ -168,7 +170,7 @@ one. A plan changed after approval goes back to step 1 ([guide 6.22][guide-2a]).
 
 The orchestrator never summarizes, rates or rewrites a finding, tells a reviewer what was fixed, edits the
 change, accepts a risk, lowers a severity or tier, or carries an owner authorization
-([guide 2 and 3.3.2][glossary]). It may merge only from a fresh session that is not the coder, as guide 8 allows,
+([guide 2 and 3.3.1][glossary]). It may merge only from a fresh session that is not the coder, as guide 8 allows,
 and that list is the limit: a Tier A pull request outside the app lane, a deploy pull request and the other
 pull requests of guide 8.5 need the owner's authorization naming the pull request and its full head SHA,
 and it never merges one it coded ([guide 8.2 and 8.5][guide-1a]). It

@@ -33,7 +33,7 @@ Historical evidence files are not edited.
 
 | Old citation | Now in `AGENTS.md` |
 | --- | --- |
-| Plans and Phases | Sections 5 and 6; the plan standard applies only where the guide is silent (1.2) |
+| Plans and Phases | Sections 5 and 6; the plan standard applies where the guide does not address the point (1.2) |
 | Agent Roles Are Tool-Neutral | Section 3, and 2.1 for the owner |
 | Governing Decisions | Section 13; plan approval is 6.21 and 6.22 |
 | Agent Merges During App Build | Section 8, and 9.12 for the app lane |
@@ -42,21 +42,21 @@ Historical evidence files are not edited.
 | Shared Agent Lessons | 18.1 to 18.3 |
 | Section 0 Precedence | 1.2, 1.4 and 1.5 |
 | Section 1 Evidence Standard | 12.12 |
-| Section 2 Critical Platform Constraints | Section 15 |
+| Section 2 Critical Platform Constraints | Section 15 and `docs/platform-facts.md` |
 | Section 3 Tool Triggers | `.claude/CLAUDE.md` only |
-| Section 4 Core Engineering Principles | 14.6 and 14.7 (GitOps, IIR), 10.7 to 10.18 (mutations), 7.12 (migrations) |
+| Section 4 Core Engineering Principles | 14.6 and 14.7 (GitOps, IIR), 10.7 to 10.18 (mutations), 7.13 (migrations) |
 | Section 5 Layered Ownership | 14.1 to 14.5 |
 | Section 6 Approved Stack | 16.1 to 16.6 |
 | Section 7 Data Plane Constraints | 16.7 to 16.11 |
-| Section 8 Security and Multi-Tenancy | 17.1 to 17.3, 7.7 to 7.9, 10.15 |
-| Section 9 Reliability and Disaster Recovery | 17.4 to 17.6, 15.7, 15.8 |
+| Section 8 Security and Multi-Tenancy | 17.1 to 17.3, 7.3, 7.6, 10.15 |
+| Section 9 Reliability and Disaster Recovery | 17.4 to 17.6, 15.3, 15.4 |
 | Section 10 Observability and Status Claims | 12.11 |
-| Section 11 Change Workflow | 14.8 to 14.12, 7.10, 7.11, 12.13 |
+| Section 11 Change Workflow | 14.8 to 14.12, 7.7, 7.8, 12.13 |
 | Section 12 High-Risk Operations | Sections 10 and 11 |
 | Section 13 Kubernetes Governance | 17.7 and 17.8 |
 | Section 14 Response Contract | Section 19; tiers and security-controlling paths are 4.2 and 4.3 |
-| Section 15 Prohibited | 18.4 to 18.9, 17.3, 15.7, 17.6 |
-| Section 16 Glossary | Section 2; RPO and RTO are 15.9 |
+| Section 15 Prohibited | 18.4 to 18.9, 17.3, 15.3, 17.6 |
+| Section 16 Glossary | Section 2; RPO and RTO are in `docs/platform-facts.md` (15.1) |
 | Lean guide Sections 1, 1A | Sections 4 and 3 |
 | Lean guide 2 and 2A | Sections 5, 6 and 7 |
 | Lean guide 2B | Section 9 |

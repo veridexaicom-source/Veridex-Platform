@@ -388,7 +388,7 @@ def sql_problems(base: str, paths: list[str]) -> list[str]:
     """Reads each changed SQL file whole at HEAD and at the base, so context lines count too.
 
     An existing file in a migrations folder may not change at all (released migrations are immutable,
-    AGENTS.md 7.12 and 9.4.11). In any other SQL file, every statement with a forbidden token must already
+    AGENTS.md 7.13 and the migration duty in section 1 of docs/governance/app-lane-procedures.md). In any other SQL file, every statement with a forbidden token must already
     exist, word for word, at the base, so rewriting or swapping a statement fails too.
     """
     found = []

@@ -48,8 +48,8 @@ been run and recorded yet (`docs/operations/alert-notification-implementation-st
 first real run is that proof; record it as evidence.
 
 Deleting every pod of a stateful set is a high-risk operation (`AGENTS.md`
-Section 12). The owner performs it, or an agent performs it only as an
-owner-authorized test mutation under `AGENTS.md` Section 4 rule (2) (the owner's
+10.1). The owner performs it, or an agent performs it only as an
+owner-authorized test mutation under `AGENTS.md` 10.10 and 10.11 (the owner's
 own typed message naming the commands, namespace, resource kinds, identity and
 expiry). Record who gave the authorization with the change.
 

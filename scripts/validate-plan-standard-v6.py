@@ -123,10 +123,10 @@ REQUIRED = {
         "Only the owner merges a pull request that adds or changes an approval record,",
     ),
     "agents": (
-        "the plan standard (`docs/plan-and-phase-standard.md`) where this guide is silent",
-        "- **5.8** No 16-section scaffold, registry or approval record file.",
-        "- **6.21** Tier A plan approval: after the plan reviews, the agent in the approving session sends one A-item naming the plan and its full 40-character commit SHA.",
-        "- **6.22** The approval binds that SHA. It approves the plan text and authorizes no action.",
+        "the plan standard (`docs/plan-and-phase-standard.md`) where this guide does not address the point",
+        "- **5.8** No 16-section scaffold or registry. No separate approval record file: approval is recorded in the PR (2.7, 6.21).",
+        "- **6.21** Tier A plan approval follows the required reviews. The agent sends one approval A-item naming the plan, revision label and full 40-character commit SHA, and records the owner's reply under 2.7.",
+        "- **6.22** Plan approval authorizes no execution.",
         "- **12.3** Six states, in order: Specified, Coded, Declared, Reconciled, Running, Verified.",
     ),
 }
