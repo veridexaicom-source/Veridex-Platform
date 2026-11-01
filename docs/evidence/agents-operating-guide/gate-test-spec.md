@@ -24,7 +24,7 @@ approval of plan `AOG-1` (`plan.md`, "Protected gates"); the approver is the Sec
   There is no Annex B. Every point is one line `- **N.N** text` (nested by 4 or 8 spaces). 416 point lines.
   The one fenced block is the template under 19.10, opened by a line that is exactly three backticks and `text`.
 - The manifest has `schema` 2 and the keys `plan`, `parts` (22 entries, all `declared_by` `AOG-1`), `files`
-  (the two CLAUDE.md files), `required_points` (220 entries) and `ledger_rows` (O49, O50 as before). A required
+  (the two CLAUDE.md files), `required_points` (221 entries) and `ledger_rows` (O49, O50 as before). A required
   point is `{id, section, text, replaces}`; `id` is `p` plus the point number; `text` is the whole line,
   indentation included; `replaces` lists old control ids.
 - `scripts/check-agent-contract.py` has the script floor `FLOOR` (point id to section and SHA-256 of the text),
@@ -44,7 +44,7 @@ input, CI wiring, CODEOWNERS coverage). Replace the tests tied to the old text. 
 
 1. **Real repository and CLI.** The check passes; `--write-manifest` is idempotent; an unknown argument gives
    usage and exit 2.
-2. **Deletion, for every required point.** Parametrize over all 220 ids in the manifest. In a scratch copy,
+2. **Deletion, for every required point.** Parametrize over all 221 ids in the manifest. In a scratch copy,
    delete that point's line from `AGENTS.md`: the check fails and the message names the point id (and the part
    hash). Also delete it and run `--write-manifest`: the generator refuses (a required point is missing).
 3. **Weakening, for every required point.** Replace one word of the point's line in `AGENTS.md` and refresh the
@@ -78,7 +78,7 @@ input, CI wiring, CODEOWNERS coverage). Replace the tests tied to the old text. 
    reference-style link; a character reference; a double-backtick span; an odd number of backticks on a line;
    a fence other than a line that is exactly three backticks and `text`; an unclosed template fence; a
    non-ASCII or tab character in the template; a `---` line directly under text or above text; indentation of
-   2, 6 or 12 spaces; a 4-space-indented line that is not a list item; the table rules of the old tests
+   5, 6, 7 or 12 spaces (0 to 3 spaces before a list marker is allowed); a 4-space-indented line that is not a list item; the table rules of the old tests
    (delimiter row, cell count, blank line before and after, hidden cell). The same characters inside a
    single-backtick code span pass. The template fence content may hold `<` and `>`.
 10. **Hashes.** Editing any part without refreshing the manifest fails and names the part. Editing either

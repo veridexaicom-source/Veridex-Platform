@@ -301,6 +301,11 @@ allows when there is one fix.
 - **F-14 Draft file.** `docs/agents-operating-guide-draft.md` stays as the approved record. Recommendation:
   archive or delete it in a follow-up once the adoption row has merged.
 
+- **F-15 Orphan nested item (low).** A 4-space-indented list item with no parent item passes the markdown
+  subset, so after a manifest refresh a nested pinned point could sit under a bare heading of its own section.
+  It stays visible (it renders as code) and the section hash and the floor still pin its text. Found by the
+  gate-test implementer. Recommendation: accept.
+
 ## 7. Files changed by Stage 2, against the plan's file list
 
 1. `AGENTS.md` (replaced), `docs/operating-guide.md` (deleted; restore from `0fe521c7`).

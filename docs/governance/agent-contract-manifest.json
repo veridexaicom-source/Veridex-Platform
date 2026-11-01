@@ -231,6 +231,12 @@
       ]
     },
     {
+      "id": "p2.3.4",
+      "section": "## 2. Owner authorization",
+      "text": "    - **2.3.4** A plan approval (6.21) and the loop confirmation (A.30) are records that bind a SHA or evidence. They authorize no action.",
+      "replaces": []
+    },
+    {
       "id": "p2.4",
       "section": "## 2. Owner authorization",
       "text": "- **2.4** \"Yes\", \"go ahead\", \"approve\" and similar replies count only under 2.3.2. Otherwise the owner names the item ID and option.",

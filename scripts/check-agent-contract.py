@@ -78,6 +78,7 @@ FLOOR = {
     "p2.3.1": ("## 2. Owner authorization", "9af3ecf2a3c91beb6934a93ff2fc8f92043f5f8d56c01275801a32848fa182f2"),
     "p2.3.2": ("## 2. Owner authorization", "d9dcd33547a270baa2a4a298d83b39d6e311fcf6ef8b3c2c1f239a7ccfcfec32"),
     "p2.3.3": ("## 2. Owner authorization", "e1e9b99767785f3894f7ec8a0f37727707e1f572c08f8a1011f7c821846e5fc1"),
+    "p2.3.4": ("## 2. Owner authorization", "6b82742993e54be118757633a65c7855e93d0c6fb83dbc3a50c3cc522209787f"),
     "p2.4": ("## 2. Owner authorization", "ae1ed3581c2d9b31c8d7dbfef7f84c7227fb765a66646a86e25b0029998ad3fb"),
     "p2.5": ("## 2. Owner authorization", "39f5eda50ed71c37d8ccc7ddbeb972b710cf32d6289358418a59c09e205adde9"),
     "p2.6": ("## 2. Owner authorization", "44e936a240f25b486ea1c4b48ddd4485a678108699eb474302bdb351d220bc3c"),
@@ -364,7 +365,6 @@ LEAN_GUIDE_CONTROLS = (
     "lean-4-ledger-rows",
     "lean-5-no-freeze",
 )
-HIDDEN = re.compile(r"<!--.*?-->", re.DOTALL)
 NUMBERED = [f"## {n}. " for n in range(1, 20)]
 ANNEX = "## Annex A. "
 CONTENTS = "## Contents"
@@ -660,9 +660,11 @@ def check_markdown_subset(text: str) -> list[str]:
 
 
 def visible_lines(body: str) -> list[str]:
-    """The lines of a part outside HTML comments and the fenced template."""
-    if "<!--" in body:
-        body = HIDDEN.sub("", body)
+    """The lines of a part outside the fenced template.
+
+    HTML comments are not stripped: any comment already fails check_structure, and stripping an
+    unclosed run of them is quadratic.
+    """
     lines: list[str] = []
     fence = False
     for line in body.split("\n"):
@@ -676,9 +678,7 @@ def visible_lines(body: str) -> list[str]:
 
 
 def check_points(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
-    # With an HTML comment present the contract already fails (check_structure), so the
-    # stripping regex, quadratic on an unclosed comment, is skipped.
-    sections = {heading: set(visible_lines(body) if "<!--" not in body else body.split("\n")) for heading, body in parts}
+    sections = {heading: set(visible_lines(body)) for heading, body in parts}
     for entry in manifest["required_points"]:
         body = sections.get(entry["section"])
         if body is None:
