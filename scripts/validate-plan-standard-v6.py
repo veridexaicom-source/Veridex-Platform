@@ -33,7 +33,7 @@ FILES = {
 }
 # The workflow and AGENTS.md are pinned in check-build-phase-adapters.py, which also pins the standard.
 PINS = {
-    "standard": "a042fcd4879d037904538a69266257e54cc574f9fe65b4dca01995db1ce10b5d",
+    "standard": "afe658f512d4489c0d77d655820fc54af0fe4bf2388fb0e6118f0ed046d1d2d5",
     "archive_7": "f2cb8ffb12ee3654b486775b2327914f9b2067f00a984c174fec698cf1180dbd",
     "archive": "e1c2f98777fe67e6977213b3763e4ac5a8638c87026f676ffb57252264a9b360",
     "archive_5": "41d28f163bbf4d8ead007acceefac6e27b90a094a2fcb7fd013e69b7c54ca242",
@@ -123,17 +123,11 @@ REQUIRED = {
         "Only the owner merges a pull request that adds or changes an approval record,",
     ),
     "agents": (
-        "`docs/plan-and-phase-standard.md` Section 6",
-        "`docs/plan-and-phase-standard.md` Section 10",
-        "loop in Section 7 of `docs/plan-and-phase-standard.md`",
-        "| Planner | Any approved agent running Claude Opus 5.5 (`claude-opus-5-5`) |",
-        "except that the planner runs on Claude Opus 5.5 (the plan standard, Section 1).",
-        "Replies such as \"yes\", \"approve\", \"go ahead\" or \"proceed\" never qualify, whatever question they answer,",
-        "A record whose version, date and time, SHA or blob does not match the plan file at that SHA, or whose SHA is not reachable from main, is not an approval;",
-        "The owner alone merges a pull request that adds or changes an approval record,",
-        "The owner alone also merges a pull request that adds or changes a plan approval record",
-        "An approval record approves the plan text only: it is not an owner authorization under Section 16",
-        "The plan file is not edited at approval:",
+        "the plan standard (`docs/plan-and-phase-standard.md`) where this guide is silent",
+        "- **5.8** No 16-section scaffold, registry or approval record file.",
+        "- **6.21** Tier A plan approval: after the plan reviews, the agent in the approving session sends one A-item naming the plan and its full 40-character commit SHA.",
+        "- **6.22** The approval binds that SHA. It approves the plan text and authorizes no action.",
+        "- **12.3** Six states, in order: Specified, Coded, Declared, Reconciled, Running, Verified.",
     ),
 }
 # 9.0.0 removed the monthly activation limit; text that restores it fails closed.
@@ -282,16 +276,18 @@ def check_ledger(text: dict[str, str], errors: list[str]) -> None:
 
 
 def check_maturity_states(text: dict[str, str], errors: list[str]) -> None:
-    contract = maturity_meanings(section(text["agents"], "## Maturity Register"))
+    """The guide (AGENTS.md 12.3) lists the six states in order; the standard defines each exactly once.
+
+    The guide gives no per-state meanings that the standard could be compared with: 12.5 to 12.8 state
+    what confirms each state, and the guide ranks above the standard (guide 1.2).
+    """
+    listed = "- **12.3** Six states, in order: " + ", ".join(STATES) + "."
+    if listed not in text["agents"].splitlines():
+        errors.append(f"{FILES['agents']}: point 12.3 must list the six maturity states in order, exactly as: {listed}")
     standard = maturity_meanings(section(text["standard"], "## 4. Capability maturity"))
     for state in STATES:
-        if len(contract[state]) != 1:
-            errors.append(f"{FILES['agents']}: the Maturity Register must define {state} exactly once")
-        elif standard[state] != contract[state]:
-            errors.append(
-                f"{FILES['standard']}: Section 4 must define {state} exactly once, word for word as "
-                f"{FILES['agents']} does ({contract[state][0]})"
-            )
+        if len(standard[state]) != 1:
+            errors.append(f"{FILES['standard']}: Section 4 must define {state} exactly once")
 
 
 def check_no_stdlib_shadow(root: Path, errors: list[str]) -> None:
