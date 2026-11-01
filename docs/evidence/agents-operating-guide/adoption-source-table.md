@@ -354,6 +354,7 @@ description for the owner; 6.22 says changed approved text needs a new approval.
 | R1-01, S1-01 (S4-01) | 2.7 now requires the owner's reply verbatim with its UTC time and a statement that it came as a new turn after the agent's turn ended | **Yes: 2.7** |
 | R1-05 (part), S1-04 (F-05) | 10.11 gets the host-scoped and cluster-scoped naming sentence | **Yes: 10.11** |
 | R1-02 | One fence rule for `split`, `visible_lines` and `mask_fences` (open and close only on an exact line), and a template of at most 8 lines | No |
+| R1-02 (follow-up D1, found by the pass-2 test implementer) | A fence-like line inside the template other than the exact closer is refused | No |
 | R1-03, S1-02 | The invisible, control, bidi and non-ASCII character rule runs on the whole text, code spans and fence included | No |
 | R1-05 (rest) | Owner decisions listed (Gap rows, F-16); Annex B.4 correction stated in section 6 | No |
 | S1-03 | Merge order stated as an owner action (the batch PR with the adoption row first or together); 1.1.4 not widened. Alternative for the owner: widen 1.1.4 to every row that names the old texts | No |

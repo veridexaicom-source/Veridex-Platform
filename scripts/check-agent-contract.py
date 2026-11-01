@@ -387,6 +387,7 @@ FENCE_OPEN = "```text"
 FENCE_CLOSE = "```"
 FENCE_MAX_LINES = 8  # the template is 4 lines; a closer that fails to match cannot swallow the rest of the file
 FENCE_LINE = re.compile(r"[\x20-\x7e]*")
+FENCE_LIKE = re.compile(r" {0,3}(?:`{3,}|~{3,})")  # a line GitHub may read as a fence opener or closer
 FENCE_SECTION = "## 19. "  # the checklist template sits in Section 19 (point 19.10)
 FENCE_PLACEHOLDER = "Fenced template line."
 CODE_SPAN = re.compile(r"`[^`\n]+`")
@@ -578,6 +579,11 @@ def mask_fences(text: str) -> tuple[str, list[str]]:
                 in_fence = False
             elif not FENCE_LINE.fullmatch(line):
                 errors.append(f"{AGENTS}:{number}: a line in the fenced template must be plain printable ASCII")
+            elif FENCE_LIKE.match(line):
+                # GitHub ends a fence at an indented or longer run; only the exact closer is allowed, so
+                # no markup after an inexact closer can render as real HTML while we still count it as template.
+                errors.append(f"{AGENTS}:{number}: a fence-like line inside the fenced template must be exactly '{FENCE_CLOSE}'")
+                in_fence = False
             elif number - fence_start > FENCE_MAX_LINES:
                 errors.append(f"{AGENTS}:{fence_start}: the fenced template is longer than {FENCE_MAX_LINES} lines or its closing line is not exactly '{FENCE_CLOSE}'")
                 in_fence = False

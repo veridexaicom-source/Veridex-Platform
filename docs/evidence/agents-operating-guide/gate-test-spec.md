@@ -232,3 +232,26 @@ no test. Pass 1 findings are the Reviewer's R1-xx and the Security Reviewer's S1
   `zero\u200bwidth` and `nbsp\xa0`: these characters are now refused by the whole-text rule before the fence
   rule runs, so the message differs ("not allowed anywhere ... U+XXXX"). Keep the behaviour (refused), change the
   expected message or assert on the code point.
+
+## 11. Spec delta after pass-2 tests (Coder, defect D1 of the pass-2 implementer)
+
+Defect D1: markup after an inexact template closer inside the 8-line limit was not refused. Fixed in
+`scripts/check-agent-contract.py` (`mask_fences`): inside the template, any line that GitHub may read as a fence
+(up to 3 leading spaces and a run of 3 or more backticks or tildes) other than the exact closer is an error
+("a fence-like line inside the fenced template must be exactly ..."), and the fence ends there. The three readers
+(`split`, `visible_lines`, `mask_fences`) may now disagree about where the template ends only for a text that
+`mask_fences` already refuses.
+
+Tests that fail on the head after this fix (17 in the fence group of `tests/test_check_agent_contract.py`,
+run by the Coder with `-k "fence or closer or template or opener"`; the full file was not re-run):
+
+- `test_markup_after_an_inexact_closer_inside_the_eight_line_limit_is_refused` (3 cases, strict xfail now XPASS):
+  remove the xfail marker; the test must pass.
+- `test_an_inexact_closer_leaves_the_template_open_and_a_template_over_eight_lines_is_refused` (3 cases),
+  `test_a_fence_that_is_not_closed_by_exactly_three_backticks_fails` (4 cases) and
+  `test_split_visible_lines_and_mask_fences_agree_on_which_lines_are_in_the_template` (7 cases): they assert the
+  old message or the old agreement. Keep the behaviour under test (refused) and assert on the new message, and
+  limit the agreement test to texts that `mask_fences` accepts.
+- Add: a fence-like line (three backticks plus a space, a leading space, four backticks, three tildes, three
+  leading spaces) inside the template is refused with the new message; the real guide's exact closer still
+  passes; a stray bare closer later in the file does not rescue a hidden-markup line placed before it.
