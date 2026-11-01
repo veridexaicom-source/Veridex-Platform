@@ -1,30 +1,28 @@
 # Agents Operating Guide: change log and adoption checklist
 
-> DRAFT. Moved out of guide v0.6 (Annex B; the guide is now `guide-v0.7-draft.md`) so that the guide has the same shape as the installed text. This file is evidence for the adoption PR, not a rule. The numbers B.1 to B.78 and the historical v0.4 Annex A (H-A) are kept unchanged, so earlier references still resolve. References to guide points use the v0.6 numbering unless a note says otherwise.
+> DRAFT. Moved out of guide v0.6 (Annex B) so that the guide has the same shape as the installed text. This file is evidence for the adoption PR, not a rule. The numbers B.1 to B.61 and the historical v0.4 Annex A (H-A) are kept unchanged, so earlier references still resolve. References to guide points use the v0.6 numbering unless a note says otherwise.
 
 ## Adoption checklist
 
-All open. Nothing here is done by this draft. Items marked (blocker) must be done before the guide is in force; the others may follow.
+All open. Nothing here is done by this draft.
 
-1. (blocker) Revise plan AOG-1 to the v0.7 scope (R-09): no PR 785 install, a Stage 2 that reuses what it can from the 785 branch, an abuse table with v0.7 numbering, and an approval A-item that names the plan SHA and the plan file's blob SHA (6.21, 6.22).
-2. (blocker) Rewrite the pending adoption row (`docs/evidence/ledger-pending/2026-10-31-adopt-combined-operating-guide.md`, R-08, S-12): v0.7 numbering; name every superseded row and item by ID (1.1.4); keep the rows not named; fix gate 7 to match 1.1.4; record the owner decisions of B.62 to B.78 and the standard-conflict vehicle (R-02: either a plan standard activation under its Section 12 or a time-limited exception row). The owner merges it, and it must be on `main` before the adoption PR (1.1.5).
-3. (blocker) Land the floor list first, in its own owner-merged PR, and make `pr-governance.yml` run the base-branch copy of `scripts/check-agent-contract.py` against the PR head (S-10). Both are owner-only (`.github/`, scripts).
-4. (blocker) Install: the v0.7 text at `AGENTS.md`; rewrite `scripts/check-agent-contract.py`, its manifest and tests (the v0.4 gate tests do not fit; R-10: the A-item and E-item templates in 19.10 are three fenced blocks and the check allows one); the pins `AGENTS_SHA256` and `GUIDE_SHA256`; the tests that guard them. Under 7.5 and O141 the protected tests are written by an independent implementer, not by the install author.
-5. (blocker) Add and pin `docs/governance/app-lane-tests.md`, `app-lane-procedures.md`, `closed-plan-loop.md` and `platform-allowlist.md`; add `docs/platform-facts.md`. The lane stays closed until they are present (9.1.2); the loop stays closed without its file (A.1).
-6. (blocker) Update every agent entry point so that none contradicts the installed guide (verify each against `main` at adoption; the list was taken from `origin/main` on 2026-11-01, and the guide names only `AGENTS.md` and `CLAUDE.md` of them):
+- Add and pin the governance files `docs/governance/app-lane-tests.md`, `docs/governance/app-lane-procedures.md`, `docs/governance/closed-plan-loop.md` and `docs/governance/platform-allowlist.md`; add `docs/platform-facts.md`.
+- Add the plan headings to the PR template (5.3) and update `docs/governance/review-checklist.md` Sections 4 and 7 (B.42).
+- Fill the 10.16 cut-off date and list the earlier incident records in the adoption row.
+- Draft the adoption row text so that 1.1.4 and the O141 exemption match it, and decide the Qdrant, Meilisearch, Memgraph and Ollama stack row (16.12).
+- Rewrite `scripts/check-agent-contract.py`, its manifest and the pins (`AGENTS_SHA256`, `GUIDE_SHA256`); the PR 785 check refuses templates over 8 lines, so confirm 19.10.
+- Decide whether `docs/build-workflow.md` stays (B.25).
+- Update every agent entry point so that none contradicts the installed guide (verify each against `main` at adoption; this list was taken from `origin/main` on 2026-11-01, and the v0.6 guide names only `AGENTS.md` and `CLAUDE.md` of them):
     - `.claude/CLAUDE.md`: its redirect table cites the old `AGENTS.md` section numbers; rewrite or retire it.
     - `CLAUDE.md`: confirm its imports still resolve.
     - `.codex/config.toml` and `.codex/skills/build-phase/SKILL.md`.
-    - `.kilo/command/build-phase.md`, `.kilocode/workflows/build-phase.md` and `.kilocode/mcp.json`. The build-phase adapters point at `docs/build-workflow.md`, so they follow the decision in item 8 (B.25).
+    - `.kilo/command/build-phase.md`, `.kilocode/workflows/build-phase.md` and `.kilocode/mcp.json`. The build-phase adapters point at `docs/build-workflow.md`, so they follow the decision above (B.25).
     - `docs/governance/agent-entry-points.md`: its table and its lessons paragraph cite `AGENTS.md` sections.
     - `agent-lessons/README.md`: the guide names only `INDEX.md`; confirm the lessons rules (18) match and `scripts/lint-agent-lessons.py` still passes.
     - `agent-skills/AGENTS.md`, `agent-skills/CLAUDE.md` and `agent-skills/docs/agents.md`: descendant files, which rank below the guide (1.2.1); confirm none permits more than the guide.
     - Any harness adapter found later (Cursor, Copilot, Gemini or others): none exists on `main` today.
     - Run `scripts/check-build-phase-adapters.py --strict` and `scripts/check-agent-contract.py` after the changes, and list the results in the adoption PR.
-7. (blocker) Review: a fresh Reviewer and Security Reviewer confirm the v0.7 head and the install PR (6.8, 6.9). The reviewers are started by the owner, not by the sessions that wrote the fixes (3.12, 3.13).
-8. Add the plan headings to the PR template (5.3) and update `docs/governance/review-checklist.md` Sections 4 and 7 (B.42). Decide whether `docs/build-workflow.md` stays (B.25).
-9. Decide the Qdrant, Meilisearch, Memgraph and Ollama stack row (16.12; it fails closed until decided).
-10. List the earlier incident records in the adoption row for 10.16.
+- Run the fresh Reviewer and Security Reviewer passes (6.8) and obtain the owner's approval of the changed scope (6.22, B.43).
 
 ## Change log: changes from the sources (draft only)
 
@@ -39,7 +37,7 @@ This section is for the owner's review and is removed from the installed guide a
 - **B.7** Changed: the stall time in 3.15 is 45 minutes. The lean guide and PR 778 say two hours.
 - **B.8** Changed: 5.1 limits the short plan to Tier A and B. Tier C needs one line (5.1.1).
 - **B.9** Decided: owner-only merging is removed. Agents may merge under 8.4. Every Tier A PR outside the lane, and the PRs in 8.5.2 to 8.5.4, also need an authorization typed in the merging session. Updated in v0.5 (owner decision): from the adoption PR's merge, this guide prevails over a binding ledger row where it is looser, including O89 and O121; a looser row still applies (1.1.4).
-- **B.10** Kept from O89: merge conditions 8.6 to 8.10, and agent-merged ledger rows are records only (13.7). Corrected in v0.7 (B.66): v0.6 had dropped three O89 conditions; 8.6 restores them.
+- **B.10** Kept from O89: merge conditions 8.6 to 8.10, and agent-merged ledger rows are records only (13.7).
 - **B.11** Loosened app lane: protected-gate tests only when a gate is touched (9.9, 9.10). A third pass needs no owner reason (9.11). An agent may merge a lane PR with an accepted finding after the acceptance row merges (9.13). Either reviewer decides unclear scope; if they disagree it is out (9.5).
 - **B.12** Loosened: 9.16 needs a Security Reviewer only for migrations or auth, tenancy, TLS, token or secrets paths; the provenance checks stay (9.16.3 to 9.16.6). 9.12.3 asks for required checks, not every check; the merger's own path check, the governance lane check and the per-folder test jobs stay (9.12.1, 9.12.2, 9.12.4).
 - **B.13** Unchanged in the app lane after review pass 1: 9.2 to 9.4 (every guide 2B.1 and 2B.2 item), 9.7, 9.11.1 to 9.11.5 (the 2B.5 review duties) and 9.15.
@@ -190,24 +188,3 @@ The following text is superseded proposed design material, not operative require
     - **H-A.34.5** Raising a severity needs a `reason`. A reviewer who sees a closed defect return uses `reopens`.
 - **H-A.35** Cost bound per loop: at most 12 reviewer agents (10 plus 2 replacements) and 5 planner agents.
 
-### B.62 to B.78 — Version 0.7: fixes for review pass 1 (2026-11-01)
-
-The findings are in `review-v0.6-pass1-2026-11-01.md`. The fixes below were written by the orchestrator session that did not write v0.6, and have not been reviewed. The owner chose "Fix, then adopt" on 2026-11-01. Where a fix narrows an earlier owner decision (B.6, B.9, B.32, B.34) it is marked OWNER-NARROWED; the owner may reject any of these.
-
-- **B.62** R-01, S-01. 1.1.4 rewritten. A binding row stays unless the adoption row names it and the item; unnamed differences take the stricter reading. 1.1.5 and 1.2 follow. OWNER-NARROWED: the v0.5 decision that the guide prevails where looser.
-- **B.63** R-04, S-02. 13.7: a row binds only on the owner's merge plus the owner's typed message naming the row ID. The "8.9 line" test is removed.
-- **B.64** S-03, R-05, S-06. 8.12 and 8.5: the owner merges control-path, guide, plan-approval, deploy and harness-file PRs (8.5.2 to 8.5.5) and every ledger-row PR. Agents still merge Tier B, C, lane and other Tier A PRs under 8.4 and 8.5.1. OWNER-NARROWED: B.9.
-- **B.65** S-05, R-05. 2.12: a bare "yes" (2.3.2) never covers mutations, break-glass use, test mutations, Secret or tenant-data reads, credential use, or the owner-merge actions. 10.11 and 11.4 follow. OWNER-NARROWED: B.6.
-- **B.66** R-03, R-13. 8.6 restores O89's non-empty, named and not-shorter required-check list; the skipped-check rule is for lane PRs only. 8.7: only a Tier C PR may merge without current `origin/main`; others update the branch and re-run checks.
-- **B.67** R-02, S-07. 7.5: protected tests for Tier A and for auth, tenancy, RLS, admission, TLS, token, secrets or migration behavior are written by an independent implementer; the Security Reviewer re-runs the control removal. 9.10 follows. The conflict with plan standard 9.0.0 Section 8 then remains only for other protected tests; the adoption row must name the vehicle (checklist item 2).
-- **B.68** S-04. 9.16: the deploy review is always a Security Reviewer; the owner merges deploys (8.5.4, 8.12). The lean exception expiry (2027-01-31) stays dropped as decided in B.33; the adoption row must list it as superseded.
-- **B.69** R-07. Restored: adversarial tests for Tier B in a risk area (7.3); the validation order (7.8); "never a fork" (3.9); the Coder never relays findings (3.12.1); the lane brief holds only PR, SHA and role (9.11.6); migrations for tenancy, RLS, auth, grants, roles or tenant tables are Tier A (4.12.4); the plan blob SHA binds approval (6.21, 6.22). Not restored: the CI check of the approval record (it needs a script change, checklist item 4).
-- **B.70** R-06. 6.18: a merge of `origin/main` with no change to a PR file is not a pass; any other change goes under 6.9.
-- **B.71** S-08. 6.12: an UNCONFIRMED security-class medium blocks until reproduced, refuted or owner-accepted; a design flaw shown by inspection counts as established. 6.14 defines the risk owner.
-- **B.72** S-09, R-11. 2.8.5: Annex A authorizations expire after 24 hours or at an outside head change. 3.15: a Tier A reviewer that is working is not stalled; a status message comes first. 3.15.1: wait for the owner; replacements keep the IDs. A.2, A.5 and A.7 in the loop file: no copied verdicts, replacement after the status check, the Start record is checked against the owner's authorization.
-- **B.73** S-11. 9.1.2: the lane exists only while its two governance files are present and pinned.
-- **B.74** S-10. Process, not text: checklist item 3.
-- **B.75** R-10. Not fixable in text: checklist item 4 (the fence count in 19.10 and the manifest).
-- **B.76** R-12, S-12. 10.16 `[DATE]` removed (records before the adoption merge); 3.11 vs 4.1; 6.4 table wording; 15.1 allows "not dated"; "Start note" is "Start record".
-- **B.77** R-08, R-09. Checklist items 1 and 2.
-- **B.78** Not done: no reviewer has seen v0.7. Under 3.12 and 3.13 the sessions that wrote these fixes cannot start or act as its reviewers.
