@@ -82,4 +82,4 @@ Point numbers are those of guide v0.6. Stage 1 checks are reviewer re-runs of ea
 ## Expiry
 
 1. The guide has none.
-2. Accepted findings are reassessed by 2027-01-30, 90 days after 2026-11-01 (guide 6.16). No Annex A grant is made, so none expires.
+2. The owner's acceptances of review findings have no expiry; the adoption row exempts them from the 90-day limit of guide 6.16. No Annex A grant is made, so none expires.
