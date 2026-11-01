@@ -828,3 +828,87 @@ def test_a_non_6_0_0_version_cell_may_hold_non_ascii_text(tmp_path: Path) -> Non
 def test_a_6_0_0_version_cell_must_still_be_plain_ascii(tmp_path: Path) -> None:
     text = v6_plan().replace("`VERIDEX-PLAN-STANDARD` 6.0.0 |", "`VERIDEX-PLAN-STANDARD` 6.0.0\u200b |", 1)
     assert any("plain ASCII characters only" in error for error in v6_errors(tmp_path, text))
+
+
+# The closed plan loop rule file has "plan" in its name but is a rule, not a plan. The exemption
+# is the exact resolved path of that one file; nothing else may ride on it.
+RULE_FILE = Path("docs/governance/closed-plan-loop.md")
+
+
+def test_the_closed_plan_loop_rule_file_is_not_a_plan() -> None:
+    assert RULE_FILE.is_file()
+    text = RULE_FILE.read_text(encoding="utf-8")
+    assert lint_plan_template.is_plan(RULE_FILE, text) is False
+    assert lint_plan_template.check(RULE_FILE) == []
+    assert lint_plan_template.check(RULE_FILE, require_canonical=True) == []
+
+
+def test_the_exemption_set_is_exactly_the_one_rule_file() -> None:
+    # Adding a second exempt path needs a reviewed change to this test.
+    assert lint_plan_template.GOVERNANCE_RULE_FILES == {RULE_FILE.resolve()}
+
+
+def test_a_dotted_path_that_resolves_to_the_rule_file_is_the_rule_file() -> None:
+    dotted = Path("docs/other/../governance/closed-plan-loop.md")
+    assert lint_plan_template.is_plan(dotted, "# Rule\n") is False
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "docs/other/closed-plan-loop.md",  # the name elsewhere is not exempt
+        "docs/plans/closed-plan-loop.md",
+        "docs/foo/docs/governance/closed-plan-loop.md",  # a path tail is not the exempt path
+        "plans/docs/governance/closed-plan-loop.md",
+        "docs/governance/sub/closed-plan-loop.md",
+        "docs/governance/closed-plan-loop-2.md",  # a sibling name is not exempt
+        "docs/governance/some-plan.md",
+        "docs/governance/Closed-Plan-Loop-Copy.md",
+    ],
+)
+def test_the_rule_file_exemption_is_exact_in_a_copy(tmp_path: Path, relative: str) -> None:
+    candidate = tmp_path / relative
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("# A plan\n\nNo scaffold.\n", encoding="utf-8")
+    assert lint_plan_template.is_plan(candidate, "# A plan\n") is True
+    assert any("missing required section" in error for error in lint_plan_template.check(candidate))
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "docs/governance/closed-plan-loop-2.md",
+        "docs/governance/some-plan.md",
+        "docs/governance/closed-plan-loop.md.md",
+        "docs/governance/sub/closed-plan-loop.md",
+        "docs/other/closed-plan-loop.md",
+        "docs/plans/closed-plan-loop.md",
+    ],
+)
+def test_the_rule_file_exemption_does_not_reach_paths_under_the_real_governance_folder(relative: str) -> None:
+    # is_plan reads no file, so these paths need not exist; they are resolved under the real repository.
+    assert lint_plan_template.is_plan(Path(relative), "# A plan\n") is True
+
+
+def test_the_exemption_does_not_hide_other_governance_plans() -> None:
+    other = Path("docs/governance/agent-lessons-plan.md")
+    assert other.is_file()
+    assert lint_plan_template.is_plan(other, other.read_text(encoding="utf-8")) is True
+    assert lint_plan_template.is_plan(Path("docs/governance/multi-agent-governance-plan.md"), "# x\n") is True
+
+
+def test_a_symlink_at_the_rule_file_path_that_resolves_elsewhere_is_still_linted(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    (repo / "docs" / "governance").mkdir(parents=True)
+    elsewhere = repo / "docs" / "other-plan.md"
+    elsewhere.write_text("# A plan\n", encoding="utf-8")
+    link = repo / "docs" / "governance" / "closed-plan-loop.md"
+    try:
+        link.symlink_to(elsewhere)
+    except OSError:
+        pytest.skip("symbolic links are not available")
+    monkeypatch.setattr(lint_plan_template, "REPO_ROOT", repo)
+    monkeypatch.setattr(lint_plan_template, "GOVERNANCE_RULE_FILES", {link.parent.resolve() / link.name})
+    # The pinned path is the link's own location, but it resolves to another file, so it is not the rule file.
+    assert lint_plan_template.is_plan(link, "# A plan\n") is True
+    assert lint_plan_template.check(link) == ["a document under docs/ must be a regular file, not a symbolic link"]
