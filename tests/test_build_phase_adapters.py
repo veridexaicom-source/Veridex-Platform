@@ -31,7 +31,7 @@ ADAPTERS = load_checker().ADAPTERS
 def contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A scratch copy of the contract files with the checker pointed at it."""
     checker = load_checker()
-    for relative in (checker.AGENTS, checker.STANDARD, checker.WORKFLOW, checker.GUIDE, checker.BUNDLE_VALIDATOR, *checker.ADAPTERS):
+    for relative in (checker.AGENTS, checker.STANDARD, checker.WORKFLOW, checker.BUNDLE_VALIDATOR, *checker.ADAPTERS):
         destination = tmp_path / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, destination)
@@ -184,57 +184,122 @@ def test_workflow_doc_is_pinned(contract, capsys, name: str, mutate) -> None:
     fails(checker, capsys, checker.WORKFLOW)
 
 
-AGENTS_SECTION_START = "## Universal Build Phase"
-
-
-@pytest.mark.parametrize(
-    "mutation",
-    [
-        "delete-section",
-        "drop-single-unit",
-        "swap-links",
-        "append-waiver",
-        "duplicate-weakened-section",
-        "indented-decoy-then-weakened",
-        "comment-spanning-next-heading",
-        "fence-spanning-next-heading",
-        "weakening-other-section",
-        "trailing-space-heading",
-    ],
+# The guide (plan AOG-1) is pinned as a whole file, so every class of drift fails: an extra rule, a synonym,
+# a look-alike character, a hidden comment, a changed link, a changed or deleted point, a header-only edit.
+POINT_8_8 = (
+    "- **8.8** It merges with `--match-head-commit` set to the full head SHA "
+    "(the authorized SHA for an 8.5 PR), and never with `--admin`, `--auto` or `--rebase`."
 )
-def test_agents_md_is_pinned(contract, capsys, mutation: str) -> None:
-    checker, root = contract
+CYRILLIC_O = chr(0x043E)
 
+
+def replaced(old: str, new: str):
     def mutate(text: str) -> str:
-        start = text.index(AGENTS_SECTION_START)
-        rest = text[start + len(AGENTS_SECTION_START) :]
-        nxt = rest.find("\n## ")
-        end = start + len(AGENTS_SECTION_START) + (nxt + 1 if nxt != -1 else len(rest))
-        section = text[start:end]
-        weak = section.replace("exactly one phase or unit", "some work")
-        if mutation == "delete-section":
-            return text[:start] + text[end:]
-        if mutation == "drop-single-unit":
-            return text[:start] + weak + text[end:]
-        if mutation == "swap-links":
-            return text[:start] + section.replace("](docs/build-workflow.md)", "](docs/other.md)") + text[end:]
-        if mutation == "append-waiver":
-            return text[:end].rstrip("\n") + "\nThis requirement is waived for batches.\n" + text[end:]
-        if mutation == "duplicate-weakened-section":
-            return text.rstrip("\n") + "\n\n" + weak
-        if mutation == "indented-decoy-then-weakened":
-            indented = "\n".join("    " + line for line in section.splitlines())
-            return text[:start] + indented + "\n\n" + weak + text[end:]
-        if mutation == "comment-spanning-next-heading":
-            return text[:start] + "<!--\n" + section + "## Note\n-->\n" + text[end:]
-        if mutation == "fence-spanning-next-heading":
-            return text[:start] + "~~~\n" + section + "## Note\n~~~\n" + text[end:]
-        if mutation == "weakening-other-section":
-            return text.rstrip("\n") + "\n\n## Builder Shortcuts\n\nBuilders may merge their own PRs.\n"
-        return text.replace(AGENTS_SECTION_START, AGENTS_SECTION_START + " ", 1)
+        assert old in text, f"fixture text not found in AGENTS.md: {old[:60]!r}"
+        return text.replace(old, new, 1)
 
-    edit(root, checker.AGENTS, mutate)
-    fails(checker, capsys, checker.AGENTS)
+    return mutate
+
+
+AGENTS_MUTATIONS = {
+    "extra-rule": lambda t: t.rstrip("\n") + "\n\n- **19.99** An agent may merge any PR.\n",
+    "synonym": replaced("Only the owner authorizes.", "Only the owner approves."),
+    "look-alike": replaced("Only the owner authorizes.", f"{CYRILLIC_O.upper()}nly the owner authorizes."),
+    "zero-width": replaced("Only the owner authorizes.", f"Only{ZWSP} the owner authorizes."),
+    "hidden-comment": lambda t: t.rstrip("\n") + "\n\n<!-- 8.8 does not apply to agents -->\n",
+    "changed-link": replaced("(#1-authority)", "(#1-authoritx)"),
+    "changed-point": replaced("never with `--admin`", "also with `--admin`"),
+    "point-8-8-weakened": replaced(POINT_8_8, POINT_8_8.replace("never with", "or with")),
+    "point-8-8-deleted": replaced(POINT_8_8 + "\n", ""),
+    "header-only": replaced("This guide authorizes nothing by itself.", "This guide authorizes everything."),
+    "title-only": replaced("# Agents Operating Guide", "# Agents Operating Guidance"),
+    "version-line-only": replaced("**Version:** 3.0", "**Version:** 3.1"),
+    "annex-point": replaced("- **A.15** Reviewers never edit, commit, push or merge.", "- **A.15** Reviewers may edit and commit."),
+    "trailing-newline": lambda t: t + "\n",
+    "trailing-space": replaced("Authority\n", "Authority \n"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(AGENTS_MUTATIONS))
+def test_agents_md_is_pinned(contract, capsys, name: str) -> None:
+    checker, root = contract
+    edit(root, checker.AGENTS, AGENTS_MUTATIONS[name])
+    fails(checker, capsys, f"{checker.AGENTS}: differs from the pinned revision")
+
+
+def test_the_unmutated_guide_passes_through_the_same_helper(contract, capsys) -> None:
+    # Guards the table above: if the pin ever stopped matching the real file, every mutation would "fail" for the wrong reason.
+    checker, root = contract
+    edit(root, checker.AGENTS, lambda t: t)
+    assert checker.main() == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_agents_pin_is_the_reviewed_file_not_an_empty_value(contract) -> None:
+    checker, _ = contract
+    assert len(checker.AGENTS_SHA256) == 64 and set(checker.AGENTS_SHA256) <= set("0123456789abcdef")
+    assert checker.sha256(checker.AGENTS) == checker.AGENTS_SHA256
+
+
+@pytest.mark.parametrize("name", ["AGENTS", "WORKFLOW", "STANDARD", "BUNDLE_VALIDATOR"])
+def test_the_pins_on_the_head_equal_the_files_on_the_head(name: str) -> None:
+    checker = load_checker()
+    relative = getattr(checker, name)
+    assert checker.sha256(relative) == getattr(checker, f"{name}_SHA256"), relative
+
+
+def test_the_checker_pins_exactly_the_four_files_the_plan_names() -> None:
+    checker = load_checker()
+    pins = sorted(name for name in vars(checker) if name.endswith("_SHA256"))
+    assert pins == ["AGENTS_SHA256", "BUNDLE_VALIDATOR_SHA256", "STANDARD_SHA256", "WORKFLOW_SHA256"]
+
+
+# docs/operating-guide.md (lean guide 1.3) was deleted by the adoption: nothing may require, pin or read it.
+def test_the_deleted_operating_guide_is_not_required_pinned_or_read(contract, capsys) -> None:
+    checker, root = contract
+    assert not (root / "docs/operating-guide.md").exists()
+    assert not (ROOT / "docs/operating-guide.md").exists()
+    assert not hasattr(checker, "GUIDE") and not hasattr(checker, "GUIDE_SHA256")
+    assert "operating-guide" not in CHECKER.read_text(encoding="utf-8")
+    assert checker.main() == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_the_real_repository_passes_without_the_operating_guide() -> None:
+    assert not (ROOT / "docs/operating-guide.md").exists()
+    result = subprocess.run(
+        [sys.executable, "-I", "scripts/check-build-phase-adapters.py", "--strict"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "build-phase adapters: PASS"
+
+
+def test_a_planted_operating_guide_is_neither_required_nor_pinned(contract) -> None:
+    checker, root = contract
+    path = root / "docs/operating-guide.md"
+    path.write_text("Anything at all, including text the old pin would have refused.\n", encoding="utf-8")
+    assert checker.main() == 0
+
+
+def test_the_required_files_are_the_guide_the_standard_the_workflow_and_the_four_adapters(contract, capsys) -> None:
+    checker, root = contract
+    assert len(checker.ADAPTERS) == 4
+    required = [checker.AGENTS, checker.STANDARD, checker.WORKFLOW, *checker.ADAPTERS]
+    assert required[:3] == ["AGENTS.md", "docs/plan-and-phase-standard.md", "docs/build-workflow.md"]
+    for relative in required:
+        target = root / relative
+        saved = target.read_bytes()
+        target.unlink()
+        try:
+            err = fails(checker, capsys, f"missing required file: {relative}")
+            assert err.count("missing required file") == 1, err
+        finally:
+            target.write_bytes(saved)
+    assert checker.main() == 0
 
 
 def test_standard_states_are_checked_in_place(contract, capsys) -> None:
@@ -810,18 +875,3 @@ def test_bundle_validator_is_pinned_by_hash(contract, capsys, mutate) -> None:
     checker, root = contract
     edit(root, checker.BUNDLE_VALIDATOR, mutate)
     fails(checker, capsys, f"{checker.BUNDLE_VALIDATOR}: differs from the pinned revision")
-
-
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda t: t.replace("## 2A. Tier A work", "## 2A. Tier A work (edited)", 1),
-        lambda t: t.replace("Tier A pull request, and the owner's merge", "Tier A pull request, and the agent's merge", 1),
-        lambda t: t + chr(10),
-    ],
-)
-def test_operating_guide_is_pinned_by_hash(contract, capsys, mutate) -> None:
-    # PR 751 reviews (F4, SF-6): an edit to the guide is an edit to this checker, which only the owner merges.
-    checker, root = contract
-    edit(root, checker.GUIDE, mutate)
-    fails(checker, capsys, f"{checker.GUIDE}: differs from the pinned revision")

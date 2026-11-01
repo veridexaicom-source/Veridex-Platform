@@ -637,3 +637,47 @@ def test_ci_runs_the_base_copy_of_the_check_in_the_governance_job() -> None:
     assert "fetch-depth: 0" in workflow
     assert 'git show "$BASE_SHA:scripts/check-app-lane-paths.py"' in workflow
     assert '--base "$(git rev-parse HEAD^1)"' in workflow
+
+
+def test_the_marker_line_is_pinned_to_the_retired_guide_wording() -> None:
+    # Finding F-01 of the AOG-1 adoption source table: the marker still names the lean guide's "2B" although
+    # guide Section 9 replaced it. Renaming it also needs the PR bodies, the template and the governance job to
+    # change, so a rename must be a visible change to this test (guide 9.6 requires "the exact marker line").
+    assert lane.MARKER == "App lane (operating guide 2B)"
+    assert BODY.splitlines()[-1] == lane.MARKER
+
+
+def test_the_command_shape_of_guide_9_12_1_passes_on_a_temporary_git_repository(tmp_path: Path) -> None:
+    # Guide 9.12.1: python -I <main copy> <body file> --base $(git merge-base origin/main HEAD) --require-lane,
+    # and the merge body quotes the line "App lane path check passed: N file(s)".
+    repo, git, base = git_repo(tmp_path)
+    (repo / "services" / "auth-service" / "internal").mkdir(parents=True)
+    (repo / "services" / "auth-service" / "internal" / "users.go").write_text("package internal\n", encoding="utf-8")
+    (repo / "services" / "auth-service" / "internal" / "users_test.go").write_text("package internal\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "lane change"], check=True)
+    main_copy = tmp_path / "main-copy-of-check-app-lane-paths.py"
+    main_copy.write_bytes(SCRIPT.read_bytes())
+    body_file = tmp_path / "body.md"
+    body_file.write_text(BODY, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-I", str(main_copy), str(body_file), "--base", base, "--require-lane"],
+        capture_output=True, text=True, cwd=repo,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines()[-1] == "App lane path check passed: 2 file(s)."
+
+
+def test_the_command_shape_of_guide_9_12_1_refuses_a_body_without_the_marker(tmp_path: Path) -> None:
+    repo, git, base = git_repo(tmp_path)
+    (repo / "services").mkdir()
+    (repo / "services" / "x.go").write_text("package x\n", encoding="utf-8")
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-qm", "lane change"], check=True)
+    body_file = tmp_path / "body.md"
+    body_file.write_text("## Outcome and scope\n\nNo marker here.\n", encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT.resolve()), str(body_file), "--base", base, "--require-lane"],
+        capture_output=True, text=True, cwd=repo,
+    )
+    assert result.returncode == 1 and "does not carry the visible marker" in result.stdout
