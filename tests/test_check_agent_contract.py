@@ -915,11 +915,16 @@ def test_a_second_template_fence_fails():
     assert errors and errors[0].startswith(f"AGENTS.md:{bad_line_number(body, 6)}: "), errors
 
 
-@pytest.mark.parametrize("closing", ["```text", "``` ", " ```", "````"])
+FENCE_LIKE_MESSAGE = "a fence-like line inside the fenced template must be exactly '```'"  # pass-2 defect D1 fix (spec section 11)
+
+
+@pytest.mark.parametrize("closing", ["```text", "``` ", " ```", "   ```", "````", "~~~"])
 def test_a_fence_that_is_not_closed_by_exactly_three_backticks_fails(closing):
+    """Since the D1 fix a closing line that GitHub may read as a fence but is not exactly three backticks is refused at
+    its own line with the fence-like message (and the template ends there), instead of leaving the template open."""
     body = ["- **19.10** Template:", "", "```text", "- [ ] item", closing]
     errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
-    assert errors and any("not closed" in e or "plain printable ASCII" in e for e in errors), errors
+    assert errors == [f"AGENTS.md:{bad_line_number(body, 4)}: {FENCE_LIKE_MESSAGE}"], errors
 
 
 def test_an_unclosed_template_fence_fails_and_names_the_opening_line():
@@ -1892,22 +1897,48 @@ def interior_markers(text: str) -> dict[str, set[str]]:
     return {"split": by_split, "visible_lines": by_visible, "mask_fences": by_mask}
 
 
-@pytest.mark.parametrize(
-    ("lines", "expected"),
-    [
-        (["## H1", "## H2", "```", "## After2"], {"## H1", "## H2"}),
-        (["## H1", "## H2", "``` ", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
-        (["## H1", "## H2", " ```", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
-        (["## H1", "## H2", "````", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
-        (["## H1", "## H2", "``` ", "## H3"], {"## H1", "## H2", "## H3"}),
-        (["## H1", "## H2", " ```", "## H3"], {"## H1", "## H2", "## H3"}),
-        (["## H1", "## H2", "````", "## H3"], {"## H1", "## H2", "## H3"}),
-        (["## H1", "## H2", "```text", "## H3"], {"## H1", "## H2", "## H3"}),
-    ],
-)
-def test_split_visible_lines_and_mask_fences_agree_on_which_lines_are_in_the_template(lines, expected):
-    seen = interior_markers(fence_text(lines))
+# Texts that mask_fences accepts: the template is closed by an exact line. All three readers must then agree.
+ACCEPTED_TEMPLATES = [
+    (["## H1", "## H2", "```", "## After2"], {"## H1", "## H2"}),
+    (["## H1", "```", "## After2"], {"## H1"}),
+    (["```", "## After2"], set()),
+]
+# Texts with a fence-like line that is not exactly three backticks (a closer GitHub accepts, or an inner line).
+# Since the D1 fix mask_fences refuses each of them, so the readers may disagree about where the template ends
+# only for these.
+REFUSED_TEMPLATES = [
+    (["## H1", "## H2", "``` ", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
+    (["## H1", "## H2", " ```", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
+    (["## H1", "## H2", "````", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
+    (["## H1", "## H2", "``` ", "## H3"], {"## H1", "## H2", "## H3"}),
+    (["## H1", "## H2", " ```", "## H3"], {"## H1", "## H2", "## H3"}),
+    (["## H1", "## H2", "````", "## H3"], {"## H1", "## H2", "## H3"}),
+    (["## H1", "## H2", "```text", "## H3"], {"## H1", "## H2", "## H3"}),
+]
+
+
+@pytest.mark.parametrize(("lines", "expected"), ACCEPTED_TEMPLATES)
+def test_split_visible_lines_and_mask_fences_agree_on_which_lines_are_in_a_template_that_mask_fences_accepts(lines, expected):
+    text = fence_text(lines)
+    assert load_checker().mask_fences(text)[1] == []
+    seen = interior_markers(text)
     assert seen["split"] == seen["visible_lines"] == seen["mask_fences"] == expected, seen
+
+
+@pytest.mark.parametrize(("lines", "_interior"), REFUSED_TEMPLATES)
+def test_a_text_on_which_the_three_readers_could_disagree_is_refused_by_mask_fences_with_the_fence_like_message(lines, _interior):
+    text = fence_text(lines)
+    errors = load_checker().mask_fences(text)[1]
+    offending = 5 + 1 + next(i for i, line in enumerate(lines) if line in ("``` ", " ```", "````", "```text"))  # the opener is line 5
+    assert errors and errors[0] == f"AGENTS.md:{offending}: {FENCE_LIKE_MESSAGE}", errors
+
+
+@pytest.mark.parametrize(("lines", "_interior"), ACCEPTED_TEMPLATES + REFUSED_TEMPLATES)
+def test_the_three_readers_disagree_about_the_template_only_for_a_text_that_mask_fences_refuses(lines, _interior):
+    text = fence_text(lines)
+    seen = interior_markers(text)
+    agree = seen["split"] == seen["visible_lines"] == seen["mask_fences"]
+    assert agree or load_checker().mask_fences(text)[1], seen
 
 
 @pytest.mark.parametrize("closer", ["``` ", " ```", "````", "```\t"])
@@ -1933,10 +1964,21 @@ def test_an_inexact_closer_plus_a_later_bare_fence_and_hidden_markup_is_refused(
 
 
 @pytest.mark.parametrize("closer", ["``` ", " ```", "````"])
-def test_an_inexact_closer_leaves_the_template_open_and_a_template_over_eight_lines_is_refused(closer):
+def test_an_inexact_closer_is_refused_at_its_own_line_and_does_not_swallow_the_lines_after_it(closer):
+    """The old behaviour (template left open, refused only once it passed 8 lines) is gone: the refusal names the
+    inexact closer itself, however many lines follow it."""
     body = ["- **19.10** Template:", "", "```text", "- [ ] item", closer] + [f"    - hidden markup <b>{n}</b>" for n in range(10)] + ["```"]
     errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
-    assert errors and any("longer than 8 lines or its closing line is not exactly" in e for e in errors), errors
+    assert errors and errors[0] == f"AGENTS.md:{bad_line_number(body, 4)}: {FENCE_LIKE_MESSAGE}", errors
+    assert not any("longer than 8 lines" in e for e in errors), errors  # refused at the closer, not once 8 lines have passed
+
+
+def test_a_template_that_is_not_closed_within_eight_lines_is_refused_and_does_not_swallow_the_rest():
+    """The eight-line limit still guards a template with no fence-like line at all: nothing closes it."""
+    body = ["- **19.10** Template:", "", "```text"] + [f"- [ ] line {n}" for n in range(10)] + ["", "- **19.11** after"]
+    errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+    assert errors and errors[0].startswith(f"AGENTS.md:{bad_line_number(body, 2)}: "), errors
+    assert "longer than 8 lines or its closing line is not exactly" in errors[0], errors
 
 
 @pytest.mark.parametrize(("interior", "refused"), [(8, False), (9, True), (30, True)])
@@ -1955,16 +1997,50 @@ def test_an_opener_that_is_not_exactly_backticks_and_text_is_refused_and_names_t
     assert errors and errors[0].startswith(f"AGENTS.md:{bad_line_number(body, 2)}: "), errors
 
 
-# Known gap found by the implementer (reported to the Coder as D1): a closer that GitHub accepts but the script does not
-# (a trailing space, up to three leading spaces, or four backticks) keeps the template open for the script. If a bare
-# fence follows inside the 8-line limit, the lines between the two are masked as template text although GitHub renders
-# them as ordinary Markdown. strict xfail: it turns into a failure the day the script closes the hole, so the Coder
-# converts it then. It is a record of today's behaviour, not an approval of it.
-@pytest.mark.xfail(strict=True, reason="mask_fences hides up to 7 lines of markup after a closer that GitHub accepts (pass-2 defect D1)")
+# Defect D1 (found by the pass-2 implementer, fixed in the commit after 13755434): a closer that GitHub accepts but the
+# script does not (a trailing space, up to three leading spaces, or four backticks) used to keep the template open for
+# the script. If a bare fence followed inside the 8-line limit, the lines between the two were masked as template text
+# although GitHub renders them as ordinary Markdown. These tests used to be a strict xfail; they now assert the fix.
+INEXACT_CLOSERS = ["``` ", " ```", "   ```", "````", "~~~", "```text"]
+
+
 @pytest.mark.parametrize("closer", ["``` ", " ```", "````"])
 def test_markup_after_an_inexact_closer_inside_the_eight_line_limit_is_refused(closer):
     body = ["- **19.10** Template:", "", "```text", "- [ ] item", closer, "<div hidden>x</div> ~~y~~", "```", "", "- **19.11** after"]
-    assert load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+    errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+    assert errors and errors[0] == f"AGENTS.md:{bad_line_number(body, 4)}: {FENCE_LIKE_MESSAGE}", errors
+
+
+@pytest.mark.parametrize("closer", INEXACT_CLOSERS)
+def test_a_stray_bare_closer_later_in_the_file_does_not_rescue_hidden_markup_placed_before_it(closer):
+    """The hidden-markup line sits before a later exact fence line. The inexact closer must end the template (so the
+    markup line is not masked as template text) and the text must be refused."""
+    body = ["- **19.10** Template:", "", "```text", "- [ ] item", closer, "<div hidden>x</div> ~~y~~", "```", "", "- **19.11** after"]
+    text = doc(body, "## 19. Communication")
+    masked, errors = load_checker().mask_fences(text)
+    markup = bad_line_number(body, 5)
+    assert errors and errors[0] == f"AGENTS.md:{bad_line_number(body, 4)}: {FENCE_LIKE_MESSAGE}", errors
+    assert masked.split("\n")[markup - 1] == "<div hidden>x</div> ~~y~~", "the markup line was masked as template text"
+    assert load_checker().check_markdown_subset(text), "the text was accepted"
+
+
+@pytest.mark.parametrize("fence_like", ["``` ", " ```", "   ```", "````", "~~~"])
+def test_a_fence_like_line_in_the_middle_of_the_template_is_refused_even_when_an_exact_closer_follows(fence_like):
+    body = ["- **19.10** Template:", "", "```text", "- [ ] first", fence_like, "- [ ] second", "```"]
+    errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+    assert errors and errors[0] == f"AGENTS.md:{bad_line_number(body, 4)}: {FENCE_LIKE_MESSAGE}", errors
+
+
+def test_the_exact_closer_of_the_real_guide_template_is_still_accepted_and_the_template_is_masked():
+    checker = load_checker()
+    masked, errors = checker.mask_fences(REAL_GUIDE)
+    assert errors == []
+    lines, out = REAL_GUIDE.split("\n"), masked.split("\n")
+    opener = lines.index(checker.FENCE_OPEN)
+    closer = lines.index(checker.FENCE_CLOSE, opener + 1)
+    assert closer - opener > 1 and lines.count(checker.FENCE_CLOSE) == 1
+    assert out[opener : closer + 1] == [checker.FENCE_PLACEHOLDER] * (closer - opener + 1)
+    assert out[:opener] == lines[:opener] and out[closer + 1 :] == lines[closer + 1 :]
 
 
 # Item 3 (R1-03, S1-02). The character rule runs on the whole text, code spans and the template included.
