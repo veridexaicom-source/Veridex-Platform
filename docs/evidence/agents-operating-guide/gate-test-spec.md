@@ -179,3 +179,56 @@ Tests not run by the Coder: the rest of the repository's suites. CI runs them; c
   --strict`, `validate-plan-standard-v6.py`, `lint-plan-template.py`, `lint-plan-integrity.py`,
   `lint-agent-lessons.py`, `check-plan-approval.py`, `ledger-batch.py --check` and `lint-provider-drift.py`,
   and the 214 tests of `tests/test_check_app_lane_paths.py`.
+
+## 10. Spec delta after review pass 1 (Coder, after head `90624f7f`)
+
+For a fresh independent implementer (row O141). The Coder changed scripts, the manifest and `AGENTS.md`; it wrote
+no test. Pass 1 findings are the Reviewer's R1-xx and the Security Reviewer's S1-xx on PR 785.
+
+1. **Two guide lines changed** (the first is the owner's own condition on risk S4-01; both are listed in
+   `adoption-source-table.md` section 8). `FLOOR` still has 221 entries; the hashes of `p2.7` and `p10.11` moved.
+   - Update the independent pin table (`EXPECTED_FLOOR_SHA256`) for `p2.7` and `p10.11`.
+   - Opposite-meaning and weakening tests for the new text. `p2.7`: remove "and the owner's reply verbatim",
+     remove "each with its UTC time", remove "and states that the reply came as a new turn after the agent's turn
+     ended"; each, with the manifest and hashes refreshed, is refused by the floor. `p10.11`: remove the
+     sentence "For a host-scoped or cluster-scoped write it names the host or the resource kind instead of a
+     namespace"; refused by the floor. Deleting either line is refused.
+   - `AGENTS_SHA256` moved; the pin tests compute it from the file and need no hand edit.
+2. **R1-02 fence closing.** The three fence readers (`split`, `visible_lines`, `mask_fences`) now open and close
+   only on an exact line. Add: a closer `` ``` `` followed by one trailing space, plus a later bare `` ``` ``
+   and hidden markup (`<div hidden>x</div>`, `~~x~~`) in A.35 and 19.16, then `--write-manifest` and the check:
+   refused. Parametrize closers (trailing space, leading space, four backticks) and openers (`` ```text ``
+   with a trailing space, capital T). A template longer than 8 lines is refused. The three functions agree:
+   build one text and assert each returns the same fenced line numbers.
+3. **R1-03 and S1-02 invisible characters.** The non-printable rule now runs on the whole text, code spans and
+   the template included. Add: each of U+200B, U+202E, U+2067, U+2028, U+0085, U+FEFF, BEL, ESC, TAB and the
+   Cyrillic small a, placed inside a single-backtick code span on a new non-floor point (insert `3.16` before
+   `3.15`), then `--write-manifest` and the check: refused, message names the line and the code point. The ASCII
+   markup characters inside a code span still pass (existing tests).
+4. **S1-06 raw characters in test source.** Write the NBSP, U+200B, U+202E, U+0301 and U+FE0F of
+   `tests/test_check_agent_contract.py` (about lines 356 and 1040 to 1044) and the two in
+   `tests/test_check_app_lane_paths.py` (about lines 146 and 182) as `chr(0x....)` or escapes. Add a test that
+   each file under `tests/` named in this spec holds no non-ASCII character outside a short list that the test
+   states.
+5. **R1-07 replaces mappings.** Pin the exact point lists for `od3-rule-2`, `od3-rule-4`, `od3-rule-5`,
+   `agent-merge-owner-edits-section` and `section-12-tenant-data-scope` (the lists in `replaces` in the
+   manifest) and assert truthfulness: `od3-rule-2` includes `p10.11`. Rename
+   `test_declaring_a_new_part_in_the_manifest_lets_the_generator_pass_but_not_the_check_of_numbering` to say what
+   it asserts (the run passes).
+6. **R1-04 retained proof.** Redo the mutation table for the eight rows of section 7 and add rows for items 1 to 4
+   above, each with the test that fails. Post it as a PR comment with the implementer's agent ID and model; the
+   Coder then links it from the PR description.
+7. **R1-06 and S1-07, accepted lows, no test required.** The floor pins lines, not their parent; 195 points sit
+   under the part hash only. A test that records this as the current behaviour is welcome but not required.
+
+### 10.1 Tests that fail on the pass-1 fix head (run by the Coder)
+
+`tests/test_check_agent_contract.py`, with `tests/test_build_phase_adapters.py` and
+`tests/test_validate_plan_standard_v6.py` passing: 7 failed, 2697 passed (11 min 41 s).
+
+- `test_the_floor_equals_the_independent_pin_in_this_file` and `test_the_independent_pin_describes_the_real_guide`:
+  the hashes of `p2.7` and `p10.11` moved (item 1).
+- `test_a_non_ascii_or_control_character_in_the_template_fails[...]` for `caf\xe9`, `tab\tbed`, `bell\x07`,
+  `zero\u200bwidth` and `nbsp\xa0`: these characters are now refused by the whole-text rule before the fence
+  rule runs, so the message differs ("not allowed anywhere ... U+XXXX"). Keep the behaviour (refused), change the
+  expected message or assert on the code point.

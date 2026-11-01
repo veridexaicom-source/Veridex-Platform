@@ -20,7 +20,7 @@
     {
       "heading": "## 2. Owner authorization",
       "declared_by": "AOG-1",
-      "sha256": "735856ce44b558f706744e63b2d3ae487bb4038ff369d7b0137b475d17db6f63"
+      "sha256": "9fa41d4fdabd38293290a6b1e9acff7c27fe88f59d736a0368d76336eab3af0c"
     },
     {
       "heading": "## 3. Roles",
@@ -60,7 +60,7 @@
     {
       "heading": "## 10. High-risk operations",
       "declared_by": "AOG-1",
-      "sha256": "3a8ec8a1c56af688723def950ae08aaa4912263a70eb34a666ad2e657d9bc010"
+      "sha256": "e10c2406df2c4e12a5ac53bc7c2e54618199e5751af7704450807b7a8235add6"
     },
     {
       "heading": "## 11. Reads, secrets, tenant data",
@@ -259,7 +259,7 @@
     {
       "id": "p2.7",
       "section": "## 2. Owner authorization",
-      "text": "- **2.7** A record of a 2.3.2 authorization quotes the agent's message verbatim, with its UTC time, next to the owner's reply.",
+      "text": "- **2.7** A record of a 2.3.2 authorization quotes the agent's message verbatim and the owner's reply verbatim, each with its UTC time, and states that the reply came as a new turn after the agent's turn ended.",
       "replaces": [
         "lean-2-2-owner-decisions"
       ]
@@ -1432,7 +1432,7 @@
     {
       "id": "p10.11",
       "section": "## 10. High-risk operations",
-      "text": "- **10.11** It needs an authorization under Section 2 that names commands, namespaces, resource kinds, identity and an expiry of at most 24 hours.",
+      "text": "- **10.11** It needs an authorization under Section 2 that names commands, namespaces, resource kinds, identity and an expiry of at most 24 hours. For a host-scoped or cluster-scoped write it names the host or the resource kind instead of a namespace.",
       "replaces": [
         "od3-rule-2"
       ]

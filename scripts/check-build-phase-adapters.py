@@ -43,7 +43,7 @@ STATES = (
 
 STANDARD_SHA256 = "afe658f512d4489c0d77d655820fc54af0fe4bf2388fb0e6118f0ed046d1d2d5"
 # AGENTS.md is the agents operating guide (plan AOG-1); pinning it makes an edit to the guide an owner-merged change to this checker.
-AGENTS_SHA256 = "a2d19f6d4335a55f369307c0b78ae592b59975c2a22cb1f22e7ba5d8a248dea3"
+AGENTS_SHA256 = "319c3307bfce099aa2d64e4ad2449e0ce351c53c61255f635991b2297a241b1f"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.

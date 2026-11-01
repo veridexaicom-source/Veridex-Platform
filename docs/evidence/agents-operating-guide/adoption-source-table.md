@@ -19,16 +19,21 @@ nothing and authorizes nothing. A Reviewer must re-check it, not trust it.
 `AGENTS.md` equals the draft at `4b306f9d` from the line `## Contents` to the end, except that the draft's
 **[changed]** tags (51 of them) and the whole of Annex B and its contents line are removed, as Annex B itself
 says ("It is removed at adoption"). The header (title, status, "In force", sources) is rewritten for the
-adopted guide. All 416 point lines are byte-identical. Reproduce (Python, from the repository root):
+adopted guide. 414 of the 416 point lines are byte-identical; points 2.7 and 10.11 were changed after review
+pass 1 (section 8). Reproduce (Python, from the repository root):
 
     d = open("docs/agents-operating-guide-draft.md", encoding="utf-8").read()
     body = d[:d.index("## Annex B.")].rstrip("\n").removesuffix("---").rstrip("\n").replace(" **[changed]**", "")
     body = body[body.index("## Contents"):]
     body = "\n".join(l for l in body.split("\n") if not l.startswith("- [Annex B."))
     a = open("AGENTS.md", encoding="utf-8").read()
+    for old, new in CHANGES_AFTER_PASS_1:  # the two pairs listed in section 8
+        body = body.replace(old, new)
     assert body.rstrip("\n") == a[a.index("## Contents"):].rstrip("\n")
 
 The draft file itself is kept unchanged as the approved record. The Coder ran this check on the Stage 2 head.
+The `[changed]` tag cannot be kept in the installed guide: the contract check refuses a `[` that does not start
+a plain link. Changes to approved text are therefore listed in section 8, not marked in `AGENTS.md`.
 
 ## 2. AGENTS.md 2.1 mapped to the guide
 
@@ -82,9 +87,9 @@ The draft file itself is kept unchanged as the approved record. The Coder ran th
 | Section 4: IIR; Git is the source of truth; changes through Argo CD except the two mutation classes | 14.6, 14.7, 10.5, 10.7, 10.10 | Same |
 | Section 4: emergency and test mutation definitions | 10.7, 10.10 | Same |
 | Section 4 rule (1): emergency mutation owner-only, record in 24 hours, revert by expiry, review in 3 working days, second approver | 10.8, 10.9, 10.9.1, 10.12.1 to 10.12.5 | Same |
-| Section 4 rule (2): test mutation needs the owner's message naming commands, namespaces, kinds, identity, expiry of at most 24 hours; relayed text never counts; agent stays in scope and records it | 10.11, 10.12, 10.12.3, 10.12.6, 10.12.7, 2.2, 2.3 | Changed (B.6, 10.11 follows Section 2). The old clause naming the host or resource kind for host-scoped or cluster-scoped writes is not carried (F-05) |
-| Section 4 rule (3): unsure class is an emergency mutation; open-risk definition and Closeout rule; direct write to an affected system is an emergency mutation | 10.13, 10.16, 10.16.1, 10.16.2, 10.17 | Restated. The clauses about `open-remediation-register.md` and the D7 review are not carried (F-05) |
-| Section 4 rule (4): an agent-performed emergency mutation is unauthorized drift | 10.8, 10.12.7 | Restated (the label is not carried, F-05) |
+| Section 4 rule (2): test mutation needs the owner's message naming commands, namespaces, kinds, identity, expiry of at most 24 hours; relayed text never counts; agent stays in scope and records it | 10.11, 10.12, 10.12.3, 10.12.6, 10.12.7, 2.2, 2.3 | Changed (B.6, 10.11 follows Section 2). The old clause naming the host or resource kind for host-scoped or cluster-scoped writes is restored in 10.11 after review pass 1 (F-05) |
+| Section 4 rule (3): unsure class is an emergency mutation; open-risk definition and Closeout rule; direct write to an affected system is an emergency mutation | 10.13, 10.16, 10.16.1, 10.16.2, 10.17 | Restated. The clauses about `open-remediation-register.md` and the D7 review are not carried (F-16) |
+| Section 4 rule (4): an agent-performed emergency mutation is unauthorized drift | 10.8, 10.12.7 | Restated (the label is not carried, F-16) |
 | Section 4 rule (5): agent use of the break-glass kubeconfig follows rule (2); the owner records their own use in 24 hours | 10.14, 10.18 | Same |
 | Section 4: released migrations immutable | 7.12, 18.8 | Same |
 | Section 5: change the most upstream layer; Ansible, ArgoCD, manifests, app code | 14.1 to 14.5 | Restated (MTU example not carried) |
@@ -214,7 +219,9 @@ middleware, weaker token handling and the rest) are review duties in both the le
 Found by searching every decision row of `docs/evidence/gate-ledger.md` (144 rows, last `O148`) for
 `AGENTS.md`, "operating guide", "operating-guide", "lean guide" and "review-checklist": 56 rows. A second
 search of the other 88 rows for owner-merge, agent-merge, orchestrator, documenter, app lane and stall wording
-found none that is not already in the list (the word "stall" matched "install" only).
+found none that is not already in the list (the word "stall" matched "install" only). Scope of this check: only
+those two searches. The Coder did not read all 144 rows in full, and a row that restricts agents without using
+any of those words would be missed.
 
 The adoption row (pending file, decision item 1) names O89, O121, items (2) to (4) of O86, item (2) of O132 and
 O133, O142, O144, O145 and O146, and adds "every other earlier row or row item that names AGENTS.md, the
@@ -253,6 +260,10 @@ binds; F-02 lists the rows the Coder would name explicitly.
 
 ## 6. Findings for the Reviewer and the owner (F-items)
 
+Annex B.4 of the approved draft says Sections 10, 11, 15 and 17 "keep every source rule" except 10.11. That claim
+is not exact: the rows labelled **Gap** above, F-04, F-05 (now restored), F-10 and F-16 are exceptions. The owner
+decides each Gap row (restore it, or accept it by a ledger row, 6.17); the Coder has decided none of them.
+
 These are things the Coder found while building. None is a decision. Each has one recommendation, as 19.6
 allows when there is one fix.
 
@@ -270,10 +281,13 @@ allows when there is one fix.
   namespace except `veridex-policy-test`, and `monitoring`, hold tenant data. The effect equals the old rule
   (anything not on the allowlist). It drops the "explicit as of `81ff5635`" marker and the line that future
   data-store namespaces stay in scope until the owner lists them. Recommendation: accept.
-- **F-05 Section 4 and 10 details.** Not carried: the host-scoped or cluster-scoped naming clause of rule (2),
-  the register and D7 clauses of rule (3), and the "unauthorized drift" label of rule (4) for an agent-performed
-  emergency mutation. 10.8 still says agents never perform one. Recommendation: accept the register and D7
-  clauses (obsolete); restore the host-scoped clause in 10.11 at the next guide change.
+- **F-05 Host-scoped or cluster-scoped naming clause (restored).** The old rule (2) said that for a
+  host-scoped or cluster-scoped test mutation the owner's message names the host or the resource kind instead of
+  a namespace. 10.11 lacked it. Restored after review pass 1 (finding S1-04, R1-05) by one added sentence in
+  10.11; 10.14 follows 10.11. This is a change to approved text (section 8).
+- **F-16 Other Section 4 clauses not carried.** The register and D7 clauses of rule (3) (obsolete), and the
+  "unauthorized drift" label of rule (4) for an agent-performed emergency mutation (10.8 still says agents never
+  perform one). Decision for the owner (D-01 in the PR): accept, or restore the label.
 - **F-06 Lessons.** 18.2 drops "on conflict ignore the lesson and report it". `agent-lessons/README.md` keeps
   the full reading rules. Recommendation: accept.
 - **F-07 Minor lean-guide and plan rules not carried.** Comment-only tier rebuttal, "wrongly tiered work is
@@ -313,7 +327,9 @@ allows when there is one fix.
    `scripts/check-build-phase-adapters.py` (guide pin removed, `AGENTS_SHA256`, `WORKFLOW_SHA256`,
    `STANDARD_SHA256`, `BUNDLE_VALIDATOR_SHA256` moved), `scripts/validate-plan-standard-v6.py` (guide strings,
    maturity check, standard pin), `scripts/check-app-lane-paths.py` (docstring and comments only).
-3. Comment-only edits: `scripts/check-plan-approval.py` and `scripts/ledger-batch.py` (one citation each). Not changed: `scripts/lint-provider-drift.py`,
+3. Named in plan items 5 and 6 and left unchanged because they cite `AGENTS.md` without a section number:
+   `docs/governance/artifact-authority.md`, `docs/templates/plan-and-closure-template-v6.md` and
+   `docs/governance/agent-team-execution-profile-v6.md`. Comment-only edits: `scripts/check-plan-approval.py` and `scripts/ledger-batch.py` (one citation each). Not changed: `scripts/lint-provider-drift.py`,
    `scripts/lint-agent-lessons.py` (they cite `AGENTS.md` only in comments or as a file name), all four
    build-phase adapters, `.github/` (F-12), `agent-skills/` (vendored; checked, not rewritten).
 4. `.claude/CLAUDE.md` (redirect table replaced by a pointer), `.claude/skills/veridex-gate/SKILL.md` (one citation).
@@ -326,3 +342,29 @@ allows when there is one fix.
 8. Protected tests (`tests/test_check_agent_contract.py`, `tests/test_build_phase_adapters.py`,
    `tests/test_validate_plan_standard_v6.py` and the other tests that read the changed scripts) are not written
    by the Coder; `gate-test-spec.md` says what they must assert.
+
+## 8. Changes after review pass 1 (Coder, head after 90624f7f)
+
+Pass 1 verdicts: Reviewer R1-01 to R1-11, Security Reviewer S1-01 to S1-08 (PR 785 comments). Each fix is the
+smallest the Coder found. Rule text that differs from the approved draft v0.4 is listed here and in the PR
+description for the owner; 6.22 says changed approved text needs a new approval.
+
+| Finding | Fix | Rule text changed? |
+|---|---|---|
+| R1-01, S1-01 (S4-01) | 2.7 now requires the owner's reply verbatim with its UTC time and a statement that it came as a new turn after the agent's turn ended | **Yes: 2.7** |
+| R1-05 (part), S1-04 (F-05) | 10.11 gets the host-scoped and cluster-scoped naming sentence | **Yes: 10.11** |
+| R1-02 | One fence rule for `split`, `visible_lines` and `mask_fences` (open and close only on an exact line), and a template of at most 8 lines | No |
+| R1-03, S1-02 | The invisible, control, bidi and non-ASCII character rule runs on the whole text, code spans and fence included | No |
+| R1-05 (rest) | Owner decisions listed (Gap rows, F-16); Annex B.4 correction stated in section 6 | No |
+| S1-03 | Merge order stated as an owner action (the batch PR with the adoption row first or together); 1.1.4 not widened. Alternative for the owner: widen 1.1.4 to every row that names the old texts | No |
+| R1-08, S1-05 | PR description refreshed; implementer ID and mutation table added from its report | No |
+| R1-09 | F-02 and F-03 stay open: they are edits to the pending ledger file, which Stage 2 does not touch. Proposed text is in the PR | No |
+| R1-11, S4-02 | Section 7 names the three unchanged files; section 5 states what was searched | No |
+| R1-04, R1-06, R1-07, S1-06 | Test work or accepted lows; see the spec delta in `gate-test-spec.md` section 10 | No |
+
+The two changed lines, as pairs for the reproduction in section 1 (draft text, then installed text):
+
+    OLD 2.7: - **2.7** A record of a 2.3.2 authorization quotes the agent's message verbatim, with its UTC time, next to the owner's reply.
+    NEW 2.7: - **2.7** A record of a 2.3.2 authorization quotes the agent's message verbatim and the owner's reply verbatim, each with its UTC time, and states that the reply came as a new turn after the agent's turn ended.
+    OLD 10.11: - **10.11** It needs an authorization under Section 2 that names commands, namespaces, resource kinds, identity and an expiry of at most 24 hours.
+    NEW 10.11: the old line, then " For a host-scoped or cluster-scoped write it names the host or the resource kind instead of a namespace."

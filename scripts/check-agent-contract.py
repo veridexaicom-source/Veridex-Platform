@@ -82,7 +82,7 @@ FLOOR = {
     "p2.4": ("## 2. Owner authorization", "ae1ed3581c2d9b31c8d7dbfef7f84c7227fb765a66646a86e25b0029998ad3fb"),
     "p2.5": ("## 2. Owner authorization", "39f5eda50ed71c37d8ccc7ddbeb972b710cf32d6289358418a59c09e205adde9"),
     "p2.6": ("## 2. Owner authorization", "44e936a240f25b486ea1c4b48ddd4485a678108699eb474302bdb351d220bc3c"),
-    "p2.7": ("## 2. Owner authorization", "4485ae37f7d6e48e893c013ecd024490ca0f59b2f3d035f86f7e6377d4e71d60"),
+    "p2.7": ("## 2. Owner authorization", "467cb8b337477a167474673d692764812aff8acb83de875b4687dcbc99c4e5d8"),
     "p3.1": ("## 3. Roles", "48808c7ce701b0060dbe36db132b3149918c2e306b4e30f0b8d0cb4ef7ce25e4"),
     "p3.2": ("## 3. Roles", "7fb035bf9347d8132920240b9cd5979f3cf77ba845cd4fead994297c8d214c4b"),
     "p3.3": ("## 3. Roles", "80bcc54e343caf780b0812840532edd7cb3f29e18731d937f50198feec75ec93"),
@@ -228,7 +228,7 @@ FLOOR = {
     "p10.9": ("## 10. High-risk operations", "3cb2a254f8d7e4f1cf716e05f605ca8680daf3908b0a164aa1abbeb1540e7058"),
     "p10.9.1": ("## 10. High-risk operations", "7da2a7e23f09f7b4dc528f1983caece318f2149e2e55e72322ab480293a31db0"),
     "p10.10": ("## 10. High-risk operations", "313ead7cdb3a0b0404c0ca47edd08b5be39610c0e6b7d73c5315c8d93da57644"),
-    "p10.11": ("## 10. High-risk operations", "30d5bdc1c0f9aefb746d722535d5180f401f3cf64d75ebc50fb16755f8f88e19"),
+    "p10.11": ("## 10. High-risk operations", "fc8d9c14e96f2c83257f2f40de13e793867e04340feaa86766a3c70b8efda2a5"),
     "p10.12": ("## 10. High-risk operations", "08d8de1a9141870456b1f9167091eb4feda3817e43be8deb9c519de941a22eef"),
     "p10.12.5": ("## 10. High-risk operations", "e5acf092761759e6cf1939c7fd8f0ebbd355185f33bc7cccd8aec8d9892a3e6e"),
     "p10.12.6": ("## 10. High-risk operations", "80df4f96dfccd94118d7851f9ebdf770e4d2b6c5f49971bc01796cf55f7c7138"),
@@ -373,15 +373,19 @@ PLACEHOLDER = re.compile(
     re.IGNORECASE,
 )
 # AGENTS.md may use only the Markdown subset below. Anything else is refused, so no form of
-# markup can hide, strike out or demote a pinned point. Inside a single-backtick code span the
-# characters < > $ ~ \ | and [ ] are plain text, so they are masked before the character rules run.
+# markup can hide, strike out or demote a pinned point. Any character outside printable ASCII and
+# line feed (invisible, control and bidi characters, tab, non-ASCII) is refused everywhere. Inside a
+# single-backtick code span the markup characters < > $ ~ \ | and [ ] are plain text, so they are
+# masked before the markup rules run.
 # The one fenced block allowed is the checklist template: a line "```text", plain printable ASCII
 # lines, and a closing "```", both fence lines at the start of a line. Every pattern is anchored
 # or stops at the next bracket, so the check is linear in the size of the input.
 # To use a new character or construct, change this validator in a reviewed change.
-DISALLOWED_CHARACTER = re.compile(r"[^\x20-\x7e\n]|[<>~$\\]")
+NON_PRINTABLE = re.compile(r"[^\x20-\x7e\n]")  # run on the whole text, code spans and the fence included
+DISALLOWED_CHARACTER = re.compile(r"[<>~$\\]")  # markup characters: plain text only inside a code span
 FENCE_OPEN = "```text"
 FENCE_CLOSE = "```"
+FENCE_MAX_LINES = 8  # the template is 4 lines; a closer that fails to match cannot swallow the rest of the file
 FENCE_LINE = re.compile(r"[\x20-\x7e]*")
 FENCE_SECTION = "## 19. "  # the checklist template sits in Section 19 (point 19.10)
 FENCE_PLACEHOLDER = "Fenced template line."
@@ -450,8 +454,8 @@ def split(text: str) -> list[tuple[str, str]]:
     fence = False
     for line in text.split("\n"):
         if fence:
-            fence = line.rstrip() != FENCE_CLOSE
-        elif line.rstrip() == FENCE_OPEN:
+            fence = line != FENCE_CLOSE
+        elif line == FENCE_OPEN:
             fence = True
         elif line.startswith("## "):
             parts.append((line.rstrip(), [line]))
@@ -570,11 +574,14 @@ def mask_fences(text: str) -> tuple[str, list[str]]:
             heading = line
         if in_fence:
             out.append(FENCE_PLACEHOLDER)
-            if line.rstrip() == FENCE_CLOSE and line == FENCE_CLOSE:
+            if line == FENCE_CLOSE:
                 in_fence = False
             elif not FENCE_LINE.fullmatch(line):
                 errors.append(f"{AGENTS}:{number}: a line in the fenced template must be plain printable ASCII")
-        elif line.rstrip() == FENCE_OPEN and line == FENCE_OPEN:
+            elif number - fence_start > FENCE_MAX_LINES:
+                errors.append(f"{AGENTS}:{fence_start}: the fenced template is longer than {FENCE_MAX_LINES} lines or its closing line is not exactly '{FENCE_CLOSE}'")
+                in_fence = False
+        elif line == FENCE_OPEN:
             in_fence, fence_start = True, number
             blocks += 1
             if blocks > 1 or not heading.startswith(FENCE_SECTION):
@@ -595,6 +602,15 @@ def mask_code_spans(text: str) -> str:
 
 
 def check_markdown_subset(text: str) -> list[str]:
+    errors: list[str] = []
+    for number, line in enumerate(text.split("\n"), 1):
+        match = NON_PRINTABLE.search(line)
+        if match:
+            errors.append(f"{AGENTS}:{number}: character U+{ord(match.group(0)):04X} is not allowed anywhere, also not in a code span (invisible, control, bidi or non-ASCII)")
+            if len(errors) >= MAX_REPORTED:
+                return errors
+    if errors:
+        return errors
     fenced, errors = mask_fences(text)
     if errors:
         return errors[:MAX_REPORTED]
@@ -614,7 +630,7 @@ def check_markdown_subset(text: str) -> list[str]:
         return low + 1
 
     for match in DISALLOWED_CHARACTER.finditer(text):
-        errors.append(f"{AGENTS}:{line_number(match.start())}: character U+{ord(match.group(0)):04X} is not allowed outside a code span (invisible, markup or HTML characters)")
+        errors.append(f"{AGENTS}:{line_number(match.start())}: character U+{ord(match.group(0)):04X} is not allowed outside a code span (markup or HTML characters)")
         if len(errors) >= MAX_REPORTED:
             return errors
     for pattern, name in DISALLOWED_SEQUENCE:
@@ -669,8 +685,8 @@ def visible_lines(body: str) -> list[str]:
     fence = False
     for line in body.split("\n"):
         if fence:
-            fence = line.rstrip() != FENCE_CLOSE
-        elif line.rstrip() == FENCE_OPEN:
+            fence = line != FENCE_CLOSE
+        elif line == FENCE_OPEN:
             fence = True
         else:
             lines.append(line.rstrip(" \t"))
