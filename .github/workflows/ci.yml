@@ -40,6 +40,7 @@ jobs:
       auth: ${{ steps.filter.outputs.auth }}
       spread: ${{ steps.filter.outputs.spread }}
       forwardauth: ${{ steps.filter.outputs.forwardauth }}
+      ansible: ${{ steps.filter.outputs.ansible }}
       outbox: ${{ steps.filter.outputs.outbox }}
     env:
       ANSIBLE_ROLES_PATH: ansible/roles
@@ -160,6 +161,25 @@ jobs:
           python3 scripts/lint-forwardauth-bindings.py
           python3 -m unittest tests/test_lint_forwardauth_bindings.py
 
+      # Unit 11 D1 (plan EG1): the k3s templates keep the built-in cloud
+      # controller disabled, never set the external cloud-provider setting,
+      # and take node name and address only from inventory variables. The
+      # tests also cover the live mode an operator runs against the cluster.
+      # Runs on every PR inside this required job.
+      - name: Check node identity templates (unit 11 D1)
+        run: |
+          python3 scripts/check-node-identity.py static
+          python3 -m unittest tests/test_check_node_identity.py
+
+      # Unit 11 D2 (plan EG2): no vLAN host address is written outside the
+      # address register. The lint reads the network from the register and
+      # allows only listed test fixtures. Runs on every PR inside this
+      # required job.
+      - name: Lint vLAN addresses outside the register (unit 11 D2)
+        run: |
+          python3 scripts/lint-address-register.py
+          python3 -m unittest tests/test_lint_address_register.py tests/test_netcup_set_nicknames.py
+
       - name: Validate kustomization completeness
         run: |
           python3 -m unittest tests/test_kustomization_complete.py
@@ -185,6 +205,18 @@ jobs:
           python3 scripts/lint-ksops-overlay.py --self-test
           python3 scripts/lint-ksops-overlay.py
           python3 tests/test_node_maintenance.py
+
+      # Unit 11 D7 (plan EG9): render every node's k3s config on the runner
+      # with the pinned ansible-core and the real inventory, then judge each
+      # file with the identity checker. Nothing contacts a host. The parity
+      # check keeps the render-only task equal to the real config task. The
+      # slow tests that drive Ansible run in the job "k3s render and node
+      # identity tests" below, so this required job stays within its limit.
+      - name: Render and check k3s node configs (unit 11 D7)
+        if: steps.filter.outputs.all == 'true' || steps.filter.outputs.ansible == 'true'
+        run: |
+          python3 scripts/check-render-parity.py
+          python3 scripts/render-k3s-config.py
 
       - name: Download the pinned Argo CD CLI
         if: steps.filter.outputs.all == 'true' || steps.filter.outputs.argocd == 'true'
@@ -252,9 +284,9 @@ jobs:
           base=${BASE_SHA:-HEAD^}
           mapfile -d '' -t changed < <(git -c core.quotePath=false diff --name-only -z --diff-filter=AM "$base" "$HEAD_SHA" -- 'docs/*.md' 'docs/**/*.md')
           mapfile -d '' -t added < <(git -c core.quotePath=false diff --name-only -z --diff-filter=A "$base" "$HEAD_SHA" -- 'docs/*.md' 'docs/**/*.md')
-          python3 scripts/lint-plan-template.py --base "$base" "${changed[@]}"
-          python3 scripts/lint-plan-template.py --require-canonical "${added[@]}"
-          python3 scripts/lint-plan-integrity.py "${changed[@]}"
+          python3 scripts/lint-plan-template.py --base "$base" "${changed[@]}" --allow-empty
+          python3 scripts/lint-plan-template.py --require-canonical "${added[@]}" --allow-empty
+          python3 scripts/lint-plan-integrity.py "${changed[@]}" --allow-empty
 
       - name: Validate pull-request governance contract
         if: github.event_name == 'pull_request'
@@ -263,6 +295,35 @@ jobs:
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
           python3 scripts/lint-pr-governance.py "$RUNNER_TEMP/pr-body.md"
+
+  k3s-identity-tests:
+    name: k3s render and node identity tests (unit 11 D7, D9)
+    needs: fast-validation
+    if: needs.fast-validation.outputs.all == 'true' || needs.fast-validation.outputs.ansible == 'true'
+    # The tests run ansible-playbook many times. ubuntu-slim stops every job at 15 minutes and was too
+    # slow for them (the job was cancelled at 15m17s on 2026-10-10), so this job uses the larger runner.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ansible/requirements-python.txt
+
+      - name: Install the pinned ansible-core
+        run: pip install --disable-pip-version-check -r ansible/requirements-python.txt
+
+      # D7 (EG9): the render job, the parity check and every reviewer attack applied to
+      # a temporary copy. D9 (EG11): the real node-identity tasks run against fixture
+      # nodes with a fake systemctl and k3s; no node or cluster is contacted.
+      - name: Run the render and node-identity tests
+        run: |
+          python3 -m unittest tests/test_render_config_parity.py
+          python3 -m unittest tests/test_verify_node_identity.py
 
   namespace-rules:
     name: Namespace declarations

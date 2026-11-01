@@ -1,0 +1,8 @@
+# Allowlist for scripts/lint-address-register.py (unit 11 D2, plan rules 9-10).
+# One entry per line: path<TAB>literal<TAB>reason. Test files only: production
+# code and configuration read addresses from the address register instead.
+# An entry whose literal no longer appears in its file fails the lint.
+services/auth-service/internal/config/config_test.go	10.2.1.10	fixture proving a plain http JWKS URL is rejected; the address is never dialled
+tests/test_capture_units_8_9_hubble.py	10.2.0.11	fixture proving the capture redacts endpoint addresses from its summary
+tools/gate14-c5-harness/harness_test.go	10.2.0.100	fake cluster API host in a unit test; no connection is made
+tests/test_lint_agent_lessons.py	10.2.0.11	fixtures proving the agent-lessons linter rejects an IP address in a lesson; the address is never dialled

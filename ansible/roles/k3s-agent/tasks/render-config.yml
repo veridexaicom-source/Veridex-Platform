@@ -1,0 +1,18 @@
+---
+# Render-only copy of the config task in main.yml (unit 11 D7). Nothing includes this file from
+# main.yml or from any playbook that installs k3s: only playbooks/render-k3s-config.yml uses it, on
+# the controller, to write the rendered config for one host into a private directory so that
+# scripts/check-node-identity.py `rendered` can judge it. tests/test_render_config_parity.py keeps
+# the template task equal to the real one in main.yml except for the options it lists as allowed.
+
+- name: Write k3s agent config.yaml
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ k3s_render_dest | default(k3s_agent_config_file) }}"
+    owner: "{{ omit if k3s_render_dest is defined else 'root' }}"
+    group: "{{ omit if k3s_render_dest is defined else 'root' }}"
+    mode: "0600"
+    backup: "{{ k3s_render_dest is not defined }}"
+  register: _k3s_render_config
+  changed_when: _k3s_render_config.changed and k3s_render_dest is not defined
+  diff: false

@@ -21,6 +21,20 @@
 /tests/test_check_plan_approval.py @veridexaicom-source
 /docs/templates/plan-approval-record.md @veridexaicom-source
 /scripts/lint-pr-governance.py @veridexaicom-source
+# Unit 11: the node identity checker, the address-register lint, its allowlist, their tests and
+# the mutation runner decide what CI accepts as a node address (Tier 2 finding T2-12).
+/scripts/check-node-identity.py @veridexaicom-source
+/scripts/lint-address-register.py @veridexaicom-source
+/scripts/address-register-allowlist.txt @veridexaicom-source
+/tests/test_check_node_identity.py @veridexaicom-source
+/tests/test_lint_address_register.py @veridexaicom-source
+/tests/mutation/ @veridexaicom-source
+# Review of PR 577, T3-6: the nickname script reads the register, its tests and the mutation
+# runner's own tests, and the lint requirements file pins the libraries the checker runs on.
+/scripts/netcup-set-nicknames.py @veridexaicom-source
+/tests/test_netcup_set_nicknames.py @veridexaicom-source
+/tests/test_run_mutants.py @veridexaicom-source
+/scripts/requirements-lint.txt @veridexaicom-source
 /.codex/ @veridexaicom-source
 /.kilo/ @veridexaicom-source
 /.kilocode/ @veridexaicom-source

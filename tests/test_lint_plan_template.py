@@ -221,6 +221,62 @@ def test_legacy_plan_missing_a_definition_fails(tmp_path: Path) -> None:
     assert f"missing exact maturity definition: {definition}" in lint_plan_template.check(candidate)
 
 
+# --- an invocation that names no file must not look like a pass (2026-10-09: CI failed for
+# --- days because the plan linter had been run locally without the plan path)
+SPEC_INTEGRITY = importlib.util.spec_from_file_location(
+    "lint_plan_integrity_cli", Path("scripts/lint-plan-integrity.py")
+)
+assert SPEC_INTEGRITY is not None and SPEC_INTEGRITY.loader is not None
+lint_plan_integrity_cli = importlib.util.module_from_spec(SPEC_INTEGRITY)
+SPEC_INTEGRITY.loader.exec_module(lint_plan_integrity_cli)
+
+BOTH = (lint_plan_template, lint_plan_integrity_cli)
+
+
+def test_linters_refuse_an_empty_path_list(capsys) -> None:
+    for module in BOTH:
+        assert module.main([]) == 2, module.__name__
+        err = capsys.readouterr().err
+        assert "nothing was checked" in err, (module.__name__, err)
+    assert lint_plan_template.main(["--require-canonical"]) == 2
+
+
+def test_linters_accept_an_empty_list_only_when_asked(capsys) -> None:
+    for module in BOTH:
+        assert module.main(["--allow-empty"]) == 0, module.__name__
+    assert lint_plan_template.main(["--allow-empty", "--require-canonical"]) == 0
+
+
+def test_linters_refuse_a_path_that_does_not_exist(capsys) -> None:
+    for module in BOTH:
+        assert module.main(["docs/no-such-plan.md"]) == 2, module.__name__
+        assert "path not found" in capsys.readouterr().err
+        # one good path does not hide a missing one
+        assert module.main(["docs/plan-and-phase-standard.md", "docs/no-such-plan.md"]) == 2
+
+
+def test_linters_still_check_a_real_path(tmp_path: Path, capsys) -> None:
+    ok = Path("docs/plan-and-phase-standard.md")
+    for module in BOTH:
+        assert module.main([str(ok)]) == 0, module.__name__
+    standard = Path("docs/plan-and-phase-standard.md")
+    source = lint_plan_template.validation_text(standard, standard.read_text(encoding="utf-8"))
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    bad = docs / "new-service-plan.md"
+    # The standard's scaffold still holds its template placeholders, so a copy at a plan path fails.
+    bad.write_text(source, encoding="utf-8")
+    assert lint_plan_template.main([str(bad)]) == 1
+    err = capsys.readouterr().err
+    assert str(bad) in err and "template placeholder" in err
+
+
+def test_ci_step_passes_the_explicit_flag() -> None:
+    text = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if "scripts/lint-plan-template.py" in line or "scripts/lint-plan-integrity.py" in line:
+            if line.strip().startswith("python3 scripts/lint-plan"):
+                assert "--allow-empty" in line, line
 # CI must hand the plan linters every changed plan document, including top-level
 # docs/*.md files, but must not newly lint a plain move of a historical plan (the
 # standard forbids reformatting those merely to adopt it; main never linted
