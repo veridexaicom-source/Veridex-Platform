@@ -128,14 +128,33 @@ func TestAuthD98_ADG4_EpochMonotonic(t *testing.T) {
 		}, u)
 	})
 
+	// Rewritten by the AUTH-ROLE-1 gate-test implementer (plan AUTH-ROLE-1
+	// revision 3, AR-P1 and AR-C8; the plan's approval approves this change
+	// to the AD-G4 gate). R5 refuses deleting any is_system role, so the
+	// cascade is now driven by a NON-system role, owned by one tenant and
+	// held by users in two tenants. R3 refuses that cross-tenant assignment
+	// through the API, so the holder rows are seeded with raw SQL, as a
+	// legacy row would exist. The epoch-cascade assertion is unchanged: the
+	// role deletion cascades user_roles and raises both holders' epochs.
+	//
+	// Mutation: drop trg_user_roles_revocation_epoch: neither epoch rises.
 	t.Run("system_role_deletion", func(t *testing.T) {
-		u1, u2 := e.newUser(tenant), e.newUser(e.newTenant())
-		role := e.seedSystemRole("d98-epoch-system-role-" + uuid.NewString()[:8])
+		owner, other := tenant, e.newTenant()
+		u1, u2 := e.newUser(owner), e.newUser(other)
+		var role uuid.UUID
+		if err := e.seed.QueryRow(ctx,
+			`INSERT INTO roles (tenant_id, name, description, is_system) VALUES ($1, $2, 'AD-G4 cascade fixture', false) RETURNING id`,
+			owner, "d98-epoch-cascade-role-"+uuid.NewString()[:8]).Scan(&role); err != nil {
+			t.Fatalf("seed non-system role: %v", err)
+		}
 		e.grantDirect(u1, role)
-		e.grantDirect(u2, role)
-		e.rises(t, "system role deletion", false, func() {
+		e.grantDirect(u2, role) // cross-tenant holder: raw SQL only (R3)
+		e.rises(t, "role deletion cascade (holders in two tenants)", false, func() {
 			wantStatus(t, "delete role", e.do(http.MethodDelete, "/v1/admin/roles/"+role.String(), superTok, nil).Code, http.StatusNoContent)
 		}, u1, u2)
+		if e.holds(u1, role) || e.holds(u2, role) {
+			t.Errorf("AD-G4 role deletion: user_roles rows survived the cascade")
+		}
 	})
 
 	t.Run("deactivation_tenant_admin", func(t *testing.T) {

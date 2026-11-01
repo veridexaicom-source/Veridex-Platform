@@ -58,10 +58,11 @@ func (e *d98Env) clearanceAuditRows(target uuid.UUID) int {
 // target-is-tenant-admin, the target's levels and epoch do not move, and no
 // clearance-set audit entry is written. A plain user target still works.
 //
-// Mutation: delete the `if targetIsAdmin { ... }` block (or the
-// HoldsSystemRole call) in handler.ClearanceHandler.SetTenantClearance. A,
-// whose own limit is internal, then sets B to internal/internal and lowers
-// themselves to internal/public, both 200.
+// Mutation: delete the `case TargetNotTenantAdmin: if isAdmin { ... }`
+// branch (or the holdsSystemRole call) in store.ClearanceStore.SetForTarget,
+// where the check moved in revision 9 (the handler passes
+// TargetNotTenantAdmin). A, whose own limit is internal, then sets B to
+// internal/internal and lowers themselves to internal/public, both 200.
 func TestAuthD98_ADG1_TenantAdminTargetRefused(t *testing.T) {
 	e := newD98Env(t)
 	tenant := e.newTenant()

@@ -329,6 +329,10 @@ func (h *TenantAdminHandler) CreateRole(w http.ResponseWriter, r *http.Request) 
 	}
 	role, err := h.roleStore.Create(r.Context(), tenantID, &req)
 	if err != nil {
+		if errors.Is(err, store.ErrReservedRoleName) || errors.Is(err, store.ErrInvalidRoleName) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "invalid-role-name", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusConflict, "create-failed", err.Error())
 		return
 	}
@@ -416,7 +420,7 @@ func (h *TenantAdminHandler) UpdateRole(w http.ResponseWriter, r *http.Request) 
 	}
 	updated, err := h.roleStore.Update(r.Context(), role.ID, &req)
 	if err != nil {
-		if errors.Is(err, store.ErrReservedRoleName) {
+		if errors.Is(err, store.ErrReservedRoleName) || errors.Is(err, store.ErrInvalidRoleName) || errors.Is(err, store.ErrSystemRole) {
 			// A rename to a reserved name (superadmin, tenant-admin or a D98
 			// role): refused since AUTH-D98 C6, see reservedRoleNames.
 			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "reserved-role-name", err.Error())
@@ -440,6 +444,10 @@ func (h *TenantAdminHandler) DeleteRole(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := h.roleStore.Delete(r.Context(), role.ID); err != nil {
+		if errors.Is(err, store.ErrSystemRole) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "system-role", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "delete-failed", err.Error())
 		return
 	}
@@ -601,6 +609,10 @@ func (h *TenantAdminHandler) CreatePermission(w http.ResponseWriter, r *http.Req
 	}
 	perm, err := h.permStore.Create(r.Context(), tenantID, &req)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidPermission) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "invalid-permission", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusConflict, "create-failed", err.Error())
 		return
 	}

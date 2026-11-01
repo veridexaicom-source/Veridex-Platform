@@ -87,6 +87,12 @@ func (h *AdminRoleHandler) Create(w http.ResponseWriter, r *http.Request) {
 			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "reserved-role-name", err.Error())
 			return
 		}
+		if errors.Is(err, store.ErrInvalidRoleName) {
+			// Platform scope names and control or format characters
+			// (AUTH-ROLE-1, R2), mapped as tenant_admin.go maps them.
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "invalid-role-name", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "create-failed", err.Error())
 		return
 	}
@@ -109,6 +115,10 @@ func (h *AdminRoleHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.roleStore.Delete(r.Context(), roleID); err != nil {
+		if errors.Is(err, store.ErrSystemRole) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "system-role", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "delete-failed", err.Error())
 		return
 	}

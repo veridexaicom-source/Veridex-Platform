@@ -17,6 +17,31 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
+// deadlockAttempts is how many times retryOnDeadlock runs a transaction.
+const deadlockAttempts = 3
+
+// retryOnDeadlock runs fn, a whole transaction the store opens itself, and
+// runs it again, up to deadlockAttempts times in all, when Postgres aborts it
+// as a deadlock victim (40P01). Every write fn makes is rolled back with the
+// aborted attempt, so a retry applies nothing twice. Inside a caller's
+// transaction (InTenant) the outer transaction holds its locks and is
+// aborted anyway, so fn runs once (AUTH-ROLE-1, R8).
+func retryOnDeadlock(ctx context.Context, fn func() error) error {
+	if _, inTx := ctx.Value(txKey{}).(pgx.Tx); inTx {
+		return fn()
+	}
+	var err error
+	for attempt := 1; attempt <= deadlockAttempts; attempt++ {
+		err = fn()
+		var pgErr *pgconn.PgError
+		if err == nil || !errors.As(err, &pgErr) || pgErr.Code != "40P01" {
+			return err
+		}
+		slog.Warn("store: transaction retried after a deadlock", "attempt", attempt)
+	}
+	return err
+}
+
 // DBTX is what a store method runs its statements on: the pool, or the
 // transaction InTenant bound to the caller's context
 // (docs/architecture/auth-service-rls-design.md, phase 2c). Both *pgxpool.Pool

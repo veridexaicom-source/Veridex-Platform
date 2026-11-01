@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -223,7 +224,15 @@ func (h *AdminGroupHandler) AddRole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.groupStore.AddRole(r.Context(), groupID, req.RoleID); err != nil {
-		middleware.WriteRFC7807(w, http.StatusInternalServerError, "add-role-failed", err.Error())
+		if errors.Is(err, store.ErrCrossTenantRole) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "cross-tenant-role", err.Error())
+			return
+		}
+		if errors.Is(err, store.ErrGroupNotFound) || errors.Is(err, store.ErrRoleNotFound) {
+			middleware.WriteRFC7807(w, http.StatusNotFound, "not-found", err.Error())
+			return
+		}
+		middleware.WriteProblemLogged(w, r, http.StatusInternalServerError, "add-role-failed", "role could not be added to group", err)
 		return
 	}
 

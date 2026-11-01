@@ -170,6 +170,26 @@ func (s *GroupStore) ListMembers(ctx context.Context, groupID uuid.UUID) ([]mode
 }
 
 func (s *GroupStore) AddRole(ctx context.Context, groupID, roleID uuid.UUID) error {
+	// A group holds only its own tenant's roles and the system tenant's
+	// is_system rows (AUTH-ROLE-1, R3).
+	var groupTenant, roleTenant uuid.UUID
+	var isSystem bool
+	var roleName string
+	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT tenant_id FROM groups WHERE id = $1`, groupID).Scan(&groupTenant); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrGroupNotFound
+		}
+		return fmt.Errorf("read group: %w", err)
+	}
+	if err := db(ctx, s.pool).QueryRow(ctx, `SELECT tenant_id, is_system, name FROM roles WHERE id = $1`, roleID).Scan(&roleTenant, &isSystem, &roleName); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRoleNotFound
+		}
+		return fmt.Errorf("read role: %w", err)
+	}
+	if !assignableAcrossTenants(roleTenant, isSystem, groupTenant) {
+		return fmt.Errorf("%w: %q", ErrCrossTenantRole, roleName)
+	}
 	_, err := db(ctx, s.pool).Exec(ctx,
 		`INSERT INTO group_roles (group_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 		groupID, roleID,

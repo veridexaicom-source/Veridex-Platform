@@ -150,7 +150,10 @@ func platformClearanceCount(t *testing.T) float64 {
 // accepted by ledger row O138, so it has no test here.)
 //
 // Mutations: raise platformClearanceCap; delete the self-target check; drop
-// the ActorUserID test in callerID; delete the HoldsSystemRole check.
+// the ActorUserID test in callerID; delete the `case TargetTenantAdmin: if
+// !isAdmin { ... }` branch (or the holdsSystemRole call) in
+// store.ClearanceStore.SetForTarget, where the target check moved in
+// revision 9 (the handler passes TargetTenantAdmin).
 func TestAuthD98_ADG1_PlatformClearanceSetLimited(t *testing.T) {
 	e := newD98Env(t)
 	ctx := context.Background()

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -68,6 +69,10 @@ func (h *AdminPermissionHandler) Create(w http.ResponseWriter, r *http.Request) 
 
 	perm, err := h.permStore.Create(r.Context(), tenantID, &req)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidPermission) {
+			middleware.WriteRFC7807(w, http.StatusUnprocessableEntity, "invalid-permission", err.Error())
+			return
+		}
 		middleware.WriteRFC7807(w, http.StatusInternalServerError, "create-failed", err.Error())
 		return
 	}

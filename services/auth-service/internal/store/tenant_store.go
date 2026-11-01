@@ -158,21 +158,28 @@ func (s *TenantStore) Update(ctx context.Context, id uuid.UUID, req *model.Updat
 			return nil, err
 		}
 	}
-	tx, err := db(ctx, s.pool).Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin tenant update: %w", err)
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, query, args...); err != nil {
-		return nil, fmt.Errorf("failed to update tenant: %w", err)
-	}
-	if leavesActive {
-		if err := revokeTenantAccessTx(ctx, tx, id, s.accessTTL); err != nil {
-			return nil, err
+	// A suspension raises every user's epoch and writes their cutoffs, so it
+	// can lose a deadlock to a bulk writer; it is retried (AUTH-ROLE-1, R8).
+	if err := retryOnDeadlock(ctx, func() error {
+		tx, err := db(ctx, s.pool).Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin tenant update: %w", err)
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit tenant update: %w", err)
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, query, args...); err != nil {
+			return fmt.Errorf("failed to update tenant: %w", err)
+		}
+		if leavesActive {
+			if err := revokeTenantAccessTx(ctx, tx, id, s.accessTTL); err != nil {
+				return err
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit tenant update: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	return s.Get(ctx, id)
@@ -183,23 +190,25 @@ func (s *TenantStore) SoftDelete(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	now := time.Now()
-	tx, err := db(ctx, s.pool).Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin tenant delete: %w", err)
-	}
-	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx,
-		`UPDATE tenants SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`,
-		now, id,
-	)
-	if err == nil {
-		err = revokeTenantAccessTx(ctx, tx, id, s.accessTTL)
-	}
-	if err == nil {
-		err = tx.Commit(ctx)
-	}
-	if err != nil {
-		return fmt.Errorf("failed to soft delete tenant: %w", err)
-	}
-	return nil
+	return retryOnDeadlock(ctx, func() error {
+		tx, err := db(ctx, s.pool).Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("begin tenant delete: %w", err)
+		}
+		defer tx.Rollback(ctx)
+		_, err = tx.Exec(ctx,
+			`UPDATE tenants SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`,
+			now, id,
+		)
+		if err == nil {
+			err = revokeTenantAccessTx(ctx, tx, id, s.accessTTL)
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
+		if err != nil {
+			return fmt.Errorf("failed to soft delete tenant: %w", err)
+		}
+		return nil
+	})
 }
