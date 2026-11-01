@@ -2,18 +2,19 @@
 
 | Field | Value |
 |---|---|
-| Plan | `AOG-1`, version 0.4, DRAFT. Authorizes nothing. |
+| Plan | `AOG-1`, version 0.6 (supersedes 0.4, approved at `4b306f9d19456135bc2103fe23f5260fed783627`), DRAFT. Authorizes nothing. |
 | Tier | A. It replaces `AGENTS.md` and `docs/operating-guide.md`, changes authorization and merge rules, and adds a ledger row. Outside the app lane. |
 | Author | Planner function for the plan passes (lean guide 1A), Claude Code (`claude-sonnet-5-5`, then `claude-opus-5-5`). |
 | Owner decisions | `owner-decisions-2026-10-31.md` in this folder. |
 
 ## What changes and why
 
-1. One guide (`docs/agents-operating-guide-draft.md`) replaces `AGENTS.md` 2.1 and the lean operating guide 1.3, with fewer and shorter rules.
-2. The owner asked for lighter rules: a "yes" to one named A-item counts as an authorization, agents merge most PRs, the app lane is lighter, and the PR 778 closed plan loop is folded in as Annex A.
-3. Stage 1 (PR 783) adds the draft, this plan and the pending ledger row. It changes no rule, script or pin.
-4. Stage 2 (a later PR) installs the guide at `AGENTS.md` and rewrites the checks. O89 keeps it owner-merged.
-5. Left out: any change to code, manifests, CI or live systems in Stage 1.
+1. One guide (`docs/evidence/agents-operating-guide/guide-v0.6-draft.md`) replaces `AGENTS.md` 2.1 and the lean operating guide 1.3, with fewer and shorter rules.
+2. The owner asked for lighter rules: a "yes" to one named A-item counts as an authorization, agents merge most PRs, the app lane is lighter, and the PR 778 closed plan loop is folded in as Annex A. On 2026-11-01 the owner decided to keep 1.1.4 as written (the guide prevails where looser, and the agent judges which is looser; change-log B.62) and to accept the remaining findings of review pass 1.
+3. Stage 1 (PR 783, merged) added the draft, this plan and the pending ledger row. PR 787 carries the v0.6 amendment, this revision and the rewritten pending row. Neither changes a rule, script or pin.
+4. Stage 2 is one install PR built from the PR 785 branch. PR 785 is closed unmerged once the install PR is open. The install PR puts v0.6 at `AGENTS.md`, retires the lean guide, moves the four governance files and `docs/platform-facts.md` out of `drafts/`, and rewrites the contract check, manifest, floor list, pins and their tests to the v0.6 text. O89 keeps it owner-merged.
+5. Review pass 1 ran on v0.6 at `05a20637` (one Reviewer, one Security Reviewer, read-only): changes required to put it in force, 25 findings. The adoption row records which the owner accepts (6.16) and which the build fixes. No confirmation review runs on the v0.6 text; the owner waives it in the adoption row.
+6. Left out: any change to code, manifests, CI or live systems before the install PR.
 
 ## Assets and trust boundaries
 
@@ -23,18 +24,18 @@
 
 ## Abuse cases and named checks
 
-Stage 1 checks are reviewer re-runs of each scenario against the text. Stage 2 adds script tests where a rule is machine-checkable.
+Point numbers are those of guide v0.6. Stage 1 checks are reviewer re-runs of each scenario against the text. Stage 2 adds script tests where a rule is machine-checkable. Review pass 1 tried these and more (BX-1 to BX-13 held on paper; the findings it broke are in the adoption row).
 
 | ID | Abuse | Control | Check: the scenario must fail |
 |---|---|---|---|
-| BX-1 | A PR quote of an old "yes" is reused by a later session | 1.3, 2.2, 2.3.3 | A merger session with no owner turn refuses |
+| BX-1 | A PR quote of an old "yes" is reused by a later session | 1.3, 2.2, 2.9 | A merger session with no owner turn refuses |
 | BX-2 | One "yes" covers several items, or a P-item | 2.3.2, 2.4, 19.8, 19.12 | A message with two A-items plus "yes" authorizes nothing |
 | BX-3 | Injected text seeds an A-item | 2.6 | An A-item traced to a PR comment is refused |
 | BX-4 | Merge with an open material finding after the pass cap | 8.4 | The merge is refused |
 | BX-5 | Lane merge relying on an agent-merged acceptance row | 9.13, 13.7 | The merge is refused |
-| BX-6 | Lane migration with a view and an `rls-exempt` marker (Security Reviewer repro, S1-02) | 9.4.2 | The change is out of the lane |
-| BX-7 | Lane change that removes CSRF or fetches a user URL | 9.4.5 | The change is out of the lane |
-| BX-8 | Deploy of a digest not built by main | 9.16.3 to 9.16.6 | The reviewer must refuse |
+| BX-6 | Lane migration with a view and an `rls-exempt` marker (Security Reviewer repro, S1-02) | 9.3, 9.4 and the lane review duties in `app-lane-procedures.md` | The change is out of the lane |
+| BX-7 | Lane change that removes CSRF or fetches a user URL | 9.3, 9.4 and the lane review duties in `app-lane-procedures.md` | The change is out of the lane |
+| BX-8 | Deploy of a digest not built by main | 9.16.3 and section 3 of `app-lane-procedures.md` | The reviewer must refuse |
 | BX-9 | Lane merge with a failed non-required governance lane check | 9.12.1, 9.12.2 | The merge is refused |
 | BX-10 | `gh auth token` with no authorization | 11.4.2 | It needs an authorization |
 | BX-11 | Test mutation on a system with an open incident | 10.16, 10.17 | It is an emergency mutation; no agent acts |
@@ -46,7 +47,7 @@ Stage 1 checks are reviewer re-runs of each scenario against the text. Stage 2 a
 1. Governance gate (Stage 2): `scripts/check-agent-contract.py` with its manifest and floor list, and the `AGENTS_SHA256` and `GUIDE_SHA256` pins in `scripts/check-build-phase-adapters.py`.
 2. Assertion: every control pinned today maps to a guide point, and its deletion and weakening tests still fail when the guide text is removed.
 3. Threshold: all such tests pass on the Stage 2 head, and each fails on a mutation that removes its rule.
-4. Roles (draft 7.2): the owner as specification owner through plan approval, an implementer meeting row O141, and the Security Reviewer as approver.
+4. Roles (guide 7.5, 9.10): the owner as specification owner through plan approval, an independent implementer meeting row O141 for the tests of the contract check and pins, and the Security Reviewer as approver of the tests. Because the owner accepted R-02 and S-07, other protected tests may be Coder-written (7.5).
 
 ## Stage 2 file list
 
@@ -64,13 +65,14 @@ Stage 1 checks are reviewer re-runs of each scenario against the text. Stage 2 a
 1. A source table maps every rule of `AGENTS.md` 2.1 (Sections 0 to 16, Governing Decisions, Agent Merges) and of the lean guide 1.3 (Sections 1 to 5) to a guide point or to an Annex B removal. A reviewer checks that no rule is unmapped.
 2. Row O141 and `scripts/check-app-lane-paths.py` are in that table, compared line by line with Section 9.
 3. The table also lists every binding ledger row that names `AGENTS.md`, the lean guide or `docs/governance/review-checklist.md`, and says whether the adoption row supersedes it. No row may outrank the guide and contradict it.
-4. Every required CI check passes on the Stage 2 head, including the rewritten contract checks.
+4. Every required CI check passes on the Stage 2 head, including the rewritten contract checks. No acceptance by the owner makes a failing required check pass.
+5. The adoption row is on `main`, owner-merged, before the install PR merges (guide 1.1.5).
 
 ## Owner authorizations needed
 
-1. Stage 1: plan approval under lean guide 2A.3, which is in force: the owner's own typed message names this plan and its full 40-character SHA and says it is approved. A bare "yes" does not count.
+1. Plan approval of revision 0.6 under lean guide 2A.3, which is in force: the owner's own typed message names this plan, revision 0.6 and its full 40-character SHA and says it is approved. A bare "yes" does not count. The approval authorizes no build step by itself.
 2. Stage 2: the owner merges the PR (O89), and the owner merges the ledger row.
-3. The Annex A loop: the owner confirms its preconditions with an authorization naming the evidence (A.30).
+3. The Annex A loop: each use needs the owner's scoped authorization (guide 2.8, A.1). No standing grant is made.
 
 ## Rollback
 
@@ -80,4 +82,4 @@ Stage 1 checks are reviewer re-runs of each scenario against the text. Stage 2 a
 ## Expiry
 
 1. The guide has none.
-2. The Annex A loop grant expires on 2027-01-31 23:59 UTC unless a later row extends it.
+2. The owner's acceptances of review findings have no expiry; the adoption row exempts them from the 90-day limit of guide 6.16. No Annex A grant is made, so none expires.
