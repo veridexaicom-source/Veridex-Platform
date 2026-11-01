@@ -1,8 +1,8 @@
 # Plan approval record template
 
 Copy this into `docs/evidence/<plan-name>/owner-approval-<UTC date>-rev<revision>.md`
-(`AGENTS.md`, Governing Decisions, "Plan approvals and review counts"; standard
-Section 7). `scripts/check-plan-approval.py` checks every such file in CI. Only
+(standard Section 7; `AGENTS.md` 3.0 retired this record file for short plans, see
+5.8 and 6.21, and keeps it only for a full plan written under the standard). `scripts/check-plan-approval.py` checks every such file in CI. Only
 the owner merges the pull request that adds it.
 
 ```markdown

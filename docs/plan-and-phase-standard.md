@@ -1,5 +1,7 @@
 # Canonical Plan, Phase, and Unit Build Standard
 
+> **Precedence note (AOG-1).** `AGENTS.md` is now the agents operating guide (version 3.0). It ranks above this document (guide 1.2), and this document applies only where the guide is silent. A citation below of "AGENTS.md Section N" uses the numbering of AGENTS.md 2.1; read it through the "Citation redirect" table in `docs/governance/agent-entry-points.md`.
+
 ## Document control
 
 | Field | Value |

@@ -116,7 +116,7 @@ a dependency, whatever its number.
 
 **Ordering conflicts.** When the two rules contradict — for example a gate that
 cannot pass until a higher-numbered gate closes, while that higher gate must
-follow it in numeric order — this is an instruction conflict under `AGENTS.md` §0.
+follow it in numeric order — this is an instruction conflict under `AGENTS.md` 1.2, 1.4 and 1.5.
 Stop with `ORDER_CONFLICT`, quote both passages, and report it to the owner, who decides.
 Record the decision in the ledger's *Ordering decisions* table and follow it on
 every later run. Never pick a side silently.

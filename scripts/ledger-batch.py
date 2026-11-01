@@ -5,7 +5,7 @@ A decision may be written as a file in docs/evidence/ledger-pending/ instead of
 its own ledger pull request. A pending file is a proposal. A batch pull request
 appends the files, in file-name order, as rows at the end of the ordering
 decisions table of docs/evidence/gate-ledger.md and deletes them. The decision
-binds when the owner merges that pull request (AGENTS.md, Governing Decisions).
+binds when the owner merges that pull request (AGENTS.md 13.7).
 
   ledger-batch.py --check
       Validate every pending file. Changes nothing.

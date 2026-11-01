@@ -1,7 +1,7 @@
 # Pending ledger decisions
 
 A holding area so that decisions do not each need their own ledger pull request.
-The rule is in `AGENTS.md`, Governing Decisions.
+The rule is in `AGENTS.md` Section 13 (Ledger).
 
 - A file here is a **proposal**. It is not a decision and no agent may rely on it as one.
 - A batch pull request, normally once a day, appends the files to the end of the
@@ -9,9 +9,10 @@ The rule is in `AGENTS.md`, Governing Decisions.
   decision binds when the owner merges that pull request.
 - Anything that must bind sooner still uses its own ledger row pull request.
 - Plan approvals, review-pass counts and cap changes do not belong here or in the
-  ledger. A plan approval is an `owner-approval-` record in the plan's evidence
-  folder; the plan's review record holds review-pass counts and cap changes
-  (AGENTS.md, Governing Decisions).
+  ledger (`AGENTS.md` 13.3). Under `AGENTS.md` 5.8 and 6.21 a plan approval is the
+  owner's reply to an A-item, recorded in the pull request; an `owner-approval-`
+  record file belongs only to a full plan written under the plan standard before
+  this guide was adopted.
 
 ## File format
 

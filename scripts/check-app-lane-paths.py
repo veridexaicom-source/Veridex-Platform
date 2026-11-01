@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fail when a pull request marked for the app lane changes a path outside it.
 
-Lean operating guide Section 2B (row O142). A pull request whose body carries
+Agents operating guide Section 9 (AGENTS.md, which replaced the lean operating guide Section 2B of
+row O142). A pull request whose body carries
 the exact marker on a line of its own, outside HTML comments, quotes and code
 blocks, is in the app lane. Every changed file must sit under a lane path and
 outside every excluded path. No added line may name a CI runner file or a
@@ -133,7 +134,7 @@ FORBIDDEN_CONTENT = (
 )
 # An added Go line that imports cgo, alone or in a grouped import.
 CGO_IMPORT = re.compile(r'^\s*(?:import\s*\(?\s*)?"C"\s*\)?\s*(?://.*)?$')
-# SQL that changes grants, roles, ownership, RLS or string parsing, all out of the lane under guide 2B.2.
+# SQL that changes grants, roles, ownership, RLS or string parsing, all out of the lane under guide 9.4.
 SQL_ACCESS = (
     r"grant|revoke|bypassrls|superuser|security\s+definer|alter\s+default\s+privileges|authorization"
     r"|(?:create|alter|drop)\s+(?:role|user|group)|alter\s+policy|to\s+public"
@@ -387,7 +388,7 @@ def sql_problems(base: str, paths: list[str]) -> list[str]:
     """Reads each changed SQL file whole at HEAD and at the base, so context lines count too.
 
     An existing file in a migrations folder may not change at all (released migrations are immutable,
-    AGENTS.md Section 4). In any other SQL file, every statement with a forbidden token must already
+    AGENTS.md 7.12 and 9.4.11). In any other SQL file, every statement with a forbidden token must already
     exist, word for word, at the base, so rewriting or swapping a statement fails too.
     """
     found = []
