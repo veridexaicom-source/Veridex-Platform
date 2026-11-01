@@ -90,12 +90,14 @@ def test_planner_model_weakening_of_the_standard_fails_closed(tmp_path: Path) ->
     assert errors_for(root, "missing required text: The Planner role MUST run on Claude Opus 5.5")
 
 
-# The guide's required strings after AOG-1 Stage 2: the standard-where-silent clause of 1.2 and points 5.8, 6.21, 6.22, 12.3.
+# The guide's required strings (AOG-1 install, guide v0.6 text): the standard-where-silent clause of 1.2 and points 5.8,
+# 6.21, 6.22 and 12.3. They are copied here on purpose: a validator that quietly rewrote its own list would differ from
+# this table. Each string is a prefix of the whole guide line, so the validator accepts later wording after it.
 GUIDE_STRINGS = (
-    "the plan standard (`docs/plan-and-phase-standard.md`) where this guide is silent",
-    "- **5.8** No 16-section scaffold, registry or approval record file.",
-    "- **6.21** Tier A plan approval: after the plan reviews, the agent in the approving session sends one A-item naming the plan and its full 40-character commit SHA.",
-    "- **6.22** The approval binds that SHA. It approves the plan text and authorizes no action.",
+    "the plan standard (`docs/plan-and-phase-standard.md`) where this guide does not address the point",
+    "- **5.8** No 16-section scaffold or registry. No separate approval record file: approval is recorded in the PR (2.7, 6.21).",
+    "- **6.21** Tier A plan approval follows the required reviews. The agent sends one approval A-item naming the plan, revision label and full 40-character commit SHA, and records the owner's reply under 2.7.",
+    "- **6.22** Plan approval authorizes no execution.",
     "- **12.3** Six states, in order: Specified, Coded, Declared, Reconciled, Running, Verified.",
 )
 

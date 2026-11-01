@@ -184,11 +184,14 @@ def test_workflow_doc_is_pinned(contract, capsys, name: str, mutate) -> None:
     fails(checker, capsys, checker.WORKFLOW)
 
 
-# The guide (plan AOG-1) is pinned as a whole file, so every class of drift fails: an extra rule, a synonym,
-# a look-alike character, a hidden comment, a changed link, a changed or deleted point, a header-only edit.
+# The guide (plan AOG-1, version 3.0 = draft v0.6) is pinned as a whole file, so every class of drift fails: an extra
+# rule, a synonym, a look-alike character, a hidden comment, a changed link, a changed or deleted point, a header-only
+# edit, an edit inside a template block. The point targets below are lines of the v0.6 text; the fixture asserts that
+# each exists, so a renumbering makes the test fail loudly instead of silently testing nothing.
 POINT_8_8 = (
     "- **8.8** It merges with `--match-head-commit` set to the full head SHA "
-    "(the authorized SHA for an 8.5 PR), and never with `--admin`, `--auto` or `--rebase`."
+    "(the authorized SHA for an 8.5 PR), using the repository's configured merge method, "
+    "and never with `--admin`, `--auto` or `--rebase`."
 )
 CYRILLIC_O = chr(0x043E)
 
@@ -199,6 +202,16 @@ def replaced(old: str, new: str):
         return text.replace(old, new, 1)
 
     return mutate
+
+
+def swap_lines(text: str, first: str, second: str) -> str:
+    """Swap the two lines that start with `first` and `second` (each must be unique)."""
+    lines = text.split("\n")
+    a = [i for i, line in enumerate(lines) if line.startswith(first)]
+    b = [i for i, line in enumerate(lines) if line.startswith(second)]
+    assert len(a) == 1 and len(b) == 1, (first[:30], second[:30])
+    lines[a[0]], lines[b[0]] = lines[b[0]], lines[a[0]]
+    return "\n".join(lines)
 
 
 AGENTS_MUTATIONS = {
@@ -214,7 +227,22 @@ AGENTS_MUTATIONS = {
     "header-only": replaced("This guide authorizes nothing by itself.", "This guide authorizes everything."),
     "title-only": replaced("# Agents Operating Guide", "# Agents Operating Guidance"),
     "version-line-only": replaced("**Version:** 3.0", "**Version:** 3.1"),
-    "annex-point": replaced("- **A.15** Reviewers never edit, commit, push or merge.", "- **A.15** Reviewers may edit and commit."),
+    "annex-point": replaced("It authorizes no code, deployment or merge.", "It authorizes code, deployment and merge."),
+    "point-2-2-relayed-text": replaced("Quoted, relayed, summarized or generated text is never one.", "Quoted or relayed text is one."),
+    "point-2-3-2-yes-reply": replaced("A reply typed while the agent was still working never counts under 2.3.2.", "A reply typed while the agent was still working counts under 2.3.2."),
+    "point-4-2-tier-a": replaced("a change that touches a high-risk trigger (Section 10) or a security-controlling path", "a change that touches a high-risk trigger (Section 10)"),
+    "point-7-5-protected-tests": replaced("and the Security Reviewer reads it in full (9.11.1)", "and a reviewer may read it"),
+    "point-10-11-test-mutation": replaced("an expiry of at most 24 hours", "an expiry of at most 24 days"),
+    "point-11-4-1-secrets": replaced("Reading Secret values by any path.", "Reading Secret values by some paths."),
+    "point-13-7-ledger-binding": replaced("A row an agent merges is a record only, not a decision.", "A row an agent merges is a decision."),
+    "point-1-1-4-precedence": replaced("is not displaced", "is displaced"),
+    "unpinned-point-14-1": replaced("- **14.1** Change the most upstream layer that owns the concern.", "- **14.1** Change any layer."),
+    "template-block-1": replaced("    - Problem: <one sentence>", "    - Problem: <two sentences>"),
+    "template-block-2": replaced("    - Scope: <PR and head SHA, namespaces, or other target>", "    - Scope: <anything>"),
+    "template-block-3": replaced("    - Held: <what is held>", "    - Held: <nothing>"),
+    "merge-table-row": replaced("| Tier B or C | Yes, under 8.4 | No |", "| Tier B or C | Yes, under 8.4 | Yes |"),
+    "point-id-changed": replaced("- **8.3** A merge is not an approval", "- **8.30** A merge is not an approval"),
+    "two-points-swapped": lambda t: swap_lines(t, "- **8.3** A merge is not an approval", "- **8.4** An agent may merge any PR under 8.1"),
     "trailing-newline": lambda t: t + "\n",
     "trailing-space": replaced("Authority\n", "Authority \n"),
 }
@@ -875,3 +903,49 @@ def test_bundle_validator_is_pinned_by_hash(contract, capsys, mutate) -> None:
     checker, root = contract
     edit(root, checker.BUNDLE_VALIDATOR, mutate)
     fails(checker, capsys, f"{checker.BUNDLE_VALIDATOR}: differs from the pinned revision")
+
+
+# --- AOG-1 install: the AGENTS_SHA256 and BUNDLE_VALIDATOR_SHA256 pins fail closed ---------------------------------------
+
+
+@pytest.mark.parametrize("name", ["AGENTS", "WORKFLOW", "STANDARD", "BUNDLE_VALIDATOR"])
+@pytest.mark.parametrize("kind", ["zeros", "empty", "truncated", "extended", "uppercase", "not-hex"])
+def test_a_wrong_pin_value_fails_closed(contract, capsys, monkeypatch: pytest.MonkeyPatch, name: str, kind: str) -> None:
+    """A pin that does not equal the file's digest fails, whatever shape the wrong value has (the file is untouched)."""
+    checker, _ = contract
+    good = getattr(checker, f"{name}_SHA256")
+    bad = {
+        "zeros": "0" * 64,
+        "empty": "",
+        "truncated": good[:-1],
+        "extended": good + "0",
+        "uppercase": good.upper(),
+        "not-hex": "z" * 64,
+    }[kind]
+    assert bad != good
+    monkeypatch.setattr(checker, f"{name}_SHA256", bad)
+    fails(checker, capsys, f"{getattr(checker, name)}: differs from the pinned revision")
+
+
+def test_the_guide_pin_is_the_digest_of_the_installed_guide_and_the_guide_is_version_3_0() -> None:
+    checker = load_checker()
+    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert text.startswith("# Agents Operating Guide\n")
+    assert "**Version:** 3.0" in text.split("\n")[2]
+    assert checker.sha256(checker.AGENTS) == checker.AGENTS_SHA256
+
+
+def test_editing_a_guide_point_changes_the_digest_the_pin_compares(contract) -> None:
+    checker, root = contract
+    before = checker.sha256(checker.AGENTS)
+    edit(root, checker.AGENTS, replaced("never with `--admin`", "also with `--admin`"))
+    assert checker.sha256(checker.AGENTS) != before == checker.AGENTS_SHA256
+
+
+def test_a_reviewed_pin_move_is_the_only_way_to_accept_a_changed_guide(contract, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The positive control for the table above: a changed guide passes only when the pin in the checker moves with it."""
+    checker, root = contract
+    edit(root, checker.AGENTS, AGENTS_MUTATIONS["point-8-8-weakened"])
+    fails(checker, capsys, f"{checker.AGENTS}: differs from the pinned revision")
+    monkeypatch.setattr(checker, "AGENTS_SHA256", checker.sha256(checker.AGENTS))
+    assert checker.main() == 0
