@@ -12,6 +12,16 @@ All open. Nothing here is done by this draft.
 - Draft the adoption row text so that 1.1.4 and the O141 exemption match it, and decide the Qdrant, Meilisearch, Memgraph and Ollama stack row (16.12).
 - Rewrite `scripts/check-agent-contract.py`, its manifest and the pins (`AGENTS_SHA256`, `GUIDE_SHA256`); the PR 785 check refuses templates over 8 lines, so confirm 19.10.
 - Decide whether `docs/build-workflow.md` stays (B.25).
+- Update every agent entry point so that none contradicts the installed guide (verify each against `main` at adoption; this list was taken from `origin/main` on 2026-11-01, and the v0.6 guide names only `AGENTS.md` and `CLAUDE.md` of them):
+    - `.claude/CLAUDE.md`: its redirect table cites the old `AGENTS.md` section numbers; rewrite or retire it.
+    - `CLAUDE.md`: confirm its imports still resolve.
+    - `.codex/config.toml` and `.codex/skills/build-phase/SKILL.md`.
+    - `.kilo/command/build-phase.md`, `.kilocode/workflows/build-phase.md` and `.kilocode/mcp.json`. The build-phase adapters point at `docs/build-workflow.md`, so they follow the decision above (B.25).
+    - `docs/governance/agent-entry-points.md`: its table and its lessons paragraph cite `AGENTS.md` sections.
+    - `agent-lessons/README.md`: the guide names only `INDEX.md`; confirm the lessons rules (18) match and `scripts/lint-agent-lessons.py` still passes.
+    - `agent-skills/AGENTS.md`, `agent-skills/CLAUDE.md` and `agent-skills/docs/agents.md`: descendant files, which rank below the guide (1.2.1); confirm none permits more than the guide.
+    - Any harness adapter found later (Cursor, Copilot, Gemini or others): none exists on `main` today.
+    - Run `scripts/check-build-phase-adapters.py --strict` and `scripts/check-agent-contract.py` after the changes, and list the results in the adoption PR.
 - Run the fresh Reviewer and Security Reviewer passes (6.8) and obtain the owner's approval of the changed scope (6.22, B.43).
 
 ## Change log: changes from the sources (draft only)
