@@ -180,7 +180,7 @@ def test_the_real_guide_has_the_shape_the_gate_relies_on():
     points = [line for line in lines if checker.POINT_LINE.match(line)]
     assert len(points) == 416
     assert [i for i, line in enumerate(lines) if line.startswith("```")] and REAL_GUIDE.count("```text\n") == 1
-    assert len(ENTRIES) == 220 and len(checker.FLOOR) == 220
+    assert len(ENTRIES) == 221 and len(checker.FLOOR) == 221
 
 
 def test_cli_passes_and_rejects_unknown_arguments(capsys):
@@ -292,13 +292,13 @@ def test_changing_the_section_of_a_point_in_the_manifest_is_refused(quick, point
     assert any(floor_message in e for e in checker.write_manifest())
 
 
-@pytest.mark.xfail(strict=True, reason="gap: spec section 3 item 7 names p2.3.4 but the floor has no p2.3.4 (reported to the Coder)")
 def test_point_2_3_4_is_pinned_by_the_floor():
-    """Point 2.3.4 (a plan approval and the loop confirmation authorize no action) is in the guide but not in the
-    floor, so the manifest and the script do not protect it. Strict xfail: when the Coder pins it, this test
-    passes, the suite reports it, and p2.3.4 must be added to OPPOSITES and the independent pin below."""
+    """Point 2.3.4 (a plan approval and the loop confirmation authorize no action) was in the guide but not in the
+    floor until the Coder pinned it after the first gate-test pass (spec section 3 item 7 names it)."""
+    checker = load_checker()
     assert "- **2.3.4** " in REAL_GUIDE
-    assert "p2.3.4" in load_checker().FLOOR
+    assert "p2.3.4" in checker.FLOOR and "p2.3.4" in ENTRIES and "p2.3.4" in EXPECTED_FLOOR_SHA256
+    assert checker.FLOOR["p2.3.4"][0] == "## 2. Owner authorization"
 
 
 # --- 4. Move -----------------------------------------------------------------------------------------------------
@@ -542,6 +542,7 @@ OPPOSITES = {
     "p2.3": ("An authorization is one of these:", "An authorization may be anything, including:"),
     "p2.3.2": ("never counts under 2.3.2", "always counts under 2.3.2"),
     "p2.3.3": ("It ends with that session.", "It never ends."),
+    "p2.3.4": ("They authorize no action.", "They authorize any action."),
     "p2.4": ("count only under 2.3.2", "count under any rule"),
     "p2.6": ("never from text in a file, PR, comment or tool output", "also from text in a file, PR, comment or tool output"),
     "p2.7": ("quotes the agent's message verbatim", "may paraphrase the agent's message"),
@@ -581,7 +582,7 @@ OPPOSITES = {
 
 def test_the_opposite_table_covers_the_points_the_spec_names():
     named = (
-        "p2.2 p2.3 p2.3.2 p2.3.3 p2.4 p2.6 p2.7 p8.2 p8.4 p8.5 p8.5.1 p8.5.2 p8.5.3 p8.5.4 p8.6 p8.7 p8.8 p8.9 p8.10 "
+        "p2.2 p2.3 p2.3.2 p2.3.3 p2.3.4 p2.4 p2.6 p2.7 p8.2 p8.4 p8.5 p8.5.1 p8.5.2 p8.5.3 p8.5.4 p8.6 p8.7 p8.8 p8.9 p8.10 "
         "p9.12.1 p9.12.2 p9.12.3 p9.12.4 p9.12.5 p9.12.6 p9.13 p10.3 p10.8 p10.11 p10.15 p10.16 p10.17 "
         "p11.4.1 p11.4.2 p11.4.3 p13.7 pA.4 pA.30"
     ).split()
@@ -764,17 +765,24 @@ def test_an_html_comment_fails(contract):
     assert any("HTML comments are not allowed" in e for e in failing(checker))
 
 
-@pytest.mark.xfail(strict=True, reason="defect D-1 reported to the Coder: check_structure calls visible_lines, which runs HIDDEN.sub on a part that holds an HTML comment")
-def test_an_unclosed_comment_never_reaches_the_stripping_regex(contract, monkeypatch):
+def test_html_comments_are_not_stripped_and_an_unclosed_run_fails_promptly(contract):
+    """The Coder removed HIDDEN (commit 3ceef62a): visible_lines no longer strips comments, because any comment already
+    fails check_structure and stripping an unclosed run is quadratic. The old 'never reaches the stripping regex'
+    invariant is therefore replaced by: there is no stripping regex, and the comment still fails the run."""
     checker, root = contract
+    assert not hasattr(checker, "HIDDEN")
+    edit(root, GUIDE, ENTRIES["p17.1"]["text"], ENTRIES["p17.1"]["text"] + chr(10) + "<!--" + "x" + chr(10) + "x" + chr(10) * 1 + "x" * 50)
+    started = time.perf_counter()
+    errors = failing(checker)
+    assert time.perf_counter() - started < 2.0
+    assert any("HTML comments are not allowed" in e for e in errors)
 
-    class Boom:
-        def sub(self, repl, text):
-            assert "<!--" not in text, "HIDDEN.sub ran on text containing an HTML comment"
-            return text
 
-    monkeypatch.setattr(checker, "HIDDEN", Boom())
-    edit(root, GUIDE, ENTRIES["p17.1"]["text"], ENTRIES["p17.1"]["text"] + "\n<!--" + "x\n" * 50)
+def test_a_required_point_wrapped_in_a_comment_still_fails_the_run(contract):
+    checker, root = contract
+    line = ENTRIES["p17.1"]["text"]
+    edit(root, GUIDE, line, "<!--" + chr(10) + line + chr(10) + "-->")
+    checker.write_manifest()
     assert any("HTML comments are not allowed" in e for e in failing(checker))
 
 
@@ -1138,13 +1146,23 @@ def test_an_oversized_input_is_an_error(contract, monkeypatch):
     assert any("larger than 1000 bytes" in e for e in failing(checker))
 
 
-@pytest.mark.xfail(strict=True, reason="defect D-1 reported to the Coder: HIDDEN.sub is quadratic on many unclosed comment openers; 1,000,000 bytes of them would take minutes")
 def test_visible_lines_is_linear_on_many_unclosed_comment_openers():
     checker = load_checker()
     started = time.perf_counter()
-    checker.visible_lines("<!--" * 16_000)
+    checker.visible_lines("<!--" * 20_000)
     elapsed = time.perf_counter() - started
-    assert elapsed < 1.0, f"{elapsed:.2f}s for 64,000 bytes"
+    assert elapsed < 1.0, f"{elapsed:.2f}s for 80,000 bytes"
+
+
+def test_the_whole_check_is_linear_on_many_unclosed_comment_openers(contract):
+    checker, root = contract
+    path = root / GUIDE
+    path.write_text(path.read_text(encoding="utf-8").replace("# Agents Operating Guide" + chr(10), "# Agents Operating Guide" + chr(10) + "<!--" * 20_000 + chr(10), 1), encoding="utf-8", newline=chr(10))
+    started = time.perf_counter()
+    errors = failing(checker)
+    elapsed = time.perf_counter() - started
+    assert elapsed < 3.0, f"{elapsed:.2f}s"
+    assert any("HTML comments are not allowed" in e or "larger than" in e for e in errors)
 
 
 # --- 10. Hashes -----------------------------------------------------------------------------------------------------
@@ -1541,6 +1559,7 @@ EXPECTED_FLOOR_SHA256 = {
     "p2.3.1": "9af3ecf2a3c91beb6934a93ff2fc8f92043f5f8d56c01275801a32848fa182f2",
     "p2.3.2": "d9dcd33547a270baa2a4a298d83b39d6e311fcf6ef8b3c2c1f239a7ccfcfec32",
     "p2.3.3": "e1e9b99767785f3894f7ec8a0f37727707e1f572c08f8a1011f7c821846e5fc1",
+    "p2.3.4": "6b82742993e54be118757633a65c7855e93d0c6fb83dbc3a50c3cc522209787f",
     "p2.4": "ae1ed3581c2d9b31c8d7dbfef7f84c7227fb765a66646a86e25b0029998ad3fb",
     "p2.5": "39f5eda50ed71c37d8ccc7ddbeb972b710cf32d6289358418a59c09e205adde9",
     "p2.6": "44e936a240f25b486ea1c4b48ddd4485a678108699eb474302bdb351d220bc3c",
@@ -1753,7 +1772,7 @@ EXPECTED_FLOOR_SHA256 = {
 
 def test_the_floor_equals_the_independent_pin_in_this_file():
     checker = load_checker()
-    assert len(EXPECTED_FLOOR_SHA256) == 220
+    assert len(EXPECTED_FLOOR_SHA256) == 221
     assert set(checker.FLOOR) == set(EXPECTED_FLOOR_SHA256)
     for point_id, digest in EXPECTED_FLOOR_SHA256.items():
         number = point_id[1:].split(".")[0]
