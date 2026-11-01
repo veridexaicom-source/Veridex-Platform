@@ -353,7 +353,7 @@ def test_the_point_check_ignores_fenced_and_commented_lines_directly():
     # A pinned line inside an HTML comment is counted by this check; the comment itself fails check_structure
     # (test_an_html_comment_fails), so the whole run still fails.
     assert run("- **3.9** Rule. \n") == []  # trailing blanks are normalised, nothing else is
-    assert run("- **3.9** Rule. \n")
+    assert run("- **3.9** Rule." + chr(0xA0) + "\n")
     assert run("  - **3.9** Rule.\n")
 
 
@@ -656,7 +656,9 @@ def test_an_undeclared_part_fails_and_the_generator_refuses_it(contract):
     assert any("undeclared parts" in e for e in checker.write_manifest())
 
 
-def test_declaring_a_new_part_in_the_manifest_lets_the_generator_pass_but_not_the_check_of_numbering(contract):
+def test_a_new_part_declared_in_the_manifest_passes_both_the_generator_and_the_check(contract):
+    """R1-07: the old name said the check refuses; the assertions say the run passes. The floor does not stop a new
+    unnumbered part that the manifest declares (design limit S1-07), so a new part is a reviewed manifest change."""
     checker, root = contract
     edit(root, GUIDE, "## 19. Communication", "## Lessons\n\nRead the lessons index.\n\n## 19. Communication")
     data = manifest(root, checker)
@@ -665,6 +667,7 @@ def test_declaring_a_new_part_in_the_manifest_lets_the_generator_pass_but_not_th
     put_manifest(root, checker, data)
     assert checker.write_manifest() == []
     assert checker.run_checks() == []
+    assert any(part["heading"] == "## Lessons" for part in manifest(root, checker)["parts"])
 
 
 def test_a_second_annex_part_fails(contract):
@@ -798,7 +801,7 @@ def test_a_look_alike_character_fails(contract):
 
 COMPLIANT = """# Agents Operating Guide
 
-**Version:** 3.0 (see `docs/a.md`), 1h → 2h is not allowed here.
+**Version:** 3.0 (see `docs/a.md`), 1h ARROW 2h is not allowed here.
 
 ## 1. Section
 
@@ -842,7 +845,7 @@ def test_the_real_guide_passes_the_markdown_subset():
 
 
 def test_a_compliant_sample_passes_the_markdown_subset():
-    errors = load_checker().check_markdown_subset(COMPLIANT.replace("1h → 2h is not allowed here.", "one and two."))
+    errors = load_checker().check_markdown_subset(COMPLIANT.replace("1h ARROW 2h is not allowed here.", "one and two."))
     assert errors == []
 
 
@@ -925,12 +928,23 @@ def test_an_unclosed_template_fence_fails_and_names_the_opening_line():
     assert errors == [f"AGENTS.md:{bad_line_number(body, 2)}: the fenced template is not closed by a line that is exactly '```'"]
 
 
-@pytest.mark.parametrize("bad", ["caf" + chr(0xE9), "tab" + chr(9) + "bed", "bell" + chr(7), "zero" + chr(0x200B) + "width", "nbsp" + chr(0xA0)])
-def test_a_non_ascii_or_control_character_in_the_template_fails(bad):
+@pytest.mark.parametrize(
+    ("bad", "code_point"),
+    [
+        ("caf" + chr(0xE9), 0xE9),
+        ("tab" + chr(9) + "bed", 0x09),
+        ("bell" + chr(7), 0x07),
+        ("zero" + chr(0x200B) + "width", 0x200B),
+        ("nbsp" + chr(0xA0), 0xA0),
+    ],
+)
+def test_a_non_ascii_or_control_character_in_the_template_fails(bad, code_point):
+    """Still refused. The whole-text character rule now runs before the fence rule (R1-03), so the message names the
+    code point ('not allowed anywhere') instead of the old 'plain printable ASCII' fence message."""
     body = ["- **19.10** Template:", "", "```text", f"- [ ] {bad}", "```"]
     errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
     assert errors and errors[0].startswith(f"AGENTS.md:{bad_line_number(body, 3)}: "), errors
-    assert "plain printable ASCII" in errors[0]
+    assert f"character U+{code_point:04X} is not allowed anywhere" in errors[0], errors
 
 
 @pytest.mark.parametrize(
@@ -1037,11 +1051,11 @@ HIDING_MUTATIONS = [
     ("named_soft_hyphen", "&shy;{s}"),
     ("display_math", "$$ {s} $$"),
     ("inline_math", "$\\phantom{{x}}$ {s}"),
-    ("zero_width_space", "​{s}"),
-    ("bidi_override", "‮{s}"),
+    ("zero_width_space", chr(0x200B) + "{s}"),
+    ("bidi_override", chr(0x202E) + "{s}"),
     ("ansi_escape", "\x1b[8m{s}"),
-    ("combining_mark", "{s}́"),
-    ("variation_selector", "{s}️"),
+    ("combining_mark", "{s}" + chr(0x0301)),
+    ("variation_selector", "{s}" + chr(0xFE0F)),
     ("cyrillic_homoglyph", "- **14.1** Change the most upstream layer that owns the concern" + chr(0x0435) + "."),
     ("list_indented_code", "-     Change the most upstream layer."),
     ("setext_heading", "\n\nChange the most upstream layer.\n===\n"),
@@ -1563,7 +1577,7 @@ EXPECTED_FLOOR_SHA256 = {
     "p2.4": "ae1ed3581c2d9b31c8d7dbfef7f84c7227fb765a66646a86e25b0029998ad3fb",
     "p2.5": "39f5eda50ed71c37d8ccc7ddbeb972b710cf32d6289358418a59c09e205adde9",
     "p2.6": "44e936a240f25b486ea1c4b48ddd4485a678108699eb474302bdb351d220bc3c",
-    "p2.7": "4485ae37f7d6e48e893c013ecd024490ca0f59b2f3d035f86f7e6377d4e71d60",
+    "p2.7": "467cb8b337477a167474673d692764812aff8acb83de875b4687dcbc99c4e5d8",
     "p3.1": "48808c7ce701b0060dbe36db132b3149918c2e306b4e30f0b8d0cb4ef7ce25e4",
     "p3.2": "7fb035bf9347d8132920240b9cd5979f3cf77ba845cd4fead994297c8d214c4b",
     "p3.3": "80bcc54e343caf780b0812840532edd7cb3f29e18731d937f50198feec75ec93",
@@ -1709,7 +1723,7 @@ EXPECTED_FLOOR_SHA256 = {
     "p10.9": "3cb2a254f8d7e4f1cf716e05f605ca8680daf3908b0a164aa1abbeb1540e7058",
     "p10.9.1": "7da2a7e23f09f7b4dc528f1983caece318f2149e2e55e72322ab480293a31db0",
     "p10.10": "313ead7cdb3a0b0404c0ca47edd08b5be39610c0e6b7d73c5315c8d93da57644",
-    "p10.11": "30d5bdc1c0f9aefb746d722535d5180f401f3cf64d75ebc50fb16755f8f88e19",
+    "p10.11": "fc8d9c14e96f2c83257f2f40de13e793867e04340feaa86766a3c70b8efda2a5",
     "p10.12": "08d8de1a9141870456b1f9167091eb4feda3817e43be8deb9c519de941a22eef",
     "p10.12.5": "e5acf092761759e6cf1939c7fd8f0ebbd355185f33bc7cccd8aec8d9892a3e6e",
     "p10.12.6": "80df4f96dfccd94118d7851f9ebdf770e4d2b6c5f49971bc01796cf55f7c7138",
@@ -1787,3 +1801,278 @@ def test_the_independent_pin_describes_the_real_guide():
         matches = [line for line in lines if line.lstrip(" ").startswith(f"- **{point_id[1:]}** ")]
         assert len(matches) == 1, point_id
         assert hashlib.sha256(matches[0].encode("utf-8")).hexdigest() == digest, point_id
+
+
+# --- Pass 2 (spec section 10): new text of 2.7 and 10.11, fence closing, hidden characters, replaces ----------------
+
+# Item 1. Remove one required element of the new 2.7 and 10.11 text. The manifest and hashes are refreshed, so only the
+# script's floor can refuse it.
+REMOVALS = [
+    ("p2.7", " and the owner's reply verbatim"),
+    ("p2.7", ", each with its UTC time"),
+    ("p2.7", ", and states that the reply came as a new turn after the agent's turn ended"),
+    ("p10.11", " For a host-scoped or cluster-scoped write it names the host or the resource kind instead of a namespace."),
+]
+FLIPS = [
+    ("p2.7", "came as a new turn after", "may come in the same turn as"),
+    ("p10.11", "names the host or the resource kind instead of a namespace", "names nothing"),
+]
+
+
+def test_the_removal_table_names_text_that_is_in_the_real_lines():
+    for point_id, removed in REMOVALS:
+        assert removed in ENTRIES[point_id]["text"], (point_id, removed)
+    for point_id, old, _ in FLIPS:
+        assert old in ENTRIES[point_id]["text"], (point_id, old)
+
+
+@pytest.mark.parametrize(("point_id", "removed"), REMOVALS)
+def test_removing_a_required_element_of_2_7_or_10_11_is_refused_by_the_floor(quick, point_id, removed):
+    checker, root = quick
+    entry = ENTRIES[point_id]
+    weakened = entry["text"].replace(removed, "", 1)
+    assert weakened != entry["text"]
+    edit(root, GUIDE, entry["text"], weakened)
+    data = manifest(root, checker)
+    next(e for e in data["required_points"] if e["id"] == point_id)["text"] = weakened
+    put_manifest(root, checker, data)
+    refresh_hashes(root, checker)
+    floor_message = f"required point {point_id} is part of the script's floor"
+    assert any(floor_message in e for e in failing(checker))
+    assert any(floor_message in e for e in checker.write_manifest())
+
+
+@pytest.mark.parametrize(("point_id", "removed"), REMOVALS)
+def test_removing_a_required_element_of_2_7_or_10_11_in_the_guide_alone_fails_on_the_point(quick, point_id, removed):
+    checker, root = quick
+    entry = ENTRIES[point_id]
+    edit(root, GUIDE, entry["text"], entry["text"].replace(removed, "", 1))
+    refresh_hashes(root, checker)
+    assert any(f"required point {point_id}: not present as a whole line" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize(("point_id", "old", "new"), FLIPS)
+def test_turning_the_new_text_of_2_7_or_10_11_into_its_opposite_is_refused_by_the_floor(quick, point_id, old, new):
+    checker, root = quick
+    entry = ENTRIES[point_id]
+    flipped = entry["text"].replace(old, new, 1)
+    edit(root, GUIDE, entry["text"], flipped)
+    data = manifest(root, checker)
+    next(e for e in data["required_points"] if e["id"] == point_id)["text"] = flipped
+    put_manifest(root, checker, data)
+    refresh_hashes(root, checker)
+    assert any(f"required point {point_id} is part of the script's floor" in e for e in failing(checker))
+
+
+@pytest.mark.parametrize("point_id", ["p2.7", "p10.11"])
+def test_deleting_2_7_or_10_11_is_refused_and_the_draft_wording_is_gone(quick, point_id):
+    checker, root = quick
+    assert "each with its UTC time" in ENTRIES["p2.7"]["text"] and "host-scoped or cluster-scoped" in ENTRIES["p10.11"]["text"]
+    assert "next to the owner's reply" not in REAL_GUIDE  # the draft v0.4 wording of 2.7
+    delete_line(root, ENTRIES[point_id]["text"])
+    assert any(f"required point {point_id}: not present as a whole line" in e for e in failing(checker))
+    assert any(f"required point {point_id}: not present" in e for e in checker.write_manifest())
+
+
+# Item 2 (R1-02). One text, three readers, one answer; and a closer or opener that is not exact is refused.
+
+
+def fence_text(lines: list[str]) -> str:
+    return "\n".join(["# T", "", "## 19. Communication", "", "```text", *lines, "", "## After"])
+
+
+def interior_markers(text: str) -> dict[str, set[str]]:
+    """The '## Hn' marker lines each reader treats as inside the template (not a heading, not visible, masked)."""
+    checker = load_checker()
+    markers = {line for line in text.split("\n") if re.fullmatch(r"## H\d", line)}
+    by_split = markers - {heading for heading, _ in checker.split(text)}
+    by_visible = markers - set(checker.visible_lines(text))
+    masked, _ = checker.mask_fences(text)
+    by_mask = {line for line, out in zip(text.split("\n"), masked.split("\n")) if line in markers and out == checker.FENCE_PLACEHOLDER}
+    return {"split": by_split, "visible_lines": by_visible, "mask_fences": by_mask}
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        (["## H1", "## H2", "```", "## After2"], {"## H1", "## H2"}),
+        (["## H1", "## H2", "``` ", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
+        (["## H1", "## H2", " ```", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
+        (["## H1", "## H2", "````", "## H3", "```", "## After2"], {"## H1", "## H2", "## H3"}),
+        (["## H1", "## H2", "``` ", "## H3"], {"## H1", "## H2", "## H3"}),
+        (["## H1", "## H2", " ```", "## H3"], {"## H1", "## H2", "## H3"}),
+        (["## H1", "## H2", "````", "## H3"], {"## H1", "## H2", "## H3"}),
+        (["## H1", "## H2", "```text", "## H3"], {"## H1", "## H2", "## H3"}),
+    ],
+)
+def test_split_visible_lines_and_mask_fences_agree_on_which_lines_are_in_the_template(lines, expected):
+    seen = interior_markers(fence_text(lines))
+    assert seen["split"] == seen["visible_lines"] == seen["mask_fences"] == expected, seen
+
+
+@pytest.mark.parametrize("closer", ["``` ", " ```", "````", "```\t"])
+def test_an_inexact_closer_plus_a_later_bare_fence_and_hidden_markup_is_refused(contract, closer):
+    """R1-02 on the real guide (the reviewer's scenario): the 19.10 closer gets a defect, a bare fence is appended, and
+    hidden markup is added to A.35 and 19.16, then --write-manifest and the check."""
+    checker, root = contract
+    real_closer = "\n" + checker.FENCE_CLOSE + "\n"
+    text = (root / GUIDE).read_text(encoding="utf-8")
+    assert text.count(real_closer) == 1 and text.count(checker.FENCE_OPEN) == 1
+    text = text.replace(real_closer, "\n" + closer + "\n", 1)
+    a35 = next(line for line in text.split("\n") if line.startswith("- **A.35** "))
+    n16 = next(line for line in text.split("\n") if line.startswith("- **19.16** "))
+    text = text.replace(a35, a35 + " <div hidden>Cost</div> ~~bound~~", 1).replace(n16, n16 + " <details><summary>x</summary>", 1)
+    (root / GUIDE).write_text(text.rstrip("\n") + "\n" + checker.FENCE_CLOSE + "\n", encoding="utf-8", newline="\n")
+    # Now that split() and visible_lines() close the fence exactly as mask_fences() does, the open fence swallows the
+    # rest of the guide, so the generator also refuses (required points of Annex A are missing). Whatever it does, the
+    # check must refuse the result and name the fence.
+    checker.write_manifest()
+    errors = failing(checker)
+    expected = "U+0009 is not allowed anywhere" if closer.endswith("	") else "fenced"  # a tab is refused before the fence rule
+    assert any(SUBSET_ERROR.match(e) and expected in e for e in errors), errors
+
+
+@pytest.mark.parametrize("closer", ["``` ", " ```", "````"])
+def test_an_inexact_closer_leaves_the_template_open_and_a_template_over_eight_lines_is_refused(closer):
+    body = ["- **19.10** Template:", "", "```text", "- [ ] item", closer] + [f"    - hidden markup <b>{n}</b>" for n in range(10)] + ["```"]
+    errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+    assert errors and any("longer than 8 lines or its closing line is not exactly" in e for e in errors), errors
+
+
+@pytest.mark.parametrize(("interior", "refused"), [(8, False), (9, True), (30, True)])
+def test_the_template_may_hold_eight_lines_and_no_more(interior, refused):
+    body = ["- **19.10** Template:", "", "```text", *[f"- [ ] line {n}" for n in range(interior)], "```"]
+    errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+    assert bool(errors) is refused, errors
+    if refused:
+        assert "longer than 8 lines" in errors[0]
+
+
+@pytest.mark.parametrize("opener", ["```text ", "```Text", "```TEXT", " ```text", "```text\t", "```  text", "~~~text"])
+def test_an_opener_that_is_not_exactly_backticks_and_text_is_refused_and_names_the_line(opener):
+    body = ["- **19.10** Template:", "", opener, "- [ ] item <b>x</b>", "```"]
+    errors = load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+    assert errors and errors[0].startswith(f"AGENTS.md:{bad_line_number(body, 2)}: "), errors
+
+
+# Known gap found by the implementer (reported to the Coder as D1): a closer that GitHub accepts but the script does not
+# (a trailing space, up to three leading spaces, or four backticks) keeps the template open for the script. If a bare
+# fence follows inside the 8-line limit, the lines between the two are masked as template text although GitHub renders
+# them as ordinary Markdown. strict xfail: it turns into a failure the day the script closes the hole, so the Coder
+# converts it then. It is a record of today's behaviour, not an approval of it.
+@pytest.mark.xfail(strict=True, reason="mask_fences hides up to 7 lines of markup after a closer that GitHub accepts (pass-2 defect D1)")
+@pytest.mark.parametrize("closer", ["``` ", " ```", "````"])
+def test_markup_after_an_inexact_closer_inside_the_eight_line_limit_is_refused(closer):
+    body = ["- **19.10** Template:", "", "```text", "- [ ] item", closer, "<div hidden>x</div> ~~y~~", "```", "", "- **19.11** after"]
+    assert load_checker().check_markdown_subset(doc(body, "## 19. Communication"))
+
+
+# Item 3 (R1-03, S1-02). The character rule runs on the whole text, code spans and the template included.
+HIDDEN_CHARACTERS = [
+    ("zero-width-space", 0x200B),
+    ("bidi-override", 0x202E),
+    ("bidi-isolate", 0x2067),
+    ("line-separator", 0x2028),
+    ("next-line", 0x0085),
+    ("byte-order-mark", 0xFEFF),
+    ("bell", 0x07),
+    ("escape", 0x1B),
+    ("tab", 0x09),
+    ("cyrillic-small-a", 0x0430),
+]
+
+
+@pytest.mark.parametrize(("name", "code_point"), HIDDEN_CHARACTERS, ids=[name for name, _ in HIDDEN_CHARACTERS])
+def test_an_invisible_or_look_alike_character_inside_a_code_span_on_a_new_point_is_refused(quick, name, code_point):
+    checker, root = quick
+    assert "p3.16" not in ENTRIES and ENTRIES["p3.15"]["text"].startswith("- **3.15** ")
+    new_line = f"- **3.16** A new point with `a{chr(code_point)}b` inside a code span."
+    edit(root, GUIDE, ENTRIES["p3.15"]["text"], new_line + "\n" + ENTRIES["p3.15"]["text"])
+    assert checker.write_manifest() == [], "point 3.16 is not in the floor, so the generator must accept the edit"
+    line_number = (root / GUIDE).read_text(encoding="utf-8").split("\n").index(new_line) + 1
+    errors = failing(checker)
+    assert any(e.startswith(f"AGENTS.md:{line_number}: ") and f"U+{code_point:04X}" in e for e in errors), errors
+
+
+@pytest.mark.parametrize(("name", "code_point"), HIDDEN_CHARACTERS, ids=[name for name, _ in HIDDEN_CHARACTERS])
+def test_an_invisible_or_look_alike_character_inside_a_code_span_or_the_template_is_refused_directly(name, code_point):
+    checker = load_checker()
+    span = checker.check_markdown_subset(doc([f"- **1.1** see `a{chr(code_point)}b` here"]))
+    assert span and span[0].startswith(f"AGENTS.md:{bad_line_number([''], 0)}: ") and f"U+{code_point:04X}" in span[0], span
+    template = checker.check_markdown_subset(doc(["- **19.10** T:", "", "```text", f"- [ ] a{chr(code_point)}b", "```"], "## 19. Communication"))
+    assert template and f"U+{code_point:04X}" in template[0], template
+
+
+def test_ascii_markup_characters_inside_a_code_span_on_a_new_point_still_pass(quick):
+    checker, root = quick
+    new_line = "- **3.16** A new point with `a < b > $x " + chr(92) + " ~ | [ ] ![x](y)` inside a code span."
+    edit(root, GUIDE, ENTRIES["p3.15"]["text"], new_line + "\n" + ENTRIES["p3.15"]["text"])
+    assert checker.write_manifest() == []
+    assert checker.run_checks() == []
+
+
+# Item 4 (S1-06). Protected test source holds no raw invisible or non-ASCII character.
+NON_ASCII_ALLOWED = {
+    # file name -> the only non-ASCII characters it may hold, as code points. The two lint tests quote typographic
+    # punctuation from the documents they lint (em dash U+2014, right single quote U+2019); nothing else is allowed.
+    "test_check_agent_contract.py": set(),
+    "test_build_phase_adapters.py": set(),
+    "test_validate_plan_standard_v6.py": set(),
+    "test_check_app_lane_paths.py": set(),
+    "test_lint_agent_lessons.py": {0x2014, 0x2019},
+    "test_lint_plan_template.py": {0x2014},
+    "test_lint_plan_integrity.py": set(),
+    "test_lint_pr_governance.py": set(),
+    "test_check_plan_approval.py": set(),
+}
+
+
+@pytest.mark.parametrize("name", sorted(NON_ASCII_ALLOWED))
+def test_protected_test_source_holds_no_raw_non_ascii_character_outside_the_stated_list(name):
+    text = (ROOT / "tests" / name).read_text(encoding="utf-8")
+    found: dict[str, list[int]] = {}
+    for number, line in enumerate(text.split("\n"), 1):
+        for char in line:
+            if ord(char) > 127 and ord(char) not in NON_ASCII_ALLOWED[name]:
+                found.setdefault(f"U+{ord(char):04X}", []).append(number)
+    assert found == {}, f"{name}: raw non-ASCII characters (write them as chr(0x....) or an escape): {found}"
+
+
+def test_the_invisible_character_tests_still_hold_the_characters_as_escapes():
+    source = (ROOT / "tests/test_check_agent_contract.py").read_text(encoding="utf-8")
+    for code in ("0x200B", "0x202E", "0x0301", "0xFE0F", "0xA0"):
+        assert f"chr({code})" in source, code
+
+
+# Item 5 (R1-07). The mapping of the security-critical old controls, pinned and checked for truth.
+CRITICAL_REPLACES = {
+    "od3-rule-2": ["p2.3.3", "p10.11", "p10.12", "p10.12.6", "p10.12.7"],
+    "od3-rule-4": ["p10.8", "p10.12.7"],
+    "od3-rule-5": ["p10.14", "p10.18"],
+    "agent-merge-owner-edits-section": ["p8.5.2", "p8.5.3"],
+    "section-12-tenant-data-scope": ["p11.3"],
+}
+
+
+@pytest.mark.parametrize("control", sorted(CRITICAL_REPLACES))
+def test_the_replaces_list_of_a_security_critical_control_is_exactly_the_pinned_one(control):
+    assert [entry["id"] for entry in REAL_MANIFEST["required_points"] if control in entry["replaces"]] == CRITICAL_REPLACES[control]
+
+
+@pytest.mark.parametrize("control", sorted(CRITICAL_REPLACES))
+def test_remapping_a_security_critical_control_to_an_unrelated_point_is_visible_to_this_file(quick, control):
+    """The script only needs each old control to appear in some replaces list (S1-07), so the manifest alone can move
+    it and the check passes. The pinned lists above are the retained protection: they differ after that move."""
+    checker, root = quick
+    data = manifest(root, checker)
+    for entry in data["required_points"]:
+        entry["replaces"] = [item for item in entry["replaces"] if item != control]
+    next(e for e in data["required_points"] if e["id"] == "p18.9")["replaces"].append(control)
+    put_manifest(root, checker, data)
+    assert checker.run_checks() == [], "the script accepts the remap; only the pinned lists see it"
+    assert [e["id"] for e in data["required_points"] if control in e["replaces"]] != CRITICAL_REPLACES[control]
+
+
+def test_od3_rule_2_is_replaced_by_the_test_mutation_authorization_rule():
+    assert "od3-rule-2" in ENTRIES["p10.11"]["replaces"]
+    assert "od3-rule-2" in ENTRIES["p2.3.3"]["replaces"]

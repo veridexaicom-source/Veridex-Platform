@@ -143,7 +143,7 @@ def test_each_excluded_or_outside_path_fails_closed(tmp_path: Path, path: str) -
         "App lane (guide 2B)",
         "App lane (operating guide **2B**)",
         "App&nbsp;lane (operating guide 2B)",
-        "App​ lane (operating guide 2B)",
+        "App\u200b lane (operating guide 2B)",
         "<!-- App lane (operating guide 2B) -->",
         "APP-LANE (Operating Guide 2b)",
         "<!--\nApp lane (operating guide 2B)\n",
@@ -179,7 +179,7 @@ def test_unmarked_pull_request_is_not_checked(tmp_path: Path, body: str) -> None
         "<!--\nApp lane (operating guide 2B)",
         "Body\n\n    App lane (operating guide 2B)\n",
         "```\nApp lane (operating guide 2B)\n~~~\n",
-        "Body App lane (operating guide 2B)\n",
+        "Body\u2028App lane (operating guide 2B)\n",
         "```\n```x\nApp lane (operating guide 2B)\n```\n",
         "```\n        ```\nApp lane (operating guide 2B)\n```\n",
         "<style>\nApp lane (operating guide 2B)\n</style>\n",
@@ -492,9 +492,9 @@ def test_git_mode_fails_other_cgo_import_forms(tmp_path: Path, source: bytes) ->
         # A lone CR ends a line comment in PostgreSQL (S3-1).
         "CREATE TABLE t(a int);\n-- note\rGRANT ALL ON t TO app;",
         # Non-ASCII dollar-quote tags and identifiers (R3-2, S3-2).
-        "SELECT $é$ -- $é$; GRANT ALL ON t TO app;",
-        "SELECT $é$ /* $é$; GRANT ALL ON t TO app; SELECT $é$ */ $é$;",
-        "SELECT 1 €$$, ' $$ -- '; GRANT SELECT ON t TO app;",
+        "SELECT $\u00e9$ -- $\u00e9$; GRANT ALL ON t TO app;",
+        "SELECT $\u00e9$ /* $\u00e9$; GRANT ALL ON t TO app; SELECT $\u00e9$ */ $\u00e9$;",
+        "SELECT 1 \u20ac$$, ' $$ -- '; GRANT SELECT ON t TO app;",
         # The = forms of SET role and session_authorization (R3-1, S3-4).
         "SET role = app;",
         "SET LOCAL role = app;",
@@ -625,7 +625,7 @@ def test_git_mode_quotes_non_ascii_paths_and_fails_closed(tmp_path: Path) -> Non
     repo, git, base = git_repo(tmp_path)
     target = repo / "services" / "svc"
     target.mkdir(parents=True)
-    (target / "naïve.go").write_text("x", encoding="utf-8")
+    (target / "na\u00efve.go").write_text("x", encoding="utf-8")
     subprocess.run(git + ["add", "-A"], check=True)
     subprocess.run(git + ["commit", "-qm", "unicode"], check=True)
     result = run_git_mode(tmp_path, repo, base)
