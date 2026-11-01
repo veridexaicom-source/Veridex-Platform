@@ -2,6 +2,8 @@
 
 **Version:** 1.1 · **Created:** 2026-10-22 19:22 UTC · **Revised:** 2026-10-22 22:14 UTC
 
+> **Precedence note (AOG-1).** `AGENTS.md` is now the agents operating guide (version 3.0). It ranks above this document (guide 1.2), and this document applies only where the guide is silent. A citation below of "AGENTS.md Section N" uses the numbering of AGENTS.md 2.1; read it through the "Citation redirect" table in `docs/governance/agent-entry-points.md`.
+
 Repository-owned entry point for building one approved plan phase or unit. Tool-neutral: Codex, Claude Code, Kilo Code, ChatGPT with repository access, humans, and other approved harnesses follow the same procedure (AGENTS.md, Agent Roles Are Tool-Neutral).
 
 The authoritative policy is the [Canonical Plan, Phase, and Unit Build Standard](plan-and-phase-standard.md). Repository authorization rules remain in AGENTS.md.

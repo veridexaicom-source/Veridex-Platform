@@ -82,7 +82,7 @@ policy properly — it is not the fix.
 ### Afterwards
 
 Removing the policy or enabling audit mode on the node is an emergency mutation
-under `AGENTS.md` §4, performed by the owner (rule (1)), and the live cluster now differs from Git. If the
+under `AGENTS.md` 10.7 to 10.9, performed by the owner, and the live cluster now differs from Git. If the
 policy is still committed, Argo CD's `selfHeal` will re-apply it within a sync
 interval and the node will lock again. Revert the commit as well, then record
 the incident.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fail closed when a plan approval record does not match the plan it approves.
 
-Standard 7.0.0 Section 7 and AGENTS.md Governing Decisions ("Plan approvals and
-review counts"): a plan is approved by the owner's typed message, which the
+Standard 7.0.0 Section 7 and the plan approval rule of AGENTS.md 2.1 (Governing
+Decisions, "Plan approvals and review counts"; AGENTS.md 3.0 keeps the record file
+only for a full plan, see 5.8 and 6.21): a plan is approved by the owner's typed message, which the
 agent records in docs/evidence/<plan>/owner-approval-<UTC date>-rev<revision>.md.
 This checker reads every such record and compares it with git. It proves the
 record is consistent with the plan file; it cannot prove who typed the message.

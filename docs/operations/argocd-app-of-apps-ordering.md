@@ -80,7 +80,7 @@ reconciliation setting (test `test_health_customization_is_not_a_drift_setting`)
    continues by itself.
 2. If the child cannot be fixed in time, end the root's operation with
    `argocd app terminate-op root` (`DOCUMENTED`, Argo CD CLI). This is
-   an emergency action under `AGENTS.md` §4, performed by the owner (rule (1)),
+   an emergency action under `AGENTS.md` 10.7 to 10.9, performed by the owner,
    and it needs a record.
 
 ## Rollback

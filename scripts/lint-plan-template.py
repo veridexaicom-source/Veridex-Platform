@@ -57,6 +57,10 @@ COMPATIBILITY_POINTERS = {"planning-standard.md"}
 ARCHIVED_STANDARDS = {
     (REPO_ROOT / f"docs/archive/plan-and-phase-standard-{version}.md").resolve() for version in ("4.0.0", "5.0.0", "6.0.0", "7.0.0")
 }
+# Governance rule files whose names contain "plan" but that are rules, not plans. The agent-contract
+# manifest and the operating guide pin the path, so the file cannot be renamed. Match the whole path
+# under this repository, never a directory, a name pattern or a path tail, so this hides no other plan.
+GOVERNANCE_RULE_FILES = {(REPO_ROOT / "docs/governance/closed-plan-loop.md").resolve()}
 CANONICAL_MARKERS = (
     "| Plan ID and revision |",
     "| Standard version |",
@@ -437,6 +441,8 @@ def is_plan(path: Path, text: str) -> bool:
     if path.name in COMPATIBILITY_POINTERS:
         return False
     if path.resolve() in ARCHIVED_STANDARDS:
+        return False
+    if path.resolve() in GOVERNANCE_RULE_FILES:
         return False
     if path.resolve() == CANONICAL_STANDARD_PATH or is_template(path):
         return True

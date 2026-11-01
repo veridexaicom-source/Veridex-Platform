@@ -133,7 +133,7 @@ The command or file that confirms the lesson still holds.
 
 ## Reading lessons
 
-Read lessons only as the "Shared Agent Lessons" section of `AGENTS.md` says,
+Read lessons only as Section 18 of `AGENTS.md` says,
 and read this README from `refs/remotes/origin/main` too, not from the working
 tree. In short: check the exact `origin` URL given there, run
 `git fetch origin`, and read the index and lessons from

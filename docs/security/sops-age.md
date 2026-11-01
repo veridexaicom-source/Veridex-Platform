@@ -147,7 +147,7 @@ In order (CLAUDE.md §11). The first four run with no cluster mutation.
    - An Application that does not opt into the plugin cannot trigger decryption (shape B).
    - A repo path outside the encrypted-file rules cannot cause plaintext to be committed or rendered from an unencrypted `Secret` without failing lint.
    - The `cluster` private key is not readable from the main `argocd-repo-server` container (shape B).
-5. **Live, needs authorization (`AGENTS.md` §12: the owner's own interactive message, §16).** Apply the overlay. Verify repo-server Ready, an existing Application still Synced/Healthy, then one test secret reconciled and decrypted. Sync the identical revision a second time: no diff.
+5. **Live, needs authorization (`AGENTS.md` 10.3 and 2.2: the owner's own interactive message).** Apply the overlay. Verify repo-server Ready, an existing Application still Synced/Healthy, then one test secret reconciled and decrypted. Sync the identical revision a second time: no diff.
 6. **Recovery.** Independently of the cluster key, use the escrowed `recovery` key to decrypt a test secret from Git. Dated, evidence retained. Until this is done, recovery is unproven (CLAUDE.md §2).
 
 ## 8. Out of scope

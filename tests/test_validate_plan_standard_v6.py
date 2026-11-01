@@ -55,6 +55,21 @@ def test_pinned_file_mutation_fails_closed(tmp_path: Path, name: str) -> None:
     assert errors_for(root, f"pinned {name} hash changed") or errors_for(root, f"immutable historical {name} hash changed")
 
 
+@pytest.mark.parametrize("change", [lambda t: t + " ", lambda t: t.replace("Specified", "Specifled", 1), lambda t: t[:-1]], ids=["space", "one-letter", "last-byte"])
+def test_a_one_byte_change_to_the_standard_fails_the_pin(tmp_path: Path, change) -> None:
+    root = fixture(tmp_path)
+    edit(root, "standard", change)
+    assert errors_for(root, f"{validator.FILES['standard']}: pinned standard hash changed")
+
+
+def test_the_standard_pin_equals_the_file_and_the_adapter_checker_pin() -> None:
+    adapter = importlib.util.spec_from_file_location("adapters_for_pin", Path("scripts/check-build-phase-adapters.py"))
+    assert adapter is not None and adapter.loader is not None
+    module = importlib.util.module_from_spec(adapter)
+    adapter.loader.exec_module(module)
+    assert validator.sha256(validator.FILES["standard"]) == validator.PINS["standard"] == module.STANDARD_SHA256
+
+
 def test_missing_packet_section_fails_closed(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     edit(root, "template", lambda text: text.replace("## 11. Security and Privacy", "## Security and Privacy", 1))
@@ -67,12 +82,51 @@ def test_decisions_section_out_of_place_fails_closed(tmp_path: Path) -> None:
     assert errors_for(root, "Decisions section must sit between Document Control and section 1")
 
 
-def test_planner_model_weakening_fails_closed(tmp_path: Path) -> None:
+def test_planner_model_weakening_of_the_standard_fails_closed(tmp_path: Path) -> None:
+    # The standard still carries its own Planner-model rule and the validator still checks it.
+    # The guide no longer has one (5.9: any approved model may write a plan), so AGENTS.md is not checked for it.
     root = fixture(tmp_path)
     edit(root, "standard", lambda text: text.replace("The Planner role\n  MUST run on", "The Planner role\n  SHOULD run on", 1))
-    edit(root, "agents", lambda text: text.replace("Any approved agent running Claude Opus 5.5", "Any approved agent", 1))
     assert errors_for(root, "missing required text: The Planner role MUST run on Claude Opus 5.5")
-    assert errors_for(root, "missing required text: | Planner | Any approved agent running Claude Opus 5.5")
+
+
+# The guide's required strings (AOG-1 install, guide v0.6 text): the standard-where-silent clause of 1.2 and points 5.8,
+# 6.21, 6.22 and 12.3. They are copied here on purpose: a validator that quietly rewrote its own list would differ from
+# this table. Each string is a prefix of the whole guide line, so the validator accepts later wording after it.
+GUIDE_STRINGS = (
+    "the plan standard (`docs/plan-and-phase-standard.md`) where this guide does not address the point",
+    "- **5.8** No 16-section scaffold or registry. No separate approval record file: approval is recorded in the PR (2.7, 6.21).",
+    "- **6.21** Tier A plan approval follows the required reviews. The agent sends one approval A-item naming the plan, revision label and full 40-character commit SHA, and records the owner's reply under 2.7.",
+    "- **6.22** Plan approval authorizes no execution.",
+    "- **12.3** Six states, in order: Specified, Coded, Declared, Reconciled, Running, Verified.",
+)
+
+
+def test_the_validator_requires_exactly_the_five_guide_strings() -> None:
+    assert validator.REQUIRED["agents"] == GUIDE_STRINGS
+    joined = "\n".join(validator.REQUIRED["agents"])
+    # The old contract's expectations are gone: a Planner row naming Opus 5.5, the "yes" sentence, the approval-record
+    # merge sentences, and the Maturity Register section no longer exist in the guide.
+    for stale in ("| Planner |", "Opus 5.5", "Replies such as", "never qualify", "## Maturity Register", "owner-approval-"):
+        assert stale not in joined, stale
+
+
+@pytest.mark.parametrize("snippet", GUIDE_STRINGS)
+def test_each_guide_string_is_present_in_the_real_guide_and_removing_it_fails(tmp_path: Path, snippet: str) -> None:
+    guide = Path("AGENTS.md").read_text(encoding="utf-8")
+    assert snippet in re.sub(r"\s+", " ", guide)
+    root = fixture(tmp_path)
+    pattern = r"\s+".join(re.escape(word) for word in snippet.split())
+    edit(root, "agents", lambda text: re.sub(pattern, "REMOVED", text))
+    assert errors_for(root, f"{validator.FILES['agents']}: missing required text: {snippet}")
+
+
+@pytest.mark.parametrize("snippet", GUIDE_STRINGS)
+def test_each_guide_string_fails_when_weakened_in_place(tmp_path: Path, snippet: str) -> None:
+    root = fixture(tmp_path)
+    word = next(w for w in re.findall(r"[A-Za-z]{4,}", snippet) if w not in {"plan", "guide", "this", "standard"})
+    edit(root, "agents", lambda text: text.replace(snippet, snippet.replace(word, word + "x", 1), 1))
+    assert errors_for(root, f"missing required text: {snippet}")
 
 
 def test_template_without_a_fence_fails_closed(tmp_path: Path) -> None:
@@ -124,32 +178,104 @@ def test_a_proposed_standard_fails_closed(tmp_path: Path) -> None:
 STATES = validator.STATES
 
 
+POINT_12_3 = GUIDE_STRINGS[-1]
+STATE_LIST = ", ".join(STATES)
+STATE_ORDER_ERROR = "point 12.3 must list the six maturity states in order"
+
+
+def test_the_real_guide_lists_the_six_states_in_the_validator_order() -> None:
+    assert STATES == ("Specified", "Coded", "Declared", "Reconciled", "Running", "Verified")
+    assert POINT_12_3 in Path("AGENTS.md").read_text(encoding="utf-8").splitlines()
+    assert STATE_LIST in POINT_12_3
+
+
+def reorder_12_3(*swap: str):
+    def mutate(text: str) -> str:
+        first, second = swap
+        marker = "\0"
+        changed = POINT_12_3.replace(first, marker).replace(second, first).replace(marker, second)
+        assert changed != POINT_12_3
+        return text.replace(POINT_12_3, changed, 1)
+
+    return mutate
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        reorder_12_3("Specified", "Coded"),
+        reorder_12_3("Reconciled", "Running"),
+        reorder_12_3("Specified", "Verified"),
+        lambda t: t.replace(POINT_12_3, POINT_12_3.replace("Specified, ", "", 1), 1),
+        lambda t: t.replace(POINT_12_3, POINT_12_3.replace(", Verified.", ".", 1), 1),
+        lambda t: t.replace(POINT_12_3, POINT_12_3.replace("Verified.", "Verified, Recovered.", 1), 1),
+        lambda t: t.replace(POINT_12_3, POINT_12_3.replace("Six states", "Seven states", 1), 1),
+        lambda t: t.replace(POINT_12_3, POINT_12_3.replace("Declared, ", "Declared, Declared, ", 1), 1),
+        lambda t: t.replace(POINT_12_3, POINT_12_3 + " ", 1),
+        lambda t: t.replace(POINT_12_3 + "\n", "", 1),
+        lambda t: t.replace(POINT_12_3, "  " + POINT_12_3, 1),
+    ],
+    ids=[
+        "swap-first-two",
+        "swap-reconciled-running",
+        "swap-ends",
+        "state-missing-first",
+        "state-missing-last",
+        "seventh-state-added",
+        "count-word-changed",
+        "state-repeated",
+        "trailing-space",
+        "point-deleted",
+        "indented",
+    ],
+)
+def test_point_12_3_with_the_states_changed_fails_closed(tmp_path: Path, mutate) -> None:
+    root = fixture(tmp_path)
+    edit(root, "agents", mutate)
+    assert errors_for(root, STATE_ORDER_ERROR)
+
+
+def test_a_state_list_in_another_line_does_not_stand_in_for_point_12_3(tmp_path: Path) -> None:
+    root = fixture(tmp_path)
+    edit(root, "agents", lambda t: t.replace(POINT_12_3 + "\n", "- **12.3** Maturity states are optional.\n- **12.3.9** " + POINT_12_3[len("- **12.3** "):] + "\n", 1))
+    assert errors_for(root, STATE_ORDER_ERROR)
+
+
+def standard_section_4(root: Path) -> str:
+    return validator.section((root / validator.FILES["standard"]).read_text(encoding="utf-8"), "## 4. Capability maturity")
+
+
 @pytest.mark.parametrize("state", STATES)
-def test_standard_must_repeat_each_maturity_definition_word_for_word(tmp_path: Path, state: str) -> None:
+def test_a_state_the_standard_defines_twice_fails_closed(tmp_path: Path, state: str) -> None:
     root = fixture(tmp_path)
-    meaning = validator.maturity_meanings(validator.section(Path(validator.FILES["agents"]).read_text(encoding="utf-8"), "## Maturity Register"))[state][0]
-    edit(root, "standard", lambda text: text.replace(f"| {state} | {meaning} |", f"| {state} | changed |", 1))
-    assert errors_for(root, f"must define {state} exactly once")
+    row = next(line for line in standard_section_4(root).splitlines() if line.startswith(f"| {state} |"))
+    edit(root, "standard", lambda text: text.replace(row + "\n", row + "\n" + row + "\n", 1))
+    assert errors_for(root, f"Section 4 must define {state} exactly once")
 
 
-def test_the_old_pin_bump_attack_on_running_and_verified_is_caught(tmp_path: Path) -> None:
-    # Reword the definitions and re-pin the file: only the word-for-word comparison with AGENTS.md catches it.
+@pytest.mark.parametrize("state", STATES)
+def test_a_state_the_standard_does_not_define_fails_closed(tmp_path: Path, state: str) -> None:
     root = fixture(tmp_path)
-    edit(root, "standard", lambda text: text.replace("Desired workloads are available", "Workloads exist").replace("The unit-specific functional", "Some"))
-    assert errors_for(root, "must define Running exactly once")
-    assert errors_for(root, "must define Verified exactly once")
+    row = next(line for line in standard_section_4(root).splitlines() if line.startswith(f"| {state} |"))
+    edit(root, "standard", lambda text: text.replace(row + "\n", "", 1))
+    assert errors_for(root, f"Section 4 must define {state} exactly once")
 
 
-def test_contract_definition_drift_is_caught_from_the_other_side(tmp_path: Path) -> None:
+def test_the_standard_section_4_heading_is_what_the_check_reads(tmp_path: Path) -> None:
     root = fixture(tmp_path)
-    edit(root, "agents", lambda text: text.replace("Desired workloads are available", "Workloads are available", 1))
-    assert errors_for(root, "must define Running exactly once")
+    edit(root, "standard", lambda text: text.replace("## 4. Capability maturity", "## 4. Capability levels", 1))
+    errors = validator.check(root)
+    assert sum("exactly once" in e for e in errors) == len(STATES), errors
 
 
-def test_each_maturity_definition_must_appear_once_in_the_contract(tmp_path: Path) -> None:
+def test_the_old_comparison_of_meanings_between_guide_and_standard_is_gone(tmp_path: Path) -> None:
+    # Guide 1.2 ranks the guide above the standard, and the guide gives no per-state meanings (finding F-08).
+    # Rewording a meaning in the standard must therefore not fail on a comparison with the guide; only the pin sees it.
     root = fixture(tmp_path)
-    edit(root, "agents", lambda text: text.replace("| Coded |", "| Coded2 |", 1))
-    assert errors_for(root, "must define Coded exactly once")
+    edit(root, "standard", lambda text: text.replace("Desired workloads are available", "Workloads exist", 1))
+    errors = validator.check(root)
+    assert [e for e in errors if "pinned standard hash changed" not in e] == []
+    assert any("pinned standard hash changed" in e for e in errors)
 
 
 def edit_ledger(root: Path, change) -> None:

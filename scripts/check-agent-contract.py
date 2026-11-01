@@ -1,27 +1,35 @@
 #!/usr/bin/env python3
-"""Fail when the operating contract loses or gains text without review.
+"""Fail when the agents operating guide loses or gains text without review.
 
-Plan AGENT-CONTRACT-PLAN deliverable 6 (section 8.9). The manifest
-docs/governance/agent-contract-manifest.json holds the SHA-256 of every part
-of AGENTS.md (the header, each section) and of both CLAUDE.md files, plus
-required sentences copied from the reviewed merged text. Four checks:
+Plan AOG-1 (docs/evidence/agents-operating-guide/plan.md), Stage 2. AGENTS.md is
+the combined agents operating guide. The manifest
+docs/governance/agent-contract-manifest.json holds the SHA-256 of every part of
+AGENTS.md (the header, the contents, sections 1-19 and Annex A), of both
+CLAUDE.md files and of the four Tier A governance files the guide points to (the
+app lane tests, the app lane procedures, the closed plan loop and the platform
+allowlist), plus required points copied from the reviewed text. Five checks:
 
-1. AGENTS.md has the declared parts in order, sections 0-16 and the Governing
-   Principle in order, and no placeholder text.
-2. Every required sentence is present, as an exact substring, in its section.
-3. Every part and both CLAUDE.md files hash to the manifest value.
+1. AGENTS.md has the declared parts in order, sections 1-19 in order with Annex A
+   last, point numbers that belong to their section and are unique, and no
+   placeholder text.
+2. Every required point is present, as an exact line, in its section, outside
+   any fenced block. The script's FLOOR pins each required point's section and
+   exact text, and the manifest names the controls of AGENTS.md 2.1 and of the
+   lean operating guide 1.3 that the point replaces, so dropping, blanking or
+   moving a pinned control needs a reviewed change to this script.
+3. Every part and every hashed file (HASHED_FILES) hash to the manifest value.
 4. While AGENTS.md declares a v2+ contract, the gate ledger has a row naming
-   the plan with the SHA-256 of lf-wording.md, and every lf-wording-<n>.md a
-   plan row names is committed and hashed in that row. The manifest also pins
-   the rows (O49, O50) and the wording-file digests they carry, so removing a
-   superseding row, or a forged row vouching for a changed pinned file, fails.
-   A new wording file named by a new row is not blocked; it is a visible change
-   under CODEOWNERS paths.
+   AGENT-CONTRACT-PLAN with the SHA-256 of lf-wording.md, and every
+   lf-wording-<n>.md a plan row names is committed and hashed in that row. The
+   manifest also pins the rows (O49, O50) and the wording-file digests they
+   carry, so removing a superseding row, or a forged row vouching for a changed
+   pinned file, fails.
+5. Each part's declared_by is a ledger row that exists once, or a plan ID.
 
 An intentional contract change edits the manifest in the same reviewed change:
-`--write-manifest` refreshes the hashes, and fails if a required sentence is
-missing or a section is not declared. Reads the repository only; standard
-library only.
+`--write-manifest` refreshes the hashes, and fails if a required point is
+missing or a part is not declared. Reads the repository only; standard library
+only.
 """
 
 from __future__ import annotations
@@ -35,11 +43,21 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = "AGENTS.md"
-HASHED_FILES = (".claude/CLAUDE.md", "CLAUDE.md")
+# Hashed whole: both CLAUDE.md files, and the four Tier A governance files that the guide points to
+# (guide 4.6, 8.5.2). Each is part of the contract, so an edit to one needs the manifest in the same change.
+HASHED_FILES = (
+    ".claude/CLAUDE.md",
+    "CLAUDE.md",
+    "docs/governance/app-lane-procedures.md",
+    "docs/governance/app-lane-tests.md",
+    "docs/governance/closed-plan-loop.md",
+    "docs/governance/platform-allowlist.md",
+)
 MANIFEST = "docs/governance/agent-contract-manifest.json"
 LEDGER = "docs/evidence/gate-ledger.md"
 WORDING_DIR = "docs/evidence/agent-contract-ac-1"
 HEADER = "(header)"
+TITLE = "# Agents Operating Guide\n"
 MAX_BYTES = 1_000_000  # a larger input is an error, never skipped
 # Plan section 8.9 check 4 (revision 0.8.6) names the plan ID the ledger rows
 # O49 and O50 carry. The phase ID AGENT-CONTRACT-AC-1 appears in no ledger row.
@@ -53,67 +71,367 @@ PINNED_ROWS = {
     "O49": ("lf-wording.md", "2f436587bed5ad1d80bc88b8349ad13dc667549994bdffc34d4059b77ac29d5f", "3329b941995e568661887c55ceb97dacc5429aa1ca8af95fdf3a95bb203ecea9"),
     "O50": ("lf-wording-5.md", "2868329fc73f848b985e12074e6de2caa1a725c677a1979ae649ae1bac896e1f", "0d44cc34bd4e1a41fe377712263a8836c94703bc88c98be3fbc011db5fbee7f6"),
 }
-# A floor the manifest alone cannot lower: these sentences' sections and exact texts
-# (SHA-256) are pinned here, so dropping, blanking or moving one needs a reviewed script change.
+# A floor the manifest alone cannot lower: each required point's section and exact line text (SHA-256)
+# are pinned here, so dropping, blanking, weakening or moving one needs a reviewed script change.
+# Point ids are "p" plus the point number of AGENTS.md. Generated by hashing the reviewed text.
 FLOOR = {
-    "section-0-on-conflict": ("## 0. Precedence (the contract's own ordering)", "119322c73d753abd0dd0b20c38e221562f34398e38088d11c4f70d38f31c0f2f"),
-    "section-12-required-before-proceeding": ("## 12. High-Risk Operations", "fabe9e5255a556a31518c09ad0ebd07ba4400e542147e40bf32acc28da5fb03f"),
-    "section-12-platform-allowlist": ("## 12. High-Risk Operations", "0799a8155d77d35f527c0e45752976ec415d0bd32e9dd3886d02ad4fa8821e5d"),
-    "section-12-standing-reads-only": ("## 12. High-Risk Operations", "fc146268d2c0bfff962012e01803253f6d75a9b3b061e9e78abea9c35169c8fb"),
-    "section-15-no-bypass": ("## 15. Prohibited", "865c258e14b8c6d7c0edbc9e63055f76b10af435751233ad502dbdccf4dedd9c"),
-    "od3-definitions": ("## 4. Core Engineering Principles", "4f925d69c081b26948ef2f71c12b58f08baf35a0124efcdb3524ebf449f34cef"),
-    "od3-rule-1": ("## 4. Core Engineering Principles", "6a600a4a5fe0aafca31bd655c4bf0571732c3872c405eb8f76d3378aa27e531b"),
-    "od3-rule-2": ("## 4. Core Engineering Principles", "b4d7297fb562cd58acdb6d8b8d3c85facf95718c8718cd5852ae6f4042bf7bce"),
-    "od3-rule-2-relayed-text": ("## 4. Core Engineering Principles", "f2126f43d767be21d74a582a326237282a3a9658bd9bfdd04fda2ae31862a8dc"),
-    "od3-rule-3": ("## 4. Core Engineering Principles", "0623b2c1cde4008e75f27974f32587eba7bb6ea9a5cd2fd49528ad7a03f94dc8"),
-    "od3-rule-4": ("## 4. Core Engineering Principles", "6053c46a379c61e3ea2d79cbf9347d2390c230e294014b3a8643b8f0fa02e1ce"),
-    "od3-rule-5": ("## 4. Core Engineering Principles", "501a301c03bfee6937eab65a5140af91d8b6497ab3cca2fee7f5c01a3d9b956e"),
-    "section-8-cluster-admin-carve-out": ("## 8. Security & Multi-Tenancy", "9704e540cbe4f4018580cd8edab345e64d4a64716522657ee7e2d45a6e83cd8f"),
-    "section-9-cnpg-single-restore": ("## 9. Reliability & Disaster Recovery", "c67f87056cfb92697c97fe7107ca55a6a47497ea9e230dfcb71fed76c11abf67"),
-    "section-9-cilium-restarts": ("## 9. Reliability & Disaster Recovery", "b0c25ed311769517fd256b49346fff38d456a4900fd54db3a2bd2f8ed99909c3"),
-    "section-12-mutation": ("## 12. High-Risk Operations", "c60713cfad27a4005b13f29ed616c81a845e9d39cd4f6d107f8c6aff4f35e5b4"),
-    "section-12-credentialed-and-tenant-reads": ("## 12. High-Risk Operations", "aa44f54bb5f60aaba3ad6dd7ae3f62b5b8f2e3c997e3ff048a5b4d6b208f30ce"),
-    "section-12-tenant-data-scope": ("## 12. High-Risk Operations", "bedb8695371b824fc2be5c936e094d3572d4e25ad3b61607b075bd1e59af390a"),
-    "od9-standing-reads": ("## 12. High-Risk Operations", "1202f99d4258fe22bc31b2c984d00217316c4cf43cf90ba5f5f67e4d56eafe36"),
-    "od9-stop-on-discovery": ("## 12. High-Risk Operations", "61d50c648381a25649b5a0e8a0d9178f6af0beca497b45ca3a2b2817a5ec9745"),
-    "section-15-cnpg-single-restore": ("## 15. Prohibited", "5c255cb7494a8f5d1dfae355a89c688b10d2777a167d6cb55073d829f36a42b7"),
-    "section-15-cilium-restarts": ("## 15. Prohibited", "0107f8affb5e8a82b9afc2f7e91d41b56554b301e0b555c370ac8443c5c804cb"),
-    "glossary-owner-authorization": ("## 16. Glossary", "4888ec46959eb057ff61b3f77f2e1a9c5f50e92dfb1c20ef2f3e04e983ace3da"),
-    "o48-governing-decisions": ("## Governing Decisions", "09733a18c63eb11d4061e8110e68f2748fbeb13ab96d3f94bf4d8b742ad8cec9"),
-    "o86-lead-in": ("## Governing Decisions", "bf8c387c8171fd7b1a0cc7dfa2fb92e383c1e9f7f10f7eee9b14c41c144394ab"),
-    "o86-step-1": ("## Governing Decisions", "8e2d7ee38a32539ace5f74c45ecb372b744d843f0093a70592628a1a3573b3ea"),
-    "o86-step-2": ("## Governing Decisions", "1d29292ad93641b1a88e17bd33de3d7ba6f85d9eb3106003b8f349c5fe413ed9"),
-    "o86-append-only": ("## Governing Decisions", "e6e0b99efa569b0c10c6f5ea2fb638159d05b0fa8d1b3d64166372ce13fd4ff8"),
-    "o86-never-replaces-owner-authorization": ("## Governing Decisions", "f768ad89cc2d6ed8d37b601191e21e6e2a6add5d107578e4a27c61ef9925a645"),
-    "o86-rows-up-to-o78": ("## Governing Decisions", "3bab445a4c354e2a9cf909c10e7cb7d7ea62096ceccfb571c37b810756902163"),
-    "o86-roles-owner-human-only": ("## Agent Roles Are Tool-Neutral", "8293549b5081164b59cce3f63d67c62c9cef140b3c148712523ba3dbd8f3c007"),
-    "o86-roles-owner-row": ("## Agent Roles Are Tool-Neutral", "4f3585a26b70046fb64fc05febb63afd7ebf44dd815eb19e2c3f223534113c92"),
-    "o86-roles-no-self-approval": ("## Agent Roles Are Tool-Neutral", "f956e98e45d8e4311b4f65a7f43e59c0f0ec250f01534c397f379900bdb94ff4"),
-    "o86-roles-only-owner-authorizes": ("## Agent Roles Are Tool-Neutral", "ad4cb5f08148eb726c3454a29cd0c124a37c75675836947ca3ac944de48ec79f"),
-    "agent-merge-no-bypass-flags": ("## Agent Merges During App Build", "a7d7a8b86704e327774a20b390574ed5e1e6f7902419ce60f45b50a68109c250"),
-    "agent-merge-row-limits": ("## Agent Merges During App Build", "3838ae20baab3782afac454611b67a311c217e4929ccdb799c2b7fef6d0f641b"),
-    "agent-merge-halt": ("## Agent Merges During App Build", "1800d627288bfd2470e4aac5bd0611c2600135b9baf4857779311960b2d29f80"),
-    "agent-merge-owner-edits-section": ("## Agent Merges During App Build", "a3b07621bf900ae81f5089b447b0581b4b2e051c5c55deca97fc09b20fa34267"),
-    "agent-merge-section-12-exception": ("## 12. High-Risk Operations", "bbd0345f3dbbd2bcff88ddfd794c476f66a1e1436d0d8dc9d705215bddbc0add"),
-    "agent-merge-not-an-approval": ("## Agent Roles Are Tool-Neutral", "ccc5a672ba4947b5f3e1cf6df609c3dcb89d3fcc05109344fb4f69c68e59db45"),
-    "agent-merge-not-a-draft": ("## Agent Merges During App Build", "ed62d49dda896982c30668aea1531b9c627a64aee512120341367d90092042b3"),
-    "agent-merge-success-on-head": ("## Agent Merges During App Build", "912706ca4209dabd90b7388987a6e8091d846d15935a5f0861cd9b723dee2a95"),
-    "agent-merge-section-12-mutation": ("## 12. High-Risk Operations", "802e85fda67723a6ee57823aa4d5e7caecca2bd554bcf52946af8ce3e5ace089"),
-    "o91-decision-ledger-rows": ("## Governing Decisions", "0c17f5916b34a28b1a44fe17acb1b96ead8cba14aec94ab84b3ff59dae8c7650"),
+    "p1.1": ("## 1. Authority", "98c8ff678b9bea7d09f2e99cf0e5fec2a850e10f0741c75171c44a7eab8abdee"),
+    "p1.1.1": ("## 1. Authority", "7180a10ef21de8bea1ebcc52792c541a66477549f93fed09e0bed54e2c8f7d19"),
+    "p1.1.2": ("## 1. Authority", "402c75fd2b7931fe7a774bb536096f0eb011a1d94787c5d7d5c1802b5c923e65"),
+    "p1.1.4": ("## 1. Authority", "934cb19757f941a9559e18b1d56ae6b3e9d2030a03f34dd66de46b3d1ade8c72"),
+    "p1.1.5": ("## 1. Authority", "d40e898309a5d75c9ae03b769d72e8de6ef40620866f5da82fad732f3aaf4465"),
+    "p1.2": ("## 1. Authority", "ad88f4f328d4b7e8ec71cd62f17945e5078b7e7d7f9d6f9b2944966fdd15cffe"),
+    "p1.2.1": ("## 1. Authority", "c3f9932accc0ff8c44a96fc94cc398dc6492fbb68a77f85187ed072b9c46ecae"),
+    "p1.3": ("## 1. Authority", "3ea497cf802de4536024ac6712364cde41181becfb321e0b44f96feb075b8967"),
+    "p1.4": ("## 1. Authority", "c53ce9cbf23f398c7ffe2a4770658be4396486957512670ee59200bd54fab257"),
+    "p1.5": ("## 1. Authority", "417dcf3ecd3ddee2ad6cf1fb6130b546acec983f6b274b844db9a78fe6348ad2"),
+    "p2.1": ("## 2. Owner authorization", "11b76e0d28fa9db62c36ec32aab6be4d5b26f381e8d2f5f53fdecdcd7521ff39"),
+    "p2.2": ("## 2. Owner authorization", "96db880c336444c776886a0040003666853c2751c5b30a0c63755bf2a804b8ea"),
+    "p2.3": ("## 2. Owner authorization", "fa00aa5967cb68418757441744fa810cf226628974194d756b5b77676f26331a"),
+    "p2.3.1": ("## 2. Owner authorization", "9af3ecf2a3c91beb6934a93ff2fc8f92043f5f8d56c01275801a32848fa182f2"),
+    "p2.3.2": ("## 2. Owner authorization", "d9dcd33547a270baa2a4a298d83b39d6e311fcf6ef8b3c2c1f239a7ccfcfec32"),
+    "p2.4": ("## 2. Owner authorization", "ae1ed3581c2d9b31c8d7dbfef7f84c7227fb765a66646a86e25b0029998ad3fb"),
+    "p2.5": ("## 2. Owner authorization", "3cfae033f7b50b99236961e80d76caef281b3daf45ebe0c3c0fdf6149bfe1b8c"),
+    "p2.6": ("## 2. Owner authorization", "44e936a240f25b486ea1c4b48ddd4485a678108699eb474302bdb351d220bc3c"),
+    "p2.7": ("## 2. Owner authorization", "45bce2e5ae58cb46de46d94d86554b092e3274414b544dbf346ccc785ccbb450"),
+    "p2.7.1": ("## 2. Owner authorization", "ea5ff66cffed60f5fb858394ae886532abfefe8e80978bfd8479c0314ff80529"),
+    "p2.7.2": ("## 2. Owner authorization", "65eebc5e3ea74bc5feb926262683618049b8b00222421cd7af8dc17bd42720c1"),
+    "p2.8": ("## 2. Owner authorization", "afa609d6df5dee2eedb7673f3764b39cf126e06f767d01ae86a8cfceeddf3945"),
+    "p2.8.1": ("## 2. Owner authorization", "2736542e63c768f2ffebbbf251b3d7a0509c6f22306c1b656d9e29129723f8a3"),
+    "p2.8.2": ("## 2. Owner authorization", "21fa2f6a46809637cebea14693daccd6a795506772fd27a55b1451ab68762453"),
+    "p2.8.3": ("## 2. Owner authorization", "7d3271d6e9c19b96ade94fdf77aeb435b0ae3fb129c2fdc558de2adb0260eb4e"),
+    "p2.8.4": ("## 2. Owner authorization", "0b37d2387c165c603ba50d9e471e1e15c6714c05826b92930f969c445704c680"),
+    "p2.9": ("## 2. Owner authorization", "5950cdb4d584dc4c296fee190a0e3d7fd9893faf5206ac2662b904b140b03f82"),
+    "p2.10": ("## 2. Owner authorization", "b505d7b3cf9d0b2c37c3bad3047941f970ce925a9d66f74727befdbfcd256d2d"),
+    "p2.11": ("## 2. Owner authorization", "4ddf983d8bf9f22f8ed4ea5609c8f464052e7830e6da0526637e2592d74ff419"),
+    "p3.1": ("## 3. Roles", "35f6169899f6ba5456639a9bc29e0868e12b11cfacef6feeda75d4b88527726d"),
+    "p3.2": ("## 3. Roles", "c14c10fde31a4905624b4319047fee628863752daeffb4542f5786043b92a6ae"),
+    "p3.3": ("## 3. Roles", "08cddfacbb55f85e03717ba8d1c3943393fb228ed7a975bb61d023c8e5063d69"),
+    "p3.3.1": ("## 3. Roles", "413f0beecab481edad5950eb4156c2a4151eafef4bf5ee537de3d091236405eb"),
+    "p3.3.2": ("## 3. Roles", "4ca69395db51ce209230aef45dc72c801830915898b293c07b7790c17fa87e81"),
+    "p3.8": ("## 3. Roles", "fbb0eadf075ad938878c5aff4ce56898293471bcb0538a3ffc0c219a44dc6ea9"),
+    "p3.9": ("## 3. Roles", "56761e45973547eae90f9d45f32d82b1a8b01ff897a33fb82ea5171168b48d26"),
+    "p3.10": ("## 3. Roles", "2b81958ef6c0f5c1b61a41e8de71d0f6839b099e1717b0e1101bb4be48935c2c"),
+    "p3.11": ("## 3. Roles", "a85e609786719b19cbfa19630ffc3e4c1f0be61d03d19803b3d2de925c6b2248"),
+    "p3.12": ("## 3. Roles", "d3d0ecbd275002d0d784c415034763aed14908b7fd44fb54946d8a5f74d9fdb3"),
+    "p3.12.1": ("## 3. Roles", "29916d55f17e64aa7619461d3d78ae151ab714abd1033a3974018124c9408d4f"),
+    "p3.13": ("## 3. Roles", "5a23065f841114bf1ecb66458111facedef09d75581ec39792ac3cf63770d3a5"),
+    "p3.14": ("## 3. Roles", "984cfc26e7a2da9808ec90c4560c86d0da5cbb79278ad504ca59186e1a7e6c4e"),
+    "p3.15": ("## 3. Roles", "d62843a795f715d86fbf8efa65b474c5d6d92dda63d31ebbca14f21efab185ef"),
+    "p3.15.1": ("## 3. Roles", "37f687f540fc813e141bd0875a8e2f86cbaa8fa073d3ae281ac21d547b2334a5"),
+    "p3.15.2": ("## 3. Roles", "07a49b82ef1f976b08ec238a51d5b96b1e312c8fe599f5834a6fcc05748f1454"),
+    "p3.16": ("## 3. Roles", "e0e593df58c4b0416070df2b2698bb551ce2be6312895bed922310c0d4199ca6"),
+    "p4.1": ("## 4. Tiers", "3f00cedfbda52b5de462c11b0c448426b3f85ef59df8eae957e04338337ea382"),
+    "p4.2": ("## 4. Tiers", "91c5cf513051e65195f70c5c35e3f05ce9713a32d417c09167fc1ba381a73d81"),
+    "p4.3": ("## 4. Tiers", "0525305b08999fca74e0160a17f817c05619c160a3a7c3b7297274a7f7bea701"),
+    "p4.4": ("## 4. Tiers", "17da075969926716f358b3d27ce18242cff2831e13fe8b1f6bda930c6f3b2a8b"),
+    "p4.5": ("## 4. Tiers", "49ef38a5443710d8e2f3dc09e37b59ee643569e946f52bbf9d52b6e1a1240a8b"),
+    "p4.6": ("## 4. Tiers", "27d64aba130cc19d8bd9a0f96308194eeaf69de6b450f6802048458c65e71a03"),
+    "p4.7": ("## 4. Tiers", "48c7b748266d0d2bd955a8c1f7e67e390f427fd721cfdb0b0b31d8901d2956e7"),
+    "p4.8": ("## 4. Tiers", "4696e7757abfcdfa01744bbc6dea15c56d5369203bbf6507f7b0def912935196"),
+    "p4.9": ("## 4. Tiers", "b331b83162297de5085d456b10833d8f13b7a711f176a982e8fba08bc94e010c"),
+    "p4.10": ("## 4. Tiers", "58e17da7e515c9d32afd62804cd0eb161b00553534657ab7936747b437900e6d"),
+    "p4.11": ("## 4. Tiers", "98f900da542352423a6154006fb489b27ba9d357b4f8dd62db5dbd40026d6683"),
+    "p4.12": ("## 4. Tiers", "29301e7529d43c09cc590ddb490a47656d5383dfc1cf145d54b0b670c945f7bd"),
+    "p4.12.1": ("## 4. Tiers", "68aff5d3e9942d404095defb04500674e63dc4e633f54351f46560c333bd19a2"),
+    "p4.12.2": ("## 4. Tiers", "3ffe023aad865847de09d542a7bd371e3c536da6bbf5e750b2c74065b7dfb58a"),
+    "p4.12.3": ("## 4. Tiers", "c2f916d1f49858a0c44e697c83d1cb97dc38d14daaf103475c00f208a22fd631"),
+    "p5.1": ("## 5. Short plans", "1608962bd32b81bc9a51ec4296006cd7c570215028037f379dc3f8f835c2756b"),
+    "p5.1.1": ("## 5. Short plans", "610fdbf3bcafc873ea85338f4f88c58c0b98fc90d01344ef5fa93543e6fdb4c2"),
+    "p5.2": ("## 5. Short plans", "a1929cc62e1e30e86cb3cc70b980d8bb7044ba11b124e347ca6714c883d5b14a"),
+    "p5.3": ("## 5. Short plans", "10bc74e7f9b9a61ff59b35db59cb290aee3c2f6cb2d8536396f99316e4aceb3a"),
+    "p5.3.1": ("## 5. Short plans", "68cc5407baac1ccd76bf455a18cc06e854293ea657f258d3eae634b2063478fa"),
+    "p5.4": ("## 5. Short plans", "ba386fc868fe7382752b9ecd06b4454fdb2e099ccdf2749e992660f117849baf"),
+    "p5.5": ("## 5. Short plans", "fa1abd8e4a1e172557ea869e9221514b0648756872d5e5718f8b287e5adce8a6"),
+    "p5.6": ("## 5. Short plans", "76ec995334ff5e2b50f855925efc8d64959cdc9ec1d4bd5c0166d8a496429255"),
+    "p5.6.1": ("## 5. Short plans", "d54ed43b7a06a1fc939f4f1a11c62996b26e88c90043e3a33d4449e996c3713e"),
+    "p5.7": ("## 5. Short plans", "d8465edea1a7ea6aa90b546352cb764050ebc4ef494f44d76170a8eea2159198"),
+    "p5.8": ("## 5. Short plans", "80383791dc2baf7949fd0a1558ac246b296633344474218446559dcf0ff0a141"),
+    "p6.1": ("## 6. Review", "977cf2468d1b23aa93c14e51777592c27f7c41c0dd2ba9e67c98b2897cbc5c0d"),
+    "p6.1.1": ("## 6. Review", "a8a72f62a952aafc66a568a283f97f6450ec748cebe3a867b3304b0e440494cb"),
+    "p6.2": ("## 6. Review", "cc2ef3080eea68f33de0b60c99810ba8732296aa326b36be6b214d4be2e12b8c"),
+    "p6.4": ("## 6. Review", "1656de3ac4a1d184e861d426e06ad8e7ba755aa67e5a26c82628b68a40c26dc4"),
+    "p6.5": ("## 6. Review", "1f2b7a6884bac4d7d3c7d39e20134eb0e162262636ae191c1d9e0c978fbd9f13"),
+    "p6.6": ("## 6. Review", "3a1ca2ffe61534cb8e3f14759d99ebe1b8732f56cd8537641e2054eeb5879320"),
+    "p6.7": ("## 6. Review", "48979d739ad354b246158097ed410466f6de34ebd7b933bd8623aeb7b1921518"),
+    "p6.7.1": ("## 6. Review", "38a812c55606c9171d773c797d81b9a4b4f090d396960f1a1084a8639790a793"),
+    "p6.8": ("## 6. Review", "57978d956731ab72af774b217618c53db181c11f7acd86105b5be8a3870a576a"),
+    "p6.9": ("## 6. Review", "8d6bdff23429522c84a3589a000934a0c7585789db7220cd0dab7f7395b63e86"),
+    "p6.10": ("## 6. Review", "4f85ff396782fdea48071a2ed80431a5be9c4fbd0749d8c928927a89c2b01148"),
+    "p6.11": ("## 6. Review", "ba78b41a57ec21612663e4fb6d710aa81fe2e4ae7e0a29e569f900ef123f93a7"),
+    "p6.11.1": ("## 6. Review", "2bccf14d0bb819765b3a12a720a584d8a2e490806a4fa8802e2fcebf9c06d975"),
+    "p6.11.2": ("## 6. Review", "c7cdacffd8631ab9e54da8c123da35bafa689c877ca17b2e745d62b83d710051"),
+    "p6.11.5": ("## 6. Review", "8f60f38991a5d4083d160c6901c733735f5a5fdcb825befc6b9bee42e0d192d2"),
+    "p6.12": ("## 6. Review", "99cae0f93bd8eb86d643544a932f70e2f6264f09b03c31f89b16fa4eddd649de"),
+    "p6.13": ("## 6. Review", "fcae1084d1939c506804f3284c3d2350dde09cb2eca9cdf025e9f1ed6cd2baf2"),
+    "p6.14": ("## 6. Review", "184cc302eefaf10ee40a6ac54e937f37dcc5358203375e972ccb73ef472333f2"),
+    "p6.15": ("## 6. Review", "962c44a06687391f707ddcfdd21c1b394a5ae042fb37afe7b2497b1959a00c0d"),
+    "p6.16": ("## 6. Review", "8fa42ed74e15ce54e1896661cf30fe1f737ed7d4a293eeabef77a93f4093f677"),
+    "p6.17": ("## 6. Review", "9d6403c27791a1eb37ccffde21343dda12d7f43e7d1ee32d088b74a64de964f3"),
+    "p6.18": ("## 6. Review", "8b21b8e434427d3cd304c60a6894b618549bb30c09e459983f61241abf028ca9"),
+    "p6.19": ("## 6. Review", "1082accda16f6110a92ea771a2d0bf3251cb6bdb77ae78ffc6c2df15ccd165bb"),
+    "p6.20": ("## 6. Review", "7c5cd4b2345b64b3ee258a7320f52e9bdec124757d31aaa300a0616ac4db197f"),
+    "p6.21": ("## 6. Review", "b75d328a6fcc3698ca0fe2bea05169b151508c19c1b92b8665745402a950f674"),
+    "p6.22": ("## 6. Review", "2477c1ef37aeaf2a393d2f846a48a948b31c82f3825e3342f23e732e30647b33"),
+    "p7.1": ("## 7. Tests", "10e3b4d1d82fbc0673a8c134d5e662c6d83f01cff8f3e0fa6d2228934e6ec1e1"),
+    "p7.2": ("## 7. Tests", "584de8b5db3ad64fba16a919c6dcfd9f9ff9aba2ab369bd5f6e8eb35db872645"),
+    "p7.3": ("## 7. Tests", "d42992b801cac158ad3293f6093fb76e01061daa7971ec2b443ff49b35a9fb4a"),
+    "p7.4": ("## 7. Tests", "3c791e686df62138d17a76a5b793cff6e03af37e0be80db75e7ec2d07b97cbc9"),
+    "p7.5": ("## 7. Tests", "f303f278ebe571cdebb10759d09f7eb15c286a680abe8204cf7b2b33471a1318"),
+    "p7.6": ("## 7. Tests", "e85546afe565658f7683ab0e0a1ce1b6f456251e641e2fe10adb3ec0c0d4c133"),
+    "p7.7": ("## 7. Tests", "0820b9baa773e777c2436b3c784b1b8132bff74339e4d9f11c66cebfc8bcb8fa"),
+    "p7.7.1": ("## 7. Tests", "96f7d0a211db7847735efeeb58edcdf2331cd1c675268aed86b076af364c35b9"),
+    "p7.7.2": ("## 7. Tests", "6b8a48b57eb813843f3d3731213239c429d8bb3b0cb411a755004cfa9b5e8315"),
+    "p7.7.3": ("## 7. Tests", "f4cb9a8cb4fbdfeca1e911a9aa5f75e7020ad85cb978ef767be458f94ded4b03"),
+    "p7.7.4": ("## 7. Tests", "27459b48fd466bd87e51ebb8600d621c234bd9486e3ce518193ff44f4bf93629"),
+    "p7.9": ("## 7. Tests", "34e3f2ac0840ba53ec0fb4b3038d00b790c461dbb736d9b1d80535acd986136b"),
+    "p7.11": ("## 7. Tests", "b0d305b3ad9c6faf6dc704c39fc943f60d8617f4632f8c4e7b4fc37dee9bbd0a"),
+    "p7.12": ("## 7. Tests", "291c13d0955fef94c14b99db7d6768eb8f0b66a5094f4dfcb61f1c42c004f893"),
+    "p7.13": ("## 7. Tests", "6b7ca083bf2b1a70d3a73030491c8c41b8c7513d522327d80a3442ee5d17a62e"),
+    "p8.1": ("## 8. Merging", "1fd7ca595b5131c69bd451fd8e1312a45dd8f6bf0ab9e161d885a73ae975912b"),
+    "p8.2": ("## 8. Merging", "7211860334b1213d7fcdff9e11fe59f3b9911a10fe9a717a32bc3e324c49c6fc"),
+    "p8.3": ("## 8. Merging", "137757f6f1a36a6b67c5790726dc69d914ef6b024562cb8f99e2283225338fd0"),
+    "p8.4": ("## 8. Merging", "a9a6b15bdbc90ac57d64ad274cc29764ded4495d865f31b3faec5bdf05a5596f"),
+    "p8.5": ("## 8. Merging", "c321cb573a2ad7c5b16edf3e89fa0e97725b3ed84bce89095299809526b04028"),
+    "p8.5.1": ("## 8. Merging", "15392b0fb0946c110dda30cf5b041c16b7734f4a3cecedb727983fe857c390d7"),
+    "p8.5.2": ("## 8. Merging", "4b470b6db09e714000b1a20cf278d8e17793859246b0718b4f51839dd1158ec6"),
+    "p8.5.3": ("## 8. Merging", "fc9131a0869fc545cef4d42341f3562f87f2562007b1b493b353102f874f11f6"),
+    "p8.5.4": ("## 8. Merging", "ad3e79ac8aa5a857f9e122b09fb7c7d85926ca37ab23a7d954a9bb74690644f2"),
+    "p8.6": ("## 8. Merging", "45c3a283eadcdf25af65dfa0e5278188ce6e0acd8ca9cee55317357237c27025"),
+    "p8.7": ("## 8. Merging", "f176f0084855e4056611bd44aaa119ee73444d871378d4d6db58e24a158838ae"),
+    "p8.8": ("## 8. Merging", "af81e912f95f21d58359cf242e5f75f0cd76f508f39b91f1f8b2e46eee57ffe2"),
+    "p8.9": ("## 8. Merging", "dfa70e7237f83e02c32cf572344cc7e84f6f9627a99f1cfdb0c6ae5c84dd64e7"),
+    "p8.10": ("## 8. Merging", "bb9a64f91dc1498de3073c79df9eebb6d0426594fd850fd61a32f106f3b5332a"),
+    "p8.11": ("## 8. Merging", "7ebc183f9234a57c83b5b569ff517de1b21fcb9e8ff56c59c617d9e48ed84aad"),
+    "p9.1": ("## 9. App lane", "aec8ef7b7b6978c9a3ed4ac64e6fb71e96449aacc49e986ff68a075ec32bd9d2"),
+    "p9.1.1": ("## 9. App lane", "e587a7f3d2f2f18ba5915e2849cb101f66eb745d89f746a8e2aed2e7caf2234f"),
+    "p9.2": ("## 9. App lane", "08a80951f05b6fdc57c83a6bff1d0325f8c4996e300e05e4ee244f0b6bca3b19"),
+    "p9.3": ("## 9. App lane", "89127da9ce4995e8816ce56c941f5ba9c02494cb8299cfe1ccdf736971689f71"),
+    "p9.4": ("## 9. App lane", "a3913e9906cd7e1376643459a523857e9e1e9284d73479ee818a28b9f76d1412"),
+    "p9.5": ("## 9. App lane", "f14b767604f063dc016bdbd7046f81aa040be133c0a1c3d3cd23f9d0bccd7e22"),
+    "p9.6": ("## 9. App lane", "240559553cb3dddd5efe75b59c7ae2617aa22f96577ffb92bc66d2700871cf2f"),
+    "p9.7": ("## 9. App lane", "82a68a4c2b7d157db857cbba22d8a61f3d22b82ab0c3b66afeeadc1a91d62f3f"),
+    "p9.8": ("## 9. App lane", "cac0d98d6053b347ae37fd46d484c99d1aa8c8564d7186398720e9777978632c"),
+    "p9.9": ("## 9. App lane", "59554c0cbf64ddc124e0a8a27f6a3fcbcabf922ce70844b087164db5c80e91dd"),
+    "p9.10": ("## 9. App lane", "2ace6c4b25a8b96f667be5c02998e5b7b126eb1ed4b9c95e018d6309f3a3583a"),
+    "p9.11": ("## 9. App lane", "2a52bb7d403a2cf6a02df30e327cee15aaf7ade9291224c1348ba5951578010d"),
+    "p9.11.1": ("## 9. App lane", "3333db5e681efe5396358b831ca09c717aa7a165d5fe60171785a9060ffee4bc"),
+    "p9.11.5": ("## 9. App lane", "d40d1f957655c5d4d12aadfb99ab7df992f12b95aa0e7525eccc0a05d7498c3c"),
+    "p9.12": ("## 9. App lane", "543fe72afb5d451e9f4290ff4a8dee363702015b527a8d08ba349614711cd18f"),
+    "p9.12.1": ("## 9. App lane", "000e18e68a3404b3b6512b725ce80a82cbd5a5e839f9a7b16c350c42587eabf1"),
+    "p9.12.2": ("## 9. App lane", "585dc05ae193bee3e7290fd99251fff8edfaee0b42879a9ae58479d663e15df8"),
+    "p9.12.3": ("## 9. App lane", "da71ea2ce235dfafe3a74621c925f355aed2cba9283181d7c28ef74081990544"),
+    "p9.12.4": ("## 9. App lane", "c33851abbe67f1d2e389ec6e9784da35421c1b8d27c29583ce757fc08784acd8"),
+    "p9.12.5": ("## 9. App lane", "a457f84920fff60ce73432fd88533a8c498e72541c8e4e617d55e49a05143ae4"),
+    "p9.12.6": ("## 9. App lane", "1f5564cc9c139117c7c1b2849537a291c77b69a43a339632e59664f84ea39dc1"),
+    "p9.13": ("## 9. App lane", "e90c8ea02c521b60ea6e04019082104898c6214961f8c543ed45551b570f235a"),
+    "p9.14": ("## 9. App lane", "026ea6271939afb6631ad7cd4ba9659e38f803bd4fb0c4455abf67c3dd7af49a"),
+    "p9.15": ("## 9. App lane", "385a4d025040364e379762a846999b6a51a31599267035e1e40489d4aa7a60ef"),
+    "p9.15.1": ("## 9. App lane", "f21437e2e4ab1d054ecfdd7a1f91d5d4177150f4e7593e613e7a8514e4d64cb3"),
+    "p9.16": ("## 9. App lane", "cabc7440bc8f7b8cb777c3cee2f667b12e0cdcc2c5bf0c9559b081aa49e0619e"),
+    "p9.16.1": ("## 9. App lane", "5906f3e54c53d94ba95bc3461119370feeaa33bf0d2b2d09ca8a6e4bf2ae7707"),
+    "p9.16.2": ("## 9. App lane", "4a75aa4aedc3fbc6249e2aa4415f64870d9f9c21bfc194c0ccc280b0cee7d1e1"),
+    "p9.16.3": ("## 9. App lane", "d2ab0f9d076a488c250bd48f97790e64002e2ae16c930be4cd99901e888e88aa"),
+    "p9.17": ("## 9. App lane", "f2b6135418ecf9e4087ec30857d7d8768fd507bb5b22a208879db52b649dcd70"),
+    "p9.17.8": ("## 9. App lane", "8dee97815449d775afad096a06854c984b8ac73516302414fc83842fdbd43006"),
+    "p9.18": ("## 9. App lane", "f8b7e18e897e013a8315f1c04569c11b08893deb8ce26aa8f9f31a79754cd398"),
+    "p10.1": ("## 10. High-risk operations", "e540b8cd64f1ee67ecf80439d22266e651d9ff67dcef5fb9323d3406e9bca986"),
+    "p10.2": ("## 10. High-risk operations", "6c9b8ae96b0b679175929a34b07cda5c96ec641a92a24e35413735a5ffe2f58c"),
+    "p10.3": ("## 10. High-risk operations", "c65426460d89ba4bef8a8ef25d71ef7b3c59424216261c87db0093cd6844aa95"),
+    "p10.4": ("## 10. High-risk operations", "1e349491887fe06a785be8e6617f31535d2b6a7f9f3d01acefc196097ab6439b"),
+    "p10.5": ("## 10. High-risk operations", "57648c370182d09da3f345403a72bcafaad1eff606674cead41194f64c5662a7"),
+    "p10.6": ("## 10. High-risk operations", "8acd393ea57f8ee41b195ab730ff0e3ae4553cb24163e79df65826f551bc4c67"),
+    "p10.7": ("## 10. High-risk operations", "176d794c9e4f2eaba6182410bd4ec7896f778fec2dbebc7d90a416db30b103a9"),
+    "p10.8": ("## 10. High-risk operations", "b3c250ecda91ee067f15f446bd26d01fb2b2bc3c7c15a5ce7bddd7705790d411"),
+    "p10.9": ("## 10. High-risk operations", "3cb2a254f8d7e4f1cf716e05f605ca8680daf3908b0a164aa1abbeb1540e7058"),
+    "p10.9.1": ("## 10. High-risk operations", "7da2a7e23f09f7b4dc528f1983caece318f2149e2e55e72322ab480293a31db0"),
+    "p10.10": ("## 10. High-risk operations", "313ead7cdb3a0b0404c0ca47edd08b5be39610c0e6b7d73c5315c8d93da57644"),
+    "p10.11": ("## 10. High-risk operations", "90874f2a174af48d213aacb0e1908e1107c029c8deabb0929db8049396785967"),
+    "p10.12": ("## 10. High-risk operations", "c104a3fd1dbf64f871ea77240c1f774d5fc7442b2c06e4bffb684404f961433b"),
+    "p10.12.1": ("## 10. High-risk operations", "c16ad916a255c2c7a5d477c841f2f9c30d748cc1d8d5737d699d0af752a2b260"),
+    "p10.12.2": ("## 10. High-risk operations", "a204046f0a89f7df9f5d5249dedf96050bac8909c1765be6e67eb2656ad6a931"),
+    "p10.12.3": ("## 10. High-risk operations", "fe205647f58eebfbc366751c0c32cf0d45db6767da4edd23abfedb32b1354764"),
+    "p10.12.4": ("## 10. High-risk operations", "6fd03a878984b141b7eb442d80b96e1a717d2c5df317d52871376f84cf4b1c42"),
+    "p10.12.5": ("## 10. High-risk operations", "e5acf092761759e6cf1939c7fd8f0ebbd355185f33bc7cccd8aec8d9892a3e6e"),
+    "p10.13": ("## 10. High-risk operations", "73365743a7dddbe804430945cf792539e8c0286fe4644d5858d5059f90ab35c6"),
+    "p10.14": ("## 10. High-risk operations", "5584357ad8b988afebae28b5a29c4094b897441387f384067e275138f5457fb0"),
+    "p10.15": ("## 10. High-risk operations", "a8f5915f7784e098586b12ccaaa5d5b0ba3b6fcfca264458db85e33b7ab650a1"),
+    "p10.16": ("## 10. High-risk operations", "225c3923bb0fdf26b94b6415a38328c8b3437cfba28df6f0539e4512b1cc6753"),
+    "p10.16.1": ("## 10. High-risk operations", "10060104338870dbaa330584e89fc42459e4e3edc9677f2a660798698fd239e0"),
+    "p10.16.2": ("## 10. High-risk operations", "7ce521486d4a773fa1dcbf0646acd9c4764f6fd0a407e5059c4ecd62f5b23b66"),
+    "p10.17": ("## 10. High-risk operations", "f4a38337be619cd0b4ce05ef0d2e4bdbb033ee1e65739abf78f780e1aba9b16a"),
+    "p10.18": ("## 10. High-risk operations", "886d2bb6a9c7ea1ee37fc82c5235e668e21064858f965c9d69103ea7b4fa20ce"),
+    "p11.1": ("## 11. Reads, secrets, tenant data", "081c5a9bf8493127837fd6a945aefdfb9c170b8a98b7fd3b859f19ce6a146f1a"),
+    "p11.1.1": ("## 11. Reads, secrets, tenant data", "3ffedeee151da1fe618b4222ca304fad8dbae4c84d3f5c6aca9e7891516cf593"),
+    "p11.1.2": ("## 11. Reads, secrets, tenant data", "429ee68144e926b850243f1d84c46e6a100e5abd13fc1cd7edf9351317b05cdb"),
+    "p11.1.3": ("## 11. Reads, secrets, tenant data", "a6d520c7eb483c24ce2d4045af01cc767c6ad15eb7fd5697a9f2199e0e9340fd"),
+    "p11.1.4": ("## 11. Reads, secrets, tenant data", "7eb7fa57ecf3d5634a08943aeda4db5b177b458677257d7a88f0780680b3cb62"),
+    "p11.1.5": ("## 11. Reads, secrets, tenant data", "5879a484341e5529ee076fa3d8c9e7aaef53bdb0cd4d077610a2a6d4444b752f"),
+    "p11.1.6": ("## 11. Reads, secrets, tenant data", "3ef77127eee3681a656b3d03739068603c6225dedbf49d41b88c7db124682493"),
+    "p11.2": ("## 11. Reads, secrets, tenant data", "dd6478470be3bcf85d108366122c571e3ad25a766395368bd55c2d180e59d13e"),
+    "p11.3": ("## 11. Reads, secrets, tenant data", "6d61396c14da94f45d1273dae98f3499fed6618b677d593311a9406fdd321de2"),
+    "p11.4": ("## 11. Reads, secrets, tenant data", "c05f8c17653b0766c90b25497005561d9d9165d946ee49356943aafeffd0cbe9"),
+    "p11.4.1": ("## 11. Reads, secrets, tenant data", "5d0029fe33ee0eaf49dc7b6176040f769dc21f3de5a163281f0dbbba76d4a0dc"),
+    "p11.4.2": ("## 11. Reads, secrets, tenant data", "5a28fb170cf5959a1e1414e63dfe552037cd6992024abab6a9612af02e41b3d1"),
+    "p11.4.3": ("## 11. Reads, secrets, tenant data", "d449970163b8b0571507f333cca17a1f339068bd209a66874782153244fad9f9"),
+    "p11.5": ("## 11. Reads, secrets, tenant data", "c5c3b77861809deb28a716b4ee51738356b8c0b71a532e5939b590ccc5dbf8d4"),
+    "p11.6": ("## 11. Reads, secrets, tenant data", "fa6ff4bad56a66ed6ed1f5e00ac78ce97f53824210ceedaacd2809105880ef70"),
+    "p11.7": ("## 11. Reads, secrets, tenant data", "39f052f7e32766662981289c7cd23f8334fc33855148553f7c8fde29931fea2e"),
+    "p12.1": ("## 12. Evidence and maturity", "3ec490572a08973949cfd08f3ae79de5e69a5027513d5248834ed6895c0e3259"),
+    "p12.2": ("## 12. Evidence and maturity", "85adc34351933ef9a9c63f9cd7e495f9e46589262991f8d7ede4646201612295"),
+    "p12.3": ("## 12. Evidence and maturity", "dff60796c9277722bb8be66e4cd75f90f39cdfb0fe093b901306ccb6b71fa38d"),
+    "p12.4": ("## 12. Evidence and maturity", "51b45235cd7f72e9fc1dbb50fae3bdb1cde358a5a3cdc1e9c81ef846ce685268"),
+    "p12.4.1": ("## 12. Evidence and maturity", "8c6801f00d5d994e6ec489c151568f85664227ab55c89a031fac7a2513bd774c"),
+    "p12.5": ("## 12. Evidence and maturity", "47786776b5b2764c216bbf9bafd2cd3f72f6767a6fce3c8986e6ef3b8debf5ce"),
+    "p12.7": ("## 12. Evidence and maturity", "f665392dd1102f975ab942d1ed83272e9ea7704ebfb6dbdd5e7d3e51aecbf8fa"),
+    "p12.8": ("## 12. Evidence and maturity", "1183404f28705082d5574715555b45e1df0dd8cb6a9b9aebcea9acea2ae8e5b1"),
+    "p12.13": ("## 12. Evidence and maturity", "2fd32e2e04bd9475278f755c0fc273e7f0a06850caa735edd08241070c05f40b"),
+    "p13.1": ("## 13. Ledger", "7d0bb8a15e4a4da6fb1cb9f0a68530351322ebc617cbaac1fe5d45c5f7d3a9d5"),
+    "p13.2": ("## 13. Ledger", "d00336c8e55bf47b13deafec44513efc099bca23cffa8b69a4ccd3140606bde4"),
+    "p13.3": ("## 13. Ledger", "741d5f3b9a4632a20f274eb852a2226da9ecb161380249355b09038c53d47c54"),
+    "p13.4": ("## 13. Ledger", "d715964daf952468a6ad6ec42232db04e65e882d86adcba6078ec890f0b56d58"),
+    "p13.5": ("## 13. Ledger", "b907f3096b442ac973013e8189541f1c99f4e79362171c6e9b399e8091b81eb4"),
+    "p13.6": ("## 13. Ledger", "3c515da3b50fafcd627621b75339dffe08b30ae1ac7f2aa661a68dd0509467bb"),
+    "p13.7": ("## 13. Ledger", "aa7d6805d8ff9e8c9e3b6d79f27ced315f8b805f9c16ba0ad7db0a57dd980494"),
+    "p13.8": ("## 13. Ledger", "51e4871bd2e5740f4553504b4fb6d5976f763caebfb20d36e9fd8eaeac732db4"),
+    "p13.9": ("## 13. Ledger", "e2d0786416c259d9be6fa7c5f8fc161e0adfc6287aac662dba8f96beebfdd1c8"),
+    "p14.6": ("## 14. Making changes", "b99bfd1fdb6bbae78819957c021a0669a23ac196cc260e01fd0d24ad87f3a948"),
+    "p14.9": ("## 14. Making changes", "46390678206e220c00429ca55dd6840940b875480f32d06f8e475c261741362f"),
+    "p14.10": ("## 14. Making changes", "8670dfa971836c568c7e07196e6f7ff56684f1e4cf144cf5049429d60d2a4ea1"),
+    "p15.2": ("## 15. Platform facts (verify before relying)", "f96eb08ce1ae94c46ffd5ce529d2037eb1176fa39fab8c81e2f5beaf8dee5f75"),
+    "p15.3": ("## 15. Platform facts (verify before relying)", "595719d6fcbcffd6e8ab4d0b2a6bf028f0603d5d603b0b969610588a6d0963bd"),
+    "p15.5": ("## 15. Platform facts (verify before relying)", "94c4f85d1e5533fe09a8dff5849dd1eebaaec4c2c0deb48eb609b833ed4f77c4"),
+    "p16.2": ("## 16. Stack and data plane", "1156ffcd1cbad706cff42ff40debc415ee29e36f6170080102e8e6d8bee5854b"),
+    "p16.4": ("## 16. Stack and data plane", "ba4cf64e9472ff47994426c7ec2c4c17f1899056af830564415fd8bb01a23d2d"),
+    "p16.6": ("## 16. Stack and data plane", "ed3d324e308644dc1727f056f6b05bcb34cabeaff5994201dea8dbebac350838"),
+    "p16.12": ("## 16. Stack and data plane", "2f209d7b17b0000eb30a4a58676361f5dce604899161d7cf73fae466688c7e73"),
+    "p17.1": ("## 17. Security, recovery, Kubernetes", "4df7542b89f3a4d8fc79f1465f7561d2f34db42d56b2028f7f2b7437ffc15057"),
+    "p17.2": ("## 17. Security, recovery, Kubernetes", "bda6b7a6c7e39e9abefd84afdcec7fd3be4e65b87dea911b6e63565fee2acd0c"),
+    "p17.3": ("## 17. Security, recovery, Kubernetes", "5d3cbc4e00f046422daa6905819565b0a844a422864ef0af292598aba59fa49c"),
+    "p17.4": ("## 17. Security, recovery, Kubernetes", "dcc9c18dbe8290027605c1e4973a6e90f88bd112388c696f6f755e126e5dc3e4"),
+    "p17.5": ("## 17. Security, recovery, Kubernetes", "950595bbdc76aa16c79ef5bb85ae5745d3ea3f54bd1e8a99d8368767910249da"),
+    "p17.6": ("## 17. Security, recovery, Kubernetes", "6813615144f501adee49d577ef73249d106dbc32fe035059d48b1a6e77dbac7d"),
+    "p18.2": ("## 18. Lessons and prohibitions", "83c8e8b402465f7b41aac135f68ca64282737e253556c6ca60e4ee819f556e04"),
+    "p18.3.1": ("## 18. Lessons and prohibitions", "7b334efdde74470503fcde9fd7167532524e17b260e07fc5704320f67d0f0e9d"),
+    "p18.4": ("## 18. Lessons and prohibitions", "0be23dee3a831f82efffaf248ef807470533c308cd8f803f58f57c18bbcb5a9e"),
+    "p18.5": ("## 18. Lessons and prohibitions", "8088d22d84dd85753293f4b39cc3278e60928a7832609e8d8dfa92a12e7b168d"),
+    "p18.6": ("## 18. Lessons and prohibitions", "149fe0332c13fe66d1b62e4ecb7271cfa9e0f9494baf5a41193cdd0fe5fa0461"),
+    "p18.7": ("## 18. Lessons and prohibitions", "661a7317516e0058671b08045aa3aa51fc3e17d0c8818c6bc0a2adb0d1c39c3f"),
+    "p18.8": ("## 18. Lessons and prohibitions", "5e7fbea810ccfa49872dd55c7686414350299acae4ea9655e52bbafd6acc4b5c"),
+    "p18.9": ("## 18. Lessons and prohibitions", "f0c29bb760299988f7a189caed19f537598b9c7441ae42ee5ac76b329eabe043"),
+    "p18.10": ("## 18. Lessons and prohibitions", "78e013af81a8718de55fbbd420e7fe0d2673f909491c9e79b5b53557d11c1b8b"),
+    "p19.8": ("## 19. Communication", "afb25e82d3f2aee3a907bbc288c2d9e71a93043b67bbe5eb72f861f5bb644466"),
+    "p19.12": ("## 19. Communication", "36e73586f1d3f5be4b457bac903d5682492eb6f6145b5b0581abd246e702374b"),
+    "p19.13": ("## 19. Communication", "ba8e28d2374b90419d565f8fb4236b3550694f55ae31889803df8c1328de7b58"),
+    "pA.1": ("## Annex A. Closed plan loop", "97d24c272d6a894350db8fea9e29dc20633f29b4b495fc8bab4c9eb40dd2829e"),
 }
-HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```|^~~~.*?^~~~", re.DOTALL | re.MULTILINE)
-NUMBERED = [f"## {n}. " for n in range(17)]
-LAST_SECTION = "## Governing Principle"
+# Every control that the FLOOR of AGENTS.md 2.1 pinned, by its old id. Each must be named in the
+# "replaces" list of at least one required point, so a control cannot be dropped without a trace.
+OLD_CONTROLS = (
+    "section-0-on-conflict",
+    "section-12-required-before-proceeding",
+    "section-12-platform-allowlist",
+    "section-12-standing-reads-only",
+    "section-15-no-bypass",
+    "od3-definitions",
+    "od3-rule-1",
+    "od3-rule-2",
+    "od3-rule-2-relayed-text",
+    "od3-rule-3",
+    "od3-rule-4",
+    "od3-rule-5",
+    "section-8-cluster-admin-carve-out",
+    "section-9-cnpg-single-restore",
+    "section-9-cilium-restarts",
+    "section-12-mutation",
+    "section-12-credentialed-and-tenant-reads",
+    "section-12-tenant-data-scope",
+    "od9-standing-reads",
+    "od9-stop-on-discovery",
+    "section-15-cnpg-single-restore",
+    "section-15-cilium-restarts",
+    "glossary-owner-authorization",
+    "o48-governing-decisions",
+    "o86-lead-in",
+    "o86-step-1",
+    "o86-step-2",
+    "o86-append-only",
+    "o86-never-replaces-owner-authorization",
+    "o86-rows-up-to-o78",
+    "o86-roles-owner-human-only",
+    "o86-roles-owner-row",
+    "o86-roles-no-self-approval",
+    "o86-roles-only-owner-authorizes",
+    "agent-merge-no-bypass-flags",
+    "agent-merge-row-limits",
+    "agent-merge-halt",
+    "agent-merge-owner-edits-section",
+    "agent-merge-section-12-exception",
+    "agent-merge-not-an-approval",
+    "agent-merge-not-a-draft",
+    "agent-merge-success-on-head",
+    "agent-merge-section-12-mutation",
+    "o91-decision-ledger-rows",
+)
+LEAN_GUIDE_CONTROLS = (
+    "lean-1-tiers",
+    "lean-1a-functions",
+    "lean-2-1-short-plan",
+    "lean-2-2-owner-decisions",
+    "lean-2-3-review",
+    "lean-2-4-merge",
+    "lean-2-5-evidence",
+    "lean-2a-1-short-plan",
+    "lean-2a-2-plan-review",
+    "lean-2a-3-owner-approval",
+    "lean-2a-4-protected-gates",
+    "lean-2a-5-build-review",
+    "lean-2a-6-findings",
+    "lean-2a-7-evidence",
+    "lean-2a-8-kept",
+    "lean-2b-1-covered-paths",
+    "lean-2b-2-not-in-lane",
+    "lean-2b-3-description",
+    "lean-2b-4-protected-tests",
+    "lean-2b-5-review",
+    "lean-2b-6-verdicts",
+    "lean-2b-7-merge",
+    "lean-2b-8-deploy",
+    "lean-2b-9-deploy-note",
+    "lean-2b-10-ledger",
+    "lean-2b-residual",
+    "lean-3-unchanged",
+    "lean-4-ledger-rows",
+    "lean-5-no-freeze",
+)
+NUMBERED = [f"## {n}. " for n in range(1, 20)]
+ANNEX = "## Annex A. "
+CONTENTS = "## Contents"
 PLACEHOLDER = re.compile(
     r"\b(?:TODO|TBD|FIXME|XXX|PLACEHOLDER)\b|lorem ipsum|\[(?:insert|placeholder|todo)\b|<(?:insert|placeholder)\b|\{\{|\}\}",
     re.IGNORECASE,
 )
 # AGENTS.md may use only the Markdown subset below. Anything else is refused, so no form of
-# markup can hide, strike out or demote a pinned sentence. Every pattern is anchored or
-# stops at the next bracket, so the check is linear in the size of the input.
+# markup can hide, strike out or demote a pinned point. Any character outside printable ASCII and
+# line feed (invisible, control and bidi characters, tab, non-ASCII) is refused everywhere. Inside a
+# single-backtick code span the markup characters < > $ ~ \ | and [ ] are plain text, so they are
+# masked before the markup rules run.
+# The only fenced blocks allowed are the three checklist templates of point 19.10 (D-item, A-item and
+# E-item): each is a line "```text", plain printable ASCII lines, and a closing "```", both fence
+# lines at the start of a line, and all of them sit in Section 19. Every pattern is anchored
+# or stops at the next bracket, so the check is linear in the size of the input.
 # To use a new character or construct, change this validator in a reviewed change.
-ALLOWED_NON_ASCII = "\u2013\u2014\u2192\u2264\u00a7"  # en dash, em dash, arrow, <=, section sign
-DISALLOWED_CHARACTER = re.compile(r"[^\x20-\x7e\n" + ALLOWED_NON_ASCII + r"]|[<>~$\\]")
+NON_PRINTABLE = re.compile(r"[^\x20-\x7e\n]")  # run on the whole text, code spans and the fence included
+DISALLOWED_CHARACTER = re.compile(r"[<>~$\\]")  # markup characters: plain text only inside a code span
+FENCE_OPEN = "```text"
+FENCE_CLOSE = "```"
+FENCE_MAX_BLOCKS = 3  # the D-item, A-item and E-item templates of point 19.10, one block each
+FENCE_MAX_LINES = 8  # each template is 4 or 5 lines; a closer that fails to match cannot swallow the rest of the file
+FENCE_LINE = re.compile(r"[\x20-\x7e]*")
+FENCE_LIKE = re.compile(r" {0,3}(?:`{3,}|~{3,})")  # a line GitHub may read as a fence opener or closer
+FENCE_SECTION = "## 19. "  # the checklist template sits in Section 19 (point 19.10)
+FENCE_PLACEHOLDER = "Fenced template line."
+CODE_SPAN = re.compile(r"`[^`\n]+`")
 DISALLOWED_SEQUENCE = (
     (re.compile(r"&[A-Za-z0-9#]+;"), "character references"),
     (re.compile(r"`{2}"), "code fences and double-backtick code spans"),
@@ -125,13 +443,17 @@ DISALLOWED_SEQUENCE = (
 # marker: "1. 1.     text" or "1. # x" would nest a code block or heading inside the item.
 TEXT_START = r"(?:[A-Za-z`(\[]|\*\*[^*\s]|[0-9](?![0-9]{0,8}[.)](?: |$)))"
 HEADING_TEXT_START = r"(?:[A-Za-z0-9`(\[]|\*\*[^*\s])"
-PROSE_LINE = re.compile(r" {0,3}(?:(?:- |[0-9]{1,9}[.)] )?" + TEXT_START + r".*)|#{2,6} " + HEADING_TEXT_START + r".*")
+PROSE_LINE = re.compile(
+    r" {0,3}(?:(?:- |[0-9]{1,9}[.)] )?" + TEXT_START + r".*)|(?: {4}| {8})- " + TEXT_START + r".*|#{2,6} " + HEADING_TEXT_START + r".*"
+)
+THEMATIC_BREAK = "---"  # allowed only between blank lines, so it cannot turn the line above it into a heading
 TABLE_LINE = re.compile(r"\|(?:[^|\n]*\|)+")
 TABLE_DELIMITER = re.compile(r"\|(?: ?:?-{3,}:? ?\|)+")
 MAX_REPORTED = 20
 VERSION = re.compile(r"^\*\*Version:\*\* (\d+)\.(\d+)\b", re.MULTILINE)
 LEDGER_ROW = re.compile(r"^\| O\d+ \|", re.MULTILINE)
 WORDING_NAME = re.compile(r"lf-wording(?:-\d+)?\.md")
+POINT_LINE = re.compile(r"^ *- \*\*([0-9A][0-9A-Za-z.]*)\*\*(?: |$)")
 
 
 class ContractError(Exception):
@@ -153,7 +475,7 @@ def read(relative: str) -> str:
 
 
 def normalise(text: str) -> str:
-    """Plan section 8.3 split rule: LF, no trailing spaces or tabs, no trailing blank lines.
+    """Split rule: LF, no trailing spaces or tabs, no trailing blank lines.
 
     Only space and tab are stripped, so an invisible trailing character (NBSP,
     U+2028, form feed) is a change that needs a manifest update.
@@ -166,13 +488,21 @@ def sha256(text: str) -> str:
 
 
 def split(text: str) -> list[tuple[str, str]]:
-    """The header, then one part per line starting with '## '; '###' stays inside its section."""
+    """The header, then one part per line starting with '## '; '###' stays inside its section.
+
+    A '## ' line inside the fenced template is not a heading.
+    """
     parts: list[tuple[str, list[str]]] = [(HEADER, [])]
+    fence = False
     for line in text.split("\n"):
-        if line.startswith("## "):
+        if fence:
+            fence = line != FENCE_CLOSE
+        elif line == FENCE_OPEN:
+            fence = True
+        elif line.startswith("## "):
             parts.append((line.rstrip(), [line]))
-        else:
-            parts[-1][1].append(line)
+            continue
+        parts[-1][1].append(line)
     return [(heading, "\n".join(lines)) for heading, lines in parts]
 
 
@@ -189,25 +519,36 @@ def load_manifest() -> dict:
         manifest = json.loads(read(MANIFEST), object_pairs_hook=strict_json)
     except json.JSONDecodeError as exc:
         raise ContractError(f"{MANIFEST}: invalid JSON ({exc})") from exc
-    if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or manifest["schema"] != 1:
-        raise ContractError(f"{MANIFEST}: expected an object with \"schema\": 1")
-    for key, kind in (("parts", list), ("files", dict), ("required_sentences", list), ("ledger_rows", list)):
+    if not isinstance(manifest, dict) or type(manifest.get("schema")) is not int or manifest["schema"] != 2:
+        raise ContractError(f"{MANIFEST}: expected an object with \"schema\": 2")
+    for key, kind in (("parts", list), ("files", dict), ("required_points", list), ("ledger_rows", list)):
         if not isinstance(manifest.get(key), kind):
             raise ContractError(f"{MANIFEST}: \"{key}\" must be a {kind.__name__}")
     for part in manifest["parts"]:
         if not isinstance(part, dict) or not all(isinstance(part.get(k), str) for k in ("heading", "declared_by", "sha256")):
             raise ContractError(f"{MANIFEST}: every part needs string heading, declared_by and sha256")
-    for entry in manifest["required_sentences"]:
+    for entry in manifest["required_points"]:
         if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and entry[k] for k in ("id", "section", "text")):
-            raise ContractError(f"{MANIFEST}: every required sentence needs non-empty id, section and text")
-    ids = [entry["id"] for entry in manifest["required_sentences"]]
+            raise ContractError(f"{MANIFEST}: every required point needs non-empty id, section and text")
+        replaces = entry.get("replaces")
+        if not isinstance(replaces, list) or not all(isinstance(item, str) and item for item in replaces):
+            raise ContractError(f"{MANIFEST}: required point {entry['id']} needs a \"replaces\" list of control ids")
+        if not entry["id"].startswith("p") or not entry["text"].lstrip(" ").startswith(f"- **{entry['id'][1:]}** "):
+            raise ContractError(f"{MANIFEST}: required point {entry['id']} must be \"p\" plus the point number its line starts with (after indentation)")
+    ids = [entry["id"] for entry in manifest["required_points"]]
     if len(ids) != len(set(ids)):
-        raise ContractError(f"{MANIFEST}: required-sentence ids must be unique")
-    entries = {entry["id"]: entry for entry in manifest["required_sentences"]}
+        raise ContractError(f"{MANIFEST}: required-point ids must be unique")
+    entries = {entry["id"]: entry for entry in manifest["required_points"]}
+    if set(entries) != set(FLOOR):
+        raise ContractError(f"{MANIFEST}: required points must be exactly the script's floor; differ: {sorted(set(entries) ^ set(FLOOR))}")
     for floor_id, (section, digest) in FLOOR.items():
-        entry = entries.get(floor_id)
-        if entry is None or entry["section"] != section or hashlib.sha256(entry["text"].encode("utf-8")).hexdigest() != digest:
-            raise ContractError(f"{MANIFEST}: required sentence {floor_id} is part of the script's floor; its section and text cannot change here")
+        entry = entries[floor_id]
+        if entry["section"] != section or hashlib.sha256(entry["text"].encode("utf-8")).hexdigest() != digest:
+            raise ContractError(f"{MANIFEST}: required point {floor_id} is part of the script's floor; its section and text cannot change here")
+    replaced = {item for entry in manifest["required_points"] for item in entry["replaces"]}
+    for control in OLD_CONTROLS + LEAN_GUIDE_CONTROLS:
+        if control not in replaced:
+            raise ContractError(f"{MANIFEST}: no required point replaces the pinned control {control} of the old texts")
     for row in manifest["ledger_rows"]:
         if not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k] for k in ("row", "wording_file", "sha256")):
             raise ContractError(f"{MANIFEST}: every ledger row needs non-empty row, wording_file and sha256")
@@ -232,20 +573,95 @@ def check_structure(parts: list[tuple[str, str]], text: str, manifest: dict, err
     numbered = [h for h in headings if re.match(r"## \d+\. ", h)]
     expected = [next((h for h in numbered if h.startswith(prefix)), prefix + "...") for prefix in NUMBERED]
     if numbered != expected:
-        errors.append(f"{AGENTS}: sections 0-16 must each appear once, in order; found {numbered}")
-    if headings[-1] != LAST_SECTION:
-        errors.append(f"{AGENTS}: '{LAST_SECTION}' must be the last section")
-    if headings[0] != HEADER or not parts[0][1].startswith("# Repository Operating Contract\n"):
+        errors.append(f"{AGENTS}: sections 1-19 must each appear once, in order; found {numbered}")
+    if len(headings) < 2 or headings[1] != CONTENTS:
+        errors.append(f"{AGENTS}: '{CONTENTS}' must follow the header")
+    if not headings[-1].startswith(ANNEX) or sum(1 for h in headings if h.startswith(ANNEX)) != 1:
+        errors.append(f"{AGENTS}: '{ANNEX}...' must be the last part and appear once")
+    if headings[0] != HEADER or not parts[0][1].startswith(TITLE):
         errors.append(f"{AGENTS}: the header must start with the title line")
     for match in PLACEHOLDER.finditer(text):
         errors.append(f"{AGENTS}: placeholder text '{match.group(0)}'")
     if "<!--" in text:
         errors.append(f"{AGENTS}: HTML comments are not allowed (they can hide text from readers)")
+    seen: set[str] = set()
+    for heading, body in parts:
+        number = re.match(r"## (\d+)\. ", heading)
+        prefix = f"{number.group(1)}." if number else ("A." if heading.startswith(ANNEX) else None)
+        for line in visible_lines(body):
+            point = POINT_LINE.match(line)
+            if point is None:
+                continue
+            point_id = point.group(1)
+            if prefix is None:
+                errors.append(f"{AGENTS}: point {point_id} sits in '{heading}', which holds no points")
+            elif not point_id.startswith(prefix):
+                errors.append(f"{AGENTS}: point {point_id} sits in '{heading}' but does not belong to it")
+            if point_id in seen:
+                errors.append(f"{AGENTS}: point {point_id} appears twice")
+            seen.add(point_id)
     errors.extend(check_markdown_subset(text))
+
+
+def mask_fences(text: str) -> tuple[str, list[str]]:
+    """Replace each fenced template line by a plain line and report malformed fences."""
+    errors: list[str] = []
+    out: list[str] = []
+    fence_start = 0
+    in_fence = False
+    heading = ""
+    blocks = 0
+    for number, line in enumerate(text.split("\n"), 1):
+        if not in_fence and line.startswith("## "):
+            heading = line
+        if in_fence:
+            out.append(FENCE_PLACEHOLDER)
+            if line == FENCE_CLOSE:
+                in_fence = False
+            elif not FENCE_LINE.fullmatch(line):
+                errors.append(f"{AGENTS}:{number}: a line in the fenced template must be plain printable ASCII")
+            elif FENCE_LIKE.match(line):
+                # GitHub ends a fence at an indented or longer run; only the exact closer is allowed, so
+                # no markup after an inexact closer can render as real HTML while we still count it as template.
+                errors.append(f"{AGENTS}:{number}: a fence-like line inside the fenced template must be exactly '{FENCE_CLOSE}'")
+                in_fence = False
+            elif number - fence_start > FENCE_MAX_LINES:
+                errors.append(f"{AGENTS}:{fence_start}: the fenced template is longer than {FENCE_MAX_LINES} lines or its closing line is not exactly '{FENCE_CLOSE}'")
+                in_fence = False
+        elif line == FENCE_OPEN:
+            in_fence, fence_start = True, number
+            blocks += 1
+            if blocks > FENCE_MAX_BLOCKS or not heading.startswith(FENCE_SECTION):
+                errors.append(f"{AGENTS}:{number}: the templates are the only fenced blocks allowed, at most {FENCE_MAX_BLOCKS}, in the section '{FENCE_SECTION}...'")
+            out.append(FENCE_PLACEHOLDER)
+        elif line.lstrip().startswith(("```", "~~~")):
+            errors.append(f"{AGENTS}:{number}: the only fenced block allowed is the template, opened by a line that is exactly '{FENCE_OPEN}'")
+            out.append(line)
+        else:
+            out.append(line)
+    if in_fence:
+        errors.append(f"{AGENTS}:{fence_start}: the fenced template is not closed by a line that is exactly '{FENCE_CLOSE}'")
+    return "\n".join(out), errors
+
+
+def mask_code_spans(text: str) -> str:
+    return "\n".join(CODE_SPAN.sub(lambda m: "`" + "x" * (len(m.group(0)) - 2) + "`", line) for line in text.split("\n"))
 
 
 def check_markdown_subset(text: str) -> list[str]:
     errors: list[str] = []
+    for number, line in enumerate(text.split("\n"), 1):
+        match = NON_PRINTABLE.search(line)
+        if match:
+            errors.append(f"{AGENTS}:{number}: character U+{ord(match.group(0)):04X} is not allowed anywhere, also not in a code span (invisible, control, bidi or non-ASCII)")
+            if len(errors) >= MAX_REPORTED:
+                return errors
+    if errors:
+        return errors
+    fenced, errors = mask_fences(text)
+    if errors:
+        return errors[:MAX_REPORTED]
+    text = mask_code_spans(fenced)
     line_starts = [0]
     for match in re.finditer("\n", text):
         line_starts.append(match.end())
@@ -261,7 +677,7 @@ def check_markdown_subset(text: str) -> list[str]:
         return low + 1
 
     for match in DISALLOWED_CHARACTER.finditer(text):
-        errors.append(f"{AGENTS}:{line_number(match.start())}: character U+{ord(match.group(0)):04X} is not in the allowed set (invisible, markup or HTML characters)")
+        errors.append(f"{AGENTS}:{line_number(match.start())}: character U+{ord(match.group(0)):04X} is not allowed outside a code span (markup or HTML characters)")
         if len(errors) >= MAX_REPORTED:
             return errors
     for pattern, name in DISALLOWED_SEQUENCE:
@@ -294,27 +710,44 @@ def check_markdown_subset(text: str) -> list[str]:
                 errors.append(f"{AGENTS}:{number}: a table must be followed by a blank line")
             in_table = False
             title = number == 1 and line.startswith("# ") and PROSE_LINE.fullmatch("#" + line) is not None
-            if line != "" and not title and not PROSE_LINE.fullmatch(line):
-                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a '## ' to '###### ' heading, '- ' or 'N. ' item (one space after the marker), or plain text starting with a letter, a digit that is not a list marker, backtick, '(', '[' (plain link) or bold; indent at most 3 spaces; no '|'; the title '# ' only on line 1)")
+            rule = line == THEMATIC_BREAK and (number == 1 or lines[number - 2] == "") and (number == len(lines) or lines[number] == "")
+            if line != "" and not title and not rule and not PROSE_LINE.fullmatch(line):
+                errors.append(f"{AGENTS}:{number}: line shape is not allowed (use a '## ' to '###### ' heading, '- ' or 'N. ' item (one space after the marker), or plain text starting with a letter, a digit that is not a list marker, backtick, '(', '[' (plain link) or bold; nested items indent by 4 or 8 spaces; '---' only between blank lines; no '|'; the title '# ' only on line 1)")
         if line.count("`") % 2:
             errors.append(f"{AGENTS}:{number}: an odd number of backticks can turn following lines into one code span; close the span on the same line")
         if "|" in line and not line.startswith("|"):
-            errors.append(f"{AGENTS}:{number}: '|' is allowed only in table rows")
+            errors.append(f"{AGENTS}:{number}: '|' is allowed only in table rows and code spans")
         if len(errors) >= MAX_REPORTED:
             break
     return errors[:MAX_REPORTED]
 
 
-def check_sentences(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
-    # With an HTML comment present the contract already fails (check_structure), so the
-    # stripping regex, quadratic on an unclosed comment, is skipped.
-    sections = dict(parts)
-    for entry in manifest["required_sentences"]:
+def visible_lines(body: str) -> list[str]:
+    """The lines of a part outside the fenced template.
+
+    HTML comments are not stripped: any comment already fails check_structure, and stripping an
+    unclosed run of them is quadratic.
+    """
+    lines: list[str] = []
+    fence = False
+    for line in body.split("\n"):
+        if fence:
+            fence = line != FENCE_CLOSE
+        elif line == FENCE_OPEN:
+            fence = True
+        else:
+            lines.append(line.rstrip(" \t"))
+    return lines
+
+
+def check_points(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
+    sections = {heading: set(visible_lines(body)) for heading, body in parts}
+    for entry in manifest["required_points"]:
         body = sections.get(entry["section"])
         if body is None:
-            errors.append(f"required sentence {entry['id']}: section '{entry['section']}' is missing")
-        elif entry["text"] not in (body if "<!--" in body else HIDDEN.sub("", body)):
-            errors.append(f"required sentence {entry['id']}: not present in '{entry['section']}'")
+            errors.append(f"required point {entry['id']}: section '{entry['section']}' is missing")
+        elif entry["text"] not in body:
+            errors.append(f"required point {entry['id']}: not present as a whole line in '{entry['section']}'")
 
 
 def check_hashes(parts: list[tuple[str, str]], manifest: dict, errors: list[str]) -> None:
@@ -396,7 +829,7 @@ def run_checks() -> list[str]:
         text = read(AGENTS)
         parts = split(text)
         check_structure(parts, text, manifest, errors)
-        check_sentences(parts, manifest, errors)
+        check_points(parts, manifest, errors)
         check_hashes(parts, manifest, errors)
         check_ledger(parts[0][1], errors)
         check_pinned_rows(errors)
@@ -407,7 +840,7 @@ def run_checks() -> list[str]:
 
 
 def write_manifest() -> list[str]:
-    """Refresh hashes in place; never adds a section or drops a sentence."""
+    """Refresh hashes in place; never adds a part or drops a point."""
     errors: list[str] = []
     try:
         manifest = load_manifest()
@@ -416,7 +849,7 @@ def write_manifest() -> list[str]:
         undeclared = [heading for heading, _ in parts if heading not in declared]
         if undeclared:
             errors.append(f"{AGENTS}: undeclared parts {undeclared}; add each to the manifest with its declared_by first")
-        check_sentences(parts, manifest, errors)
+        check_points(parts, manifest, errors)
         if errors:
             return errors
         manifest["parts"] = [

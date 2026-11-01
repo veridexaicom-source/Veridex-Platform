@@ -27,7 +27,7 @@ archived continuously. The real bound is unmeasured.
 1. **Before the restored auth-service pods start,** turn ingestion token
    exchange off in Git: set `INGESTION_TOKEN_EXCHANGE_ENABLED` to `false` in
    the auth-service manifest and let Argo CD sync it. That change is the
-   owner's, or an authorized one (`AGENTS.md` Section 12). While it is off,
+   owner's, or an authorized one (`AGENTS.md` 10.3). While it is off,
    `POST /v1/token/exchange` is not served, so no ingestion token is issued.
    Ingestion tokens issued before the restore expire within 240 seconds.
 2. **Restore** by the unit 51 method.

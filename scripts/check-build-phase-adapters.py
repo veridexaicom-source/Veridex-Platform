@@ -23,7 +23,6 @@ import unicodedata
 ROOT = Path(__file__).resolve().parents[1]
 STANDARD = "docs/plan-and-phase-standard.md"
 WORKFLOW = "docs/build-workflow.md"
-GUIDE = "docs/operating-guide.md"
 AGENTS = "AGENTS.md"
 CODEX_ADAPTER = ".codex/skills/build-phase/SKILL.md"
 CLAUDE_ADAPTER = ".claude/commands/build-phase.md"
@@ -31,9 +30,7 @@ ADAPTERS = (CODEX_ADAPTER, CLAUDE_ADAPTER, ".kilocode/workflows/build-phase.md",
 # The Codex skill directory may hold nothing but its SKILL.md.
 CODEX_SKILL_FILES = ("SKILL.md",)
 
-WORKFLOW_SHA256 = "efefafe528098297ffb6251038db792c9676206b4874421cc970900a381a08af"
-# The lean operating guide (ledger rows O132, O133 and O142) is pinned so that an edit to it is an owner-merged change to this checker.
-GUIDE_SHA256 = "b5399d6845c755351294cbd5b7bb8d3f1bf1a37653799725dbb2b1622c4e42e7"
+WORKFLOW_SHA256 = "81734fc80666514732f9b8827460513b67b3b605ca2aa0778b8c663a2189099c"
 
 STATES = (
     "- **Specified:** present in the architecture.",
@@ -44,13 +41,14 @@ STATES = (
     "- **Verified:** the unit-specific functional and failure tests pass with retained evidence.",
 )
 
-STANDARD_SHA256 = "a042fcd4879d037904538a69266257e54cc574f9fe65b4dca01995db1ce10b5d"
-AGENTS_SHA256 = "a6a36d4f0afeebe0b5301a17a1a0816edcc1269099e47bcde5b0f0a565657375"
+STANDARD_SHA256 = "afe658f512d4489c0d77d655820fc54af0fe4bf2388fb0e6118f0ed046d1d2d5"
+# AGENTS.md is the agents operating guide (plan AOG-1, version 3.0); pinning it makes an edit to the guide an owner-merged change to this checker.
+AGENTS_SHA256 = "b7133548f925e530b54859ee2ec3c1a67ccde33c047941f0caa3c7ad7c498024"
 CHECKER_NAME = "scripts/check-build-phase-adapters.py"
 # The standard's bundle validator holds the ledger-row pins; pinning it here makes an edit to
 # those pins (and so to an activation row) an owner-merged change to this checker.
 BUNDLE_VALIDATOR = "scripts/validate-plan-standard-v6.py"
-BUNDLE_VALIDATOR_SHA256 = "8d765c35533dfe37694a83a1652b2039beb00fae94cf7cb3ed8d6f00bbfbdb82"
+BUNDLE_VALIDATOR_SHA256 = "0faaa34597f49c9189aa518193b9e85e53361b91b7ee44db85c9017fef9ef557"
 HARNESS_DIRECTORIES = (".claude", ".codex", ".kilo", ".kilocode")
 # Skipped only outside the harness directories; .git is skipped everywhere.
 SKIPPED_DIRECTORIES = {"node_modules", ".worktrees", "__pycache__", ".venv", ".pytest_cache"}
@@ -312,7 +310,6 @@ def check_standard(errors: list[str]) -> None:
 
 CHECKS = (
     lambda errors: check_pinned(WORKFLOW, WORKFLOW_SHA256, errors),
-    lambda errors: check_pinned(GUIDE, GUIDE_SHA256, errors),
     lambda errors: check_pinned(AGENTS, AGENTS_SHA256, errors),
     lambda errors: check_pinned(STANDARD, STANDARD_SHA256, errors),
     lambda errors: check_pinned(BUNDLE_VALIDATOR, BUNDLE_VALIDATOR_SHA256, errors),
@@ -332,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     STRICT = args == ["--strict"]
     errors: list[str] = []
 
-    for required in (AGENTS, STANDARD, WORKFLOW, GUIDE, *ADAPTERS):
+    for required in (AGENTS, STANDARD, WORKFLOW, *ADAPTERS):
         if not (ROOT / required).is_file():
             errors.append(f"missing required file: {required}")
 
