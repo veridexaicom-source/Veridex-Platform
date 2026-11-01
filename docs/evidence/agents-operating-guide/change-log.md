@@ -22,6 +22,7 @@ All open. Nothing here is done by this draft.
     - `agent-skills/AGENTS.md`, `agent-skills/CLAUDE.md` and `agent-skills/docs/agents.md`: descendant files, which rank below the guide (1.2.1); confirm none permits more than the guide.
     - Any harness adapter found later (Cursor, Copilot, Gemini or others): none exists on `main` today.
     - Run `scripts/check-build-phase-adapters.py --strict` and `scripts/check-agent-contract.py` after the changes, and list the results in the adoption PR.
+- Record in the adoption row the owner's acceptance of review findings R-01 and S-01 (B.62): point 1.1.4 stays as written, so the guide prevails where looser and the agent judges which is looser. A security-class acceptance needs an owner-merged ledger row (6.16, 13.2). The other pass-1 findings are not accepted by B.62.
 - Run the fresh Reviewer and Security Reviewer passes (6.8) and obtain the owner's approval of the changed scope (6.22, B.43).
 
 ## Change log: changes from the sources (draft only)
@@ -187,4 +188,8 @@ The following text is superseded proposed design material, not operative require
     - **H-A.34.4** A verdict lists every earlier finding of its role that is not Closed or Listed.
     - **H-A.34.5** Raising a severity needs a `reason`. A reviewer who sees a closed defect return uses `reopens`.
 - **H-A.35** Cost bound per loop: at most 12 reviewer agents (10 plus 2 replacements) and 5 planner agents.
+
+### B.62 — Owner decision on 1.1.4 (2026-11-01)
+
+- **B.62** After review pass 1 (Reviewer finding R-01, Security Reviewer finding S-01, both high) the owner decided to keep 1.1.4 exactly as in v0.6. The owner's messages that day: "I want to keep the losser guideline current agents.md is to rigid that is why we have lean operating guide the document replaces both do you understand", then, answering options A and B: "Option A: keep 1.1.4 exactly as it is in v0.6. Looser wins, and the agent judges which is looser." Option A was stated with its risk: rows may lose force without a list, and an agent can cite 1.1.4 to skip a rule. Option B (a listed supersession in the adoption row) was offered and not chosen. The decision binds only as a ledger row (1.3, 13.7); until then it is a record. It does not accept R-02 to R-13 or S-02 to S-12.
 
