@@ -1,6 +1,6 @@
 # Platform facts
 
-> DRAFT. Carried from the platform facts of guide v0.5 Section 15 (from `AGENTS.md` 2.1). Tier B file. Each fact is a claim to verify before relying on it (guide 12.12). A fact with no date has not been re-verified.
+Tier B file (guide 4.4). Each fact is a claim to verify before relying on it (guide 12.12). A fact with no date has not been re-verified.
 
 | Fact | Last verified |
 |---|---|

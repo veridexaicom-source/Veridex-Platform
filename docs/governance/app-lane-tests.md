@@ -1,6 +1,6 @@
 # App lane test jobs
 
-> DRAFT. Names copied from v0.5 point 9.12.4. Not re-verified against the workflows. Tier A file: add it and pin it in the agent-contract manifest before adoption.
+Tier A file, pinned in the agent-contract manifest (guide 4.6, 8.5.2). It lists the test job an agent must see succeed for each lane folder (guide 9.12.4, 9.12.5). The job names were copied from guide draft 0.5 and have not been re-verified against the workflows.
 
 | Lane folder | Workflow | Job | Step |
 |---|---|---|---|

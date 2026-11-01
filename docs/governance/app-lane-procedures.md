@@ -1,6 +1,6 @@
 # App lane procedures
 
-> DRAFT. Moved out of guide v0.5 Section 9 to shorten the guide. Tier A file: add it and pin it in the agent-contract manifest before adoption. The guide points here (9.4, 9.11, 9.16, 9.17). Text is carried unchanged.
+Tier A file, pinned in the agent-contract manifest (guide 4.6, 8.5.2). The guide points here from 9.4, 9.11, 9.16 and 9.17. The text was moved out of the guide unchanged.
 
 ## 1. Lane review duties (guide 9.4)
 

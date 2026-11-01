@@ -1,6 +1,6 @@
 # Closed plan loop
 
-> DRAFT. Moved out of guide v0.5 Annex A to shorten the guide. Tier A file: add it and pin it in the agent-contract manifest before adoption. The guide (Annex A, A.1) points here and the numbers A.2 to A.10 are kept so that the guide's references still resolve. Text is carried unchanged.
+Tier A file, pinned in the agent-contract manifest (guide 4.6, 8.5.2). Annex A of the guide (A.1) points here, and the numbers A.2 to A.10 are kept so that references to them resolve. The text was moved out of the guide unchanged.
 
 - **A.2** Start record: the authorization and its source session and time, the frozen tier, the required roles and session IDs, the current commit, the expected PR head and the allowed files. Allowed files are the plan and named companions in its `docs/evidence/<unit>/` folder.
 - **A.3** Who edits: Reviewers never edit, commit, push or merge the plan they review. The Planner may edit and commit in scope. The Orchestrator pushes only when authorized and A.4 passes, and never merges or force-pushes. The authorization grants no memory or lesson edits.
