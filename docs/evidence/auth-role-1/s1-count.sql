@@ -17,6 +17,15 @@
 -- exits 0, prints exactly the keys listed in s1-count-notes.md and writes
 -- nothing to stderr; treat any other outcome as a failed run.
 --
+-- Cost bound. Tenant admins choose role names, so a name or permission field
+-- longer than 256 bytes is never normalized or matched: normalize() is
+-- quadratic on long runs of combining marks and cannot be cancelled inside
+-- one value, so statement_timeout alone would not bound the run. Such a role
+-- is counted in the roles_name_oversize class (with its holders) and is not
+-- classified further; such a permission is counted in
+-- permissions_field_oversize and as failing the permission rules (an
+-- over-count). Every other row goes through the exact rules below.
+--
 -- Constants come from the code, read at main 0fe521c7:
 --   system tenant ID: services/auth-service/internal/store/role_store.go
 --     (systemTenantID) and scripts/VeridexAuthOps.psm1 (SystemTenantId)
@@ -48,11 +57,17 @@ meta AS (
                          AND (rolsuper OR rolbypassrls)) AS role_bypasses_rls
 ),
 -- Every string whose name rules S1 checks: role names and permission
--- resource_type values.
+-- resource_type values. octet_length reads the stored size without fetching
+-- the value, and a value over 256 bytes becomes NULL here, so it is never
+-- fetched, copied or normalized (NULL stays NULL through nz).
 src AS (
-  SELECT 'role'::text AS kind, id, name AS raw FROM public.roles
+  SELECT 'role'::text AS kind, id,
+         CASE WHEN octet_length(name) <= 256 THEN name END AS raw
+  FROM public.roles
   UNION ALL
-  SELECT 'perm'::text AS kind, id, resource_type AS raw FROM public.permissions
+  SELECT 'perm'::text AS kind, id,
+         CASE WHEN octet_length(resource_type) <= 256 THEN resource_type END AS raw
+  FROM public.permissions
 ),
 -- BEGIN NORMALIZE: mirrors NormalizeRoleName (role_names.go) step by step:
 --   a NFKC; b remove default-ignorable code points (Cf, Other_Default_
@@ -60,7 +75,7 @@ src AS (
 --   the sharp s U+00DF and U+1E9E, which fold to ss); d trim Unicode white
 --   space (unicode.IsSpace) at both ends.
 nz AS (
-  SELECT s.kind, s.id, s.raw, e.n
+  SELECT s.kind, s.id, e.n
   FROM src s
   CROSS JOIN LATERAL (SELECT normalize(s.raw, NFKC) AS v) a
   CROSS JOIN LATERAL (SELECT regexp_replace(a.v,
@@ -79,26 +94,36 @@ nz AS (
 -- character rule on the raw name: any Cc, and any Cf except ZWNJ U+200C and
 -- ZWJ U+200D.
 rn AS (
-  SELECT r.id, r.tenant_id, r.is_system, r.name,
-         (nz.n IN ('superadmin', 'tenant-admin', 'classification-approver',
-                   'break-glass-approver', 'scan-exception-approver',
-                   'department-admin')) AS is_reserved,
-         (nz.n IN ('admin', 'service', 'processing-authorization')
-          OR position(':' IN nz.n) > 0) AS is_platform,
-         (r.name ~ $re$[\U00000001-\U0000001f\U0000007f-\U0000009f\U000000ad\U00000600-\U00000605\U0000061c\U000006dd\U0000070f\U00000890\U00000891\U000008e2\U0000180e\U0000200b\U0000200e\U0000200f\U0000202a-\U0000202e\U00002060-\U00002064\U00002066-\U0000206f\U0000feff\U0000fff9-\U0000fffb\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0001\U000e0020-\U000e007f]$re$) AS has_ctrl
+  SELECT r.id, r.tenant_id, r.is_system,
+         (octet_length(r.name) > 256) AS is_oversize,
+         (CASE WHEN octet_length(r.name) <= 256
+               THEN r.name IN ('superadmin', 'tenant-admin', 'classification-approver',
+                               'break-glass-approver', 'scan-exception-approver',
+                               'department-admin')
+               ELSE false END) AS is_canonical,
+         COALESCE(nz.n IN ('superadmin', 'tenant-admin', 'classification-approver',
+                           'break-glass-approver', 'scan-exception-approver',
+                           'department-admin'), false) AS is_reserved,
+         COALESCE(nz.n IN ('admin', 'service', 'processing-authorization')
+                  OR position(':' IN nz.n) > 0, false) AS is_platform,
+         (CASE WHEN octet_length(r.name) <= 256 THEN r.name ~ $re$[\U00000001-\U0000001f\U0000007f-\U0000009f\U000000ad\U00000600-\U00000605\U0000061c\U000006dd\U0000070f\U00000890\U00000891\U000008e2\U0000180e\U0000200b\U0000200e\U0000200f\U0000202a-\U0000202e\U00002060-\U00002064\U00002066-\U0000206f\U0000feff\U0000fff9-\U0000fffb\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0001\U000e0020-\U000e007f]$re$ ELSE false END) AS has_ctrl
   FROM public.roles r
   JOIN nz ON nz.kind = 'role' AND nz.id = r.id
 ),
 -- Permissions: ValidPermissionFields (role_names.go). rt_ok and act_ok mirror
 -- the two regular expressions; rt_platform mirrors IsPlatformScopeName on the
 -- resource_type. A permission is refused when NOT (rt_ok AND act_ok AND NOT
--- rt_platform).
+-- rt_platform). A field over 256 bytes is not matched: it counts as failing its
+-- rule (an over-count) and in is_oversize.
 pn AS (
   SELECT p.id,
-         (p.resource_type ~ $re$^[a-z][a-z0-9_-]*$$re$) AS rt_ok,
-         (p.action ~ $re$^[a-z0-9][a-z0-9_:-]*$$re$) AS act_ok,
-         (nz.n IN ('admin', 'service', 'processing-authorization')
-          OR position(':' IN nz.n) > 0) AS rt_platform
+         (octet_length(p.resource_type) > 256 OR octet_length(p.action) > 256) AS is_oversize,
+         (CASE WHEN octet_length(p.resource_type) <= 256
+               THEN p.resource_type ~ $re$^[a-z][a-z0-9_-]*$$re$ ELSE false END) AS rt_ok,
+         (CASE WHEN octet_length(p.action) <= 256
+               THEN p.action ~ $re$^[a-z0-9][a-z0-9_:-]*$$re$ ELSE false END) AS act_ok,
+         COALESCE(nz.n IN ('admin', 'service', 'processing-authorization')
+                  OR position(':' IN nz.n) > 0, false) AS rt_platform
   FROM public.permissions p
   JOIN nz ON nz.kind = 'perm' AND nz.id = p.id
 ),
@@ -106,14 +131,13 @@ pn AS (
 flagged AS (
   SELECT x.id AS role_id, x.tenant_id,
          CASE
+           WHEN x.is_oversize THEN 'oversize'
            WHEN x.tenant_id <> sys.id AND x.is_reserved THEN 'tenant_reserved'
            WHEN x.tenant_id <> sys.id AND x.is_platform THEN 'tenant_platform'
            WHEN x.tenant_id = sys.id AND x.is_platform THEN 'system_platform'
            WHEN x.tenant_id = sys.id AND x.is_reserved AND NOT x.is_system THEN 'system_reserved_not_is_system'
            WHEN x.tenant_id = sys.id AND x.is_reserved AND x.is_system
-                AND x.name NOT IN ('superadmin', 'tenant-admin', 'classification-approver',
-                                   'break-glass-approver', 'scan-exception-approver',
-                                   'department-admin') THEN 'system_is_system_reserved_inexact'
+                AND NOT x.is_canonical THEN 'system_is_system_reserved_inexact'
          END AS cls
   FROM rn x
   CROSS JOIN sys
@@ -147,7 +171,8 @@ cls_stats AS (
     (2, 'tenant_platform', 'roles_tenant_platform_scope_name'),
     (3, 'system_platform', 'roles_system_platform_scope_name'),
     (4, 'system_reserved_not_is_system', 'roles_system_reserved_name_not_is_system'),
-    (5, 'system_is_system_reserved_inexact', 'roles_system_is_system_reserved_name_inexact')
+    (5, 'system_is_system_reserved_inexact', 'roles_system_is_system_reserved_name_inexact'),
+    (6, 'oversize', 'roles_name_oversize')
   ) c(ord, cls, prefix)
 ),
 role_stats AS (
@@ -162,6 +187,7 @@ perm_stats AS (
          count(*) FILTER (WHERE NOT rt_ok) AS rt_bad,
          count(*) FILTER (WHERE NOT act_ok) AS act_bad,
          count(*) FILTER (WHERE rt_platform) AS rt_platform_n,
+         count(*) FILTER (WHERE is_oversize) AS oversize_n,
          (SELECT count(*) FROM public.role_permissions rp
             JOIN pn q ON q.id = rp.permission_id
            WHERE NOT (q.rt_ok AND q.act_ok AND NOT q.rt_platform)) AS invalid_in_role_permissions,
@@ -268,7 +294,8 @@ FROM (
     (303, 'permissions_action_bad_charset', s.act_bad::bigint),
     (304, 'permissions_resource_type_platform_scope_name', s.rt_platform_n::bigint),
     (305, 'permissions_refused_by_r2_in_role_permissions_rows', s.invalid_in_role_permissions::bigint),
-    (306, 'permissions_refused_by_r2_in_user_permissions_rows', s.invalid_in_user_permissions::bigint)
+    (306, 'permissions_refused_by_r2_in_user_permissions_rows', s.invalid_in_user_permissions::bigint),
+    (307, 'permissions_field_oversize', s.oversize_n::bigint)
   ) k(ord, kname, kval)
   UNION ALL
   SELECT k.ord, k.kname, k.kval
