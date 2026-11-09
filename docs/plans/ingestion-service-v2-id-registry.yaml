@@ -1,0 +1,157 @@
+schema: 1
+plan: INGESTION-SERVICE-V2
+# Scope ISV2 is new to this packet. The baseline plan's D1-D114 and EG1-EG78 are inherited
+# by reference from docs/Engineering Documents/enterprise-ingestion-service-plan.md and are
+# NOT re-registered here: those identifiers stay where they were issued and keep their meanings.
+scopes: [ISV2]
+entries:
+  - id: D.ISV2.1
+    title: Presigned admission keeps the API out of the byte path above the size floor
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.1
+    title: Exit gate for D.ISV2.1
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.2
+    title: Identical bytes within a tenant and level store once and are reference counted
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.2
+    title: Exit gate for D.ISV2.2
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.3
+    title: A read-only query returns documents whose verdicts predate a given engine or ruleset digest
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.3
+    title: Exit gate for D.ISV2.3
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.4
+    title: In-cluster callers authenticate with a decided mechanism, retiring threat S4
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.4
+    title: Exit gate for D.ISV2.4
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.5
+    title: Per-level key custody is decided and implemented with a loss procedure
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.5
+    title: Exit gate for D.ISV2.5
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.6
+    title: The D98 claims contract and token exchange are a hard, tested dependency
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.6
+    title: Exit gate for D.ISV2.6
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.7
+    title: Status reaches clients by push, and polling carries a sunset date
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.7
+    title: Exit gate for D.ISV2.7
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.8
+    title: Batch status, pagination and a HEAD existence check that cannot distinguish denied from missing
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.8
+    title: Exit gate for D.ISV2.8
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.9
+    title: Admission behaviour during a scanner outage is an explicit, recorded, per-tenant policy
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.9
+    title: Exit gate for D.ISV2.9
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.10
+    title: Quarantine bytes obey legal hold, and erasure removes content only after hold clears
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.10
+    title: Exit gate for D.ISV2.10
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.11
+    title: Every level has its own SLI and alert set, and stored bytes are attributed per tenant
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.11
+    title: Exit gate for D.ISV2.11
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.12
+    title: A continuous synthetic canary exercises every level, and a health endpoint reports reconciliation state
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.12
+    title: Exit gate for D.ISV2.12
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.13
+    title: A third engine fits behind the existing interface, with a mutation corpus that proves rules still bite
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.13
+    title: Exit gate for D.ISV2.13
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.14
+    title: Every verdict and gate carries a revalidation window, and expiry demotes the claim
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.14
+    title: Exit gate for D.ISV2.14
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: D.ISV2.15
+    title: Parsers carry a property-based and fuzz corpus in CI, seeded from real verdicts
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
+  - id: EG.ISV2.15
+    title: Exit gate for D.ISV2.15
+    scope: ISV2
+    claimed_by: docs/plans/ingestion-service-v2.md
+    status: active
