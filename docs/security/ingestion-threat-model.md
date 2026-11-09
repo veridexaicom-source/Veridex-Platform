@@ -240,8 +240,9 @@ Boundaries that matter:
 
 ## Open items
 
-- This model needs approval. EG3 passes only when every threat is controlled
-  or explicitly rejected and the review is approved.
+- This model needed the owner's approval; it was approved on 2026-10-02 and
+  again for the v0.15 amendment on 2026-10-26 (see Status). EG3 passes only when
+  every threat is controlled or explicitly rejected and the review is approved.
 - C10 and G3 have designs (`ingestion-scanner-sandbox-design.md`,
   `ingestion-model-egress-design.md`), approved on 2026-10-03.
 - The workload identity mechanism (S4) is undecided.
@@ -253,8 +254,8 @@ Boundaries that matter:
 - 2026-10-02: advisory LLM review by a fresh-context general-purpose subagent
   (Sonnet 5.5), kept as evidence and not an approval. It reported 15 findings
   against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
-  same day. This revision applies them. The document stays `PROPOSED` until
-  Daniel Gessel approves it.
+  same day. This revision applies them. The document stayed `PROPOSED` until
+  Daniel Gessel approved it on 2026-10-02 (see Status).
 - 2026-10-25: v0.15 build step adds A10, C17, C18 and G9 and extends C15, as
-  approved in plan v0.15 (pull request 752). Back to `PROPOSED` until the owner
-  approves this amendment.
+  approved in plan v0.15 (pull request 752). It went back to `PROPOSED` until the
+  owner approved this amendment on 2026-10-26 (see Status).

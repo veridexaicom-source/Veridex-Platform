@@ -31,7 +31,7 @@ that means.
 | M4 | Database changes are expand, migrate, contract. The first release is all expand: new tables only, nothing existing is touched. Contract steps wait for the rollback window. | Approved 2026-10-02 |
 | M5 | Rollout is tenant-cohort based, one cohort at a time, with zero-tolerance and SLO-based abort triggers. Until Phase IS-8 closes only synthetic content is admitted (plan Section 2); real-tenant cohorts start after closure is authorized. | Approved 2026-10-02 |
 | M6 | Before the first cohort there is no prior admission path. Rolling back then means admission off with status reads kept. | Approved 2026-10-02 |
-| M7 | The rollback window is 30 days after the last real-tenant cohort is enabled. It matches the 30-day quarantine, soft-delete, and session-record retention. States with no 30-day bound (reconciliation flags, trusted documents) are covered by the mixed-version rules, not by the window. `ASSUMED`; needs approval. | Approved 2026-10-02 |
+| M7 | The rollback window is 30 days after the last real-tenant cohort is enabled. It matches the 30-day quarantine, soft-delete, and session-record retention. States with no 30-day bound (reconciliation flags, trusted documents) are covered by the mixed-version rules, not by the window. `ASSUMED`; approved with this record (O2). | Approved 2026-10-02 |
 | M8 | Rollback never lowers a label or widens access. The previous version must enforce labels, or admission stays off. | From plan Section 14 |
 | M9 | Rolling back traffic, an image, or a configuration never deletes data. Destructive actions need their own explicit authorization from Daniel Gessel. | From plan Section 14 |
 | M10 | After a database restore, the orphan deleter stays disabled until reconciliation finishes (D1 restore rule). | Approved 2026-10-02 |
@@ -197,5 +197,5 @@ the rollout drill (EG53) and the restore drill (EG57).
 - 2026-10-02: advisory LLM review by a fresh-context general-purpose subagent
   (Sonnet 5.5), kept as evidence and not an approval. It reported 15 findings
   against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
-  same day. This revision applies them. The document stays `PROPOSED` until
-  Daniel Gessel approves it.
+  same day. This revision applies them. The document stayed `PROPOSED` until
+  Daniel Gessel approved it on 2026-10-02 (see Status).
