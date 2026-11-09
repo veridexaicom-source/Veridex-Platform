@@ -258,8 +258,9 @@ deny access, and page the operator. Never delete and never promote.
 - 2026-10-02: advisory LLM review by a fresh-context general-purpose subagent
   (Sonnet 5.5), kept as evidence and not an approval. It reported 15 findings
   against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
-  same day. This revision applies them. The document stays `PROPOSED` until
-  Daniel Gessel approves it.
+  same day. This revision applies them. The document stayed `PROPOSED` until
+  Daniel Gessel approved it on 2026-10-02 (see Status).
 - 2026-10-25: v0.15 build step adds boundaries W14 and W15 and rows F-63 to
   F-65, as approved in plan v0.15 (pull request 752), and F-68 for the journal
-  write boundary. Back to `PROPOSED` until the owner approves this amendment.
+  write boundary. It went back to `PROPOSED` until the owner approved this
+  amendment on 2026-10-26 (see Status).

@@ -177,7 +177,9 @@ as an approver or second approver.
 | 21 | The fifth level, called Top Secret until now, is renamed Executive Only (schema value `executive_only`, was `top_secret`) on 2026-10-03 (reply "you can rename top secret but we rather implement it now rather than later"). The v1 schemas were unreleased, so the value is renamed in place. The reviewer slots become "Executive Only reviewer #1" and "Executive Only reviewer #2". Executive Only stays not admittable under the same conditions |
 | 22 | Approved 2026-10-26 with the v0.15 amendment (owner decisions OD-4a and OD-4b of 2026-10-25, pull request 752; approval in pull request 754): a named-signature false positive may be released by a `scan-exception-approver` disposition that cites every detection of a current verdict; at Public and Internal only, unexpired, unrevoked allowlist entries may serve as that disposition when they match every detection of a current all-match verdict by name at or above their ruleset floor and none was created by anyone in the upload's delegation chain; never above Internal. Binding since pull request 754 merged on 2026-10-26 |
 
-**Still open (EG63 cannot pass yet).**
+**Still open when written. EG63 was treated as passed on 2026-10-03 by the
+owner's reply ("treat EG63 as passed with the key mechanism deferred"), recorded
+in `ingestion-access-control-mapping.md`; the items below stay open.**
 - The control mapping is written, and its IDs and titles were checked against public
   catalog listings on 2026-10-03 (`DOCUMENTED`).
 - The D97 and D98 schemas exist and pass their tests.

@@ -152,8 +152,9 @@ immutable object versions and SHA-256 checksums.
 - 2026-10-02: advisory LLM review by a fresh-context general-purpose subagent
   (Sonnet 5.5), kept as evidence and not an approval. It reported 15 findings
   against D1, D4, D7, and D8. Daniel Gessel approved the recommended fixes the
-  same day. This revision applies them. The document stays `PROPOSED` until
-  Daniel Gessel approves it.
+  same day. This revision applies them. The document stayed `PROPOSED` until
+  Daniel Gessel approved it on 2026-10-02 (see Status).
 - 2026-10-25: v0.15 build step adds the false-positive release and the appeal,
   as approved in plan v0.15 (pull request 752; owner decisions OD-4a and OD-4b).
-  Back to `PROPOSED` until the owner approves this amendment.
+  It went back to `PROPOSED` until the owner approved this amendment on
+  2026-10-26 (see Status).

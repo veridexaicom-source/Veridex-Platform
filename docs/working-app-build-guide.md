@@ -464,7 +464,7 @@ flowchart LR
 Governing records: [architecture](architecture/ingestion-service-architecture.md)
 (approved), [access model](architecture/ingestion-access-model.md), the
 [ingestion plan](Engineering%20Documents/enterprise-ingestion-service-plan.md)
-(`PROPOSED`, v0.14; phases IS-0 to IS-8 in
+(`PROPOSED`, v0.15; phases IS-0 to IS-8 in
 `enterprise-ingestion-service-plan-phases/`), and the
 [threat model](security/ingestion-threat-model.md),
 [scanner sandbox design](security/ingestion-scanner-sandbox-design.md) and
@@ -489,6 +489,54 @@ Governing records: [architecture](architecture/ingestion-service-architecture.md
   check.
 - **Barriers.** Units 56, 70 and 78 are Verified before unit 55 admits traffic;
   units 53 and 54 precede unit 57 (Section 2.3).
+
+### 3.8.1 Where the ingestion records live
+
+Twenty-four records carry the ingestion work. This subsection is the entry
+point: each row quotes the document's own status as written, read at
+`origin/main` `0fe521c7` (2026-10-31), which is later than this guide's base
+revision. A quoted status grants nothing, and where this table and a record
+disagree the record wins.
+
+| Record | Class | Status as written | Carries |
+| --- | --- | --- | --- |
+| `Engineering Documents/enterprise-ingestion-service-plan.md` | Plan | `PROPOSED`, v0.15 | The plan: phases IS-0 to IS-8, D1-D114, EG1-EG78, invariants 1-22; unit 55's packet |
+| `is-0.md` | Phase | No status of its own; the plan's revision governs | Architecture, contracts and the K3s-HA reuse boundary; EG1-EG8, EG63 |
+| `is-1.md` | Phase | No status of its own | Tenant-safe transactional core; EG9-EG14, EG64 |
+| `is-2.md` | Phase | No status of its own | Durable asynchronous admission; EG15-EG20, EG65, EG78 |
+| `is-3.md` | Phase | No status of its own | Inspection, quarantine and rescan; EG21-EG27, EG66, EG69, EG72-EG75 |
+| `is-4.md` | Phase | No status of its own | Trusted promotion, events and workflow dispatch; EG28-EG34, EG67, EG68, EG70, EG76 |
+| `is-5.md` | Phase | No status of its own | Resumable and bulk uploads; EG35-EG41 |
+| `is-6.md` | Phase | No status of its own | Operations, scaling and recovery; EG42-EG48, EG71, EG77 |
+| `is-7.md` | Phase | No status of its own | GitOps deployment and progressive migration; EG49-EG55 |
+| `is-8.md` | Phase | No status of its own | Production acceptance and closure; EG56-EG62 |
+| `architecture/ingestion-service-architecture.md` | Design, D1 | `APPROVED`, 2026-10-26 | Ownership, state machine, overlay flags, restore rule |
+| `architecture/ingestion-access-model.md` | Decision, D96 | `DECISIONS APPROVED`, 2026-10-26 | Five levels, read rule, eyes-only lists, downgrade approver, sole-operator exception |
+| `architecture/ingestion-service-slos.md` | Decision, D6 | `PARTIALLY APPROVED` as provisional | SLO targets, retention per level, capacity model, state-age thresholds |
+| `architecture/ingestion-access-control-mapping.md` | Evidence, D96 | `ACCEPTED` for EG63, 2026-10-03 | NIST and ISO control mapping, and the EG63 deferral |
+| `architecture/ingestion-migration.md` | Decision, D8 | `APPROVED`, 2026-10-02 | Cutover, cohorts, abort triggers, rollback by layer |
+| `security/ingestion-threat-model.md` | Security, D4 | `APPROVED`, 2026-10-26 | 90 threats, asset handling, 5 rejected as out of scope |
+| `security/ingestion-scanner-sandbox-design.md` | Security, C10 | `APPROVED`, 2026-10-26 | Per-level scanner pools, hardening, engines, tripwires |
+| `security/ingestion-model-egress-design.md` | Security, G3 | `APPROVED`, 2026-10-03 | Agent clearance cap, model gateway, egress |
+| `testing/ingestion-failure-matrix.md` | Test plan, D7 | `APPROVED`, 2026-10-26 | Per-boundary faults, durable outcomes, kill points |
+| `Engineering Documents/unit-53-54-outbox-relay-plan.md` | Plan, units 53 and 54 | `DRAFT`, revision 4, authorizes nothing | Outbox contract and per-service relay; unit 55 is the first adopter |
+| `Engineering Documents/unit-52-forwardauth-plan.md` | Plan, unit 52 | `DRAFT` | ForwardAuth binding; Section 8.1 fixes the ingestion binding for unit 98 |
+| `Engineering Documents/temporal-auth-ingestion-readiness-note-2026-10-07.md` | Working note | No status field; a working note, not a plan | What unblocks unit 55, and the D98 claims gap |
+| `Engineering Documents/sequential-service-build-plan-v2.md` | Plan, D1-D12 | `APPROVED`, ledger O42; Sections 8.6 and 8.7 pending | Unit 55's place in D7 and the ordering barriers |
+| `Engineering Documents/archive/sequential-service-build-plan.md` | Historical | Superseded 2026-10-07 by v2 (ledger O42) | Unit provenance and the unit-to-gate crosswalk |
+
+The nine phase files sit in
+`Engineering Documents/enterprise-ingestion-service-plan-phases/`.
+
+- Evidence for the passed IS-0 gates is under `docs/evidence/ingestion/`:
+  `reuse-matrix.md`, `source-provenance.md`, `phase-is-0/audit.md` and the
+  v0.15 gap-closure plan with its annex.
+- `docs/verification/units.yaml` points unit 55 at the plan, records it
+  `NOT_STARTED`, and names the plan's `PROPOSED` status as the reason its
+  component inventory is incomplete.
+- The plan is the only record here still `PROPOSED`. Its design, decision,
+  security and test records carry their own approvals, on different dates; the
+  plan's own control table says so.
 
 ### 3.9 Frontend delivery design
 
@@ -682,7 +730,7 @@ Columns: position, unit, name, deliverable, and the packet or record to read
 | 51 | 70 | Processing Authorization Service | D8 | No packet |
 | 52 | 77 | Rule Service | D8 | No packet |
 | 53 | 78 | HITL Service | D8 | No packet |
-| 54 | 55 | Ingestion Service | D7 | [ingestion plan](Engineering%20Documents/enterprise-ingestion-service-plan.md) `PROPOSED` v0.14; [architecture](architecture/ingestion-service-architecture.md) |
+| 54 | 55 | Ingestion Service | D7 | [ingestion plan](Engineering%20Documents/enterprise-ingestion-service-plan.md) `PROPOSED` v0.15; [architecture](architecture/ingestion-service-architecture.md); the whole record set is listed in Section 3.8.1 |
 | 55 | 57 | File Manager | D7 | No packet; [plan Sections 8.6 and 8.7](Engineering%20Documents/sequential-service-build-plan-v2.md) |
 | 56 | 58 | Preview Service | D7 | No packet; [plan Sections 8.6 and 8.7](Engineering%20Documents/sequential-service-build-plan-v2.md) |
 | 57 | 59 | Client Sync Service | D7 | No packet; [plan Sections 8.6 and 8.7](Engineering%20Documents/sequential-service-build-plan-v2.md) |
