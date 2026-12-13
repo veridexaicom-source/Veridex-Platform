@@ -19,6 +19,10 @@ if (-not $listener) {
         '-N',
         '-L', "127.0.0.1:${LocalPort}:127.0.0.1:6443",
         '-i', $sshKey,
+        # P-17 (2026-11-19): skip the Windows ssh-agent, which can hang
+        # before the key is offered; use only the key file above.
+        '-o', 'IdentityAgent=none',
+        '-o', 'IdentitiesOnly=yes',
         '-o', 'BatchMode=yes',
         '-o', 'StrictHostKeyChecking=yes',
         '-o', 'ExitOnForwardFailure=yes',
